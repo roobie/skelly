@@ -5,6 +5,10 @@ read_if:
   - you're deciding whether a layout property belongs in a test or in an authoring check
   - you're iterating on a site's layout or seeds, or change how the map picks its content, site or seed
   - you change how the map follows content edits or its game link
+  - you change how the map labels or colours a composed site's destinations
+  - you change the map's destination list, hover card or what the card says about loot and occupants
+  - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
+  - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
 ---
 
 # Review map
@@ -25,6 +29,72 @@ pixels, so scattered young trees do not become map symbols. This preview is deve
 evidence, not carried-paper completion (#1483). See
 `packages/presentation/src/render/paperMapRender.ts`, `createGroundCoverSampler`, and
 `packages/presentation/src/render/siteMap.ts`, `siteMapPixels`.
+
+## Destinations
+
+A composed site's footprints are labelled and coloured from the composer's own record of
+the seed: what placed each building, and what became of every fill cell. The map derives
+none of it again, so a label cannot disagree with what the game composed, and the record
+is plain data so a seed sweep can read the same outcomes. See
+`packages/engine/src/core/composeLayout.ts`, `SiteComposition`, and
+`src/siteMapModel.ts`, `drawnSite`.
+
+A value class is the pool its fill row draws from, since content already names value
+through pools and a second label would have to be kept in step with them. Colours follow
+the order in which the fill rows name their pools, so content can add or rename a class
+without a code change. See `src/siteMapInspect.ts`, `valueClasses`, and
+`src/siteMapOverlay.ts`, `destinationLegend`.
+
+The destination list and the hover card are how a review walks a seed: each building but
+a road's transitions, grouped by the ask that placed it and, within a fill, by value class
+under the legend's swatch and order, with its distance and compass point from the
+player's start. A layout drawn as authored has no asks, so its buildings go by their
+index in the layout. Bearings follow the game's compass, north at −z, so a card
+reads the same as the player's heading. See `src/siteMapInspect.ts`, `destinations` and
+`bearingBetween`.
+
+The card's loot context and points come from the built site through the accessors its
+own constructor stocks the game with, and its marker spawns from the actors the site
+starts with, so the card cannot drift from what a run holds. See
+`packages/engine/src/core/authoredSite.ts`, `buildingLoot` and `actorSpawns`, and
+`src/siteMapInspect.ts`, `cardLines`.
+
+## Layers
+
+Fill cells, distance rings, anchors, roaming groups and occupants are layers a review
+switches on, all off until it does, so the plain map stays readable and a review adds
+only what its question needs. The switched layers live in the URL, and the picked
+destination does not, so a link reproduces what a review looked at without fixing
+where it ended up. See `src/siteMapUrl.ts`, `MAP_LAYERS`.
+
+Each layer draws what the built site already holds: the fill cells' outcomes from the
+composition record, the roaming groups from the layout, the occupants from the actors
+the site starts with, and the releases from the event rules the session runs, wave
+director's included. A release names its anchor only by cell, and anchors never share
+a cell because each reserves its ground (see
+`packages/engine/src/core/composeLayout.ts`, `anchorCleared`), so the cell finds its
+anchor. See
+`src/siteMapInspect.ts`, `releasesByAnchor` and `mapAnchors`, and
+`src/siteMapOverlay.ts`, `LAYER_LEGEND`.
+
+## Not placed
+
+What the seed asked for and did not get is always drawn and listed last under "Not
+placed", so a review never mistakes it for empty ground. A crowded cell is outlined
+with the footprint it last tried, and a short cell is outlined too. A row that placed
+fewer buildings than it asked for shows its counts and how many of its empty cells were
+crowded, and zooms to them. These are warnings, because the game builds the site
+without them. A refused place ask is listed apart: the game refuses the site, so the map
+shows the reason in its error panel and draws what was composed before it, the ask's
+rectangle and its last candidate. The reasons are in
+`docs/decisions/0010-composed-sites.md`, "Refused asks". See
+`src/siteMapInspect.ts`, `notPlaced`, and `src/siteMapOverlay.ts`, `drawFailures`.
+
+A fill follows every place ask, so no one site both refuses and crowds. The not-placed
+look's two starts show one each on every seed; open the map with `start=refusedlook`
+or `start=crowdedlook` and `mods=skelly.deadvox.scenario.not-placed-look`. See
+`mods/skelly.deadvox.scenario.not-placed-look/not-placed-look.jsonnet`, `refused_look`
+and `crowded_look`.
 
 ## Iterating on a site
 

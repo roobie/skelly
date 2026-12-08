@@ -2,11 +2,13 @@
 read_if:
   - you add a composed-site ask, anchor, landscape cover or population mechanism
   - you change how a fill ask claims cells, draws buildings, skips a crowded cell or stands occupants
+  - you change what happens when a place ask cannot be placed
   - you add or change a link that joins two asks with a road
   - you decide whether a world feature belongs in the city planner or authored layout
   - you change supply guarantees or the boundary between wave content and runtime events
   - you change Holdout's starting building or decide whether it should force a base location
   - you change the relationship between Holdout PoI occupants and waves
+  - you park a vehicle at a composed ask
   - you change how a wave director composes waves, or what a run saves of them
 ---
 
@@ -77,6 +79,13 @@ and paper maps treat the whole road as one surface. See
 `packages/engine/src/core/composeLayout.ts`, `planLink`, `fromExitFits` and
 `linkDiagnostic`; and `packages/engine/src/core/templates.ts`, `portsMate`.
 
+An ask with a template may park vehicles beside its building. A vehicle names its spot in the building's cells and
+its facing as the building stands unturned, so the building's turn carries both and the vehicle keeps its place
+however the seed turns the building. Its outline joins the ask's reservation, so no later ask or anchor lands on it, and
+every road keeps off it, the roads of its own ask included, which its reservation does not bar. A spot on the building is refused at load, and so is a vehicle on a pool ask, whose rows need not share one plan.
+See `packages/engine/src/core/composeLayout.ts`, `parkedBeside` and `askVehiclesIssues`; and
+`packages/deadvox/docs/vehicles.md`, "Parked vehicles hold level ground".
+
 Composed population does not inherit city street pressure: local occupants belong to
 the authored sites, not an unrelated street population. Holdout PoIs admit their own
 occupants, scaled by the quiet, moderate and intense site mix. Waves remain the forcing
@@ -116,15 +125,39 @@ A cell whose building finds no room stays empty and the site still composes. Sou
 hard supply rule and belongs to `guarantee`; a fill is redundancy, and refusing a site over one
 crowded cell would bring back the per-seed correctness the decision above avoids. Validation refuses
 a pool row that could never stand inside a cell with its apron, and a cell's building is tried only
-at corners where it fits in the turn drawn, so an empty cell is crowding and never a content mistake;
-see `packages/engine/src/core/composeLayout.ts`, `askCandidate`. For the same reason nothing
-reports how many cells a seed filled: validation composes no seed, and a seed's crowding is not
-something an author fixes.
+at corners where it fits in the turn drawn, so a crowded cell comes of where one seed placed the
+buildings before it, never of a content mistake; see `packages/engine/src/core/composeLayout.ts`, `askCandidate`. Validation therefore counts
+no crowded cells: it composes no seed, and a seed's crowding is not something an author fixes.
+
+A row whose pool's `atMost` caps run out before its cells do is a content mistake, so validation
+refuses a mix row that asks more cells than its pool can give; see
+`packages/engine/src/core/composeFill.ts`, `fillShapeIssues`. Caps count within one row's draw and a
+mix row's count is authored, so that bound needs no seed. The rest row asks a share of whatever cells
+the seed left free, so a capped rest pool can still fall short on one seed and not on another; that
+is the only short row a seed can have, and validation cannot see it without composing seeds.
+
+The composer records what became of every cell and how far each row fell short, because a review of
+one seed must show what is missing rather than leave it silently empty, and #2294's seed sweep can
+read the same counts. See `packages/engine/src/core/composeLayout.ts`, `SiteComposition`.
 
 A row may stand occupants around its buildings, as explicit layout actors on open ground near each
 one. Most buildings carry no spawn markers, and a destination's danger should follow the row that
 placed it, not wait for every building to be authored with markers; markers stay the way to put
 occupants inside. See `packages/engine/src/core/composeFill.ts`, `occupantSpawns`.
+
+## Refused asks
+
+A place ask that no attempt could stand refuses the whole site, because a place ask is the start, a
+unique landmark or a guaranteed supply: a run without one breaks the supply rule or the start, and
+quietly building it anyway would hide that. A crowded fill cell is different, as "Fill asks" says,
+and stays a warning.
+
+The refusal carries the ask, the rectangle it owns, its last candidate and its reason, with the
+buildings, tracks and record composed before it, so the review map draws how far the seed got
+instead of showing only a message. The game drops that partial site and still refuses; the map
+alone draws it, over natural ground, since the site's terrain plan is built with the finished site. See
+`packages/engine/src/core/composeLayout.ts`, `ComposedSiteRefusal`, and
+`packages/deadvox/src/siteMapModel.ts`, `buildOrRefusal`.
 
 ## Roaming groups
 

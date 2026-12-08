@@ -1,6 +1,7 @@
 import { boardableDoor } from './blockEntities.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
+import type { RegistryReadMemo } from './registryReads.ts';
 import type { BuildingBriefDef, KitRef, MapAssemblyDef } from './schema.ts';
 import { eligibilityExclusion } from './settlementPools.ts';
 import { ownershipCell } from './templateOwnership.ts';
@@ -18,7 +19,7 @@ import {
 
 // Why each fit rule exists: `packages/deadvox/docs/building-pathway.md`, "Fit check".
 
-interface BriefIssue {
+export interface BriefIssue {
   section: 'worldSettings' | 'buildingBriefs' | 'mapAssemblies';
   id: string;
   path: string;
@@ -508,69 +509,102 @@ const serviceFitIssues = (
   });
 };
 
-/** Whether `assembly` answers `brief` in every style it can be placed in and with every slot variant. */
-const assemblyFitIssues = (registry: Registry, assembly: MapAssemblyDef, brief: BuildingBriefDef): BriefIssue[] => {
-  const issues: BriefIssue[] = [];
-  const report: FitReport = (rule, path, detail, choice) =>
+/** The issue `report` files against `assembly` for a broken rule of `brief`. */
+const fitReport =
+  (assembly: MapAssemblyDef, brief: BuildingBriefDef, issues: BriefIssue[]): FitReport =>
+  (rule, path, detail, choice) =>
     issues.push({
       section: 'mapAssemblies',
       id: assembly.id,
       path,
       message: `assembly "${assembly.id}" breaks the ${rule} rule of brief "${brief.id}"${choice ? ` with ${choice}` : ''}: ${detail}`,
     });
-  declaredFitIssues(registry, assembly, brief, report);
+
+/** The rules `assembly` answers `brief` by once placed in one root style, over every slot variant. */
+const placedFitIssues = (
+  registry: Registry,
+  assembly: MapAssemblyDef,
+  brief: BuildingBriefDef,
+  style: string | undefined,
+): BriefIssue[] => {
+  const issues: BriefIssue[] = [];
+  const report = fitReport(assembly, brief, issues);
   const services = requiredServices(registry, assembly, brief);
   const rooms = carriedRooms(assembly, brief).map(([room]) => room);
   const pieceCache = new Map<string, CompiledTemplate>();
+  let template: CompiledTemplate;
+  try {
+    template = compileAssembly(registry, assembly, {
+      seed: 0,
+      siteId: `fit:${assembly.id}`,
+      pieceCache,
+      ...(style === undefined ? {} : { style }),
+    });
+  } catch (error) {
+    // The map kit check reports an assembly that does not compile in its own styles.
+    if (style !== undefined) {
+      report(
+        'styles',
+        '',
+        `does not compile: ${error instanceof Error ? error.message : String(error)}`,
+        styleLabel(style),
+      );
+    }
+    return issues;
+  }
+  const context = { registry, style, pieceCache };
+  const root: Variant = {
+    at: assembly.id,
+    pieces: [],
+    owned: [],
+    slots: slotVariants(context, assembly, [], assembly.id),
+  };
+  const built: Built = {
+    template,
+    doorway: doorways(template, root, (detail, choice) =>
+      report('doorways', '.slots', detail, `${styleLabel(style)}, ${choice}`),
+    ),
+  };
+  builtFitIssues(registry, built, rooms, (rule, path, detail) =>
+    report(rule, path, detail, `${styleLabel(style)}, every slot variant`),
+  );
+  for (const { detail, choice } of serviceFitIssues(context, root, built, services)) {
+    report('services', '.slots', detail, choice);
+  }
+  return issues;
+};
+
+/**
+ * Whether `assembly` answers `brief` in every style it can be placed in and with every slot variant. The placed rules
+ * of each root style, the walks that cost the most, go through `fits` when given. A style is its own computation, so a
+ * selection that places an assembly in one more style walks that style alone.
+ */
+const assemblyFitIssues = (
+  registry: Registry,
+  assembly: MapAssemblyDef,
+  brief: BuildingBriefDef,
+  fits: RegistryReadMemo<BriefIssue[]> | undefined,
+): BriefIssue[] => {
+  const issues: BriefIssue[] = [];
+  declaredFitIssues(registry, assembly, brief, fitReport(assembly, brief, issues));
   for (const style of rootStyles(registry, assembly)) {
-    let template: CompiledTemplate;
-    try {
-      template = compileAssembly(registry, assembly, {
-        seed: 0,
-        siteId: `fit:${assembly.id}`,
-        pieceCache,
-        ...(style === undefined ? {} : { style }),
-      });
-    } catch (error) {
-      // The map kit check reports an assembly that does not compile in its own styles.
-      if (style !== undefined) {
-        report(
-          'styles',
-          '',
-          `does not compile: ${error instanceof Error ? error.message : String(error)}`,
-          styleLabel(style),
-        );
-      }
-      continue;
-    }
-    const context = { registry, style, pieceCache };
-    const root: Variant = {
-      at: assembly.id,
-      pieces: [],
-      owned: [],
-      slots: slotVariants(context, assembly, [], assembly.id),
-    };
-    const built: Built = {
-      template,
-      doorway: doorways(template, root, (detail, choice) =>
-        report('doorways', '.slots', detail, `${styleLabel(style)}, ${choice}`),
-      ),
-    };
-    builtFitIssues(registry, built, rooms, (rule, path, detail) =>
-      report(rule, path, detail, `${styleLabel(style)}, every slot variant`),
+    // The assembly and its brief are read inside, so a memo sees them among the walk's inputs.
+    const placed = (reading: Registry): BriefIssue[] =>
+      placedFitIssues(reading, reading.mapAssemblies.get(assembly.id)!, reading.buildingBriefs.get(brief.id)!, style);
+    issues.push(
+      ...(fits ? fits.run(registry, JSON.stringify([assembly.id, style ?? null]), placed) : placed(registry)),
     );
-    for (const { detail, choice } of serviceFitIssues(context, root, built, services)) {
-      report('services', '.slots', detail, choice);
-    }
   }
   return issues;
 };
 
 /**
  * A setting's standards and a brief's setting, tags, settlement kinds, styles and services resolve, an assembly's brief
- * exists, and an assembly fits the brief it names. A service resolves when some furniture serves it.
+ * exists, and an assembly fits the brief it names. A service resolves when some furniture serves it. With `fits`, an
+ * assembly's placed rules in a style are reused from an earlier registry that read alike; see `registryReads.ts`,
+ * `RegistryReadMemo`.
  */
-export const buildingBriefIssues = (registry: Registry): BriefIssue[] => {
+export const buildingBriefIssues = (registry: Registry, fits?: RegistryReadMemo<BriefIssue[]>): BriefIssue[] => {
   const issues: BriefIssue[] = [];
   const served = new Set([...registry.furniture.values()].flatMap(({ serves }) => serves ?? []));
   const unserved = (
@@ -632,7 +666,7 @@ export const buildingBriefIssues = (registry: Registry): BriefIssue[] => {
     const brief = registry.buildingBriefs.get(assembly.brief);
     issues.push(
       ...(brief
-        ? assemblyFitIssues(registry, assembly, brief)
+        ? assemblyFitIssues(registry, assembly, brief, fits)
         : [
             {
               section: 'mapAssemblies' as const,

@@ -2921,11 +2921,80 @@ try {
   await mapShows(7, mapSites.second.site, 'picking a site');
   await mapPage.goBack();
   await mapShows(7, mapSites.first.site, 'going back');
+  // A composed site lists its destinations; a row zooms to its footprint and pins its card. The list is drawn with the
+  // layout, before the terrain render, so the step waits on it alone.
+  const composedUrl = new URL('/map.html', stageOrigin);
+  composedUrl.searchParams.set('mods', 'skelly.deadvox.scenario.roads-look');
+  composedUrl.searchParams.set('start', 'roadslook');
+  await mapPage.goto(composedUrl.href, { waitUntil: 'domcontentloaded' });
+  await waitFor(
+    () => mapPage.evaluate(() => Number(document.documentElement.dataset.destinations ?? 0) > 0),
+    "the review map lists the composed site's destinations",
+  );
+  const firstRow = mapPage.locator('#destinations .destination').first();
+  const rowAsk = await firstRow.getAttribute('data-ask');
+  const rowTemplate = await firstRow.getAttribute('data-template');
+  assert.ok(rowAsk && rowTemplate, 'a destination row names its ask and template');
+  await firstRow.click();
+  // The card heads with the template, alone or before its style, then the ask, alone or before its value class; a
+  // whole-text match would pass on the template alone, whose name may contain the ask's.
+  const pinnedLines = await mapPage.locator('#point > *').allTextContents();
+  /** @param {string | undefined} line @param {string} head */
+  const headedBy = (line, head) => line === head || Boolean(line?.startsWith(`${head} · `));
+  assert.ok(
+    headedBy(pinnedLines[0], rowTemplate) && headedBy(pinnedLines[1], rowAsk),
+    `clicking a destination row pins its card, ${rowTemplate} for ${rowAsk}: ${JSON.stringify(pinnedLines)}`,
+  );
+  // A layer switch is kept in the URL, so a link reproduces the layers a review looked at.
+  await mapPage.check('#layers input[value="anchors"]');
+  assert.equal(
+    new URL(mapPage.url()).searchParams.get('layers'),
+    'anchors',
+    'switching on a layer names it in the URL',
+  );
+  // The layer draws on the next frame, so an error it raises lands before the check.
+  await mapPage.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn(undefined))));
+  // What a seed could not place is listed last and pins its card. One look site refuses, so the map draws it as far as
+  // it was composed under the game's reason; the other crowds fill cells, which the game builds without.
+  /**
+   * @param {string} start
+   * @param {'refused' | 'crowded'} kind
+   */
+  const notPlacedShown = async (start, kind) => {
+    const lookUrl = new URL('/map.html', stageOrigin);
+    lookUrl.searchParams.set('mods', 'skelly.deadvox.scenario.not-placed-look');
+    lookUrl.searchParams.set('start', start);
+    await mapPage.goto(lookUrl.href, { waitUntil: 'domcontentloaded' });
+    await waitFor(
+      () =>
+        mapPage.evaluate(
+          () =>
+            Number(document.documentElement.dataset.notPlaced ?? 0) > 0 &&
+            document.documentElement.dataset.ready === 'true',
+        ),
+      `the review map lists what the ${start} look could not place`,
+    );
+    const row = mapPage.locator(`#destinations [data-not-placed="${kind}"]`).first();
+    const label = await row.textContent();
+    assert.ok(label, `the ${start} look lists a ${kind} row`);
+    await row.click();
+    const lines = await mapPage.locator('#point > *').allTextContents();
+    assert.equal(lines[0], label, `clicking the ${kind} row pins its card: ${JSON.stringify(lines)}`);
+  };
+  await notPlacedShown('refusedlook', 'refused');
+  const refusal = mapPage.locator('#error');
+  assert.ok(
+    (await refusal.isVisible()) && (await refusal.textContent())?.includes('"refused_look"'),
+    'the refused look keeps the reason the game refuses it in the error panel',
+  );
+  await notPlacedShown('crowdedlook', 'crowded');
+  assert.equal(await mapPage.locator('#error').isVisible(), false, 'a crowded site is built, so no error shows');
+  await mapPage.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn(undefined))));
   assert.deepEqual(mapErrors, [], 'the review map raises no page errors');
   await mapPage.close();
 
   process.stdout.write(
-    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps.\n',
+    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin and layer switch, review map refused and crowded asks.\n',
   );
 } catch (error) {
   if (viteDiagnostics.state !== 'listening') {

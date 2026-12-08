@@ -10,7 +10,7 @@ import { checkActorOutfits } from './actorOutfits.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
-import { buildingBriefIssues } from './buildingBriefs.ts';
+import { type BriefIssue, buildingBriefIssues } from './buildingBriefs.ts';
 import type { BundleAdmission } from './bundleAdmission.ts';
 import { capabilityIssues, claimed } from './capabilities.ts';
 import { cityBenchmarkIssues, excludedPoolChoiceIssues, scenarioFitIssues, scenarioPlanIssues } from './cityPlan.ts';
@@ -44,9 +44,11 @@ import { magazineWellCalibre } from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
 import { type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
+import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
 import { plantInstrumentIssues } from './plantInstruments.ts';
 import { POWER_UNITS } from './powerContent.ts';
+import { RegistryReadMemo } from './registryReads.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import { scenarioSources } from './scenarioComposition.ts';
 import {
@@ -1367,6 +1369,13 @@ const checkVessel = (item: ItemDef, registry: Registry, report: Report): void =>
   }
 };
 
+/** A vehicle part holds liquid exactly when it is a fuel tank, so a placement can fill only a tank. */
+const checkFuelTank = (item: ItemDef, report: Report): void => {
+  if (item.vehicle && item.vehicle.capabilities.includes('fuel') !== (item.vessel !== undefined)) {
+    report('items', item.id, '.vessel', 'a vehicle part is a vessel exactly when it has the fuel capability');
+  }
+};
+
 const checkDebugStartKits = (items: readonly ItemDef[], report: Report): void => {
   const kits = items.filter((item) => item.debugStartKit);
   if (kits.length > 1) {
@@ -1402,6 +1411,7 @@ const checkItems = (registry: Registry, report: Report) => {
     checkPackaging(item, registry, report);
     checkItemMass(item, registry, report);
     checkVessel(item, registry, report);
+    checkFuelTank(item, report);
     checkItemConsumable(item, registry, report);
     checkItemLight(item, hasIgniter, registry, report);
     checkItemLightModel(item, registry, report);
@@ -2801,27 +2811,8 @@ const checkLayoutReferences = (layout: SiteLayoutDef, registry: Registry, report
 };
 
 const checkLayoutVehicles = (layout: SiteLayoutDef, registry: Registry, report: Report): void => {
-  const keys = new Set<string>();
-  for (const [index, vehicle] of (layout.vehicles ?? []).entries()) {
-    const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
-    if (!blueprint) {
-      report('layouts', layout.id, `.vehicles[${index}].blueprint`, `no vehicle blueprint "${vehicle.blueprint}"`);
-    }
-    const unknown = Object.keys(vehicle.wear ?? {}).filter(
-      (fittingId) => blueprint && !blueprint.fittings.some(({ id }) => id === fittingId),
-    );
-    for (const fittingId of unknown) {
-      report(
-        'layouts',
-        layout.id,
-        `.vehicles[${index}].wear.${fittingId}`,
-        `no fitting "${fittingId}" on the blueprint`,
-      );
-    }
-    if (keys.has(vehicle.placementKey)) {
-      report('layouts', layout.id, `.vehicles[${index}].placementKey`, 'duplicate vehicle placement key');
-    }
-    keys.add(vehicle.placementKey);
+  for (const [index, path, message] of parkedVehicleIssues(registry, layout.vehicles ?? [])) {
+    report('layouts', layout.id, `.vehicles[${index}]${path}`, message);
   }
 };
 
@@ -3681,11 +3672,16 @@ export const requiredContentIssues = (registry: Registry): ContentIssue[] => {
   return issues;
 };
 
+/** Building fits computed over one registry, reused over another wherever they read alike; see `authoringIssues`. */
+export type BuildingFits = RegistryReadMemo<BriefIssue[]>;
+export const buildingFits = (): BuildingFits => new RegistryReadMemo();
+
 /**
  * Checks only an author needs: nothing the game reads depends on them, so the registry build, which every load, test
- * and bundle stamp pays for, skips them and `validate` runs them.
+ * and bundle stamp pays for, skips them and `validate` runs them. A run that checks several selections passes one
+ * `fits` to each, so a building's fit, the dearest check, is walked again only where a selection changed what it reads.
  */
-export const authoringIssues = (registry: Registry): ContentIssue[] =>
+export const authoringIssues = (registry: Registry, { fits }: { fits?: BuildingFits } = {}): ContentIssue[] =>
   [
     ...templateFitIssues(registry),
     ...mapKitFitIssues(registry),
@@ -3700,7 +3696,7 @@ export const authoringIssues = (registry: Registry): ContentIssue[] =>
         : [],
     ),
     ...excludedPoolChoiceIssues(registry),
-    ...buildingBriefIssues(registry),
+    ...buildingBriefIssues(registry, fits),
   ].map(({ section, id, path, message }) => {
     const origin = registry.contentOrigins.get(`${section}:${id}`)!;
     return { source: origin.source, path: `${origin.path}${path}`, message };

@@ -80,7 +80,10 @@ const SCENARIO_SITES: Record<ScenarioKind, (options: ScenarioSiteOptions) => Sit
     }
     const composed = composeLayout(seed, registry, scenario);
     const layout = { ...composed.layout, authoredMarkers: scenario.population.authoredMarkers };
-    return new AuthoredSite(seed, registry, scale, layout, { eventRules: composed.eventRules });
+    return new AuthoredSite(seed, registry, scale, layout, {
+      eventRules: composed.eventRules,
+      composition: composed.composition,
+    });
   },
 };
 
@@ -245,7 +248,7 @@ export function createWorldSetup(
       { bottom: scale.minCy * CHUNK, top: (scale.maxCy + 1) * CHUNK - 1 },
       [
         ...authoredSkyBoxes(built?.authoredPlacements ?? []),
-        ...layoutVehicleSkyBoxes(registry, config.site, scale.blockSize),
+        ...layoutVehicleSkyBoxes(registry, built?.vehicles ?? [], scale.blockSize),
       ],
     ),
     site: built,

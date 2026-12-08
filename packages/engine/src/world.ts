@@ -1,5 +1,5 @@
 export { buildingSource, placementOf } from './core/authoredPlacement.ts';
-export { AuthoredSite } from './core/authoredSite.ts';
+export { AuthoredSite, type PlacedActorSpawn } from './core/authoredSite.ts';
 export { cellCondition } from './core/blockDamage.ts';
 export {
   type BashOutcome,
@@ -23,6 +23,12 @@ export { StressCity } from './core/city.ts';
 export { CitySite } from './core/citySite.ts';
 export { terrainSolid, worldMeleeBlocker, worldOpaque, worldSolid, worldSoundBlocking } from './core/collision.ts';
 export { createColumnSupply } from './core/columnSupply.ts';
+export {
+  type BuildingOrigin,
+  ComposedSiteRefusal,
+  type FillRowId,
+  type SiteComposition,
+} from './core/composeLayout.ts';
 export { CHUNK, chunkKey, compassBearing, toChunk, toLocal, type Vec3, yawFromBearing } from './core/coords.ts';
 export { DECAL_KINDS } from './core/decalKinds.ts';
 export type { FallRecord } from './core/fall.ts';
@@ -50,6 +56,7 @@ export {
 export { GENERATED_SITES } from './core/generatedSites.ts';
 export { climb, LadderHold } from './core/ladders.ts';
 export { type LampReach, LampReachCache, type LampReachTuning } from './core/lampReach.ts';
+export type { LootContext, LootPointSource } from './core/loot.ts';
 export { rotatedSize, rotationOf } from './core/orientation.ts';
 export { type PaperMapCoverage, paperMapBounds } from './core/paperMap.ts';
 export {
@@ -74,6 +81,7 @@ export {
 export { faceCell, type RayAt, raycast, type SolidAt, sweepCube } from './core/raycast.ts';
 export { BLOCK_SIZE, chunksFor, makeScale, type Scale, standingPosition, WORLD_BOTTOM_M } from './core/scale.ts';
 export { HORDE_MEMBERS, TEMPLATE_BLOCK_SIZE } from './core/settlementSpawns.ts';
+export { placementLootContext } from './core/site.ts';
 export { siteGenerationOf, sitePalette, terrainShapeOf } from './core/sitePalette.ts';
 export {
   type PlacedPowerDevice,

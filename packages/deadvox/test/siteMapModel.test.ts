@@ -22,8 +22,8 @@ const mapOf = (page: string) => {
   );
 };
 
-/** The layout the game builds for a link, through the game's own selection and URL config. */
-const gameLayout = (href: string) => {
+/** The layout the game builds for a link, and how it composed it, through the game's own selection and URL config. */
+const gameSite = (href: string) => {
   const url = new URL(href);
   const { query, hash, refused } = readPageUrl(url.search, url.hash);
   if (refused) {
@@ -39,7 +39,9 @@ const gameLayout = (href: string) => {
     throw new Error(`The game refused the link's content: ${JSON.stringify(selection.issues)}`);
   }
   const site = buildRunSite(configFromUrl(query, hash, selection.content, ragdollSweepViewer));
-  return site instanceof AuthoredSite ? site.layout : undefined;
+  return site instanceof AuthoredSite
+    ? { layout: site.layout, composition: site.composition }
+    : { layout: undefined, composition: undefined };
 };
 
 const NAMES_START_MOD = /start mod/;
@@ -57,10 +59,12 @@ describe('site map model', () => {
     expect(map.content.registry.scenarios.get('holdout')?.kind).toBe('composedSite');
     // A composed site places its buildings at build time, so an empty layout would mean the map skipped composing.
     expect(map.layout?.buildings.length).toBeGreaterThan(0);
+    // The record names what placed each building, so a missing one would compare equal on both sides.
+    expect(map.composition?.buildings.length).toBe(map.layout?.buildings.length);
 
     const link = debugGameHref(page(), { start: map.start!, seed }, { x: 0, z: 0 });
 
-    expect(gameLayout(link)).toEqual(map.layout);
+    expect(gameSite(link)).toEqual({ layout: map.layout, composition: map.composition });
   });
 
   it('refuses a site other than the one its start mod starts on', () => {
