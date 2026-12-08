@@ -18,7 +18,7 @@ import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { drawOnPlacementGrid, placementGridBetween, snapToPlacementGrid } from './placementGrid.ts';
 import { pickWeighted, Rng } from './random.ts';
-import type { ComposedSiteDef, FillAskDef, PlaceAskDef } from './schema/scenarios.ts';
+import type { ComposedSiteDef, EventRuleDef, FillAskDef, PlaceAskDef } from './schema/scenarios.ts';
 import type { KitPort, MapAssemblyDef, MapPoolDef, SiteLayoutDef } from './schema.ts';
 import { eligibilityExclusion, frontFacingTurn } from './settlementPools.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
@@ -35,6 +35,7 @@ import {
   placedPort,
   portsMate,
 } from './templates.ts';
+import { composeWaves, wavesIssues } from './waveDirector.ts';
 
 export interface SiteReservation {
   ask: string;
@@ -391,6 +392,7 @@ export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef
       }
     });
   });
+  issues.push(...wavesIssues(registry, scenario, anchors));
   const roaming = new Set<string>();
   scenario.population.roaming.forEach((group, index) => {
     if (roaming.has(group.id)) {
@@ -1313,6 +1315,39 @@ const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef
   );
 };
 
+const directedWaves = (
+  seed: number,
+  scenario: ComposedSiteDef,
+  anchors: Record<string, [number, number, number]>,
+): EventRuleDef[] => {
+  if (!scenario.waves) {
+    return [];
+  }
+  if (scenario.hordeCountBudget === undefined) {
+    throw new Error(`Composed site "${scenario.id}": waves need a horde count budget`);
+  }
+  return composeWaves({
+    seed,
+    scenarioId: scenario.id,
+    waves: scenario.waves,
+    anchors,
+    hordeCountBudget: scenario.hordeCountBudget,
+  });
+};
+
+// Validation bounds authored releases and the director bounds its own; this guards the invariant the session relies on.
+const assertReleasesWithinBudget = (scenario: ComposedSiteDef, rules: readonly EventRuleDef[]): void => {
+  const budget = scenario.hordeCountBudget;
+  for (const rule of rules) {
+    for (const effect of rule.effects) {
+      const total = effect.members.reduce((sum, { count }) => sum + count, 0);
+      if (budget !== undefined && total > budget) {
+        throw new Error(`Composed site "${scenario.id}": rule ${rule.id} releases ${total}, over its budget ${budget}`);
+      }
+    }
+  }
+};
+
 export const composeLayout = (
   seed: number,
   registry: Registry,
@@ -1321,7 +1356,7 @@ export const composeLayout = (
   layout: SiteLayoutDef;
   reservations: SiteReservation[];
   anchors: Record<string, [number, number, number]>;
-  eventRules: import('./schema/scenarios.ts').EventRuleDef[];
+  eventRules: EventRuleDef[];
 } => {
   const issues = composedSiteIssues(registry, scenario);
   if (issues.length > 0) {
@@ -1369,7 +1404,7 @@ export const composeLayout = (
     tracks,
   };
   const anchors = resolveAnchors({ seed, registry, scenario, layout, reservations });
-  const eventRules = scenario.eventRules.map((rule) => {
+  const authored = scenario.eventRules.map((rule) => {
     const rng = Rng.stream(seed, `site:${scenario.id}:wave:${rule.id}`);
     return {
       ...rule,
@@ -1379,6 +1414,8 @@ export const composeLayout = (
       }),
     };
   });
+  const eventRules = [...authored, ...directedWaves(seed, scenario, anchors)];
+  assertReleasesWithinBudget(scenario, eventRules);
   const hordes = scenario.population.roaming.map(({ id, at, members }) => {
     const [x, y, z] = anchors[at]!;
     const [mx, mz] = columnCentre([x, z]);

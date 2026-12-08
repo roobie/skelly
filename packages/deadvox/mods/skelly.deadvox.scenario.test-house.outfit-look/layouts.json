@@ -5,17 +5,17 @@
         {
           "outfitMix": "fixture_outfit_empty",
           "position": [-11, 21, 15],
-          "type": "shambler"
+          "type": "outfit_look_shambler"
         },
         {
           "outfitMix": "fixture_outfit_medical",
           "position": [-8, 21, 15],
-          "type": "shambler"
+          "type": "outfit_look_shambler"
         },
         {
           "outfitMix": "fixture_outfit_tools",
           "position": [-5, 21, 15],
-          "type": "shambler"
+          "type": "outfit_look_shambler"
         }
       ],
       "attemptPolicy": {

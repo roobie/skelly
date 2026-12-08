@@ -7,6 +7,7 @@ read_if:
   - you change supply guarantees or the boundary between wave content and runtime events
   - you change Holdout's starting building or decide whether it should force a base location
   - you change the relationship between Holdout PoI occupants and waves
+  - you change how a wave director composes waves, or what a run saves of them
 ---
 
 # 0010 Composed sites compile content asks into the authored layout
@@ -36,9 +37,11 @@ certificates as admission gates. See `packages/engine/src/core/composeLayout.ts`
 
 > What stays a hard guarantee is the count (each material class has at least 2 sources), not where they are.
 
-Anchors and wave clocks belong to content so mods choose placement kinds and pacing.
-The compiler resolves arrivals before the session, keeping event execution independent
-of world generation. Actor types own strength rather than wave-specific overrides.
+Anchors and wave pacing belong to content so mods choose placement kinds and pacing.
+Content either authors its waves as rows or names a wave director, which the compiler
+expands per seed (see "Wave director"). Either way the compiler resolves arrivals before
+the session, keeping event execution independent of world generation. Actor types own
+strength rather than wave-specific overrides.
 See `packages/engine/src/core/schema/scenarios.ts`, `ComposedSiteSchema`;
 `packages/deadvox/mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`; and
 `packages/engine/src/core/eventRules.ts`, `advanceEventRules`.
@@ -132,6 +135,53 @@ already find clear ground at a distance from the start. An open anchor is a seed
 the land, where an edge anchor is where a wave arrives. See
 `packages/engine/src/core/schema/scenarios.ts`, `ComposedSiteSchema`.
 
+## Wave director
+
+A wave director is content that the compiler expands, per seed, into ordinary event rules
+right after it resolves the anchors. Jsonnet is evaluated once per content, not per seed,
+so a schedule that differs between runs cannot be expanded there, and putting the seed
+into content would make content identity depend on it. The session therefore still
+receives explicit rows and never a wave-index formula, arrivals are resolved before it,
+and the schedule is finite because the director names a horizon. See
+`packages/engine/src/core/waveDirector.ts`, `composeWaves`, and
+`packages/engine/src/core/composeLayout.ts`, `composeLayout`.
+
+Nothing new is saved. The schedule is a definition, rebuilt from the seed and content on
+every load; the run keeps only its history, each rule's members, start anchor and firing,
+as it does for authored rules. Content identity and the simulation fingerprint refuse a
+save whose content or code changed, so a load recomposes the same rules. The run refuses
+a saved rule the recomposition lacks, and a recomposed rule the save never admitted
+cannot fire. See `packages/engine/src/core/scenarioRun.ts`, `ScenarioRun`. A director that ran during play would need its own saved state, a second
+clock beside the rule calendar and draws at firing time, the point most sensitive to
+frame timing.
+
+Time is cut into slots from the run's start, with at most one wave in a slot. Each beat
+walks a chain of weighted gaps across the slots, and an earlier beat takes a slot two
+beats land in, so "a probe most nights and a big wave every few" is two beats of one
+mechanism rather than two mechanisms. A beat may hold a due wave for a day phase; the
+compiler does not know the start's time of day, since two starts on one site would
+otherwise compose different worlds, so the phase condition is what keeps a wave to the
+night.
+
+A wave's size is a threat budget: the threat curve at its due time times a share drawn
+for the beat. It is spent on roster rows drawn uniformly among those unlocked, affordable
+and under their most, and the members never exceed the horde count budget. Costs and
+unlocks are the scenario's prices, not the actor's: a cost on the actor type would be one
+scenario's pacing spread across actor packs, and another scenario may price a kind
+differently.
+
+Each beat's gaps, each wave's arrival time and edge, and each wave's size draw from their
+own seeded streams. Retuning costs or the threat curve then moves no arrival time or edge
+on a seed, so one world can compare two tunings. An edge is drawn per wave from named
+anchors rather than as a fresh point, because only anchor resolution gives an arrival
+cleared, flattened ground.
+
+Validation refuses a director without a horde count budget, an edge that names no anchor,
+an arrival outside its slot, and a roster row that is unknown, cannot join a horde, repeated,
+may exceed the budget, or that no wave could field once it unlocks. The compiler also refuses
+any compiled release over the budget, guarding the bound the session relies on. See
+`packages/engine/src/core/waveDirector.ts`, `wavesIssues`.
+
 ## Growth constraints
 
 > 1. Asks are a union keyed by `kind`, so a new ask kind is one entry.
@@ -152,8 +202,9 @@ must agree with the generated land. See `packages/engine/src/core/composeLayout.
 
 Nesting and route diagnostics need their own mechanisms; these constraints keep their
 extension points open without pretending they are implemented.
-The event count safety bound and player-position horde target remain engine constraints;
-move their tuning to content when adding the corresponding budget and target mechanisms.
+The horde count budget is content and bounds every release, authored or directed, as the
+sum of its members. The player-position horde target remains an engine constraint; move
+it to content when adding a target mechanism.
 
 ## Rejected alternatives
 
