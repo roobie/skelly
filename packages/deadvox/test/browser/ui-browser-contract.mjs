@@ -2989,12 +2989,47 @@ try {
   );
   await notPlacedShown('crowdedlook', 'crowded');
   assert.equal(await mapPage.locator('#error').isVisible(), false, 'a crowded site is built, so no error shows');
+  // A seed sweep composes each seed in a worker and lists the seeds that missed; the crowded look crowds on every
+  // seed, so the sweep lists a crowded seed, and following it opens that seed's map with the summary kept.
+  await mapPage.fill('#sweep-from', '1');
+  await mapPage.fill('#sweep-to', '3');
+  await mapPage.click('#sweep-run');
+  await waitFor(
+    () => mapPage.evaluate(() => document.documentElement.dataset.sweep === 'done'),
+    'the seed sweep finishes',
+  );
+  assert.equal(new URL(mapPage.url()).searchParams.get('sweep'), '1..3', 'running a sweep names its range in the URL');
+  const collapsed = mapPage.locator('#sweep-table button[aria-expanded="false"]');
+  while ((await collapsed.count()) > 0) {
+    await collapsed.first().click();
+  }
+  const crowdedSeedLink = mapPage.locator('#sweep-table a[data-reason="crowded"]').first();
+  const crowdedSeed = Number(await crowdedSeedLink.getAttribute('data-seed'));
+  assert.ok(crowdedSeed >= 1 && crowdedSeed <= 3, `the sweep lists a crowded seed of its range: ${crowdedSeed}`);
+  await crowdedSeedLink.click();
+  // The look opened at the default seed, outside the range, so only following the link shows this seed.
+  await waitFor(
+    () =>
+      mapPage.evaluate(
+        (seed) =>
+          document.documentElement.dataset.seed === String(seed) &&
+          document.documentElement.dataset.ready === 'true' &&
+          Number(document.documentElement.dataset.notPlaced ?? 0) > 0,
+        crowdedSeed,
+      ),
+    `the review map shows crowded seed ${crowdedSeed} from the sweep`,
+  );
+  assert.ok(
+    (await mapPage.locator('#destinations [data-not-placed="crowded"]').count()) > 0,
+    'the seed the sweep names as crowded lists a crowded row',
+  );
+  assert.equal(new URL(mapPage.url()).searchParams.get('sweep'), '1..3', 'following an outlier keeps the sweep');
   await mapPage.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn(undefined))));
   assert.deepEqual(mapErrors, [], 'the review map raises no page errors');
   await mapPage.close();
 
   process.stdout.write(
-    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin and layer switch, review map refused and crowded asks.\n',
+    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin and layer switch, review map refused and crowded asks, review map seed sweep and outlier link.\n',
   );
 } catch (error) {
   if (viteDiagnostics.state !== 'listening') {

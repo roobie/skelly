@@ -39,6 +39,7 @@ import {
   valueClassColours,
 } from './siteMapOverlay.ts';
 import { type MapRender, mapColumns, renderMap } from './siteMapRender.ts';
+import { sweepPanel } from './siteMapSweepPanel.ts';
 import { MAP_LAYERS, type MapLayer, parseSeed, readSiteMapUrl, type SiteMapState, siteMapHref } from './siteMapUrl.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#map')!;
@@ -753,6 +754,11 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
   place(placement, previous?.model.bounds, model.bounds);
   clearSelection();
   updateWorldControls(model);
+  sweep.shown({
+    state: next,
+    composed: model.composition !== undefined,
+    colours: valueClassColours(model.composition),
+  });
   showLegend(model, generation.destinations, generation.notPlaced);
   updateLabel();
   void renderSurface(generation);
@@ -772,6 +778,15 @@ const navigate = (change: { seed?: number; site?: string }) => {
 };
 
 const stepSeed = (delta: number) => navigate({ seed: (state.seed + delta) | 0 });
+
+const sweep = sweepPanel({
+  openSeed: (seed) => navigate({ seed }),
+  seedHref: (seed) => siteMapHref(globalThis.location.href, { seed }),
+  rememberRange: (range) => {
+    state = { ...state, sweep: range };
+    globalThis.history.replaceState(historyEntry(), '', siteMapHref(globalThis.location.href, { sweep: range }));
+  },
+});
 
 /** Switches on the given layers, with their boxes checked to match; a card it showed may describe a hidden layer. */
 const showLayers = (next: readonly MapLayer[]) => {
@@ -979,6 +994,7 @@ if (overlay) {
       site: state.site,
       view,
       layers: [...layers],
+      sweep: state.sweep && 'refused' in state.sweep ? undefined : state.sweep,
     });
     if (show(next, savedViewport(event.state) ?? (next.site === state.site ? 'rebase' : 'fit'))) {
       showView(next.view);

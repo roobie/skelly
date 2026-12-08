@@ -44,6 +44,20 @@
       #card { position: absolute; z-index: 2; max-width: 300px; padding: 7px 9px; color: #f7f3e9; background: #17201de8; border-radius: 3px; font-size: 12px; line-height: 1.45; pointer-events: none; }
       #error { position: fixed; z-index: 3; left: 12px; bottom: 12px; max-width: 80%; color: #8b1720; background: #fff5ee; padding: 8px 10px; font-weight: 700; }
       #close { display: none; }
+      #sweep-form input { width: 6em; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; }
+      #sweep-drawer { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; max-height: 45%; display: flex; flex-direction: column; background: #f4f1e7f2; border-top: 1px solid #87948b; font-size: 12px; }
+      #sweep-drawer[hidden] { display: none; }
+      #sweep-drawer summary { padding: 6px 10px; font-weight: 700; cursor: pointer; }
+      #sweep-drawer .sweep-scroll { overflow: auto; padding: 0 10px 8px; }
+      #sweep-table { border-collapse: collapse; white-space: nowrap; }
+      #sweep-table th, #sweep-table td { padding: 2px 7px; text-align: right; border-bottom: 1px solid #d4d8ce; }
+      #sweep-table tr > th:first-child { text-align: left; }
+      #sweep-table td.empty { color: #a0302c; font-weight: 650; }
+      #sweep-table tr.outliers td { text-align: left; white-space: normal; background: #ebe7da; }
+      #sweep-table a { margin-right: 4px; color: #285844; }
+      #sweep-table a.shown { font-weight: 800; text-decoration: none; outline: 1px solid #285844; }
+      #sweep-table .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 1px solid #252d2b; }
+      #sweep-table button { padding: 1px 6px; }
       #seed-form input { width: 9em; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; }
       #site { width: 100%; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; background: #fbfbf6; }
       body.map-overlay #world { display: none; }
@@ -71,6 +85,10 @@
         <div id="map-label">PLAYTEST SITE · TOP VIEW</div>
         <div id="map-status" role="status">Loading authored world…</div>
         <div id="card" hidden></div>
+        <details id="sweep-drawer" open hidden>
+          <summary id="sweep-heading"></summary>
+          <div class="sweep-scroll"><table id="sweep-table"></table></div>
+        </details>
         <div id="hint">Drag to pan · wheel to zoom · hover a footprint for its card · click to pin it, with ground coordinates and a game link</div>
       </section>
       <aside id="controls">
@@ -90,6 +108,15 @@
             <input id="seed-input" inputmode="numeric" autocomplete="off" aria-label="Seed" />
           </form>
           <p id="seed-keys" class="quiet"></p>
+          <h2>Seed sweep</h2>
+          <form id="sweep-form" class="row">
+            <input id="sweep-from" inputmode="numeric" autocomplete="off" aria-label="First seed" placeholder="From" />
+            <input id="sweep-to" inputmode="numeric" autocomplete="off" aria-label="Last seed" placeholder="To" />
+            <button type="submit" id="sweep-run">Run</button>
+            <button type="button" id="sweep-stop" disabled>Stop</button>
+            <button type="button" id="sweep-clear">Clear</button>
+          </form>
+          <p id="sweep-progress" class="quiet" role="status"></p>
         </div>
         <h2>View</h2>
         <div class="row">

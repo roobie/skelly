@@ -95,8 +95,12 @@ export const bearingBetween = ([fromX, fromZ]: [number, number], [toX, toZ]: [nu
   // A camera yaw looks along (−sin yaw, −cos yaw), so this is the yaw facing the target.
   compassBearing(Math.atan2(-(toX - fromX), -(toZ - fromZ)));
 
-const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-const compassPoint = (bearing: number): string => COMPASS[Math.round(bearing / 45) % COMPASS.length]!;
+/** The compass points clockwise from north, as the card and the sweep's sectors name them. */
+export const COMPASS_POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+export type CompassPoint = (typeof COMPASS_POINTS)[number];
+/** The compass point a bearing falls in: eight sectors of 45°, centred on N, NE and so on. */
+export const compassPoint = (bearing: number): CompassPoint =>
+  COMPASS_POINTS[Math.round(bearing / 45) % COMPASS_POINTS.length]!;
 
 /**
  * A building a review walks to: every building but a road's transitions, measured from the player's start when the
