@@ -3,8 +3,11 @@ local site = import '../skelly.deadvox.scenario.holdout/holdout-site.libsonnet';
 local context = { usage: ['Residential'], tier: 'Tier1' };
 {
   templates: [{
-    id: 'wave_look_pad', size: [4, 1, 4], lootContext: context,
-    palette: { '=': 'dirt' }, layers: [['====', '====', '====', '====']],
+    // The start ask needs an entrance, and a storey needs headroom for a standing body above the dirt.
+    id: 'wave_look_pad', size: [4, 6, 4], lootContext: context,
+    palette: { '=': 'dirt', '.': 'air' },
+    layers: [['====', '====', '====', '====']] + [['....', '....', '....', '....'] for y in std.range(1, 5)],
+    access: { ground: 'ground', entrance: [2, 1, 2], storeys: [{ id: 'ground', floor: 1 }], stairs: [] },
   }],
   scenarios: [{
     id: 'holdout_waves_look', kind: 'composedSite', outbreakAgeGameHours: 24,
