@@ -9,6 +9,7 @@ read_if:
   - you change the map's destination list, hover card or what the card says about loot and occupants
   - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
   - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
+  - you change the seed sweep, its summary, its outlier rules or how it runs off the main thread
 ---
 
 # Review map
@@ -95,6 +96,45 @@ look's two starts show one each on every seed; open the map with `start=refusedl
 or `start=crowdedlook` and `mods=skelly.deadvox.scenario.not-placed-look`. See
 `mods/skelly.deadvox.scenario.not-placed-look/not-placed-look.jsonnet`, `refused_look`
 and `crowded_look`.
+
+## Summary across seeds
+
+One seed cannot say whether a site's design holds, so a sweep composes a range of seeds
+and sums, per place ask and per fill class, how often each was placed, how far its
+destinations stand from the start and in which directions, and which seeds failed or stood
+apart. Each seed is read through the functions the map draws with, so a summary never
+counts a seed differently from the map of that seed. See `src/siteMapSweep.ts`, `sweepSeed`
+and `sweepSummary`.
+
+Directions are the eight compass points the card names, measured from the player's start,
+so a summary column and a card cannot disagree. Four sectors would hide a missing
+diagonal, and sixteen would leave an ordinary class so few destinations per sector that
+its gaps would be chance. Coverage is the share of seeds with a destination in a sector,
+because a direction a player can never travel is what a review is looking for, not how
+many buildings stand there. The tool reports coverage and flags seeds; how much coverage
+a site needs is a design ruling for the scenario, not the tool's.
+
+A seed is flagged where the key failed (refused, crowded or short), where it errored, where
+its nearest destination of the key lies outside Tukey's fences of the sweep's nearest
+distances, or where it lacks a key in a sector at least half the seeds fill. The nearest
+destination is the trip a player takes. The fences are robust to the skew distances have,
+and an outlier cannot widen its own fence as it widens a standard deviation. Below four
+built seeds neither quartiles nor a share say what most seeds have, so no seed is flagged
+near, far or for a gap. Both sides count, because a valuable
+class leans away from home and so a prize near the start is the outlier. The half rule
+scales by itself: a rare prize seldom fills half the seeds in any sector, so it flags no
+gaps, while an ordinary class flags every seed with a hole. Each flagged seed links to its
+map, keeping the sweep, so Back returns to the summary.
+
+The sweep runs on a few workers, so the page stays responsive. Each worker selects the
+content through the page's own selection and builds each seed through the site build the
+map uses, without terrain or a raster, which a summary does not need; see
+`src/siteMapModel.ts`, `siteMapSite`. A seed composes in one synchronous call, so no
+message could interrupt it, and a stop terminates the workers instead. A range names the
+sweep in the link and runs on load, so a link reproduces the summary and a content
+recompile refreshes it; a range longer than `src/siteMapUrl.ts`, `SWEEP_MOST_SEEDS` is
+refused so a typo does not keep the machine busy for an hour. See
+`src/siteMapSweepRun.ts`, `runSweep`.
 
 ## Iterating on a site
 

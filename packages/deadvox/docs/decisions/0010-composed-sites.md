@@ -129,8 +129,9 @@ the seed left free, so a capped rest pool can still fall short on one seed and n
 is the only short row a seed can have, and validation cannot see it without composing seeds.
 
 The composer records what became of every cell and how far each row fell short, because a review of
-one seed must show what is missing rather than leave it silently empty, and #2294's seed sweep can
-read the same counts. See `packages/engine/src/core/composeLayout.ts`, `SiteComposition`.
+one seed must show what is missing rather than leave it silently empty, and the review map's seed
+sweep reads the same counts. See `packages/engine/src/core/composeLayout.ts`, `SiteComposition`, and
+`packages/deadvox/src/siteMapSweep.ts`, `sweepSummary`.
 
 A row may stand occupants around its buildings, as explicit layout actors on open ground near each
 one. Most buildings carry no spawn markers, and a destination's danger should follow the row that

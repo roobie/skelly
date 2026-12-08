@@ -1,0 +1,345 @@
+// What a seed sweep reads of each seed's site, and how it sums the seeds into one summary. The record is read from
+// the functions the map itself draws with, so a sweep never counts a seed differently from the map; why the sectors,
+// the outlier rules and the worker: `docs/review-map.md`, "Summary across seeds".
+
+import { COMPASS_POINTS, type CompassPoint, compassPoint, destinations } from './siteMapInspect.ts';
+import type { SiteMapSite } from './siteMapModel.ts';
+
+/** One seed's outcome as plain data, so it crosses from a worker to the page. */
+export interface SweepRecord {
+  seed: number;
+  /** Set when the game refuses the site: the place ask that did not fit. */
+  refused?: { ask: string };
+  /** Set when building the site failed for any reason but a refusal: the message the map would show. */
+  error?: string;
+  destinations: { group: string; pool: string | undefined; distance: number; bearing: number }[];
+  /** Each fill row's counts, with how many of its cells were crowded or left short. */
+  rows: { ask: string; pool: string; asked: number; placed: number; crowded: number; short: number }[];
+}
+
+/** One seed's record from building its site; a refusal is a record, and so is any other failure. */
+export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord => {
+  let site: SiteMapSite;
+  try {
+    site = build();
+  } catch (error) {
+    return { seed, error: error instanceof Error ? error.message : String(error), destinations: [], rows: [] };
+  }
+  const rows = (site.composition?.fills ?? []).flatMap(({ ask, rows: fillRows, cells }) =>
+    fillRows.map(({ fillRow, pool, asked, placed }) => {
+      const own = cells.filter((cell) => cell.fillRow === fillRow);
+      return {
+        ask,
+        pool,
+        asked,
+        placed,
+        crowded: own.filter(({ outcome }) => outcome === 'crowded').length,
+        short: own.filter(({ outcome }) => outcome === 'short').length,
+      };
+    }),
+  );
+  return {
+    seed,
+    ...(site.refusal ? { refused: { ask: site.refusal.ask } } : {}),
+    destinations: destinations(site).flatMap(({ group, pool, fromStart }) =>
+      fromStart ? [{ group, pool, distance: fromStart.distance, bearing: fromStart.bearing }] : [],
+    ),
+    rows,
+  };
+};
+
+type SweepOutlierReason = 'refused' | 'crowded' | 'short' | 'near' | 'far' | 'gap' | 'error';
+
+export interface SweepOutlier {
+  seed: number;
+  reason: SweepOutlierReason;
+  /** What made it one: the empty sectors of a gap, the distance of a near or far seed, an error's message. */
+  detail?: string;
+}
+
+/** Nearest-rank quantiles, exact on the small sweeps a review runs. */
+interface SweepDistances {
+  count: number;
+  min: number;
+  p10: number;
+  median: number;
+  p90: number;
+  max: number;
+}
+
+interface SweepSector {
+  point: CompassPoint;
+  /** The share of built seeds with at least one destination in the sector. */
+  coverage: number;
+  meanPerSeed: number;
+  medianDistance: number | undefined;
+}
+
+/** One summary row: a place ask, or a fill ask's value class, or every destination. */
+export interface SweepKey {
+  label: string;
+  /** A fill class's pool, which its legend swatch is keyed by; absent for a place ask and for every destination. */
+  pool: string | undefined;
+  asked: number;
+  placed: number;
+  distances: SweepDistances | undefined;
+  sectors: SweepSector[];
+  crowdedCells: number;
+  crowdedSeeds: number;
+  shortSeeds: number;
+  refusedSeeds: number;
+  /** In seed order. */
+  outliers: SweepOutlier[];
+}
+
+export interface SweepSummary {
+  /** Seeds summed, built or not. */
+  seeds: number;
+  /** Seeds whose site was built; only these enter the rates, distances and sectors. */
+  built: number;
+  refused: number[];
+  errored: number[];
+  /** Every destination first, then each key in the order the seeds first show it. */
+  keys: SweepKey[];
+}
+
+type Destination = SweepRecord['destinations'][number];
+type Row = SweepRecord['rows'][number];
+
+/** How one key reads a seed's record. */
+interface KeyReader {
+  label: string;
+  pool: string | undefined;
+  /** Each destination's key, whether it is a fill's value class or a place ask; also the key of the every-row. */
+  matches: (destination: Destination) => boolean;
+  rows: (record: SweepRecord) => Row[];
+  /** What the key asked for and placed on one built seed. */
+  counts: (record: SweepRecord) => { asked: number; placed: number };
+  refusedBy: (record: SweepRecord) => boolean;
+}
+
+/** The value at rank ⌈p·n⌉ of the sorted values. */
+const nearestRank = (sorted: readonly number[], p: number): number =>
+  sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)]!;
+
+const distancesOf = (values: readonly number[]): SweepDistances | undefined => {
+  if (values.length === 0) {
+    return undefined;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  return {
+    count: sorted.length,
+    min: sorted[0]!,
+    p10: nearestRank(sorted, 0.1),
+    median: nearestRank(sorted, 0.5),
+    p90: nearestRank(sorted, 0.9),
+    max: sorted.at(-1)!,
+  };
+};
+
+/**
+ * Quartiles mean nothing on fewer seeds than this, so no fence is drawn below it; nor does a share of so few seeds say
+ * what most seeds have, so no gap is flagged either.
+ */
+const LEAST_SEEDS = 4;
+
+/** Tukey's fences over the values: an outlier cannot widen its own fence as it widens a standard deviation. */
+const fences = (values: readonly number[]): { low: number; high: number } | undefined => {
+  if (values.length < LEAST_SEEDS) {
+    return undefined;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  const q1 = nearestRank(sorted, 0.25);
+  const q3 = nearestRank(sorted, 0.75);
+  return { low: q1 - 1.5 * (q3 - q1), high: q3 + 1.5 * (q3 - q1) };
+};
+
+/** A sector most seeds fill: a seed without it there lacks a direction the others have. */
+const GAP_COVERAGE = 0.5;
+
+const metres = (value: number) => `${Math.round(value)} m`;
+
+const sectorsOf = (built: readonly SweepRecord[], reader: KeyReader): SweepSector[] =>
+  COMPASS_POINTS.map((point) => {
+    const perSeed = built.map((record) =>
+      record.destinations.filter(
+        (destination) => reader.matches(destination) && compassPoint(destination.bearing) === point,
+      ),
+    );
+    const all = perSeed.flat();
+    return {
+      point,
+      coverage: built.length === 0 ? 0 : perSeed.filter((list) => list.length > 0).length / built.length,
+      meanPerSeed: built.length === 0 ? 0 : all.length / built.length,
+      medianDistance: distancesOf(all.map(({ distance }) => distance))?.median,
+    };
+  });
+
+/** Near and far seeds by the nearest destination of the key, the trip a player takes, against the sweep's fences. */
+const distanceOutliers = (built: readonly SweepRecord[], reader: KeyReader): SweepOutlier[] => {
+  const nearest = built.flatMap((record) => {
+    const own = record.destinations.filter(reader.matches).map(({ distance }) => distance);
+    return own.length > 0 ? [{ seed: record.seed, distance: Math.min(...own) }] : [];
+  });
+  const fence = fences(nearest.map(({ distance }) => distance));
+  if (!fence) {
+    return [];
+  }
+  return nearest.flatMap(({ seed, distance }): SweepOutlier[] => {
+    if (distance < fence.low) {
+      return [{ seed, reason: 'near', detail: metres(distance) }];
+    }
+    return distance > fence.high ? [{ seed, reason: 'far', detail: metres(distance) }] : [];
+  });
+};
+
+const gapOutliers = (built: readonly SweepRecord[], reader: KeyReader, sectors: readonly SweepSector[]) => {
+  if (built.length < LEAST_SEEDS) {
+    return [];
+  }
+  const usual = sectors.filter(({ coverage }) => coverage >= GAP_COVERAGE).map(({ point }) => point);
+  return built.flatMap((record): SweepOutlier[] => {
+    const held = new Set(record.destinations.filter(reader.matches).map(({ bearing }) => compassPoint(bearing)));
+    const empty = usual.filter((point) => !held.has(point));
+    return empty.length > 0 ? [{ seed: record.seed, reason: 'gap', detail: empty.join(', ') }] : [];
+  });
+};
+
+const failureOutliers = (records: readonly SweepRecord[], reader: KeyReader): SweepOutlier[] =>
+  records.flatMap((record): SweepOutlier[] => {
+    if (reader.refusedBy(record)) {
+      return [{ seed: record.seed, reason: 'refused' }];
+    }
+    const rows = reader.rows(record);
+    const crowded = rows.reduce((sum, row) => sum + row.crowded, 0);
+    const short = rows.reduce((sum, row) => sum + row.short, 0);
+    return [
+      ...(crowded > 0 ? [{ seed: record.seed, reason: 'crowded' as const, detail: `${crowded} cells` }] : []),
+      ...(short > 0 ? [{ seed: record.seed, reason: 'short' as const, detail: `${short} cells` }] : []),
+    ];
+  });
+
+const summed = (records: readonly SweepRecord[], read: (record: SweepRecord) => number) =>
+  records.reduce((sum, record) => sum + read(record), 0);
+
+const keySummary = (
+  records: readonly SweepRecord[],
+  built: readonly SweepRecord[],
+  reader: KeyReader,
+  extra: readonly SweepOutlier[],
+): SweepKey => {
+  const sectors = sectorsOf(built, reader);
+  const rowsOf = (record: SweepRecord) => reader.rows(record);
+  return {
+    label: reader.label,
+    pool: reader.pool,
+    asked: summed(built, (record) => reader.counts(record).asked),
+    placed: summed(built, (record) => reader.counts(record).placed),
+    distances: distancesOf(
+      built.flatMap((record) => record.destinations.filter(reader.matches).map(({ distance }) => distance)),
+    ),
+    sectors,
+    crowdedCells: summed(built, (record) => rowsOf(record).reduce((sum, row) => sum + row.crowded, 0)),
+    crowdedSeeds: built.filter((record) => rowsOf(record).some(({ crowded }) => crowded > 0)).length,
+    shortSeeds: built.filter((record) => rowsOf(record).some(({ short }) => short > 0)).length,
+    refusedSeeds: records.filter(reader.refusedBy).length,
+    outliers: [
+      ...failureOutliers(records, reader),
+      ...distanceOutliers(built, reader),
+      ...gapOutliers(built, reader, sectors),
+      ...extra,
+    ].sort((a, b) => a.seed - b.seed),
+  };
+};
+
+/** A place ask's reader: it asks for one building on each built seed. */
+const placeReader = (ask: string): KeyReader => {
+  const matches = (destination: Destination) => destination.group === ask && destination.pool === undefined;
+  return {
+    label: ask,
+    pool: undefined,
+    matches,
+    rows: () => [],
+    counts: (record) => ({ asked: 1, placed: record.destinations.some(matches) ? 1 : 0 }),
+    refusedBy: (record) => record.refused?.ask === ask,
+  };
+};
+
+/** A fill class's reader: its rows' counts, summed, over the cells they claimed; held and open cells are no asks. */
+const classReader = (ask: string, pool: string): KeyReader => {
+  const rows = (record: SweepRecord) => record.rows.filter((row) => row.ask === ask && row.pool === pool);
+  return {
+    label: `${ask} · ${pool}`,
+    pool,
+    matches: (destination) => destination.group === ask && destination.pool === pool,
+    rows,
+    counts: (record) => ({
+      asked: rows(record).reduce((sum, row) => sum + row.asked, 0),
+      placed: rows(record).reduce((sum, row) => sum + row.placed, 0),
+    }),
+    refusedBy: () => false,
+  };
+};
+
+/** The keys in the order the seeds first show them, seed by seed: the scenario's ask order and the legend's. */
+const readersOf = (records: readonly SweepRecord[]): KeyReader[] => {
+  const readers = new Map<string, KeyReader>();
+  const add = (id: string, reader: () => KeyReader) => {
+    if (!readers.has(id)) {
+      readers.set(id, reader());
+    }
+  };
+  for (const record of records) {
+    for (const { group, pool } of record.destinations) {
+      if (pool === undefined) {
+        add(`place:${group}`, () => placeReader(group));
+      } else {
+        add(`class:${group}:${pool}`, () => classReader(group, pool));
+      }
+    }
+    for (const { ask, pool } of record.rows) {
+      add(`class:${ask}:${pool}`, () => classReader(ask, pool));
+    }
+    if (record.refused) {
+      const { ask } = record.refused;
+      add(`place:${ask}`, () => placeReader(ask));
+    }
+  }
+  return [...readers.values()];
+};
+
+/**
+ * Sums the records into one summary. Records are taken in seed order whatever order they arrive in, since a worker
+ * pool returns seeds as they finish.
+ */
+export const sweepSummary = (unordered: readonly SweepRecord[]): SweepSummary => {
+  const records = [...unordered].sort((a, b) => a.seed - b.seed);
+  const built = records.filter(({ refused, error }) => !(refused || error !== undefined));
+  const readers = readersOf(records);
+  const keys = readers.map((reader) => keySummary(records, built, reader, []));
+  const every: KeyReader = {
+    label: 'All destinations',
+    pool: undefined,
+    matches: () => true,
+    rows: () => [],
+    counts: (record) =>
+      readers.reduce(
+        (sum, reader) => {
+          const { asked, placed } = reader.counts(record);
+          return { asked: sum.asked + asked, placed: sum.placed + placed };
+        },
+        { asked: 0, placed: 0 },
+      ),
+    refusedBy: () => false,
+  };
+  const errors = records.flatMap(({ seed, error }): SweepOutlier[] =>
+    error === undefined ? [] : [{ seed, reason: 'error', detail: error }],
+  );
+  return {
+    seeds: records.length,
+    built: built.length,
+    refused: records.filter(({ refused }) => refused).map(({ seed }) => seed),
+    errored: records.filter(({ error }) => error !== undefined).map(({ seed }) => seed),
+    keys: [keySummary(records, built, every, errors), ...keys],
+  };
+};
