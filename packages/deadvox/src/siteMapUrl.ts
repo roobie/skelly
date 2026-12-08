@@ -17,6 +17,38 @@ const readLayers = (value: string | null): MapLayer[] => {
   return MAP_LAYERS.filter((layer) => named.has(layer));
 };
 
+/**
+ * The most seeds one sweep composes, so a typo such as `1..1000000` is refused rather than quietly keeping the machine
+ * busy for an hour.
+ * @internal Exported for tests.
+ */
+export const SWEEP_MOST_SEEDS = 1000;
+
+/** A seed sweep's range, both ends included. */
+export interface SweepRange {
+  from: number;
+  to: number;
+}
+
+const SWEEP_RANGE = /^(.+)\.\.(.+)$/;
+
+/** A `FROM..TO` range of whole seeds, or why it is refused: unreadable, reversed or longer than the cap. */
+export const parseSweep = (text: string): SweepRange | { refused: string } => {
+  const ends = SWEEP_RANGE.exec(text.trim());
+  const from = ends && parseSeed(ends[1]!);
+  const to = ends && parseSeed(ends[2]!);
+  if (from === undefined || from === null || to === undefined || to === null) {
+    return { refused: `"${text}" is not a range of whole seeds, FROM..TO` };
+  }
+  if (to < from) {
+    return { refused: `The range ${from}..${to} runs backwards` };
+  }
+  if (to - from + 1 > SWEEP_MOST_SEEDS) {
+    return { refused: `The range ${from}..${to} holds more than ${SWEEP_MOST_SEEDS} seeds` };
+  }
+  return { from, to };
+};
+
 /** Where the debug game's overlay map centres and marks the player; absent on the standalone page. */
 interface SiteMapOverlay {
   center: { x: number; z: number };
@@ -33,6 +65,8 @@ export interface SiteMapState {
   view: SiteMapView;
   /** The layers switched on; absent from the URL, none. */
   layers: MapLayer[];
+  /** The seed sweep the link runs, or why its range is refused; absent from the URL, none. */
+  sweep: SweepRange | { refused: string } | undefined;
   mods: string[];
   startMod: StartModRequest | undefined;
   /** Overrides the start's; absent keeps it. */
@@ -61,6 +95,7 @@ export const readSiteMapUrl = (params: URLSearchParams): SiteMapState => {
     start: params.get('start') ?? undefined,
     view: params.get('view') === 'satellite' ? 'satellite' : 'topographic',
     layers: readLayers(params.get('layers')),
+    sweep: params.has('sweep') ? parseSweep(params.get('sweep')!) : undefined,
     mods: bundledModIdsFromUrl(params),
     startMod: startModFromUrl(params),
     ...mapWorldShape(params),
@@ -80,7 +115,10 @@ export const readSiteMapUrl = (params: URLSearchParams): SiteMapState => {
 /** The map's link with only what changed rewritten, so the content selection and world shape stay as linked. */
 export const siteMapHref = (
   href: string,
-  change: Partial<Pick<SiteMapState, 'seed' | 'view' | 'layers'>> & { site?: string | undefined },
+  change: Partial<Pick<SiteMapState, 'seed' | 'view' | 'layers'>> & {
+    site?: string | undefined;
+    sweep?: SweepRange | undefined;
+  },
 ): string => {
   const url = new URL(href);
   if (change.seed !== undefined) {
@@ -95,6 +133,13 @@ export const siteMapHref = (
       url.searchParams.delete('layers');
     } else {
       url.searchParams.set('layers', layers.join(','));
+    }
+  }
+  if ('sweep' in change) {
+    if (change.sweep === undefined) {
+      url.searchParams.delete('sweep');
+    } else {
+      url.searchParams.set('sweep', `${change.sweep.from}..${change.sweep.to}`);
     }
   }
   if ('site' in change) {

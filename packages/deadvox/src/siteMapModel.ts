@@ -102,7 +102,10 @@ export const siteMapContent = (intake: ModIntake, state: Pick<SiteMapState, 'mod
  * start is the one the overlay names, else the start mod's, else the content's; a named start or a start mod fixes
  * the site, so naming another is refused rather than drawing a world the linked run never builds.
  */
-const startOfSite = (content: StartupContent, state: SiteMapState): { site: string; start: StartDef | undefined } => {
+const startOfSite = (
+  content: StartupContent,
+  state: Pick<SiteMapState, 'site' | 'start'>,
+): { site: string; start: StartDef | undefined } => {
   const runStart = requireStart(content, state.start ?? runStartId(content), true);
   const site = state.site ?? runStart.site;
   if (!isReviewSite(site, content.registry, true)) {
@@ -186,8 +189,16 @@ const buildOrRefusal = (config: GameConfig, registry: StartupContent['registry']
   }
 };
 
-/** Builds the site through the game's own path, so the map draws the layout the game builds for this seed. */
-export const siteMapModel = (content: StartupContent, state: SiteMapState): SiteMapModel => {
+/** What the map reads of the built site, without the ground and raster a drawing needs. */
+export type SiteMapSite = Pick<
+  SiteMapModel,
+  'content' | 'config' | 'layout' | 'composition' | 'inspection' | 'refusal' | 'start'
+>;
+
+/** What building one seed's site reads of the map's state. */
+export type SiteMapSiteRequest = Pick<SiteMapState, 'seed' | 'site' | 'start' | 'storeys' | 'density'>;
+
+const builtSite = (content: StartupContent, state: SiteMapSiteRequest) => {
   const { registry } = content;
   const { site, start } = startOfSite(content, state);
   const config = makeConfig(state.seed, defaultViewRadiusM(content), content);
@@ -200,7 +211,21 @@ export const siteMapModel = (content: StartupContent, state: SiteMapState): Site
     ...(start ? { startId: start.id } : {}),
   });
   const built = buildOrRefusal(config, registry);
-  const { layout, composition, inspection, refusal } = drawnSite(built);
+  return { built, site: { content, config, start, ...drawnSite(built) } satisfies SiteMapSite };
+};
+
+/**
+ * Builds the site through the game's own path, as the map does, for a reader that draws nothing: the seed sweep. See
+ * `docs/review-map.md`, "Summary across seeds".
+ */
+export const siteMapSite = (content: StartupContent, state: SiteMapSiteRequest): SiteMapSite =>
+  builtSite(content, state).site;
+
+/** Builds the site through the game's own path, so the map draws the layout the game builds for this seed. */
+export const siteMapModel = (content: StartupContent, state: SiteMapState): SiteMapModel => {
+  const { registry } = content;
+  const { built, site } = builtSite(content, state);
+  const { config, layout } = site;
   const terrain = createTerrainEvaluator({
     seed: config.seed,
     scale: config.scale,
@@ -218,13 +243,7 @@ export const siteMapModel = (content: StartupContent, state: SiteMapState): Site
     maxZ: Math.round(requested.maxZ / BLOCK_SIZE),
   };
   return {
-    content,
-    config,
-    layout,
-    composition,
-    inspection,
-    refusal,
-    start,
+    ...site,
     terrain,
     bounds: {
       minX: blocks.minX * BLOCK_SIZE,
