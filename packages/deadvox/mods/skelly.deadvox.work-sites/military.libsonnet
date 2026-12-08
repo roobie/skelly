@@ -15,7 +15,7 @@ local rack(facing) = t.stocked('rifle_rack', 3, 'armoury_arms', facing);
 local ammo = t.stocked('ammo_crate', 2, 'armoury_ammunition');
 local locker = t.stocked('footlocker', 1, 'equipment_locker');
 local fieldDesk(facing='n', loot='hq_field_supplies') = t.stocked('field_desk', 2, loot, facing);
-local cabinet = t.stocked('hq_weapon_cabinet', 5, 'armoury_cabinet');
+local cabinet = t.stocked('hq_weapon_cabinet', 5, 'armoury_arms');
 local cot = t.thing('camp_cot', 1);
 {
   briefs: [
@@ -55,18 +55,23 @@ local cot = t.thing('camp_cot', 1);
     },
     brief {
       id: 'armoury',
-      plot: { along: 24, depth: 20 },
+      plot: { along: 40, depth: 32 },
       styles: ['work_site_block'],
       program: {
-        guard_room: { purpose: 'The room every visitor passes: the duty desk and the issue log, in front of the inner door.' },
-        arms_room: { purpose: 'The strongroom: rifle racks on the wall by the door, ammunition stacked at the sides, cabinets across the back.' },
+        guard_room: { purpose: 'The room every visitor passes: the duty desk and the log, in front of the barred inner door.' },
+        issue_room: { purpose: 'Where arms were signed out over the counter, the clerk behind it and the stores shelf at his back.' },
+        cleaning_room: { purpose: 'Benches where weapons were stripped and cleaned after firing, and the kit lockers.' },
+        arms_store: { purpose: 'The strongroom: rifle racks down both walls, the locked cabinets across the back.' },
+        magazine: { purpose: 'Ammunition boxes stacked in rows either side of one way in, apart from the arms.' },
       },
       references: [
-        'Unit armouries and ammunition stores of the 1960s to 1980s: a windowless reinforced-concrete box with a guard ' +
-        'room in front and one steel door into the store behind.',
+        'Unit armouries and ammunition stores of the 1960s to 1980s: a windowless reinforced-concrete block with a guard ' +
+        'room in front, one barred door to the stores behind it, arms and ammunition kept in separate rooms.',
       ],
-      facade: 'A blank concrete front with one door, no windows, and sandbag walls flanking the way in.',
-      cover: 'Hard cover everywhere and one way through: the inner door is a choke point for whoever holds either side of it.',
+      facade: 'A tall blank concrete front with one steel door, no windows, a band of sandbag blast walls across it and a ' +
+              'military vehicle parked to one side.',
+      cover: 'Hard cover everywhere and one way through: the barred inner door is a choke point for whoever holds either ' +
+             'side of it, and the stores open off one corridor behind it.',
     },
   ],
   sites: [
@@ -136,14 +141,54 @@ local cot = t.thing('camp_cot', 1);
         f: fieldDesk(), k: t.crate('camp_supplies'), y: soldier, z: soldier,
       }),
     }),
-    kit.site(site('military_armoury', 'armoury', 'Tier3', ['work_site_block']) + plans.oneStorey(plans.bunker, {
-      guard_room: plans.bunker.front, arms_room: plans.bunker.back,
-    }) {
-      legend: plans.legend(plans.bunker, {
+    // Guard room, issue room and cleaning room across the front, a corridor behind the barred inner door, and the arms
+    // store and the magazine apart at the back; the vehicle stands in the yard beside it.
+    kit.site(site('military_armoury', 'armoury', 'Tier3', ['work_site_block']) {
+      storeys: [{
+        id: 'ground',
+        height: 9,
+        rooms: { guard_room: [16, 8], issue_room: [24, 9], cleaning_room: [4, 8], arms_store: [7, 20], magazine: [22, 20] },
+        plan: [
+            ',,,,,,,,,,,,,,,,::::,,,,,,,,,,,,,,,,,,',
+            'xxxxxxxxxxxxxxxx;;;;xxxxxxxxxxxxxxxxxx',
+            'xxxxxxxxxxxxxxxx;;;;xxxxxxxxxxxxxxxxxx',
+            'xxxxxxxxxxxxxxxx;;;;xxxxxxxxxxxxxxxxxx',
+            '################AA#############,,,,,,,',
+            '#www__www.#fff..__L#....z...V.#,,,,,,,',
+            '#www__www.#fff..__L#........V.#,hhhhh,',
+            '#...__....#.....__.#.CCCCCC...#,hhhhh,',
+            '#...__....#.y...__.#....__....#,hhhhh,',
+            '#kk.__..L.#.....__.#....__....#,hhhhh,',
+            '#kk.__..L.#.....__.#....__....#,hhhhh,',
+            '####oo##########BB######oo#####,hhhhh,',
+            '#_____________________________#,hhhhh,',
+            '#_____________________________#,hhhhh,',
+            '#######oo#############oo#######,hhhhh,',
+            '#......__......#.aa...__..aa..#,hhhhh,',
+            '#......__......#.aa...__..aa..#,,,,,,,',
+            '#R.....__.....Q#.aa...__..aa..#,,,,,,,',
+            '#R.....__.....Q#.aa...__..aa..#,,,,,,,',
+            '#R.....__.....Q#......__......#,,,,,,,',
+            '#R..z..__.....Q#....y.__......#,,,,,,,',
+            '#R.....__.....Q#.aa...__..aa..#,,,,,,,',
+            '#R.....__.....Q#.aa...__..aa..#,,,,,,,',
+            '#R.....__.....Q#......__......#,,,,,,,',
+            '#R.....__.....Q#......__......#,,,,,,,',
+            '#R.....__.....Q#.aa...__..aa..#,,,,,,,',
+            '#R.....__.....Q#.aa...__..aa..#,,,,,,,',
+            '#R..HHH..GGG..Q#..............#,,,,,,,',
+            '#R..HHH..GGG..Q#.............c#,,,,,,,',
+            '###############################,,,,,,,',
+        ],
+      }],
+      legend: {
         A: t.door('steel_armoury_door'), B: t.door('steel_armoury_door'), x: t.sandbags,
-        f: fieldDesk('s'), L: locker, R: rack('s'), Q: rack('s'), a: ammo, b: ammo, H: cabinet, G: cabinet,
-        y: soldier, z: soldier,
-      }),
+        f: fieldDesk('s'), L: t.stocked('footlocker', 1, 'equipment_locker', 'e'), w: t.thing('workbench', 2),
+        k: t.crate('camp_supplies'), C: t.thing('counter', 2, 's'), V: t.shelf('site_military_stores', 'w'),
+        R: rack('e'), Q: rack('w'), H: cabinet, G: cabinet, a: ammo, c: t.stocked('ammo_can', 1, 'armoury_ammunition'),
+        h: t.outdoors(t.thing('site_hulk_tactical', 4)), y: soldier, z: soldier,
+      },
+      entrance: [16, 6],
     }),
     kit.site(site('military_supply_depot', 'works_depot', 'Tier3',
                   ['work_site_sheet', 'work_site_block', 'work_site_brick', 'work_site_render'])

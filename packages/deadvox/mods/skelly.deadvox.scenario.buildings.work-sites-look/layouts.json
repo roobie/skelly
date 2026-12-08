@@ -45,7 +45,7 @@
           "template": "military_armoury"
         },
         {
-          "position": [50, 21, 44],
+          "position": [59, 21, 44],
           "rotation": 0,
           "template": "military_supply_depot"
         },
