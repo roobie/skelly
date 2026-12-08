@@ -1,6 +1,6 @@
 // BR's rulings on Holdout's wave pacing (`docs/holdout.md`, "Waves and attention") hold for any tuning, so these cases
 // compose Holdout's own director on a few seeds and check the rulings, not the seeded schedule they produce.
-import { requireDayCycle } from '@skelly/engine/content';
+import { type Registry, requireDayCycle } from '@skelly/engine/content';
 import type { EventRuleDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import { gameHours } from '@skelly/engine/internal/core/time.ts';
 import { composeWaves } from '@skelly/engine/internal/core/waveDirector.ts';
@@ -12,6 +12,7 @@ import { withReusedBuilds } from './bundledContentReuse.ts';
 
 const SEEDS = [1, 2, 3, 5];
 const DAY = 24;
+const DAY_SECONDS = gameHours(DAY);
 
 const holdout = (mod: string) => {
   const selected = withReusedBuilds(() => selectBundledMods(productModIntake, [mod]));
@@ -29,6 +30,25 @@ const holdout = (mod: string) => {
 };
 
 const beatOf = (rule: EventRuleDef) => rule.id.split(':')[1];
+const slotOf = (rule: EventRuleDef) => Number(rule.id.split(':')[2]);
+const STEP = gameHours(0.05);
+
+/** Day phases by time since Holdout's run started, which begins at its start row's time of day. */
+const runClock = (registry: Registry) => {
+  const cycle = requireDayCycle(registry);
+  const startOfDay = registry.starts.get('holdout')!.startTimeGameTimeOfDay!;
+  const phase = (sinceStart: number) => dayPhaseAt(cycle, startOfDay + sinceStart).phase;
+  /** When a wave due at `due` and held to night is released. */
+  const nightRelease = (due: number) => {
+    let released = due;
+    while (phase(released) !== 'night') {
+      released += STEP;
+    }
+    return released;
+  };
+  const timeOfDay = (sinceStart: number) => (((startOfDay + sinceStart) % DAY_SECONDS) + DAY_SECONDS) % DAY_SECONDS;
+  return { phase, nightRelease, timeOfDay };
+};
 
 it('holds every Holdout wave to night for the first five days and no wave after', () => {
   const { compose } = holdout('skelly.deadvox.scenario.holdout');
@@ -45,31 +65,40 @@ it('holds every Holdout wave to night for the first five days and no wave after'
 
 it('brings Holdout’s first probe on the first night and no big wave before three days', () => {
   const { registry, compose } = holdout('skelly.deadvox.scenario.holdout');
-  const cycle = requireDayCycle(registry);
-  const startOfDay = registry.starts.get('holdout')!.startTimeGameTimeOfDay!;
-  const phase = (sinceStart: number) => dayPhaseAt(cycle, startOfDay + sinceStart).phase;
-  const step = gameHours(0.05);
-  let nightfall = 0;
-  while (phase(nightfall) !== 'night') {
-    nightfall += step;
-  }
-  let firstNightEnd = nightfall;
+  const { phase, nightRelease } = runClock(registry);
+  let firstNightEnd = nightRelease(0);
   while (phase(firstNightEnd) === 'night') {
-    firstNightEnd += step;
+    firstNightEnd += STEP;
   }
   for (const seed of SEEDS) {
     const rules = compose(seed);
     const [first] = rules;
     expect(beatOf(first!)).toBe('probe');
-    let released = first!.trigger.afterGameHours;
-    while (phase(released) !== 'night') {
-      released += step;
-    }
-    expect(released).toBeLessThan(firstNightEnd);
+    expect(nightRelease(first!.trigger.afterGameHours)).toBeLessThan(firstNightEnd);
     for (const rule of rules.filter((candidate) => beatOf(candidate) === 'big')) {
       expect(rule.trigger.afterGameHours).toBeGreaterThanOrEqual(gameHours(3 * DAY));
     }
   }
+});
+
+it('releases every Holdout wave inside its own slot, so none skips or doubles into a neighbouring one', () => {
+  const { registry, waves, compose } = holdout('skelly.deadvox.scenario.holdout');
+  const { nightRelease } = runClock(registry);
+  for (const rule of SEEDS.flatMap(compose)) {
+    const released = rule.conditions.length > 0 ? nightRelease(rule.trigger.afterGameHours) : rule.trigger.afterGameHours;
+    expect(released).toBeGreaterThanOrEqual(slotOf(rule) * waves.slotGameHours);
+    expect(released).toBeLessThan((slotOf(rule) + 1) * waves.slotGameHours);
+  }
+});
+
+it('lets Holdout waves after the night hold arrive in the small hours as well as by day', () => {
+  const { registry, compose } = holdout('skelly.deadvox.scenario.holdout');
+  const { phase, timeOfDay } = runClock(registry);
+  const free = SEEDS.flatMap(compose)
+    .filter((rule) => rule.conditions.length === 0)
+    .map((rule) => rule.trigger.afterGameHours);
+  expect(free.some((due) => phase(due) === 'night' && timeOfDay(due) < DAY_SECONDS / 2)).toBe(true);
+  expect(free.some((due) => phase(due) === 'day')).toBe(true);
 });
 
 it('fields every Holdout roster kind in some wave', () => {

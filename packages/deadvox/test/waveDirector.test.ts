@@ -57,17 +57,24 @@ const effectOf = (rule: EventRuleDef) => rule.effects[0]!;
 const total = (rule: EventRuleDef) => effectOf(rule).members.reduce((sum, { count }) => sum + count, 0);
 
 describe('wave director', () => {
-  it('holds only the waves due before a beat’s phase deadline to its phases', () => {
+  it('holds only the slots starting before a beat’s phase deadline to its phases, in its held window', () => {
     const beat = director().beats[0]!;
     const deadline = gameHours(10 * DAY);
-    const rules = SEEDS.flatMap((seed) => compose(seed, director({ beats: [{ ...beat, phasesUntilGameHours: deadline }] })));
-    const held = rules.filter((rule) => rule.trigger.afterGameHours < deadline);
+    const heldWithin = { fromGameHours: gameHours(1), toGameHours: gameHours(2) };
+    const waves = director({ beats: [{ ...beat, phasesUntilGameHours: deadline, heldWithin }] });
+    const rules = SEEDS.flatMap((seed) => compose(seed, waves));
+    const slotStart = (rule: EventRuleDef) => Number(rule.id.split(':')[2]) * waves.slotGameHours;
+    const held = rules.filter((rule) => slotStart(rule) < deadline);
     expect(held.length).toBeGreaterThan(0);
     expect(held.length).toBeLessThan(rules.length);
     for (const rule of rules) {
-      expect(rule.conditions).toEqual(
-        rule.trigger.afterGameHours < deadline ? [{ kind: 'dayPhase', phases: beat.phases }] : [],
-      );
+      const [from, to] =
+        slotStart(rule) < deadline
+          ? [heldWithin.fromGameHours, heldWithin.toGameHours]
+          : [beat.within.fromGameHours, beat.within.toGameHours];
+      expect(rule.conditions).toEqual(slotStart(rule) < deadline ? [{ kind: 'dayPhase', phases: beat.phases }] : []);
+      expect(rule.trigger.afterGameHours - slotStart(rule)).toBeGreaterThanOrEqual(from);
+      expect(rule.trigger.afterGameHours - slotStart(rule)).toBeLessThanOrEqual(to);
     }
   });
 

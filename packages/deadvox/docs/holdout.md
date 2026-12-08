@@ -247,11 +247,12 @@ every few days, each spending a share of a threat that grows with the run; see
 `docs/decisions/0010-composed-sites.md`, "Wave director", and
 `mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
 
-- **Night first, then any time.** For the first five days every wave waits for night;
-  after that a wave arrives whenever it is due, day or night. Daylight starts as a break
-  from new arrivals for scavenging and building, and its ending makes a defended home
-  meet pressure during excursions too. Surviving waves and local enemies keep the early
-  days from being safe.
+- **Night first, then any time.** For the first five days every wave waits for night and
+  lands on the night of its own day. After that a wave is due at any hour, small hours
+  included, and arrives when due, day or night. Daylight starts as a break from new
+  arrivals for scavenging and building, and its ending makes a defended home meet pressure
+  during excursions too. Surviving waves and local enemies keep the early days from being
+  safe.
 - **Probes from the first night, big waves later.** The first probe comes on the first
   night, and the first big wave no earlier than three days into the run, so the pressure
   starts at once while a preparation window before a real threat remains.

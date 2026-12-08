@@ -1022,13 +1022,17 @@
                 "weight": 1
               }
             ],
+            "heldWithin": {
+              "fromGameHours": 0.10000000000000001,
+              "toGameHours": 14
+            },
             "id": "big",
             "phases": ["night"],
             "phasesUntilGameHours": 120,
             "share": [0.69999999999999996, 1],
             "within": {
               "fromGameHours": 0.10000000000000001,
-              "toGameHours": 14
+              "toGameHours": 24
             }
           },
           {
@@ -1043,13 +1047,17 @@
                 "weight": 1
               }
             ],
+            "heldWithin": {
+              "fromGameHours": 0.10000000000000001,
+              "toGameHours": 14
+            },
             "id": "probe",
             "phases": ["night"],
             "phasesUntilGameHours": 120,
             "share": [0.14999999999999999, 0.29999999999999999],
             "within": {
               "fromGameHours": 0.10000000000000001,
-              "toGameHours": 14
+              "toGameHours": 24
             }
           }
         ],

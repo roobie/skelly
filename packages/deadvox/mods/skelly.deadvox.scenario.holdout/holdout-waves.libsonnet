@@ -2,10 +2,15 @@
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 local day = 24;
 local clock = std.split(kit.common.startTimeGameTimeOfDay, ':');
-// A wave due by the first midnight after the start is held to that same night, so a slot's wave never slips into the
-// next slot's night and the first probe lands on the first night.
+// While held to night, a wave is due by the first midnight after its slot starts, so it lands on that same night: it
+// never slips into the next slot's night, and the first probe lands on the first night. Once the hold ends, a wave may
+// be due at any point of its slot, so any hour of the day.
 local toMidnight = day - std.parseInt(clock[0]) - std.parseInt(clock[1]) / 60;
-local nightHeld = { phases: ['night'], phasesUntilGameHours: 5 * day };
+local nightHeld = {
+  phases: ['night'], phasesUntilGameHours: 5 * day,
+  heldWithin: { fromGameHours: 0.1, toGameHours: toMidnight },
+  within: { fromGameHours: 0.1, toGameHours: day },
+};
 // The loot-bearing shamblers fight as shamblers, so they cost the same; a military one waits for the run to age.
 local roster = [
   { actor: 'shambler', cost: 1, unlockGameHours: 0 },
@@ -34,12 +39,12 @@ local normal = {
     nightHeld + {
       id: 'big', firstSlot: 3,
       gaps: [{ slots: 3, weight: 2 }, { slots: 4, weight: 1 }],
-      share: [0.7, 1], within: { fromGameHours: 0.1, toGameHours: toMidnight },
+      share: [0.7, 1],
     },
     nightHeld + {
       id: 'probe', firstSlot: 0,
       gaps: [{ slots: 1, weight: 4 }, { slots: 2, weight: 1 }],
-      share: [0.15, 0.3], within: { fromGameHours: 0.1, toGameHours: toMidnight },
+      share: [0.15, 0.3],
     },
   ],
   roster: roster,
@@ -48,8 +53,10 @@ local normal = {
   normal: normal,
   // Holdout's probes on the real site with no wait for night, each due within a minute of its slot's start.
   debug: normal + {
-    beats: [std.objectRemoveKey(std.objectRemoveKey(normal.beats[1], 'phases'), 'phasesUntilGameHours') + {
-      id: 'debug', within: { fromGameHours: 0.05, toGameHours: 0.1 },
+    local probe = normal.beats[1],
+    beats: [{
+      id: 'debug', firstSlot: probe.firstSlot, gaps: probe.gaps, share: probe.share,
+      within: { fromGameHours: 0.05, toGameHours: 0.1 },
     }],
   },
   // Every kind from the start, a mixed wave every couple of minutes; see the waves look's README.
