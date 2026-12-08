@@ -30,14 +30,14 @@ future ask kind rather than committing to parallel site systems. See
 > output format and the city generator becomes one ask kind. B would keep two systems forever.
 
 Incremental composition tolerates imperfect seeds because redundant affordances are
-cheaper to retune than per-seed correctness certificates. Source count is the hard supply
-rule; distance curves express preferences. Do not introduce distance bands or route
-certificates as admission gates. See `packages/engine/src/core/composeLayout.ts`,
+cheaper to retune than per-seed correctness certificates. Where a scenario guarantees a
+supply, its source count is the hard rule; distance curves express preferences. A scenario
+may leave a supply unguaranteed, as Holdout leaves building materials; see
+`packages/deadvox/docs/holdout.md`, "Supplies and progression". Do not introduce distance
+bands or route certificates as admission gates. See `packages/engine/src/core/composeLayout.ts`,
 `guaranteeIssues` and `composedSiteIssues`.
 
 > The engine just samples the curve and never knows what a band means.
-
-> What stays a hard guarantee is the count (each material class has at least 2 sources), not where they are.
 
 Anchors and wave pacing belong to content so mods choose placement kinds and pacing.
 Content either authors its waves as rows or names a wave director, which the compiler

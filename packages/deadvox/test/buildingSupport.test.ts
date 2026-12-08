@@ -216,9 +216,6 @@ const droppedCells = (registry: Registry, id: string, style: string | undefined)
 };
 
 const ADMISSION_CANDIDATES = [
-  'holdout_starter_stockpile',
-  'holdout_board_stockpile',
-  'holdout_sheet_stockpile',
   'shed',
   'small_house',
   'bungalow',
@@ -232,7 +229,7 @@ const ADMISSION_CANDIDATES = [
   'workshop_yard',
 ] as const;
 
-/** The legacy templates restrict themselves to cities; the Holdout and workshop templates have no such restriction. */
+/** The legacy templates restrict themselves to cities; the workshop templates have no such restriction. */
 const cityOnlyCandidates = new Set([
   'shed',
   'small_house',
