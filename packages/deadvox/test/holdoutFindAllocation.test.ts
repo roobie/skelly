@@ -4,7 +4,7 @@ import { baseRegistry } from './baseRegistry.ts';
 
 // The ruling compares what the fill asks of its rows, not what a seed manages to place; why:
 // `packages/deadvox/docs/holdout.md`, "A landscape of destinations".
-it.each([11, 73])('asks more of Holdout's fill cells for small finds than for compounds (seed %s)', (seed) => {
+it.each([11, 73])("asks more of Holdout's fill cells for small finds than for compounds (seed %s)", (seed) => {
   const registry = baseRegistry();
   const scenario = registry.scenarios.get('holdout');
   if (scenario?.kind !== 'composedSite') {
