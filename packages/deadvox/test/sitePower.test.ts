@@ -554,6 +554,7 @@ describe('part-gated module sources', () => {
       producing: false,
       band: undefined,
       failures: [{ slot: 'core', cause: 'absent' }],
+      load: 0,
     });
     fitCore(inventory, first, 'core');
     const parts = inventory.entities.housingView(entity);
@@ -566,6 +567,7 @@ describe('part-gated module sources', () => {
       producing: true,
       band: conditionBand(plantRegistry, Math.min(...conditions)),
       failures: [],
+      load: 0,
     });
     expect(inventory.snapshotState()).toEqual(before);
     expect(power.network.snapshot()).toEqual(powerBefore);
@@ -604,10 +606,11 @@ describe('part-gated module sources', () => {
       producing: true,
       band: conditionBand(instrumentRegistry, required.condition),
       failures: [],
+      load: 0,
     });
     const control = power.control(entity)!;
     power.network.setEnabled(simTimestamp(0), control.id, false);
-    expect(power.instruments(entity)).toEqual({ enabled: false, producing: false, band: undefined, failures: [] });
+    expect(power.instruments(entity)).toEqual({ enabled: false, producing: false, band: undefined, failures: [], load: 0 });
   });
 
   it('projects no slot fault for a ruined shell retaining healthy required parts', () => {
@@ -618,7 +621,7 @@ describe('part-gated module sources', () => {
     const { durability } = inventory.entities.defOf(entity).breach;
     expect(inventory.entities.bash(entity, { strength: durability, kind: 'blunt' })).toBe('ruined');
     expect(inventory.entities.stands(entity)).toBe(true);
-    expect(power.instruments(entity)).toEqual({ enabled: true, producing: false, band: undefined, failures: [] });
+    expect(power.instruments(entity)).toEqual({ enabled: true, producing: false, band: undefined, failures: [], load: 0 });
   });
 
   it('fails a requirement for an absent, incompatible or worn part by one gate, at ruin when no minimum is authored', () => {

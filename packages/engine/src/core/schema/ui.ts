@@ -37,6 +37,8 @@ const slottedTable = <K extends string>(slots: Readonly<Record<K, readonly strin
 /** Labels and messages the screens under `src/ui` draw. */
 const UiScreenTextSchema = strictObject({
   powerControl: slottedTable({ on: [], off: [] }),
+  /** A consumer's supply, by `packages/engine/src/core/sitePower.ts`, `ConsumerSupply`. */
+  consumerSupply: slottedTable({ powered: [], off: [], unwired: [], overloaded: [], noSupply: [] }),
   housingFault: slottedTable({ absent: [], incompatible: [], insufficient: [], minimum: ['minimum'] }),
   charger: slottedTable({
     idle: [],

@@ -142,6 +142,7 @@ export const targetForPackedFloorDrop = (
 
 import type { ChargerPanel } from './chargerPanel.ts';
 import type { HousingFault } from './housingFaults.ts';
+import type { PowerControlPanel } from './powerControlPanel.ts';
 import type { VehicleInspectionViewModel, VehicleServiceAction, VehicleWorkPayload } from './vehicleInspection.ts';
 
 export interface ScreenHooks {
@@ -152,6 +153,7 @@ export interface ScreenHooks {
   /** The active external panel's Find owner, if it has one. */
   activeFind?: () => FindActions | undefined;
   charger?: (entity: BlockEntity) => ChargerPanel | undefined;
+  powerControl?: (entity: BlockEntity) => PowerControlPanel | undefined;
   housingFaults?: (entity: BlockEntity) => readonly HousingFault[];
   chargerRevision?: () => number;
   /** The vehicle the player opened by interacting with it, while it stays in reach. */
@@ -264,6 +266,7 @@ interface PileViewModel {
 
 interface FurnitureViewModel {
   readonly charger?: ChargerPanel | undefined;
+  readonly powerControl?: PowerControlPanel | undefined;
   readonly housingFaults: readonly HousingFault[];
   readonly storage: boolean;
   readonly uid: number;
@@ -883,6 +886,14 @@ const inventoryTemplate = (
             ${furnitureBodyTemplate(furniture, search, text, keys)}
             ${furniture.housingFaults.map((fault) => html`<div data-housing-fault=${fault.slot}><span>${fault.name}</span> ${fault.detail ? factDetail(fault.label, fault.detail) : fault.label}</div>`)}
             ${
+              furniture.powerControl
+                ? html`<div class="inv-power-control" data-power-control=${furniture.uid}>
+                    <div>${furniture.powerControl.status}</div>
+                    <button type="button" class="inv-option" @click=${() => attachmentAction(furniture.powerControl!.payload)}>${furniture.powerControl.label}</button>
+                  </div>`
+                : nothing
+            }
+            ${
               furniture.charger
                 ? html`<div class="inv-charger" data-charger=${furniture.uid}>
               <div data-charger-status>${furniture.charger.status}</div>
@@ -1374,7 +1385,7 @@ export class InventoryScreen {
       .containers()
       .map(
         (entity) =>
-          `${entity.uid}:${entity.searched ? 1 : 0}:${this.hooks.searching(entity) ? 1 : 0}:${conditionBand(this.inv.registry, this.inv.entities.conditionOf(entity)).from}`,
+          `${entity.uid}:${entity.searched ? 1 : 0}:${this.hooks.searching(entity) ? 1 : 0}:${conditionBand(this.inv.registry, this.inv.entities.conditionOf(entity)).from}:${JSON.stringify(this.hooks.powerControl?.(entity))}`,
       )
       .join(',');
     const view = this.hooks.reach();
@@ -2118,6 +2129,7 @@ export class InventoryScreen {
       return {
         uid: entity.uid,
         charger: this.hooks.charger?.(entity),
+        powerControl: this.hooks.powerControl?.(entity),
         housingFaults: this.hooks.housingFaults?.(entity) ?? [],
         storage: def.container !== undefined,
         label: fillText(text.furniture, { name: def.name, distance: decimalText(this.hooks.entityDistance(entity)) }),

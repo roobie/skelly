@@ -131,5 +131,16 @@ export const plantInstrumentIssues = (registry: Registry, furniture: FurnitureDe
   ) {
     issue('dial.symbols', 'symbols must reference valid dial steps');
   }
+  const { gauge } = look;
+  if (
+    gauge &&
+    !(
+      gauge.emptyDegrees < gauge.fullDegrees &&
+      gauge.fullDegrees < gauge.overloadDegrees &&
+      gauge.overloadDegrees - gauge.emptyDegrees < 360
+    )
+  ) {
+    issue('gauge', 'the needle must rise from no load through full load to overload, within one turn');
+  }
   return issues;
 };

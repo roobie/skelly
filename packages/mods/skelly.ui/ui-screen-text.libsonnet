@@ -2,6 +2,9 @@
 // `{name}` marks a value the screen fills in; a key cap slot is drawn as the live binding.
 {
   powerControl: { on: 'Switch on', off: 'Switch off' },
+  consumerSupply: {
+    powered: 'Powered', off: 'Off', unwired: 'Not wired in', overloaded: 'Overloaded', noSupply: 'No power',
+  },
   housingFault: {
     absent: 'Missing part',
     incompatible: 'Unsuitable part',
