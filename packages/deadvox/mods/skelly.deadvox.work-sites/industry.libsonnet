@@ -1,7 +1,6 @@
 // Industry: the works, yards and sheds of a district that made, mended, stored and moved things, so each holds its
 // trade's stock.
 local kit = import 'site-kit.libsonnet';
-local plans = import 'plans.libsonnet';
 local t = import 'things.libsonnet';
 local brief = {
   setting: 'modern_1980s',
@@ -216,30 +215,95 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
       },
       entrance: [9, 3],
     }),
+    // Sheet and scrap in the fenced yard; a stores hall of stock, and the work hall with its gantry, furnace and benches.
     kit.site(site('industry_metalworks', 'works_depot', 'Tier3',
-                  ['work_site_brick', 'work_site_block', 'work_site_sheet', 'work_site_render'])
-             + plans.oneStorey(plans.compound, {
-      yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right,
-    }, 6) {
-      legend: plans.legend(plans.compound, {
-        D: t.door(), E: t.door(), W: t.window(), F: t.fence,
-        n: t.outdoors(sheets),
-        m: sheets, c: grinder, T: t.shelf('site_machine_stock'), U: t.shelf('building_parts'),
-        t: bench, S: t.shelf('building_tools', 's'), w: bench, k: t.crate('site_machine_stock'),
-        V: t.shelf('site_machine_stock'), y: worker, z: worker,
-      }),
+                  ['work_site_brick', 'work_site_block', 'work_site_sheet', 'work_site_render']) {
+      storeys: [{
+        id: 'ground',
+        height: 7,
+        rooms: { yard: [16, 6], stores_hall: [7, 16], work_room: [25, 15] },
+        plan: [
+          ',,,,,,,,,,,,,,,::::,,,,,,,,,,,,,,,',
+          'FFFFFFFFFFFFFFF;;;;FFFFFFFFFFFFFFF',
+          'F,,,,,,,,,,,,,,;;;;,,,,,,,,,,,,,,F',
+          'F,nnn,,,,,,,,,,;;;;,,,,,pppp,,,,,F',
+          'F,nnn,,,,,,,,,,;;;;,,,,,pppp,,,,,F',
+          'F,nnn,,,,,,,,,,;;;;,,,,,pppp,,,,,F',
+          'F,,,,,,,,,,,,,,;;;;,,,,,,,,,,,,,,F',
+          'F,nnn,,,,,,,,,,;;;;,,,,,qqqq,,,,,F',
+          'F,nnn,,,,,,,,,,;;;;,,,,,qqqq,,,,,F',
+          'F,nnn,,,,,,,,,,;;;;,,,,,qqqq,,,,,F',
+          'F,,,,,,;;;;;;;;;;;;;;;;;;;;,,,,,,F',
+          'F,,,,,,;;;;;;;;;;;;;;;;;;;;,,,,,,F',
+          '##WWW##DD##########WWW###EE##WWW##',
+          '#mmm...__.mmm#.gggggggg..__......#',
+          '#mmm...__.mmm#.gggggggg..__.....V#',
+          '#mmm...__.mmm#...........__.....V#',
+          '#...y..__....#...........__..z...#',
+          '#......__....#...........__......#',
+          '#____________o___________________#',
+          '#____________o___________________#',
+          '#......__....#...................#',
+          '#kk.kkC__.kk.#......C......C.....#',
+          '#kk.kk.__.kk.#.www.www..mmm..fff.#',
+          '#......__....#.www.www..mmm..fff.#',
+          '#TT.UU.__.TT.#..........mmm..fff.#',
+          '##################################',
+        ],
+      }],
+      legend: {
+        D: t.door(), E: t.door(), W: t.window(), F: t.fence, C: t.column(7),
+        n: t.outdoors(sheets) { pad: true }, p: t.outdoors(pile), q: t.outdoors(pile),
+        m: sheets, k: t.crate('site_machine_stock'), T: t.shelf('site_machine_stock'), U: t.shelf('building_parts'),
+        g: t.thing('site_gantry', 6), f: t.thing('site_furnace', 5), w: bench, V: t.shelf('building_tools', 'w'),
+        y: worker, z: worker,
+      },
+      entrance: [7, 13],
     }),
+    // Two tanks in a bund, the bowser and drum stacks in the yard; the pump house behind, a drum store and the pump room.
     kit.site(site('industry_fuel_depot', 'works_depot', 'Tier3',
-                  ['work_site_sheet', 'work_site_block', 'work_site_brick', 'work_site_render'])
-             + plans.oneStorey(plans.compound, {
-      yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right,
-    }, 6) {
-      legend: plans.legend(plans.compound, {
-        D: t.door('steel_armoury_door'), E: t.door(), W: t.window(), F: t.fence,
-        c: t.crate('site_fuel_stock'), T: t.shelf('site_fuel_stock'), U: t.shelf('site_fuel_stock'),
-        t: t.desk('desk', 's'), S: t.shelf('building_tools', 's'), w: bench, k: t.thing('fuel_generator', 2),
-        V: t.shelf('site_fuel_stock'), y: worker, z: worker,
-      }),
+                  ['work_site_sheet', 'work_site_block', 'work_site_brick', 'work_site_render']) {
+      storeys: [{
+        id: 'ground',
+        rooms: { yard: [16, 6], stores_hall: [17, 17], work_room: [26, 17] },
+        plan: [
+          ',,,,,,,,,,,,,,,::::,,,,,,,,,,,,,,,',
+          'FFFFFFFFFFFFFFF;;;;FFFFFFFFFFFFFFF',
+          'F,,,,,,,,,,,,,,;;;;,,,,,,,,,,,,,,F',
+          'FBBBBBBBBBBBBB,;;;;,,bbbb,,eee,,,F',
+          'FBTTTTT,TTTTTB,;;;;,,bbbb,,eee,,,F',
+          'FBTTTTT,TTTTTB,;;;;,,bbbb,,eee,,,F',
+          'FBTTTTT,TTTTTB,;;;;,,bbbb,,,,,,,,F',
+          'FBTTTTT,TTTTTB,;;;;,,bbbb,,eee,,,F',
+          'FBTTTTT,TTTTTB,;;;;,,bbbb,,eee,,,F',
+          'FBTTTTT,TTTTTB,;;;;,,bbbb,,eee,,,F',
+          'FBTTTTT,TTTTTB,;;;;,,bbbb,,,,,,,,F',
+          'FBTTTTT,TTTTTB,;;;;,,,,,,,,,,,,,,F',
+          'FBTTTTT,TTTTTB,;;;;,,,,,,,,,,,,,,F',
+          'FB,,,,,,,,,,,B,;;;;;;;;;;;;;,,,,,F',
+          'FBBBBBBBBBBBBB,;;;;;;;;;;;;;,,,,,F',
+          'F,,,,,,,,,,,,,,,#DD#WWW###EE#WWW#F',
+          'F,,,,,,,,,,,,,,,#__.ddd.#.__..gg#F',
+          'F,,,,,,,,,,,,,,,#__.ddd.#.__..gg#F',
+          'F,y,,,,,,,,,,,,,#__.ddd.#.__....#F',
+          'F,,,,,,,,,,,,,,,#_______o___...V#F',
+          'F,,,,,,,,,,,,,,,#_______o___...V#F',
+          'F,,,,,,,,,,,,,,,#.......#...z...#F',
+          'F,,,,,,,,,,,,,,,#cc.....#www.ttt#F',
+          'F,,,,,,,,,,,,,,,#cc.SS..#www.ttt#F',
+          'F,,,,,,,,,,,,,,,#################F',
+          'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF',
+        ],
+      }],
+      legend: {
+        D: t.door('steel_armoury_door'), E: t.door(), W: t.window(), F: t.fence, B: t.course(2),
+        T: t.outdoors(t.thing('site_fuel_tank', 5, 'e')) { pad: true }, b: t.outdoors(t.thing('site_fuel_bowser', 5)),
+        e: t.outdoors(t.stocked('site_drum_stack', 3, 'site_fuel_stock')) { pad: true },
+        d: t.stocked('site_drum_stack', 3, 'site_fuel_stock'), c: t.crate('site_fuel_stock'), S: t.shelf('site_fuel_stock'),
+        g: t.thing('fuel_generator', 2), w: bench, t: t.desk('desk', 's'), V: t.shelf('building_tools', 'w'),
+        y: t.outdoors(worker), z: worker,
+      },
+      entrance: [17, 16],
     }),
     kit.site(site('industry_freight_warehouse', 'freight_shed', 'Tier3',
                   ['work_site_sheet', 'work_site_brick', 'work_site_block']) {

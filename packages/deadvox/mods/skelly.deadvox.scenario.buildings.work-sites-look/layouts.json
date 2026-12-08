@@ -4,7 +4,7 @@
       "actors": [],
       "bounds": {
         "x0": -12,
-        "x1": 158,
+        "x1": 162,
         "z0": -16,
         "z1": 220
       },
@@ -105,12 +105,12 @@
           "template": "industry_metalworks"
         },
         {
-          "position": [104, 21, 176],
+          "position": [106, 21, 176],
           "rotation": 0,
           "template": "industry_fuel_depot"
         },
         {
-          "position": [125, 21, 176],
+          "position": [129, 21, 176],
           "rotation": 0,
           "template": "industry_freight_warehouse"
         }
@@ -129,27 +129,27 @@
       "terrain": [],
       "tracks": [
         {
-          "points": [[-8, -5], [154, -5]],
+          "points": [[-8, -5], [158, -5]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 39], [154, 39]],
+          "points": [[-8, 39], [158, 39]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 83], [154, 83]],
+          "points": [[-8, 83], [158, 83]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 127], [154, 127]],
+          "points": [[-8, 127], [158, 127]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 171], [154, 171]],
+          "points": [[-8, 171], [158, 171]],
           "surface": "asphalt",
           "width": 6
         },

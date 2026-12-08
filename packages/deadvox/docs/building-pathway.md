@@ -764,10 +764,10 @@ the terrain, claimed by nothing, as `mods/skelly.deadvox.buildings/rural-house.j
 as cellar rooms for the brief because their floor lies below the ground storey's
 ([Cellar twins](#cellar-twins)).
 
-**A plan is shared, the fittings are the trade's.** Several trades build to one plan, so a
-plan is drawn once and each site gives its marks their own furniture, stock and occupants; see
-`mods/skelly.deadvox.work-sites/plans.libsonnet`. A site whose shape is its own, a sawmill or
-a breaker's yard, draws its own plan. Fittings no other pack has, the plant, stock piles and
+**Each site draws its own plan.** A trade's fittings set the shape of its rooms: a ward's
+beds, a laboratory's benches, a yard a crane truck turns in. A plan shared between trades fitted
+none of them, so every site draws its own storeys; see
+`mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`. Fittings no other pack has, the plant, stock piles and
 wrecks of the trades, are the pack's own; a wreck is a released vehicle with what a stripper
 takes first removed, keeping its wheels and everything they carry, so no kept part hangs in
 the air; see `mods/skelly.deadvox.work-sites/site-furniture.jsonnet`.
