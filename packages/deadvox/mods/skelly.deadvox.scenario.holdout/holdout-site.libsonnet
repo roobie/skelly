@@ -21,6 +21,9 @@ local worn4x4 = {
   liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 4000000 } },
 };
 local plant = import 'holdout-plant.libsonnet';
+local destinations = import 'holdout-destinations.libsonnet';
+// A few small groups walk the land between destinations, so the open ground is not safe by default.
+local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
 local stockpile = function(id, items) {
   id: id,
   lootContext: context,
@@ -62,6 +65,7 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
   shelter: house,
   stockpiles: [starterStockpile, boardStockpile, sheetStockpile],
   plant: plant,
+  destinations: destinations,
   scenario(afterGameHours):: {
     id: 'holdout',
     kind: 'composedSite',
@@ -104,14 +108,17 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
         kind: 'place', id: 'plant_stores', template: plant.stores.id, supplies: ['plant_spares'],
         distance: { from: 'power_plant', curve: [[0, 0], [20, 2], [80, 2], [150, 0]] },
       },
-      {
-        kind: 'place', id: 'rural_plot', pool: 'rural_plots',
-        distance: { from: 'shelter', curve: [[0, 1], [100, 3], [300, 2], [450, 0]] },
-      },
+      destinations.fill,
     ],
     guarantee: { building_materials: 3, plant_spares: 1 },
-    population: { authoredMarkers: false },
+    population: {
+      authoredMarkers: true,
+      roaming: [{ id: id, at: id, members: [3, 6] } for id in roamers],
+    },
     anchors: [
+      { id: id, kind: 'open', minDistance: 200, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 }
+      for id in roamers
+    ] + [
       { id: 'north_road', kind: 'edge', minDistance: 100, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 },
       { id: 'far_edge', kind: 'edge', minDistance: 250, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 },
     ],

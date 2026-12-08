@@ -134,6 +134,8 @@ local digits(prefix, count) = [one(prefix + '.' + i, 'Digit' + i) for i in std.r
     one('debug.map-slice-down', 'NumpadDivide'),
     one('debug.map-slice-up', 'NumpadMultiply'),
     one('debug.map-slice-surface', 'Backspace'),
+    one('debug.map-seed-previous', 'Comma'),
+    one('debug.map-seed-next', 'Period'),
     one('debug.tone-cycle', 'KeyJ'),
     one('debug.exposure-decrease', 'Minus'),
     one('debug.exposure-increase', 'Equal'),

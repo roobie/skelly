@@ -34,11 +34,13 @@ local common = {
   defaultForSite: true,
 };
 // Debug-only with every skill at the top level and without inherited beans, for the first character and every new
-// one; see `docs/PROCESS.md`, "Reviews by eye and by play".
+// one; see `docs/PROCESS.md`, "Reviews by eye and by play". A start's own skills override `allSkills`, so the look
+// drops those of the row it turns into a fixture.
 local withoutInheritedBeans = { kit: [entry for entry in super.kit if entry.id != 'beans'] };
 local look = withoutInheritedBeans + {
   debugOnly: true,
   allSkills: 10,
+  skills: {},
   reentry: (import 'reentry.libsonnet') + withoutInheritedBeans + { id: 'debug_reentry', allSkills: 10 },
 };
 {

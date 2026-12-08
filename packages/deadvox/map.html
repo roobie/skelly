@@ -32,6 +32,9 @@
       #point a { color: #285844; font-weight: 650; }
       #error { position: fixed; z-index: 3; left: 12px; bottom: 12px; max-width: 80%; color: #8b1720; background: #fff5ee; padding: 8px 10px; font-weight: 700; }
       #close { display: none; }
+      #seed-form input { width: 9em; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; }
+      #site { width: 100%; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; background: #fbfbf6; }
+      body.map-overlay #world { display: none; }
       body.map-overlay { overflow: hidden; }
       body.map-overlay header { display: none; }
       body.map-overlay #workspace { height: 100%; grid-template-columns: minmax(0, 1fr) minmax(220px, 270px); }
@@ -63,6 +66,18 @@
           <button type="button" id="close">Close (Esc)</button>
         </div>
         <p class="quiet">Seed <span id="seed"></span> · north is up · contours follow the generated ground</p>
+        <div id="world">
+          <h2>World</h2>
+          <select id="site" aria-label="Site"></select>
+          <p id="site-fixed" class="quiet" hidden>The start mod fixes the site.</p>
+          <form id="seed-form" class="row" style="margin-top: 6px">
+            <button type="button" id="seed-previous">Previous</button>
+            <button type="button" id="seed-next">Next</button>
+            <button type="button" id="seed-random">Random</button>
+            <input id="seed-input" inputmode="numeric" autocomplete="off" aria-label="Seed" />
+          </form>
+          <p id="seed-keys" class="quiet"></p>
+        </div>
         <h2>View</h2>
         <div class="row">
           <button type="button" data-view="topographic" aria-pressed="true">Topographic</button>
@@ -80,7 +95,7 @@
         <h2>Selected ground</h2>
         <div id="point">Click a point on the map.</div>
         <h2>Map layers</h2>
-        <p>Contours and hillshade show the sampled ground. Woodland shading samples baseline cover. The block-colour view uses the generated top solid block. Footprints and track lines come from the authored layout.</p>
+        <p>Contours and hillshade show the sampled ground. Woodland shading samples baseline cover. The block-colour view uses the generated top solid block. Footprints and track lines come from the layout the game builds for this seed.</p>
         <p class="quiet">The outside margin shows the site terrain blending into the seeded world.</p>
       </aside>
     </main>

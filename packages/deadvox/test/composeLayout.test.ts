@@ -8,7 +8,11 @@ import { anchorCleared, composedSiteIssues, composeLayout } from '@skelly/engine
 import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
 import { onPlacementGrid, snapToPlacementGrid } from '@skelly/engine/internal/core/placementGrid.ts';
 import { SiteLayoutSchema } from '@skelly/engine/internal/core/schema/layouts.ts';
-import { type ComposedSiteDef, ComposedSiteSchema } from '@skelly/engine/internal/core/schema/scenarios.ts';
+import {
+  type ComposedSiteDef,
+  ComposedSiteSchema,
+  type PlaceAskDef,
+} from '@skelly/engine/internal/core/schema/scenarios.ts';
 import type { ContentFile, SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
 import { type Rect, rectsOverlap } from '@skelly/engine/internal/core/site.ts';
 import { STAIR_BODY_HALF_WIDTH, STAIR_BODY_HEIGHT } from '@skelly/engine/internal/core/stairFlight.ts';
@@ -36,6 +40,15 @@ const kitsAdmitting = (kinds: string[]): ContentFile => ({
     assembly.id === ROUTE ? { ...assembly, eligibility: { settlementKinds: kinds } } : assembly,
   ),
 });
+
+/** One of the fixture's asks, each of which places a single building. */
+const placeAt = (scenario: ComposedSiteDef, index: number): PlaceAskDef => {
+  const ask = scenario.asks[index]!;
+  if (ask.kind !== 'place') {
+    throw new Error(`ask "${ask.id}" is no place ask`);
+  }
+  return ask;
+};
 
 const scenarioFixture = (): ComposedSiteDef => {
   const city = fixtureScenario();
@@ -133,7 +146,7 @@ it.each([11, 73])(
 
 it.each([11, 73])('a fixed ask stands at its own position whatever the seed (seed %s)', (seed) => {
   const scenario = scenarioFixture();
-  scenario.asks[0] = { ...scenario.asks[0]!, at: [10, -20] };
+  scenario.asks[0] = { ...placeAt(scenario, 0), at: [10, -20] };
   const { registry } = load(scenario);
   const { layout } = composeLayout(seed, registry, scenario);
   expect(layout.buildings[0]?.position[0]).toBe(10);
@@ -149,7 +162,7 @@ it('a position the placement snaps to is one the schema accepts as on the grid',
 
 it('rejects a fixed spot off the placement grid rather than moving it', () => {
   const scenario = scenarioFixture();
-  const asks = [{ ...scenario.asks[0]!, at: [10.2, -20.2] }, ...scenario.asks.slice(1)];
+  const asks = [{ ...placeAt(scenario, 0), at: [10.2, -20.2] }, ...scenario.asks.slice(1)];
   expect(() => parse(ComposedSiteSchema, { ...scenario, asks })).toThrow('the placement grid');
 });
 
@@ -166,7 +179,7 @@ it('appending an ask preserves every earlier placement and reservation', () => {
 
 it('reports insufficient supply counts at content load, counting each ask once', () => {
   const scenario = scenarioFixture();
-  scenario.asks[0]!.supplies.push('timber');
+  placeAt(scenario, 0).supplies.push('timber');
   scenario.guarantee.timber = scenario.asks.length + 1;
   expect(load(scenario).issues).toContainEqual(
     expect.objectContaining({
@@ -186,13 +199,13 @@ it('passes settlement eligibility down and permits direct templates without elig
       message: expect.stringContaining('fixture_city'),
     }),
   );
-  for (const ask of scenario.asks) {
-    ask.settlementKind = 'other_kind';
+  for (const index of scenario.asks.keys()) {
+    placeAt(scenario, index).settlementKind = 'other_kind';
   }
   expect(load(scenario, ['other_kind']).issues).toEqual([]);
 });
 
-const routeAsk = (): ComposedSiteDef['asks'][number] => ({
+const routeAsk = (): PlaceAskDef => ({
   kind: 'place',
   id: 'route',
   template: ROUTE,
@@ -256,7 +269,7 @@ it('places an ask naming a pool as a building drawn from its positive-weight row
 
 it('reports a start ask whose pool can draw a building without an entrance', () => {
   const scenario = scenarioFixture();
-  const { template: _template, ...home } = scenario.asks[0]!;
+  const { template: _template, ...home } = placeAt(scenario, 0);
   scenario.asks[0] = { ...home, pool: ROUTE_POOL };
   expect(load(scenario, undefined, false, kitsWithRoutePool(scenario)).issues).toContainEqual(
     expect.objectContaining({
@@ -277,7 +290,7 @@ it('names the ask when its footprint cannot fit within the content retry budget'
 const CELL = { x0: 20, z0: 20, x1: 30, z1: 30 };
 const cellScenario = (within: typeof CELL): ComposedSiteDef => {
   const scenario = scenarioFixture();
-  const { distance: _distance, ...stock } = scenario.asks[1]!;
+  const { distance: _distance, ...stock } = placeAt(scenario, 1);
   scenario.asks[1] = { ...stock, within };
   return scenario;
 };
@@ -364,7 +377,7 @@ it('resolves anchors once and gives each wave a named anchor cell without append
       ),
     ).toBeGreaterThanOrEqual(anchor.minDistance);
     expect(
-      anchorCleared(anchor, cell, resolved.layout, {
+      anchorCleared(anchor, [cell[0], cell[2]], resolved.layout, {
         reservations: resolved.reservations.filter((r) => r.ask !== anchor.id),
         densityAt: () => 0,
       }),
@@ -393,17 +406,18 @@ it('enforces cell-anchor clearance classes and distance rather than silently rel
   const home = composed.layout.player.position;
   const at: [number, number, number] = home.map((v) => v * 2) as [number, number, number];
   const anchor = { ...edgeAnchor('blocked'), kind: 'cell' as const, at, minDistance: 0 };
-  expect(anchorCleared(anchor, at, composed.layout, { reservations: composed.reservations, densityAt: () => 0 })).toBe(
-    false,
-  );
+  const column: [number, number] = [at[0], at[2]];
   expect(
-    anchorCleared({ ...anchor, clearOf: [] }, at, composed.layout, {
+    anchorCleared(anchor, column, composed.layout, { reservations: composed.reservations, densityAt: () => 0 }),
+  ).toBe(false);
+  expect(
+    anchorCleared({ ...anchor, clearOf: [] }, column, composed.layout, {
       reservations: composed.reservations,
       densityAt: () => 0,
     }),
   ).toBe(true);
   expect(
-    anchorCleared({ ...anchor, minDistance: 1, clearOf: [] }, at, composed.layout, {
+    anchorCleared({ ...anchor, minDistance: 1, clearOf: [] }, column, composed.layout, {
       reservations: [],
       densityAt: () => 0,
     }),
@@ -422,9 +436,9 @@ it('enforces cell-anchor clearance classes and distance rather than silently rel
       },
     ],
   };
-  expect(anchorCleared(anchor, at, layout, { reservations: [], densityAt: () => 0.8 })).toBe(false);
+  expect(anchorCleared(anchor, column, layout, { reservations: [], densityAt: () => 0.8 })).toBe(false);
   expect(
-    anchorCleared({ ...anchor, woodlandDensityFloor: 0.9 }, at, layout, { reservations: [], densityAt: () => 0.8 }),
+    anchorCleared({ ...anchor, woodlandDensityFloor: 0.9 }, column, layout, { reservations: [], densityAt: () => 0.8 }),
   ).toBe(true);
   scenario.anchors = [anchor];
   expect(() => composeLayout(11, registry, scenario)).toThrow('anchor "blocked" could not resolve');
@@ -495,7 +509,7 @@ it('rejects missing and duplicate anchor references at load and never accepts wa
 
 it('rejects distance references that are missing or not earlier in authored order', () => {
   const scenario = scenarioFixture();
-  scenario.asks[0]!.distance = {
+  placeAt(scenario, 0).distance = {
     from: 'stock',
     curve: [
       [0, 1],
@@ -915,12 +929,12 @@ it('refuses an ask whose rectangle holds its apron but not the transition docked
   // The barn is 2 m square from a fixed corner, so it covers the same square in every turn; a 1 m apron fits the 5 m
   // rectangle centred on it, but the 2 m transition docked at its gate reaches 3 m from that centre.
   const base = roadScenario(LANE);
-  const { distance: _distance, ...barn } = base.asks[1]!;
+  const { distance: _distance, ...barn } = placeAt(base, 1);
   const scenario: ComposedSiteDef = {
     ...base,
     placement: { ...base.placement, apronMetres: 1 },
     asks: [
-      { ...base.asks[0]!, at: [-20, 0] },
+      { ...placeAt(base, 0), at: [-20, 0] },
       { ...barn, at: [20, 0], within: { x0: 18.5, z0: -1.5, x1: 23.5, z1: 3.5 } },
     ],
   };
@@ -930,7 +944,7 @@ it('refuses an ask whose rectangle holds its apron but not the transition docked
     /ask "barn" did not fit after \d+ attempts: ask "barn" transition "fixture_corner" of link "lane" overhangs its rectangle x 18\.5\.\.23\.5, z -1\.5\.\.3\.5 by (west|north|east|south) 0\.5 m$/,
   );
   // The same site without the rectangle joins, so the transition alone is what refuses.
-  const unowned: ComposedSiteDef = { ...scenario, asks: [scenario.asks[0]!, { ...barn, at: [20, 0] }] };
+  const unowned: ComposedSiteDef = { ...scenario, asks: [placeAt(scenario, 0), { ...barn, at: [20, 0] }] };
   expect(() => composeLayout(11, composeRoads(unowned, true).registry, unowned)).not.toThrow();
 });
 
@@ -1064,7 +1078,7 @@ it('refuses a road profile whose surface names no block', () => {
 });
 
 // The home ask parks the first blueprint the vehicle subset holds, its spot clear of the cabin by its own length.
-const parkingScenario = (vehicle: Partial<NonNullable<ComposedSiteDef['asks'][number]['vehicles']>[number]> = {}) => {
+const parkingScenario = (vehicle: Partial<NonNullable<PlaceAskDef['vehicles']>[number]> = {}) => {
   const scenario = scenarioFixture();
   const vehicles = parkedVehicleSources();
   const { registry: subset } = buildFixtureRegistry(vehicles);
@@ -1072,7 +1086,7 @@ const parkingScenario = (vehicle: Partial<NonNullable<ComposedSiteDef['asks'][nu
   const outline = parkedOutline(subset, { blueprint, position: [0, 0, 0], facing: 'e' });
   const reach = Math.ceil(Math.max(outline.x1 - outline.x0, outline.z1 - outline.z0) / 0.5);
   scenario.asks[0] = {
-    ...scenario.asks[0]!,
+    ...placeAt(scenario, 0),
     vehicles: [{ blueprint, placementKey: 'fixture.parked', at: [-reach, 2], facing: 'e', ...vehicle }],
   };
   return { scenario, load: () => buildFixtureRegistry([...scenarioSources(scenario), ...vehicles]) };
@@ -1084,8 +1098,8 @@ it("turns an ask's parked vehicle with its building, spot and nose alike, beside
   expect(issues).toEqual([]);
   // The vehicle's offset from the building's centre, in the vehicle's own frame: the same however the building turns.
   const frames = new Map<number, [number, number]>();
-  // Seeds that stand the building in each of its four turns.
-  for (const seed of [1, 3, 4, 5]) {
+  // Seeds in turn until the building has stood in each of its four turns, so no seed's draw is pinned.
+  for (let seed = 1; seed <= 64 && frames.size < 4; seed++) {
     const { layout, reservations } = composeLayout(seed, registry, scenario);
     const building = layout.buildings[0]!;
     const vehicle = layout.vehicles![0]!;
@@ -1124,7 +1138,7 @@ it("refuses an ask's vehicle standing on its building, a fill its blueprint lack
     'scenarios[0].asks[0].vehicles[0].liquids.fixture_missing_fitting',
     'no fitting "fixture_missing_fitting" on the blueprint',
   ]);
-  const { template: _template, ...pooled } = onBuilding.scenario.asks[0]!;
+  const { template: _template, ...pooled } = placeAt(onBuilding.scenario, 0);
   const result = safeParse(ComposedSiteSchema, {
     ...onBuilding.scenario,
     asks: [{ ...pooled, pool: 'fixture_pool' }, ...onBuilding.scenario.asks.slice(1)],
@@ -1167,7 +1181,7 @@ it('keeps a road off the vehicle its own ask parks before the gate, refusing the
   const { blueprint, outline } = vehicleRoads(scenario);
   // Nose along the homestead's east wall, its flank just clear of the gate the transition docks at.
   scenario.asks[0] = {
-    ...scenario.asks[0]!,
+    ...placeAt(scenario, 0),
     vehicles: [{ blueprint, placementKey: 'fixture.at-gate', at: [4 + Math.ceil(-outline.x0 / 0.5), 2], facing: 'e' }],
   };
   expect(() => composeLayout(11, vehicleRoads(scenario).registry, scenario)).toThrow(
@@ -1181,7 +1195,7 @@ it('keeps the road arriving at an ask off the vehicle that ask parks before its 
   const { blueprint, outline } = vehicleRoads(scenario);
   // Along the barn's west wall, across the gate the arriving road's transition docks at.
   scenario.asks[1] = {
-    ...scenario.asks[1]!,
+    ...placeAt(scenario, 1),
     vehicles: [{ blueprint, placementKey: 'fixture.barn-gate', at: [-Math.ceil(outline.x1 / 0.5), 2], facing: 'e' }],
   };
   expect(() => composeLayout(11, vehicleRoads(scenario).registry, scenario)).toThrow(
@@ -1213,7 +1227,7 @@ it('keeps a road off a vehicle an earlier ask parked where the road would otherw
   );
   const scenario = structuredClone(base);
   scenario.asks[0] = {
-    ...scenario.asks[0]!,
+    ...placeAt(scenario, 0),
     vehicles: [{ blueprint, placementKey: 'fixture.on-the-way', at: [u + 0.5, v + 0.5], facing: 'n' }],
   };
   const { layout } = composeLayout(seed, vehicleRoads(scenario).registry, scenario);

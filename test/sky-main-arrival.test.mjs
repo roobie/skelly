@@ -20,6 +20,7 @@ import {
   overlayBoundaryGaps,
   removedExports,
   removedModuleExports,
+  servedModuleGaps,
   workspaceDirectory,
 } from '../packages/deadvox/test/browser/sky-main-arrival.mjs';
 import { compareCodeUnits } from '../packages/engine/src/core/codeUnitOrder.ts';
@@ -260,6 +261,22 @@ it('branch package aliases report runtime names missing from the overlaid export
       { importer: 'presentation:render/view.ts', module: 'engine:game/rules.ts', names: ['added'] },
     ]);
   }
+});
+
+it('a served worker entry is checked against the overlays like any branch module, a base copy is not', () => {
+  const boundary = {
+    overlays: new Map([['engine:session.ts', 'export const kept = 1;\n']]),
+    packageExports: new Map(),
+  };
+  const worker = 'engine:game/terrain.worker.ts';
+  const code = "import { kept, added } from '../session.ts';\n";
+  const gap = [{ importer: worker, module: 'engine:session.ts', names: ['added'] }];
+  const path = '/repo/packages/engine/src/game/terrain.worker.ts';
+
+  assert.deepEqual(servedModuleGaps(boundary, worker, path, code), gap);
+  assert.deepEqual(servedModuleGaps(boundary, worker, `${path}?worker_file&type=module`, code), gap);
+  assert.deepEqual(servedModuleGaps(boundary, worker, `${path}?main-base`, code), []);
+  assert.deepEqual(servedModuleGaps(boundary, 'engine:session.ts', '/repo/packages/engine/src/session.ts', code), []);
 });
 
 const MISSING_WORKSPACE = /No workspace package named missing/;

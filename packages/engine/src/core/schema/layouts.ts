@@ -216,7 +216,17 @@ export const SiteLayoutSchema = strictObject({
       window: optional(SpawnWindowSchema),
     }),
   ),
-  hordes: optional(array(strictObject({ id: Id, position: MetrePosition, releaseTarget: optional(MetrePosition) }))),
+  hordes: optional(
+    array(
+      strictObject({
+        id: Id,
+        position: MetrePosition,
+        releaseTarget: optional(MetrePosition),
+        /** Fewest and most members; a horde without it takes the settlement horde's size. */
+        members: optional(tuple([pipe(Count, minValue(1)), pipe(Count, minValue(1))])),
+      }),
+    ),
+  ),
   woodlands: array(strictObject({ polygon: pipe(array(LayoutPoint), minLength(3)), profile: Id })),
   /** Standing water: wherever a column inside the polygon has its bed below the level, water fills up to it. */
   water: optional(
