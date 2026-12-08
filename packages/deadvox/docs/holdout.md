@@ -3,6 +3,7 @@ read_if:
   - you're designing or implementing Holdout's world, encounters or progression
   - you're changing Holdout's power plant, wave attention or high-ground threats
   - you're changing group-level light sensing or source habituation
+  - you're changing the floodlight, how far it draws waves or where the home compound mounts it
   - you're authoring Holdout PoIs or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
   - you're changing the start's parked 4x4, its fuel or its wear
@@ -140,6 +141,12 @@ plot with its door by the yard path. The hall is its own assembly too, so a look
 home. See `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet` and
 `mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `plant`.
 
+A floodlight stands in the open by the hall's door, on the plant's grid, so the restored plant lights the ground the
+player defends. It also draws waves, so lighting the yard trades seeing for being seen; see `holdout.md`, "Waves and
+attention". It is mounted fixed, and the player cannot build one until #2337: only an authored placement is wired, so
+a moved or built floodlight would stand dark. See `mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`,
+`floodlightPad`.
+
 ## Supplies and progression
 
 A rich site supplies most essentials in its speciality, not everything the player could
@@ -273,6 +280,9 @@ zombies use, so walls and covered windows stop it and sunlight masks it; the gro
 centre is not an eye and may stand inside a wall. See
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.seenLight`; and
 `packages/engine/src/core/agentPerception.ts`, `visibleLightTarget`.
+
+How far a light draws is content, its authored `seenFrom`, so a floodlight draws groups from well beyond a household
+lamp with no rule of its own. See `packages/mods/skelly.electric-power/electric-power-furniture.jsonnet`, `floodlight`.
 
 A target is kept through silence or darkness until the group arrives, and noticing the
 same source again refines it; at a waypoint with nothing new, the group strays around it
