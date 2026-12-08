@@ -1,4 +1,5 @@
 import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
+import { simRate } from '@skelly/engine/internal/core/time.ts';
 import { ACTIVE_ACTOR_RATE, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type Vec3 } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
@@ -9,9 +10,16 @@ import { ActorSystem } from './zombieSystemFixture.ts';
 
 const { registry } = buildRegistry(baseContentSources());
 const base = registry.actors.get('shambler')!;
-// The player is never seen, and noise never bashes, so a blow can only come from attending to a light.
+// The player is never seen, and noise never bashes, so a blow can only come from attending to a light. A straight
+// walk meets the wall square on, so sliding along it gains nothing and the wall is bashed, not walked around.
 const type = {
   ...base,
+  chaseMotion: {
+    ...base.chaseMotion!,
+    swayDegrees: 0,
+    speedMultiplier: { min: 1, max: 1 },
+    stumbleChancePerSimSecond: simRate(0),
+  },
   agent: {
     ...base.agent!,
     sightCone: 180,
