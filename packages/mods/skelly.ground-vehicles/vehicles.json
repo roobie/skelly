@@ -6209,6 +6209,34 @@
     },
     {
       "category": "misc",
+      "id": "light_tactical_vehicle_fuel_tank",
+      "model": "fuel_tank_car",
+      "name": "Tactical vehicle fuel tank",
+      "size": [6, 3],
+      "vehicle": {
+        "capabilities": ["fuel"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 95000000,
+        "initialContents": {
+          "kind": "empty"
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
       "id": "gearbox_inline",
       "model": "gearbox_inline",
       "name": "Inline gearbox",
@@ -29771,7 +29799,7 @@
           "at": [0, 0.35999999999999999, -2.27],
           "finish": "paint-fde",
           "id": "fuel_tank",
-          "part": "fuel_tank_car",
+          "part": "light_tactical_vehicle_fuel_tank",
           "supportedBy": ["frame"]
         },
         {

@@ -351,7 +351,7 @@ local lightTacticalVehicle = releasedFittings(tacticalSites, tacticalSupports, '
   front_prop_shaft: { from: 'gearbox', output: 'front' },
   rear_axle: { from: 'rear_prop_shaft' },
   front_axle: { from: 'front_prop_shaft' },
-}, parts={ gearbox: 'gearbox_truck_4wd' });
+}, parts={ gearbox: 'gearbox_truck_4wd', fuel_tank: 'light_tactical_vehicle_fuel_tank' });
 // The tracked fighting vehicle's hull is welded plate, so its panels rest on the belly; the running gear hangs from
 // the hull on each side, and each track rests on the sprocket, idler and road wheels it wraps. What a track rests on is
 // what it runs round, and resting on the driven sprocket is what makes it driven, so the supports say how the vehicle
@@ -916,8 +916,11 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('exhaust_car', 'Car exhaust', [10, 2], []),
     part('exhaust_small', 'Twin exhaust', [4, 2], []),
     frontStrut,
-    // A full-size car's tank, 55 to 70 L; the police car, taxi, muscle car and light tactical vehicle share it.
+    // A full-size car's tank, 55 to 70 L; the police car, taxi and muscle car share it.
     part('fuel_tank_car', 'Car fuel tank', [6, 3], ['fuel']) + vehicles.fuelTank(65),
+    // A light tactical vehicle's tank, 80 to 100 L, holding more in the car tank's model.
+    part('light_tactical_vehicle_fuel_tank', 'Tactical vehicle fuel tank', [6, 3], ['fuel'])
+    + vehicles.fuelTank(95) + { model: 'fuel_tank_car' },
     gearboxInline,
     withTransferCase(gearboxInline),
     gearboxTransaxle,

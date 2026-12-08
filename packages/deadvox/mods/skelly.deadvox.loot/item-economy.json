@@ -2005,6 +2005,12 @@
       "usage": []
     },
     {
+      "id": "light_tactical_vehicle_fuel_tank",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "gearbox_inline",
       "notLoot": false,
       "tiers": [],

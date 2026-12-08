@@ -2837,7 +2837,7 @@
           "at": [0, 0.35999999999999999, -2.27],
           "finish": "paint-fde",
           "id": "fuel_tank",
-          "part": "fuel_tank_car",
+          "part": "light_tactical_vehicle_fuel_tank",
           "supportedBy": ["frame"]
         },
         {

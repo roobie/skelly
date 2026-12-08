@@ -17,9 +17,12 @@ const MOD = 'mods/vehicle-fixture.json';
 const NAMES_CART_WHEEL = /fixture_cart.*wheel/;
 
 // A mod case needs the vehicle content it refers to, not the whole base: a full rebuild per case grows with every
-// content file and times out on loaded runners. Cargo spaces are measured in the inventory's cell size.
+// content file and times out on loaded runners. Cargo spaces are measured in the inventory's cell size, and fuel tanks
+// take the fuel mod's liquids, whose canister item needs its model.
 const FIXTURE_BASE = [
   'vehicles.json',
+  'fuel-items.json',
+  'models-containers.json',
   'ground-vehicles-sounds.json',
   'inventory.json',
   'item-wear.json',
