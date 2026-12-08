@@ -35,10 +35,10 @@ import {
 import { Count, Id, PositiveGameHours } from './primitives.ts';
 import { AftermathOddsSchema, CellCoordinate, CellPosition } from './templates.ts';
 
+/** One release: every member kind arrives at once, each as its own horde. See `packages/deadvox/DESIGN.md`, "Scenario events". */
 const HordeEffectSchema = strictObject({
   kind: literal('releaseHorde'),
-  actor: Id,
-  count: pipe(Count, minValue(1)),
+  members: pipe(array(strictObject({ actor: Id, count: pipe(Count, minValue(1)) })), nonEmpty('needs a member')),
   at: CellPosition,
 });
 

@@ -13,7 +13,7 @@ export interface EventRuleAdvance {
   /** Where the player stands; a released horde heads here. */
   player: Readonly<Vec3>;
   registry: Pick<Registry, 'actors'>;
-  actors: Pick<ActorSystem, 'releaseHorde'>;
+  actors: Pick<ActorSystem, 'releaseHordes'>;
 }
 
 /**
@@ -36,15 +36,14 @@ export const advanceEventRules = ({ rules, run, calendar, dayPhase, player, regi
     }
     run.fire(rule.id, calendar);
     rule.effects.forEach((effect, index) => {
-      const type = registry.actors.get(effect.actor);
-      if (!type) {
-        throw new Error(`Event rule ${rule.id} names no actor type "${effect.actor}"`);
-      }
-      actors.releaseHorde(`event:${rule.id}:${index}`, type, {
-        center: [...effect.at],
-        count: effect.count,
-        target: [...player],
+      const kinds = effect.members.map(({ actor, count }) => {
+        const type = registry.actors.get(actor);
+        if (!type) {
+          throw new Error(`Event rule ${rule.id} names no actor type "${actor}"`);
+        }
+        return { type, count };
       });
+      actors.releaseHordes(`event:${rule.id}:${index}`, kinds, { center: [...effect.at], target: [...player] });
     });
   }
 };

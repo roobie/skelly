@@ -2837,31 +2837,41 @@ const checkEventRules = (registry: Registry, scenario: ScenarioDef, report: Repo
     }
     ids.add(rule.id);
     rule.effects.forEach((effect, effectIndex) => {
+      const path = `.eventRules[${index}].effects[${effectIndex}].members`;
+      const total = effect.members.reduce((sum, { count }) => sum + count, 0);
       if (scenario.hordeCountBudget === undefined) {
-        report(
-          'scenarios',
-          scenario.id,
-          `.eventRules[${index}].effects[${effectIndex}].count`,
-          'needs an authored horde count budget',
-        );
-      } else if (effect.count > scenario.hordeCountBudget) {
-        report(
-          'scenarios',
-          scenario.id,
-          `.eventRules[${index}].effects[${effectIndex}].count`,
-          `exceeds horde count budget ${scenario.hordeCountBudget}`,
-        );
+        report('scenarios', scenario.id, path, 'needs an authored horde count budget');
+      } else if (total > scenario.hordeCountBudget) {
+        report('scenarios', scenario.id, path, `exceeds horde count budget ${scenario.hordeCountBudget}`);
       }
-      if (!registry.actors.has(effect.actor)) {
-        report(
-          'scenarios',
-          scenario.id,
-          `.eventRules[${index}].effects[${effectIndex}].actor`,
-          `no actor type "${effect.actor}"`,
-        );
+      for (const [memberPath, message] of hordeMemberIssues(registry, effect.members, path)) {
+        report('scenarios', scenario.id, memberPath, message);
       }
     });
   });
+};
+
+// Each member kind becomes its own horde, so a repeated kind would split one kind into two groups.
+const hordeMemberIssues = (
+  registry: Registry,
+  members: readonly { actor: string }[],
+  path: string,
+): (readonly [string, string])[] => {
+  const issues: (readonly [string, string])[] = [];
+  const kinds = new Set<string>();
+  members.forEach(({ actor }, index) => {
+    const type = registry.actors.get(actor);
+    if (!type) {
+      issues.push([`${path}[${index}].actor`, `no actor type "${actor}"`]);
+    } else if (!type.agent) {
+      issues.push([`${path}[${index}].actor`, `actor type "${actor}" cannot join a horde`]);
+    }
+    if (kinds.has(actor)) {
+      issues.push([`${path}[${index}].actor`, `duplicate member "${actor}"`]);
+    }
+    kinds.add(actor);
+  });
+  return issues;
 };
 
 const checkScenarioPopulation = (registry: Registry, scenario: ScenarioDef, report: Report): void => {

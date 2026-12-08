@@ -348,14 +348,18 @@ it('resolves anchors once and gives each wave a named anchor cell without append
       trigger: { kind: 'elapsed', afterGameHours: gameHours(1) },
       conditions: [],
       effects: [
-        { kind: 'releaseHorde', actor: 'fixture_settlement_actor', count: 1, at: ['approach_a', 'approach_b'] },
+        {
+          kind: 'releaseHorde',
+          members: [{ actor: 'fixture_settlement_actor', count: 1 }],
+          at: ['approach_a', 'approach_b'],
+        },
       ],
     },
     {
       id: 'second',
       trigger: { kind: 'elapsed', afterGameHours: gameHours(2) },
       conditions: [],
-      effects: [{ kind: 'releaseHorde', actor: 'fixture_settlement_actor', count: 1, at: 'approach_b' }],
+      effects: [{ kind: 'releaseHorde', members: [{ actor: 'fixture_settlement_actor', count: 1 }], at: 'approach_b' }],
     },
   ];
   const { registry, issues } = load(scenario);
@@ -481,7 +485,7 @@ it('rejects missing and duplicate anchor references at load and never accepts wa
       id: 'wave',
       trigger: { kind: 'elapsed', afterGameHours: gameHours(1) },
       conditions: [],
-      effects: [{ kind: 'releaseHorde', actor: 'fixture_settlement_actor', count: 1, at: 'missing' }],
+      effects: [{ kind: 'releaseHorde', members: [{ actor: 'fixture_settlement_actor', count: 1 }], at: 'missing' }],
     },
   ];
   const { issues } = load(scenario);
@@ -495,7 +499,9 @@ it('rejects missing and duplicate anchor references at load and never accepts wa
       eventRules: [
         {
           ...scenario.eventRules[0],
-          effects: [{ kind: 'releaseHorde', actor: 'fixture_settlement_actor', count: 1, at: [0, 1, 0] }],
+          effects: [
+            { kind: 'releaseHorde', members: [{ actor: 'fixture_settlement_actor', count: 1 }], at: [0, 1, 0] },
+          ],
         },
       ],
     }),
