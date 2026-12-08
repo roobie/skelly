@@ -21,6 +21,7 @@ const ENGINE: VehicleEngine = {
   ],
   brakingNm: 40,
   startSimSeconds: simSeconds(0.5),
+  fuel: 'gasoline',
 };
 const RATIOS = { ratios: [3.5, 2, 1.3, 0.9], reverseRatio: 3.2 };
 const GEARBOX: VehicleGearbox = { shift: 'automatic', ...RATIOS, shiftMargin: 0.05 };

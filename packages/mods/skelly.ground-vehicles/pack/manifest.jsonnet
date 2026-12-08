@@ -6,5 +6,5 @@ manifest(
   content=['vehicles', 'troop-carrier', 'fire-engine', 'military-truck', 'ground-vehicles-items', 'ground-vehicles-sounds'],
   assets=assets,
   json=['assets/manifest.json', 'presentation/item-materials.json'],
-  dependencies=['skelly.audio.impact', 'skelly.firearms', 'skelly.hand-tools', 'skelly.inventory', 'skelly.natural-world'],
+  dependencies=['skelly.audio.impact', 'skelly.firearms', 'skelly.fuel', 'skelly.hand-tools', 'skelly.inventory', 'skelly.natural-world'],
 )

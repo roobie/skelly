@@ -22,7 +22,7 @@ import {
 } from './loot.ts';
 import type { PublicCartographicFeature } from './publicCartography.ts';
 import { Rng } from './random.ts';
-import type { FixedLootItemDef, FixedLootOverrideDef } from './schema.ts';
+import type { FixedLootItemDef, FixedLootOverrideDef, LayoutVehicle } from './schema.ts';
 import type { StageMark } from './stageMarks.ts';
 import { type Placement, placedGroundLoot, placedPieces } from './templates.ts';
 import type { SiteTerrainPlan } from './terrainPlan.ts';
@@ -37,6 +37,8 @@ export interface Rect {
 }
 
 export const rectsOverlap = (a: Rect, b: Rect): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
+export const rectContains = (outer: Rect, inner: Rect): boolean =>
+  inner.x0 >= outer.x0 && inner.z0 >= outer.z0 && inner.x1 <= outer.x1 && inner.z1 <= outer.z1;
 
 /** Blocks from a column to a rectangle; 0 inside. */
 export const rectDistance = (r: Rect, x: number, z: number): number => cellDistance(r, x + 0.5, z + 0.5, 1);
@@ -99,6 +101,9 @@ export interface Site {
   readonly publicCartography?: readonly PublicCartographicFeature[];
   /** Where the player starts: feet in metres, and a yaw. */
   readonly spawn: { pos: Vec3; yaw: number };
+  /** The vehicles parked at the start, in metres; absent on a site with no layout to park them, empty on one that parks
+   * none. */
+  readonly vehicles?: readonly LayoutVehicle[];
   /** A start facing a showroom prop of this furniture type; undefined when the site shows none. */
   focus?: (furniture: string) => { pos: Vec3; yaw: number } | undefined;
   /** Descriptions include empty containers and do not roll or materialize supply. */

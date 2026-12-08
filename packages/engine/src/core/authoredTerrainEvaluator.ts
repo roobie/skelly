@@ -36,14 +36,15 @@ export interface AuthoredGroundData {
   }[];
   /** The declared approaches whose kind is steps; trails arrive as tracks. */
   readonly approaches: readonly GroundApproach[];
-  readonly protectedBuildings: readonly Rect[];
+  /** Buildings' footprints and parked vehicles' outlines in metres, whose ground no noise moves. */
+  readonly protectedOutlines: readonly Rect[];
   readonly spawnPoints: readonly [number, number][];
   readonly lots: readonly { rect: Rect; floor: number; key: string }[];
   readonly catalogue: CatalogueFloor | undefined;
 }
 
 export function createAuthoredGround(data: AuthoredGroundData) {
-  const { blockSize: s, seed, topography, protectedBuildings, layout, spawnPoints, lots, catalogue, tracks } = data;
+  const { blockSize: s, seed, topography, protectedOutlines, layout, spawnPoints, lots, catalogue, tracks } = data;
   type NoiseTrack = AuthoredGroundData['tracks'][number];
   interface NoiseInfluences {
     buildings: Rect[];
@@ -78,7 +79,7 @@ export function createAuthoredGround(data: AuthoredGroundData) {
     }
   };
   const buildingReach = topography.buildingMarginMetres + s;
-  for (const rect of protectedBuildings) {
+  for (const rect of protectedOutlines) {
     addNoiseInfluence(
       {
         x0: rect.x0 - buildingReach,

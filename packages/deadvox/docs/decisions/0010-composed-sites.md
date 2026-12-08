@@ -7,6 +7,7 @@ read_if:
   - you change supply guarantees or the boundary between wave content and runtime events
   - you change Holdout's starting building or decide whether it should force a base location
   - you change the relationship between Holdout PoI occupants and waves
+  - you park a vehicle at a composed ask
   - you change how a wave director composes waves, or what a run saves of them
 ---
 
@@ -76,6 +77,13 @@ and paper maps treat the whole road as one surface. See
 `packages/engine/src/core/schema/scenarios.ts`, `SiteLinkSchema`;
 `packages/engine/src/core/composeLayout.ts`, `planLink`, `fromExitFits` and
 `linkDiagnostic`; and `packages/engine/src/core/templates.ts`, `portsMate`.
+
+An ask with a template may park vehicles beside its building. A vehicle names its spot in the building's cells and
+its facing as the building stands unturned, so the building's turn carries both and the vehicle keeps its place
+however the seed turns the building. Its outline joins the ask's reservation, so no later ask or anchor lands on it, and
+every road keeps off it, the roads of its own ask included, which its reservation does not bar. A spot on the building is refused at load, and so is a vehicle on a pool ask, whose rows need not share one plan.
+See `packages/engine/src/core/composeLayout.ts`, `parkedBeside` and `askVehiclesIssues`; and
+`packages/deadvox/docs/vehicles.md`, "Parked vehicles hold level ground".
 
 Composed population does not inherit city street pressure: local occupants belong to
 the authored sites, not an unrelated street population. Holdout PoIs admit their own

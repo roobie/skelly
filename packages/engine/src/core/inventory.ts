@@ -928,7 +928,13 @@ export class Inventory {
   registerVehicle(
     spec: Pick<VehicleInstance, 'placementKey' | 'origin' | 'facing'> & { readonly blueprint: string },
     absent: readonly string[] = [],
-    wear: Readonly<Record<string, number>> = {},
+    {
+      wear = {},
+      liquids = {},
+    }: {
+      readonly wear?: Readonly<Record<string, number>>;
+      readonly liquids?: Readonly<Record<string, LiquidAmount>>;
+    } = {},
   ): number {
     const existing = this.vehicles.idForPlacementKey(spec.placementKey);
     if (existing !== undefined) {
@@ -954,6 +960,10 @@ export class Inventory {
           const worn = wear[fitting.id];
           if (worn !== undefined) {
             item.condition = 1 - worn;
+          }
+          const held = liquids[fitting.id];
+          if (held !== undefined) {
+            item.liquidContents = { kind: 'filled', ...held };
           }
           this.stowLoadOut(item, fitting.stowed ?? {});
           return { ...copyVehiclePlacement(fitting), item };

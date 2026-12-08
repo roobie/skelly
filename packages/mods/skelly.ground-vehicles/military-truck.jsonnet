@@ -48,6 +48,35 @@ local cargoTruckSupports = {
   tailgate: ['bed_floor'],
   tilt: ['bed'],
 };
+local cargoTruck = { id: 'military_cargo_truck', name: 'Military cargo truck', fittings: vehicles.releasedFittings(cargoTruckSites, cargoTruckSupports, 'paint-olive', ['front_wheel', 'middle_wheel', 'rear_wheel'], drives={
+  gearbox: { from: 'engine' },
+  transfer_case: { from: 'gearbox' },
+  front_shaft: { from: 'transfer_case', output: 'front' },
+  prop_shaft: { from: 'transfer_case', output: 'rear' },
+  inter_axle_shaft: { from: 'rear_axle_0', output: 'through' },
+  front_axle: { from: 'front_shaft' },
+  rear_axle_0: { from: 'prop_shaft' },
+  rear_axle_1: { from: 'inter_axle_shaft' },
+}) };
+// The bogie twin hangs its two rear axles from a tandem bogie, whose walking beams share the load between them about a
+// trunnion midway between the axles, where the truck's own axles each hang on their own springs. It weighs one bogie
+// more than the truck.
+local truckFittingOf(id) = [fitting for fitting in cargoTruck.fittings if fitting.id == id][0];
+local tandem = ['rear_axle_0', 'rear_axle_1'];
+local bogieTruck = cargoTruck + {
+  id: 'military_cargo_truck_bogie',
+  name: 'Military cargo truck, tandem bogie',
+  fittings: [
+    if std.member(tandem, fitting.id) then fitting + { supportedBy: ['bogie'] } else fitting
+    for fitting in cargoTruck.fittings
+  ] + [{
+    id: 'bogie',
+    part: 'tandem_bogie',
+    // The trunnion stands at the wheels' hub height, midway between the two axles.
+    at: [0, truckFittingOf('middle_wheel_near').at[1], (truckFittingOf(tandem[0]).at[2] + truckFittingOf(tandem[1]).at[2]) / 2],
+    supportedBy: ['chassis'],
+  }],
+};
 (import 'tools/jsonnet/lib/item-presentation.libsonnet')(
   import 'presentation/item-materials.json',
 ).pack((import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
@@ -86,6 +115,7 @@ local cargoTruckSupports = {
           torqueCurve: [[700, 700], [1300, 950], [1900, 1050], [2500, 900], [3000, 700]],
           brakingNm: 180,
           startSimSeconds: 1.2,
+          fuel: 'diesel',
         },
       },
     },
@@ -106,7 +136,8 @@ local cargoTruckSupports = {
     part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: { split: { front: 0.4, rear: 0.6 }, coupled: true } },
     part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], []),
     part('military_truck_winch', 'Military truck winch', [6, 4], []),
-    part('military_truck_fuel_tank', 'Military truck fuel tank', [9, 5], ['fuel']),
+    // A military cargo truck's tank, 200 to 300 L.
+    part('military_truck_fuel_tank', 'Military truck fuel tank', [9, 5], ['fuel']) + vehicles.fuelTank(250, 'diesel'),
     part('military_truck_wheel', 'Military truck wheel', [6, 6], ['wheel'], tyreVoice=vehicles.voices.tyres.heavy) + vehicles.tyred(vehicles.tyres.heavy),
     part('military_truck_door', 'Military truck door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('military_truck_wing', 'Military truck wing', pileSize, ['structure', 'protection']),
@@ -115,17 +146,11 @@ local cargoTruckSupports = {
     part('military_cargo_truck_bed', 'Military cargo truck bed', pileSize, ['structure', 'protection']),
     part('military_cargo_truck_tailgate', 'Military cargo truck tailgate', pileSize, ['protection'], opening=opens.lid),
     part('military_cargo_truck_tilt', 'Military cargo truck tilt', pileSize, ['protection']),
+    // The bogie draws as a prop shaft laid along the truck between its rear axles.
+    part('tandem_bogie', 'Tandem bogie', [8, 1], ['structure']) + {
+      model: 'prop_shaft_short',
+      vehicle+: { suspension: { kind: 'bogie', articulationMetres: 0.5, pivot: [0, 0, 0] } },
+    },
   ],
-  vehicleBlueprints: [
-    { id: 'military_cargo_truck', name: 'Military cargo truck', fittings: vehicles.releasedFittings(cargoTruckSites, cargoTruckSupports, 'paint-olive', ['front_wheel', 'middle_wheel', 'rear_wheel'], drives={
-      gearbox: { from: 'engine' },
-      transfer_case: { from: 'gearbox' },
-      front_shaft: { from: 'transfer_case', output: 'front' },
-      prop_shaft: { from: 'transfer_case', output: 'rear' },
-      inter_axle_shaft: { from: 'rear_axle_0', output: 'through' },
-      front_axle: { from: 'front_shaft' },
-      rear_axle_0: { from: 'prop_shaft' },
-      rear_axle_1: { from: 'inter_axle_shaft' },
-    }) },
-  ],
+  vehicleBlueprints: [cargoTruck, bogieTruck],
 }))

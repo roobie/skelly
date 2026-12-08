@@ -16,7 +16,9 @@
     "skelly.electronics",
     "skelly.materials",
     "skelly.deadvox.loot",
-    "skelly.readables"
+    "skelly.readables",
+    "skelly.ground-vehicles",
+    "skelly.fuel"
   ],
   "files": [
     {

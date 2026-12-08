@@ -1,3 +1,4 @@
+import { authoredLayoutIssues } from '@skelly/engine/internal/core/authoredLayout.ts';
 import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
 import { makeConfig } from '@skelly/engine/internal/game/config.ts';
@@ -54,3 +55,28 @@ it.each([11, 73])(
     }
   },
 );
+
+// Holdout's start vehicles are made to fail: each holds some fuel short of a full tank and has worn parts, and each
+// stands clear by the same validation an authored layout's vehicles pass.
+it.each([11, 73])("parks Holdout's start vehicles short of fuel, worn and clear of the fill (seed %s)", (seed) => {
+  const { registry } = startupContent();
+  const scenario = registry.scenarios.get('holdout');
+  if (scenario?.kind !== 'composedSite') {
+    throw new Error('Holdout needs a composed scenario');
+  }
+  const { layout } = composeLayout(seed, registry, scenario);
+  const vehicles = layout.vehicles ?? [];
+  expect(vehicles.length).toBeGreaterThan(0);
+  expect(authoredLayoutIssues(layout, registry).filter(([path]) => path.startsWith('.vehicles'))).toEqual([]);
+  for (const vehicle of vehicles) {
+    const { fittings } = registry.vehicleBlueprints.get(vehicle.blueprint)!;
+    const fills = Object.entries(vehicle.liquids ?? {});
+    expect(fills.length).toBeGreaterThan(0);
+    for (const [fittingId, { volumeMicrolitres }] of fills) {
+      const { part } = fittings.find(({ id }) => id === fittingId)!;
+      expect(volumeMicrolitres).toBeGreaterThan(0);
+      expect(volumeMicrolitres).toBeLessThan(registry.items.get(part)!.vessel!.capacityMicrolitres);
+    }
+    expect(Object.values(vehicle.wear ?? {}).some((wear) => wear > 0)).toBe(true);
+  }
+});
