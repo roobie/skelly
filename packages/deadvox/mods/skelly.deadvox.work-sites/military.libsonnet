@@ -22,7 +22,8 @@ local pallets = t.stocked('site_pallet_stack', 3, 'site_military_stores');
     brief {
       id: 'guard_post',
       plot: { along: 18, depth: 16 },
-      storeys: [1, 2],
+      // Two storeys: the lookout is up the stair.
+      storeys: [2, 2],
       styles: ['work_site_block', 'work_site_timber', 'work_site_sheet'],
       program: {
         watch_room: { purpose: 'One room for the picket: a desk for the log, a rack by the front wall and a locker for kit.' },

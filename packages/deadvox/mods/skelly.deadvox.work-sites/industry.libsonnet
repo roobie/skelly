@@ -65,7 +65,8 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
     brief {
       id: 'freight_shed',
       plot: { along: 46, depth: 32 },
-      storeys: [1, 2],
+      // Two storeys: the office is up a stair on the mezzanine.
+      storeys: [2, 2],
       styles: ['work_site_sheet', 'work_site_brick', 'work_site_block'],
       program: {
         loading_floor: { purpose: 'One tall hall on a grid of columns: goods stacked in bays either side of a wide way in, racking along the back.', serves: ['storage'] },
@@ -75,7 +76,7 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         'Railway goods sheds, co-operative warehouses and haulage depots of the 1950s to 1980s: one large flat-roofed ' +
         'hall on internal columns, roller doors along the long front and an office on a mezzanine at one end.',
       ],
-      facade: 'A long tall front of three roller doors and a man door, with a row of windows high under the roof.',
+      facade: 'A long tall front of three roller doors and a man door, two windows beside them and a row of windows high under the roof.',
       cover: 'A big room with long sightlines and blind bays between the stacks: the columns and crates give cover every few steps, and the mezzanine overlooks the back of the hall.',
     },
   ],

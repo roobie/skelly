@@ -32,14 +32,15 @@ local brief = {
       styles: ['work_site_block', 'work_site_brick', 'work_site_sheet', 'work_site_render'],
       program: {
         yard: { purpose: 'The fenced yard where loads were stacked and vehicles turned, crossed to reach either hall.' },
-        stores_hall: { purpose: 'The larger hall, stacked and racked with what the depot issued.', serves: ['storage'] },
-        work_room: { purpose: 'The second hall behind the same front: the office and the bench where work was booked and done.' },
+        stores_hall: { purpose: 'The hall stacked and racked with what the depot issued.', serves: ['storage'] },
+        work_room: { purpose: 'The second hall behind the same front, where work was done at the bench; on some depots the office stands over it.' },
       },
       references: [
         "Contractors', highway, army and municipal depots of the 1960s to 1980s in Germany, Austria and Finland: a " +
-        'fenced yard with a gate on the road, and a long low range of halls along the back sharing one front.',
+        'fenced yard with a gate on the road, and a range of halls along the back sharing one front, on some with an office ' +
+        'storey over one end.',
       ],
-      facade: 'A chain-link fence with a gate gap in the middle; behind the yard a long low front with two doors and a window.',
+      facade: 'A chain-link fence with a gate gap in the middle; behind the yard a low front with two doors and windows, on some raised a storey at one end.',
       cover: 'The fence stops no shot and slows a body; the yard is open ground overlooked from both doors, and the two halls join inside.',
     },
   ],
