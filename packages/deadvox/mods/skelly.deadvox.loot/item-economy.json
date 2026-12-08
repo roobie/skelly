@@ -1417,6 +1417,12 @@
       "usage": ["Military"]
     },
     {
+      "id": "power_cable",
+      "notLoot": false,
+      "tiers": ["Tier1", "Tier2", "Tier3"],
+      "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
+    },
+    {
       "id": "exciter_brush_set",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],

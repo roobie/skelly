@@ -21,6 +21,8 @@ interface EntityShape<Node> {
   readonly work?: Node | undefined;
   /** Housing slots an event changed; an untouched slot's baseline part is no item until one materialises it. */
   readonly housing?: readonly { readonly slot: string; readonly item?: Node }[] | undefined;
+  /** Cables paid out from this piece (`src/core/blockEntities.ts`, `LaidCable`). */
+  readonly cables?: readonly { readonly item: Node }[] | undefined;
 }
 interface VehicleShape<Node> {
   readonly origin: Vec3;
@@ -55,7 +57,8 @@ export type TreeLocation<Node, Pile, Entity> =
   | { kind: 'pile'; pile: Pile; placed: PlacedItem<Node> }
   | { kind: 'furniture'; entity: Entity; pocket: number; placed: PlacedItem<Node> }
   | { kind: 'pieceWork'; entity: Entity }
-  | { kind: 'housing'; entity: Entity; slot: string };
+  | { kind: 'housing'; entity: Entity; slot: string }
+  | { kind: 'cable'; entity: Entity };
 
 export interface TreeEntry<Node, Pile, Entity> {
   readonly item: Node;
@@ -196,6 +199,13 @@ function* entityRoots<Node, Pile, Entity extends EntityShape<Node>>(
           path: `${prefix}.entities[${entityIndex}].housing[${index}].item`,
         };
       }
+    }
+    for (const [index, { item }] of (entity.cables ?? []).entries()) {
+      yield {
+        item,
+        location: { kind: 'cable', entity },
+        path: `${prefix}.entities[${entityIndex}].cables[${index}].item`,
+      };
     }
     entityIndex += 1;
   }

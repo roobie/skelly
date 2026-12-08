@@ -199,16 +199,18 @@ export class BatteryChargers implements PowerWork {
     return this.inventory.move(battery, target);
   }
 
-  /** Lifecycle callers settle before removal; the existing ruin/drop path still owns every pocket item. */
+  /**
+   * Stops a charger's job before its piece moves, falls or is destroyed; what its pocket holds stays with the piece's
+   * ordinary ruin or drop path. The charger stays a consumer, drawing again wherever it stands
+   * (`src/core/sitePower.ts`, `SitePower.available`).
+   */
   beforeRemove(at: SimTimestamp, consumerId: string): void {
     this.network.advance(at);
     const entity = this.entity(consumerId);
-    if (entity) {
+    if (entity?.charging) {
       entity.charging = undefined;
-    }
-    if (this.endpoints.has(consumerId)) {
-      this.network.removeConsumer(at, consumerId);
-      this.endpoints.delete(consumerId);
+      this.inventory.version += 1;
+      this.network.advance(at);
     }
   }
 }

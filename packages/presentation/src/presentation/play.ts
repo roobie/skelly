@@ -231,6 +231,7 @@ import {
   renderPlayHud,
 } from '../ui/playHud.ts';
 import { playReadout } from '../ui/playReadout.ts';
+import { cablePanel } from '../ui/cablePanel.ts';
 import { powerControlPanel } from '../ui/powerControlPanel.ts';
 import { primaryActionHint } from '../ui/primaryActionHint.ts';
 import { mountReading } from '../ui/reading.ts';
@@ -1628,6 +1629,7 @@ const startPlayWith = (
     activeFind: () => (screen.activeTab === 'crafting' ? craftPanel.find() : undefined),
     charger: (entity) => chargerPanel(entity, session.power, session.reach()),
     powerControl: (entity) => powerControlPanel(entity, session.power, inventory),
+    cable: (entity) => cablePanel(entity, session.power, inventory),
     housingFaults: (entity) => housingFaults(registry, entity, session.power),
     chargerRevision: () => Math.floor(sim.time),
     openedVehicle,

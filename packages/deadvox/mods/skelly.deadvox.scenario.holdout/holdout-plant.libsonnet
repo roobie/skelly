@@ -135,6 +135,7 @@ local inputs = [
   { item: 'fastener_pack', count: 1 },
   { item: 'scrap_metal', count: 2 },
   { item: 'fuse', count: 2 },
+  { item: 'power_cable', count: 1 },
 ];
 local tools = [
   { item: 'screwdriver', condition: 1 },

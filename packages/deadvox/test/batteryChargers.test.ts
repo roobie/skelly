@@ -73,8 +73,8 @@ const initial = (): PowerState => ({
     deviceState('charger', 'load'),
   ],
   links: [
-    { from: 'generator', to: 'charger', itemUid: 1 },
-    { from: 'generator', to: 'store', itemUid: 2 },
+    { from: 'generator', to: 'charger' },
+    { from: 'generator', to: 'store' },
   ],
 });
 const setup = (count = 2, condition = 0.6) => {

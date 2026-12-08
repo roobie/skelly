@@ -267,6 +267,9 @@ export class HandlingQueue {
     if (from.kind === 'slot' || from.kind === 'vehicle' || from.kind === 'housing') {
       return coreMessage(registry, 'fitted');
     }
+    if (from.kind === 'cable') {
+      return coreMessage(registry, 'cablePluggedIn');
+    }
     let current =
       from.kind === 'bodyWorn' || from.kind === 'bodyCarry'
         ? undefined

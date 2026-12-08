@@ -116,7 +116,7 @@ import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/fur
 import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
-import { dropSpots, type HandSide, Inventory, type Location } from '../core/inventory.ts';
+import { dropSpots, type HandSide, Inventory, type Location, type Target } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
 import { settleCell } from '../core/itemThrow.ts';
 import { climb, LadderHold } from '../core/ladders.ts';
@@ -132,7 +132,7 @@ import {
 import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
-import { freshDropTarget } from '../core/options.ts';
+import { freshDropTarget, playerPockets } from '../core/options.ts';
 import { type Body, bodyOverlapsTerrain, CONTACT_SKIN, type PhysicsParams, stepBody } from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
@@ -171,7 +171,7 @@ import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
 import type { ColumnSource } from '../core/site.ts';
 import { siteGenerationOf } from '../core/sitePalette.ts';
-import { type PlacedPowerDevice, SitePower } from '../core/sitePower.ts';
+import { type CableOperation, type PlacedPowerDevice, SitePower } from '../core/sitePower.ts';
 import {
   firearmShotPracticeSkill,
   firearmSteadinessSkill,
@@ -844,6 +844,15 @@ const sessionClock = ({ restore, start }: SessionOptions, ratio: number): ClockS
   return saved ? continueClock(saved.clock, saved.time, ratio) : { ratio, start };
 };
 
+/** Where a cable taken up goes: the first of the player's pockets with room for it, else a free hand. */
+const cableOutput = (inventory: Inventory, item: Item): Target | undefined =>
+  [
+    ...playerPockets(inventory).map(({ owner, pocket }): Target => ({ kind: 'pocket', owner, pocket })),
+    ...[dominantSide(inventory.character), offSide(inventory.character)].map(
+      (side): Target => ({ kind: 'hand', side }),
+    ),
+  ].find((target) => inventory.planAdd(item, target).ok);
+
 const createSessionPower = (
   options: SessionOptions,
   sim: Simulation,
@@ -866,6 +875,7 @@ const createSessionPower = (
     arrived,
     devices: options.powerDevices,
     clock: sim.clock,
+    blockSize: options.scale.blockSize,
     cycle: requireDayCycle(options.registry),
     ...(saved ? { saved } : {}),
   });
@@ -2444,7 +2454,10 @@ export const createSession = (options: SessionOptions) => {
       return [x + 0.5, y + 0.25, z + 0.5];
     }
     if (
-      (location?.kind === 'furniture' || location?.kind === 'pieceWork' || location?.kind === 'housing') &&
+      (location?.kind === 'furniture' ||
+        location?.kind === 'pieceWork' ||
+        location?.kind === 'housing' ||
+        location?.kind === 'cable') &&
       !location.entity.carried
     ) {
       const [x, y, z] = location.entity.pos;
@@ -3673,6 +3686,38 @@ export const createSession = (options: SessionOptions) => {
       }
       power.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
       return undefined;
+    },
+    /**
+     * Pays a cable out from a piece, connects the one being paid out at another, or takes one up at either end; each
+     * at a piece the player reaches, so connecting needs both. A cable taken up goes to the first pocket with room,
+     * else a free hand.
+     */
+    cableControl: (operation: CableOperation): string | undefined => {
+      const entity = entities.byUid(operation.entityUid);
+      if (!(entity && power && inventory.canReachEntity(entity))) {
+        return coreMessage(registry, 'tooFar');
+      }
+      const refusal = entities.useRefusal(entity) ?? sim.body.actionRefusal;
+      if (refusal) {
+        return refusal;
+      }
+      switch (operation.operation) {
+        case 'payOut': {
+          // The cable is paid out from what the player carries, never from a pile or another piece.
+          const item = inventory.carriedByUid(operation.itemUid);
+          return item ? power.payOutCable(entity, item) : coreMessage(registry, 'gone');
+        }
+        case 'connect':
+          return power.connectCable(entity);
+        case 'takeUp': {
+          const cable = power.cablesAt(entity).find(({ item }) => item.uid === operation.itemUid);
+          if (!cable) {
+            return coreMessage(registry, 'gone');
+          }
+          const output = cableOutput(inventory, cable.item);
+          return output ? power.takeUpCable(entity, cable.item.uid, output) : coreMessage(registry, 'noRoomOnMe');
+        }
+      }
     },
     chargerControl: (uid: number, operation: 'start' | 'stop'): string | undefined => {
       const entity = entities.byUid(uid);

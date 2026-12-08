@@ -1,4 +1,4 @@
-// Carried battery power: the cells and what burns them.
+// Carried battery power: the cells and what burns them, and the cable that joins powered pieces.
 
 // Disassembly recovers a rolled share of each part, rounded down.
 local salvage = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
@@ -92,6 +92,15 @@ local batteryBeam = lights.batteryBeam;
         },
       },
       consumableSlot: lights.aaSlot(0.15),
+    },
+    {
+      id: 'power_cable',
+      name: 'Power cable',
+      description: 'A coil of heavy cable with a plug at each end.',
+      category: 'misc',
+      model: 'copper_wire',
+      size: [2, 2],
+      cable: { lengthMetres: 30 },
     },
   ],
   recipes: [

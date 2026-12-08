@@ -140,6 +140,7 @@ export const targetForPackedFloorDrop = (
   return { kind: 'pile', pos };
 };
 
+import type { CableAction, CablePanel } from './cablePanel.ts';
 import type { ChargerPanel } from './chargerPanel.ts';
 import type { HousingFault } from './housingFaults.ts';
 import type { PowerControlPanel } from './powerControlPanel.ts';
@@ -154,6 +155,7 @@ export interface ScreenHooks {
   activeFind?: () => FindActions | undefined;
   charger?: (entity: BlockEntity) => ChargerPanel | undefined;
   powerControl?: (entity: BlockEntity) => PowerControlPanel | undefined;
+  cable?: (entity: BlockEntity) => CablePanel | undefined;
   housingFaults?: (entity: BlockEntity) => readonly HousingFault[];
   chargerRevision?: () => number;
   /** The vehicle the player opened by interacting with it, while it stays in reach. */
@@ -267,6 +269,7 @@ interface PileViewModel {
 interface FurnitureViewModel {
   readonly charger?: ChargerPanel | undefined;
   readonly powerControl?: PowerControlPanel | undefined;
+  readonly cable?: CablePanel | undefined;
   readonly housingFaults: readonly HousingFault[];
   readonly storage: boolean;
   readonly uid: number;
@@ -578,6 +581,23 @@ const powerControlTemplate = (
 ): TemplateResult => html`<div class="inv-power-control" data-power-control=${uid}>
   ${panel.status === undefined ? nothing : html`<div>${panel.status}</div>`}
   <button type="button" class="inv-option" @click=${() => dispatch(panel.payload)}>${panel.label}</button>
+</div>`;
+
+const cableActionTemplate = (
+  action: CableAction,
+  dispatch: (payload: ReplayActionPayload) => void,
+): TemplateResult =>
+  action.reason === undefined
+    ? html`<button type="button" class="inv-option" data-cable-action=${action.payload.kind} @click=${() => dispatch(action.payload)}>${action.label}</button>`
+    : html`<div class="inv-option inv-option-no" data-cable-action=${action.payload.kind}><span>${action.label}</span><span class="inv-reason">${action.reason}</span></div>`;
+
+const cableTemplate = (
+  uid: number,
+  panel: CablePanel,
+  dispatch: (payload: ReplayActionPayload) => void,
+): TemplateResult => html`<div class="inv-cable" data-cable=${uid}>
+  ${panel.lines.map((line) => html`<div data-cable-line>${line.label} ${cableActionTemplate(line.takeUp, dispatch)}</div>`)}
+  ${panel.actions.map((action) => cableActionTemplate(action, dispatch))}
 </div>`;
 
 const vehicleTemplate = (
@@ -895,6 +915,7 @@ const inventoryTemplate = (
             ${furnitureBodyTemplate(furniture, search, text, keys)}
             ${furniture.housingFaults.map((fault) => html`<div data-housing-fault=${fault.slot}><span>${fault.name}</span> ${fault.detail ? factDetail(fault.label, fault.detail) : fault.label}</div>`)}
             ${furniture.powerControl ? powerControlTemplate(furniture.uid, furniture.powerControl, attachmentAction) : nothing}
+            ${furniture.cable ? cableTemplate(furniture.uid, furniture.cable, attachmentAction) : nothing}
             ${
               furniture.charger
                 ? html`<div class="inv-charger" data-charger=${furniture.uid}>
@@ -1344,10 +1365,14 @@ export class InventoryScreen {
     document.body.classList.toggle('inventory-tab-repair', this.tabs.active === 'repair');
   }
 
-  /** What an opened consumer's switch and supply line show, so a change to either redraws the screen. */
+  /** What a piece's switch, supply and cable lines show, so a change to any redraws the screen. */
   private powerControlSignature(entity: BlockEntity): string {
     const panel = this.hooks.powerControl?.(entity);
-    return panel ? `${panel.label}|${panel.status ?? ''}` : '';
+    const cable = this.hooks.cable?.(entity);
+    const cables = cable
+      ? [...cable.lines.map(({ label }) => label), ...cable.actions.map(({ label, reason }) => `${label}:${reason ?? ''}`)]
+      : [];
+    return `${panel ? `${panel.label}|${panel.status ?? ''}` : ''}|${cables.join('|')}`;
   }
 
   private cellTargetLost(): boolean {
@@ -1572,7 +1597,9 @@ export class InventoryScreen {
       return true;
     }
     if (action === 'inventory.search') {
-      const next = this.hooks.containers().find((c) => !(c.searched || this.hooks.searching(c)));
+      const next = this.hooks
+        .containers()
+        .find((c) => c.pockets !== undefined && !(c.searched || this.hooks.searching(c)));
       this.report(
         next ? this.hooks.dispatch({ kind: 'inventory.search', entityUid: next.uid }) : this.text().nothingToSearch,
       );
@@ -2138,6 +2165,7 @@ export class InventoryScreen {
         uid: entity.uid,
         charger: this.hooks.charger?.(entity),
         powerControl: this.hooks.powerControl?.(entity),
+        cable: this.hooks.cable?.(entity),
         housingFaults: this.hooks.housingFaults?.(entity) ?? [],
         storage: def.container !== undefined,
         label: fillText(text.furniture, { name: def.name, distance: decimalText(this.hooks.entityDistance(entity)) }),

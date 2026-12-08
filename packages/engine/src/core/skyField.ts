@@ -15,19 +15,11 @@ import {
   skyDependencyBounds,
 } from './skySnapshot.ts';
 import { buildSkyResult, type SkyResult, sampleSky } from './skyTransport.ts';
-import { footprint, type Placement } from './templates.ts';
+import { type Placement, placementBounds } from './templates.ts';
 import { type ChunkSource, NOT_LOADED } from './terrainRead.ts';
 
 /** One sky box per finished authored footprint, in blocks; simulation and renderer enumerate the same fields. */
-export const authoredSkyBoxes = (placements: readonly Placement[]): SkyBounds[] =>
-  placements.map((placement) => {
-    const [width, depth] = footprint(placement);
-    const { origin } = placement;
-    return {
-      min: [...origin] as Vec3,
-      max: [origin[0] + width, origin[1] + placement.template.size[1], origin[2] + depth] as Vec3,
-    };
-  });
+export const authoredSkyBoxes = (placements: readonly Placement[]): SkyBounds[] => placements.map(placementBounds);
 
 export interface SkyFieldOwner {
   world: ChunkSource;

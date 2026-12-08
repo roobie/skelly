@@ -159,6 +159,7 @@ describe('house supply and player controls', () => {
       inventory: new Inventory(base),
       clock: BASE_CLOCK,
       cycle: BASE_DAY_CYCLE,
+      blockSize: 0.5,
     });
     const ordinaryLoads = loads.filter((device) => !base.furniture.get(device.type)!.charger);
     expect(ordinaryLoads.length).toBeGreaterThan(0);

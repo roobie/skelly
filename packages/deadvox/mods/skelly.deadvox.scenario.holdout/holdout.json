@@ -557,6 +557,10 @@
               "item": "fuse"
             },
             {
+              "count": 1,
+              "item": "power_cable"
+            },
+            {
               "condition": 1,
               "item": "screwdriver"
             },

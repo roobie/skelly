@@ -59,7 +59,10 @@ export interface ReachSnapshot {
   readonly feet: Vec3;
   readonly entries: readonly ReachEntry[];
   readonly piles: readonly Pile[];
-  /** Includes unsearched furniture so callers can offer Search, never its contents. */
+  /**
+   * Pieces with pockets or power: unsearched furniture so callers can offer Search, never its contents, and every
+   * powered piece, whose switch and cables are worked on its entry.
+   */
   readonly furniture: readonly BlockEntity[];
   readonly deadBodies: readonly DeadBody[];
   /**
@@ -298,7 +301,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
   const furniture = nearby
     .filter(
       (entity) =>
-        (entity.pockets !== undefined || inventory.entities.defOf(entity).power?.instruments !== undefined) &&
+        (entity.pockets !== undefined || inventory.entities.defOf(entity).power !== undefined) &&
         furnitureInReach(player, entity),
     )
     .sort((a, b) => furnitureDistance(player, a) - furnitureDistance(player, b));
@@ -323,6 +326,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
       location.kind === 'pieceWork' ||
       location.kind === 'slot' ||
       location.kind === 'housing' ||
+      location.kind === 'cable' ||
       (location.kind === 'furniture' && location.entity.charging?.batteryUid === item.uid)
     ) {
       continue;

@@ -193,6 +193,18 @@
         "slot": "eyes"
       },
       "workInProgress": false
+    },
+    {
+      "cable": {
+        "lengthMetres": 30
+      },
+      "category": "misc",
+      "description": "A coil of heavy cable with a plug at each end.",
+      "id": "power_cable",
+      "model": "copper_wire",
+      "name": "Power cable",
+      "size": [2, 2],
+      "workInProgress": false
     }
   ],
   "recipes": [

@@ -37,11 +37,7 @@ const DeviceStateSchema = strictObject({
   powered: boolean(),
   restartBlocked: boolean(),
 });
-const LinkSchema = strictObject({
-  from: Identity,
-  to: Identity,
-  itemUid: pipe(number(), safeInteger(), minValue(1)),
-});
+const LinkSchema = strictObject({ from: Identity, to: Identity });
 const PowerStateSchema = strictObject({
   /** Game milliseconds since simulation time 0. */
   atGameMilliseconds: Units,
@@ -266,16 +262,12 @@ export class PowerNetwork {
   }
 
   private validateLinks(links: readonly PowerLink[]): PowerLink[] {
-    const usedItems = new Set<number>();
-    return links
-      .map((link) => {
-        if (!(this.devices.has(link.from) && this.devices.has(link.to)) || usedItems.has(link.itemUid)) {
-          throw new Error('Invalid power link endpoint or duplicate cable item');
-        }
-        usedItems.add(link.itemUid);
-        return { ...link };
-      })
-      .sort((a, b) => a.itemUid - b.itemUid);
+    return links.map((link) => {
+      if (!(this.devices.has(link.from) && this.devices.has(link.to))) {
+        throw new Error('Invalid power link endpoint');
+      }
+      return { ...link };
+    });
   }
 
   private wiring(links: readonly PowerLink[]) {
@@ -347,18 +339,6 @@ export class PowerNetwork {
     const device = this.device(id);
     const changes = [...this.advance(at)];
     device.enabled = enabled;
-    this.graph.replaceWiring(this.wiring(this.links));
-    changes.push(...this.advance(at));
-    return changes;
-  }
-
-  removeConsumer(at: SimTimestamp, id: string): readonly PowerTransition[] {
-    if (this.device(id).spec.kind !== 'consumer') {
-      throw new Error('Only consumers can be removed without transferring resources');
-    }
-    const changes = [...this.setEnabled(at, id, false)];
-    this.devices.delete(id);
-    this.links = this.links.filter((link) => link.from !== id && link.to !== id);
     this.graph.replaceWiring(this.wiring(this.links));
     changes.push(...this.advance(at));
     return changes;
