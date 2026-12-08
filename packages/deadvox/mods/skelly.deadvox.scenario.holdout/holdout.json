@@ -212,9 +212,9 @@
           "#..........#",
           "#...TTTT...#",
           "#...TTTT...#",
-          "#..........#",
-          "#..........#",
-          "#..........#",
+          "#....__....#",
+          "#....__....#",
+          "#....__....#",
           "#####DD#####"
         ],
         [
@@ -223,9 +223,9 @@
           "#..........#",
           "#...TTTT...#",
           "#...TTTT...#",
-          "#..........#",
-          "#..........#",
-          "#..........#",
+          "#....__....#",
+          "#....__....#",
+          "#....__....#",
           "#####DD#####"
         ],
         [
@@ -234,9 +234,9 @@
           "#..........#",
           "#...TTTT...#",
           "#...TTTT...#",
-          "#..........#",
-          "#..........#",
-          "#..........#",
+          "#....__....#",
+          "#....__....#",
+          "#....__....#",
           "#####DD#####"
         ],
         [
@@ -245,9 +245,9 @@
           "#..........#",
           "#..........#",
           "#..........#",
-          "#..........#",
-          "#..........#",
-          "#..........#",
+          "#....__....#",
+          "#....__....#",
+          "#....__....#",
           "#####DD#####"
         ],
         [
@@ -296,9 +296,9 @@
             "SAAAAAAAAAAS",
             "SAAASSSSAAAS",
             "SAAASSSSAAAS",
-            "SAAAAAAAAAAS",
-            "SAAAAAAAAAAS",
-            "SAAAAAAAAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
             "SSSSSSSSSSSS"
           ],
           [
@@ -307,9 +307,9 @@
             "SAAAAAAAAAAS",
             "SAAASSSSAAAS",
             "SAAASSSSAAAS",
-            "SAAAAAAAAAAS",
-            "SAAAAAAAAAAS",
-            "SAAAAAAAAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
             "SSSSSSSSSSSS"
           ],
           [
@@ -318,9 +318,9 @@
             "SAAAAAAAAAAS",
             "SAAASSSSAAAS",
             "SAAASSSSAAAS",
-            "SAAAAAAAAAAS",
-            "SAAAAAAAAAAS",
-            "SAAAAAAAAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
             "SSSSSSSSSSSS"
           ],
           [
@@ -329,9 +329,9 @@
             "SAAAAAAAAAAS",
             "SAAAAAAAAAAS",
             "SAAAAAAAAAAS",
-            "SAAAAAAAAAAS",
-            "SAAAAAAAAAAS",
-            "SAAAAAAAAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
             "SSSSSSSSSSSS"
           ],
           [
@@ -386,6 +386,10 @@
           "facing": "s",
           "fixed": true,
           "furniture": "turbo_generator"
+        },
+        "_": {
+          "material": "opening",
+          "role": "opening"
         },
         "k": {
           "material": "footing",

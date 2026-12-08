@@ -11,7 +11,8 @@ local hall(id, size, palette, floor, rooms, top, entrance, joists=null, roof=nul
 };
 // The hall as a map piece, so an assembly can set it beside other buildings: the home compound sets it beside the
 // shelter plot. Each block it is drawn in keeps its own binding in the plant's style, and every cell of its box is
-// claimed, air included.
+// claimed, air included. '_' is reserved circulation: the aisle from the door to the module's face stays clear, so
+// the entrance always has room for a body.
 local style = 'holdout_plant';
 local materials = {
   air: { role: 'opening', material: 'opening' },
@@ -22,6 +23,7 @@ local materials = {
 };
 local asPiece(template) = {
   local blocks = template.palette,
+  local claim(mark) = if mark == '_' then 'R' else if blocks[mark] == 'air' then 'A' else 'S',
   id: template.id,
   size: template.size,
   style: style,
@@ -32,7 +34,7 @@ local asPiece(template) = {
   },
   layers: template.layers,
   ownership: { layers: [
-    [std.join('', [if blocks[mark] == 'air' then 'A' else 'S' for mark in std.stringChars(row)]) for row in layer]
+    [std.join('', [claim(mark) for mark in std.stringChars(row)]) for row in layer]
     for layer in template.layers
   ] },
   anchors: {},
@@ -45,6 +47,7 @@ local drawn = hall(
     T: { furniture: 'turbo_generator', facing: 's', fixed: true },
     E: { furniture: 'electric_lamp', fixed: true },
     B: 'steel_beam_x',
+    '_': 'air',
   },
   [
     '############',
@@ -63,9 +66,9 @@ local drawn = hall(
     '#..........#',
     '#...TTTT...#',
     '#...TTTT...#',
-    '#..........#',
-    '#..........#',
-    '#..........#',
+    '#....__....#',
+    '#....__....#',
+    '#....__....#',
     '#####DD#####',
   ] for _ in std.range(1, 3)],
   [
@@ -74,9 +77,9 @@ local drawn = hall(
     '#..........#',
     '#..........#',
     '#..........#',
-    '#..........#',
-    '#..........#',
-    '#..........#',
+    '#....__....#',
+    '#....__....#',
+    '#....__....#',
     '#####DD#####',
   ],
   [6, 1, 7],
