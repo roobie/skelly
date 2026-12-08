@@ -5,7 +5,7 @@ read_if:
   - you're checking the reasons for electricity priorities, storage losses or restart behaviour
   - you're designing better solar panels and panel damage
   - you're wiring authored building devices into session power or changing player power controls
-  - you're changing how a moved powered piece joins a grid, or power cable
+  - you're changing how a moved or built powered piece joins a grid, or power cable
   - you're changing consumer switches, what a consumer shows of its supply, or the plant load gauge
   - you're deciding which buildings share a power grid, or giving layout buildings a grid key
   - you're gating a source on its housing parts or service job
@@ -111,6 +111,17 @@ carried or gone is wired into no grid. A building with no source is still wired,
 feeds the rest. See `packages/engine/src/core/sitePower.ts`, `placedPowerDevices`, `SitePower.gridOf` and
 `buildingWires`.
 
+A powered piece the player builds joins the network the moment its work finishes, by the same rule: it is wired into
+the building it is set down in, or takes a cable. It is known by its piece, so it keeps its switch through a save,
+and ruin or take-apart drops it from the network. A piece built at an authored placement's origin, of the same type,
+takes over that placement's device, so a destroyed authored piece rebuilt where it stood resumes its role. See
+`packages/engine/src/core/sitePower.ts`, `SitePower.idOf` and `SitePower.rejoin`, and
+`packages/engine/src/core/blockEntities.ts`, `BlockEntities.add`.
+
+A placement's own switch that is not standing in that placement's building reads open for its building, so lifting or
+ruining a breaker cuts what it fed rather than bypassing it. See `packages/engine/src/core/sitePower.ts`,
+`buildingWires`.
+
 The links follow from where the pieces stand and which cables join them, so they are rebuilt after every change to
 a powered piece and never saved: a moved generator or breaker supplies only the grid it stands in and cannot be
 switched back on to feed its old wiring, and every load derives the links and balances at once, so service is right
@@ -183,16 +194,19 @@ cable's length: detours don't count and no route is stored, because a stored rou
 the game does not have. One cable is paid out at a time. See `packages/engine/src/core/sitePower.ts`,
 `SitePower.connectRefusal`, and `packages/engine/src/core/schema/items.ts`, `cable`.
 
-A laid cable is held by the piece it was paid out from, which names the far piece by its origin, so a save keeps the
-link with the pieces and nothing else needs saving. The link carries power only while both pieces stand within the
-cable's length, so lifting either end breaks it without losing the cable, and setting it down within the length
-restores it. Taking a cable up at either end gives back the same item. A piece holding a cable cannot be taken
-apart, and a ruined one drops it whole. See `packages/engine/src/core/blockEntities.ts`, `LaidCable`,
-`packages/engine/src/core/sitePower.ts`, `SitePower.laidCables`, and `packages/engine/src/core/furnitureMove.ts`,
-`planRuin`.
+A laid cable is held by the piece it was paid out from, which names the far piece by its identity rather than where
+it stands, so a moved far piece keeps the link, a later piece at a gone piece's origin does not inherit it, and a
+save keeps the link with the pieces and nothing else needs saving. The link carries power only while both pieces
+stand within the cable's length, so lifting either end breaks it without losing the cable, and setting it down within
+the length restores it. Taking a cable up gives back the same item, at the piece holding it or at the far piece while
+the cable still reaches between them, so a cable never jumps back across a gap longer than itself. A piece holding a
+cable cannot be taken apart, and a ruined one drops it whole. See `packages/engine/src/core/blockEntities.ts`,
+`LaidCable`, `packages/engine/src/core/sitePower.ts`, `SitePower.laidCables` and `SitePower.takeUpCable`, and
+`packages/engine/src/core/furnitureMove.ts`, `planRuin`.
 
-Cable is worked on the piece's entry on the inventory screen, because the furniture action ring is full, so every
-powered piece in reach is listed there. See `packages/presentation/src/ui/cablePanel.ts`, `cablePanel`.
+Cable is worked on the piece's entry on the inventory screen, because the furniture action ring is full, so a
+powered piece in reach is listed there whenever it has cable to show or the player has cable to work on it. See
+`packages/presentation/src/ui/cablePanel.ts`, `cablePanel`.
 
 ## Links and state
 

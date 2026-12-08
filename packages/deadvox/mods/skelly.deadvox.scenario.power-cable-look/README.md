@@ -2,6 +2,7 @@
 read_if:
   - you're checking how a moved powered piece joins the grid it is set down in
   - you review laying, connecting or taking up a power cable
+  - you're checking how a floodlight built in play joins the grid
 ---
 
 # Power cable look
@@ -9,7 +10,8 @@ read_if:
 Start with `/?start-mod=skelly.deadvox.scenario.power-cable-look#{debug:true}`.
 
 At night the pad runs a plant module and two lamps; a shed a few metres east has a lamp and no source, and a far
-shed lies beyond the cable's reach from both; see `starts.jsonnet`. The player holds a power cable. The rules are in
+shed lies beyond the cable's reach from both; see `starts.jsonnet`. The player holds a power cable, and a floodlight's
+inputs and a wrench lie on the pad's open floor. The rules are in
 `docs/electricity.md`, "Wiring", and `docs/electricity.md`, "Cable".
 
 1. Moved consumer: lift the pad's loose lamp, the one farther from the plant, and set it down elsewhere on the pad.
@@ -24,3 +26,7 @@ shed lies beyond the cable's reach from both; see `starts.jsonnet`. The player h
 4. Moved end: with the cable laid to the near shed, lift the shed lamp the cable is connected to: the shed goes
    dark. Set it back where it stood: the shed lights again.
 5. Save: with the cable laid, save and continue. The shed stays lit and the cable is still laid.
+6. Built floodlight: build a floodlight from the crafting tab on the pad's open floor. When the work finishes it
+   lights at once, on the pad's grid. Build a second on open ground between the buildings: it stands dark, and its
+   hint says it is not wired in. Pay the cable out from it and connect at the pad's plant module: it lights. Its
+   entry on the inventory screen reads the cable to the plant module.

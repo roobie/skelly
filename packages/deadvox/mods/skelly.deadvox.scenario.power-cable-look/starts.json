@@ -116,6 +116,59 @@
           },
           "id": "cable",
           "item": "power_cable"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [8, 43, 4]
+          },
+          "id": "wrench",
+          "item": "wrench"
+        },
+        {
+          "count": 4,
+          "destination": {
+            "kind": "pile",
+            "pos": [8, 43, 4]
+          },
+          "id": "floodlight_scrap_metal",
+          "item": "scrap_metal"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [8, 43, 4]
+          },
+          "id": "floodlight_sheet_metal_small",
+          "item": "sheet_metal_small"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [8, 43, 4]
+          },
+          "id": "floodlight_glass_lens",
+          "item": "glass_lens"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [8, 43, 4]
+          },
+          "id": "floodlight_glass_bulb",
+          "item": "glass_bulb"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pile",
+            "pos": [8, 43, 4]
+          },
+          "id": "floodlight_copper_wire",
+          "item": "copper_wire"
         }
       ],
       "recipes": [
@@ -152,7 +205,8 @@
         "grind_kabar",
         "hone_kabar",
         "grind_machete",
-        "hone_machete"
+        "hone_machete",
+        "build_floodlight"
       ],
       "reentry": {
         "abilities": [],
