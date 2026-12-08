@@ -1,0 +1,169 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "authoredMarkers": false,
+      "bounds": {
+        "x0": -12,
+        "x1": 271,
+        "z0": -16,
+        "z1": 58
+      },
+      "buildings": [
+        {
+          "position": [0, 21, 0],
+          "rotation": 0,
+          "style": "village_shop_render",
+          "template": "village_shop"
+        },
+        {
+          "position": [16, 21, 0],
+          "rotation": 0,
+          "template": "military_checkpoint"
+        },
+        {
+          "position": [30, 21, 0],
+          "rotation": 0,
+          "template": "military_barrack_block"
+        },
+        {
+          "position": [51, 21, 0],
+          "rotation": 0,
+          "template": "construction_building_site"
+        },
+        {
+          "position": [73, 21, 0],
+          "rotation": 0,
+          "template": "military_supply_depot"
+        },
+        {
+          "position": [96, 21, 0],
+          "rotation": 0,
+          "template": "medical_health_centre"
+        },
+        {
+          "position": [119, 21, 0],
+          "rotation": 0,
+          "template": "construction_contractors_depot"
+        },
+        {
+          "position": [142, 21, 0],
+          "rotation": 0,
+          "template": "laboratory_research_block"
+        },
+        {
+          "position": [168, 21, 0],
+          "rotation": 0,
+          "template": "industry_freight_warehouse"
+        },
+        {
+          "position": [0, 21, 29],
+          "rotation": 0,
+          "style": "rural_outbuilding",
+          "template": "rural_garage"
+        },
+        {
+          "position": [10, 21, 29],
+          "rotation": 0,
+          "storeys": 1,
+          "template": "workshop_hall"
+        },
+        {
+          "position": [28, 21, 29],
+          "rotation": 0,
+          "template": "medical_aid_post"
+        },
+        {
+          "position": [41, 21, 29],
+          "rotation": 0,
+          "template": "construction_site_office"
+        },
+        {
+          "position": [54, 21, 29],
+          "rotation": 0,
+          "template": "industry_fuel_store"
+        },
+        {
+          "position": [68, 21, 29],
+          "rotation": 0,
+          "template": "industry_machine_shop"
+        },
+        {
+          "position": [82, 21, 29],
+          "rotation": 0,
+          "template": "construction_materials_store"
+        },
+        {
+          "position": [97, 21, 29],
+          "rotation": 0,
+          "template": "laboratory_field_station"
+        },
+        {
+          "position": [113, 21, 29],
+          "rotation": 0,
+          "template": "industry_goods_shed"
+        },
+        {
+          "position": [131, 21, 29],
+          "rotation": 0,
+          "template": "industry_sawmill"
+        },
+        {
+          "position": [149, 21, 29],
+          "rotation": 0,
+          "template": "medical_clinic"
+        },
+        {
+          "position": [169, 21, 29],
+          "rotation": 0,
+          "template": "industry_scrap_yard"
+        },
+        {
+          "position": [188, 21, 29],
+          "rotation": 0,
+          "template": "industry_metalworks"
+        },
+        {
+          "position": [211, 21, 29],
+          "rotation": 0,
+          "template": "industry_fuel_depot"
+        },
+        {
+          "position": [234, 21, 29],
+          "rotation": 0,
+          "template": "military_armoury"
+        }
+      ],
+      "demo": true,
+      "ground": 21,
+      "id": "workSitesLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 90,
+        "position": [13, 21.5, -5]
+      },
+      "terrain": [],
+      "tracks": [
+        {
+          "points": [[-8, -5], [267, -5]],
+          "surface": "asphalt",
+          "width": 6
+        },
+        {
+          "points": [[-8, 24], [267, 24]],
+          "surface": "asphalt",
+          "width": 6
+        },
+        {
+          "points": [[-8, -5], [-8, 24]],
+          "surface": "asphalt",
+          "width": 6
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}
