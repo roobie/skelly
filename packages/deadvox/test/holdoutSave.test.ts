@@ -1,5 +1,5 @@
 import { requireDayCycle } from '@skelly/engine/content';
-import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
+import { gameHours, gameMinutes } from '@skelly/engine/internal/core/time.ts';
 import { makeConfig } from '@skelly/engine/internal/game/config.ts';
 import { decodeSave, encodeSave } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
@@ -129,9 +129,13 @@ it('keeps a placed Holdout wall, fired wave rule, and released horde across relo
   // A held wave waits for its day phase, so the jump lands on the first instant its conditions allow, whatever
   // time of day the seed made it due.
   const cycle = requireDayCycle(content.registry);
-  let firesAt = session.scenarioRun!.startedAtGameTimestamp + rule.trigger.afterGameHours;
+  const due = session.scenarioRun!.startedAtGameTimestamp + rule.trigger.afterGameHours;
+  let firesAt = due;
   while (!rule.conditions.every(({ phases }) => phases.includes(dayPhaseAt(cycle, firesAt).phase))) {
     firesAt += gameMinutes(1);
+    if (firesAt - due > gameHours(24)) {
+      throw new Error(`Holdout's first wave rule "${rule.id}" has no instant within a game day that meets its conditions`);
+    }
   }
   session.sim.setDebugCalendarTime(firesAt);
   session.frame(1);
