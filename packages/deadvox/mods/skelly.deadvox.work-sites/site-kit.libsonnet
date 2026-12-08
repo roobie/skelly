@@ -31,7 +31,8 @@
 //   { block: <material>, role: <role>, tall: 4 } a column, a fence, a rail or a low wall
 // A thing or a block stands in the open, under no roof, when it adds `yard: true`: in the yard on the ground storey,
 // and on the roof of the storey below above it. On the ground storey it stands on a poured slab when it adds
-// `pad: true`. A thing set in a wall's line, such as a roller door, adds `wall: true` so the wall closes over it.
+// `pad: true`. A thing set in a wall's line, such as a roller door, adds `wall: true` so the wall closes over it on a
+// steel lintel, since an opening that wide is more than blockwork spans.
 //
 // A cell is roofed when it is not ground, a way, '*' or in the open. Storeys stack without overhangs: above the ground
 // storey a storey roofs only cells the storey below roofs, and every cell the storey below roofs is roofed again, '*' or
@@ -91,7 +92,7 @@ local markAt(mark, entry, kind, covered, y, h) =
     local sill = std.get(entry, 'sill', 2);
     if y >= sill && y < sill + windowSizes[entry.window][1] then '-' else '#'
   )
-  else if std.get(entry, 'wall', false) then (if y <= entry.tall then mark else '#')
+  else if std.get(entry, 'wall', false) then (if y <= entry.tall then mark else if y == entry.tall + 1 then '%' else '#')
   else if !inRoom then over
   else if kind == 'aisle' || kind == 'well' then (if y <= doorTall then '_' else '.')
   else if kind == 'floor' || kind == 'void' then '.'
@@ -115,6 +116,7 @@ local claim(mark, spawns) =
       roof_deck: { role: 'interior_floor', block: 'slab_deck' },
       roofing: { role: 'roof', block: roofing },
       columns: { role: 'support', block: 'concrete' },
+      lintel: { role: 'support', block: 'steel_joist' },
       fence: { role: 'trim', block: 'chain_link' },
       sandbags: { role: 'trim', block: 'sandbag' },
     },
@@ -151,7 +153,7 @@ local claim(mark, spawns) =
            : 'site "%s": every storey plan needs the same width and depth in every row' % spec.id,
     assert std.all([std.objectHas(legends[i], mark) for i in levels for row in storeys[i].plan for mark in std.stringChars(row)])
            : 'site "%s": a plan mark has no legend entry' % spec.id,
-    assert std.all([!std.member(['-', '=', '^', '~'], mark) && !std.objectHas(builtin, mark) for legend in ownLegends for mark in std.objectFields(legend)])
+    assert std.all([!std.member(['-', '=', '%', '^', '~'], mark) && !std.objectHas(builtin, mark) for legend in ownLegends for mark in std.objectFields(legend)])
            : 'site "%s": a legend mark is a plan mark of the kit or one it draws with' % spec.id,
     // Each cell's kind on its storey, read once: an 's' over the flight below is a well, any other 's' a flight.
     local kinds = [
@@ -336,6 +338,7 @@ local claim(mark, spawns) =
       '.': { role: 'opening', material: 'opening' },
       '#': { role: 'shell', material: 'walls' },
       '=': { role: 'support', material: 'footing' },
+      '%': { role: 'support', material: 'lintel' },
       '^': { role: 'interior_floor', material: 'roof_deck' },
       '~': { role: 'roof', material: 'roofing' },
     } + {

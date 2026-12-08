@@ -17,13 +17,14 @@ local pallet(width, depth) = [
 // A searched pile holds what a crate holds, loose; the site's stock tables say what that is.
 local stock = { pockets: [{ grid: [10, 10], handlingSimSeconds: 1.2 }] };
 // A wreck keeps its wheels and loses what a stripper takes first, so every kept part still rests on what holds it.
-local stripped = ['bonnet', 'headlamp_near', 'headlamp_far', 'tail_lamp_near', 'tail_lamp_far'];
+// Every blueprint has lamps; `removed` names the rest, since not every one has a bonnet.
+local lamps = ['headlamp_near', 'headlamp_far', 'tail_lamp_near', 'tail_lamp_far'];
 local hulk(id, name, size, color, blueprint, removed) = {
   id: id,
   name: name,
   size: size,
   color: color,
-  vehicle: vehicles { blueprint: blueprint, removed: stripped + removed },
+  vehicle: vehicles { blueprint: blueprint, removed: lamps + removed },
 };
 local doors(rows) = std.flattenArrays([[row + '_near', row + '_far'] for row in rows]);
 breach.breaking(shape.colliding({
@@ -385,12 +386,14 @@ breach.breaking(shape.colliding({
     },
     // No pickup or van wreck: those blueprints are a bed and a cargo box with no cab, chassis or wheels (#2310).
     hulk('site_hulk_tactical', 'Light tactical vehicle', [5, 4, 10], '#4e5d3f', 'light_tactical_vehicle',
-         doors(['front_door', 'rear_door']) + ['side_lamp_near', 'side_lamp_far']),
+         ['bonnet'] + doors(['front_door', 'rear_door']) + ['side_lamp_near', 'side_lamp_far']),
     hulk('site_hulk_cargo_truck', 'Cargo truck', [6, 6, 14], '#4e5d3f', 'military_cargo_truck',
-         doors(['door', 'wing']) + ['side_lamp_near', 'side_lamp_far']),
+         ['bonnet'] + doors(['door', 'wing']) + ['side_lamp_near', 'side_lamp_far']),
     hulk('site_hulk_saloon', 'Saloon', [4, 3, 10], '#7a8590', 'saloon',
-         doors(['front_door', 'rear_door', 'front_wing'])),
+         ['bonnet'] + doors(['front_door', 'rear_door', 'front_wing'])),
     hulk('site_hulk_hatchback', 'Hatchback', [4, 3, 9], '#8c3b32', 'hatchback',
-         doors(['front_door', 'rear_door', 'front_wing'])),
+         ['bonnet'] + doors(['front_door', 'rear_door', 'front_wing'])),
+    // A crane truck stands in for the contractor's pickup (#2310); its cab has no bonnet to take.
+    hulk('site_hulk_crane_truck', 'Crane truck', [4, 4, 12], '#c8a03a', 'hoist', doors(['door'])),
   ],
 }))

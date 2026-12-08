@@ -16,26 +16,6 @@
     [mark]: { kind: 'ground' }
     for mark in std.stringChars(plan.outdoors)
   } + own,
-  // One room, a door and a window on the long front. Marks: D door, W window, t 3x2, S 1x2 against the west wall,
-  // c 2x2, k and z one cell.
-  hut:: {
-    indoors: 'tSckz',
-    outdoors: '',
-    plan: [
-      ',,,::::,,,,,',
-      '###DD#WWW###',
-      '#..__......#',
-      '#..__...ttt#',
-      '#S.__...ttt#',
-      '#S.______..#',
-      '#..______.k#',
-      '#....cc.z..#',
-      '#....cc....#',
-      '############',
-    ],
-    entrance: [4, 3],
-    room: [6, 6],
-  },
   // A stores: stacks down both sides of the way in and shelving along the back. Marks: b 2x4, m 3x3, c and k 2x2,
   // S, T and U 2x1 against the back wall, z one cell.
   store:: {

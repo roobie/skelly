@@ -15,17 +15,17 @@
           "template": "construction_site_office"
         },
         {
-          "position": [12, 21, 0],
+          "position": [13, 21, 0],
           "rotation": 0,
           "template": "construction_materials_store"
         },
         {
-          "position": [26, 21, 0],
+          "position": [28, 21, 0],
           "rotation": 0,
           "template": "construction_building_site"
         },
         {
-          "position": [42, 21, 0],
+          "position": [50, 21, 0],
           "rotation": 0,
           "template": "construction_contractors_depot"
         },

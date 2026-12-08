@@ -1,6 +1,5 @@
 // Construction sites: where a building was going up when everything stopped, so they hold materials and tools.
 local kit = import 'site-kit.libsonnet';
-local plans = import 'plans.libsonnet';
 local t = import 'things.libsonnet';
 local brief = {
   setting: 'modern_1980s',
@@ -13,6 +12,8 @@ local site(id, briefId, tier, styles) = { id: id, brief: briefId, usage: ['Indus
 local worker = t.spawn('worker_shambler');
 local boards = t.thing('board_stack', 1, 'n', { items: [{ item: 'wooden_plank', count: 24 }] });
 local sheets = t.thing('sheet_metal_stack', 1, null, { items: [{ item: 'sheet_metal', count: 12 }, { item: 'sheet_metal_small', count: 6 }] });
+local cement(facing='n') = t.thing('site_cement_pallet', 2, facing);
+local planTable = t.stocked('site_plan_table', 2, 'desk');
 {
   briefs: [
     brief {
@@ -34,81 +35,233 @@ local sheets = t.thing('sheet_metal_stack', 1, null, { items: [{ item: 'sheet_me
     },
     brief {
       id: 'building_site',
-      plot: { along: 24, depth: 22 },
+      plot: { along: 34, depth: 26 },
+      storeys: [2, 2],
       styles: ['work_site_block', 'work_site_brick'],
       program: {
-        building_floor: { purpose: 'The poured slab of the house going up, its walls a few courses high, materials stacked where the trades left them.' },
-        tool_store: { purpose: 'The one room finished and roofed first, used as the lock-up for tools and fixings.', serves: ['storage'] },
+        building_floor: { purpose: 'The ground floor of the house going up: blockwork walls and the slab over them, no partitions yet, materials stacked where the trades left them.' },
+        tool_store: { purpose: 'The one room walled off first, used as the lock-up for tools and fixings.', serves: ['storage'] },
+        stair_hut: { purpose: 'A roofed hut over the stair on the open first-floor slab, the way up onto it and out of the rain.' },
       },
       references: [
         'Self-built and contractor-built houses left part-finished across Yugoslavia, Greece and Poland in the 1970s ' +
-        'and 1980s: a slab, blockwork to window height, one room roofed and lived in or used as a store.',
+        'and 1980s: the ground floor closed in, the first-floor slab poured and its walls a few courses high, ' +
+        'the mixer and the skip in the yard.',
       ],
-      facade: 'Low unfinished walls round an open slab, with a finished flat-roofed room closing the back.',
-      cover: 'The low walls give cover to a crouched body from every side and hide nothing standing; the roofed room has one door.',
+      facade: 'A blockwork ground floor, its first-floor walls stopped a few courses up round an open slab, a hut on the slab over the stair.',
+      cover: 'The ground floor has one door; on the slab above the low walls give cover to a crouched body from every side and hide nothing standing.',
     },
   ],
   sites: [
-    kit.site(site('construction_site_office', 'site_office', 'Tier1', ['work_site_timber', 'work_site_sheet'])
-             + plans.oneStorey(plans.hut, { office: plans.hut.room }) {
-      legend: plans.legend(plans.hut, {
-        D: t.door(), W: t.window(),
-        t: t.desk('desk', 's'), S: t.shelf('building_tools', 'e'), c: t.crate('building_parts'),
-        k: t.thing('key_box', 1), z: worker,
-      }),
-    }),
-    kit.site(site('construction_materials_store', 'lock_up_store', 'Tier2',
-                  ['work_site_sheet', 'work_site_block', 'work_site_brick', 'work_site_timber'])
-             + plans.oneStorey(plans.store, {
-      stores_floor: plans.store.room,
-    }, 6) {
-      legend: plans.legend(plans.store, {
-        D: t.door(), W: t.window(),
-        b: boards, m: sheets, c: t.crate('site_construction_stock'), k: t.crate('building_parts'),
-        S: t.shelf('site_construction_stock'), T: t.shelf('building_tools'), U: t.shelf('building_materials'), z: worker,
-      }),
-    }),
-    kit.site(site('construction_building_site', 'building_site', 'Tier2', ['work_site_block', 'work_site_brick']) {
-      storeys: [{ id: 'ground', rooms: { building_floor: [10, 8], tool_store: [10, 13] }, plan: [
-        ',,,,,,,,,::::,,,,,,,',
-        ',wwwwwwww;;wwwwwwww,',
-        ',w+++++++;;+++++++w,',
-        ',w+bb++++;;++++mmmw,',
-        ',w+bb++++;;++++mmmw,',
-        ',w+bb++++;;++++mmmw,',
-        ',w+bb++++;;+++++++w,',
-        ',w+++++;;;;;;+++++w,',
-        ',w+++++;;;;;;+++++w,',
-        ',########DD########,',
-        ',#S......__....cc.#,',
-        ',#S......__....cc.#,',
-        ',#...________.....#,',
-        ',#...________.....#,',
-        ',#.ttt....z.......#,',
-        ',#.ttt........TT..#,',
-        ',##################,',
+    // The foreman's hut: the plan table and the desk, the hard hats by the door, a cement pallet left outside.
+    kit.site(site('construction_site_office', 'site_office', 'Tier1', ['work_site_timber', 'work_site_sheet']) {
+      storeys: [{ id: 'ground', rooms: { office: [4, 4] }, plan: [
+        ',,,::::,,,,,,,',
+        '####DD#WWW#,,,',
+        '#h..__...k#,,,',
+        '#h..__....#,cc',
+        '#...__pppp#,cc',
+        '#...__pppp#,cc',
+        '#...__pppp#,,,',
+        '#ttt...z..#,,,',
+        '#ttt..SSSS#,,,',
+        '###########,,,',
       ] }],
       legend: {
-        D: t.door(),
-        w: t.course(3),
-        b: t.outdoors(boards) { pad: true }, m: t.outdoors(sheets) { pad: true },
-        S: t.shelf('building_tools', 'e'), c: t.crate('site_construction_stock'), t: t.thing('workbench', 2),
-        T: t.shelf('site_construction_stock'), z: worker,
+        D: t.door(), W: t.window(),
+        p: planTable, t: t.desk('desk', 's'), h: t.thing('site_hard_hat_rack', 4, 'e'), S: t.shelf('building_tools'),
+        k: t.thing('key_box', 1), c: t.outdoors(cement('e')), z: worker,
       },
-      entrance: [10, 3],
+      entrance: [4, 2],
     }),
+    // A roller door beside the man door, cement and timber stacked inside it, the shelving along the back.
+    kit.site(site('construction_materials_store', 'lock_up_store', 'Tier2',
+                  ['work_site_sheet', 'work_site_block', 'work_site_brick', 'work_site_timber']) {
+      storeys: [{ id: 'ground', height: 6, rooms: { stores_floor: [10, 6] }, plan: [
+        ',,,,,,,,,::::,,,,,',
+        '##RRRRRR##DD#WWW##',
+        '#.........__bbmmm#',
+        '#.........__bbmmm#',
+        '#.........__bbmmm#',
+        '#.........__bb...#',
+        '#.______________.#',
+        '#.______________.#',
+        '#cccccc.z.__.ccc.#',
+        '#cccccc...__.ccc.#',
+        '#.SS.SS...__.TTUU#',
+        '##################',
+      ] }],
+      legend: {
+        D: t.door(), W: t.window(), R: t.thing('workshop_roller_door', 5) { wall: true },
+        b: boards, m: sheets, c: cement(),
+        S: t.shelf('site_construction_stock'), T: t.shelf('building_tools'), U: t.shelf('building_materials'), z: worker,
+      },
+      entrance: [10, 2],
+    }),
+    // The ground floor closed in with the tool store walled off; above it the slab, three courses of wall and the
+    // hut over the stair. The mixer, cement, timber and the skip in the yard.
+    kit.site(site('construction_building_site', 'building_site', 'Tier2', ['work_site_block', 'work_site_brick']) {
+      storeys: [
+        {
+          id: 'ground',
+          height: 6,
+          stair: { climb: 'e' },
+          rooms: { building_floor: [10, 13], tool_store: [21, 10] },
+          legend: {
+            D: t.door(), W: t.window(), C: t.column(6),
+            M: t.outdoors(t.thing('site_concrete_mixer', 3)) { pad: true },
+            c: t.outdoors(cement()), K: t.outdoors(t.stocked('site_skip', 3, 'site_construction_stock')),
+            n: t.outdoors(boards) { pad: true }, y: t.outdoors(worker),
+            b: boards, p: cement(), m: sheets,
+            S: t.shelf('building_tools', 'w'), k: t.crate('building_parts'), T: t.shelf('site_construction_stock'), z: worker,
+          },
+          plan: [
+            ',,,,,,,,,,,,,,::::,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,::::,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,::::,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,::::,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,::::,,,,,,,,,,,,,,',
+            ',,,,,,###WWW###DD###WWW###,,,,,,',
+            ',,,,,,#........__.#kk...S#,,,,,,',
+            ',,,,,,#.bbppp..__.#kk...S#,KKKK,',
+            ',MMM,,#.bbppp..__.#......#,KKKK,',
+            ',MMM,,#.bb..zC.__.#..__.S#,KKKK,',
+            ',MMM,,#.bbppp..__.#..__.S#,KKKK,',
+            ',,,,,,#...ppp..__.#TT__..#,KKKK,',
+            ',ccc,,#........__.###oo###,KKKK,',
+            ',ccc,,#_________________.#,KKKK,',
+            ',,,,,,#_________________.#,,,,,,',
+            ',,,,,,#_.....C.....C..mmm#,y,,,,',
+            ',,,,,,#_sssssss.......mmm#,,nn,,',
+            ',,,,,,#_sssssss.......mmm#,,nn,,',
+            ',,,,,,####################,,nn,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,nn,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+          ],
+        },
+        {
+          id: 'upper',
+          rooms: { stair_hut: [15, 16] },
+          legend: { w: t.course(3), r: t.rail() },
+          plan: [
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,wwwwwwww****wwwwwwww,,,,,,',
+            ',,,,,,w******************w,,,,,,',
+            ',,,,,,w******************w,,,,,,',
+            ',,,,,,w******************w,,,,,,',
+            ',,,,,,*******************w,,,,,,',
+            ',,,,,,*******************w,,,,,,',
+            ',,,,,,w*******************,,,,,,',
+            ',,,,,,w*******************,,,,,,',
+            ',,,,,,w******************w,,,,,,',
+            ',,,,,,############*******w,,,,,,',
+            ',,,,,,#rrrrrrr___o*******w,,,,,,',
+            ',,,,,,#rssssss___o*******w,,,,,,',
+            ',,,,,,#rssssss___#*******w,,,,,,',
+            ',,,,,,############wwwwwwww,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+          ],
+        },
+      ],
+      entrance: [15, 6],
+    }),
+    // A fenced yard with the crane truck and the skip; the materials hall on columns, and the work room under the
+    // office, which its own flight reaches.
     kit.site(site('construction_contractors_depot', 'works_depot', 'Tier3',
-                  ['work_site_block', 'work_site_brick', 'work_site_sheet', 'work_site_render'])
-             + plans.oneStorey(plans.compound, {
-      yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right,
-    }, 6) {
-      legend: plans.legend(plans.compound, {
-        D: t.door(), E: t.door(), W: t.window(), F: t.fence,
-        p: t.outdoors(boards), q: t.outdoors(boards), n: t.outdoors(sheets),
-        b: boards, m: sheets, c: t.crate('site_construction_stock'), T: t.shelf('site_construction_stock'), U: t.shelf('building_materials'),
-        t: t.desk('desk', 's'), S: t.shelf('building_tools', 's'), w: t.thing('workbench', 2), k: t.crate('building_parts'),
-        V: t.shelf('building_tools'), y: worker, z: worker,
-      }),
+                  ['work_site_block', 'work_site_brick', 'work_site_sheet', 'work_site_render']) {
+      storeys: [
+        {
+          id: 'ground',
+          height: 6,
+          stair: { climb: 'e' },
+          rooms: { yard: [16, 6], stores_hall: [16, 15], work_room: [25, 14] },
+          legend: {
+            D: t.door(), E: t.door(), W: t.window(), F: t.fence, C: t.column(6),
+            H: t.outdoors(t.thing('site_hulk_crane_truck', 4, 'e')),
+            K: t.outdoors(t.stocked('site_skip', 3, 'site_construction_stock', 'e')),
+            q: t.outdoors(t.stocked('site_pallet_stack', 3, 'building_materials')),
+            b: boards, m: sheets, c: t.crate('site_construction_stock'), p: t.stocked('site_pallet_stack', 3, 'building_materials'),
+            S: t.shelf('building_tools', 's'), T: t.shelf('site_construction_stock', 's'), U: t.shelf('building_materials', 's'),
+            w: t.thing('workbench', 2), V: t.shelf('building_tools', 'w'), y: worker, z: worker,
+          },
+          plan: [
+            ',,,,,,,,,,,,,,,::::,,,,,,,,,,,,,,,',
+            'FFFFFFFFFFFFFFF;;;;FFFFFFFFFFFFFFF',
+            'F,,,,,,,,,,,,,,;;;;,,,,,,,,,,,,,,F',
+            'F,,,,,,,,,,,,,,;;;;,,,KKKKKKK,,,,F',
+            'F,HHHHHHHHHHHH,;;;;,,,KKKKKKK,,,,F',
+            'F,HHHHHHHHHHHH,;;;;,,,KKKKKKK,,,,F',
+            'F,HHHHHHHHHHHH,;;;;,,,KKKKKKK,,,,F',
+            'F,HHHHHHHHHHHH,;;;;,,,,,,,,,,,,,,F',
+            'F,,,,,,,,,,,,,,;;;;,,,,,qqq,qqq,,F',
+            'F,,,,,,,,,,,,,,;;;;,,,,,qqq,qqq,,F',
+            'F,,,,,,,,,,,,,,;;;;;;;;;;;;,,,,,,F',
+            'F,,,,,,,,,,,,,,;;;;;;;;;;;;,,,,,,F',
+            '#####WWW##WWW###DD#######EE#######',
+            '#bb.bb.mmm.mmm..__..#....__.www..#',
+            '#bb.bb.mmm.mmm..__..#....__.www..#',
+            '#bb.bb.mmm.mmm..__..#....__......#',
+            '#bb.bb..C.y...C.__..#....__......#',
+            '#...............__..#....__.www..#',
+            '#.._________________#....__.www..#',
+            '#.._________________#....__...z..#',
+            '#...............__..#....__.....V#',
+            '#cc.cc..Cppp..C.__..#._____.....V#',
+            '#cc.cc...ppp....__..#._____......#',
+            '#...............__..#._sssssss...#',
+            '#SS.TT..UU..SS..__..#._sssssss...#',
+            '##################################',
+          ],
+        },
+        {
+          id: 'office',
+          rooms: { office: [30, 20] },
+          legend: {
+            N: t.window(), E: t.window('e'), r: t.rail(),
+            t: t.desk('desk', 's'), p: planTable, V: t.shelf('building_parts', 'w'), z: worker,
+          },
+          plan: [
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            '********************###NNN##NNN###',
+            '********************#...........V#',
+            '********************#...........V#',
+            '********************#.ttt..pppp..#',
+            '********************#.ttt..pppp..E',
+            '********************#......pppp..E',
+            '********************#............E',
+            '********************#....z...____#',
+            '********************#........____#',
+            '********************#........____#',
+            '********************#.rrrrrrr____#',
+            '********************#.rssssss___.#',
+            '********************#.rssssss___.#',
+            '********************##############',
+          ],
+        },
+      ],
+      entrance: [16, 13],
     }),
   ],
 }

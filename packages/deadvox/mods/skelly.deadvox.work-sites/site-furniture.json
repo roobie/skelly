@@ -1372,11 +1372,11 @@
       "vehicle": {
         "blueprint": "light_tactical_vehicle",
         "removed": [
-          "bonnet",
           "headlamp_near",
           "headlamp_far",
           "tail_lamp_near",
           "tail_lamp_far",
+          "bonnet",
           "front_door_near",
           "front_door_far",
           "rear_door_near",
@@ -1405,11 +1405,11 @@
       "vehicle": {
         "blueprint": "military_cargo_truck",
         "removed": [
-          "bonnet",
           "headlamp_near",
           "headlamp_far",
           "tail_lamp_near",
           "tail_lamp_far",
+          "bonnet",
           "door_near",
           "door_far",
           "wing_near",
@@ -1438,11 +1438,11 @@
       "vehicle": {
         "blueprint": "saloon",
         "removed": [
-          "bonnet",
           "headlamp_near",
           "headlamp_far",
           "tail_lamp_near",
           "tail_lamp_far",
+          "bonnet",
           "front_door_near",
           "front_door_far",
           "rear_door_near",
@@ -1471,11 +1471,11 @@
       "vehicle": {
         "blueprint": "hatchback",
         "removed": [
-          "bonnet",
           "headlamp_near",
           "headlamp_far",
           "tail_lamp_near",
           "tail_lamp_far",
+          "bonnet",
           "front_door_near",
           "front_door_far",
           "rear_door_near",
@@ -1483,6 +1483,27 @@
           "front_wing_near",
           "front_wing_far"
         ],
+        "solidFill": 0.40000000000000002
+      }
+    },
+    {
+      "breach": {
+        "durability": 300,
+        "minimumStrength": 9
+      },
+      "color": "#c8a03a",
+      "id": "site_hulk_crane_truck",
+      "massKg": 1920,
+      "material": "steel",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Crane truck",
+      "size": [4, 4, 12],
+      "vehicle": {
+        "blueprint": "hoist",
+        "removed": ["headlamp_near", "headlamp_far", "tail_lamp_near", "tail_lamp_far", "door_near", "door_far"],
         "solidFill": 0.40000000000000002
       }
     }
