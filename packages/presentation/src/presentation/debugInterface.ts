@@ -211,6 +211,8 @@ export interface DebugRuntime {
   readonly spawnOpen: boolean;
   readonly revealActors: boolean;
   handleAction: (action: string) => boolean;
+  /** Takes a key's release for a tool that acts on it; false for any other action. */
+  handleRelease: (action: string) => boolean;
   closeMenus: () => void;
   target: (eye: Vec3, dir: Vec3, active: boolean) => string;
   click: (button: number, eye: Vec3, dir: Vec3) => void;

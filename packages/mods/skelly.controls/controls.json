@@ -156,6 +156,28 @@
       ]
     },
     {
+      "id": "debug.drive-throttle-up",
+      "keys": [
+        {
+          "code": "ShiftLeft"
+        },
+        {
+          "code": "ShiftRight"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-throttle-down",
+      "keys": [
+        {
+          "code": "IntlBackslash"
+        },
+        {
+          "code": "KeyZ"
+        }
+      ]
+    },
+    {
       "id": "debug.drive-brake",
       "keys": [
         {
