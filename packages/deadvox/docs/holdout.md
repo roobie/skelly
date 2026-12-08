@@ -46,10 +46,20 @@ first days' trips are short and the best finds are far. Size, danger and loot us
 rise together but are separate content values, so a quiet rich site or a crowded poor
 one stays possible.
 
-The classes draw only from buildings that pass the admission checks in
-`docs/building-pathway.md`, so the valuable classes repeat a few workshops and shops
-until the non-residential kinds (military, medical, construction, industry and
-laboratory) are authored in #2265.
+The valuable classes are chiefly the trades' work sites: military, medical, laboratory,
+construction and industry buildings from the shared work-sites pack, each stocked with what
+its trade used, so where to go depends on what the player lacks; see
+`docs/building-pathway.md`, "Worked example: work sites". A site keeps its tier and the tiers
+beneath it wherever it stands, so a prize far out holds the trade's best stock and not the
+land's ordinary one. The land has one armoury and one closed laboratory in every run: they are
+its two great prizes, and a run without either would have no far goal. Every other site,
+small posts included, is drawn by weight under a cap, so no run is all of one trade.
+
+The trades' small posts are a class of their own beside the homes, with the homes' crowd less
+its farmers, who belong to the farms. No class brings workers: the busy and intense classes
+ring military, medical and industrial prizes alike, and a site's trade shows in its own spawn
+markers, so a class-wide worker crowd would put labourers around an armoury. See
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
 
 A PoI can be a lone shack in the woods with a rusty knife or a large construction
 site with abundant materials and enemies. Small discoveries matter alongside ambitious

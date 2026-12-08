@@ -8,6 +8,6 @@ manifest(
     'skelly.deadvox.site-generation', 'skelly.flame-tools', 'skelly.light-sources', 'skelly.melee',
     'skelly.electric-power', 'skelly.household-electrical', 'skelly.structures', 'skelly.hand-tools',
     'skelly.electronics', 'skelly.materials', 'skelly.deadvox.loot', 'skelly.readables', 'skelly.ground-vehicles',
-    'skelly.fuel', 'skelly.bestiary',
+    'skelly.fuel', 'skelly.deadvox.work-sites', 'skelly.bestiary',
   ],
 )

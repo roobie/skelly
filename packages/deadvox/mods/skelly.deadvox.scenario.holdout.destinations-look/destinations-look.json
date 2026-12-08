@@ -162,12 +162,8 @@
               "occupants": {
                 "actors": [
                   {
-                    "actor": "worker_shambler",
-                    "weight": 3
-                  },
-                  {
                     "actor": "shambler",
-                    "weight": 2
+                    "weight": 4
                   },
                   {
                     "actor": "runner",
@@ -200,12 +196,12 @@
                     "weight": 3
                   },
                   {
-                    "actor": "worker_shambler",
-                    "weight": 3
-                  },
-                  {
                     "actor": "runner",
                     "weight": 2
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
                   },
                   {
                     "actor": "acid_zombie",
@@ -218,7 +214,29 @@
               "pool": "holdout_high_value"
             },
             {
-              "count": 25,
+              "count": 9,
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 4
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 1
+                  }
+                ],
+                "count": [1, 4],
+                "withinMetres": 8
+              },
+              "pool": "holdout_small_works"
+            },
+            {
+              "count": 16,
               "occupants": {
                 "actors": [
                   {
