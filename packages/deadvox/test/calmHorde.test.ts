@@ -239,7 +239,7 @@ const finishedLightFixture = (group: 'lone' | 'calm' | 'riled', seed = 1, blocke
   let player: PlayerSense = {
     ...sense(),
     ...(group === 'riled' ? { pos: [fixtureType.agent.hordeRiledNearMetres / (2 * scale.blockSize), 1, 0] } : {}),
-    lightSources: group === 'riled' ? [] : [source],
+    lightSources: [source],
   };
   let blows = 0;
   let touchedFence = false;
@@ -284,7 +284,6 @@ const finishedLightFixture = (group: 'lone' | 'calm' | 'riled', seed = 1, blocke
     system.releaseHorde('light-fixture', fixtureType, { center: [0, 1, 0], target: [0, 1, 0], count: 1 });
     system.tickBackground(1 / ACTIVE_ACTOR_RATE, 0);
     expect(system.snapshotState().hordes[0]!.riledUntilSimSeconds).toBeGreaterThan(budget);
-    player = { ...player, lightSources: [source] };
   }
   const [id] = [...system.store.entries()][0]!;
   const member = () => system.store.get(id)!;

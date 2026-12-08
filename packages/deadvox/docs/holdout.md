@@ -281,31 +281,33 @@ not a group already on its way. Far hearing does not point at the plant: it sets
 waypoint a fixed distance along a noisy bearing, so a far wave walks that stretch and
 must hear the plant again to close in. A quiet plant therefore loses distant waves and a
 running one pulls them in step by step, which is how going quiet matters without an
-extra rule. A seen light is exact, so it counts as heard near.
+extra rule. A seen light is exact, so it counts as heard near. A released wave is not
+drawn by a light: it was sent to where the player is, and the player's lamps stand there,
+so a lamp would turn the hunt into a search that ends calm at the player's wall.
 
 A wave keeps its target unless a surer source arrives: a near sound or a seen light
 replaces a far target, and a source no surer does not divert it. So a far gunshot on a
 supply run does not pull a wave already committed to the plant, and a flare does not
 pull one already closing on a near hum. Surer means the near or far tier, so the rule
-needs no loudness or brightness strength the tiers do not produce. A group following
-nothing takes a sound heard near over a light seen at the same moment, so it does not
-flip between them from one update to the next. A group drawn by light bashes at the
-pace content sets for investigating a light, not for following noise, so a lit window
-alone does not make a group break in the way a noise does. See `packages/engine/src/core/agentHorde.ts`,
-`AgentHorde.updateHordes`; `packages/engine/src/core/agent.ts`,
-`AgentController.obstacleBashInterval`; and `packages/engine/src/core/agentPerception.ts`,
-`surerHearing`.
+needs no loudness or brightness strength the tiers do not produce. When a sound heard
+near and a seen light come at the same moment, the sound wins by plain precedence: both
+are exact, and the commitment, not the choice, keeps the group from switching later. A
+group drawn by light attends to a place, so it bashes what is in its way intermittently,
+by the bashing rule in `packages/deadvox/DESIGN.md`, "Senses and AI". See
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes`; and
+`packages/engine/src/core/agentPerception.ts`, `surerHearing`.
 
 A group arrives at a source only when it is within its arrival radius and can get no
 closer: it reached the source, or it gained no ground for the stall time. So a source
-noticed from inside the radius still draws the group in, and an unreachable source still
-ends the commitment. A member bashing its way through counts as ground gained, because
+noticed from inside the radius still draws the group in, and a source it cannot reach
+ends the commitment once the group is within the radius. A group stopped beyond the
+radius stays committed until #2339 is resolved. A member bashing its way through counts as ground gained, because
 bashing is attacking and the pause between blows is no sign the way is shut. A group at
 something it cannot break gives up after a while instead of bashing forever, while one
 breaking through stays committed: blows that do no harm count only for a capped time,
 and a harmful blow or real ground gained renews it. A bash is loud too: its noise draws
 groups like any one-off noise the player makes. See
-`packages/engine/src/core/agentHorde.ts`, `AgentHorde.arrivedAtSound`; and
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.arrivedAtSource`; and
 `packages/engine/src/game/session.ts`, `playNoisyWorldSound`.
 
 A group that arrives at a located source, a sound heard near or a light seen, gets used
@@ -317,7 +319,7 @@ without getting used to anything, because far hearing never found the source, so
 wave walks on by hearing again. Getting used to a source fades once it has been silent
 or dark for the cool-off, so a restarted source catches attention again. A light is
 known by where it stands, so a flare thrown somewhere new is a new source. See
-`packages/engine/src/core/agentHorde.ts`, `forgetSilent` and `lightKey`.
+`packages/engine/src/core/agentHorde.ts`, `forgetAbsent` and `lightKey`.
 
 A group has no home: its home is where its last attention was, and by night it roams. A
 member's sighting is attention too: it ends any source the group followed, without getting
