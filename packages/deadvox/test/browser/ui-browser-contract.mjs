@@ -2921,11 +2921,35 @@ try {
   await mapShows(7, mapSites.second.site, 'picking a site');
   await mapPage.goBack();
   await mapShows(7, mapSites.first.site, 'going back');
+  // A composed site lists its destinations; a row zooms to its footprint and pins its card. The list is drawn with the
+  // layout, before the terrain render, so the step waits on it alone.
+  const composedUrl = new URL('/map.html', stageOrigin);
+  composedUrl.searchParams.set('mods', 'skelly.deadvox.scenario.roads-look');
+  composedUrl.searchParams.set('start', 'roadslook');
+  await mapPage.goto(composedUrl.href, { waitUntil: 'domcontentloaded' });
+  await waitFor(
+    () => mapPage.evaluate(() => Number(document.documentElement.dataset.destinations ?? 0) > 0),
+    "the review map lists the composed site's destinations",
+  );
+  const firstRow = mapPage.locator('#destinations .destination').first();
+  const rowAsk = await firstRow.getAttribute('data-ask');
+  const rowTemplate = await firstRow.getAttribute('data-template');
+  assert.ok(rowAsk && rowTemplate, 'a destination row names its ask and template');
+  await firstRow.click();
+  // The card heads with the template, alone or before its style, then the ask, alone or before its value class; a
+  // whole-text match would pass on the template alone, whose name may contain the ask's.
+  const pinnedLines = await mapPage.locator('#point > *').allTextContents();
+  /** @param {string | undefined} line @param {string} head */
+  const headedBy = (line, head) => line === head || Boolean(line?.startsWith(`${head} · `));
+  assert.ok(
+    headedBy(pinnedLines[0], rowTemplate) && headedBy(pinnedLines[1], rowAsk),
+    `clicking a destination row pins its card, ${rowTemplate} for ${rowAsk}: ${JSON.stringify(pinnedLines)}`,
+  );
   assert.deepEqual(mapErrors, [], 'the review map raises no page errors');
   await mapPage.close();
 
   process.stdout.write(
-    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps.\n',
+    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin.\n',
   );
 } catch (error) {
   if (viteDiagnostics.state !== 'listening') {
