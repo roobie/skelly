@@ -20,10 +20,17 @@ describe('the review map destinations', () => {
       { id: 'east', kind: 'edge' as const, at: eastCell },
       { id: 'field', kind: 'open' as const, at: [12, 10, 12] as Cell },
     ];
-    const release = (id: string, afterGameHours: number, at: Cell, counts: number[]) => ({
+    type Phase = 'dawn' | 'day' | 'dusk' | 'night';
+    const release = (
+      id: string,
+      hours: number,
+      at: Cell,
+      { counts, phases = [] }: { counts: number[]; phases?: Phase[] },
+    ) => ({
       id,
-      trigger: { kind: 'elapsed' as const, afterGameHours: gameSeconds(afterGameHours * 3600) },
-      conditions: [],
+      // Content authors hours and the schema stores game seconds, so the map converts back.
+      trigger: { kind: 'elapsed' as const, afterGameHours: gameSeconds(hours * 3600) },
+      conditions: phases.length > 0 ? [{ kind: 'dayPhase' as const, phases }] : [],
       effects: [
         {
           kind: 'releaseHorde' as const,
@@ -33,22 +40,25 @@ describe('the review map destinations', () => {
       ],
     });
     const grouped = releasesByAnchor(anchors, [
-      release('late', 30, [...northCell], [3]),
-      release('early', 6, [...northCell], [2, 2]),
-      release('east', 12, [...eastCell], [5]),
-      release('nowhere', 1, [0, 0, 0], [1]),
+      release('late', 30, [...northCell], { counts: [3] }),
+      release('early', 6, [...northCell], { counts: [2, 2], phases: ['night'] }),
+      release('east', 12, [...eastCell], { counts: [5] }),
+      release('nowhere', 1, [0, 0, 0], { counts: [1] }),
     ]);
 
     expect(
       Object.fromEntries(
-        [...grouped].map(([anchor, list]) => [anchor, list.map(({ rule, members }) => [rule, members])]),
+        [...grouped].map(([anchor, list]) => [
+          anchor,
+          list.map(({ rule, afterHours, phases, members }) => [rule, afterHours, phases, members]),
+        ]),
       ),
     ).toEqual({
       north: [
-        ['early', 4],
-        ['late', 3],
+        ['early', 6, ['night'], 4],
+        ['late', 30, [], 3],
       ],
-      east: [['east', 5]],
+      east: [['east', 12, [], 5]],
     });
   });
 });

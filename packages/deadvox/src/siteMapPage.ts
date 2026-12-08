@@ -400,7 +400,7 @@ const drawGrid = (ctx: CanvasRenderingContext2D, model: SiteMapModel, rect: DOMR
   ctx.restore();
 };
 
-const drawLayout = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
+const drawLayout = (ctx: CanvasRenderingContext2D, model: SiteMapModel, anchors: readonly MapAnchor[]) => {
   const { layout } = model;
   if (!layout) {
     return;
@@ -427,7 +427,7 @@ const drawLayout = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
     drawRoaming(ctx, model, overlayView);
   }
   if (layers.has('anchors')) {
-    drawAnchors(ctx, generation!.anchors, overlayView);
+    drawAnchors(ctx, anchors, overlayView);
   }
   ctx.strokeStyle = '#15201b';
   ctx.lineWidth = 1.5;
@@ -473,7 +473,7 @@ const draw = () => {
   }
   cancelAnimationFrame(frameHandle);
   frameHandle = requestAnimationFrame(() => {
-    const { model, shown } = generation!;
+    const { model, shown, anchors } = generation!;
     const v = viewport!;
     const rect = canvas.getBoundingClientRect();
     const { width, height } = boundsSize(model.bounds);
@@ -485,7 +485,7 @@ const draw = () => {
       context.drawImage(shown.raster[view], v.x, v.y, width * v.scale, height * v.scale);
     }
     drawGrid(context, model, rect);
-    drawLayout(context, model);
+    drawLayout(context, model, anchors);
     if (picked) {
       drawPicked(context, picked.rect, { scale: v.scale, point: (x, z) => screenPoint(model, x, z) });
     }
@@ -718,17 +718,18 @@ const navigate = (change: { seed?: number; site?: string }) => {
 
 const stepSeed = (delta: number) => navigate({ seed: (state.seed + delta) | 0 });
 
-/** Shows `next` as the view, with its button pressed and the label naming it. */
-/** Switches on the given layers, with their boxes checked to match. */
+/** Switches on the given layers, with their boxes checked to match; a card it showed may describe a hidden layer. */
 const showLayers = (next: readonly MapLayer[]) => {
   layers = new Set(next);
   for (const box of layerBoxes) {
     box.checked = layers.has(box.value as MapLayer);
   }
+  card.hidden = true;
   hoveredCard = undefined;
   draw();
 };
 
+/** Shows `next` as the view, with its button pressed and the label naming it. */
 const showView = (next: SiteMapView) => {
   view = next;
   for (const button of viewButtons) {
@@ -918,7 +919,12 @@ if (overlay) {
   sitePicker.addEventListener('change', () => navigate({ site: sitePicker.value }));
   globalThis.addEventListener('popstate', (event) => {
     const next = readSiteMapUrl(new URLSearchParams(globalThis.location.search));
-    const shownHref = siteMapHref(globalThis.location.href, { seed: state.seed, site: state.site, view });
+    const shownHref = siteMapHref(globalThis.location.href, {
+      seed: state.seed,
+      site: state.site,
+      view,
+      layers: [...layers],
+    });
     if (show(next, savedViewport(event.state) ?? (next.site === state.site ? 'rebase' : 'fit'))) {
       showView(next.view);
       showLayers(next.layers);

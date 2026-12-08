@@ -1,6 +1,6 @@
-// What the map says about each building it draws: its label, where it stands from the start, its loot context and who
-// stands around it. Everything here reads the built site and its composition record; see `docs/review-map.md`,
-// "Destinations".
+// What the map says about what it draws: each building's label, where it stands from the start, its loot context and
+// who stands around it, and each anchor's releases. Everything here reads the built site and its composition record;
+// see `docs/review-map.md`, "Destinations", and `docs/review-map.md`, "Layers".
 
 import type { EventRuleDef } from '@skelly/engine/content';
 import { compareCodeUnits } from '@skelly/engine/packs';
@@ -221,7 +221,8 @@ type AnchorRecord = SiteComposition['anchors'][number];
 
 /**
  * The releases arriving at each anchor, earliest first. A resolved release names its anchor's cell, and anchors cannot
- * share a cell because each reserves its ground, so the cell finds the anchor.
+ * share a cell because each reserves its ground (see `packages/engine/src/core/composeLayout.ts`, `anchorCleared`), so
+ * the cell finds the anchor.
  * @internal Exported for tests.
  */
 export const releasesByAnchor = (

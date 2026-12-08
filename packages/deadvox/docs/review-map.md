@@ -70,7 +70,9 @@ Each layer draws what the built site already holds: the fill cells' outcomes fro
 composition record, the roaming groups from the layout, the occupants from the actors
 the site starts with, and the releases from the event rules the session runs, wave
 director's included. A release names its anchor only by cell, and anchors never share
-a cell because each reserves its ground, so the cell finds its anchor. See
+a cell because each reserves its ground (see
+`packages/engine/src/core/composeLayout.ts`, `anchorCleared`), so the cell finds its
+anchor. See
 `src/siteMapInspect.ts`, `releasesByAnchor` and `mapAnchors`, and
 `src/siteMapOverlay.ts`, `LAYER_LEGEND`.
 

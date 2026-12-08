@@ -2952,6 +2952,8 @@ try {
     'anchors',
     'switching on a layer names it in the URL',
   );
+  // The layer draws on the next frame, so an error it raises lands before the check.
+  await mapPage.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn(undefined))));
   assert.deepEqual(mapErrors, [], 'the review map raises no page errors');
   await mapPage.close();
 
