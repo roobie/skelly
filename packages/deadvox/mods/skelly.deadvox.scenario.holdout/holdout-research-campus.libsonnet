@@ -16,35 +16,119 @@
 local perimeter = import 'holdout-perimeter.libsonnet';
 local context = { usage: ['Medical'], tier: 'Tier2' };
 // The specimen pens: a concrete pad with two rows of chain-link pens either side of a lane open at both ends, the
-// pens' gates long gone. What was kept in them is still about: a marker in a far pen may raise an amalgam, and two
-// more a crawler. The mesh hides nothing, so the lane is watched from every pen. Its entrance is in the lane.
-local pensSize = [44, 4, 32];
-local penWall(x, z) =
-  local inRun = x >= 2 && x <= 42;
-  local divider = (x - 2) % 8 == 0;
-  local gateway = std.member([3, 4, 5], (x - 2) % 8);
-  if (z == 2 || z == 31) && inRun then 'c'
-  else if (z == 13 || z == 20) && inRun && !gateway then 'c'
-  else if ((z >= 3 && z <= 12) || (z >= 21 && z <= 30)) && inRun && divider then 'c'
-  else '.';
-local penMarks = { '38,6': 'A', '6,8': 'r', '22,25': 'r' };
-local penCourse(marked) = [
-  std.join('', [
-    local mark = std.get(penMarks, '%d,%d' % [x, z], '.');
-    if marked && mark != '.' then mark else penWall(x, z)
-    for x in std.range(0, pensSize[0] - 1)
-  ])
-  for z in std.range(0, pensSize[2] - 1)
+// pens' gates long gone, and a holding pen at the far end of the back row big enough for what grew in it. What was
+// kept in them may still be about: the holding pen's marker may raise an amalgam, and a marker in two small pens a
+// crawler. The mesh hides nothing, so the lane is watched from every pen. Its entrance is in the lane.
+local pensFloor = [
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+];
+local pensMarked = [
+  '............................................',
+  '............................................',
+  '..ccccccccccccccccccccccccccccccccccccccccc.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c...r...c.......c.......c.......A.......c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..ccc...ccccc...ccccc...ccccccccc...ccccccc.',
+  '............................................',
+  '............................................',
+  '............................................',
+  '............................................',
+  '............................................',
+  '............................................',
+  '..ccc...ccccc...ccccc...ccccc...ccccc...ccc.',
+  '..c.......c.......c.......c.......c.......c.',
+  '..c.......c.......c.......c.......c.......c.',
+  '..c.......c.......c.......c.......c.......c.',
+  '..c.......c.......c...r...c.......c.......c.',
+  '..c.......c.......c.......c.......c.......c.',
+  '..c.......c.......c.......c.......c.......c.',
+  '..c.......c.......c.......c.......c.......c.',
+  '..ccccccccccccccccccccccccccccccccccccccccc.',
+];
+local pensFence = [
+  '............................................',
+  '............................................',
+  '..ccccccccccccccccccccccccccccccccccccccccc.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..c.......c.......c.......c...............c.',
+  '..ccc...ccccc...ccccc...ccccccccc...ccccccc.',
+  '............................................',
+  '............................................',
+  '............................................',
+  '............................................',
+  '............................................',
+  '............................................',
+  '..ccc...ccccc...ccccc...ccccc...ccccc...ccc.',
+  '..c.......c.......c.......c.......c.......c.',
+  '..c.......c.......c.......c.......c.......c.',
+  '..c.......c.......c.......c.......c.......c.',
+  '..c.......c.......c.......c.......c.......c.',
+  '..c.......c.......c.......c.......c.......c.',
+  '..c.......c.......c.......c.......c.......c.',
+  '..c.......c.......c.......c.......c.......c.',
+  '..ccccccccccccccccccccccccccccccccccccccccc.',
 ];
 local pens = {
-  id: 'campus_specimen_pens', size: pensSize, lootContext: context,
+  id: 'campus_specimen_pens', size: [44, 5, 32], lootContext: context,
   palette: {
     '.': 'air', k: 'concrete', c: 'chain_link',
     A: { spawn: 'amalgam', chance: 0.5 }, r: { spawn: 'crawler', chance: 0.5 },
   },
-  layers: [[std.repeat('k', pensSize[0]) for _ in std.range(1, pensSize[2])], penCourse(true), penCourse(false),
-           penCourse(false)],
-  access: { ground: 'ground', entrance: [22, 1, 16], storeys: [{ id: 'ground', floor: 1 }], stairs: [] },
+  layers: [pensFloor, pensMarked, pensFence, pensFence, pensFence],
+  access: { ground: 'ground', entrance: [22, 1, 19], storeys: [{ id: 'ground', floor: 1 }], stairs: [] },
 };
 // The houses the staff lived in by the gate, drawn per seed from the land's plain flat-roofed houses.
 local staffHouses = {
@@ -69,8 +153,7 @@ local house(id, at) = { id: id, pool: staffHouses.id, at: at, rotation: 90 };
     { actor: 'shambler', weight: 1 },
     { actor: 'acid_zombie', weight: 1 },
   ] },
-  // `distance` places the campus's cell on the land, apart from the military complex's; `cellMetres` is the fill's
-  // grid, whose one cell the campus takes.
+  // `distance` places the campus's cell on the land; `cellMetres` is the fill's grid, whose one cell the campus takes.
   ask(distance, cellMetres):: {
     kind: 'compound',
     id: 'research_campus',

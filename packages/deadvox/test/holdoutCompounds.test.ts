@@ -1,5 +1,6 @@
 // Holdout's large sites as a seed composes them: each compound takes one whole fill cell, is shut with its gates
-// closed, and has every building reachable through each gate alone. Why a large site is a compound:
+// closed, closes each barrier inside it but at its openings, and has every building reachable through each gate
+// alone; and the closed laboratory stands once in a run, in its large site. Why a large site is a compound:
 // `docs/holdout.md`, "Large sites".
 import { buildingFootprint, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
@@ -65,12 +66,44 @@ const turnedBy = (ask: CompoundAskDef, parity: Parity) => {
 type World = ReturnType<typeof composed>;
 type Gate = World['record']['gates'][number];
 
+type Child = World['children'][number];
+
+/** The block cells, in x and z, where a child's blocks stand in a body's courses. */
+const bodyCells = ({ building }: Child): [number, number][] => {
+  const { template, origin, turn } = placementOf(registry, building);
+  const [sx, sy, sz] = template.size;
+  const groundCourse = scenario.ground * PER_METRE;
+  const cells: [number, number][] = [];
+  for (let y = 0; y < sy; y++) {
+    const course = origin[1] + y - groundCourse;
+    if (course < 1 || course > BODY_COURSES) {
+      continue;
+    }
+    for (let z = 0; z < sz; z++) {
+      for (let x = 0; x < sx; x++) {
+        if (template.blocks[x + sx * (z + sz * y)] !== 0) {
+          const [u, v] = turned(template.size, turn, x, z);
+          cells.push([origin[0] + u, origin[2] + v]);
+        }
+      }
+    }
+  }
+  return cells;
+};
+
+/** A child's footprint in block cells, minimum inclusive and maximum exclusive. */
+const blockFootprint = ({ building }: Child) => {
+  const { x0, z0, x1, z1 } = buildingFootprint(registry, building);
+  return { x0: x0 * PER_METRE, z0: z0 * PER_METRE, x1: x1 * PER_METRE, z1: z1 * PER_METRE };
+};
+
 /**
  * The compound's ground as a walker meets it, a block a cell over its rectangle and a margin round it: solid where a
- * child's blocks stand in a body's courses, and across every gate but `open`. Furniture is air, doors and parked
- * hulks alike, so the walk tests the shells and the barriers, not the clutter inside them.
+ * child's blocks stand in a body's courses, across every gate but `open`, and over the whole footprint of each `barred`
+ * child. Furniture is air, doors and parked hulks alike, so the walk tests the shells and the barriers, not the clutter
+ * inside them.
  */
-const walkGrid = (world: World, open: Gate | 'none') => {
+const walkGrid = (world: World, open: Gate | 'none', barred: readonly Child[] = []) => {
   const { record, children } = world;
   const margin = 2;
   const x0 = record.rect.x0 * PER_METRE - margin;
@@ -83,22 +116,16 @@ const walkGrid = (world: World, open: Gate | 'none') => {
       solid[x - x0 + width * (z - z0)] = 1;
     }
   };
-  const groundCourse = scenario.ground * PER_METRE;
-  for (const { building } of children) {
-    const { template, origin, turn } = placementOf(registry, building);
-    const [sx, sy, sz] = template.size;
-    for (let y = 0; y < sy; y++) {
-      const course = origin[1] + y - groundCourse;
-      if (course < 1 || course > BODY_COURSES) {
-        continue;
-      }
-      for (let z = 0; z < sz; z++) {
-        for (let x = 0; x < sx; x++) {
-          if (template.blocks[x + sx * (z + sz * y)] !== 0) {
-            const [u, v] = turned(template.size, turn, x, z);
-            mark(origin[0] + u, origin[2] + v);
-          }
-        }
+  for (const child of children) {
+    for (const [x, z] of bodyCells(child)) {
+      mark(x, z);
+    }
+  }
+  for (const child of barred) {
+    const footprint = blockFootprint(child);
+    for (let z = footprint.z0; z < footprint.z1; z++) {
+      for (let x = footprint.x0; x < footprint.x1; x++) {
+        mark(x, z);
       }
     }
   }
@@ -148,6 +175,77 @@ const walkGrid = (world: World, open: Gate | 'none') => {
   return { reach, outside: [x0, z0] as [number, number] };
 };
 
+/** The block cell just outside a gate's mouth. */
+const outsideGate = (gate: Gate): [number, number] => {
+  const [nx, nz] = ({ n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const)[gate.side];
+  return [Math.floor(gate.at[0] * PER_METRE + (nx < 0 ? -1 : 0)), Math.floor(gate.at[1] * PER_METRE + (nz < 0 ? -1 : 0))];
+};
+
+/** Whether a walker could pass straight through a child's footprint, along x or along z, between its blocks. */
+const opensThrough = (child: Child): boolean => {
+  const { x0, z0, x1, z1 } = blockFootprint(child);
+  const solid = new Set(bodyCells(child).map(([x, z]) => `${x},${z}`));
+  const free = (from: number, to: number, cell: (step: number) => string) => {
+    for (let step = from; step < to; step++) {
+      if (solid.has(cell(step))) {
+        return false;
+      }
+    }
+    return true;
+  };
+  for (let x = x0; x < x1; x++) {
+    if (free(z0, z1, (z) => `${x},${z}`)) {
+      return true;
+    }
+  }
+  for (let z = z0; z < z1; z++) {
+    if (free(x0, x1, (x) => `${x},${z}`)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * The compound's barriers, each the perimeter and gate children whose footprints touch one another, with their
+ * extent in block cells; the one that reaches the plan's edge is its perimeter, and the rest stand inside it.
+ */
+const barriers = (world: World) => {
+  const pieces = world.children.filter(({ origin }) => origin.part !== 'building').map((child) => ({
+    child,
+    footprint: blockFootprint(child),
+  }));
+  const groups: (typeof pieces)[] = [];
+  for (const piece of pieces) {
+    const touching = groups.filter((group) =>
+      group.some(
+        ({ footprint: other }) =>
+          piece.footprint.x0 <= other.x1 &&
+          other.x0 <= piece.footprint.x1 &&
+          piece.footprint.z0 <= other.z1 &&
+          other.z0 <= piece.footprint.z1,
+      ),
+    );
+    const merged = [piece, ...touching.flat()];
+    groups.splice(0, groups.length, ...groups.filter((group) => !touching.includes(group)), merged);
+  }
+  const rect = world.record.rect;
+  return groups.map((group) => {
+    const extent = {
+      x0: Math.min(...group.map(({ footprint }) => footprint.x0)),
+      z0: Math.min(...group.map(({ footprint }) => footprint.z0)),
+      x1: Math.max(...group.map(({ footprint }) => footprint.x1)),
+      z1: Math.max(...group.map(({ footprint }) => footprint.z1)),
+    };
+    const perimeter =
+      extent.x0 === rect.x0 * PER_METRE &&
+      extent.z0 === rect.z0 * PER_METRE &&
+      extent.x1 === rect.x1 * PER_METRE &&
+      extent.z1 === rect.z1 * PER_METRE;
+    return { pieces: group.map(({ child }) => child), extent, perimeter };
+  });
+};
+
 it('Holdout asks for its large sites as compounds', () => {
   expect(compounds.length, 'the case table below walks every compound Holdout asks for').toBeGreaterThan(0);
 });
@@ -192,6 +290,34 @@ describe.each(compounds.flatMap((ask) => PARITIES.map((parity) => [ask.id, parit
       expect(breaches.slice(0, 8), 'cells of the plan a walker reaches with every gate shut').toEqual([]);
     });
 
+    it('closes each barrier inside its perimeter everywhere but at its openings', () => {
+      const world = turnedBy(ask, parity);
+      const inner = barriers(world).filter(({ perimeter }) => !perimeter);
+      expect(inner.length, 'the compound has a barrier inside its perimeter').toBeGreaterThan(0);
+      const gate = world.record.gates[0]!;
+      const start = outsideGate(gate);
+      for (const { pieces, extent } of inner) {
+        const openings = pieces.filter(opensThrough);
+        const within = (reached: (x: number, z: number) => boolean) => {
+          const found: string[] = [];
+          for (let z = extent.z0; z < extent.z1; z++) {
+            for (let x = extent.x0; x < extent.x1; x++) {
+              if (reached(x, z)) {
+                found.push(`${x / PER_METRE},${z / PER_METRE}`);
+              }
+            }
+          }
+          return found;
+        };
+        const names = pieces.map(({ origin }) => origin.child).join(', ');
+        expect(within(walkGrid(world, gate).reach(start)).length, `a walker gets inside ${names}`).toBeGreaterThan(0);
+        expect(
+          within(walkGrid(world, gate, openings).reach(start)).slice(0, 8),
+          `cells inside ${names} a walker reaches with its openings shut`,
+        ).toEqual([]);
+      }
+    });
+
     it('lets a walker through each gate alone to every building entrance', () => {
       const world = turnedBy(ask, parity);
       const { record, children } = world;
@@ -206,12 +332,8 @@ describe.each(compounds.flatMap((ask) => PARITIES.map((parity) => [ask.id, parit
         });
       expect(entrances.length, 'the compound has buildings').toBeGreaterThan(1);
       for (const gate of record.gates) {
-        const [nx, nz] = ({ n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const)[gate.side];
-        // The cell just outside the gate's mouth, with every other gate shut, so no walker comes round through another.
-        const reached = walkGrid(world, gate).reach([
-          Math.floor(gate.at[0] * PER_METRE + (nx < 0 ? -1 : 0)),
-          Math.floor(gate.at[1] * PER_METRE + (nz < 0 ? -1 : 0)),
-        ]);
+        // Every other gate shut, so no walker comes round through another.
+        const reached = walkGrid(world, gate).reach(outsideGate(gate));
         for (const { child, cell } of entrances) {
           expect(reached(...cell), `${child} from ${gate.child}`).toBe(true);
         }
@@ -219,3 +341,26 @@ describe.each(compounds.flatMap((ask) => PARITIES.map((parity) => [ask.id, parit
     });
   },
 );
+
+describe('the closed laboratory', () => {
+  /** The laboratory's assemblies, the ones that answer its brief. */
+  const laboratories = new Set(
+    [...registry.mapAssemblies.values()].filter(({ brief }) => brief === 'research_block').map(({ id }) => id),
+  );
+
+  it('is in no map pool, so the fill never draws one', () => {
+    expect(laboratories.size, 'some assembly answers the closed laboratory').toBeGreaterThan(0);
+    const drawn = [...registry.mapPools.values()].flatMap(({ id, choices }) =>
+      choices.filter(({ ref }) => laboratories.has(ref.id)).map(({ ref }) => `${id}: ${ref.id}`),
+    );
+    expect(drawn).toEqual([]);
+  });
+
+  it('stands exactly once in a run, as a child of a large site', () => {
+    const { layout, composition } = composedLand(1);
+    const standing = layout.buildings.flatMap((building, index) =>
+      laboratories.has(building.template) ? [composition.buildings[index]] : [],
+    );
+    expect(standing.map((origin) => origin?.role)).toEqual(['compound']);
+  });
+});

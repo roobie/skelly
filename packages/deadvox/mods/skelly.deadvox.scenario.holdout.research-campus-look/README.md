@@ -19,9 +19,10 @@ Judge these by eye:
 - whether the wall hides the laboratory enough to make its gate and its service door feel like the only ways to it;
 - whether the service gate and the utility yard make a second way in worth taking;
 - whether the specimen pens feel wrong enough, and whether what stands in the grounds is few and strange enough
-  beside the military complex's garrison.
+  beside the military complex's garrison. Each pen's marker raises its occupant on the seed's chance, so a run may
+  find the holding pen empty.
 
-Walk the perimeter and the laboratory wall to check that each closes everywhere but at its openings. Open the map
+Tests prove the perimeter and the laboratory wall shut. Open the map
 with `map.html?site=holdout&seed=N` to see the campus's outline, its gates and the cell it took; reload with
 another seed to see it turned and moved.
 

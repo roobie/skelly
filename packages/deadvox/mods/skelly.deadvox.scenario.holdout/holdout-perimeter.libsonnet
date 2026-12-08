@@ -9,32 +9,70 @@ local kit = import 'tools/jsonnet/lib/kit-piece.libsonnet';
 local context = { usage: [], tier: 'Tier1' };
 // The ground course stays the land's; the barrier stands on it.
 local ground = { '.': { ground: true } };
-local span = 16;
-local post = 8;
-// A side panel and the corner that closes two sides, `rows` giving each course of the panel above the ground course.
-local barrier(id, palette, rows) = {
+// Chain link four courses up between concrete posts: it stops a body but not the eye. The corner post carries a post's
+// span along each side, so the two sides meet closed.
+local chainLinkPalette = ground { f: 'chain_link', p: 'concrete' };
+local chainLink = {
   panel: {
-    id: id + '_panel', size: [span, std.length(rows) + 1, 1], lootContext: context, palette: ground + palette,
-    layers: [[std.repeat('.', span)]] + [[row] for row in rows],
+    id: 'chain_link_fence_panel', size: [16, 6, 1], lootContext: context, palette: chainLinkPalette,
+    layers: [
+      ['................'],
+      ['pfffffffpfffffff'],
+      ['pfffffffpfffffff'],
+      ['pfffffffpfffffff'],
+      ['pfffffffpfffffff'],
+      ['p.......p.......'],
+    ],
   },
-  // The corner post with a post's span of the panel along each side, so the two sides meet closed.
   corner: {
-    id: id + '_corner', size: [post, std.length(rows) + 1, post], lootContext: context, palette: ground + palette,
-    layers: [[std.repeat('.', post) for _ in std.range(1, post)]] + [
-      [std.substr(row, 0, post)] + [std.substr(row, 1, 1) + std.repeat('.', post - 1) for _ in std.range(2, post)]
-      for row in rows
+    id: 'chain_link_fence_corner', size: [8, 6, 8], lootContext: context, palette: chainLinkPalette,
+    layers: [
+      ['........', '........', '........', '........', '........', '........', '........', '........'],
+      ['pfffffff', 'f.......', 'f.......', 'f.......', 'f.......', 'f.......', 'f.......', 'f.......'],
+      ['pfffffff', 'f.......', 'f.......', 'f.......', 'f.......', 'f.......', 'f.......', 'f.......'],
+      ['pfffffff', 'f.......', 'f.......', 'f.......', 'f.......', 'f.......', 'f.......', 'f.......'],
+      ['pfffffff', 'f.......', 'f.......', 'f.......', 'f.......', 'f.......', 'f.......', 'f.......'],
+      ['p.......', '........', '........', '........', '........', '........', '........', '........'],
     ],
   },
 };
-// Chain link four courses up between concrete posts: it stops a body but not the eye.
-local chainLink = barrier('chain_link_fence', { f: 'chain_link', p: 'concrete' },
-                          [std.repeat('pfffffff', 2) for _ in std.range(1, 4)] + [std.repeat('p.......', 2)]);
-// Concrete five courses up, over a standing head: it stops the eye as well.
-local wall = barrier('concrete_wall', { w: 'concrete' }, [std.repeat('w', span) for _ in std.range(1, 5)]);
-// A span of the wall with a door's width left open in its middle, the door long gone.
-local doorway = wall.panel {
-  id: 'concrete_wall_doorway',
-  layers: [[std.repeat('.', span)]] + [['wwwwww....wwwwww'] for _ in std.range(1, 5)],
+// Concrete five courses up, over a standing head: it stops the eye as well. The doorway is a span of it with a door's
+// width left open in its middle, the door long gone.
+local wallPalette = ground { w: 'concrete' };
+local wall = {
+  panel: {
+    id: 'concrete_wall_panel', size: [16, 6, 1], lootContext: context, palette: wallPalette,
+    layers: [
+      ['................'],
+      ['wwwwwwwwwwwwwwww'],
+      ['wwwwwwwwwwwwwwww'],
+      ['wwwwwwwwwwwwwwww'],
+      ['wwwwwwwwwwwwwwww'],
+      ['wwwwwwwwwwwwwwww'],
+    ],
+  },
+  corner: {
+    id: 'concrete_wall_corner', size: [8, 6, 8], lootContext: context, palette: wallPalette,
+    layers: [
+      ['........', '........', '........', '........', '........', '........', '........', '........'],
+      ['wwwwwwww', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......'],
+      ['wwwwwwww', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......'],
+      ['wwwwwwww', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......'],
+      ['wwwwwwww', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......'],
+      ['wwwwwwww', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......', 'w.......'],
+    ],
+  },
+};
+local doorway = {
+  id: 'concrete_wall_doorway', size: [16, 6, 1], lootContext: context, palette: wallPalette,
+  layers: [
+    ['................'],
+    ['wwwwww....wwwwww'],
+    ['wwwwww....wwwwww'],
+    ['wwwwww....wwwwww'],
+    ['wwwwww....wwwwww'],
+    ['wwwwww....wwwwww'],
+  ],
 };
 // A way in: two tall gate posts either side of a six-metre opening, the gates long gone, over a concrete sill. It is a
 // map piece, because only a piece carries a road port: the port is the gate, so the start, the review map and a road
@@ -53,7 +91,7 @@ local gateLayers = [
   ['pp............pp', '................', '................', '................'],
 ];
 local gatePiece = {
-  id: 'perimeter_gate_piece', size: [span, 8, 4], style: gateStyle, lootContext: context,
+  id: 'perimeter_gate_piece', size: [16, 8, 4], style: gateStyle, lootContext: context,
   palette: {
     k: { role: 'support', material: 'sill' },
     p: { role: 'support', material: 'posts' },
@@ -91,8 +129,8 @@ local depth = { gate: 2, panel: 0.5 };
   mapPieces: [gatePiece],
   mapAssemblies: [gate],
   // An opening in a ring: a gate (`gate`, a way in, by default) or a doorway panel (`doorway`), in the `slot`th span
-  // of a side counted from its north or west end. `part` is 'gate' for a way into the compound and 'perimeter' for
-  // an opening in an inner ring.
+  // of the north, south or east side, counted from its west or north end. `part` is 'gate' for a way into the
+  // compound and 'perimeter' for an opening in an inner ring.
   gateAt(id, side, slot, part='gate'):: { id: id, side: side, slot: slot, part: part, template: gate.id, depth: depth.gate },
   doorwayAt(id, side, slot):: {
     id: id, side: side, slot: slot, part: 'perimeter', template: doorway.id, depth: depth.panel,
@@ -112,7 +150,6 @@ local depth = { gate: 2, panel: 0.5 };
     local opening(o) = {
       n: child(o.id, o.template, [x0 + along(o.slot), z0], 0, o.part),
       s: child(o.id, o.template, [x0 + along(o.slot), z1 - o.depth], 180, o.part),
-      w: child(o.id, o.template, [x0, z0 + along(o.slot)], 270, o.part),
       e: child(o.id, o.template, [x1 - o.depth, z0 + along(o.slot)], 90, o.part),
     }[o.side];
     local panel(side, slot) = {
@@ -126,7 +163,14 @@ local depth = { gate: 2, panel: 0.5 };
       local spot = panel(side, slot);
       child(prefix + named[side] + '_' + slot, barrier.panel.id, [spot[0], spot[1]], spot[2], 'perimeter')
     );
-    assert std.all([std.member(['n', 's', 'w', 'e'], o.side) for o in openings]) : 'an opening names a side n, s, w or e';
+    local closes(length) = length >= 16 && (length - 8) % 8 == 0;
+    local sideLength(side) = if side == 'n' || side == 's' then size[0] else size[1];
+    assert closes(size[0]) && closes(size[1]) : 'a ring side of %s m is not 8n + 8 m' % [size];
+    assert std.all([std.member(['n', 's', 'e'], o.side) for o in openings]) : 'an opening names a side n, s or e';
+    assert std.all([
+      o.slot >= 1 && o.slot <= (sideLength(o.side) - 8) / 8 for o in openings
+    ]) : 'an opening names a span its side has';
+    assert std.length(opened) == std.length(openings) : 'two openings take one span';
     [opening(o) for o in openings] + [
       child(prefix + 'corner_nw', barrier.corner.id, [x0, z0], 0, 'perimeter'),
       child(prefix + 'corner_ne', barrier.corner.id, [x1 - 4, z0], 90, 'perimeter'),
@@ -135,7 +179,7 @@ local depth = { gate: 2, panel: 0.5 };
     ] + [
       fence(side, slot)
       for side in ['n', 's', 'w', 'e']
-      for slot in spans(if side == 'n' || side == 's' then size[0] else size[1])
+      for slot in spans(sideLength(side))
       if !std.objectHas(opened, side + '_' + slot)
     ]
   ),

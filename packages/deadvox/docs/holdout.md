@@ -92,8 +92,8 @@ The land has one armoury and one closed laboratory in every run: they are its tw
 run without either would have no far goal. Each stands in a large site, the armoury in the military
 complex and the laboratory in the research campus, behind a barrier of its own, rather than alone in a
 cell, so the prize sits behind the site's occupants. A large site is asked for once, so a run has
-exactly one of each, and the fill's pools hold neither. Each large site leans to its own band of
-distance from home, so they compete for few cells; see
+exactly one of each, and the fill's pools hold neither. Both large sites lean to the far cells, as the
+prizes in them do, and the military complex, asked first, takes its cell first; see
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
 
 Every large site's plan starts from references, real places and games alike, taken as patterns and
@@ -102,8 +102,9 @@ choosing which patterns to keep. Each plan gives a sight line to its prize, cove
 than one way in. Its fences, walls and gates come from one kit, so every site closes the same way; see
 `mods/skelly.deadvox.scenario.holdout/holdout-perimeter.libsonnet`, `ring`. The other large sites
 follow #2350. `test/holdoutCompounds.test.ts` proves of every large site that it takes one whole cell,
-that its perimeter is shut but for its gates, and that every building's entrance is reachable through
-each gate alone.
+that its perimeter and every inner barrier are shut but for their openings, and that every building's
+entrance is reachable through each gate alone; and of the run that each great prize stands exactly
+once, in its large site.
 
 The military complex is the army's camp behind a chain-link fence. Its plan follows how garrison
 compounds are laid out: a living half by the main gate, with a guardhouse beside the road in and
@@ -124,8 +125,8 @@ specimen pens set apart in a far corner. The closed laboratory stands behind a c
 second barrier, that hides it from the grounds but for its gate, which stands on the axis from the main
 gate, so the laboratory's steel door is seen down the length of the campus before it is reached. A
 service door in the wall from the utility yard is the other way to the prize: the separate route for
-supplies and waste that containment laboratories keep apart from the staff's. The loot is in the
-laboratories and the clinic; the pens hold only what was kept in them. See
+supplies and waste that containment laboratories keep apart from the staff's. Each building carries
+its own work site's loot; the pens hold no loot, only what was kept in them, and the holding pen at their far end is big enough for an amalgam. See
 `mods/skelly.deadvox.scenario.holdout/holdout-research-campus.libsonnet`. To review it by eye, use
 `mods/skelly.deadvox.scenario.holdout.research-campus-look/README.md`, "Holdout research campus look".
 

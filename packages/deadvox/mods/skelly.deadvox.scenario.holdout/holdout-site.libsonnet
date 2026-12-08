@@ -64,12 +64,10 @@ local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
         kind: 'place', id: 'plant_stores', template: plant.stores.id, supplies: ['plant_spares'],
         distance: { from: 'shelter', curve: [[0, 0], [20, 2], [80, 2], [150, 0]] },
       },
-      // The large sites take their whole cells before the fill draws the rest; see
-      // `packages/deadvox/docs/holdout.md`, "Large sites".
-      // The military complex leans to the far cells, as the land's great prizes do; the campus takes a band nearer
-      // in, which thins out past the complex's nearest, so the two share few of the cells each would take.
+      // The large sites take their whole cells before the fill draws the rest, in the order asked, and lean to the far
+      // cells as the great prizes in them do; see `packages/deadvox/docs/holdout.md`, "Large sites".
       militaryComplex.ask(destinations.beyond(250, 350), destinations.cellMetres),
-      researchCampus.ask({ from: 'shelter', curve: [[150, 0], [250, 1], [350, 1], [450, 0]] }, destinations.cellMetres),
+      researchCampus.ask(destinations.beyond(250, 350), destinations.cellMetres),
       destinations.fill,
     ],
     guarantee: { plant_spares: 1 },
