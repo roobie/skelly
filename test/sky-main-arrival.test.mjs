@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { it } from 'node:test';
 import {
@@ -12,6 +12,7 @@ import {
   adaptMainHeldThumbMount,
   adaptMainStartState,
   adaptMainThumbMount,
+  authoredGroundOwners,
   baseOnlyWorkspacePlugin,
   mainArrivalGit,
   mainOverlayPath,
@@ -29,11 +30,48 @@ import { compareCodeUnits } from '../packages/engine/src/core/codeUnitOrder.ts';
 
 const { createServer } = createRequire(new URL('../packages/deadvox/package.json', import.meta.url))('vite');
 
+const SOURCE_PACKAGES = ['deadvox', 'engine', 'presentation'];
+const SCRIPT_FILE = /\.(?:ts|mjs|js)$/;
+const RELATIVE_IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+
+/**
+ * Every package source module that imports one of `owners`, type-only imports included, as overlay keys.
+ * @param {readonly string[]} owners
+ */
+const importersOf = (owners) => {
+  const importers = new Set();
+  for (const pkg of SOURCE_PACKAGES) {
+    const src = resolve(import.meta.dirname, '../packages', pkg, 'src');
+    for (const entry of readdirSync(src, { recursive: true, withFileTypes: true })) {
+      if (!(entry.isFile() && SCRIPT_FILE.test(entry.name))) {
+        continue;
+      }
+      const file = join(entry.parentPath, entry.name);
+      const key = `${pkg}:${relative(src, file)}`;
+      for (const [, specifier] of readFileSync(file, 'utf8').matchAll(RELATIVE_IMPORT)) {
+        if (owners.includes(`${pkg}:${relative(src, resolve(dirname(file), /** @type {string} */ (specifier)))}`)) {
+          importers.add(key);
+        }
+      }
+    }
+  }
+  return importers;
+};
+
+// A branch that changes the authored ground data's shape breaks the reference if any module building, reading or
+// handing on that data runs at the other revision, so the overlay takes the data's owners and all their importers.
+it('main startup overlays every module that imports the authored ground data owners', () => {
+  const importers = importersOf(authoredGroundOwners);
+  assert.ok(importers.has('engine:core/authoredSite.ts'), 'the derivation finds the site that builds its ground');
+  for (const key of [...authoredGroundOwners, ...importers]) {
+    assert.ok(mainSourceOverlays.includes(key), `${key} must share main's authored ground data`);
+  }
+});
+
 it('main startup keeps terrain construction on one revision while retaining unrelated branch core owners', () => {
   const terrainBoundary = new Set([
-    'engine:core/authoredSite.ts',
-    'engine:core/siteGround.ts',
-    'engine:core/authoredTerrainEvaluator.ts',
+    ...authoredGroundOwners,
+    ...importersOf(authoredGroundOwners),
     'engine:core/citySite.ts',
     'engine:core/forest.ts',
     'engine:core/canonicalTerrain.ts',

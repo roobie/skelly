@@ -70,6 +70,9 @@ const stairsStart = {
 // The reference run measures the base's startup, so each base startup file must link against the base modules it
 // imports; a branch that removes an export the base imports would otherwise break the reference. The mesher
 // protocol stays unlisted: its module is type-only, so nothing links it at runtime.
+/** The modules that define and build the authored ground data, whose every importer shares their revision. */
+export const authoredGroundOwners = ['engine:core/authoredTerrainEvaluator.ts', 'engine:core/siteGround.ts'];
+
 export const mainSourceOverlays = [
   'deadvox:main.ts',
   // The route helper starts a page load through the presentation UI, so keep its UI contract with main's revision.
@@ -92,12 +95,16 @@ export const mainSourceOverlays = [
   // Queue retirement and worker replies must match the streamer's revision, not merely its exports.
   'engine:game/terrainJobs.ts',
   'engine:game/terrainProtocol.ts',
-  // Removed object members and changed constructor arguments cannot be repaired by export shims. The base site, the
-  // ground builder that assembles its ground data and the ground evaluator that reads it change that data's shape
-  // together, so they overlay together.
+  // Removed object members and changed constructor arguments cannot be repaired by export shims. The authored ground
+  // data is one shape built, read and handed on across modules, so its owners and every module importing them overlay
+  // together; `test/sky-main-arrival.test.mjs` derives that closure from the imports and holds this list to it.
+  ...authoredGroundOwners,
   'engine:core/authoredSite.ts',
-  'engine:core/siteGround.ts',
-  'engine:core/authoredTerrainEvaluator.ts',
+  'engine:core/baselineCover.ts',
+  'engine:core/composeLayout.ts',
+  'engine:core/showroom.ts',
+  'engine:core/terrainEvaluator.ts',
+  'engine:core/terrainPlan.ts',
   'engine:core/citySite.ts',
   'engine:core/forest.ts',
   'engine:core/canonicalTerrain.ts',
