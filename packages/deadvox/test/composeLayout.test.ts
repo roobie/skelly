@@ -651,9 +651,7 @@ it.each([
   [
     'a held arrival past its slot',
     {
-      beats: [
-        { ...wavesFixture().beats[0]!, phases: ['night'], heldWithin: { fromGameHours: 12, toGameHours: 30 } },
-      ],
+      beats: [{ ...wavesFixture().beats[0]!, phases: ['night'], heldWithin: { fromGameHours: 12, toGameHours: 30 } }],
     },
     {},
     ['.waves.beats[0].heldWithin.toGameHours', 'inside the slot'],

@@ -16,7 +16,6 @@ const DAY_SECONDS = gameHours(DAY);
 
 const holdout = (mod: string) => {
   const selected = withReusedBuilds(() => selectBundledMods(productModIntake, [mod]));
-  expect(selected.issues).toEqual([]);
   const { registry } = selected.content;
   const scenario = registry.scenarios.get('holdout')!;
   if (scenario.kind !== 'composedSite' || !scenario.waves || scenario.hordeCountBudget === undefined) {
@@ -26,7 +25,7 @@ const holdout = (mod: string) => {
   const anchors = Object.fromEntries(waves.edges.map((edge, index) => [edge, [index, 0, 0] as const]));
   const compose = (seed: number): EventRuleDef[] =>
     composeWaves({ seed, scenarioId: scenario.id, waves, anchors, hordeCountBudget });
-  return { registry, waves, compose };
+  return { issues: selected.issues, registry, waves, compose };
 };
 
 const beatOf = (rule: EventRuleDef) => rule.id.split(':')[1];
@@ -51,7 +50,8 @@ const runClock = (registry: Registry) => {
 };
 
 it('holds every Holdout wave to night for the first five days and no wave after', () => {
-  const { compose } = holdout('skelly.deadvox.scenario.holdout');
+  const { issues, compose } = holdout('skelly.deadvox.scenario.holdout');
+  expect(issues).toEqual([]);
   const deadline = gameHours(5 * DAY);
   const rules = SEEDS.flatMap(compose);
   expect(rules.some((rule) => rule.trigger.afterGameHours < deadline)).toBe(true);
@@ -64,7 +64,8 @@ it('holds every Holdout wave to night for the first five days and no wave after'
 });
 
 it('brings Holdout’s first probe on the first night and no big wave before three days', () => {
-  const { registry, compose } = holdout('skelly.deadvox.scenario.holdout');
+  const { issues, registry, compose } = holdout('skelly.deadvox.scenario.holdout');
+  expect(issues).toEqual([]);
   const { phase, nightRelease } = runClock(registry);
   let firstNightEnd = nightRelease(0);
   while (phase(firstNightEnd) === 'night') {
@@ -82,17 +83,20 @@ it('brings Holdout’s first probe on the first night and no big wave before thr
 });
 
 it('releases every Holdout wave inside its own slot, so none skips or doubles into a neighbouring one', () => {
-  const { registry, waves, compose } = holdout('skelly.deadvox.scenario.holdout');
+  const { issues, registry, waves, compose } = holdout('skelly.deadvox.scenario.holdout');
+  expect(issues).toEqual([]);
   const { nightRelease } = runClock(registry);
   for (const rule of SEEDS.flatMap(compose)) {
-    const released = rule.conditions.length > 0 ? nightRelease(rule.trigger.afterGameHours) : rule.trigger.afterGameHours;
+    const released =
+      rule.conditions.length > 0 ? nightRelease(rule.trigger.afterGameHours) : rule.trigger.afterGameHours;
     expect(released).toBeGreaterThanOrEqual(slotOf(rule) * waves.slotGameHours);
     expect(released).toBeLessThan((slotOf(rule) + 1) * waves.slotGameHours);
   }
 });
 
 it('lets Holdout waves after the night hold arrive in the small hours as well as by day', () => {
-  const { registry, compose } = holdout('skelly.deadvox.scenario.holdout');
+  const { issues, registry, compose } = holdout('skelly.deadvox.scenario.holdout');
+  expect(issues).toEqual([]);
   const { phase, timeOfDay } = runClock(registry);
   const free = SEEDS.flatMap(compose)
     .filter((rule) => rule.conditions.length === 0)
@@ -102,7 +106,8 @@ it('lets Holdout waves after the night hold arrive in the small hours as well as
 });
 
 it('fields every Holdout roster kind in some wave', () => {
-  const { waves, compose } = holdout('skelly.deadvox.scenario.holdout');
+  const { issues, waves, compose } = holdout('skelly.deadvox.scenario.holdout');
+  expect(issues).toEqual([]);
   const fielded = new Set(
     SEEDS.flatMap(compose).flatMap((rule) => rule.effects.flatMap(({ members }) => members.map(({ actor }) => actor))),
   );
@@ -110,7 +115,8 @@ it('fields every Holdout roster kind in some wave', () => {
 });
 
 it('brings the Holdout debug look’s first wave within a minute of real time, whatever the time of day', () => {
-  const { registry, compose } = holdout('skelly.deadvox.scenario.holdout.debug');
+  const { issues, registry, compose } = holdout('skelly.deadvox.scenario.holdout.debug');
+  expect(issues).toEqual([]);
   const minute = 60 * requireDayCycle(registry).clockRatio;
   for (const seed of SEEDS) {
     const [first] = compose(seed);

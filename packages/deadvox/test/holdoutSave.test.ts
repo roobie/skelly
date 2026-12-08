@@ -134,7 +134,9 @@ it('keeps a placed Holdout wall, fired wave rule, and released horde across relo
   while (!rule.conditions.every(({ phases }) => phases.includes(dayPhaseAt(cycle, firesAt).phase))) {
     firesAt += gameMinutes(1);
     if (firesAt - due > gameHours(24)) {
-      throw new Error(`Holdout's first wave rule "${rule.id}" has no instant within a game day that meets its conditions`);
+      throw new Error(
+        `Holdout's first wave rule "${rule.id}" has no instant within a game day that meets its conditions`,
+      );
     }
   }
   session.sim.setDebugCalendarTime(firesAt);
