@@ -1,0 +1,300 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bounds": {
+        "x0": -32,
+        "x1": 32,
+        "z0": -24,
+        "z1": 72
+      },
+      "buildings": [
+        {
+          "position": [-10, 21, 0],
+          "rotation": 0,
+          "template": "floodlights_look_powered"
+        },
+        {
+          "position": [8, 21, 0],
+          "rotation": 0,
+          "template": "floodlights_look_dark"
+        }
+      ],
+      "ground": 21,
+      "hordes": [
+        {
+          "id": "floodlights_look_group",
+          "members": [6, 6],
+          "position": [-0.5, 21, 50]
+        }
+      ],
+      "id": "floodlights_look",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 195,
+        "position": [16, 21.5, -8]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ],
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "density": null,
+      "id": "floodlights_look",
+      "kit": [
+        {
+          "condition": 0.69999999999999996,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.80000000000000004,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.80000000000000004,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "sawn_plank",
+        "door_bar",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_metal_torch",
+        "cut_sheet_metal_saw",
+        "cut_small_sheet_torch",
+        "cut_small_sheet_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.69999999999999996,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.80000000000000004,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.80000000000000004,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "sawn_plank",
+          "door_bar",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_metal_torch",
+          "cut_sheet_metal_saw",
+          "cut_small_sheet_torch",
+          "cut_small_sheet_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "floodlights_look",
+      "skills": {},
+      "startTimeGameTimeOfDay": "00:00",
+      "storeys": 1,
+      "wounds": []
+    }
+  ],
+  "templates": [
+    {
+      "id": "floodlights_look_powered",
+      "layers": [
+        ["======", "======"],
+        ["FF..GG", "FF..GG"],
+        ["FF..GG", "FF..GG"],
+        ["FF....", "FF...."],
+        ["FF....", "FF...."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "F": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "floodlight"
+        },
+        "G": {
+          "fixed": true,
+          "furniture": "fuel_generator"
+        }
+      },
+      "size": [6, 5, 2]
+    },
+    {
+      "id": "floodlights_look_dark",
+      "layers": [["==", "=="], ["FF", "FF"], ["FF", "FF"], ["FF", "FF"], ["FF", "FF"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        "=": "concrete",
+        "F": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "floodlight"
+        }
+      },
+      "size": [2, 5, 2]
+    }
+  ]
+}
