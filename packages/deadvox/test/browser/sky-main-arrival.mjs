@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { seedPinnedDownloads } from '../../../../tools/pinned-download-cache.mjs';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
+import { seedPinnedDownloads } from './pinned-download-cache.mjs';
 import { listeningPort } from './stageServer.mjs';
 
 /** @typedef {(args: readonly string[]) => string} Git */
