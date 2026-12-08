@@ -56,11 +56,12 @@ local timber = { p: 'plank_floor', w: 'plank_wall', b: 'steel_joist', r: 'galvan
       ['........', '.LLL....', '.LLL....', '........', '........', '....CC..', '....CC..', '........'],
       ['........', '.LLL....', '.LLL....', '........', '........', '........', '........', '........'],
     ], { L: { furniture: 'log_pile' }, C: stock('hacksaw') }),
-    // A lone army tent with the camp's cots and one footlocker, its roof open over the aisle and the footlocker.
+    // A lone army tent: a canvas bay either side of an open aisle. Canvas spans one cell, so each bay is two cells wide
+    // between walls that carry its roof, which a cot just fills.
     find('small_army_tent', [12, 4, 8], [
       ['============', '============', '============', '============', '============', '============', '============', '============'],
-      ['TTTT....TTTT', 'T..........T', 'T.BB..BB...T', 'T.BB..BB...T', 'T.BB..BBFF.T', 'T.BB..BB...T', 'T..........T', 'TTTT....TTTT'],
-      ['TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT......TT', 'TTTT......TT', 'TTTT....TTTT', 'TTTT....TTTT'],
+      ['TTTT....TTTT', 'T..........T', 'TBBT....TBBT', 'TBBT....TBBT', 'TBBT....TBBT', 'TBBT....TBBT', 'T..T....TFFT', 'TTTT....TTTT'],
+      ['TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT'],
       ['............', '............', '............', '............', '............', '............', '............', '............'],
     ], {
       T: 'fabric', B: { furniture: 'camp_cot' }, F: { furniture: 'footlocker', items: [{ item: 'bandage', count: 1 }] },

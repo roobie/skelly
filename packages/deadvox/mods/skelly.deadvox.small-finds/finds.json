@@ -290,11 +290,11 @@
         [
           "TTTT....TTTT",
           "T..........T",
-          "T.BB..BB...T",
-          "T.BB..BB...T",
-          "T.BB..BBFF.T",
-          "T.BB..BB...T",
-          "T..........T",
+          "TBBT....TBBT",
+          "TBBT....TBBT",
+          "TBBT....TBBT",
+          "TBBT....TBBT",
+          "T..T....TFFT",
           "TTTT....TTTT"
         ],
         [
@@ -302,8 +302,8 @@
           "TTTT....TTTT",
           "TTTT....TTTT",
           "TTTT....TTTT",
-          "TTTT......TT",
-          "TTTT......TT",
+          "TTTT....TTTT",
+          "TTTT....TTTT",
           "TTTT....TTTT",
           "TTTT....TTTT"
         ],
