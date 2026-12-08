@@ -6,8 +6,8 @@ local bounds = site.scenario(site.waveDay).bounds;
 local sheets(lo, hi) = std.range(std.floor(lo / regionMetres), std.floor((hi - 1) / regionMetres));
 local carried = [row.paperMap for row in site.start.kit if std.objectHas(row, 'paperMap')];
 local signed(n) = if n < 0 then 'm%d' % -n else 'p%d' % n;
-local pocket ={ kind: 'pocket', parent: 'debug_start_kit', pocket: 0 };
-// The Holdout start as played, plus a sheet for every region the site touches, so the whole map can be read at once.
+local pocket = { kind: 'pocket', parent: 'debug_start_kit', pocket: 0 };
+// The Holdout start's site and waves under the review kit, plus a sheet for every region the site touches, so the whole map can be read at once.
 {
   starts: [site.start + kit.look + kit.notSiteDefault + {
     id: 'holdoutmaplook',
