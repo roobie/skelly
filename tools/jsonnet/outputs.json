@@ -721,6 +721,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.stores-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout.json"
     },

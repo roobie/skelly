@@ -57,6 +57,16 @@ const effectOf = (rule: EventRuleDef) => rule.effects[0]!;
 const total = (rule: EventRuleDef) => effectOf(rule).members.reduce((sum, { count }) => sum + count, 0);
 
 describe('wave director', () => {
+  it('carries a beat’s phase deadline into its runtime condition', () => {
+    const beat = director().beats[0]!;
+    const deadline = gameHours(5 * DAY);
+    const rules = compose(1, director({ beats: [{ ...beat, phasesUntilGameHours: deadline }] }));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) {
+      expect(rule.conditions).toEqual([{ kind: 'dayPhase', phases: beat.phases, untilGameHours: deadline }]);
+    }
+  });
+
   it('composes the same waves from the same seed', () => {
     for (const seed of SEEDS) {
       expect(compose(seed)).toEqual(compose(seed));

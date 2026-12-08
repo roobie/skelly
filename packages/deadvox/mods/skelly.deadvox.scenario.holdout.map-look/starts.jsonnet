@@ -2,7 +2,7 @@ local site = import '../skelly.deadvox.scenario.holdout/holdout-site.libsonnet';
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 // A sheet spans one world region, see `packages/engine/src/core/worldRegion.ts`, `WORLD_REGION_METRES`.
 local regionMetres = 512;
-local bounds = site.scenario(site.waveDay).bounds;
+local bounds = site.scenario(site.waves).bounds;
 local sheets(lo, hi) = std.range(std.floor(lo / regionMetres), std.floor((hi - 1) / regionMetres));
 local carried = [row.paperMap for row in site.start.kit if std.objectHas(row, 'paperMap')];
 local signed(n) = if n < 0 then 'm%d' % -n else 'p%d' % n;

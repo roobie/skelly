@@ -39,15 +39,35 @@
           "id": "north_road",
           "kind": "edge",
           "minDistance": 100,
-          "spawnMarginMetres": 2,
+          "side": "n",
+          "spawnMarginMetres": 40,
           "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "far_edge",
+          "id": "east_road",
           "kind": "edge",
-          "minDistance": 250,
-          "spawnMarginMetres": 2,
+          "minDistance": 100,
+          "side": "e",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "south_road",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "s",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "west_road",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "w",
+          "spawnMarginMetres": 40,
           "woodlandDensityFloor": 0.10000000000000001
         }
       ],

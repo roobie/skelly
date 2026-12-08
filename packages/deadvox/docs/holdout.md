@@ -241,6 +241,14 @@ rule.
 
 ## Waves and attention
 
+Early daylight is preparation time, not permanent immunity from new arrivals. The opening
+night restriction expires as the run ages so a defended home must eventually survive
+pressure during excursions too. Small probes introduce that pressure before the larger
+waves, while distinct kind groups let fast enemies lead rather than inherit a brute's pace.
+Loot-bearing variants remain worth fighting, but their rewards must not replace specialist
+site raids. Independent arrival-side draws keep the initial rule simple; repeated sides are
+valid outcomes. See `mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
+
 The plant anchors both the player's investment and wave attraction. Waves remain the
 forcing function because they come regardless of optional PoI fights, and the plant
 draws them. Arrival and attention are distinct: going quiet stops fresh attention, not
@@ -516,4 +524,4 @@ and enemy capabilities belong in content. Code supplies the validated mechanisms
 than selecting behaviour by Holdout-specific IDs; see `PILLARS.md`, "Content forward compatibility".
 For the scenario and wave authoring boundaries, see
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`, and
-`mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`.
+`mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.

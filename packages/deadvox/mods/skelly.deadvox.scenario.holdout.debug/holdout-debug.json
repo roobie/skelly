@@ -39,15 +39,35 @@
           "id": "north_road",
           "kind": "edge",
           "minDistance": 100,
-          "spawnMarginMetres": 2,
+          "side": "n",
+          "spawnMarginMetres": 40,
           "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "far_edge",
+          "id": "east_road",
           "kind": "edge",
-          "minDistance": 250,
-          "spawnMarginMetres": 2,
+          "minDistance": 100,
+          "side": "e",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "south_road",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "s",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "west_road",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "w",
+          "spawnMarginMetres": 40,
           "woodlandDensityFloor": 0.10000000000000001
         }
       ],
@@ -253,958 +273,7 @@
       },
       "compression": "player",
       "decalLimit": 48,
-      "eventRules": [
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 8
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_1",
-          "trigger": {
-            "afterGameHours": 0.10000000000000001,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 12
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_2",
-          "trigger": {
-            "afterGameHours": 120.09999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_3",
-          "trigger": {
-            "afterGameHours": 240.09999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_4",
-          "trigger": {
-            "afterGameHours": 360.10000000000002,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_5",
-          "trigger": {
-            "afterGameHours": 480.10000000000002,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_6",
-          "trigger": {
-            "afterGameHours": 600.10000000000002,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_7",
-          "trigger": {
-            "afterGameHours": 720.10000000000002,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_8",
-          "trigger": {
-            "afterGameHours": 840.10000000000002,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_9",
-          "trigger": {
-            "afterGameHours": 960.10000000000002,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_10",
-          "trigger": {
-            "afterGameHours": 1080.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_11",
-          "trigger": {
-            "afterGameHours": 1200.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_12",
-          "trigger": {
-            "afterGameHours": 1320.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_13",
-          "trigger": {
-            "afterGameHours": 1440.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_14",
-          "trigger": {
-            "afterGameHours": 1560.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_15",
-          "trigger": {
-            "afterGameHours": 1680.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_16",
-          "trigger": {
-            "afterGameHours": 1800.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_17",
-          "trigger": {
-            "afterGameHours": 1920.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_18",
-          "trigger": {
-            "afterGameHours": 2040.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_19",
-          "trigger": {
-            "afterGameHours": 2160.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_20",
-          "trigger": {
-            "afterGameHours": 2280.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_21",
-          "trigger": {
-            "afterGameHours": 2400.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_22",
-          "trigger": {
-            "afterGameHours": 2520.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_23",
-          "trigger": {
-            "afterGameHours": 2640.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_24",
-          "trigger": {
-            "afterGameHours": 2760.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_25",
-          "trigger": {
-            "afterGameHours": 2880.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_26",
-          "trigger": {
-            "afterGameHours": 3000.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_27",
-          "trigger": {
-            "afterGameHours": 3120.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_28",
-          "trigger": {
-            "afterGameHours": 3240.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_29",
-          "trigger": {
-            "afterGameHours": 3360.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_30",
-          "trigger": {
-            "afterGameHours": 3480.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_31",
-          "trigger": {
-            "afterGameHours": 3600.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_32",
-          "trigger": {
-            "afterGameHours": 3720.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_33",
-          "trigger": {
-            "afterGameHours": 3840.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_34",
-          "trigger": {
-            "afterGameHours": 3960.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_35",
-          "trigger": {
-            "afterGameHours": 4080.0999999999999,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_36",
-          "trigger": {
-            "afterGameHours": 4200.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_37",
-          "trigger": {
-            "afterGameHours": 4320.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_38",
-          "trigger": {
-            "afterGameHours": 4440.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_39",
-          "trigger": {
-            "afterGameHours": 4560.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_40",
-          "trigger": {
-            "afterGameHours": 4680.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_41",
-          "trigger": {
-            "afterGameHours": 4800.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_42",
-          "trigger": {
-            "afterGameHours": 4920.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_43",
-          "trigger": {
-            "afterGameHours": 5040.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_44",
-          "trigger": {
-            "afterGameHours": 5160.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_45",
-          "trigger": {
-            "afterGameHours": 5280.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_46",
-          "trigger": {
-            "afterGameHours": 5400.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_47",
-          "trigger": {
-            "afterGameHours": 5520.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_48",
-          "trigger": {
-            "afterGameHours": 5640.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_49",
-          "trigger": {
-            "afterGameHours": 5760.1000000000004,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_50",
-          "trigger": {
-            "afterGameHours": 5880.1000000000004,
-            "kind": "elapsed"
-          }
-        }
-      ],
+      "eventRules": [],
       "ground": 21,
       "guarantee": {
         "building_materials": 3,
@@ -1250,6 +319,104 @@
       "settlementKind": "rural",
       "start": {
         "ask": "shelter"
+      },
+      "waves": {
+        "beats": [
+          {
+            "firstSlot": 0,
+            "gaps": [
+              {
+                "slots": 1,
+                "weight": 1
+              }
+            ],
+            "id": "debug",
+            "share": [0.29999999999999999, 0.5],
+            "within": {
+              "fromGameHours": 0.10000000000000001,
+              "toGameHours": 0.20000000000000001
+            }
+          }
+        ],
+        "edges": ["north_road", "east_road", "south_road", "west_road"],
+        "horizonGameHours": 8760,
+        "roster": [
+          {
+            "actor": "shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "crawler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "farmer_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "worker_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "medic_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "military_shambler",
+            "cost": 1,
+            "unlockGameHours": 120
+          },
+          {
+            "actor": "runner",
+            "cost": 2,
+            "unlockGameHours": 48
+          },
+          {
+            "actor": "acid_zombie",
+            "cost": 6,
+            "unlockGameHours": 120
+          },
+          {
+            "actor": "brute_shambler",
+            "cost": 8,
+            "unlockGameHours": 168
+          },
+          {
+            "actor": "leaper",
+            "cost": 8,
+            "unlockGameHours": 216
+          },
+          {
+            "actor": "amalgam",
+            "cost": 24,
+            "most": 2,
+            "unlockGameHours": 288
+          }
+        ],
+        "slotGameHours": 24,
+        "threat": [
+          {
+            "atGameHours": 0,
+            "threat": 12
+          },
+          {
+            "atGameHours": 240,
+            "threat": 40
+          },
+          {
+            "atGameHours": 720,
+            "threat": 100
+          },
+          {
+            "atGameHours": 2160,
+            "threat": 240
+          }
+        ]
       },
       "woodlands": [
         {

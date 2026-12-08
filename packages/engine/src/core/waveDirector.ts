@@ -60,6 +60,9 @@ export const wavesIssues = (
       issues.push([`.waves.beats[${index}].id`, `duplicate beat "${beat.id}"`]);
     }
     beats.add(beat.id);
+    if (beat.phasesUntilGameHours !== undefined && beat.phases === undefined) {
+      issues.push([`.waves.beats[${index}].phasesUntilGameHours`, 'needs phases to limit']);
+    }
     if (beat.within.toGameHours > waves.slotGameHours) {
       issues.push([`.waves.beats[${index}].within.toGameHours`, 'needs its arrival inside the slot']);
     }
@@ -160,7 +163,15 @@ export const composeWaves = (composition: WaveComposition): EventRuleDef[] => {
           {
             id: `wave:${beat.id}:${slot}`,
             trigger: { kind: 'elapsed' as const, afterGameHours: gameSeconds(due) },
-            conditions: beat.phases ? [{ kind: 'dayPhase' as const, phases: [...beat.phases] }] : [],
+            conditions: beat.phases
+              ? [
+                  {
+                    kind: 'dayPhase' as const,
+                    phases: [...beat.phases],
+                    ...(beat.phasesUntilGameHours === undefined ? {} : { untilGameHours: beat.phasesUntilGameHours }),
+                  },
+                ]
+              : [],
             effects: [{ kind: 'releaseHorde' as const, members, at: [...cell] as [number, number, number] }],
           },
         ];

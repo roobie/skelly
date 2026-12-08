@@ -430,6 +430,22 @@ it('resolves anchors once and gives each wave a named anchor cell without append
   expect(appended.eventRules.slice(0, resolved.eventRules.length)).toEqual(resolved.eventRules);
 });
 
+it('keeps each side-constrained arrival anchor on its authored edge', () => {
+  const scenario = scenarioFixture();
+  scenario.anchors = (['n', 'e', 's', 'w'] as const).map((side) => ({
+    ...edgeAnchor(side),
+    kind: 'edge',
+    side,
+  }));
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const { anchors } = composeLayout(11, registry, scenario);
+  expect(anchors.n![2] * 0.5).toBe(scenario.bounds.z0);
+  expect(anchors.e![0] * 0.5).toBe(scenario.bounds.x1 - 0.5);
+  expect(anchors.s![2] * 0.5).toBe(scenario.bounds.z1 - 0.5);
+  expect(anchors.w![0] * 0.5).toBe(scenario.bounds.x0);
+});
+
 it('enforces cell-anchor clearance classes and distance rather than silently relocating it', () => {
   const scenario = scenarioFixture();
   const { registry } = load(scenario);

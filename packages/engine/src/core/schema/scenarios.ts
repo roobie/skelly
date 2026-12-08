@@ -48,7 +48,15 @@ const EventRuleSchema = strictObject({
   id: Id,
   trigger: union([strictObject({ kind: literal('elapsed'), afterGameHours: PositiveGameHours })]),
   conditions: optional(
-    array(union([strictObject({ kind: literal('dayPhase'), phases: pipe(array(picklist(DAY_PHASES)), nonEmpty()) })])),
+    array(
+      union([
+        strictObject({
+          kind: literal('dayPhase'),
+          phases: pipe(array(picklist(DAY_PHASES)), nonEmpty()),
+          untilGameHours: optional(GameHours),
+        }),
+      ]),
+    ),
     [],
   ),
   effects: pipe(array(union([HordeEffectSchema])), nonEmpty('needs an effect')),
@@ -318,7 +326,7 @@ const AnchorFields = {
 };
 
 const AnchorSchema = variant('kind', [
-  strictObject({ ...AnchorFields, kind: literal('edge') }),
+  strictObject({ ...AnchorFields, kind: literal('edge'), side: optional(picklist(['n', 'e', 's', 'w'])) }),
   /** A seeded point anywhere on the land. */
   strictObject({ ...AnchorFields, kind: literal('open') }),
   strictObject({ ...AnchorFields, kind: literal('cell'), at: CellPosition }),
@@ -377,6 +385,7 @@ const WavesSchema = strictObject({
         ),
         /** A due wave waits for one of these phases; without them it arrives in any phase. */
         phases: optional(pipe(array(picklist(DAY_PHASES)), nonEmpty())),
+        phasesUntilGameHours: optional(GameHours),
       }),
     ),
     nonEmpty('needs a beat'),

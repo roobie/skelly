@@ -45,7 +45,7 @@ expands per seed (see "Wave director"). Either way the compiler resolves arrival
 the session, keeping event execution independent of world generation. Actor types own
 strength rather than wave-specific overrides.
 See `packages/engine/src/core/schema/scenarios.ts`, `ComposedSiteSchema`;
-`packages/deadvox/mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`; and
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`; and
 `packages/engine/src/core/eventRules.ts`, `advanceEventRules`.
 
 > Anchors are content, and the engine only resolves them.
@@ -194,7 +194,10 @@ beats land in, so "a probe most nights and a big wave every few" is two beats of
 mechanism rather than two mechanisms. A beat may hold a due wave for a day phase; the
 compiler does not know the start's time of day, since two starts on one site would
 otherwise compose different worlds, so the phase condition is what keeps a wave to the
-night.
+night. A phase restriction may expire relative to the rule's run anchor, so a wave already
+waiting when the preparation period ends is released too. Keeping that deadline in the
+ordinary event condition preserves the same behaviour across save/load without a second
+director clock. See `packages/engine/src/core/eventRules.ts`, `advanceEventRules`.
 
 A wave's size is a threat budget: the threat curve at its due time times a share drawn
 for the beat. It is spent on roster rows drawn uniformly among those unlocked, affordable
@@ -207,7 +210,9 @@ Each beat's gaps, each wave's arrival time and edge, and each wave's size draw f
 own seeded streams. Retuning costs or the threat curve then moves no arrival time or edge
 on a seed, so one world can compare two tunings. An edge is drawn per wave from named
 anchors rather than as a fresh point, because only anchor resolution gives an arrival
-cleared, flattened ground.
+cleared, flattened ground. An edge anchor may constrain its side so a uniform draw among
+side anchors actually samples distinct approaches rather than several points on the same
+side. See `packages/engine/src/core/composeLayout.ts`, `edgeCell`.
 
 Validation refuses a director without a horde count budget, an edge that names no anchor,
 an arrival outside its slot, and a roster row that is unknown, cannot join a horde, repeated,

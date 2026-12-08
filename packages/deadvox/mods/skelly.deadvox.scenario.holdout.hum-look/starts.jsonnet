@@ -1,9 +1,9 @@
 local site = import '../skelly.deadvox.scenario.holdout/holdout-site.libsonnet';
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 local only(rows, id) = [row for row in rows if row.id == id][0];
-local holdout = site.scenario(site.debugWaveDay);
+local holdout = std.objectRemoveKey(site.scenario(site.debugWaves), 'waves');
 local actors = (import '../skelly.deadvox.actors/enemies.jsonnet').actors;
-local waveActors = [only(actors, member.actor) for effect in holdout.eventRules[0].effects for member in effect.members];
+local waveActors = [only(actors, 'shambler')];
 local hum = only((import 'packages/mods/skelly.electric-power/thermal-plant.jsonnet').powerDevices, 'turbo_generator').hum;
 local wall = [sense for sense in (import 'packages/mods/skelly.senses/senses.jsonnet').senses if sense.capability == 'player'][0].wall;
 // The farthest the first wave's worst-hearing kind hears the hum with a wall between, as
@@ -27,11 +27,13 @@ local half = std.floor(reach / (2 * std.sqrt(2)) * 2) / 2;
     population+: { roaming: [] },
     // Half the square's side from the door: always resolvable, since a square's farthest corner from any point in it
     // is farther, and far enough that the wave walks in rather than appearing at the door.
-    anchors: [only(super.anchors, 'north_road') + { id: 'within_hum', minDistance: half }],
-    eventRules: [
-      rule + { effects: [effect + { at: 'within_hum' } for effect in rule.effects] }
-      for rule in super.eventRules
-    ],
+    anchors: [std.objectRemoveKey(only(super.anchors, 'north_road'), 'side') + {
+      id: 'within_hum', minDistance: half, spawnMarginMetres: 4,
+    }],
+    eventRules: [{
+      id: 'hum_probe', trigger: { kind: 'elapsed', afterGameHours: 0.1 },
+      effects: [{ kind: 'releaseHorde', members: [{ actor: 'shambler', count: 3 }], at: 'within_hum' }],
+    }],
   }],
   starts: [kit.fixture + kit.notSiteDefault + {
     id: 'holdouthumlook',

@@ -1,4 +1,4 @@
-local waves = import 'waves.libsonnet';
+local waves = import 'holdout-waves.libsonnet';
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 local context = { usage: ['Residential'], tier: 'Tier1' };
 // The bounds are centred on a paper-map sheet centre, see `packages/engine/src/core/paperMap.ts`, `paperMapBounds`;
@@ -61,14 +61,14 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
   sheets: [{ item: 'sheet_metal', count: 20 }],
 });
 {
-  waveDay: 24 * 3,
-  debugWaveDay: 0.1,
+  waves: waves.normal,
+  debugWaves: waves.debug,
   shelter: house,
   home: home,
   stockpiles: [starterStockpile, boardStockpile, sheetStockpile],
   plant: plant,
   destinations: destinations,
-  scenario(afterGameHours):: {
+  scenario(director):: {
     id: 'holdout',
     kind: 'composedSite',
     outbreakAgeGameHours: 24 * 120,
@@ -117,15 +117,12 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
       { id: id, kind: 'open', minDistance: 200, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 }
       for id in roamers
     ] + [
-      { id: 'north_road', kind: 'edge', minDistance: 100, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 },
-      { id: 'far_edge', kind: 'edge', minDistance: 250, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 },
+      { id: edge[0], kind: 'edge', side: edge[1], minDistance: 100, clearOf: ['woodland', 'building'], spawnMarginMetres: 40, woodlandDensityFloor: 0.1 }
+      for edge in [['north_road', 'n'], ['east_road', 'e'], ['south_road', 's'], ['west_road', 'w']]
     ],
     hordeCountBudget: 64,
-    eventRules: waves.rules(['north_road', 'far_edge'], first=afterGameHours, gap=24 * 5, count=50, escalation=[
-      { actor: 'shambler', count: 8 },
-      { actor: 'shambler', count: 12 },
-      { actor: 'shambler', count: 16 },
-    ]),
+    eventRules: [],
+    waves: director,
   },
   // A plant hand: enough mechanics to know the spares and fit any part the plant can fail on.
   start: kit.common + {

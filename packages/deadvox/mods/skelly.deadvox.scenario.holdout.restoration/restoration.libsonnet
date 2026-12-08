@@ -3,7 +3,7 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 // Holdout's own plant and stores with nothing else: the player starts in the plant and the stores stand a short walk
 // away, so a check spends its time on the restoration, not on the trip or the waves.
 {
-  scenario: site.scenario(site.waveDay) + {
+  scenario: std.objectRemoveKey(site.scenario(site.waves), 'waves') + {
     id: 'holdout_restoration',
     bounds: { x0: -120, z0: -120, x1: 120, z1: 120 },
     start: { ask: 'power_plant' },

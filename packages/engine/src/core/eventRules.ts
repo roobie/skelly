@@ -30,7 +30,11 @@ export const advanceEventRules = ({ rules, run, calendar, dayPhase, player, regi
       anchor === undefined ||
       run.fired(rule.id) ||
       calendar - anchor < rule.trigger.afterGameHours ||
-      !rule.conditions.every((condition) => condition.phases.includes(dayPhase))
+      !rule.conditions.every(
+        (condition) =>
+          (condition.untilGameHours !== undefined && calendar - anchor >= condition.untilGameHours) ||
+          condition.phases.includes(dayPhase),
+      )
     ) {
       continue;
     }

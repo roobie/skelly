@@ -1,6 +1,6 @@
 local site = import 'holdout-site.libsonnet';
 {
-  scenarios: [site.scenario(site.waveDay)],
+  scenarios: [site.scenario(site.waves)],
   templates: site.stockpiles,
   mapStyles: [site.plant.mapStyle],
   mapPieces: [site.plant.plantHall, site.plant.storesRacking],

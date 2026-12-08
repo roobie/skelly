@@ -29,7 +29,7 @@ suppression, smoke, fire lighting and exposure, and the integration proofs.** Se
 `packages/engine/src/core/craftCommands.ts`, `CraftCommands.repairEntity`, `CraftCommands.repairCell`
 and `CraftCommands.place`; `packages/presentation/src/ui/inventoryScreen.ts`,
 `InventoryScreen.openWorldWork`; and
-`packages/deadvox/mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`. Door and
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`. Door and
 window covers share one recipe result, a `boardings` cover attached to a standing opening; see
 `packages/engine/src/core/schema/recipes.ts`, `RecipeSchema`, and
 `packages/engine/src/core/blockEntities.ts`, `BlockEntities.board`. The bear trap is built (`INTERACTIONS.md`, "Traps"). Fire's ownership boundary is in
@@ -404,11 +404,11 @@ belong to content under `PILLARS.md`, "Content forward compatibility" (repo root
   afford and validate checks its rows against it; the negative space is no product-wide
   bound. See `packages/engine/src/core/schema/scenarios.ts`, `CityScenarioSchema` and
   `ComposedSiteSchema`, and `packages/engine/src/core/content.ts`, `checkEventRules`.
-- **Escalation:** Jsonnet expands the authored escalation rows, repeating the last
-  row as a plateau rather than endless growth. Actor content owns strength; selecting
-  actor types avoids a second strength authority in wave effects. The engine receives
-  explicit event rows, never a competing wave-index formula. See
-  `mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`.
+- **Escalation:** scenario content owns threat and roster prices; actor content owns
+  strength, avoiding a second strength authority in wave effects. Compile-time composition
+  leaves the session one ordinary event mechanism rather than a competing director clock.
+  See `mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`, and
+  `docs/decisions/0010-composed-sites.md`, "Wave director".
 - **Arrival:** anchors keep placement choices in content while seeded draws let waves
   probe different approaches. Runtime event rules need no knowledge of anchor kinds;
   see `packages/engine/src/core/composeLayout.ts`, `composeLayout`.
@@ -604,7 +604,7 @@ reason-doc updates, not a later save retrofit.
 7. **Event rules, scenario waves and region integration.** #313's rules and their
    one-shot state are built; see `DESIGN.md`, "Scenario events". Holdout's expanded
    wave schedule uses seeded arrival anchors so approaches vary without a runtime
-   placement policy; see `mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`.
+   placement policy; see `mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
    Grow the site's content and supplies under "Settled base-building playtest rules".
    Cross the catch-up horizon with a working and
    a burning base. Prove canonical coarse outcomes, persisted damage, traps, processes
