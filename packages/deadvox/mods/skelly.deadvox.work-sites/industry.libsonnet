@@ -9,7 +9,8 @@ local brief = {
   eligibility: { settlementKinds: ['rural'] },
   storeys: [1, 1],
 };
-local site(id, briefId, tier, style) = { id: id, brief: briefId, usage: ['Industrial'], tier: tier, style: style };
+// `styles` lists the looks the site is built in, its own first; see `site-kit.libsonnet`, `site`.
+local site(id, briefId, tier, styles) = { id: id, brief: briefId, usage: ['Industrial'], tier: tier, styles: styles };
 local worker = t.spawn('worker_shambler');
 local bench = t.thing('workbench', 2);
 local grinder = t.thing('grinding_wheel', 2);
@@ -78,7 +79,9 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
     },
   ],
   sites: [
-    kit.site(site('industry_goods_shed', 'lock_up_store', 'Tier1', 'work_site_timber') + plans.oneStorey(plans.store, {
+    kit.site(site('industry_goods_shed', 'lock_up_store', 'Tier1',
+                  ['work_site_timber', 'work_site_sheet', 'work_site_block', 'work_site_brick'])
+             + plans.oneStorey(plans.store, {
       stores_floor: plans.store.room,
     }) {
       legend: plans.legend(plans.store, {
@@ -87,7 +90,9 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         S: t.shelf('site_freight_goods'), T: t.shelf('shelf'), U: t.shelf('junk'), z: t.spawn('shambler'),
       }),
     }),
-    kit.site(site('industry_fuel_store', 'lock_up_store', 'Tier2', 'work_site_block') + plans.oneStorey(plans.store, {
+    kit.site(site('industry_fuel_store', 'lock_up_store', 'Tier2',
+                  ['work_site_block', 'work_site_sheet', 'work_site_brick', 'work_site_timber'])
+             + plans.oneStorey(plans.store, {
       stores_floor: plans.store.room,
     }) {
       legend: plans.legend(plans.store, {
@@ -96,7 +101,9 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         S: t.shelf('site_fuel_stock'), T: t.shelf('site_fuel_stock'), U: t.shelf('building_tools'), z: worker,
       }),
     }),
-    kit.site(site('industry_machine_shop', 'machine_shop', 'Tier2', 'work_site_brick') {
+    kit.site(site('industry_machine_shop', 'machine_shop', 'Tier2',
+                  ['work_site_brick', 'work_site_block', 'work_site_sheet'])
+             {
       storeys: [{ id: 'ground', height: 6, rooms: { shop_floor: [8, 7] }, plan: [
         ',,,,,::::,,,,,,,',
         '######DD##WWW###',
@@ -117,7 +124,9 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
       },
       entrance: [7, 3],
     }),
-    kit.site(site('industry_scrap_yard', 'scrap_yard', 'Tier2', 'work_site_sheet') {
+    kit.site(site('industry_scrap_yard', 'scrap_yard', 'Tier2',
+                  ['work_site_sheet', 'work_site_timber', 'work_site_block'])
+             {
       storeys: [{ id: 'ground', rooms: { yard: [13, 14], hut: [13, 20] }, plan: [
         ',,,,,,,,,,,::::,,,,,,,,,,,',
         'FFFFFFFFFFF;;;;FFFFFFFFFFF',
@@ -151,7 +160,7 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
       },
       entrance: [13, 17],
     }),
-    kit.site(site('industry_sawmill', 'sawmill', 'Tier2', 'work_site_timber') {
+    kit.site(site('industry_sawmill', 'sawmill', 'Tier2', ['work_site_timber', 'work_site_sheet']) {
       storeys: [{ id: 'ground', height: 6, rooms: { saw_floor: [9, 7], office: [20, 7] }, plan: [
         ',,,,,,,::::,,,,,,,,,,,,,',
         ',C....C.__.C...C########',
@@ -174,7 +183,9 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
       },
       entrance: [9, 3],
     }),
-    kit.site(site('industry_metalworks', 'works_depot', 'Tier3', 'work_site_brick') + plans.oneStorey(plans.compound, {
+    kit.site(site('industry_metalworks', 'works_depot', 'Tier3',
+                  ['work_site_brick', 'work_site_block', 'work_site_sheet', 'work_site_render'])
+             + plans.oneStorey(plans.compound, {
       yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right,
     }, 6) {
       legend: plans.legend(plans.compound, {
@@ -185,7 +196,9 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         V: t.shelf('site_machine_stock'), y: worker, z: worker,
       }),
     }),
-    kit.site(site('industry_fuel_depot', 'works_depot', 'Tier3', 'work_site_sheet') + plans.oneStorey(plans.compound, {
+    kit.site(site('industry_fuel_depot', 'works_depot', 'Tier3',
+                  ['work_site_sheet', 'work_site_block', 'work_site_brick', 'work_site_render'])
+             + plans.oneStorey(plans.compound, {
       yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right,
     }, 6) {
       legend: plans.legend(plans.compound, {
@@ -195,7 +208,9 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         V: t.shelf('site_fuel_stock'), y: worker, z: worker,
       }),
     }),
-    kit.site(site('industry_freight_warehouse', 'freight_shed', 'Tier3', 'work_site_sheet') {
+    kit.site(site('industry_freight_warehouse', 'freight_shed', 'Tier3',
+                  ['work_site_sheet', 'work_site_brick', 'work_site_block'])
+             {
       storeys: [{ id: 'ground', height: 8, rooms: { loading_floor: [15, 9] }, plan: [
         ',,,,,,,,,,,,,::::,,,,,,,,,,,,,',
         '######WWW####oooo####WWW######',

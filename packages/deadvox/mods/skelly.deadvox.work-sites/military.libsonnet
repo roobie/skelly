@@ -8,7 +8,8 @@ local brief = {
   eligibility: { settlementKinds: ['rural'] },
   storeys: [1, 1],
 };
-local site(id, briefId, tier, style) = { id: id, brief: briefId, usage: ['Military'], tier: tier, style: style };
+// `styles` lists the looks the site is built in, its own first; see `site-kit.libsonnet`, `site`.
+local site(id, briefId, tier, styles) = { id: id, brief: briefId, usage: ['Military'], tier: tier, styles: styles };
 local soldier = t.spawn('military_shambler');
 local rack(facing) = t.stocked('rifle_rack', 3, 'armoury_arms', facing);
 local ammo = t.stocked('ammo_crate', 2, 'armoury_ammunition');
@@ -71,7 +72,9 @@ local cot = t.thing('camp_cot', 1);
   sites: [
     // The hut, with a tower over its back corner. The flight climbs east along the back wall from the watch room; the
     // tower is as long as the flight's well and landing, and a rail keeps the lookout off the well.
-    kit.site(site('military_checkpoint', 'guard_post', 'Tier1', 'work_site_timber') {
+    kit.site(site('military_checkpoint', 'guard_post', 'Tier1',
+                  ['work_site_timber', 'work_site_block', 'work_site_sheet'])
+             {
       storeys: [
         {
           id: 'ground',
@@ -123,7 +126,9 @@ local cot = t.thing('camp_cot', 1);
       },
       entrance: [8, 6],
     }),
-    kit.site(site('military_barrack_block', 'barrack_block', 'Tier2', 'work_site_block') + plans.oneStorey(plans.block, {
+    kit.site(site('military_barrack_block', 'barrack_block', 'Tier2',
+                  ['work_site_block', 'work_site_brick', 'work_site_timber'])
+             + plans.oneStorey(plans.block, {
       dormitory: plans.block.left, day_room: plans.block.right,
     }) {
       legend: plans.legend(plans.block, {
@@ -132,7 +137,7 @@ local cot = t.thing('camp_cot', 1);
         f: fieldDesk(), k: t.crate('camp_supplies'), y: soldier, z: soldier,
       }),
     }),
-    kit.site(site('military_armoury', 'armoury', 'Tier3', 'work_site_block') + plans.oneStorey(plans.bunker, {
+    kit.site(site('military_armoury', 'armoury', 'Tier3', ['work_site_block']) + plans.oneStorey(plans.bunker, {
       guard_room: plans.bunker.front, arms_room: plans.bunker.back,
     }) {
       legend: plans.legend(plans.bunker, {
@@ -141,7 +146,9 @@ local cot = t.thing('camp_cot', 1);
         y: soldier, z: soldier,
       }),
     }),
-    kit.site(site('military_supply_depot', 'works_depot', 'Tier3', 'work_site_sheet') + plans.oneStorey(plans.compound, {
+    kit.site(site('military_supply_depot', 'works_depot', 'Tier3',
+                  ['work_site_sheet', 'work_site_block', 'work_site_brick', 'work_site_render'])
+             + plans.oneStorey(plans.compound, {
       yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right,
     }, 6) {
       legend: plans.legend(plans.compound, {

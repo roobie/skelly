@@ -9,7 +9,8 @@ local brief = {
   eligibility: { settlementKinds: ['rural'] },
   storeys: [1, 1],
 };
-local site(id, briefId, tier, style) = { id: id, brief: briefId, usage: ['Medical'], tier: tier, style: style };
+// `styles` lists the looks the site is built in, its own first; see `site-kit.libsonnet`, `site`.
+local site(id, briefId, tier, styles) = { id: id, brief: briefId, usage: ['Medical'], tier: tier, styles: styles };
 local medic = t.spawn('medic_shambler');
 local patient = t.spawn('shambler');
 local locker = t.stocked('footlocker', 1, 'medical_filler');
@@ -95,7 +96,8 @@ local samples(facing='n') = t.thing('sample_rack', 3, facing);
     },
   ],
   sites: [
-    kit.site(site('medical_aid_post', 'aid_post', 'Tier1', 'work_site_render') {
+    kit.site(site('medical_aid_post', 'aid_post', 'Tier1', ['work_site_render', 'work_site_timber', 'work_site_brick'])
+             {
       legend: plans.legend(plans.hut, {
         D: t.door(), W: t.window(),
         t: t.desk('medical_filler', 's'), S: cabinet('medical_stock', 'e'), c: t.crate('medical_filler'),
@@ -115,7 +117,8 @@ local samples(facing='n') = t.thing('sample_rack', 3, facing);
       ] }],
       entrance: plans.hut.entrance,
     }),
-    kit.site(site('medical_clinic', 'clinic', 'Tier2', 'work_site_render') + plans.oneStorey(plans.block, {
+    kit.site(site('medical_clinic', 'clinic', 'Tier2', ['work_site_render', 'work_site_brick'])
+             + plans.oneStorey(plans.block, {
       treatment_room: plans.block.left, dispensary: plans.block.right,
     }) {
       legend: plans.legend(plans.block, {
@@ -124,7 +127,8 @@ local samples(facing='n') = t.thing('sample_rack', 3, facing);
         f: t.desk('medical_filler'), k: t.crate('medical_stock'), y: patient, z: medic,
       }),
     }),
-    kit.site(site('medical_health_centre', 'health_centre', 'Tier3', 'work_site_render') + plans.oneStorey(plans.compound, {
+    kit.site(site('medical_health_centre', 'health_centre', 'Tier3', ['work_site_render', 'work_site_brick'])
+             + plans.oneStorey(plans.compound, {
       forecourt: plans.compound.yard, ward: plans.compound.left, dispensary: plans.compound.right,
     }) {
       legend: plans.legend(plans.compound, {
@@ -134,7 +138,9 @@ local samples(facing='n') = t.thing('sample_rack', 3, facing);
         V: t.shelf('medical_stock'), y: patient, z: medic,
       }),
     }),
-    kit.site(site('laboratory_field_station', 'field_laboratory', 'Tier2', 'work_site_render') + plans.oneStorey(plans.store, {
+    kit.site(site('laboratory_field_station', 'field_laboratory', 'Tier2',
+                  ['work_site_render', 'work_site_block', 'work_site_sheet'])
+             + plans.oneStorey(plans.store, {
       laboratory: plans.store.room,
     }) {
       legend: plans.legend(plans.store, {
@@ -143,7 +149,7 @@ local samples(facing='n') = t.thing('sample_rack', 3, facing);
         S: t.shelf('site_lab_stock'), T: samples(), U: cabinet('medical_stock'), z: medic,
       }),
     }),
-    kit.site(site('laboratory_research_block', 'research_block', 'Tier3', 'work_site_block') {
+    kit.site(site('laboratory_research_block', 'research_block', 'Tier3', ['work_site_block', 'work_site_render']) {
       legend: plans.legend(plans.bunker, {
         A: t.door(), B: t.door('steel_armoury_door'),
         f: t.desk('desk', 's'), L: locker, R: plans.floor, Q: plans.floor,

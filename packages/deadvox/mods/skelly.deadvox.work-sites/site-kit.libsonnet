@@ -7,6 +7,8 @@
 // storey's plan has the same width and depth; the lowest stands on a footing, and each one above stands on a slab
 // course over the storey below. A storey gives its plan, its clear `height` (5 when left out), its rooms' standing
 // points, optionally a legend of its own, and `stair: { climb: 'n' | 's' | 'e' | 'w' }` when a flight rises from it.
+// A site names the `styles` it is built in. With one, the site is one assembly in it; with more, its pieces are built
+// as `<id>_build` in the first, and the assembly `<id>` wraps that build in any of them, each as likely.
 //
 // Plan marks. Row 0 is the front. A mark outside this list is looked up in the storey's legend, then the site's.
 //   ','  open ground left to the terrain         ':'  a reserved way across the yard
@@ -132,7 +134,10 @@ local claim(mark, spawns) =
     local legends = [builtin + ownLegends[0] + ownLegends[i + 1] for i in levels],
     // `lowerTiers` makes the assembly hand its tier range to its pieces, so the site keeps its tier wherever it stands.
     local context = { usage: spec.usage, tier: spec.tier, lowerTiers: true },
-    local base = { style: spec.style, lootContext: context },
+    assert std.length(spec.styles) >= 1 && std.length(std.set(spec.styles)) == std.length(spec.styles)
+           : 'site "%s": its styles are one or more, each once' % spec.id,
+    // The pieces are built in the first style; a wrapper builds the whole site in any of them.
+    local base = { style: spec.styles[0], lootContext: context },
     local inside(x, z) = x >= 0 && z >= 0 && x < width && z < depth,
     local at(i, x, z) = if inside(x, z) then storeys[i].plan[z][x] else ',',
     local entryAt(i, x, z) = legends[i][at(i, x, z)],
@@ -354,12 +359,26 @@ local claim(mark, spawns) =
                  for index in std.range(0, std.length(doors[i]) - 1)
                ])
                + std.flattenArrays([glazing[kind].mapPieces for kind in glassKinds]),
-    assembly: {
-      id: spec.id,
+    // The site as its brief sees it, shared by the build and its wrapper; each has its own id and slots.
+    local shared = {
       brief: spec.brief,
       eligibility: { settlementKinds: ['rural'] },
       lootContext: context,
       size: size,
+      joins: [],
+      ports: [],
+      anchors: { [room.name]: { kind: 'standing', at: [room.at[0], floors[room.storey], room.at[1]] } for room in rooms },
+      // The flights are owned geometry with reserved air over their treads, as the village shop's, so the walk climbs
+      // them without a declared flight.
+      access: {
+        ground: storeys[ground].id,
+        entrance: [spec.entrance[0], floors[ground], spec.entrance[1]],
+        storeys: [{ id: storeys[i].id, floor: floors[i] } for i in levels],
+        stairs: [],
+      },
+    },
+    local build = shared {
+      id: if std.length(spec.styles) == 1 then spec.id else spec.id + '_build',
       slots: [whole(shells[i], [0, floors[i] - 1, 0]) for i in levels]
              + [whole(roof, [0, floors[top] + heights[top], 0]) for roof in roofs]
              + [whole(stairPiece(i), [flights[i].x0, floors[i], flights[i].z0]) for i in stairs] + [
@@ -386,17 +405,22 @@ local claim(mark, spawns) =
                for i in levels
                for index in std.range(0, std.length(windows[i]) - 1)
              ],
-      joins: [],
-      ports: [],
-      anchors: { [room.name]: { kind: 'standing', at: [room.at[0], floors[room.storey], room.at[1]] } for room in rooms },
-      // The flights are owned geometry with reserved air over their treads, as the village shop's, so the walk climbs
-      // them without a declared flight.
-      access: {
-        ground: storeys[ground].id,
-        entrance: [spec.entrance[0], floors[ground], spec.entrance[1]],
-        storeys: [{ id: storeys[i].id, floor: floors[i] } for i in levels],
-        stairs: [],
-      },
     },
+    // A site of several looks wraps its build in one slot that draws the style, and the style applies to the whole
+    // nested build, so its walls and its roof always match. A style per slot would draw the shell and the roof apart.
+    local wrapper = shared {
+      id: spec.id,
+      slots: [{
+        id: 'build',
+        at: [0, 0, 0],
+        size: size,
+        turn: 0,
+        choices: [{ ref: { kind: 'assembly', id: build.id, style: style }, weight: 1 } for style in spec.styles],
+      }],
+    },
+    styles: spec.styles,
+    // The assembly a layout or a pool places, and every assembly the site adds.
+    assembly: if std.length(spec.styles) == 1 then build else wrapper,
+    mapAssemblies: if std.length(spec.styles) == 1 then [build] else [build, wrapper],
   },
 }

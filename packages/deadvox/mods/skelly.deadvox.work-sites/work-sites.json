@@ -458,7 +458,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "construction_site_office",
+      "id": "construction_site_office_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -554,6 +554,64 @@
     },
     {
       "access": {
+        "entrance": [4, 1, 3],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "office": {
+          "at": [6, 1, 6],
+          "kind": "standing"
+        }
+      },
+      "brief": "site_office",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "construction_site_office",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [12, 8, 10],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "construction_site_office_build",
+                "kind": "assembly",
+                "style": "work_site_timber"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "construction_site_office_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [12, 8, 10],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [7, 1, 3],
         "ground": "ground",
         "stairs": [],
@@ -574,7 +632,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "construction_materials_store",
+      "id": "construction_materials_store_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -670,6 +728,80 @@
     },
     {
       "access": {
+        "entrance": [7, 1, 3],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "stores_floor": {
+          "at": [8, 1, 7],
+          "kind": "standing"
+        }
+      },
+      "brief": "lock_up_store",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "construction_materials_store",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [16, 9, 11],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "construction_materials_store_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "construction_materials_store_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "construction_materials_store_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "construction_materials_store_build",
+                "kind": "assembly",
+                "style": "work_site_timber"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [16, 9, 11],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [10, 1, 3],
         "ground": "ground",
         "stairs": [],
@@ -694,7 +826,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "construction_building_site",
+      "id": "construction_building_site_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -761,6 +893,68 @@
     },
     {
       "access": {
+        "entrance": [10, 1, 3],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "building_floor": {
+          "at": [10, 1, 8],
+          "kind": "standing"
+        },
+        "tool_store": {
+          "at": [10, 1, 13],
+          "kind": "standing"
+        }
+      },
+      "brief": "building_site",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "construction_building_site",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [20, 8, 17],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "construction_building_site_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "construction_building_site_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [20, 8, 17],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [8, 1, 13],
         "ground": "ground",
         "stairs": [],
@@ -789,7 +983,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "construction_contractors_depot",
+      "id": "construction_contractors_depot_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -908,6 +1102,88 @@
     },
     {
       "access": {
+        "entrance": [8, 1, 13],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "stores_hall": {
+          "at": [8, 1, 16],
+          "kind": "standing"
+        },
+        "work_room": {
+          "at": [22, 1, 16],
+          "kind": "standing"
+        },
+        "yard": {
+          "at": [15, 1, 9],
+          "kind": "standing"
+        }
+      },
+      "brief": "works_depot",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "construction_contractors_depot",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [30, 9, 21],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "construction_contractors_depot_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "construction_contractors_depot_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "construction_contractors_depot_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "construction_contractors_depot_build",
+                "kind": "assembly",
+                "style": "work_site_render"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [30, 9, 21],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [8, 1, 6],
         "ground": "ground",
         "stairs": [],
@@ -936,7 +1212,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "military_checkpoint",
+      "id": "military_checkpoint_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -1178,6 +1454,80 @@
     },
     {
       "access": {
+        "entrance": [8, 1, 6],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          },
+          {
+            "floor": 7,
+            "id": "tower"
+          }
+        ]
+      },
+      "anchors": {
+        "lookout": {
+          "at": [12, 7, 8],
+          "kind": "standing"
+        },
+        "watch_room": {
+          "at": [8, 1, 9],
+          "kind": "standing"
+        }
+      },
+      "brief": "guard_post",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "military_checkpoint",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ports": [],
+      "size": [16, 14, 14],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_checkpoint_build",
+                "kind": "assembly",
+                "style": "work_site_timber"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "military_checkpoint_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "military_checkpoint_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [16, 14, 14],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [14, 1, 3],
         "ground": "ground",
         "stairs": [],
@@ -1202,7 +1552,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "military_barrack_block",
+      "id": "military_barrack_block_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -1321,6 +1671,76 @@
           ],
           "id": "window_1",
           "size": [3, 3, 1],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
+        "entrance": [14, 1, 3],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "day_room": {
+          "at": [20, 1, 7],
+          "kind": "standing"
+        },
+        "dormitory": {
+          "at": [5, 1, 7],
+          "kind": "standing"
+        }
+      },
+      "brief": "barrack_block",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "military_barrack_block",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Military"]
+      },
+      "ports": [],
+      "size": [28, 8, 11],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_barrack_block_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "military_barrack_block_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "military_barrack_block_build",
+                "kind": "assembly",
+                "style": "work_site_timber"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [28, 8, 11],
           "turn": 0
         }
       ]
@@ -1469,7 +1889,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "military_supply_depot",
+      "id": "military_supply_depot_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -1588,6 +2008,88 @@
     },
     {
       "access": {
+        "entrance": [8, 1, 13],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "stores_hall": {
+          "at": [8, 1, 16],
+          "kind": "standing"
+        },
+        "work_room": {
+          "at": [22, 1, 16],
+          "kind": "standing"
+        },
+        "yard": {
+          "at": [15, 1, 9],
+          "kind": "standing"
+        }
+      },
+      "brief": "works_depot",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "military_supply_depot",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Military"]
+      },
+      "ports": [],
+      "size": [30, 9, 21],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_supply_depot_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "military_supply_depot_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "military_supply_depot_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "military_supply_depot_build",
+                "kind": "assembly",
+                "style": "work_site_render"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [30, 9, 21],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [4, 1, 3],
         "ground": "ground",
         "stairs": [],
@@ -1608,7 +2110,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "medical_aid_post",
+      "id": "medical_aid_post_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -1704,6 +2206,72 @@
     },
     {
       "access": {
+        "entrance": [4, 1, 3],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "treatment_room": {
+          "at": [6, 1, 6],
+          "kind": "standing"
+        }
+      },
+      "brief": "aid_post",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "medical_aid_post",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ports": [],
+      "size": [12, 8, 10],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "medical_aid_post_build",
+                "kind": "assembly",
+                "style": "work_site_render"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "medical_aid_post_build",
+                "kind": "assembly",
+                "style": "work_site_timber"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "medical_aid_post_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [12, 8, 10],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [14, 1, 3],
         "ground": "ground",
         "stairs": [],
@@ -1728,7 +2296,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "medical_clinic",
+      "id": "medical_clinic_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -1853,6 +2421,68 @@
     },
     {
       "access": {
+        "entrance": [14, 1, 3],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "dispensary": {
+          "at": [20, 1, 7],
+          "kind": "standing"
+        },
+        "treatment_room": {
+          "at": [5, 1, 7],
+          "kind": "standing"
+        }
+      },
+      "brief": "clinic",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "medical_clinic",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Medical"]
+      },
+      "ports": [],
+      "size": [28, 8, 11],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "medical_clinic_build",
+                "kind": "assembly",
+                "style": "work_site_render"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "medical_clinic_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [28, 8, 11],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [8, 1, 13],
         "ground": "ground",
         "stairs": [],
@@ -1881,7 +2511,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "medical_health_centre",
+      "id": "medical_health_centre_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -2000,6 +2630,72 @@
     },
     {
       "access": {
+        "entrance": [8, 1, 13],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "dispensary": {
+          "at": [22, 1, 16],
+          "kind": "standing"
+        },
+        "forecourt": {
+          "at": [15, 1, 9],
+          "kind": "standing"
+        },
+        "ward": {
+          "at": [8, 1, 16],
+          "kind": "standing"
+        }
+      },
+      "brief": "health_centre",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "medical_health_centre",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Medical"]
+      },
+      "ports": [],
+      "size": [30, 8, 21],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "medical_health_centre_build",
+                "kind": "assembly",
+                "style": "work_site_render"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "medical_health_centre_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [30, 8, 21],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [7, 1, 3],
         "ground": "ground",
         "stairs": [],
@@ -2020,7 +2716,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "laboratory_field_station",
+      "id": "laboratory_field_station_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -2116,6 +2812,72 @@
     },
     {
       "access": {
+        "entrance": [7, 1, 3],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "laboratory": {
+          "at": [8, 1, 7],
+          "kind": "standing"
+        }
+      },
+      "brief": "field_laboratory",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "laboratory_field_station",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Medical"]
+      },
+      "ports": [],
+      "size": [16, 8, 11],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "laboratory_field_station_build",
+                "kind": "assembly",
+                "style": "work_site_render"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "laboratory_field_station_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "laboratory_field_station_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [16, 8, 11],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [10, 1, 5],
         "ground": "ground",
         "stairs": [],
@@ -2140,7 +2902,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "laboratory_research_block",
+      "id": "laboratory_research_block_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -2230,6 +2992,68 @@
     },
     {
       "access": {
+        "entrance": [10, 1, 5],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "laboratory": {
+          "at": [10, 1, 12],
+          "kind": "standing"
+        },
+        "reception": {
+          "at": [10, 1, 7],
+          "kind": "standing"
+        }
+      },
+      "brief": "research_block",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "laboratory_research_block",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Medical"]
+      },
+      "ports": [],
+      "size": [20, 8, 16],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "laboratory_research_block_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "laboratory_research_block_build",
+                "kind": "assembly",
+                "style": "work_site_render"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [20, 8, 16],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [7, 1, 3],
         "ground": "ground",
         "stairs": [],
@@ -2250,7 +3074,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "industry_goods_shed",
+      "id": "industry_goods_shed_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -2366,7 +3190,81 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "industry_fuel_store",
+      "id": "industry_goods_shed",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [16, 8, 11],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_goods_shed_build",
+                "kind": "assembly",
+                "style": "work_site_timber"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_goods_shed_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_goods_shed_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_goods_shed_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [16, 8, 11],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
+        "entrance": [7, 1, 3],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "stores_floor": {
+          "at": [8, 1, 7],
+          "kind": "standing"
+        }
+      },
+      "brief": "lock_up_store",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "industry_fuel_store_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -2444,6 +3342,80 @@
         ]
       },
       "anchors": {
+        "stores_floor": {
+          "at": [8, 1, 7],
+          "kind": "standing"
+        }
+      },
+      "brief": "lock_up_store",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "industry_fuel_store",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [16, 8, 11],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_fuel_store_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_fuel_store_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_fuel_store_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_fuel_store_build",
+                "kind": "assembly",
+                "style": "work_site_timber"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [16, 8, 11],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
+        "entrance": [7, 1, 3],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
         "shop_floor": {
           "at": [8, 1, 7],
           "kind": "standing"
@@ -2453,7 +3425,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "industry_machine_shop",
+      "id": "industry_machine_shop_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -2549,6 +3521,72 @@
     },
     {
       "access": {
+        "entrance": [7, 1, 3],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "shop_floor": {
+          "at": [8, 1, 7],
+          "kind": "standing"
+        }
+      },
+      "brief": "machine_shop",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "industry_machine_shop",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [16, 9, 11],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_machine_shop_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_machine_shop_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_machine_shop_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [16, 9, 11],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [13, 1, 17],
         "ground": "ground",
         "stairs": [],
@@ -2573,7 +3611,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "industry_scrap_yard",
+      "id": "industry_scrap_yard_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -2640,6 +3678,76 @@
     },
     {
       "access": {
+        "entrance": [13, 1, 17],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "hut": {
+          "at": [13, 1, 20],
+          "kind": "standing"
+        },
+        "yard": {
+          "at": [13, 1, 14],
+          "kind": "standing"
+        }
+      },
+      "brief": "scrap_yard",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "industry_scrap_yard",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [26, 8, 24],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_scrap_yard_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_scrap_yard_build",
+                "kind": "assembly",
+                "style": "work_site_timber"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_scrap_yard_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [26, 8, 24],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [9, 1, 3],
         "ground": "ground",
         "stairs": [],
@@ -2664,7 +3772,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "industry_sawmill",
+      "id": "industry_sawmill_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -2708,6 +3816,68 @@
     },
     {
       "access": {
+        "entrance": [9, 1, 3],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "office": {
+          "at": [20, 1, 7],
+          "kind": "standing"
+        },
+        "saw_floor": {
+          "at": [9, 1, 7],
+          "kind": "standing"
+        }
+      },
+      "brief": "sawmill",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "industry_sawmill",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [24, 9, 12],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_sawmill_build",
+                "kind": "assembly",
+                "style": "work_site_timber"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_sawmill_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [24, 9, 12],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [8, 1, 13],
         "ground": "ground",
         "stairs": [],
@@ -2736,7 +3906,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "industry_metalworks",
+      "id": "industry_metalworks_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -2883,7 +4053,89 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "industry_fuel_depot",
+      "id": "industry_metalworks",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [30, 9, 21],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_metalworks_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_metalworks_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_metalworks_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_metalworks_build",
+                "kind": "assembly",
+                "style": "work_site_render"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [30, 9, 21],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
+        "entrance": [8, 1, 13],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "stores_hall": {
+          "at": [8, 1, 16],
+          "kind": "standing"
+        },
+        "work_room": {
+          "at": [22, 1, 16],
+          "kind": "standing"
+        },
+        "yard": {
+          "at": [15, 1, 9],
+          "kind": "standing"
+        }
+      },
+      "brief": "works_depot",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "industry_fuel_depot_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -3002,6 +4254,88 @@
     },
     {
       "access": {
+        "entrance": [8, 1, 13],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "stores_hall": {
+          "at": [8, 1, 16],
+          "kind": "standing"
+        },
+        "work_room": {
+          "at": [22, 1, 16],
+          "kind": "standing"
+        },
+        "yard": {
+          "at": [15, 1, 9],
+          "kind": "standing"
+        }
+      },
+      "brief": "works_depot",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "industry_fuel_depot",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [30, 9, 21],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_fuel_depot_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_fuel_depot_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_fuel_depot_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_fuel_depot_build",
+                "kind": "assembly",
+                "style": "work_site_render"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [30, 9, 21],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [15, 1, 3],
         "ground": "ground",
         "stairs": [],
@@ -3022,7 +4356,7 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "industry_freight_warehouse",
+      "id": "industry_freight_warehouse_build",
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
@@ -3118,6 +4452,72 @@
           ],
           "id": "window_1",
           "size": [3, 3, 1],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
+        "entrance": [15, 1, 3],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "loading_floor": {
+          "at": [15, 1, 9],
+          "kind": "standing"
+        }
+      },
+      "brief": "freight_shed",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "industry_freight_warehouse",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [30, 11, 19],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_freight_warehouse_build",
+                "kind": "assembly",
+                "style": "work_site_sheet"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_freight_warehouse_build",
+                "kind": "assembly",
+                "style": "work_site_brick"
+              },
+              "weight": 1
+            },
+            {
+              "ref": {
+                "id": "industry_freight_warehouse_build",
+                "kind": "assembly",
+                "style": "work_site_block"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "build",
+          "size": [30, 11, 19],
           "turn": 0
         }
       ]

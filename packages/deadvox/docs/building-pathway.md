@@ -1,7 +1,7 @@
 ---
 read_if:
   - you design or curate a building type, or write a building brief
-  - you add or change a work site, its ground plan or the kit that raises it
+  - you add or change a work site, its ground plan, its styles or the kit that raises it
   - you give a work site more than one storey, a stair, a cellar or a double-height room
   - you add or change a world setting, or the settlement kinds a setting has
   - you change the brief schema, an assembly's `brief`, or the registry versus validate boundary for briefs
@@ -766,6 +766,15 @@ a breaker's yard, draws its own plan.
 whoever stocks them, so several sites answer one brief and the brief's program names rooms any
 of them has; see `mods/skelly.deadvox.work-sites/shared-briefs.libsonnet`. A brief belongs to
 one trade only when its rooms do: an armoury's strongroom, a clinic's dispensary.
+
+**A site's wall material is drawn whole.** A site built in more than one style is a build
+assembly wrapped in an assembly whose one slot draws the style, as the rural plot nests its
+house, so every placement, pool row, layout or ask that names the site gets any of its looks
+without naming one. The style applies to the whole nested build, so walls and roof always
+match; a style chosen per slot would draw them apart, and a styled pool row would leave layouts
+and asks with one look. Since the wrapper names each style, the fit check proves the build in
+every one ([Fit check](#fit-check), styles). See `mods/skelly.deadvox.work-sites/site-kit.libsonnet`,
+`site`.
 
 **The yard belongs to the building.** A depot's fence, a checkpoint's sandbags and a building
 site's unfinished walls are what make it read from a distance, so they are drawn on the same
