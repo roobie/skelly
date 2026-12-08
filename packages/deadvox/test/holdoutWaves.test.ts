@@ -50,7 +50,7 @@ const runClock = (registry: Registry) => {
 };
 
 it('holds every Holdout wave to night for the first five days and no wave after', () => {
-  const { issues, compose } = holdout('skelly.deadvox.scenario.holdout');
+  const { issues, compose } = holdout('skelly.deadvox.scenario.holdout.play');
   expect(issues).toEqual([]);
   const deadline = gameHours(5 * DAY);
   const rules = SEEDS.flatMap(compose);
@@ -64,7 +64,7 @@ it('holds every Holdout wave to night for the first five days and no wave after'
 });
 
 it('brings Holdout’s first probe on the first night and no big wave before three days', () => {
-  const { issues, registry, compose } = holdout('skelly.deadvox.scenario.holdout');
+  const { issues, registry, compose } = holdout('skelly.deadvox.scenario.holdout.play');
   expect(issues).toEqual([]);
   const { phase, nightRelease } = runClock(registry);
   let firstNightEnd = nightRelease(0);
@@ -83,7 +83,7 @@ it('brings Holdout’s first probe on the first night and no big wave before thr
 });
 
 it('releases every Holdout wave inside its own slot, so none skips or doubles into a neighbouring one', () => {
-  const { issues, registry, waves, compose } = holdout('skelly.deadvox.scenario.holdout');
+  const { issues, registry, waves, compose } = holdout('skelly.deadvox.scenario.holdout.play');
   expect(issues).toEqual([]);
   const { nightRelease } = runClock(registry);
   for (const rule of SEEDS.flatMap(compose)) {
@@ -95,7 +95,7 @@ it('releases every Holdout wave inside its own slot, so none skips or doubles in
 });
 
 it('lets Holdout waves after the night hold arrive in the small hours as well as by day', () => {
-  const { issues, registry, compose } = holdout('skelly.deadvox.scenario.holdout');
+  const { issues, registry, compose } = holdout('skelly.deadvox.scenario.holdout.play');
   expect(issues).toEqual([]);
   const { phase, timeOfDay } = runClock(registry);
   const free = SEEDS.flatMap(compose)
@@ -106,7 +106,7 @@ it('lets Holdout waves after the night hold arrive in the small hours as well as
 });
 
 it('fields every Holdout roster kind in some wave', () => {
-  const { issues, waves, compose } = holdout('skelly.deadvox.scenario.holdout');
+  const { issues, waves, compose } = holdout('skelly.deadvox.scenario.holdout.play');
   expect(issues).toEqual([]);
   const fielded = new Set(
     SEEDS.flatMap(compose).flatMap((rule) => rule.effects.flatMap(({ members }) => members.map(({ actor }) => actor))),
