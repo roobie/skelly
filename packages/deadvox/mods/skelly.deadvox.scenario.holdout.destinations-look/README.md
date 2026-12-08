@@ -26,6 +26,6 @@ and `packages/deadvox/docs/holdout.md`, "A landscape of destinations".
 ## Home compound
 
 The start stands in the home compound's house. Walk out and round the house into the yard: the
-plant's brick hall stands in the side yard, east of the woodshed, with its door facing the yard path. Inside, the
+plant's brick hall stands beside the plot, east of the woodshed, with its door facing the yard path. Inside, the
 turbo-generator faces the door and the lamp beside it is dark, because the plant starts broken. Judge whether the
 plot and the hall read as one home. See `packages/deadvox/docs/holdout.md`, "Home compound".

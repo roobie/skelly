@@ -1,4 +1,4 @@
-// Holdout's home compound: the shelter plot with the power plant's hall in its side yard, one building, so the start
+// Holdout's home compound: the shelter plot with the power plant's hall beside it, one building, so the start
 // ask places them together and the plant's grid is the home's; see `packages/deadvox/docs/holdout.md`, "Home compound".
 // The hall is half turned, so its door, drawn on the south, faces north beside the plot's yard path, and its steel
 // beams keep running along x, the one axis their blocks bear on.

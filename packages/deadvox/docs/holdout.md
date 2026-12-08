@@ -69,11 +69,10 @@ landmark rather than a random substitute for another kind of home resource.
 
 The home is the hub of the site and takes a fixed spot in the middle of the map, for two reasons: the supplies, the
 plant's stores and the valuable destination classes are placed by distance from it, so its spot decides whether they
-fit; and the start must sit mid-sheet so its kit map covers the land around it. The home's spot is the centre of one
-of the four middle cells, not the centre of the bounds: a cell grid aligned to the bounds puts that centre on four
-cell corners, so no cell could hold the home whole. Both reasons hold half a
-cell's diagonal from the centre, a player cannot see the offset, and the map's size is a rough size rather than a
-hard number. Map size and cell size are content. See `packages/engine/src/core/schema/scenarios.ts`,
+fit; and the start must sit mid-sheet so its kit map covers the land around it. The home's corner stands at the
+centre of the bounds. A cell grid aligned to the bounds puts that centre on four cell corners, and a placement's
+position is its building's corner, so the home lies within one of the four middle cells rather than across them. Map
+size and cell size are content. See `packages/engine/src/core/schema/scenarios.ts`,
 `PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/holdoutStart.test.ts` for the property that the start
 lies on its kit sheet.
 
@@ -124,12 +123,11 @@ The plant is the home: the shelter plot and the plant's hall stand together as o
 places as one building. A home apart from its most valuable installation would split what the player defends between
 two places a trip apart, and the waves the plant draws would come to a spot the player does not live in. One building
 is also one grid, so the plant powers the home's equipment with no cable, and nothing beyond the compound draws on it;
-see `docs/electricity.md`, "Authored building wiring". Carrying power beyond the compound is cable's job, which
-#2314 adds.
+see `docs/electricity.md`, "Authored building wiring", for the grid rule and what carries power between grids.
 
 The compound is its own assembly of the shared breached plot and the plant's hall, not a Holdout fork of the plot, so
-the plot stays the shared building the condition look compares with its intact twin. The hall stands in the plot's
-side yard with its door by the yard path. The hall is its own assembly too, so a look can place the plant without the
+the plot stays the shared building the condition look compares with its intact twin. The hall stands beside the
+plot with its door by the yard path. The hall is its own assembly too, so a look can place the plant without the
 home. See `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet` and
 `mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `plant`.
 

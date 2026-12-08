@@ -9,9 +9,9 @@ local hall(id, size, palette, floor, rooms, top, entrance, joists=null, roof=nul
   layers: [floor] + rooms + [top] + (if joists == null then [] else [joists]) + [if roof == null then floor else roof],
   access: { ground: 'ground', entrance: entrance, storeys: [{ id: 'ground', floor: 1 }], stairs: [] },
 };
-// The hall as a map piece, so an assembly can set it beside other buildings: the home compound sets it in the shelter
-// plot's yard. Each block it is drawn in keeps its own binding in the plant's style, and every cell of its box is
-// claimed, air included, as the hall placed alone claims it.
+// The hall as a map piece, so an assembly can set it beside other buildings: the home compound sets it beside the
+// shelter plot. Each block it is drawn in keeps its own binding in the plant's style, and every cell of its box is
+// claimed, air included.
 local style = 'holdout_plant';
 local materials = {
   air: { role: 'opening', material: 'opening' },
