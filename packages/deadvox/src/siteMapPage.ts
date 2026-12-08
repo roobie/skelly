@@ -1,7 +1,6 @@
 import type { StartupContent } from '@skelly/engine/packs';
 import { randomSeed } from '@skelly/engine/session';
-import { buildingBounds } from '@skelly/engine/terrain';
-import { BLOCK_SIZE, buildingSource, CHUNK, compassBearing, GENERATED_SITES } from '@skelly/engine/world';
+import { BLOCK_SIZE, CHUNK, compassBearing, GENERATED_SITES } from '@skelly/engine/world';
 import { MAP_SEED_ACTIONS, MAP_SLICE_ACTIONS, mapPageKeys } from '@skelly/presentation/input';
 import { type SiteMapView, siteMapRasterToWorld, siteMapWorldToRaster } from '@skelly/presentation/siteMap';
 import { CONTENT_COMPILE_EVENT } from './contentCompileEvent.ts';
@@ -9,6 +8,14 @@ import { inputBindings, keyboardInput } from './product/input.ts';
 import { productModIntake } from './product/mods.ts';
 import { debugGameHref } from './siteMapGameLink.ts';
 import { type SiteMapBounds, type SiteMapModel, siteMapContent, siteMapGrid, siteMapModel } from './siteMapModel.ts';
+import {
+  destinationLegend,
+  drawBuildings,
+  drawTracks,
+  LABEL_PX,
+  labelFont,
+  type OverlayView,
+} from './siteMapOverlay.ts';
 import { type MapRender, mapColumns, renderMap } from './siteMapRender.ts';
 import { parseSeed, readSiteMapUrl, type SiteMapState, siteMapHref } from './siteMapUrl.ts';
 
@@ -25,6 +32,8 @@ const seedInput = document.querySelector<HTMLInputElement>('#seed-input')!;
 const sitePicker = document.querySelector<HTMLSelectElement>('#site')!;
 const siteFixed = document.querySelector<HTMLElement>('#site-fixed')!;
 const viewButtons = document.querySelectorAll<HTMLButtonElement>('[data-view]');
+const legend = document.querySelector<HTMLElement>('#legend')!;
+const legendPanel = document.querySelector<HTMLElement>('#legend-panel')!;
 inputBindings.setDebugRun();
 
 interface Viewport {
@@ -82,10 +91,6 @@ const showBuildError = (error: unknown) => {
   showErrors();
 };
 
-/** On-map text: grid, building and player labels, sized for reading at a glance over the terrain. */
-const LABEL_PX = 20;
-const labelFont = `${LABEL_PX}px system-ui, sans-serif`;
-
 /** A new seed reuses the selected content; only a new selection, or new content, selects again. */
 const contentFor = (next: SiteMapState): StartupContent => {
   const key = JSON.stringify([next.mods, next.startMod]);
@@ -131,6 +136,22 @@ const siteGroup = (name: string, sites: Iterable<string>) => {
   group.label = name;
   group.append(...[...sites].sort().map(siteOption));
   return group;
+};
+
+/** Names each footprint colour of the shown site; hidden for a site whose footprints carry no value class. */
+const showLegend = (model: SiteMapModel) => {
+  const entries = destinationLegend(model.composition);
+  legendPanel.hidden = entries.length === 0;
+  legend.replaceChildren(
+    ...entries.map(({ colour, label: text }) => {
+      const item = document.createElement('li');
+      const swatch = document.createElement('span');
+      swatch.className = 'swatch';
+      swatch.style.background = colour;
+      item.append(swatch, text);
+      return item;
+    }),
+  );
 };
 
 /** Lists the sites the shown content defines; a start mod fixes the site, so the list is shown but not offered. */
@@ -266,56 +287,6 @@ const drawGrid = (ctx: CanvasRenderingContext2D, model: SiteMapModel, rect: DOMR
   ctx.restore();
 };
 
-const drawTracks = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
-  const mapScale = viewport!.scale;
-  for (const track of model.layout?.tracks ?? []) {
-    ctx.beginPath();
-    track.points.forEach(([x, z], index) => {
-      const [sx, sy] = screenPoint(model, x, z);
-      if (index === 0) {
-        ctx.moveTo(sx, sy);
-      } else {
-        ctx.lineTo(sx, sy);
-      }
-    });
-    ctx.strokeStyle = track.surface === 'asphalt' ? '#303735d9' : '#735f3dd9';
-    ctx.lineWidth = Math.max(1, track.width * mapScale);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-    ctx.strokeStyle = '#f4f1e777';
-    ctx.lineWidth = Math.max(0.6, Math.min(1.2, track.width * mapScale * 0.08));
-    ctx.stroke();
-  }
-};
-
-const drawBuildings = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
-  const mapScale = viewport!.scale;
-  for (const building of model.layout?.buildings ?? []) {
-    const source = buildingSource(model.content.registry, building);
-    if (!source) {
-      continue;
-    }
-    const rect = buildingBounds(building, source.definition.size);
-    const [x, y] = screenPoint(model, rect.x0, rect.z0);
-    const w = (rect.x1 - rect.x0) * mapScale;
-    const h = (rect.z1 - rect.z0) * mapScale;
-    ctx.fillStyle = '#e8dfc4d9';
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = '#252d2b';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(x, y, w, h);
-    if (mapScale >= 0.7 && w > LABEL_PX * 2.4 && h > LABEL_PX * 1.3) {
-      ctx.font = labelFont;
-      const textWidth = ctx.measureText(building.template).width;
-      ctx.fillStyle = '#18211de8';
-      ctx.fillRect(x + 2, y + 2, Math.min(w - 4, textWidth + 16), LABEL_PX * 1.4);
-      ctx.fillStyle = '#fbf8ed';
-      ctx.fillText(building.template, x + 10, y + LABEL_PX * 1.15, Math.max(0, w - 16));
-    }
-  }
-};
-
 const drawLayout = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
   const { layout } = model;
   if (!layout) {
@@ -327,8 +298,9 @@ const drawLayout = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
   ctx.beginPath();
   ctx.rect(v.x, v.y, width * v.scale, height * v.scale);
   ctx.clip();
-  drawTracks(ctx, model);
-  drawBuildings(ctx, model);
+  const overlayView: OverlayView = { scale: v.scale, point: (x, z) => screenPoint(model, x, z) };
+  drawTracks(ctx, model, overlayView);
+  drawBuildings(ctx, model, overlayView);
   ctx.strokeStyle = '#15201b';
   ctx.lineWidth = 1.5;
   const [left, top] = screenPoint(model, layout.bounds.x0, layout.bounds.z0);
@@ -581,6 +553,7 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
   place(placement, previous?.model.bounds, model.bounds);
   clearSelection();
   updateWorldControls(model);
+  showLegend(model);
   updateLabel();
   void renderSurface(generation);
   return true;

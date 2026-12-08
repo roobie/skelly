@@ -4,6 +4,7 @@ import { LOT_APRON_M, polylineDistance } from './authoredTerrain.mjs';
 import { createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
 import { claimed, claimedId } from './capabilities.ts';
+import type { SiteComposition } from './composeLayout.ts';
 import type { Registry } from './content.ts';
 import { toChunk, type Vec3, yawFromBearing } from './coords.ts';
 import { type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
@@ -69,6 +70,9 @@ export class AuthoredSite implements Site {
   readonly slots: readonly ShowroomProp[];
 
   readonly eventRules: readonly import('./schema/scenarios.ts').EventRuleDef[];
+  /** How a composed site's seed placed its layout, so a review tool labels what the game built; none for an authored
+   * layout. */
+  readonly composition: SiteComposition | undefined;
 
   // biome-ignore lint/complexity/useMaxParams: Scenario population and resolved events are runtime metadata, not authored layout fields.
   constructor(
@@ -76,9 +80,14 @@ export class AuthoredSite implements Site {
     registry: Registry,
     scale: Scale,
     layout: SiteLayoutDef,
-    options: { authoredMarkers?: boolean; eventRules?: readonly import('./schema/scenarios.ts').EventRuleDef[] } = {},
+    options: {
+      authoredMarkers?: boolean;
+      eventRules?: readonly import('./schema/scenarios.ts').EventRuleDef[];
+      composition?: SiteComposition;
+    } = {},
   ) {
     this.eventRules = options.eventRules ?? [];
+    this.composition = options.composition;
     this.seed = seed;
     this.registry = registry;
     this.layout = layout;

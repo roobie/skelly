@@ -50,6 +50,71 @@ export interface SiteReservation {
   z1: number;
 }
 
+/** A fill ask's row: a mix row by its index, or the rest row. */
+export type FillRowId = number | 'rest';
+
+/**
+ * What placed one building of the layout: a place ask, which may have drawn it from a pool; a fill ask's cell, through
+ * one of its rows; or a link, as one of its road's transitions. A value class is the pool a building was drawn from;
+ * why: `packages/deadvox/docs/review-map.md`, "Destinations".
+ */
+export type BuildingOrigin =
+  | { role: 'ask'; ask: string; pool?: string }
+  | { role: 'cell'; ask: string; fillRow: FillRowId; pool: string; cell: [column: number, row: number] }
+  | { role: 'transition'; link: string };
+
+/** The last candidate an ask refused: its footprint, and why when the attempt named a reason. */
+interface PlacementRefusal {
+  reason?: string;
+  rect: Rect;
+}
+
+/**
+ * What became of one fill cell: an ask placed before it stands on it, an earlier fill's cells included but no road
+ * transition (`held`); its row placed a building (`placed`); the building drawn for it found no room (`crowded`); the
+ * rest row claimed it but its pool's `atMost` caps ran out first, which validation rules out for a mix row (`short`);
+ * or no row claimed it, which the rest row's `emptyShare` leaves (`open`).
+ */
+interface FillCellRecord {
+  column: number;
+  row: number;
+  rect: Rect;
+  outcome: 'held' | 'placed' | 'crowded' | 'short' | 'open';
+  fillRow?: FillRowId;
+  template?: string;
+  style?: string;
+  refusal?: PlacementRefusal;
+  occupants?: { wanted: number; placed: number };
+}
+
+/** One fill row's counts: the cells it asked for, claimed, drew buildings for, and placed buildings on. */
+interface FillRowRecord {
+  fillRow: FillRowId;
+  pool: string;
+  asked: number;
+  claimed: number;
+  drawn: number;
+  placed: number;
+}
+
+interface FillRecord {
+  ask: string;
+  cellMetres: number;
+  rows: FillRowRecord[];
+  /** Every cell of the grid, once, in `fillCells` order. */
+  cells: FillCellRecord[];
+}
+
+/**
+ * How one seed composed its site, as plain data, so a review tool and a seed sweep read the composer's own outcomes
+ * rather than re-deriving them. `buildings` runs parallel to the layout's buildings.
+ */
+export interface SiteComposition {
+  buildings: BuildingOrigin[];
+  fills: FillRecord[];
+  anchors: { id: string; kind: ComposedSiteDef['anchors'][number]['kind']; at: [number, number, number] }[];
+}
+
 type Issue = [path: string, message: string];
 type LayoutBuilding = SiteLayoutDef['buildings'][number];
 type Ask = PlaceAskDef;
@@ -1207,6 +1272,8 @@ interface PlacementState {
   readonly registry: Registry;
   readonly scenario: ComposedSiteDef;
   readonly buildings: SiteLayoutDef['buildings'];
+  /** What placed each building, index for index. */
+  readonly origins: BuildingOrigin[];
   readonly reservations: SiteReservation[];
   readonly placements: Map<string, LayoutBuilding>;
   readonly indices: Map<string, number>;
@@ -1287,25 +1354,43 @@ const tryAttempt = (
   return { reserved, roads, vehicles };
 };
 
-/** Try an ask's chosen building at seeded spots until one stands. Returns its reservation, or why the last try with a reason failed. */
+/** The refusal kept after another refused candidate: a later one, unless only the earlier one names a reason, so the
+ * footprint kept always matches the reason given. */
+const keptRefusal = (
+  kept: PlacementRefusal | undefined,
+  reason: string | undefined,
+  rect: () => Rect,
+): PlacementRefusal => {
+  if (reason !== undefined) {
+    return { reason, rect: rect() };
+  }
+  return kept?.reason === undefined ? { rect: rect() } : kept;
+};
+
+/**
+ * Try an ask's chosen building at seeded spots until one stands. Returns its reservation, or the last refused
+ * candidate with a reason, else the last one.
+ */
 const placeChosen = (
   state: PlacementState,
   ask: Ask,
   chosen: AskBuilding,
-): { reserved: SiteReservation } | { failure: string | undefined } => {
-  const { seed, registry, scenario, buildings, reservations, placements, indices, tracks, vehicles } = state;
+  origin: BuildingOrigin,
+): { reserved: SiteReservation } | { refusal: PlacementRefusal } => {
+  const { seed, registry, scenario, buildings, origins, reservations, placements, indices, tracks, vehicles } = state;
   const rng = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}`);
   const span = (rotation: Turn): Rect => buildingFootprint(registry, { ...chosen, position: [0, 0, 0], rotation });
   const { attempts } = scenario.placement;
-  let lastFailure: string | undefined;
+  let refusal: PlacementRefusal | undefined;
   for (let attempt = 0; attempt < attempts; attempt++) {
     const building = { ...chosen, ...askCandidate(rng, ask, scenario, { placements, span }) };
     const accepted = tryAttempt(state, ask, building);
     if ('failure' in accepted) {
-      lastFailure = accepted.failure ?? lastFailure;
+      refusal = keptRefusal(refusal, accepted.failure, () => buildingFootprint(registry, building));
       continue;
     }
     buildings.push(building);
+    origins.push(origin);
     indices.set(ask.id, buildings.length - 1);
     placements.set(ask.id, building);
     reservations.push(accepted.reserved);
@@ -1313,6 +1398,7 @@ const placeChosen = (
     for (const road of accepted.roads) {
       for (const transition of road.transitions) {
         buildings.push(transition.building);
+        origins.push({ role: 'transition', link: road.link.id });
         reservations.push({ ask: road.link.id, kind: 'track', ...transition.rect });
       }
       reservations.push({ ask: road.link.id, kind: 'track', ...road.corridor });
@@ -1320,18 +1406,25 @@ const placeChosen = (
     }
     return { reserved: accepted.reserved };
   }
-  return { failure: lastFailure };
+  // Validation admits at least one attempt, so a refused ask has always refused a candidate.
+  return { refusal: refusal! };
 };
 
 /** Place one ask, refusing with the last attributable reason, a link's or the ask's rectangle's, when no attempt
  * could stand. */
 const placeAsk = (state: PlacementState, ask: Ask): void => {
   const { seed, registry, scenario } = state;
-  const placed = placeChosen(state, ask, askBuilding(seed, registry, scenario, ask));
-  if ('failure' in placed) {
+  const placed = placeChosen(
+    state,
+    ask,
+    askBuilding(seed, registry, scenario, ask),
+    ask.pool === undefined ? { role: 'ask', ask: ask.id } : { role: 'ask', ask: ask.id, pool: ask.pool },
+  );
+  if ('refusal' in placed) {
+    const { reason } = placed.refusal;
     throw new Error(
       `Composed site "${scenario.id}": ask "${ask.id}" did not fit after ${scenario.placement.attempts} attempts` +
-        (placed.failure ? `: ${placed.failure}` : ''),
+        (reason ? `: ${reason}` : ''),
     );
   }
 };
@@ -1351,37 +1444,64 @@ const occupantHeight = (scenario: ComposedSiteDef): number => scenario.ground + 
  * Fill the grid's free cells: each mix row claims its cells and places what it draws for them, then the rest row takes
  * the cells left. A cell that already holds part of a placed ask's building is that ask's destination; one that only
  * a reservation reaches into still tries, and the attempt's overlap check decides. A cell whose building finds no room
- * is left empty: only a `guarantee` is a hard count.
+ * is left empty: only a `guarantee` is a hard count. Every cell's outcome is recorded, an empty one's included.
  */
-const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef['actors']): void => {
+const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef['actors']): FillRecord => {
   const { seed, registry, scenario, reservations, placements } = state;
   const stream = (part: string) => Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:${part}`);
   const built = [...placements.values()].map((building) => buildingFootprint(registry, building));
-  let free = fillCells(scenario.bounds, ask.cellMetres).filter(
-    ({ rect }) => !built.some((other) => rectsOverlap(rect, other)),
-  );
-  const fillRow = (label: string, row: FillRow, cells: readonly FillCell[]): void => {
+  const grid = fillCells(scenario.bounds, ask.cellMetres);
+  const outcomes = new Map<FillCell, FillCellRecord>();
+  const record = (cell: FillCell, outcome: Omit<FillCellRecord, 'column' | 'row' | 'rect'>) => {
+    outcomes.set(cell, { column: cell.column, row: cell.row, rect: cell.rect, ...outcome });
+  };
+  for (const cell of grid) {
+    if (built.some((other) => rectsOverlap(cell.rect, other))) {
+      record(cell, { outcome: 'held' });
+    }
+  }
+  let free = grid.filter((cell) => !outcomes.has(cell));
+  const rows: FillRowRecord[] = [];
+  const placeRow = (fillRow: FillRowId, row: FillRow, asked: number, cells: readonly FillCell[]): void => {
+    const label = fillRow === 'rest' ? 'rest' : `mix:${fillRow}`;
     const refs = drawBuildings(stream(`${label}:pool`), registry.mapPools.get(row.pool)!, cells.length);
-    refs.forEach((ref, index) => {
-      const cell = cells[index]!;
+    let placedCount = 0;
+    cells.forEach((cell, index) => {
+      const ref = refs[index];
+      if (!ref) {
+        record(cell, { outcome: 'short', fillRow });
+        return;
+      }
+      const drawn = { template: ref.id, ...(ref.style ? { style: ref.style } : {}) };
       const id = `${ask.id}:${cell.column},${cell.row}`;
       const placed = placeChosen(
         state,
         { kind: 'place', id, template: ref.id, style: ref.style, supplies: [], within: cell.rect },
-        { template: ref.id, ...(ref.style ? { style: ref.style } : {}) },
+        drawn,
+        { role: 'cell', ask: ask.id, fillRow, pool: row.pool, cell: [cell.column, cell.row] },
       );
-      if ('failure' in placed || !row.occupants) {
+      if ('refusal' in placed) {
+        record(cell, { outcome: 'crowded', fillRow, ...drawn, refusal: placed.refusal });
         return;
       }
-      actors.push(
-        ...occupantSpawns(Rng.stream(seed, `site:${scenario.id}:ask:${id}:occupants`), row.occupants, {
+      placedCount += 1;
+      const occupants =
+        row.occupants &&
+        occupantSpawns(Rng.stream(seed, `site:${scenario.id}:ask:${id}:occupants`), row.occupants, {
           reserved: placed.reserved,
           cell: cell.rect,
           height: occupantHeight(scenario),
           taken: reservations,
-        }),
-      );
+        });
+      actors.push(...(occupants?.spawns ?? []));
+      record(cell, {
+        outcome: 'placed',
+        fillRow,
+        ...drawn,
+        ...(occupants ? { occupants: { wanted: occupants.wanted, placed: occupants.spawns.length } } : {}),
+      });
     });
+    rows.push({ fillRow, pool: row.pool, asked, claimed: cells.length, drawn: refs.length, placed: placedCount });
   };
   ask.mix.forEach((row, index) => {
     const from = row.distance && placements.get(row.distance.from)!;
@@ -1389,14 +1509,23 @@ const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef
       from ? curveWeight(row.distance!.curve, centreDistance(cell, from)) : 1,
     );
     free = free.filter((cell) => !cells.includes(cell));
-    fillRow(`mix:${index}`, row, cells);
+    placeRow(index, row, row.count, cells);
   });
   const kept = Math.round(free.length * (1 - ask.rest.emptyShare));
-  fillRow(
+  placeRow(
     'rest',
     ask.rest,
+    kept,
     claimCells(stream('rest:cells'), free, kept, () => 1),
   );
+  return {
+    ask: ask.id,
+    cellMetres: ask.cellMetres,
+    rows,
+    cells: grid.map(
+      (cell) => outcomes.get(cell) ?? { column: cell.column, row: cell.row, rect: cell.rect, outcome: 'open' },
+    ),
+  };
 };
 
 const directedWaves = (
@@ -1441,6 +1570,7 @@ export const composeLayout = (
   reservations: SiteReservation[];
   anchors: Record<string, [number, number, number]>;
   eventRules: EventRuleDef[];
+  composition: SiteComposition;
 } => {
   const issues = composedSiteIssues(registry, scenario);
   if (issues.length > 0) {
@@ -1449,6 +1579,8 @@ export const composeLayout = (
     );
   }
   const buildings: SiteLayoutDef['buildings'] = [];
+  const origins: BuildingOrigin[] = [];
+  const fills: FillRecord[] = [];
   const reservations: SiteReservation[] = [];
   const placements = new Map<string, LayoutBuilding>();
   const indices = new Map<string, number>();
@@ -1460,6 +1592,7 @@ export const composeLayout = (
     registry,
     scenario,
     buildings,
+    origins,
     reservations,
     placements,
     indices,
@@ -1470,7 +1603,7 @@ export const composeLayout = (
   const actors: SiteLayoutDef['actors'] = [];
   for (const ask of scenario.asks) {
     if (ask.kind === 'fill') {
-      placeFill(state, ask, actors);
+      fills.push(placeFill(state, ask, actors));
     } else {
       placeAsk(state, ask);
     }
@@ -1513,5 +1646,10 @@ export const composeLayout = (
     reservations,
     anchors,
     eventRules,
+    composition: {
+      buildings: origins,
+      fills,
+      anchors: scenario.anchors.map(({ id, kind }) => ({ id, kind, at: [...anchors[id]!] })),
+    },
   };
 };

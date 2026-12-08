@@ -82,6 +82,7 @@ const SCENARIO_SITES: Record<ScenarioKind, (options: ScenarioSiteOptions) => Sit
     return new AuthoredSite(seed, registry, scale, composed.layout, {
       authoredMarkers: scenario.population.authoredMarkers,
       eventRules: composed.eventRules,
+      composition: composed.composition,
     });
   },
 };
