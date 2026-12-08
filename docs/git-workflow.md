@@ -70,7 +70,7 @@ both validate results, both digests and their differences to the job's step summ
 Results at the base tell what the bump changes from what main already had. Report any
 digest difference to the maintainer before merging. The head's generated content is held
 by root CI's `content:check`, which every PR runs. See `.github/workflows/asset-pin.yml`,
-`pin-evidence`.
+"pin-evidence".
 
 A seed does not fix a mob's look: a change to skelly-assets' draw order or to a
 builder such as its voxelizer changes the body under the same seed, and the owner's
