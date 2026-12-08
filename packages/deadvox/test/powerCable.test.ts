@@ -32,7 +32,6 @@ const SHORT_CABLE = 'fixture_short_cable';
 // cell, so a box gap counts whole cells; the short cable spans one cell's gap and no more.
 const plant = { min: [2, 1, 3] as Vec3, max: [5, 4, 8] as Vec3 };
 const shed = { min: [6, 1, 3] as Vec3, max: [9, 4, 8] as Vec3 };
-const OUTSIDE: Vec3 = [5, 1, 3];
 const device = (type: string, pos: Vec3, grid: string, site: typeof plant): PlacedPowerDevice => ({
   type,
   pos,
@@ -133,13 +132,11 @@ const fixture = (restore?: SaveSnapshot) => {
 };
 
 describe('placed consumers and cable', () => {
-  it('wires a lamp into the grid of the building it is set down in, and into none outside every building', () => {
+  it('wires a lamp into the grid of the building it is set down in', () => {
     const f = fixture();
     expect(f.supply(shedLamp)).toBe('noSupply');
     f.move(shedLamp, [4, 1, 7]);
     expect(f.supply(shedLamp)).toBe('powered');
-    f.move(shedLamp, OUTSIDE);
-    expect(f.power.control(f.piece(shedLamp))).toMatchObject({ enabled: true, supply: 'unwired' });
   });
 
   it('supplies the grid a moved generator stands in, never the wiring it was placed on', () => {

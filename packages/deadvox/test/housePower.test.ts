@@ -203,7 +203,7 @@ describe('house supply and player controls', () => {
     expect(restored.session.power!.isPowered(device)).toBe(true);
   });
 
-  it('draws a moved consumer only where it was wired, keeping its switch on through a save', async () => {
+  it('reads a consumer moved out of every building as not wired in, keeping its switch on through a save', async () => {
     const f = fixture(43_200);
     const lamp = [...f.session.entities.records].find((entity) => base.furniture.get(entity.type)!.power?.light)!;
     const device = devices.find(({ type, pos }) => type === lamp.type && pos.every((v, axis) => v === lamp.pos[axis]))!;

@@ -1,0 +1,55 @@
+local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
+// Three placements, so three grids: the pad with the running plant, a shed a few metres off with no source, and a far
+// shed whose gap from either is beyond the cable's length. Building positions are in metres.
+local shed(id) = {
+  id: id, size: [6, 4, 6],
+  lootContext: { usage: ['Residential'], tier: 'Tier1' },
+  // Loose, so lifting a cable's far end can be checked.
+  palette: { '.': 'air', '=': 'concrete', L: { furniture: 'electric_lamp' } },
+  layers: [
+    ['======', '======', '======', '======', '======', '======'],
+    ['......', '......', '..L...', '......', '......', '......'],
+    ['......', '......', '..L...', '......', '......', '......'],
+    ['......', '......', '..L...', '......', '......', '......'],
+  ],
+};
+{
+  templates: [{
+    id: 'power_cable_pad', size: [16, 5, 6],
+    lootContext: { usage: ['Residential'], tier: 'Tier1' },
+    palette: {
+      '.': 'air', '=': 'concrete',
+      T: { furniture: 'turbo_generator', fixed: true },
+      L: { furniture: 'electric_lamp', fixed: true },
+      // Loose, so the player can move it.
+      R: { furniture: 'electric_lamp' },
+    },
+    layers: [
+      ['================', '================', '================', '================', '================', '================'],
+      ['................', '.TTTT......L.R..', '.TTTT...........', '................', '................', '................'],
+      ['................', '.TTTT......L.R..', '.TTTT...........', '................', '................', '................'],
+      ['................', '.TTTT......L.R..', '.TTTT...........', '................', '................', '................'],
+      ['................', '................', '................', '................', '................', '................'],
+    ],
+  }, shed('power_cable_shed'), shed('power_cable_far_shed')],
+  layouts: [{
+    id: 'power_cable_look',
+    bounds: { x0: -16, z0: -16, x1: 64, z1: 24 }, ground: 21,
+    terrain: [], woodlands: [], tracks: [], actors: [], hordes: [],
+    lootContext: { usage: ['Residential'], tier: 'Tier1' },
+    buildings: [
+      { template: 'power_cable_pad', position: [0, 21, 0], rotation: 0 },
+      { template: 'power_cable_shed', position: [12, 21, 0], rotation: 0 },
+      { template: 'power_cable_far_shed', position: [48, 21, 0], rotation: 0 },
+    ],
+    player: { position: [4, 21.5, -1], bearing: 180 },
+    attemptPolicy: (import 'tools/jsonnet/lib/attempt-policy.libsonnet').persistent,
+  }],
+  starts: [kit.fixture + kit.notSiteDefault + {
+    id: 'power_cable_look', site: 'power_cable_look',
+    startTimeGameTimeOfDay: kit.day.midnightGameTimeOfDay,
+    kit: kit.fixture.kit + [
+      { id: 'cable', item: 'power_cable', destination: { kind: 'hand', role: 'dominant' } },
+    ],
+  }],
+}
