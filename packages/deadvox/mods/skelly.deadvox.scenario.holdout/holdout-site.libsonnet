@@ -23,7 +23,9 @@ local worn4x4 = {
 local plant = import 'holdout-plant.libsonnet';
 local home = import 'holdout-home.libsonnet';
 local destinations = import 'holdout-destinations.libsonnet';
+local perimeter = import 'holdout-perimeter.libsonnet';
 local militaryComplex = import 'holdout-military-complex.libsonnet';
+local researchCampus = import 'holdout-research-campus.libsonnet';
 // A few small groups walk the land between destinations, so the open ground is not safe by default.
 local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
 {
@@ -33,7 +35,9 @@ local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
   home: home,
   plant: plant,
   destinations: destinations,
+  perimeter: perimeter,
   militaryComplex: militaryComplex,
+  researchCampus: researchCampus,
   scenario(afterGameHours):: {
     id: 'holdout',
     kind: 'composedSite',
@@ -62,7 +66,10 @@ local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
       },
       // The large sites take their whole cells before the fill draws the rest; see
       // `packages/deadvox/docs/holdout.md`, "Large sites".
+      // The military complex leans to the far cells, as the land's great prizes do; the campus takes a band nearer
+      // in, which thins out past the complex's nearest, so the two share few of the cells each would take.
       militaryComplex.ask(destinations.beyond(250, 350), destinations.cellMetres),
+      researchCampus.ask({ from: 'shelter', curve: [[150, 0], [250, 1], [350, 1], [450, 0]] }, destinations.cellMetres),
       destinations.fill,
     ],
     guarantee: { plant_spares: 1 },

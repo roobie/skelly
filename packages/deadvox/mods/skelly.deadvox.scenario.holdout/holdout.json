@@ -191,11 +191,11 @@
     },
     {
       "anchors": {},
-      "id": "military_fence_gate",
+      "id": "perimeter_gate",
       "joins": [],
       "lootContext": {
         "tier": "Tier1",
-        "usage": ["Military"]
+        "usage": []
       },
       "ports": [
         {
@@ -211,7 +211,7 @@
           "choices": [
             {
               "ref": {
-                "id": "military_fence_gate_piece",
+                "id": "perimeter_gate_piece",
                 "kind": "piece"
               },
               "weight": 1
@@ -620,7 +620,7 @@
     },
     {
       "anchors": {},
-      "id": "military_fence_gate_piece",
+      "id": "perimeter_gate_piece",
       "layers": [
         ["kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk"],
         ["pp____________pp", "..____________..", "..____________..", "..____________.."],
@@ -633,7 +633,7 @@
       ],
       "lootContext": {
         "tier": "Tier1",
-        "usage": ["Military"]
+        "usage": []
       },
       "ownership": {
         "layers": [
@@ -677,25 +677,16 @@
           "id": "gate",
           "standing": [8, 1, 2],
           "traversal": "walk",
-          "type": "military_road"
+          "type": "site_road"
         }
       ],
       "size": [16, 8, 4],
-      "style": "military_fence"
+      "style": "perimeter_gate"
     }
   ],
   "mapPools": [
     {
       "choices": [
-        {
-          "atLeast": 1,
-          "atMost": 1,
-          "ref": {
-            "id": "laboratory_research_block",
-            "kind": "assembly"
-          },
-          "weight": 1
-        },
         {
           "atMost": 1,
           "ref": {
@@ -929,6 +920,39 @@
         }
       ],
       "id": "holdout_small_finds"
+    },
+    {
+      "choices": [
+        {
+          "ref": {
+            "id": "rural_flat_roof_house",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "ref": {
+            "id": "rural_flat_roof_house_wc",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "ref": {
+            "id": "rural_flat_roof_house_cellar",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "ref": {
+            "id": "rural_flat_roof_house_wc_cellar",
+            "kind": "assembly"
+          },
+          "weight": 1
+        }
+      ],
+      "id": "campus_staff_houses"
     }
   ],
   "mapStyles": [
@@ -972,12 +996,12 @@
           "role": "support"
         }
       },
-      "id": "military_fence"
+      "id": "perimeter_gate"
     }
   ],
   "roadProfiles": [
     {
-      "id": "military_road",
+      "id": "site_road",
       "surface": "asphalt",
       "widthMetres": 5
     }
@@ -1145,424 +1169,424 @@
               "template": "military_armoury"
             },
             {
+              "at": [71, 27],
+              "id": "arms_gate",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
               "at": [67, 5],
               "id": "arms_corner_nw",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_corner"
+              "template": "chain_link_fence_corner"
             },
             {
               "at": [87, 5],
               "id": "arms_corner_ne",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_corner"
+              "template": "chain_link_fence_corner"
             },
             {
               "at": [87, 25],
               "id": "arms_corner_se",
               "part": "perimeter",
               "rotation": 180,
-              "template": "military_fence_corner"
+              "template": "chain_link_fence_corner"
             },
             {
               "at": [67, 25],
               "id": "arms_corner_sw",
               "part": "perimeter",
               "rotation": 270,
-              "template": "military_fence_corner"
+              "template": "chain_link_fence_corner"
             },
             {
               "at": [71, 5],
               "id": "arms_north_1",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [79, 5],
               "id": "arms_north_2",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
-            },
-            {
-              "at": [71, 27],
-              "id": "arms_gate",
-              "part": "perimeter",
-              "rotation": 180,
-              "template": "military_fence_gate"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [79, 28.5],
               "id": "arms_south_2",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [67, 9],
               "id": "arms_west_1",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [67, 17],
               "id": "arms_west_2",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [90.5, 9],
               "id": "arms_east_1",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [90.5, 17],
               "id": "arms_east_2",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [44, 94],
               "id": "main_gate",
               "part": "gate",
               "rotation": 180,
-              "template": "military_fence_gate"
+              "template": "perimeter_gate"
             },
             {
               "at": [28, 0],
               "id": "motor_pool_gate",
               "part": "gate",
               "rotation": 0,
-              "template": "military_fence_gate"
+              "template": "perimeter_gate"
             },
             {
               "at": [0, 0],
               "id": "corner_nw",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_corner"
+              "template": "chain_link_fence_corner"
             },
             {
               "at": [92, 0],
               "id": "corner_ne",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_corner"
+              "template": "chain_link_fence_corner"
             },
             {
               "at": [92, 92],
               "id": "corner_se",
               "part": "perimeter",
               "rotation": 180,
-              "template": "military_fence_corner"
+              "template": "chain_link_fence_corner"
             },
             {
               "at": [0, 92],
               "id": "corner_sw",
               "part": "perimeter",
               "rotation": 270,
-              "template": "military_fence_corner"
+              "template": "chain_link_fence_corner"
             },
             {
               "at": [4, 0],
               "id": "north_1",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [12, 0],
               "id": "north_2",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [20, 0],
               "id": "north_3",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [36, 0],
               "id": "north_5",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [44, 0],
               "id": "north_6",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [52, 0],
               "id": "north_7",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [60, 0],
               "id": "north_8",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [68, 0],
               "id": "north_9",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [76, 0],
               "id": "north_10",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [84, 0],
               "id": "north_11",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [4, 95.5],
               "id": "south_1",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [12, 95.5],
               "id": "south_2",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [20, 95.5],
               "id": "south_3",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [28, 95.5],
               "id": "south_4",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [36, 95.5],
               "id": "south_5",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [52, 95.5],
               "id": "south_7",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [60, 95.5],
               "id": "south_8",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [68, 95.5],
               "id": "south_9",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [76, 95.5],
               "id": "south_10",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [84, 95.5],
               "id": "south_11",
               "part": "perimeter",
               "rotation": 0,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [0, 4],
               "id": "west_1",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [0, 12],
               "id": "west_2",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [0, 20],
               "id": "west_3",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [0, 28],
               "id": "west_4",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [0, 36],
               "id": "west_5",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [0, 44],
               "id": "west_6",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [0, 52],
               "id": "west_7",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [0, 60],
               "id": "west_8",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [0, 68],
               "id": "west_9",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [0, 76],
               "id": "west_10",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [0, 84],
               "id": "west_11",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [95.5, 4],
               "id": "east_1",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [95.5, 12],
               "id": "east_2",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [95.5, 20],
               "id": "east_3",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [95.5, 28],
               "id": "east_4",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [95.5, 36],
               "id": "east_5",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [95.5, 44],
               "id": "east_6",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [95.5, 52],
               "id": "east_7",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [95.5, 60],
               "id": "east_8",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [95.5, 68],
               "id": "east_9",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [95.5, 76],
               "id": "east_10",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             },
             {
               "at": [95.5, 84],
               "id": "east_11",
               "part": "perimeter",
               "rotation": 90,
-              "template": "military_fence_panel"
+              "template": "chain_link_fence_panel"
             }
           ],
           "distance": {
@@ -1600,11 +1624,552 @@
         },
         {
           "cellMetres": 100,
+          "children": [
+            {
+              "at": [35, 82],
+              "id": "lodge",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "military_checkpoint_build"
+            },
+            {
+              "at": [6, 74],
+              "id": "staff_house_south",
+              "pool": "campus_staff_houses",
+              "rotation": 90
+            },
+            {
+              "at": [6, 60],
+              "id": "staff_house_north",
+              "pool": "campus_staff_houses",
+              "rotation": 90
+            },
+            {
+              "at": [66, 66],
+              "id": "clinic",
+              "rotation": 270,
+              "style": "work_site_render",
+              "template": "medical_clinic_build"
+            },
+            {
+              "at": [30, 46],
+              "id": "laboratory_west",
+              "rotation": 90,
+              "style": "work_site_render",
+              "template": "laboratory_field_station_build"
+            },
+            {
+              "at": [60, 46],
+              "id": "laboratory_east",
+              "rotation": 270,
+              "style": "work_site_render",
+              "template": "laboratory_field_station_build"
+            },
+            {
+              "at": [76, 6],
+              "id": "generator",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "industry_fuel_store_build"
+            },
+            {
+              "at": [76, 17],
+              "id": "workshop",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "industry_machine_shop_build"
+            },
+            {
+              "at": [70, 40],
+              "id": "stores",
+              "rotation": 0,
+              "style": "work_site_block",
+              "template": "industry_goods_shed_build"
+            },
+            {
+              "at": [5, 12],
+              "id": "specimen_pens",
+              "rotation": 0,
+              "template": "campus_specimen_pens"
+            },
+            {
+              "at": [38, 10],
+              "id": "closed_laboratory",
+              "rotation": 180,
+              "style": "work_site_render",
+              "template": "laboratory_research_block_build"
+            },
+            {
+              "at": [44, 35],
+              "id": "laboratory_gate",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [63.5, 17],
+              "id": "laboratory_service_door",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_doorway"
+            },
+            {
+              "at": [32, 5],
+              "id": "laboratory_corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [60, 5],
+              "id": "laboratory_corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [60, 33],
+              "id": "laboratory_corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [32, 33],
+              "id": "laboratory_corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [36, 5],
+              "id": "laboratory_north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [44, 5],
+              "id": "laboratory_north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [52, 5],
+              "id": "laboratory_north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [36, 36.5],
+              "id": "laboratory_south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [52, 36.5],
+              "id": "laboratory_south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [32, 9],
+              "id": "laboratory_west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [32, 17],
+              "id": "laboratory_west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [32, 25],
+              "id": "laboratory_west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [63.5, 9],
+              "id": "laboratory_east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [63.5, 25],
+              "id": "laboratory_east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [44, 94],
+              "id": "main_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [86, 28],
+              "id": "service_gate",
+              "part": "gate",
+              "rotation": 90,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [0, 0],
+              "id": "corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [84, 0],
+              "id": "corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [84, 92],
+              "id": "corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [0, 92],
+              "id": "corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [4, 0],
+              "id": "north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 0],
+              "id": "north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 0],
+              "id": "north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 0],
+              "id": "north_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 0],
+              "id": "north_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 0],
+              "id": "north_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 0],
+              "id": "north_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 0],
+              "id": "north_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 0],
+              "id": "north_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 0],
+              "id": "north_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [4, 95.5],
+              "id": "south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 95.5],
+              "id": "south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 95.5],
+              "id": "south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 95.5],
+              "id": "south_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 95.5],
+              "id": "south_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 95.5],
+              "id": "south_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 95.5],
+              "id": "south_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 95.5],
+              "id": "south_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 95.5],
+              "id": "south_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 4],
+              "id": "west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 12],
+              "id": "west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 20],
+              "id": "west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 28],
+              "id": "west_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 36],
+              "id": "west_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 44],
+              "id": "west_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 52],
+              "id": "west_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 60],
+              "id": "west_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 68],
+              "id": "west_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 76],
+              "id": "west_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 84],
+              "id": "west_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 4],
+              "id": "east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 12],
+              "id": "east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 20],
+              "id": "east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 36],
+              "id": "east_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 44],
+              "id": "east_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 52],
+              "id": "east_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 60],
+              "id": "east_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 68],
+              "id": "east_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 76],
+              "id": "east_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 84],
+              "id": "east_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            }
+          ],
+          "distance": {
+            "curve": [[150, 0], [250, 1], [350, 1], [450, 0]],
+            "from": "shelter"
+          },
+          "id": "research_campus",
+          "kind": "compound",
+          "occupants": {
+            "actors": [
+              {
+                "actor": "medic_shambler",
+                "weight": 4
+              },
+              {
+                "actor": "crawler",
+                "weight": 2
+              },
+              {
+                "actor": "shambler",
+                "weight": 1
+              },
+              {
+                "actor": "acid_zombie",
+                "weight": 1
+              }
+            ],
+            "count": [4, 8]
+          },
+          "size": [88, 96]
+        },
+        {
+          "cellMetres": 100,
           "id": "land",
           "kind": "fill",
           "mix": [
             {
-              "count": 4,
+              "count": 3,
               "distance": {
                 "curve": [[250, 0], [350, 1], [800, 1]],
                 "from": "shelter"
@@ -2993,7 +3558,7 @@
   ],
   "templates": [
     {
-      "id": "military_fence_panel",
+      "id": "chain_link_fence_panel",
       "layers": [
         ["................"],
         ["pfffffffpfffffff"],
@@ -3004,7 +3569,7 @@
       ],
       "lootContext": {
         "tier": "Tier1",
-        "usage": ["Military"]
+        "usage": []
       },
       "palette": {
         ".": {
@@ -3016,7 +3581,7 @@
       "size": [16, 6, 1]
     },
     {
-      "id": "military_fence_corner",
+      "id": "chain_link_fence_corner",
       "layers": [
         ["........", "........", "........", "........", "........", "........", "........", "........"],
         ["pfffffff", "f.......", "f.......", "f.......", "f.......", "f.......", "f.......", "f......."],
@@ -3027,7 +3592,7 @@
       ],
       "lootContext": {
         "tier": "Tier1",
-        "usage": ["Military"]
+        "usage": []
       },
       "palette": {
         ".": {
@@ -3037,6 +3602,72 @@
         "p": "concrete"
       },
       "size": [8, 6, 8]
+    },
+    {
+      "id": "concrete_wall_panel",
+      "layers": [
+        ["................"],
+        ["wwwwwwwwwwwwwwww"],
+        ["wwwwwwwwwwwwwwww"],
+        ["wwwwwwwwwwwwwwww"],
+        ["wwwwwwwwwwwwwwww"],
+        ["wwwwwwwwwwwwwwww"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "w": "concrete"
+      },
+      "size": [16, 6, 1]
+    },
+    {
+      "id": "concrete_wall_corner",
+      "layers": [
+        ["........", "........", "........", "........", "........", "........", "........", "........"],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "w": "concrete"
+      },
+      "size": [8, 6, 8]
+    },
+    {
+      "id": "concrete_wall_doorway",
+      "layers": [
+        ["................"],
+        ["wwwwww....wwwwww"],
+        ["wwwwww....wwwwww"],
+        ["wwwwww....wwwwww"],
+        ["wwwwww....wwwwww"],
+        ["wwwwww....wwwwww"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "w": "concrete"
+      },
+      "size": [16, 6, 1]
     },
     {
       "access": {
@@ -3390,6 +4021,176 @@
         }
       },
       "size": [30, 7, 44]
+    },
+    {
+      "access": {
+        "entrance": [22, 1, 16],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "id": "campus_specimen_pens",
+      "layers": [
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "............................................",
+          "............................................",
+          "..ccccccccccccccccccccccccccccccccccccccccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c...A...c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c...r...c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c...r...c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccccccccccccccccccccccccccccccccccccccccc."
+        ],
+        [
+          "............................................",
+          "............................................",
+          "..ccccccccccccccccccccccccccccccccccccccccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccccccccccccccccccccccccccccccccccccccccc."
+        ],
+        [
+          "............................................",
+          "............................................",
+          "..ccccccccccccccccccccccccccccccccccccccccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccccccccccccccccccccccccccccccccccccccccc."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier2",
+        "usage": ["Medical"]
+      },
+      "palette": {
+        ".": "air",
+        "A": {
+          "chance": 0.5,
+          "spawn": "amalgam"
+        },
+        "c": "chain_link",
+        "k": "concrete",
+        "r": {
+          "chance": 0.5,
+          "spawn": "crawler"
+        }
+      },
+      "size": [44, 4, 32]
     }
   ]
 }

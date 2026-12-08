@@ -216,9 +216,13 @@ const droppedCells = (registry: Registry, id: string, style: string | undefined)
 };
 
 const ADMISSION_CANDIDATES = [
-  'military_fence_panel',
-  'military_fence_corner',
+  'chain_link_fence_panel',
+  'chain_link_fence_corner',
+  'concrete_wall_panel',
+  'concrete_wall_corner',
+  'concrete_wall_doorway',
   'military_vehicle_park',
+  'campus_specimen_pens',
   'shed',
   'small_house',
   'bungalow',
