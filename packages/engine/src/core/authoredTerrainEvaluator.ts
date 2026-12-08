@@ -1,5 +1,5 @@
 import { inPolygon, type LayoutPoint } from './authoredLayout.ts';
-import { layoutHeight, polylineDistance, polylineDistanceAt, rectDistance, smoothstep } from './authoredTerrain.mjs';
+import { groundIndex, polylineDistance, polylineDistanceAt, rectDistance, smoothstep } from './authoredTerrain.mjs';
 import type { Chunk } from './chunk.ts';
 import { CHUNK, toChunk } from './coords.ts';
 import { simplexNoise2 } from './random.ts';
@@ -45,6 +45,7 @@ export interface AuthoredGroundData {
 
 export function createAuthoredGround(data: AuthoredGroundData) {
   const { blockSize: s, seed, topography, protectedOutlines, layout, spawnPoints, lots, catalogue, tracks } = data;
+  const shaped = groundIndex(layout, lots, CHUNK * s);
   type NoiseTrack = AuthoredGroundData['tracks'][number];
   interface NoiseInfluences {
     buildings: Rect[];
@@ -168,7 +169,11 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   const spawnWeight = (spawns: readonly [number, number][], xm: number, zm: number): number => {
     let weight = 1;
     for (const [spawnX, spawnZ] of spawns) {
-      const distance = Math.hypot(xm - spawnX, zm - spawnZ);
+      // Measured from the column's cell, so the column a spawn stands in keeps its profile exactly.
+      const distance = Math.hypot(
+        Math.max(0, Math.abs(xm - spawnX) - s / 2),
+        Math.max(0, Math.abs(zm - spawnZ) - s / 2),
+      );
       const candidate =
         topography.spawnMarginMetres === 0
           ? Number(distance > 0)
@@ -216,8 +221,7 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   const flightOf = (approach: GroundApproach): Flight => {
     let flight = flights.get(approach);
     if (!flight) {
-      const connection =
-        Math.round(layoutHeight(layout, lots, [...approach.from] as [number, number], layout.ground) * 2) / 2;
+      const connection = Math.round(shaped.height(approach.from, layout.ground) * 2) / 2;
       flight = { approach, connection, climb: approach.floor - connection };
       flights.set(approach, flight);
     }
@@ -245,7 +249,7 @@ export function createAuthoredGround(data: AuthoredGroundData) {
       );
       return catalogue ? catalogueHeight(catalogue, x, z, Math.round(metres / s)) : Math.round(metres / s);
     }
-    const profile = layoutHeight(layout, lots, [xm, zm], natural * s);
+    const profile = shaped.height([xm, zm], natural * s);
     const noise = simplexNoise2(seed + 0x51_7e, xm / topography.wavelengthMetres, zm / topography.wavelengthMetres);
     const ground = Math.round((profile + noise * topography.amplitudeMetres * noiseWeight(x, z, xm, zm)) / s);
     return catalogue ? catalogueHeight(catalogue, x, z, ground) : ground;

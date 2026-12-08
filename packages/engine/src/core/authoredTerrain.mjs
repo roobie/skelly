@@ -5,6 +5,7 @@
 /** @typedef {{ x0: number; z0: number; x1: number; z1: number }} Rect */
 /**
  * @typedef {| { kind: 'ridge'; points: readonly Point[]; rise: number; width: number }
+ *   | { kind: 'valley'; points: readonly Point[]; depth: number; width: number }
  *   | { kind: 'hill'; centre: Point; radii: Point; rise: number }
  *   | { kind: 'basin'; centre: Point; radii: Point; depth: number }} TerrainFeature
  */
@@ -59,7 +60,9 @@ export const polylineDistanceAt = (x, z, points) => {
  */
 export const polylineDistance = ([x, z], points) => polylineDistanceAt(x, z, points);
 
-// Overlapping hills take the highest rise and overlapping basins the deepest cut, so a basin on a hill flank cuts a tarn.
+// Overlapping rises take the highest and overlapping cuts of one kind the deepest, so crossing valleys do not dig
+// twice. A basin's cut adds to a valley's, so a pond hollows a valley floor, and both cut into a rise, so a basin on a
+// hill flank cuts a tarn.
 /**
  * @param {TerrainProfile} layout
  * @param {number} x
@@ -67,20 +70,47 @@ export const polylineDistance = ([x, z], points) => polylineDistanceAt(x, z, poi
  */
 export const profileHeight = (layout, x, z) => {
   let rise = 0;
-  let depth = 0;
+  let channel = 0;
+  let hollow = 0;
   for (const feature of layout.terrain) {
     const distance =
-      feature.kind === 'ridge'
+      feature.kind === 'ridge' || feature.kind === 'valley'
         ? polylineDistance([x, z], feature.points) / feature.width
         : Math.hypot((x - feature.centre[0]) / feature.radii[0], (z - feature.centre[1]) / feature.radii[1]);
     const weight = 1 - smoothstep(Math.min(1, distance));
     if (feature.kind === 'basin') {
-      depth = Math.max(depth, feature.depth * weight);
+      hollow = Math.max(hollow, feature.depth * weight);
+    } else if (feature.kind === 'valley') {
+      channel = Math.max(channel, feature.depth * weight);
     } else {
       rise = Math.max(rise, feature.rise * weight);
     }
   }
-  return layout.ground + rise - depth;
+  return layout.ground + rise - channel - hollow;
+};
+
+/**
+ * The rectangle outside which a feature leaves the profile alone.
+ * @param {TerrainFeature} feature
+ * @returns {Rect}
+ */
+export const featureReach = (feature) => {
+  if (feature.kind === 'ridge' || feature.kind === 'valley') {
+    const xs = feature.points.map((point) => point[0]);
+    const zs = feature.points.map((point) => point[1]);
+    return {
+      x0: Math.min.apply(null, xs) - feature.width,
+      z0: Math.min.apply(null, zs) - feature.width,
+      x1: Math.max.apply(null, xs) + feature.width,
+      z1: Math.max.apply(null, zs) + feature.width,
+    };
+  }
+  return {
+    x0: feature.centre[0] - feature.radii[0],
+    z0: feature.centre[1] - feature.radii[1],
+    x1: feature.centre[0] + feature.radii[0],
+    z1: feature.centre[1] + feature.radii[1],
+  };
 };
 
 /**
@@ -115,6 +145,10 @@ export const defaultFoundation = (layout, rect) =>
   Math.round(profileHeight(layout, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2) * 2) / 2;
 
 /**
+ * A lot's apron holds its floor; past it each lot within its blend pulls the ground toward its floor with a weight
+ * that grows without bound at the apron, so a lot alone blends as `floor + (profile - floor) * smoothstep`, and lots on
+ * different floors meet in a slope rather than a seam where the nearest lot changes. Within aprons the nearest lot wins,
+ * ties by key.
  * @param {BoundedProfile} layout
  * @param {readonly GroundLot[]} lots
  * @param {Point} point
@@ -123,29 +157,46 @@ export const defaultFoundation = (layout, rect) =>
 export const layoutHeight = (layout, lots, [x, z], natural) => {
   const profile = profileHeight(layout, x, z);
   /** @type {GroundLot | undefined} */
-  let closest;
+  let holding;
   let nearest = Number.POSITIVE_INFINITY;
+  let pull = 0;
+  let pulled = 0;
   for (const lot of lots) {
-    const distance = rectDistance(lot.rect, x, z);
-    if (!closest || distance < nearest || (distance === nearest && lot.key < closest.key)) {
-      closest = lot;
-      nearest = distance;
-    }
-  }
-  if (closest) {
-    const r = closest.rect;
-    const distance = rectDistance(
+    const r = lot.rect;
+    const apron = rectDistance(
       { x0: r.x0 - LOT_APRON_M, x1: r.x1 + LOT_APRON_M, z0: r.z0 - LOT_APRON_M, z1: r.z1 + LOT_APRON_M },
       x,
       z,
     );
-    if (distance < LOT_BLEND_M) {
-      return closest.floor + (profile - closest.floor) * smoothstep(distance / LOT_BLEND_M);
+    if (apron === 0) {
+      const distance = rectDistance(r, x, z);
+      if (!holding || distance < nearest || (distance === nearest && lot.key < holding.key)) {
+        holding = lot;
+        nearest = distance;
+      }
+    } else if (apron < LOT_BLEND_M) {
+      const weight = 1 - smoothstep(apron / LOT_BLEND_M);
+      const odds = weight / (1 - weight);
+      pull += odds;
+      pulled += odds * lot.floor;
     }
+  }
+  if (holding) {
+    return holding.floor;
+  }
+  if (pull > 0) {
+    return (profile + pulled) / (1 + pull);
   }
   const boundary = rectDistance(layout.bounds, x, z);
   return profile + (natural - profile) * smoothstep(Math.min(1, boundary / SITE_BLEND_M));
 };
+
+/**
+ * @param {number} x
+ * @param {number} z
+ * @returns {Point}
+ */
+const voxelCentre = (x, z) => [(Math.floor(x * 2) + 0.5) / 2, (Math.floor(z * 2) + 0.5) / 2];
 
 // Standing surface of the actual half-metre voxel at this point, including neighbouring lot transitions.
 /**
@@ -154,8 +205,90 @@ export const layoutHeight = (layout, lots, [x, z], natural) => {
  * @param {number} x
  * @param {number} z
  */
-export const standingHeight = (layout, lots, x, z) => {
-  const cx = (Math.floor(x * 2) + 0.5) / 2;
-  const cz = (Math.floor(z * 2) + 0.5) / 2;
-  return Math.round(layoutHeight(layout, lots, [cx, cz], layout.ground) * 2) / 2 + 0.5;
+export const standingHeight = (layout, lots, x, z) =>
+  Math.round(layoutHeight(layout, lots, voxelCentre(x, z), layout.ground) * 2) / 2 + 0.5;
+
+/** @typedef {{ bounds: Rect; ground: number; terrain: TerrainFeature[]; lots: GroundLot[] }} GroundColumn */
+
+/**
+ * The profile and layout height of a site, each column reading only the features and lots that reach it, so a sample
+ * costs what is near it rather than every landform and lot of the site. Columns are squares of `span` metres. Lots are
+ * read in key order, so the answer does not depend on the order buildings were listed in.
+ * @param {BoundedProfile} layout
+ * @param {readonly GroundLot[]} lots
+ * @param {number} span
+ */
+export const groundIndex = (layout, lots, span) => {
+  /** @type {Map<number, Map<number, GroundColumn>>} */
+  const columns = new Map();
+  /** @type {GroundColumn} */
+  const open = { bounds: layout.bounds, ground: layout.ground, terrain: [], lots: [] };
+  /**
+   * @param {Rect} reach
+   * @param {(column: GroundColumn) => void} add
+   */
+  const each = (reach, add) => {
+    for (let cx = Math.floor(reach.x0 / span); cx <= Math.floor(reach.x1 / span); cx++) {
+      let row = columns.get(cx);
+      if (!row) {
+        row = new Map();
+        columns.set(cx, row);
+      }
+      for (let cz = Math.floor(reach.z0 / span); cz <= Math.floor(reach.z1 / span); cz++) {
+        let column = row.get(cz);
+        if (!column) {
+          column = { bounds: layout.bounds, ground: layout.ground, terrain: [], lots: [] };
+          row.set(cz, column);
+        }
+        add(column);
+      }
+    }
+  };
+  for (const feature of layout.terrain) {
+    each(featureReach(feature), (column) => column.terrain.push(feature));
+  }
+  // A cell-centre distance reaches a quarter metre past the rectangle, so the reach keeps a margin.
+  const lotReach = LOT_APRON_M + LOT_BLEND_M + 1;
+  const ordered = lots.slice().sort((a, b) => (a.key < b.key ? -1 : Number(a.key > b.key)));
+  for (const lot of ordered) {
+    const r = lot.rect;
+    each({ x0: r.x0 - lotReach, z0: r.z0 - lotReach, x1: r.x1 + lotReach, z1: r.z1 + lotReach }, (column) =>
+      column.lots.push(lot),
+    );
+  }
+  /**
+   * @param {number} x
+   * @param {number} z
+   */
+  const at = (x, z) => {
+    const row = columns.get(Math.floor(x / span));
+    if (!row) {
+      return open;
+    }
+    return row.get(Math.floor(z / span)) || open;
+  };
+  return {
+    /**
+     * @param {number} x
+     * @param {number} z
+     */
+    profile: (x, z) => profileHeight(at(x, z), x, z),
+    /**
+     * @param {Point} point
+     * @param {number} natural
+     */
+    height: (point, natural) => {
+      const column = at(point[0], point[1]);
+      return layoutHeight(column, column.lots, point, natural);
+    },
+    /**
+     * @param {number} x
+     * @param {number} z
+     */
+    standing: (x, z) => {
+      const centre = voxelCentre(x, z);
+      const column = at(centre[0], centre[1]);
+      return Math.round(layoutHeight(column, column.lots, centre, layout.ground) * 2) / 2 + 0.5;
+    },
+  };
 };
