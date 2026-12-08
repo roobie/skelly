@@ -18,7 +18,9 @@
 //   's'  on a storey with a stair, its flight: a rectangle `height + 1` long along the climb and at least two wide,
 //        rising one block a row to the storey above. The flight's foot, the row before it, is a reserved way, and so
 //        is the landing over its top row on the storey above. On the storey above, 's' over the flight is its well:
-//        no slab, reserved air for a climbing head. A flight never stands over the flight below.
+//        no slab, reserved air for a climbing head. A flight never stands over the flight below. The well and the
+//        landing are a stair head: roofed, and walled round where they meet the open, so no roof hangs over a deck. The
+//        well's sides are walled, glazed or railed, but where the drop to the tread below is a single step.
 //   '*'  above the ground storey, the roof of the storey below, open above: its slab and felt, and air over them
 //   '|'  above the ground storey, a double-height room: no slab, so the room below rises through this storey. Its
 //        edge is walls, window bays or blocks, such as a rail, so no floor of this storey stops at the drop.
@@ -31,11 +33,11 @@
 // and on the roof of the storey below above it. On the ground storey it stands on a poured slab when it adds
 // `pad: true`. A thing set in a wall's line, such as a roller door, adds `wall: true` so the wall closes over it.
 //
-// A cell is roofed when it is not ground, a way, '*' or in the open; a well is roofed when anything else on its storey
-// is. Storeys stack without overhangs: above the ground storey a storey roofs only cells the storey below roofs, and
-// every cell the storey below roofs is roofed again, '*' or in the open. The ground storey stands on the terrain where
-// no cellar is under it. Ways and slabs under the open sky are the ground storey's, and a cellar has no window bays and
-// nothing in the open.
+// A cell is roofed when it is not ground, a way, '*' or in the open. Storeys stack without overhangs: above the ground
+// storey a storey roofs only cells the storey below roofs, and every cell the storey below roofs is roofed again, '*' or
+// in the open. The ground storey stands on the terrain where no cellar is under it. Ways and slabs under the open sky
+// are the ground storey's, and a cellar has no doors, no window bays and nothing in the open. A thing set in a wall's
+// line is no taller than its storey, so it never reaches the slab of the storey above, whose legend may lack its mark.
 local windowSlots = import 'tools/jsonnet/lib/window-slots.libsonnet';
 local windowSizes = { casement: [3, 3], hinged: [4, 5] };
 local doorTall = 4;
@@ -78,7 +80,6 @@ local markAt(mark, entry, kind, covered, y, h) =
     else if kind == 'way' then (if y <= doorTall then '_' else ',')
     else if kind == 'ground' then ','
     else if kind == 'deck' then (if y == 1 then '~' else if y <= h then '.' else ',')
-    else if kind == 'well' then (if y <= doorTall then '_' else if y <= h then '.' else ',')
     else if y <= entry.tall then mark else ','
   )
   else if y == 0 then '='
@@ -167,21 +168,21 @@ local claim(mark, spawns) =
       for i in levels
     ],
     local kindAt(i, x, z) = if inside(x, z) then kinds[i][z][x] else 'ground',
-    // A well is roofed with the rest of its storey, so the well of a storey left open, a building's unfinished top,
-    // is open too.
-    local roofedStorey = [std.any([kinds[i][cell[1]][cell[0]] != 'well' && roofed(entryAt(i, cell[0], cell[1])) for cell in cells]) for i in levels],
     local covered = [
-      [[if kinds[i][z][x] == 'well' then roofedStorey[i] else roofed(entryAt(i, x, z)) for x in std.range(0, width - 1)] for z in std.range(0, depth - 1)]
+      [[roofed(entryAt(i, x, z)) for x in std.range(0, width - 1)] for z in std.range(0, depth - 1)]
       for i in levels
     ],
+    local roofedStorey = [std.any([covered[i][cell[1]][cell[0]] for cell in cells]) for i in levels],
     local coveredAt(i, x, z) = inside(x, z) && covered[i][z][x],
     local where(test) = [storeys[i].id for i in levels if std.any([test(i, cell[0], cell[1]) for cell in cells])],
     local slabbed = where(function(i, x, z) i != ground && yardGround(entryAt(i, x, z))),
     assert slabbed == [] : 'site "%s": storey %s has a way or a slab under the open sky; those are the ground storey\'s' % [spec.id, std.join(', ', slabbed)],
     local overGround = where(function(i, x, z) i <= ground && std.member(['deck', 'void'], kindAt(i, x, z))),
     assert overGround == [] : 'site "%s": storey %s has \'*\' or \'|\', which stand above the ground storey' % [spec.id, std.join(', ', overGround)],
-    local buried = where(function(i, x, z) i < ground && (open(entryAt(i, x, z)) || kindAt(i, x, z) == 'window')),
-    assert buried == [] : 'site "%s": cellar %s has a window bay or something in the open' % [spec.id, std.join(', ', buried)],
+    local buried = where(function(i, x, z) i < ground && (open(entryAt(i, x, z)) || std.member(['door', 'window'], kindAt(i, x, z)))),
+    assert buried == [] : 'site "%s": cellar %s has a door, a window bay or something in the open' % [spec.id, std.join(', ', buried)],
+    local reaching = where(function(i, x, z) std.get(entryAt(i, x, z), 'wall', false) && entryAt(i, x, z).tall > heights[i]),
+    assert reaching == [] : 'site "%s": storey %s has a thing in a wall\'s line taller than the storey' % [spec.id, std.join(', ', reaching)],
     // Above the ground storey nothing overhangs the storey below; the ground storey stands on the terrain beside a cellar.
     local overhung = where(function(i, x, z) i > ground && coveredAt(i, x, z) && !coveredAt(i - 1, x, z)),
     assert overhung == [] : 'site "%s": storey %s roofs a cell the storey below does not' % [spec.id, std.join(', ', overhung)],
@@ -234,6 +235,44 @@ local claim(mark, spawns) =
       if flights[i] != null && flightIssues(i, flights[i]) != []
     ],
     assert badFlights == [] : 'site "%s": the flight on storey %s' % [spec.id, std.join('; ', badFlights)],
+    local neighbours(x, z) = [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]],
+    local guards(i, x, z, kinds) = inside(x, z) && std.member(kinds, kindAt(i, x, z)) && !open(entryAt(i, x, z)),
+    // A well's sides are guarded as a double-height room's are, but over the flight's last tread, a step below the floor.
+    local exposedWells = [
+      storeys[i + 1].id
+      for i in stairs
+      if i < top && std.any([
+        kindAt(i + 1, cell[0], cell[1]) == 'well'
+        && flights[i].row(cell[0], cell[1]) < heights[i] - 1
+        && !std.all([guards(i + 1, n[0], n[1], ['well', 'wall', 'window', 'block']) for n in neighbours(cell[0], cell[1])])
+        for cell in cells
+      ])
+    ],
+    assert exposedWells == [] : 'site "%s": storey %s has a well beside a floor deeper than a step' % [spec.id, std.join(', ', exposedWells)],
+    // The stair head: the roofed room a flight's landing opens into, found by spreading from the landing through roofed
+    // cells short of walls, doors, windows and things set in a wall's line. Where it meets an unroofed cell, its roof
+    // would hang over the open.
+    local walled(i, x, z) = std.member(['wall', 'door', 'window', 'gap'], kindAt(i, x, z)) || std.get(entryAt(i, x, z), 'wall', false),
+    local within(i, x, z) = coveredAt(i, x, z) && !walled(i, x, z),
+    local key(x, z) = z * width + x,
+    local head(i, region) =
+      local grown = std.set(region + [
+        key(n[0], n[1])
+        for k in region
+        for n in neighbours(k % width, std.floor(k / width))
+        if within(i, n[0], n[1])
+      ]);
+      if std.length(grown) == std.length(region) then region else head(i, grown),
+    local openHeads = [
+      storeys[i + 1].id
+      for i in stairs
+      if i < top && std.any([
+        !coveredAt(i + 1, n[0], n[1])
+        for k in head(i + 1, std.set([key(cell[0], cell[1]) for cell in flights[i].landing]))
+        for n in neighbours(k % width, std.floor(k / width))
+      ])
+    ],
+    assert openHeads == [] : 'site "%s": storey %s has a stair head open to the sky; wall it in' % [spec.id, std.join(', ', openHeads)],
     // A room's anchor and the entrance are where a body stands, so each must fall on a cell left clear to stand on.
     local rooms = [
       { name: room, storey: i, at: storeys[i].rooms[room] }
@@ -266,9 +305,13 @@ local claim(mark, spawns) =
     ]),
     // A body stepping onto the first tread stands a block up while still over the foot, so the foot is reserved the
     // room's whole height.
-    local feet = { ['%d,%d,%d' % [i, cell[0], cell[1]]]: true for i in stairs for cell in flights[i].foot },
+    local feet = [
+      local foot = if flights[i] == null then [] else flights[i].foot;
+      [[std.member(foot, [x, z]) for x in std.range(0, width - 1)] for z in std.range(0, depth - 1)]
+      for i in levels
+    ],
     local cellMark(i, x, z, y) =
-      if y >= 1 && y <= heights[i] && std.objectHas(feet, '%d,%d,%d' % [i, x, z]) then '_'
+      if y >= 1 && y <= heights[i] && feet[i][z][x] then '_'
       else markAt(at(i, x, z), entryAt(i, x, z), kinds[i][z][x], covered[i][z][x], y, heights[i]),
     // A storey above the lowest stands on what the storey below shows over its room, its slab and its walls carried
     // through the slab, but where the cell opens into the storey below. The ground storey stands on a footing where

@@ -6,6 +6,7 @@ import {
 } from '@skelly/engine/internal/core/templates.ts';
 import type { Vec3 } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
+import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
 import { startupContent } from './baseRegistry.ts';
 
 const { registry } = startupContent();
@@ -203,4 +204,10 @@ it('covers every roof of a briefed building with one course of a roof-role mater
         .toBe(true);
     }
   }
+});
+
+it('refuses a work site whose stair head stands roofed but unwalled over an open storey', () => {
+  expect(() => compileJsonnetFile('packages/deadvox/test/fixtures/jsonnet/open-stair-head.jsonnet')).toThrow(
+    /stair head open to the sky/,
+  );
 });

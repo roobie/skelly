@@ -90,12 +90,12 @@ breach.breaking(shape.colliding({
         { position: [0.1, 0, 0.1], size: [0.15, 3.8, 0.15], color: timber },
         { position: [1.75, 0, 0.1], size: [0.15, 3.8, 0.15], color: timber },
         { position: [0, 0, 0], size: [2, 0.1, 1], color: timber },
-        { position: [0.1, 1.2, 0.8], size: [1.8, 2.6, 0.1], color: timber },
+        { position: [0.1, 1.2, 0.25], size: [1.8, 2.6, 0.1], color: timber },
       ] + [
         { position: [0.15 + 0.6 * x, 3.1, 0.35], size: [0.5, 0.3, 0.45] }
         for x in [0, 1, 2]
       ] + [
-        { position: [0.2 + 0.85 * x, 1.6, 0.5], size: [0.75, 1.2, 0.3], color: '#e5e04a' }
+        { position: [0.2 + 0.85 * x, 1.6, 0.35], size: [0.75, 1.2, 0.3], color: '#e5e04a' }
         for x in [0, 1]
       ],
     },
@@ -265,19 +265,33 @@ breach.breaking(shape.colliding({
       color: '#d0a21b',
       material: 'steel',
       breach: breach.sturdy,
-      // Sloped ends stepped in from the rim to the floor.
+      // Sloped ends stepped out from the floor to the rim: each course's sides run between its end panels, and a ledge
+      // joins each end panel to the one stepped out above it.
+      local course(k) = {
+        y: 0.15 + 0.8 * k,
+        tall: if k == 2 then 0.7 else 0.8,
+        front: 1.2 - 0.6 * k,
+        back: 5.8 + 0.6 * k,
+      },
       shape: [
-        { position: [0.1, 0, 1.4], size: [3.8, 0.15, 4.2] },
-        { position: [0, 0.15, 1], size: [0.15, 2.3, 5] },
-        { position: [3.85, 0.15, 1], size: [0.15, 2.3, 5] },
-        { position: [0.15, 0.15, 1.2], size: [3.7, 0.8, 0.15] },
-        { position: [0.15, 0.95, 0.6], size: [3.7, 0.8, 0.15] },
-        { position: [0.15, 1.75, 0], size: [3.7, 0.7, 0.15] },
-        { position: [0.15, 0.15, 5.65], size: [3.7, 0.8, 0.15] },
-        { position: [0.15, 0.95, 6.25], size: [3.7, 0.8, 0.15] },
-        { position: [0.15, 1.75, 6.85], size: [3.7, 0.7, 0.15] },
+        { position: [0, 0, 1.2], size: [4, 0.15, 4.6] },
         { position: [0.6, 0.15, 1.35], size: [2.8, 0.9, 4.3], color: '#6a5b48' },
-      ],
+      ] + std.flattenArrays([
+        local c = course(k);
+        [
+          { position: [0, c.y, c.front], size: [0.15, c.tall, c.back - c.front] },
+          { position: [3.85, c.y, c.front], size: [0.15, c.tall, c.back - c.front] },
+          { position: [0.15, c.y, c.front], size: [3.7, c.tall, 0.15] },
+          { position: [0.15, c.y, c.back - 0.15], size: [3.7, c.tall, 0.15] },
+        ] + (if k == 2 then [] else (
+          local up = course(k + 1);
+          [
+            { position: [0.15, up.y - 0.1, up.front], size: [3.7, 0.1, c.front - up.front + 0.15] },
+            { position: [0.15, up.y - 0.1, c.back - 0.15], size: [3.7, 0.1, up.back - c.back + 0.15] },
+          ]
+        ))
+        for k in [0, 1, 2]
+      ]),
       container: { pockets: [{ grid: [10, 18], handlingSimSeconds: 1.2 }] },
       searchNoise: { sound: 'player_strain' },
     },
@@ -369,6 +383,7 @@ breach.breaking(shape.colliding({
       ],
       container: { pockets: [{ grid: [8, 6], handlingSimSeconds: 1.2 }] },
     },
+    // No pickup or van wreck: those blueprints are a bed and a cargo box with no cab, chassis or wheels (#2310).
     hulk('site_hulk_tactical', 'Light tactical vehicle', [5, 4, 10], '#4e5d3f', 'light_tactical_vehicle',
          doors(['front_door', 'rear_door']) + ['side_lamp_near', 'side_lamp_far']),
     hulk('site_hulk_cargo_truck', 'Cargo truck', [6, 6, 14], '#4e5d3f', 'military_cargo_truck',

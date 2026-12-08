@@ -195,7 +195,8 @@ the author can find the variant without replaying draws. The rules, cheap ones f
   (`packages/engine/src/core/templateSpatial.ts`, `templateStoreyIssues`).
 - **styles**: every style a piece can be built in, through any slot variant, seam or styled
   outer ref, must be in the brief's set, because a style decides materials and any variant
-  can be drawn.
+  can be drawn. A style an outer ref names must also reach some piece: a slot's own style
+  overrides it, and a place that asks for a style must not get another without a word.
 - **doorways**: every alternative of a doorway slot leaves the doorway passable; see
   [Doorways](#doorways).
 - **entrance**: a body walking from the entrance through reserved circulation and doorways
@@ -741,7 +742,11 @@ climbing head needs, and the spatial check decides whether it is: a climbing bod
 than a cell and taller than the clear height over the lower treads, so the opening depends on
 the storey height. The foot is reserved the room's whole height, because a body stepping onto
 the first tread already stands a block up while still over the foot. A flight never stands
-over the flight below, so an `s` over a flight is always its well.
+over the flight below, so an `s` over a flight is always its well. The well and the landing
+are a stair head, roofed and walled in where they meet the open: a roof over them alone would
+hang over a deck with nothing under its edges, so a storey left open, a building site's
+unfinished top, reaches its deck through a stair hut. The well's sides are guarded as a
+double-height room's are, but where the drop to the last tread is one step.
 
 **A set-back storey keeps the roof below.** A storey smaller than the one below, such as a
 checkpoint's watch tower, leaves the lower roof in its own plan as roof open above, so the
@@ -776,7 +781,8 @@ house, so every placement, pool row, layout or ask that names the site gets any 
 without naming one. The style applies to the whole nested build, so walls and roof always
 match; a style chosen per slot would draw them apart, and a styled pool row would leave layouts
 and asks with one look. Since the wrapper names each style, the fit check proves the build in
-every one ([Fit check](#fit-check), styles). See `mods/skelly.deadvox.work-sites/site-kit.libsonnet`,
+every one, and refuses a place that names a style for the wrapper, whose slot would override
+it ([Fit check](#fit-check), styles). See `mods/skelly.deadvox.work-sites/site-kit.libsonnet`,
 `site`.
 
 **The yard belongs to the building.** A depot's fence, a checkpoint's sandbags and a building
