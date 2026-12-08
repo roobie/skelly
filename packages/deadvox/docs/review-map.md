@@ -29,7 +29,8 @@ area-samples the same baseline cover as the paper-terrain sampler, not satellite
 pixels, so scattered young trees do not become map symbols. This preview is development
 evidence, not carried-paper completion (#1483). See
 `packages/presentation/src/render/paperMapRender.ts`, `createGroundCoverSampler`, and
-`packages/presentation/src/render/siteMap.ts`, `siteMapPixels`.
+`packages/presentation/src/render/siteMap.ts`, `siteMapPixels`. The topographic view shows standing water in its block
+colour over the height tint, so a site's ponds read where its relief holds them.
 
 ## Destinations
 

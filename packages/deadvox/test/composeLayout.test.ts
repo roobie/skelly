@@ -648,7 +648,7 @@ const roadScenario = (links: ComposedSiteDef['links']): ComposedSiteDef => {
   return {
     ...base,
     id: 'fixture_roads',
-    start: { ask: 'homestead' },
+    start: { ask: 'homestead', stand: 'door' },
     asks: [
       { kind: 'place', id: 'homestead', template: 'fixture_homestead', supplies: [] },
       {

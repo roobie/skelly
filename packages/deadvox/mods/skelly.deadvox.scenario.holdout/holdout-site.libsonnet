@@ -85,6 +85,25 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
       { polygon: [[-340, -260], [-40, -260], [-40, -40], [-340, -40]], profile: 'meadow' },
       { polygon: [[200, 40], [400, 40], [400, 220], [200, 220]], profile: 'meadow' },
     ],
+    // Rolling hills cut by a valley or two, with a ridge line or two, ponds and a small lake in the hollows; see
+    // `packages/deadvox/docs/holdout.md`, "Relief".
+    relief: {
+      // Well under a block a column with the ground's noise added, so every open slope is a walk.
+      maxGrade: 0.45,
+      // Edge anchors stand on the bounds' rim, so the band keeps their arrivals on calm ground.
+      edgeMetres: 40,
+      aroundFixedMetres: 30,
+      attempts: 64,
+      forms: [
+        { kind: 'ridge', count: [1, 2], lengthMetres: [350, 600], widthMetres: [80, 110], bendMetres: 80, riseMetres: [8, 12] },
+        { kind: 'valley', count: [1, 2], lengthMetres: [450, 750], widthMetres: [60, 90], bendMetres: 120, depthMetres: [4, 7] },
+        { kind: 'hill', count: [4, 7], radiusMetres: [60, 120], aspect: [1, 1.6], riseMetres: [4, 9] },
+      ],
+      water: [
+        { count: [2, 3], radiusMetres: [28, 36], aspect: [1, 1.4], depthMetres: [4, 5], leastDepthMetres: 0.5, freeboardMetres: 0.25, shoreMetres: 3 },
+        { count: [1, 1], radiusMetres: [50, 65], aspect: [1, 1.5], depthMetres: [5, 6.5], leastDepthMetres: 1, freeboardMetres: 0.25, shoreMetres: 4 },
+      ],
+    },
     start: { ask: 'shelter' },
     placement: { apronMetres: 2, attempts: 1000 },
     asks: [
