@@ -2,6 +2,7 @@
 read_if:
   - you're designing or implementing Holdout's world, encounters or progression
   - you're changing Holdout's power plant, wave attention or high-ground threats
+  - you're changing Holdout's wave pacing, its wave roster or where waves arrive
   - you're authoring Holdout PoIs or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
   - you're changing the start's parked 4x4, its fuel or its wear
@@ -241,13 +242,29 @@ rule.
 
 ## Waves and attention
 
-Early daylight is preparation time, not permanent immunity from new arrivals. The opening
-night restriction expires as the run ages so a defended home must eventually survive
-pressure during excursions too. Small probes introduce that pressure before the larger
-waves, while distinct kind groups let fast enemies lead rather than inherit a brute's pace.
-Loot-bearing variants remain worth fighting, but their rewards must not replace specialist
-site raids. Independent arrival-side draws keep the initial rule simple; repeated sides are
-valid outcomes. See `mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
+Holdout's waves come from a seeded wave director: a small probe most nights and a big wave
+every few days, each spending a share of a threat that grows with the run; see
+`docs/decisions/0010-composed-sites.md`, "Wave director", and
+`mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
+
+- **Night first, then any time.** For the first five days every wave waits for night;
+  after that a wave arrives whenever it is due, day or night. Daylight starts as a break
+  from new arrivals for scavenging and building, and its ending makes a defended home
+  meet pressure during excursions too. Surviving waves and local enemies keep the early
+  days from being safe.
+- **Probes from the first night, big waves later.** The first probe comes on the first
+  night, and the first big wave no earlier than three days into the run, so the pressure
+  starts at once while a preparation window before a real threat remains.
+- **Mixed waves move per kind.** Each kind in a wave moves as its own group from one shared
+  release point towards one shared target, so fast kinds arrive ahead of slow ones. This
+  reuses the horde model unchanged and gives a wave a vanguard.
+- **Loot-bearing shamblers join waves.** The military, medic, worker and farmer shamblers
+  come with their pockets, priced like shamblers because they fight like them; military
+  ones unlock later. Their pockets reward fighting a wave, but must not make defending
+  home an easier replacement for specialist-site raids.
+- **Arrival sides are drawn uniformly.** Holdout has an arrival anchor on each side of its
+  land, and each wave draws one independently, so a side may repeat. This is provisional:
+  a procedural pattern of sides may replace it once play shows a need.
 
 The plant anchors both the player's investment and wave attraction. Waves remain the
 forcing function because they come regardless of optional PoI fights, and the plant

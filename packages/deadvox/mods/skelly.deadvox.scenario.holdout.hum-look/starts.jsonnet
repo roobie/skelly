@@ -1,9 +1,10 @@
 local site = import '../skelly.deadvox.scenario.holdout/holdout-site.libsonnet';
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 local only(rows, id) = [row for row in rows if row.id == id][0];
-local holdout = std.objectRemoveKey(site.scenario(site.debugWaves), 'waves');
+local holdout = site.scenario(site.debugWaves);
 local actors = (import '../skelly.deadvox.actors/enemies.jsonnet').actors;
-local waveActors = [only(actors, 'shambler')];
+// The kinds open to the first wave, which is due before any later kind unlocks.
+local waveActors = [only(actors, row.actor) for row in holdout.waves.roster if row.unlockGameHours == 0];
 local hum = only((import 'packages/mods/skelly.electric-power/thermal-plant.jsonnet').powerDevices, 'turbo_generator').hum;
 local wall = [sense for sense in (import 'packages/mods/skelly.senses/senses.jsonnet').senses if sense.capability == 'player'][0].wall;
 // The farthest the first wave's worst-hearing kind hears the hum with a wall between, as
@@ -27,13 +28,11 @@ local half = std.floor(reach / (2 * std.sqrt(2)) * 2) / 2;
     population+: { roaming: [] },
     // Half the square's side from the door: always resolvable, since a square's farthest corner from any point in it
     // is farther, and far enough that the wave walks in rather than appearing at the door.
+    // Unsided and with a spawn-sized margin: Holdout keeps its side anchors apart with a margin wider than this square.
     anchors: [std.objectRemoveKey(only(super.anchors, 'north_road'), 'side') + {
-      id: 'within_hum', minDistance: half, spawnMarginMetres: 4,
+      id: 'within_hum', minDistance: half, spawnMarginMetres: 2,
     }],
-    eventRules: [{
-      id: 'hum_probe', trigger: { kind: 'elapsed', afterGameHours: 0.1 },
-      effects: [{ kind: 'releaseHorde', members: [{ actor: 'shambler', count: 3 }], at: 'within_hum' }],
-    }],
+    waves+: { edges: ['within_hum'] },
   }],
   starts: [kit.fixture + kit.notSiteDefault + {
     id: 'holdouthumlook',

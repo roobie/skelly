@@ -7,7 +7,7 @@
           "id": "within_hum",
           "kind": "edge",
           "minDistance": 10.5,
-          "spawnMarginMetres": 4,
+          "spawnMarginMetres": 2,
           "woodlandDensityFloor": 0.10000000000000001
         }
       ],
@@ -27,27 +27,6 @@
       },
       "compression": "player",
       "decalLimit": 48,
-      "eventRules": [
-        {
-          "effects": [
-            {
-              "at": "within_hum",
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 3
-                }
-              ]
-            }
-          ],
-          "id": "hum_probe",
-          "trigger": {
-            "afterGameHours": 0.10000000000000001,
-            "kind": "elapsed"
-          }
-        }
-      ],
       "ground": 21,
       "guarantee": {},
       "hordeCountBudget": 64,
@@ -69,6 +48,108 @@
       "settlementKind": "rural",
       "start": {
         "ask": "power_plant"
+      },
+      "waves": {
+        "beats": [
+          {
+            "firstSlot": 0,
+            "gaps": [
+              {
+                "slots": 1,
+                "weight": 4
+              },
+              {
+                "slots": 2,
+                "weight": 1
+              }
+            ],
+            "id": "debug",
+            "share": [0.14999999999999999, 0.29999999999999999],
+            "within": {
+              "fromGameHours": 0.050000000000000003,
+              "toGameHours": 0.10000000000000001
+            }
+          }
+        ],
+        "edges": ["within_hum"],
+        "horizonGameHours": 8760,
+        "roster": [
+          {
+            "actor": "shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "crawler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "farmer_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "worker_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "medic_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "military_shambler",
+            "cost": 1,
+            "unlockGameHours": 120
+          },
+          {
+            "actor": "runner",
+            "cost": 2,
+            "unlockGameHours": 48
+          },
+          {
+            "actor": "acid_zombie",
+            "cost": 6,
+            "unlockGameHours": 120
+          },
+          {
+            "actor": "brute_shambler",
+            "cost": 8,
+            "unlockGameHours": 168
+          },
+          {
+            "actor": "leaper",
+            "cost": 8,
+            "unlockGameHours": 216
+          },
+          {
+            "actor": "amalgam",
+            "cost": 24,
+            "most": 2,
+            "unlockGameHours": 288
+          }
+        ],
+        "slotGameHours": 24,
+        "threat": [
+          {
+            "atGameHours": 0,
+            "threat": 12
+          },
+          {
+            "atGameHours": 240,
+            "threat": 40
+          },
+          {
+            "atGameHours": 720,
+            "threat": 100
+          },
+          {
+            "atGameHours": 2160,
+            "threat": 240
+          }
+        ]
       },
       "woodlands": [
         {

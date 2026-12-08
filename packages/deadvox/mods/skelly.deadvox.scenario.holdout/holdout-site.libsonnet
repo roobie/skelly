@@ -68,6 +68,7 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
   stockpiles: [starterStockpile, boardStockpile, sheetStockpile],
   plant: plant,
   destinations: destinations,
+  // A null director leaves the site with no waves, for looks that must not be cut short.
   scenario(director):: {
     id: 'holdout',
     kind: 'composedSite',
@@ -121,8 +122,7 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
       for edge in [['north_road', 'n'], ['east_road', 'e'], ['south_road', 's'], ['west_road', 'w']]
     ],
     hordeCountBudget: 64,
-    eventRules: [],
-    waves: director,
+    [if director != null then 'waves']: director,
   },
   // A plant hand: enough mechanics to know the spares and fit any part the plant can fail on.
   start: kit.common + {

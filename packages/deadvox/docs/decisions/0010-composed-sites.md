@@ -195,10 +195,9 @@ beats land in, so "a probe most nights and a big wave every few" is two beats of
 mechanism rather than two mechanisms. A beat may hold a due wave for a day phase; the
 compiler does not know the start's time of day, since two starts on one site would
 otherwise compose different worlds, so the phase condition is what keeps a wave to the
-night. A phase restriction may expire relative to the rule's run anchor, so a wave already
-waiting when the preparation period ends is released too. Keeping that deadline in the
-ordinary event condition preserves the same behaviour across save/load without a second
-director clock. See `packages/engine/src/core/eventRules.ts`, `advanceEventRules`.
+night. A beat may also end its hold: only waves due before a set time since the run started
+carry the phase condition. The compiler knows each wave's due time on that same clock, so the
+deadline needs no new runtime condition and leaves the session's event rules unchanged.
 
 A wave's size is a threat budget: the threat curve at its due time times a share drawn
 for the beat. It is spent on roster rows drawn uniformly among those unlocked, affordable
@@ -211,13 +210,14 @@ Each beat's gaps, each wave's arrival time and edge, and each wave's size draw f
 own seeded streams. Retuning costs or the threat curve then moves no arrival time or edge
 on a seed, so one world can compare two tunings. An edge is drawn per wave from named
 anchors rather than as a fresh point, because only anchor resolution gives an arrival
-cleared, flattened ground. An edge anchor may constrain its side so a uniform draw among
-side anchors actually samples distinct approaches rather than several points on the same
-side. See `packages/engine/src/core/composeLayout.ts`, `edgeCell`.
+cleared, flattened ground. An edge anchor may name the side it stands on, so a draw among
+one anchor per side picks between distinct approaches rather than between points that
+happened to resolve on one side. See `packages/engine/src/core/composeLayout.ts`, `edgeCell`.
 
 Validation refuses a director without a horde count budget, an edge that names no anchor,
-an arrival outside its slot, and a roster row that is unknown, cannot join a horde, repeated,
-may exceed the budget, or that no wave could field once it unlocks. The compiler also refuses
+an arrival outside its slot, a phase deadline on a beat with no phases, and a roster row
+that is unknown, cannot join a horde, repeated, may exceed the budget, or that no wave
+could field once it unlocks. The compiler also refuses
 any compiled release over the budget, guarding the bound the session relies on. See
 `packages/engine/src/core/waveDirector.ts`, `wavesIssues`.
 

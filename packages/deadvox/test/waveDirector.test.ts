@@ -57,13 +57,17 @@ const effectOf = (rule: EventRuleDef) => rule.effects[0]!;
 const total = (rule: EventRuleDef) => effectOf(rule).members.reduce((sum, { count }) => sum + count, 0);
 
 describe('wave director', () => {
-  it('carries a beat’s phase deadline into its runtime condition', () => {
+  it('holds only the waves due before a beat’s phase deadline to its phases', () => {
     const beat = director().beats[0]!;
-    const deadline = gameHours(5 * DAY);
-    const rules = compose(1, director({ beats: [{ ...beat, phasesUntilGameHours: deadline }] }));
-    expect(rules.length).toBeGreaterThan(0);
+    const deadline = gameHours(10 * DAY);
+    const rules = SEEDS.flatMap((seed) => compose(seed, director({ beats: [{ ...beat, phasesUntilGameHours: deadline }] })));
+    const held = rules.filter((rule) => rule.trigger.afterGameHours < deadline);
+    expect(held.length).toBeGreaterThan(0);
+    expect(held.length).toBeLessThan(rules.length);
     for (const rule of rules) {
-      expect(rule.conditions).toEqual([{ kind: 'dayPhase', phases: beat.phases, untilGameHours: deadline }]);
+      expect(rule.conditions).toEqual(
+        rule.trigger.afterGameHours < deadline ? [{ kind: 'dayPhase', phases: beat.phases }] : [],
+      );
     }
   });
 

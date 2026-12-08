@@ -163,15 +163,10 @@ export const composeWaves = (composition: WaveComposition): EventRuleDef[] => {
           {
             id: `wave:${beat.id}:${slot}`,
             trigger: { kind: 'elapsed' as const, afterGameHours: gameSeconds(due) },
-            conditions: beat.phases
-              ? [
-                  {
-                    kind: 'dayPhase' as const,
-                    phases: [...beat.phases],
-                    ...(beat.phasesUntilGameHours === undefined ? {} : { untilGameHours: beat.phasesUntilGameHours }),
-                  },
-                ]
-              : [],
+            conditions:
+              beat.phases && (beat.phasesUntilGameHours === undefined || due < beat.phasesUntilGameHours)
+                ? [{ kind: 'dayPhase' as const, phases: [...beat.phases] }]
+                : [],
             effects: [{ kind: 'releaseHorde' as const, members, at: [...cell] as [number, number, number] }],
           },
         ];

@@ -89,13 +89,13 @@
             "id": "look",
             "share": [0.80000000000000004, 1],
             "within": {
-              "fromGameHours": 0.10000000000000001,
-              "toGameHours": 0.20000000000000001
+              "fromGameHours": 0.050000000000000003,
+              "toGameHours": 0.10000000000000001
             }
           }
         ],
         "edges": ["north_road", "east_road", "south_road", "west_road"],
-        "horizonGameHours": 6,
+        "horizonGameHours": 1.5,
         "roster": [
           {
             "actor": "shambler",
@@ -154,7 +154,7 @@
             "unlockGameHours": 0
           }
         ],
-        "slotGameHours": 2,
+        "slotGameHours": 0.25,
         "threat": [
           {
             "atGameHours": 0,

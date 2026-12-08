@@ -252,28 +252,6 @@ describe('scenario event rules', () => {
     expect(f.released()).toBe(1);
   });
 
-  it('releases a phase-held wave at the restriction deadline, including after a save', async () => {
-    const cycle = requireDayCycle(registry);
-    const probe = fixture(waveRule(NEAR));
-    const other = (['night', 'day'] as const).find((phase) => phase !== dayPhaseAt(cycle, probe.due).phase)!;
-    const until = AFTER + gameHours(0.01);
-    const rule = waveRule(NEAR, [{ kind: 'dayPhase', phases: [other], untilGameHours: until }]);
-    const f = fixture(rule);
-    f.jump(f.due);
-    expect(f.fired()).toBeUndefined();
-    const restored = fixture(rule, await roundTrip(f.capture()));
-    restored.session.sim.paused = false;
-    const deadline = f.session.scenarioRun!.startedAtGameTimestamp + until;
-    expect(dayPhaseAt(cycle, deadline).phase).not.toBe(other);
-    restored.jump(deadline - gameHours(0.005));
-    expect(restored.fired()).toBeUndefined();
-    restored.jump(deadline);
-    expect(restored.released()).toBe(1);
-    expect(restored.fired()).toBeGreaterThanOrEqual(deadline);
-    restored.jump(deadline + gameHours(0.01));
-    expect(restored.released()).toBe(1);
-  });
-
   it.each([
     ['below', 1, true],
     ['at', 2, true],

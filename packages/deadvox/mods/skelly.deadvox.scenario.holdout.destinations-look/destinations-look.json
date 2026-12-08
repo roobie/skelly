@@ -273,7 +273,6 @@
       },
       "compression": "player",
       "decalLimit": 48,
-      "eventRules": [],
       "ground": 21,
       "guarantee": {
         "building_materials": 3,

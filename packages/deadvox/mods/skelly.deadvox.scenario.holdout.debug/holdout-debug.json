@@ -273,7 +273,6 @@
       },
       "compression": "player",
       "decalLimit": 48,
-      "eventRules": [],
       "ground": 21,
       "guarantee": {
         "building_materials": 3,
@@ -327,14 +326,18 @@
             "gaps": [
               {
                 "slots": 1,
+                "weight": 4
+              },
+              {
+                "slots": 2,
                 "weight": 1
               }
             ],
             "id": "debug",
-            "share": [0.29999999999999999, 0.5],
+            "share": [0.14999999999999999, 0.29999999999999999],
             "within": {
-              "fromGameHours": 0.10000000000000001,
-              "toGameHours": 0.20000000000000001
+              "fromGameHours": 0.050000000000000003,
+              "toGameHours": 0.10000000000000001
             }
           }
         ],

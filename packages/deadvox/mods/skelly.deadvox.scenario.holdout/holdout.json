@@ -962,7 +962,6 @@
       },
       "compression": "player",
       "decalLimit": 48,
-      "eventRules": [],
       "ground": 21,
       "guarantee": {
         "building_materials": 3,
@@ -1029,7 +1028,7 @@
             "share": [0.69999999999999996, 1],
             "within": {
               "fromGameHours": 0.10000000000000001,
-              "toGameHours": 24
+              "toGameHours": 14
             }
           },
           {
@@ -1050,7 +1049,7 @@
             "share": [0.14999999999999999, 0.29999999999999999],
             "within": {
               "fromGameHours": 0.10000000000000001,
-              "toGameHours": 8
+              "toGameHours": 14
             }
           }
         ],

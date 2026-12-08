@@ -9,9 +9,9 @@ read_if:
 Open `/?start-mod=skelly.deadvox.scenario.holdout.hum-look#{debug:true}`.
 
 The look stands Holdout's own plant alone, with its module producing from the start, so the check spends no time on a
-restoration; see `running-plant.jsonnet`. Holdout's first wave keeps its authored horde and comes within a minute, as in
-the Holdout debug look. Its release point stays inside the reach at which the wave hears the hum through a wall, so
-whichever edge the wave appears at, the hum is what it follows; see `starts.jsonnet`, `reach`, and
+restoration; see `running-plant.jsonnet`. The first wave is the one Holdout's director draws for the
+Holdout debug look, and comes within a minute. Its release point stays inside the reach at which each kind that wave
+can field hears the hum through a wall, so wherever the wave appears, the hum is what it follows; see `starts.jsonnet`, `reach`, and
 `packages/deadvox/test/holdoutHumLook.test.ts`. The site authors one module, so the look shows one source.
 
 No debug overlay draws a horde's target, so the wave's path is the readout. Open Diagnostics → Live readouts in the
