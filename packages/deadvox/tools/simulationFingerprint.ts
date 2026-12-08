@@ -437,9 +437,14 @@ function trackableModuleFor(
   }
   if (
     extension === '.json' &&
-    ['src/config/', 'src/feasibility/', 'thing-core/', 'asset-models/', RAPIER_SUPPLY_PREFIX].some((prefix) =>
-      relativePath.startsWith(prefix),
-    )
+    [
+      'src/config/',
+      'src/feasibility/',
+      `${ENGINE_PREFIX}core/`,
+      'thing-core/',
+      'asset-models/',
+      RAPIER_SUPPLY_PREFIX,
+    ].some((prefix) => relativePath.startsWith(prefix))
   ) {
     return { file, relativePath, binary: false };
   }

@@ -12,6 +12,7 @@ import { startupContent } from './baseRegistry.ts';
 const { registry } = startupContent();
 const OPEN_STAIR_HEAD = /stair head open to the sky/;
 const PIERCED_SLAB = /taller than its storey under a slab or a roof/;
+const OFF_STANDING = /hall not where a body stands/;
 const blockAt = (template: CompiledTemplate, [x, y, z]: Vec3) =>
   template.blocks[x + template.size[0] * (z + template.size[2] * y)]!;
 const solidCells = (template: CompiledTemplate) =>
@@ -211,6 +212,12 @@ it('covers every roof of a briefed building with one course of a roof-role mater
 it('refuses a work site whose stair head stands roofed but unwalled over an open storey', () => {
   expect(() => compileJsonnetFile('packages/deadvox/test/fixtures/jsonnet/open-stair-head.jsonnet')).toThrow(
     OPEN_STAIR_HEAD,
+  );
+});
+
+it('refuses a work site whose room anchor stands a body against a wall', () => {
+  expect(() => compileJsonnetFile('packages/deadvox/test/fixtures/jsonnet/wall-side-anchor.jsonnet')).toThrow(
+    OFF_STANDING,
   );
 });
 
