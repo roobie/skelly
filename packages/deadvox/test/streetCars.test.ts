@@ -17,6 +17,7 @@ import { baseSources } from '../src/product/content.ts';
 import { startupContent } from './baseRegistry.ts';
 import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterialContent } from './economyFixtures.ts';
 import { defaultStartOf } from './fixtures/scenario.ts';
+import { vehicleContent } from './fixtures/vehicleContent.ts';
 
 const { registry, issues } = startupContent();
 const cityScenarios = [...registry.scenarios.values()].filter((scenario) => scenario.kind === 'assembledCity');
@@ -111,19 +112,8 @@ it('keeps the street surface under every placed item standing on a street cell',
 
 // A wreck look over a content vehicle blueprint takes its finishes from the blueprint's fittings, and its blocks
 // from the same fitted collision the renderer draws, so it is refused when that collision blocks nowhere or
-// spills outside the piece. The vehicle content it refers to, not the whole base, keeps the case light.
-const VEHICLE_BASE = [
-  'vehicles.json',
-  'ground-vehicles-sounds.json',
-  'models-items.json',
-  'inventory.json',
-  'item-wear.json',
-  'natural-sounds.json',
-  'sounds-impact.json',
-];
-const vehicleFixtureSources = baseSources.filter(({ source }) =>
-  VEHICLE_BASE.some((file) => source.endsWith(`/${file}`)),
-);
+// spills outside the piece.
+const vehicleFixtureSources = vehicleContent(baseSources);
 const wreckVehicle = { blueprint: 'police_car', removed: [] as string[], solidFill: 0.4 };
 const checkWreck = (
   override: Partial<typeof wreckVehicle>,

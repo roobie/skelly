@@ -29,6 +29,7 @@ import {
   CityUndergroundSchema,
   FixedLootOverride,
   LayoutRect,
+  ParkedVehicleFields,
   PerimeterCrossingSchema,
   SiteLayoutSchema,
 } from './layouts.ts';
@@ -255,6 +256,9 @@ const PlaceAskSchema = strictObject({
   /** Metres the ask owns: its footprint with the apron, and the road transitions docked at its gates, stand wholly
    * inside in the turn they take, so a large compound cannot spill into a neighbour's area. */
   within: optional(LayoutRect),
+  /** Vehicles parked beside the building, on its lot's floor: each at template cells [x, z] and a facing as the template
+   * stands unturned, so the building's turn carries both. Needs a template. */
+  vehicles: optional(array(strictObject({ ...ParkedVehicleFields, at: tuple([CellCoordinate, CellCoordinate]) }))),
 });
 
 /** Who stands around a filled cell's building: a seeded count of a weighted actor mix, set on open ground near it. */
@@ -438,6 +442,10 @@ export const ComposedSiteSchema = strictObject({
       check(
         (ask) => ask.kind !== 'place' || ask.at === undefined || ask.distance === undefined,
         'needs at or distance, not both',
+      ),
+      check(
+        (ask) => ask.kind !== 'place' || ask.vehicles === undefined || ask.template !== undefined,
+        'vehicles need a template',
       ),
     ),
   ),

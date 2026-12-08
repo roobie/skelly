@@ -94,7 +94,14 @@ local liquidRecoveryStock = [
       grid: 'test_house',
     },
     bays: bays,
-    vehicles: [{ blueprint: 'hatchback', placementKey: 'testHouse.parked-hatchback' } + bays[0]],
+    vehicles: [
+      { blueprint: 'hatchback', placementKey: 'testHouse.parked-hatchback' } + bays[0],
+      // The drivable six-wheeler, too long for a bay. Its diesel tank stays empty until consumption lands (#2299).
+      {
+        blueprint: 'military_cargo_truck_bogie', placementKey: 'testHouse.bogie-truck', position: [-30, 21, 5],
+        facing: 'n',
+      },
+    ],
     actors: [],
     woodlands: [{ polygon: [[-85, -65], [-32, -65], [-28, -18], [-26, 45], [-80, 65]], profile: 'woodland' }],
     tracks: [

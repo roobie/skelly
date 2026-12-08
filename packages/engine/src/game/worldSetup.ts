@@ -248,7 +248,7 @@ export function createWorldSetup(
       { bottom: scale.minCy * CHUNK, top: (scale.maxCy + 1) * CHUNK - 1 },
       [
         ...authoredSkyBoxes(built?.authoredPlacements ?? []),
-        ...layoutVehicleSkyBoxes(registry, config.site, scale.blockSize),
+        ...layoutVehicleSkyBoxes(registry, built?.vehicles ?? [], scale.blockSize),
       ],
     ),
     site: built,

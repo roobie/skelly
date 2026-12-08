@@ -11,6 +11,7 @@ import { type CargoCells, cargoGrid, fitIssue, placementRegion } from './cargoSp
 import type { Registry } from './content.ts';
 import { admitsType } from './holders.ts';
 import type { Item } from './items.ts';
+import { vesselAccepts } from './liquids.ts';
 import type {
   ContentSection,
   ItemDef,
@@ -134,7 +135,16 @@ const voiceIssues = (part: NonNullable<ItemDef['vehicle']>, { sounds }: Pick<Reg
   return issues;
 };
 
-const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>, registry: Pick<Registry, 'sounds'>): PathIssue[] => {
+/** An engine burns a liquid some pack registers, so a typo is refused at the engine rather than at every tank. */
+const engineFuelIssues = (
+  { engine }: NonNullable<ItemDef['vehicle']>,
+  { liquids }: Pick<Registry, 'liquids'>,
+): PathIssue[] => (engine && !liquids.has(engine.fuel) ? [['.vehicle.engine.fuel', `no liquid "${engine.fuel}"`]] : []);
+
+const partMetadataIssues = (
+  part: NonNullable<ItemDef['vehicle']>,
+  registry: Pick<Registry, 'sounds' | 'liquids'>,
+): PathIssue[] => {
   const issues: PathIssue[] = [];
   if (part.cargoSpace && !part.addon) {
     issues.push(['.vehicle.addon', 'a cargo space needs an add-on face requirement']);
@@ -154,7 +164,7 @@ const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>, registry: Pic
   if (antiRoll) {
     issues.push(['.vehicle.antiRoll', antiRoll]);
   }
-  issues.push(...driveDataIssues(part), ...voiceIssues(part, registry));
+  issues.push(...driveDataIssues(part), ...voiceIssues(part, registry), ...engineFuelIssues(part, registry));
   if (part.tyre !== undefined && !part.capabilities.includes('wheel') && !part.capabilities.includes('track')) {
     issues.push(['.vehicle.tyre', 'only a wheel or track part has a tyre']);
   }
@@ -356,6 +366,32 @@ const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[])
       )
     : [];
 
+/**
+ * Fuel tanks that do not take what an engine of the same vehicle burns: a petrol tank on a diesel truck could never be
+ * filled with the fuel that runs it.
+ */
+const fuelIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  const burnt = fittings.flatMap(({ part }) => {
+    const fuel = registry.items.get(part)?.vehicle?.engine?.fuel;
+    return fuel === undefined ? [] : [{ engine: part, fuel }];
+  });
+  return fittings.flatMap(({ part }, i): PathIssue[] => {
+    const item = registry.items.get(part);
+    if (!(item?.vessel && item.vehicle?.capabilities.includes('fuel'))) {
+      return [];
+    }
+    const { vessel } = item;
+    return burnt
+      .filter(({ fuel }) => !vesselAccepts(vessel, fuel))
+      .map(
+        ({ engine, fuel }): PathIssue => [
+          `.fittings[${i}]`,
+          `fuel tank "${part}" does not take "${fuel}", which engine "${engine}" burns`,
+        ],
+      );
+  });
+};
+
 /** A blueprint's own issues; it is placed only once its references and parts are sound. */
 const blueprintIssues = (
   registry: Registry,
@@ -376,6 +412,7 @@ const blueprintIssues = (
     ...(addons ? placementIssues(registry, fittings, cellMetres) : []),
     ...couplingIssues(registry, fittings),
     ...driveIssues(registry, fittings),
+    ...fuelIssues(registry, fittings),
   ];
 };
 

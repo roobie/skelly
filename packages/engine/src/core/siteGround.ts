@@ -1,6 +1,6 @@
 // The ground a site layout builds, from one place: the site builds it, and composition reads it before the site
 // exists, so a composed anchor stands on the ground the player will meet.
-import { buildingFootprint, layoutBuildingSite, placementOf } from './authoredPlacement.ts';
+import { buildingFootprint, layoutBuildingSite, parkedLots, placementOf } from './authoredPlacement.ts';
 import { lotOf } from './authoredTerrain.mjs';
 import type { AuthoredGroundData } from './authoredTerrainEvaluator.ts';
 import { claimed } from './capabilities.ts';
@@ -10,6 +10,7 @@ import type { SiteLayoutDef } from './schema.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import { loadedCatalogue, type ShowroomCatalogue, slotPlacement } from './showroom.ts';
 import { type Placement, placedSpawns } from './templates.ts';
+import { parkedOutline } from './vehicleProjection.ts';
 
 /** What a layout places, compiled once for its ground and for whoever reads the placements beside it. */
 export interface LayoutPieces {
@@ -29,8 +30,10 @@ export const layoutPieces = (registry: Registry, seed: number, layout: SiteLayou
 });
 
 /**
- * The inputs of a layout's ground: its buildings' lots, its tracks and the trails and steps its buildings declare,
- * and every spawn the ground flattens around (the player, explicit actors, hordes and placed markers).
+ * The inputs of a layout's ground: its buildings' lots, its parked vehicles' lots, its tracks and the trails and steps
+ * its buildings declare, and every spawn the ground flattens around (the player, explicit actors, hordes and placed
+ * markers). A parked vehicle holds level ground that no noise moves, so it rests where it is parked, and the site
+ * keeps trees off that lot's apron, so it can drive away.
  */
 export const layoutGround = (
   registry: Registry,
@@ -43,14 +46,15 @@ export const layoutGround = (
     throw new Error('Missing authored site generation tuning');
   }
   const s = TEMPLATE_BLOCK_SIZE;
-  const protectedBuildings = layout.buildings.map((building) => buildingFootprint(registry, building));
+  const footprints = layout.buildings.map((building) => buildingFootprint(registry, building));
+  const vehicles = layout.vehicles ?? [];
   const ways = layoutApproaches(registry, layout, pieces.buildings);
   const placements = [...pieces.buildings, ...(pieces.slots ? [pieces.slots] : [])];
   const data: AuthoredGroundData = {
     blockSize: s,
     seed,
     topography: tuning.topography,
-    protectedBuildings,
+    protectedOutlines: [...footprints, ...vehicles.map((vehicle) => parkedOutline(registry, vehicle))],
     layout: { bounds: layout.bounds, ground: layout.ground, terrain: layout.terrain, water: layout.water },
     spawnPoints: [
       [layout.player.position[0], layout.player.position[2]],
@@ -58,7 +62,10 @@ export const layoutGround = (
       ...(layout.hordes ?? []).map((horde): [number, number] => [horde.position[0], horde.position[2]]),
       ...placements.flatMap(placedSpawns).map((marker): [number, number] => [marker.pos[0] * s, marker.pos[2] * s]),
     ],
-    lots: layout.buildings.map((building, i) => lotOf(building, protectedBuildings[i]!)),
+    lots: [
+      ...layout.buildings.map((building, i) => lotOf(building, footprints[i]!)),
+      ...parkedLots(registry, vehicles, footprints),
+    ],
     catalogue: pieces.catalogue?.terrain,
     // A declared trail is one more track, so the terrain path that draws roads draws it; a steps way shapes the
     // ground beside the lots. Both come from the buildings' own access, placed with the buildings.

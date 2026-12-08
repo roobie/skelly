@@ -48,6 +48,7 @@ export interface PlacedActorSpawn {
 
 export class AuthoredSite implements Site {
   readonly spawn: Site['spawn'];
+  readonly vehicles: NonNullable<Site['vehicles']>;
   readonly terrain: SiteTerrainPlan;
   readonly placements: readonly Placement[];
   readonly publicCartography: readonly PublicCartographicFeature[];
@@ -107,11 +108,12 @@ export class AuthoredSite implements Site {
     }
     const rectBlocks = (rect: Rect): Rect => ({ x0: rect.x0 / s, x1: rect.x1 / s, z0: rect.z0 / s, z1: rect.z1 / s });
     const area = rectBlocks(layout.bounds);
+    this.vehicles = layout.vehicles ?? [];
     const pieces = layoutPieces(registry, seed, layout);
     const { catalogue } = pieces;
     this.placements = [...pieces.buildings, ...(pieces.slots ? [pieces.slots] : [])];
     const { data: groundData, ways } = layoutGround(registry, seed, layout, pieces);
-    const { protectedBuildings, spawnPoints } = groundData;
+    const { protectedOutlines, spawnPoints } = groundData;
     this.publicCartography = layout.tracks.map(({ points, width }) => ({ kind: 'track', points, width }));
     this.lootColumns = lootPointsByColumn(this.placements.flatMap((_, i) => this.buildingLoot(i)));
     this.supplyFootprints = new SupplyFootprints(
@@ -160,7 +162,7 @@ export class AuthoredSite implements Site {
       ground: (x, z) => height(x, z, layout.ground / s),
       reserved: [
         ...reserved,
-        ...protectedBuildings.map((rect) => grow(rectBlocks(rect), tuning.vegetation.obstacleMarginMetres / s)),
+        ...protectedOutlines.map((rect) => grow(rectBlocks(rect), tuning.vegetation.obstacleMarginMetres / s)),
         ...spawnPoints.map(([x, z]) => {
           const cellX = Math.floor(x! / s);
           const cellZ = Math.floor(z! / s);

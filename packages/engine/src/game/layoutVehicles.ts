@@ -4,26 +4,28 @@ import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
 import { Inventory } from '../core/inventory.ts';
 import type { SolidAt } from '../core/raycast.ts';
+import type { LayoutVehicle } from '../core/schema.ts';
 import type { SkyBounds } from '../core/skylight.ts';
 import type { TerrainRead } from '../core/terrainRead.ts';
 import { projectVehicleParts } from '../core/vehicleProjection.ts';
 
-export const layoutVehiclePlacements = (registry: Registry, site: string, blockSize: number) =>
-  (registry.layouts.get(site)?.vehicles ?? []).map(({ position, ...vehicle }) => ({
+export type { LayoutVehicle } from '../core/schema.ts';
+
+export const layoutVehiclePlacements = (vehicles: readonly LayoutVehicle[], blockSize: number) =>
+  vehicles.map(({ position, ...vehicle }) => ({
     ...vehicle,
     origin: position.map((value) => value / blockSize) as Vec3,
   }));
 
 export const registerLayoutVehicles = (
   inventory: Inventory,
-  registry: Registry,
-  site: string,
+  vehicles: readonly LayoutVehicle[],
   blockSize: number,
 ): void => {
-  for (const { wear, ...placement } of layoutVehiclePlacements(registry, site, blockSize)) {
+  for (const { wear, liquids, ...placement } of layoutVehiclePlacements(vehicles, blockSize)) {
     // A build whose last part left has ended, so its placement stays empty rather than being built anew.
     if (!inventory.vehicles.hasEnded(placement.placementKey)) {
-      inventory.registerVehicle(placement, [], wear);
+      inventory.registerVehicle(placement, [], { ...(wear && { wear }), ...(liquids && { liquids }) });
     }
   }
 };
@@ -32,9 +34,13 @@ export const registerLayoutVehicles = (
  * Each parked vehicle's whole envelope in blocks, as a sky field box, so it shades wherever the layout parks it. A
  * vehicle with no parts blocks nothing and gets no box.
  */
-export const layoutVehicleSkyBoxes = (registry: Registry, site: string, blockSize: number): SkyBounds[] => {
+export const layoutVehicleSkyBoxes = (
+  registry: Registry,
+  vehicles: readonly LayoutVehicle[],
+  blockSize: number,
+): SkyBounds[] => {
   const inventory = new Inventory(registry);
-  registerLayoutVehicles(inventory, registry, site, blockSize);
+  registerLayoutVehicles(inventory, vehicles, blockSize);
   return [...inventory.vehicles.records].flatMap(([vehicleId, vehicle]) => {
     const boxes = projectVehicleParts(registry, vehicleId, vehicle, blockSize).flatMap((part) => part.boxes);
     if (boxes.length === 0) {
@@ -56,20 +62,20 @@ export const layoutVehicleQueries = ({
   world,
   registry,
   entities,
-  site,
+  vehicles,
   blockSize,
 }: {
   world: TerrainRead;
   registry: Registry;
   entities: BlockEntities;
-  site: string;
+  vehicles: readonly LayoutVehicle[];
   blockSize: number;
 }): { isSolid: SolidAt; isOpaque: SolidAt } => {
   const inventory = new Inventory(registry, undefined, entities);
-  registerLayoutVehicles(inventory, registry, site, blockSize);
-  const { vehicles } = inventory;
+  registerLayoutVehicles(inventory, vehicles, blockSize);
+  const parked = { vehicles: inventory.vehicles, blockSize };
   return {
-    isSolid: worldSolid(world, registry, entities, { vehicles, blockSize }),
-    isOpaque: worldOpaque(world, registry, entities, { vehicles, blockSize }),
+    isSolid: worldSolid(world, registry, entities, parked),
+    isOpaque: worldOpaque(world, registry, entities, parked),
   };
 };

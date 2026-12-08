@@ -2005,6 +2005,12 @@
       "usage": []
     },
     {
+      "id": "light_tactical_vehicle_fuel_tank",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "gearbox_inline",
       "notLoot": false,
       "tiers": [],
@@ -3380,6 +3386,12 @@
     },
     {
       "id": "military_cargo_truck_tilt",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "tandem_bogie",
       "notLoot": false,
       "tiers": [],
       "usage": []
