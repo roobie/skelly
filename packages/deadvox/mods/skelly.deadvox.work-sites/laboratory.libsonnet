@@ -1,7 +1,6 @@
 // Laboratory sites: where the district's samples were tested and its closed research was done, so they hold
 // reagents, instruments and medicine.
 local kit = import 'site-kit.libsonnet';
-local plans = import 'plans.libsonnet';
 local t = import 'things.libsonnet';
 local brief = {
   setting: 'modern_1980s',
@@ -12,7 +11,6 @@ local brief = {
 // `styles` lists the looks the site is built in, its own first; see `site-kit.libsonnet`, `site`.
 local site(id, briefId, tier, styles) = { id: id, brief: briefId, usage: ['Medical'], tier: tier, styles: styles };
 local medic = t.spawn('medic_shambler');
-local cabinet(loot='medical_stock', facing='n') = t.stocked('medical_cabinet', 3, loot, facing);
 local samples(facing='n') = t.thing('sample_rack', 3, facing);
 local bench(facing) = t.stocked('site_lab_bench', 3, 'site_lab_stock', facing);
 {
@@ -22,14 +20,14 @@ local bench(facing) = t.stocked('site_lab_bench', 3, 'site_lab_stock', facing);
       plot: { along: 20, depth: 15 },
       styles: ['work_site_render', 'work_site_block', 'work_site_sheet'],
       program: {
-        laboratory: { purpose: 'Benches and racks for samples down both sides of the way in, cold and dry storage at the back.', serves: ['storage'] },
+        laboratory: { purpose: 'Benches down both long walls, the sample racks between, the fridge and the generator at the far end.', serves: ['storage'] },
       },
       references: [
         'Field stations of agricultural, veterinary and water laboratories of the 1970s and 1980s: one clean room in ' +
         'a plain shed, benches along the walls and a store of reagents and sample cases.',
       ],
-      facade: 'A plain shed front with one door and a small window, cleaner and better kept than a store.',
-      cover: 'Low benches and one room: clear sightlines from the door to every corner but the racking at the back.',
+      facade: 'A plain shed front with one door and a window either side, cleaner and better kept than a store.',
+      cover: 'Waist-high benches and one room: clear sightlines from the door to every corner, and nowhere to stand behind but the fridge.',
     },
     brief {
       id: 'research_block',
@@ -56,16 +54,29 @@ local bench(facing) = t.stocked('site_lab_bench', 3, 'site_lab_stock', facing);
     },
   ],
   sites: [
+    // Laboratory benches down both long walls, the cold and the power at the far end.
     kit.site(site('laboratory_field_station', 'field_laboratory', 'Tier2',
-                  ['work_site_render', 'work_site_block', 'work_site_sheet'])
-             + plans.oneStorey(plans.store, {
-      laboratory: plans.store.room,
-    }) {
-      legend: plans.legend(plans.store, {
+                  ['work_site_render', 'work_site_block', 'work_site_sheet']) {
+      storeys: [{ id: 'ground', height: 6, rooms: { laboratory: [9, 5] }, plan: [
+        ',,,,,,,,::::,,,,,,,,',
+        '###WWW###DD##WWW####',
+        '#vvvvvvvv__.vvvv.FF#',
+        '#vvvvvvvv__.vvvv.FF#',
+        '#........__........#',
+        '#._______________.S#',
+        '#._______________.S#',
+        '#rr...z..__.rr.....#',
+        '#........__........#',
+        '#bbbbbbbb__.bbbb.gg#',
+        '#bbbbbbbb__.bbbb.gg#',
+        '####################',
+      ] }],
+      legend: {
         D: t.door(), W: t.window(),
-        c: t.crate('site_lab_stock'), k: t.crate('site_lab_stock'),
-        S: t.shelf('site_lab_stock'), T: samples(), U: cabinet('medical_stock'), z: medic,
-      }),
+        v: bench('s'), b: bench('n'), F: t.stocked('fridge', 4, 'medical_stock'), g: t.thing('fuel_generator', 2),
+        S: t.shelf('site_lab_stock', 'w'), r: samples(), z: medic,
+      },
+      entrance: [9, 3],
     }),
     // A lobby and a wash-down passage in front of two laboratories, the passage between them ending in the stair down
     // to the cold store; the offices and records stand over the stair hall at the front corner.

@@ -322,11 +322,11 @@
       "tags": ["late_modern", "central_european", "nordic"]
     },
     {
-      "cover": "Low benches and one room: clear sightlines from the door to every corner but the racking at the back.",
+      "cover": "Waist-high benches and one room: clear sightlines from the door to every corner, and nowhere to stand behind but the fridge.",
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "facade": "A plain shed front with one door and a small window, cleaner and better kept than a store.",
+      "facade": "A plain shed front with one door and a window either side, cleaner and better kept than a store.",
       "id": "field_laboratory",
       "plot": {
         "along": 20,
@@ -334,7 +334,7 @@
       },
       "program": {
         "laboratory": {
-          "purpose": "Benches and racks for samples down both sides of the way in, cold and dry storage at the back.",
+          "purpose": "Benches down both long walls, the sample racks between, the fridge and the generator at the far end.",
           "serves": ["storage"]
         }
       },
@@ -3510,7 +3510,7 @@
     },
     {
       "access": {
-        "entrance": [7, 1, 3],
+        "entrance": [9, 1, 3],
         "ground": "ground",
         "stairs": [],
         "storeys": [
@@ -3522,7 +3522,7 @@
       },
       "anchors": {
         "laboratory": {
-          "at": [8, 1, 7],
+          "at": [9, 1, 5],
           "kind": "standing"
         }
       },
@@ -3538,7 +3538,7 @@
         "usage": ["Medical"]
       },
       "ports": [],
-      "size": [16, 8, 11],
+      "size": [20, 9, 12],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -3552,11 +3552,11 @@
             }
           ],
           "id": "shell",
-          "size": [16, 6, 11],
+          "size": [20, 7, 12],
           "turn": 0
         },
         {
-          "at": [0, 6, 0],
+          "at": [0, 7, 0],
           "choices": [
             {
               "ref": {
@@ -3567,11 +3567,11 @@
             }
           ],
           "id": "roof",
-          "size": [16, 2, 11],
+          "size": [20, 2, 12],
           "turn": 0
         },
         {
-          "at": [6, 1, 1],
+          "at": [9, 1, 1],
           "choices": [
             {
               "ref": {
@@ -3594,7 +3594,7 @@
           "turn": 0
         },
         {
-          "at": [10, 2, 1],
+          "at": [3, 2, 1],
           "choices": [
             {
               "ref": {
@@ -3621,12 +3621,41 @@
           "id": "window_0",
           "size": [3, 3, 1],
           "turn": 0
+        },
+        {
+          "at": [13, 2, 1],
+          "choices": [
+            {
+              "ref": {
+                "id": "laboratory_field_station_casement_n_clear",
+                "kind": "piece"
+              },
+              "weight": 3
+            },
+            {
+              "ref": {
+                "id": "laboratory_field_station_casement_n_broken",
+                "kind": "piece"
+              },
+              "weight": 2
+            },
+            {
+              "ref": {
+                "id": "laboratory_field_station_casement_n_boarded",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "window_1",
+          "size": [3, 3, 1],
+          "turn": 0
         }
       ]
     },
     {
       "access": {
-        "entrance": [7, 1, 3],
+        "entrance": [9, 1, 3],
         "ground": "ground",
         "stairs": [],
         "storeys": [
@@ -3638,7 +3667,7 @@
       },
       "anchors": {
         "laboratory": {
-          "at": [8, 1, 7],
+          "at": [9, 1, 5],
           "kind": "standing"
         }
       },
@@ -3654,7 +3683,7 @@
         "usage": ["Medical"]
       },
       "ports": [],
-      "size": [16, 8, 11],
+      "size": [20, 9, 12],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -3685,7 +3714,7 @@
             }
           ],
           "id": "build",
-          "size": [16, 8, 11],
+          "size": [20, 9, 12],
           "turn": 0
         }
       ]
@@ -15253,82 +15282,102 @@
       "id": "laboratory_field_station_shell",
       "layers": [
         [
-          ",,,,,,,,,,,,,,,,",
-          "================",
-          "================",
-          "================",
-          "================",
-          "================",
-          "================",
-          "================",
-          "================",
-          "================",
-          "================"
+          ",,,,,,,,,,,,,,,,,,,,",
+          "====================",
+          "====================",
+          "====================",
+          "====================",
+          "====================",
+          "====================",
+          "====================",
+          "====================",
+          "====================",
+          "====================",
+          "===================="
         ],
         [
-          ",,,,,____,,,,,,,",
-          "######--########",
-          "#.....__.......#",
-          "#.....__.......#",
-          "#.....__.......#",
-          "#.....__.......#",
-          "#.....________.#",
-          "#cc...________.#",
-          "#cc..z.....z.kk#",
-          "#..SS.TT.UU..kk#",
-          "################"
+          ",,,,,,,,____,,,,,,,,",
+          "#########--#########",
+          "#vvvvvvvv__.vvvv.FF#",
+          "#vvvvvvvv__.vvvv.FF#",
+          "#........__........#",
+          "#._______________.S#",
+          "#._______________.S#",
+          "#rr...z..__.rr.....#",
+          "#........__........#",
+          "#bbbbbbbb__.bbbb.gg#",
+          "#bbbbbbbb__.bbbb.gg#",
+          "####################"
         ],
         [
-          ",,,,,____,,,,,,,",
-          "######--##---###",
-          "#.....__.......#",
-          "#.....__.......#",
-          "#.....__.......#",
-          "#.....__.......#",
-          "#.....________.#",
-          "#cc...________.#",
-          "#cc..........kk#",
-          "#..SS.TT.UU..kk#",
-          "################"
+          ",,,,,,,,____,,,,,,,,",
+          "###---###--##---####",
+          "#vvvvvvvv__.vvvv.FF#",
+          "#vvvvvvvv__.vvvv.FF#",
+          "#........__........#",
+          "#._______________.S#",
+          "#._______________.S#",
+          "#rr......__.rr.....#",
+          "#........__........#",
+          "#bbbbbbbb__.bbbb.gg#",
+          "#bbbbbbbb__.bbbb.gg#",
+          "####################"
         ],
         [
-          ",,,,,____,,,,,,,",
-          "######--##---###",
-          "#.....__.......#",
-          "#.....__.......#",
-          "#.....__.......#",
-          "#.....__.......#",
-          "#.....________.#",
-          "#.....________.#",
-          "#..............#",
-          "#..SS.TT.UU....#",
-          "################"
+          ",,,,,,,,____,,,,,,,,",
+          "###---###--##---####",
+          "#vvvvvvvv__.vvvv.FF#",
+          "#vvvvvvvv__.vvvv.FF#",
+          "#........__........#",
+          "#._______________.S#",
+          "#._______________.S#",
+          "#rr......__.rr.....#",
+          "#........__........#",
+          "#bbbbbbbb__.bbbb...#",
+          "#bbbbbbbb__.bbbb...#",
+          "####################"
         ],
         [
-          ",,,,,____,,,,,,,",
-          "######--##---###",
-          "#.....__.......#",
-          "#.....__.......#",
-          "#.....__.......#",
-          "#.....__.......#",
-          "#.....________.#",
-          "#.....________.#",
-          "#..............#",
-          "#..SS..........#",
-          "################"
+          ",,,,,,,,____,,,,,,,,",
+          "###---###--##---####",
+          "#........__......FF#",
+          "#........__......FF#",
+          "#........__........#",
+          "#._______________.S#",
+          "#._______________.S#",
+          "#........__........#",
+          "#........__........#",
+          "#........__........#",
+          "#........__........#",
+          "####################"
         ],
         [
-          ",,,,,,,,,,,,,,,,",
-          "################",
-          "#..............#",
-          "#..............#",
-          "#..............#",
-          "#..............#",
-          "#..............#",
-          "#..............#",
-          "#..............#",
-          "#..............#",
-          "################"
+          ",,,,,,,,,,,,,,,,,,,,",
+          "####################",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "####################"
+        ],
+        [
+          ",,,,,,,,,,,,,,,,,,,,",
+          "####################",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "#..................#",
+          "####################"
         ]
       ],
       "lootContext": {
@@ -15339,82 +15388,102 @@
       "ownership": {
         "layers": [
           [
-            "................",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS"
+            "....................",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS"
           ],
           [
-            ".....RRRR.......",
-            "SSSSSS..SSSSSSSS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRRRRRRRAS",
-            "SSSAAARRRRRRRRAS",
-            "SSSAAAAAAAAAASSS",
-            "SAASSASSASSAASSS",
-            "SSSSSSSSSSSSSSSS"
+            "........RRRR........",
+            "SSSSSSSSS..SSSSSSSSS",
+            "SSSSSSSSSRRASSSSASSS",
+            "SSSSSSSSSRRASSSSASSS",
+            "SAAAAAAAARRAAAAAAAAS",
+            "SARRRRRRRRRRRRRRRASS",
+            "SARRRRRRRRRRRRRRRASS",
+            "SSSAAAAAARRASSAAAAAS",
+            "SAAAAAAAARRAAAAAAAAS",
+            "SSSSSSSSSRRASSSSASSS",
+            "SSSSSSSSSRRASSSSASSS",
+            "SSSSSSSSSSSSSSSSSSSS"
           ],
           [
-            ".....RRRR.......",
-            "SSSSSS..SS...SSS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRRRRRRRAS",
-            "SSSAAARRRRRRRRAS",
-            "SSSAAAAAAAAAASSS",
-            "SAASSASSASSAASSS",
-            "SSSSSSSSSSSSSSSS"
+            "........RRRR........",
+            "SSS...SSS..SS...SSSS",
+            "SSSSSSSSSRRASSSSASSS",
+            "SSSSSSSSSRRASSSSASSS",
+            "SAAAAAAAARRAAAAAAAAS",
+            "SARRRRRRRRRRRRRRRASS",
+            "SARRRRRRRRRRRRRRRASS",
+            "SSSAAAAAARRASSAAAAAS",
+            "SAAAAAAAARRAAAAAAAAS",
+            "SSSSSSSSSRRASSSSASSS",
+            "SSSSSSSSSRRASSSSASSS",
+            "SSSSSSSSSSSSSSSSSSSS"
           ],
           [
-            ".....RRRR.......",
-            "SSSSSS..SS...SSS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRRRRRRRAS",
-            "SAAAAARRRRRRRRAS",
-            "SAAAAAAAAAAAAAAS",
-            "SAASSASSASSAAAAS",
-            "SSSSSSSSSSSSSSSS"
+            "........RRRR........",
+            "SSS...SSS..SS...SSSS",
+            "SSSSSSSSSRRASSSSASSS",
+            "SSSSSSSSSRRASSSSASSS",
+            "SAAAAAAAARRAAAAAAAAS",
+            "SARRRRRRRRRRRRRRRASS",
+            "SARRRRRRRRRRRRRRRASS",
+            "SSSAAAAAARRASSAAAAAS",
+            "SAAAAAAAARRAAAAAAAAS",
+            "SSSSSSSSSRRASSSSAAAS",
+            "SSSSSSSSSRRASSSSAAAS",
+            "SSSSSSSSSSSSSSSSSSSS"
           ],
           [
-            ".....RRRR.......",
-            "SSSSSS..SS...SSS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRAAAAAAAS",
-            "SAAAAARRRRRRRRAS",
-            "SAAAAARRRRRRRRAS",
-            "SAAAAAAAAAAAAAAS",
-            "SAASSAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSS"
+            "........RRRR........",
+            "SSS...SSS..SS...SSSS",
+            "SAAAAAAAARRAAAAAASSS",
+            "SAAAAAAAARRAAAAAASSS",
+            "SAAAAAAAARRAAAAAAAAS",
+            "SARRRRRRRRRRRRRRRASS",
+            "SARRRRRRRRRRRRRRRASS",
+            "SAAAAAAAARRAAAAAAAAS",
+            "SAAAAAAAARRAAAAAAAAS",
+            "SAAAAAAAARRAAAAAAAAS",
+            "SAAAAAAAARRAAAAAAAAS",
+            "SSSSSSSSSSSSSSSSSSSS"
           ],
           [
-            "................",
-            "SSSSSSSSSSSSSSSS",
-            "SAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSS"
+            "....................",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SSSSSSSSSSSSSSSSSSSS"
+          ],
+          [
+            "....................",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SAAAAAAAAAAAAAAAAAAS",
+            "SSSSSSSSSSSSSSSSSSSS"
           ]
         ]
       },
@@ -15439,19 +15508,14 @@
           "material": "footing",
           "role": "support"
         },
+        "F": {
+          "furniture": "fridge",
+          "loot": "medical_stock"
+        },
         "S": {
-          "facing": "n",
+          "facing": "w",
           "furniture": "shelf",
           "loot": "site_lab_stock"
-        },
-        "T": {
-          "facing": "n",
-          "furniture": "sample_rack"
-        },
-        "U": {
-          "facing": "n",
-          "furniture": "medical_cabinet",
-          "loot": "medical_stock"
         },
         "^": {
           "material": "roof_deck",
@@ -15461,12 +15525,21 @@
           "material": "opening",
           "role": "opening"
         },
-        "c": {
-          "furniture": "crate",
+        "b": {
+          "facing": "n",
+          "furniture": "site_lab_bench",
           "loot": "site_lab_stock"
         },
-        "k": {
-          "furniture": "crate",
+        "g": {
+          "furniture": "fuel_generator"
+        },
+        "r": {
+          "facing": "n",
+          "furniture": "sample_rack"
+        },
+        "v": {
+          "facing": "s",
+          "furniture": "site_lab_bench",
           "loot": "site_lab_stock"
         },
         "z": {
@@ -15479,7 +15552,7 @@
         }
       },
       "ports": [],
-      "size": [16, 6, 11],
+      "size": [20, 7, 12],
       "style": "work_site_render"
     },
     {
@@ -15487,30 +15560,32 @@
       "id": "laboratory_field_station_roof",
       "layers": [
         [
-          ",,,,,,,,,,,,,,,,",
-          "################",
-          "#^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^#",
-          "################"
+          ",,,,,,,,,,,,,,,,,,,,",
+          "####################",
+          "#^^^^^^^^^^^^^^^^^^#",
+          "#^^^^^^^^^^^^^^^^^^#",
+          "#^^^^^^^^^^^^^^^^^^#",
+          "#^^^^^^^^^^^^^^^^^^#",
+          "#^^^^^^^^^^^^^^^^^^#",
+          "#^^^^^^^^^^^^^^^^^^#",
+          "#^^^^^^^^^^^^^^^^^^#",
+          "#^^^^^^^^^^^^^^^^^^#",
+          "#^^^^^^^^^^^^^^^^^^#",
+          "####################"
         ],
         [
-          ",,,,,,,,,,,,,,,,",
-          "~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~"
+          ",,,,,,,,,,,,,,,,,,,,",
+          "~~~~~~~~~~~~~~~~~~~~",
+          "~~~~~~~~~~~~~~~~~~~~",
+          "~~~~~~~~~~~~~~~~~~~~",
+          "~~~~~~~~~~~~~~~~~~~~",
+          "~~~~~~~~~~~~~~~~~~~~",
+          "~~~~~~~~~~~~~~~~~~~~",
+          "~~~~~~~~~~~~~~~~~~~~",
+          "~~~~~~~~~~~~~~~~~~~~",
+          "~~~~~~~~~~~~~~~~~~~~",
+          "~~~~~~~~~~~~~~~~~~~~",
+          "~~~~~~~~~~~~~~~~~~~~"
         ]
       ],
       "lootContext": {
@@ -15521,30 +15596,32 @@
       "ownership": {
         "layers": [
           [
-            "................",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS"
+            "....................",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS"
           ],
           [
-            "................",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSS"
+            "....................",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS"
           ]
         ]
       },
@@ -15569,19 +15646,14 @@
           "material": "footing",
           "role": "support"
         },
+        "F": {
+          "furniture": "fridge",
+          "loot": "medical_stock"
+        },
         "S": {
-          "facing": "n",
+          "facing": "w",
           "furniture": "shelf",
           "loot": "site_lab_stock"
-        },
-        "T": {
-          "facing": "n",
-          "furniture": "sample_rack"
-        },
-        "U": {
-          "facing": "n",
-          "furniture": "medical_cabinet",
-          "loot": "medical_stock"
         },
         "^": {
           "material": "roof_deck",
@@ -15591,12 +15663,21 @@
           "material": "opening",
           "role": "opening"
         },
-        "c": {
-          "furniture": "crate",
+        "b": {
+          "facing": "n",
+          "furniture": "site_lab_bench",
           "loot": "site_lab_stock"
         },
-        "k": {
-          "furniture": "crate",
+        "g": {
+          "furniture": "fuel_generator"
+        },
+        "r": {
+          "facing": "n",
+          "furniture": "sample_rack"
+        },
+        "v": {
+          "facing": "s",
+          "furniture": "site_lab_bench",
           "loot": "site_lab_stock"
         },
         "z": {
@@ -15609,7 +15690,7 @@
         }
       },
       "ports": [],
-      "size": [16, 2, 11],
+      "size": [20, 2, 12],
       "style": "work_site_render"
     },
     {
