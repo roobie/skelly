@@ -1491,6 +1491,39 @@
         "durability": 300,
         "minimumStrength": 9
       },
+      "color": "#5d6b4a",
+      "id": "site_hulk_4x4",
+      "massKg": 1440,
+      "material": "steel",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "4×4",
+      "size": [4, 4, 9],
+      "vehicle": {
+        "blueprint": "classic_4x4",
+        "removed": [
+          "headlamp_near",
+          "headlamp_far",
+          "tail_lamp_near",
+          "tail_lamp_far",
+          "bonnet",
+          "door_mirror_near",
+          "door_mirror_far",
+          "front_door_near",
+          "front_door_far",
+          "front_wing_near",
+          "front_wing_far"
+        ],
+        "solidFill": 0.40000000000000002
+      }
+    },
+    {
+      "breach": {
+        "durability": 300,
+        "minimumStrength": 9
+      },
       "color": "#c8a03a",
       "id": "site_hulk_crane_truck",
       "massKg": 1920,

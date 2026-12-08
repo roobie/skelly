@@ -10,7 +10,7 @@ local brief = {
   briefs: [
     brief {
       id: 'lock_up_store',
-      plot: { along: 20, depth: 15 },
+      plot: { along: 26, depth: 15 },
       styles: ['work_site_sheet', 'work_site_block', 'work_site_brick', 'work_site_timber'],
       program: {
         stores_floor: {
@@ -22,7 +22,7 @@ local brief = {
         "Builders' merchants', co-operative and railway lock-up stores of the 1960s to 1980s: a sheet-steel, timber or " +
         'blockwork shed, one door wide enough for a barrow, stacks on the floor and racking on the back wall.',
       ],
-      facade: 'A plain shed front: one door off centre and a small window beside it, nothing above but the roof line.',
+      facade: 'A plain shed front: a door, on some a roller door beside it, a small window or none, nothing above but the roof line.',
       cover: 'One room and one way in. The stacks are low, so the shelving at the back is the only thing to stand behind.',
     },
     brief {

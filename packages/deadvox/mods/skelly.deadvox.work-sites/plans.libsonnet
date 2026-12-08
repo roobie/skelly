@@ -16,27 +16,6 @@
     [mark]: { kind: 'ground' }
     for mark in std.stringChars(plan.outdoors)
   } + own,
-  // A stores: stacks down both sides of the way in and shelving along the back. Marks: b 2x4, m 3x3, c and k 2x2,
-  // S, T and U 2x1 against the back wall, z one cell.
-  store:: {
-    indoors: 'bmckSTUz',
-    outdoors: '',
-    plan: [
-      ',,,,,::::,,,,,,,',
-      '######DD##WWW###',
-      '#bb...__....mmm#',
-      '#bb...__....mmm#',
-      '#bb...__....mmm#',
-      '#bb...__.......#',
-      '#.....________.#',
-      '#cc...________.#',
-      '#cc..z.....z.kk#',
-      '#..SS.TT.UU..kk#',
-      '################',
-    ],
-    entrance: [7, 3],
-    room: [8, 7],
-  },
   // A fenced yard in front of two halls that share a wall. Marks: F fence, p and q 2x4 and n 3x3 in the yard,
   // b 2x4, m 3x3, c and k 2x2, t and w 3x2, S, T, U and V 2x1, y and z one cell.
   compound:: {

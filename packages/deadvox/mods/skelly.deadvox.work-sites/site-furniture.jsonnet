@@ -394,6 +394,9 @@ breach.breaking(shape.colliding({
     hulk('site_hulk_hatchback', 'Hatchback', [4, 3, 9], '#8c3b32', 'hatchback',
          ['bonnet'] + doors(['front_door', 'rear_door', 'front_wing'])),
     // A crane truck stands in for the contractor's pickup (#2310); its cab has no bonnet to take.
+    // A 4×4 with its wheels on, unlike the workshop's on the lift, stands in for the breaker's pickup (#2310).
+    hulk('site_hulk_4x4', '4×4', [4, 4, 9], '#5d6b4a', 'classic_4x4',
+         ['bonnet', 'door_mirror_near', 'door_mirror_far'] + doors(['front_door', 'front_wing'])),
     hulk('site_hulk_crane_truck', 'Crane truck', [4, 4, 12], '#c8a03a', 'hoist', doors(['door'])),
   ],
 }))

@@ -4,7 +4,7 @@
       "actors": [],
       "bounds": {
         "x0": -12,
-        "x1": 154,
+        "x1": 158,
         "z0": -16,
         "z1": 220
       },
@@ -80,37 +80,37 @@
           "template": "industry_goods_shed"
         },
         {
-          "position": [14, 21, 176],
+          "position": [18, 21, 176],
           "rotation": 0,
           "template": "industry_fuel_store"
         },
         {
-          "position": [28, 21, 176],
+          "position": [32, 21, 176],
           "rotation": 0,
           "template": "industry_machine_shop"
         },
         {
-          "position": [42, 21, 176],
+          "position": [46, 21, 176],
           "rotation": 0,
           "template": "industry_scrap_yard"
         },
         {
-          "position": [61, 21, 176],
+          "position": [65, 21, 176],
           "rotation": 0,
           "template": "industry_sawmill"
         },
         {
-          "position": [79, 21, 176],
+          "position": [83, 21, 176],
           "rotation": 0,
           "template": "industry_metalworks"
         },
         {
-          "position": [100, 21, 176],
+          "position": [104, 21, 176],
           "rotation": 0,
           "template": "industry_fuel_depot"
         },
         {
-          "position": [121, 21, 176],
+          "position": [125, 21, 176],
           "rotation": 0,
           "template": "industry_freight_warehouse"
         }
@@ -129,27 +129,27 @@
       "terrain": [],
       "tracks": [
         {
-          "points": [[-8, -5], [150, -5]],
+          "points": [[-8, -5], [154, -5]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 39], [150, 39]],
+          "points": [[-8, 39], [154, 39]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 83], [150, 83]],
+          "points": [[-8, 83], [154, 83]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 127], [150, 127]],
+          "points": [[-8, 127], [154, 127]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 171], [150, 171]],
+          "points": [[-8, 171], [154, 171]],
           "surface": "asphalt",
           "width": 6
         },
