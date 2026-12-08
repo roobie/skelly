@@ -10,7 +10,7 @@ import { checkActorOutfits } from './actorOutfits.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
-import { buildingBriefIssues } from './buildingBriefs.ts';
+import { type BriefIssue, buildingBriefIssues } from './buildingBriefs.ts';
 import type { BundleAdmission } from './bundleAdmission.ts';
 import { capabilityIssues, claimed } from './capabilities.ts';
 import { cityBenchmarkIssues, excludedPoolChoiceIssues, scenarioFitIssues, scenarioPlanIssues } from './cityPlan.ts';
@@ -47,6 +47,7 @@ import { modelBodyMassKg } from './modelMass.ts';
 import { templateStockIssues } from './placementLoot.ts';
 import { plantInstrumentIssues } from './plantInstruments.ts';
 import { POWER_UNITS } from './powerContent.ts';
+import { RegistryReadMemo } from './registryReads.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import { scenarioSources } from './scenarioComposition.ts';
 import {
@@ -3681,11 +3682,16 @@ export const requiredContentIssues = (registry: Registry): ContentIssue[] => {
   return issues;
 };
 
+/** Building fits computed over one registry, reused over another wherever they read alike; see `authoringIssues`. */
+export type BuildingFits = RegistryReadMemo<BriefIssue[]>;
+export const buildingFits = (): BuildingFits => new RegistryReadMemo();
+
 /**
  * Checks only an author needs: nothing the game reads depends on them, so the registry build, which every load, test
- * and bundle stamp pays for, skips them and `validate` runs them.
+ * and bundle stamp pays for, skips them and `validate` runs them. A run that checks several selections passes one
+ * `fits` to each, so a building's fit, the dearest check, is walked again only where a selection changed what it reads.
  */
-export const authoringIssues = (registry: Registry): ContentIssue[] =>
+export const authoringIssues = (registry: Registry, { fits }: { fits?: BuildingFits } = {}): ContentIssue[] =>
   [
     ...templateFitIssues(registry),
     ...mapKitFitIssues(registry),
@@ -3700,7 +3706,7 @@ export const authoringIssues = (registry: Registry): ContentIssue[] =>
         : [],
     ),
     ...excludedPoolChoiceIssues(registry),
-    ...buildingBriefIssues(registry),
+    ...buildingBriefIssues(registry, fits),
   ].map(({ section, id, path, message }) => {
     const origin = registry.contentOrigins.get(`${section}:${id}`)!;
     return { source: origin.source, path: `${origin.path}${path}`, message };
