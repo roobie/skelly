@@ -130,6 +130,11 @@ interface CommandRouterPresentation {
   /** Menus and reading take a press before gameplay. */
   modal: ModalPorts;
   debugCommand: (action: string, at: number) => boolean;
+  /**
+   * A debug tool that acts on a key's release takes it ahead of the body's refusal, as its press does; true when
+   * consumed.
+   */
+  debugRelease: (action: string) => boolean;
   /** The backquote hint and orbit gesture; true when it consumed the command. */
   hintCommand: (action: string, phase: InputCommand['phase'], at: number) => boolean;
   /**
@@ -1303,6 +1308,9 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
   };
   const releaseInputCommand = (action: string, at: number, slot: number | undefined): void => {
     if (presentation.hintCommand(action, 'up', at)) {
+      return;
+    }
+    if (presentation.debugRelease(action)) {
       return;
     }
     if (ports.sim().body.actionRefusal) {
