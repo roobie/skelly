@@ -48,6 +48,8 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
   };
 };
 
+type KeyKind = 'every' | 'place' | 'class';
+
 type SweepOutlierReason = 'refused' | 'crowded' | 'short' | 'near' | 'far' | 'gap' | 'error';
 
 export interface SweepOutlier {
@@ -77,6 +79,8 @@ interface SweepSector {
 
 /** One summary row: a place ask, or a fill ask's value class, or every destination. */
 export interface SweepKey {
+  /** Every destination, a place ask, or a fill ask's value class. */
+  kind: KeyKind;
   label: string;
   /** A fill class's pool, which its legend swatch is keyed by; absent for a place ask and for every destination. */
   pool: string | undefined;
@@ -108,6 +112,7 @@ type Row = SweepRecord['rows'][number];
 
 /** How one key reads a seed's record. */
 interface KeyReader {
+  kind: KeyKind;
   label: string;
   pool: string | undefined;
   /** Each destination's key, whether it is a fill's value class or a place ask; also the key of the every-row. */
@@ -231,6 +236,7 @@ const keySummary = (
   const sectors = sectorsOf(built, reader);
   const rowsOf = (record: SweepRecord) => reader.rows(record);
   return {
+    kind: reader.kind,
     label: reader.label,
     pool: reader.pool,
     asked: summed(built, (record) => reader.counts(record).asked),
@@ -256,6 +262,7 @@ const keySummary = (
 const placeReader = (ask: string): KeyReader => {
   const matches = (destination: Destination) => destination.group === ask && destination.pool === undefined;
   return {
+    kind: 'place',
     label: ask,
     pool: undefined,
     matches,
@@ -269,6 +276,7 @@ const placeReader = (ask: string): KeyReader => {
 const classReader = (ask: string, pool: string): KeyReader => {
   const rows = (record: SweepRecord) => record.rows.filter((row) => row.ask === ask && row.pool === pool);
   return {
+    kind: 'class',
     label: `${ask} · ${pool}`,
     pool,
     matches: (destination) => destination.group === ask && destination.pool === pool,
@@ -318,6 +326,7 @@ export const sweepSummary = (unordered: readonly SweepRecord[]): SweepSummary =>
   const readers = readersOf(records);
   const keys = readers.map((reader) => keySummary(records, built, reader, []));
   const every: KeyReader = {
+    kind: 'every',
     label: 'All destinations',
     pool: undefined,
     matches: () => true,

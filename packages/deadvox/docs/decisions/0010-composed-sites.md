@@ -131,7 +131,7 @@ is the only short row a seed can have, and validation cannot see it without comp
 The composer records what became of every cell and how far each row fell short, because a review of
 one seed must show what is missing rather than leave it silently empty, and the review map's seed
 sweep reads the same counts. See `packages/engine/src/core/composeLayout.ts`, `SiteComposition`, and
-`packages/deadvox/src/siteMapSweep.ts`, `sweepSummary`.
+`packages/deadvox/src/siteMapSweep.ts`, `sweepSeed`.
 
 A row may stand occupants around its buildings, as explicit layout actors on open ground near each
 one. Most buildings carry no spawn markers, and a destination's danger should follow the row that

@@ -138,10 +138,13 @@ export const sweepPanel = (host: SweepHost) => {
       name.append(swatch);
     }
     name.append(key.label);
-    const { distances } = key;
+    const { distances, kind } = key;
+    // A place ask is placed on every built seed, since one it misses refuses the seed; the row of every destination
+    // holds no fill rows and refuses nothing of its own. Both show a dash there rather than a count that cannot vary.
+    const failures = (text: string) => element('td', kind === 'every' ? '–' : text);
     row.append(
       name,
-      element('td', key.asked === 0 ? '–' : `${key.placed}/${key.asked}`),
+      element('td', kind === 'place' || key.asked === 0 ? '–' : `${key.placed}/${key.asked}`),
       element(
         'td',
         distances
@@ -153,9 +156,9 @@ export const sweepPanel = (host: SweepHost) => {
         cell.title = `${meanPerSeed.toFixed(1)} per seed${medianDistance === undefined ? '' : ` · median ${Math.round(medianDistance)} m`}`;
         return cell;
       }),
-      element('td', key.crowdedCells === 0 ? '0' : `${key.crowdedCells} (${key.crowdedSeeds} seeds)`),
-      element('td', String(key.shortSeeds)),
-      element('td', String(key.refusedSeeds)),
+      failures(key.crowdedCells === 0 ? '0' : `${key.crowdedCells} (${key.crowdedSeeds} seeds)`),
+      failures(String(key.shortSeeds)),
+      failures(String(key.refusedSeeds)),
       outlierCell(key),
     );
     return expanded.has(key.label) ? [row, outlierRow(key)] : [row];
@@ -212,12 +215,18 @@ export const sweepPanel = (host: SweepHost) => {
   };
 
   const showProgress = (progress: SweepProgress) => {
+    progressLine.textContent = progress.message ?? `${progress.records.length} of ${progress.total} seeds`;
+    stopButton.disabled = progress.state !== 'running';
+    if (progress.state === 'running') {
+      scheduleRender();
+    } else {
+      // An ended sweep draws its table before saying so, so whatever reads `data-sweep` finds the final rows.
+      cancelAnimationFrame(frame);
+      render();
+    }
     root.dataset.sweep = progress.state;
     root.dataset.sweepDone = String(progress.records.length);
     root.dataset.sweepTotal = String(progress.total);
-    progressLine.textContent = progress.message ?? `${progress.records.length} of ${progress.total} seeds`;
-    stopButton.disabled = progress.state !== 'running';
-    scheduleRender();
   };
 
   const stop = () => run?.sweep.stop();

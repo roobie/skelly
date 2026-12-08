@@ -994,6 +994,7 @@ if (overlay) {
       site: state.site,
       view,
       layers: [...layers],
+      sweep: state.sweep && 'refused' in state.sweep ? undefined : state.sweep,
     });
     if (show(next, savedViewport(event.state) ?? (next.site === state.site ? 'rebase' : 'fit'))) {
       showView(next.view);

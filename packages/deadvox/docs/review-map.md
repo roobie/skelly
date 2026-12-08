@@ -118,13 +118,18 @@ A seed is flagged where the key failed (refused, crowded or short), where it err
 its nearest destination of the key lies outside Tukey's fences of the sweep's nearest
 distances, or where it lacks a key in a sector at least half the seeds fill. The nearest
 destination is the trip a player takes. The fences are robust to the skew distances have,
-and an outlier cannot widen its own fence as it widens a standard deviation. Below four
-built seeds neither quartiles nor a share say what most seeds have, so no seed is flagged
-near, far or for a gap. Both sides count, because a valuable
-class leans away from home and so a prize near the start is the outlier. The half rule
-scales by itself: a rare prize seldom fills half the seeds in any sector, so it flags no
-gaps, while an ordinary class flags every seed with a hole. Each flagged seed links to its
-map, keeping the sweep, so Back returns to the summary.
+and an outlier cannot widen its own fence as it widens a standard deviation. Quartiles of
+fewer than four seeds that have the key mean nothing, so no seed is flagged near or far
+below that; nor does a share of fewer than four built seeds say what most seeds have, so no
+seed is flagged for a gap below that. Both sides count, because a valuable class leans away
+from home and so a prize near the start is the outlier. The half rule scales by itself: a
+rare prize seldom fills half the seeds in any sector, so it flags no gaps, while an
+ordinary class flags every seed with a hole. Each flagged seed links to its map, keeping
+the sweep, so Back returns to the summary.
+
+A place ask's Placed column shows a dash: a place ask that misses refuses its seed, so it
+is placed on every built seed and only its Refused count varies. The row of every
+destination shows a dash for crowded, short and refused, which belong to one ask's rows.
 
 The sweep runs on a few workers, so the page stays responsive. Each worker selects the
 content through the page's own selection and builds each seed through the site build the
