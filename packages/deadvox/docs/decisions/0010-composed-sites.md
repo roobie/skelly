@@ -148,9 +148,10 @@ and the schedule is finite because the director names a horizon. See
 
 Nothing new is saved. The schedule is a definition, rebuilt from the seed and content on
 every load; the run keeps only its history, each rule's members, start anchor and firing,
-as it does for authored rules. A load that recomposes different rule ids is refused, and
-a change to content or code is refused by content identity and the simulation
-fingerprint. A director that ran during play would need its own saved state, a second
+as it does for authored rules. Content identity and the simulation fingerprint refuse a
+save whose content or code changed, so a load recomposes the same rules. The run refuses
+a saved rule the recomposition lacks, and a recomposed rule the save never admitted
+cannot fire. See `packages/engine/src/core/scenarioRun.ts`, `ScenarioRun`. A director that ran during play would need its own saved state, a second
 clock beside the rule calendar and draws at firing time, the point most sensitive to
 frame timing.
 
@@ -176,8 +177,8 @@ anchors rather than as a fresh point, because only anchor resolution gives an ar
 cleared, flattened ground.
 
 Validation refuses a director without a horde count budget, an edge that names no anchor,
-an arrival outside its slot, and a roster row that is unknown, cannot join a horde, may
-exceed the budget, or that no wave could field once it unlocks. The compiler also refuses
+an arrival outside its slot, and a roster row that is unknown, repeated, may exceed the
+budget, or that no wave could field once it unlocks. The compiler also refuses
 any compiled release over the budget, guarding the bound the session relies on. See
 `packages/engine/src/core/waveDirector.ts`, `wavesIssues`.
 

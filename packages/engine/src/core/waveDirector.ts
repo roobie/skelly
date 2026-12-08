@@ -64,7 +64,7 @@ export const wavesIssues = (
       issues.push([`.waves.beats[${index}].within.toGameHours`, 'needs its arrival inside the slot']);
     }
   });
-  issues.push(...hordeMemberIssues(registry, waves.roster, '.waves.roster'));
+  issues.push(...hordeMemberIssues(registry, waves.roster, { path: '.waves.roster', row: 'roster row' }));
   const last = latestDue(waves);
   const mostShare = Math.max(...waves.beats.map(({ share }) => share[1]));
   waves.roster.forEach((row, index) => {

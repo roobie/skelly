@@ -3597,11 +3597,13 @@ The first effect releases a horde from an authored world point toward where the
 player stood when it fired. A release names its members, kinds and counts, and
 each kind arrives as its own horde: a horde's one type drives its tuning and its
 pace, so a fast kind runs ahead of a slow one rather than the whole wave moving
-at its slowest member's speed. The kinds share one spread around the release
-point, the largest bodies placed first, so no two members stand in each other.
-The scenario's horde count budget bounds the whole release, the sum of its
-members, because that is what arrives at once. It reuses the horde spawn path, so
-arrival placement is content, not a new placement rule. A released horde keeps its target until it
+at its slowest member's speed. The kinds share one spiral around the release
+point, the largest bodies placed first, and a point is skipped while a member
+there could touch one already placed, whichever way either is turned. Mixing
+kinds would otherwise put a fused mass over its smaller neighbours. The
+scenario's horde count budget bounds the whole release, the sum of its members,
+because that is what arrives at once. Where a release arrives is content, an
+anchor; the spread only lays its members out around it. A released horde keeps its target until it
 arrives, so a wave sent from far away still comes; that point then becomes its
 home. A sound it hears on the way replaces that target, because hearing is the
 only way a wave learns where the plant is; see

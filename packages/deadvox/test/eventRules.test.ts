@@ -41,7 +41,7 @@ const mixedRule = (at: Vec3) =>
     at,
     [],
     [
-      { actor: humanoid.id, count: 6 },
+      { actor: humanoid.id, count: 24 },
       { actor: mass.id, count: 2 },
     ],
   );
@@ -154,14 +154,33 @@ describe('scenario event rules', () => {
     for (const member of members) {
       expect(member.type).toBe(released.find(({ id }) => id === member.agent!.hordeId)!.type);
     }
-    const radius = ({ body }: (typeof members)[number]) => Math.max(body.halfWidth, body.halfDepth ?? body.halfWidth);
-    members.forEach((one, index) => {
-      for (const other of members.slice(index + 1)) {
-        const [ax, , az] = one.agent!.hordeOffset!;
-        const [bx, , bz] = other.agent!.hordeOffset!;
-        expect(Math.hypot(ax - bx, az - bz)).toBeGreaterThanOrEqual(radius(one) + radius(other));
+    // Bodies collide as boxes, and a fused mass is turned to face the release centre, so it can reach any point
+    // within its box's half diagonal (`packages/engine/src/core/physics.ts`, `overlapsBody`).
+    const turned = (member: (typeof members)[number]) => registry.actors.get(member.type)!.model === 'fused-mass';
+    const extents = ({ body }: (typeof members)[number]) => [body.halfWidth, body.halfDepth ?? body.halfWidth] as const;
+    const overlap = (one: (typeof members)[number], other: (typeof members)[number]): boolean => {
+      const [ax, , az] = one.agent!.hordeOffset!;
+      const [bx, , bz] = other.agent!.hordeOffset!;
+      const [aw, ad] = extents(one);
+      const [bw, bd] = extents(other);
+      if (turned(one) && turned(other)) {
+        return Math.hypot(ax - bx, az - bz) < Math.hypot(aw, ad) + Math.hypot(bw, bd);
       }
-    });
+      if (turned(one) || turned(other)) {
+        // The turned body's reach, as a circle, against the other's box: the box's nearest point to its centre.
+        const [cx, cz, reach, x, z, w, d] = turned(one)
+          ? [ax, az, Math.hypot(aw, ad), bx, bz, bw, bd]
+          : [bx, bz, Math.hypot(bw, bd), ax, az, aw, ad];
+        const nx = Math.min(Math.max(cx, x - w), x + w);
+        const nz = Math.min(Math.max(cz, z - d), z + d);
+        return Math.hypot(cx - nx, cz - nz) < reach;
+      }
+      return Math.abs(ax - bx) < aw + bw && Math.abs(az - bz) < ad + bd;
+    };
+    const overlapping = members.flatMap((one, index) =>
+      members.slice(index + 1).filter((other) => overlap(one, other)),
+    );
+    expect(overlapping).toEqual([]);
   });
 
   it.each([

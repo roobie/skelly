@@ -2845,7 +2845,7 @@ const checkEventRules = (registry: Registry, scenario: ScenarioDef, report: Repo
       } else if (total > scenario.hordeCountBudget) {
         report('scenarios', scenario.id, path, `exceeds horde count budget ${scenario.hordeCountBudget}`);
       }
-      for (const [memberPath, message] of hordeMemberIssues(registry, effect.members, path)) {
+      for (const [memberPath, message] of hordeMemberIssues(registry, effect.members, { path, row: 'member' })) {
         report('scenarios', scenario.id, memberPath, message);
       }
     });

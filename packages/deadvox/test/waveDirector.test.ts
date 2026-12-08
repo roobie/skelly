@@ -102,6 +102,21 @@ describe('wave director', () => {
     expect(rules.some((rule) => total(rule) === BUDGET)).toBe(true);
   });
 
+  it('gives a slot two beats land in to the beat authored first', () => {
+    const [big, probe] = director().beats;
+    // Both beats land in every slot, so every slot is contested.
+    const everySlot = { firstSlot: 0, gaps: [{ slots: 1, weight: 1 }] };
+    const beats = [
+      { ...big!, ...everySlot },
+      { ...probe!, ...everySlot },
+    ];
+    for (const order of [beats, [...beats].reverse()]) {
+      const rules = compose(SEEDS[0]!, director({ beats: order }));
+      expect(rules.length).toBeGreaterThan(0);
+      expect(rules.every(({ id }) => id.startsWith(`wave:${order[0]!.id}:`))).toBe(true);
+    }
+  });
+
   it('every affordable, unlocked roster row appears in some wave', () => {
     const released = new Set(
       SEEDS.flatMap((seed) => compose(seed).flatMap((rule) => effectOf(rule).members.map(({ actor }) => actor))),

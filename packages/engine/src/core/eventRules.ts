@@ -48,23 +48,23 @@ export const advanceEventRules = ({ rules, run, calendar, dayPhase, player, regi
   }
 };
 
-// Each member kind becomes its own horde, so a repeated kind would split one kind into two groups.
+/**
+ * Each kind a release or a roster names must be an actor type, named once: each member kind becomes its own horde, so
+ * a repeated kind would split one kind into two groups. `row` names what repeats in the messages.
+ */
 export const hordeMemberIssues = (
   registry: Pick<Registry, 'actors'>,
   members: readonly { actor: string }[],
-  path: string,
+  { path, row }: { path: string; row: string },
 ): [path: string, message: string][] => {
   const issues: [path: string, message: string][] = [];
   const kinds = new Set<string>();
   members.forEach(({ actor }, index) => {
-    const type = registry.actors.get(actor);
-    if (!type) {
+    if (!registry.actors.has(actor)) {
       issues.push([`${path}[${index}].actor`, `no actor type "${actor}"`]);
-    } else if (!type.agent) {
-      issues.push([`${path}[${index}].actor`, `actor type "${actor}" cannot join a horde`]);
     }
     if (kinds.has(actor)) {
-      issues.push([`${path}[${index}].actor`, `duplicate member "${actor}"`]);
+      issues.push([`${path}[${index}].actor`, `duplicate ${row} "${actor}"`]);
     }
     kinds.add(actor);
   });
