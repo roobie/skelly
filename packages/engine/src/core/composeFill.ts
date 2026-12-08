@@ -165,7 +165,7 @@ const OCCUPANT_ATTEMPTS = 16;
 /** Occupants stand at least a body's width apart, so two never start inside each other. */
 const OCCUPANT_SPACING_METRES = 1;
 
-const occupantIssues = (registry: Registry, row: FillRow, path: string): Issue[] =>
+export const occupantIssues = (registry: Registry, row: Pick<FillRow, 'occupants'>, path: string): Issue[] =>
   (row.occupants?.actors ?? []).flatMap(({ actor }, index): Issue[] =>
     registry.actors.has(actor) ? [] : [[`${path}.occupants.actors[${index}].actor`, `no actor "${actor}"`]],
   );

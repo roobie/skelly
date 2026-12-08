@@ -592,15 +592,6 @@
           "atLeast": 1,
           "atMost": 1,
           "ref": {
-            "id": "military_armoury",
-            "kind": "assembly"
-          },
-          "weight": 1
-        },
-        {
-          "atLeast": 1,
-          "atMost": 1,
-          "ref": {
             "id": "laboratory_research_block",
             "kind": "assembly"
           },
@@ -999,11 +990,543 @@
         },
         {
           "cellMetres": 100,
+          "children": [
+            {
+              "at": [36, 82],
+              "id": "guardhouse",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "military_checkpoint_build"
+            },
+            {
+              "at": [84, 82],
+              "id": "watch_post",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "military_checkpoint_build"
+            },
+            {
+              "at": [16, 48],
+              "id": "barrack_west",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "military_barrack_block_build"
+            },
+            {
+              "at": [72.5, 48],
+              "id": "barrack_east",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "military_barrack_block_build"
+            },
+            {
+              "at": [5, 5],
+              "id": "vehicle_shed",
+              "rotation": 90,
+              "template": "military_vehicle_shed"
+            },
+            {
+              "at": [24, 6],
+              "id": "vehicle_park",
+              "rotation": 0,
+              "template": "military_vehicle_park"
+            },
+            {
+              "at": [5, 35],
+              "id": "fuel_point",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "industry_fuel_store_build"
+            },
+            {
+              "at": [42, 6],
+              "id": "supply_depot",
+              "rotation": 180,
+              "style": "work_site_block",
+              "template": "military_supply_depot_build"
+            },
+            {
+              "at": [70, 9.5],
+              "id": "armoury",
+              "rotation": 180,
+              "template": "military_armoury"
+            },
+            {
+              "at": [67, 5],
+              "id": "arms_corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_corner"
+            },
+            {
+              "at": [87, 5],
+              "id": "arms_corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_corner"
+            },
+            {
+              "at": [87, 25],
+              "id": "arms_corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "military_fence_corner"
+            },
+            {
+              "at": [67, 25],
+              "id": "arms_corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "military_fence_corner"
+            },
+            {
+              "at": [71, 5],
+              "id": "arms_north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [79, 5],
+              "id": "arms_north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [71, 28.5],
+              "id": "arms_gate",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_gate"
+            },
+            {
+              "at": [79, 28.5],
+              "id": "arms_south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [67, 9],
+              "id": "arms_west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [67, 17],
+              "id": "arms_west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [90.5, 9],
+              "id": "arms_east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [90.5, 17],
+              "id": "arms_east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [0, 0],
+              "id": "corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_corner"
+            },
+            {
+              "at": [92, 0],
+              "id": "corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_corner"
+            },
+            {
+              "at": [92, 92],
+              "id": "corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "military_fence_corner"
+            },
+            {
+              "at": [0, 92],
+              "id": "corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "military_fence_corner"
+            },
+            {
+              "at": [4, 0],
+              "id": "north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [12, 0],
+              "id": "north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [20, 0],
+              "id": "north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [28, 0],
+              "id": "motor_pool_gate",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_gate"
+            },
+            {
+              "at": [36, 0],
+              "id": "north_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [44, 0],
+              "id": "north_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [52, 0],
+              "id": "north_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [60, 0],
+              "id": "north_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [68, 0],
+              "id": "north_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [76, 0],
+              "id": "north_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [84, 0],
+              "id": "north_11",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [4, 95.5],
+              "id": "south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [12, 95.5],
+              "id": "south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [20, 95.5],
+              "id": "south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [28, 95.5],
+              "id": "south_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [36, 95.5],
+              "id": "south_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [44, 95.5],
+              "id": "main_gate",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_gate"
+            },
+            {
+              "at": [52, 95.5],
+              "id": "south_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [60, 95.5],
+              "id": "south_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [68, 95.5],
+              "id": "south_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [76, 95.5],
+              "id": "south_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [84, 95.5],
+              "id": "south_11",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [0, 4],
+              "id": "west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [0, 12],
+              "id": "west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [0, 20],
+              "id": "west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [0, 28],
+              "id": "west_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [0, 36],
+              "id": "west_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [0, 44],
+              "id": "west_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [0, 52],
+              "id": "west_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [0, 60],
+              "id": "west_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [0, 68],
+              "id": "west_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [0, 76],
+              "id": "west_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [0, 84],
+              "id": "west_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [95.5, 4],
+              "id": "east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [95.5, 12],
+              "id": "east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [95.5, 20],
+              "id": "east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [95.5, 28],
+              "id": "east_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [95.5, 36],
+              "id": "east_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [95.5, 44],
+              "id": "east_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [95.5, 52],
+              "id": "east_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [95.5, 60],
+              "id": "east_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [95.5, 68],
+              "id": "east_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [95.5, 76],
+              "id": "east_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            },
+            {
+              "at": [95.5, 84],
+              "id": "east_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "military_fence_panel"
+            }
+          ],
+          "distance": {
+            "curve": [[250, 0], [350, 1], [800, 1]],
+            "from": "shelter"
+          },
+          "gates": [
+            {
+              "at": [48, 96],
+              "id": "main_gate",
+              "side": "s",
+              "widthMetres": 6
+            },
+            {
+              "at": [32, 0],
+              "id": "motor_pool_gate",
+              "side": "n",
+              "widthMetres": 6
+            }
+          ],
+          "id": "military_complex",
+          "kind": "compound",
+          "occupants": {
+            "actors": [
+              {
+                "actor": "military_shambler",
+                "weight": 4
+              },
+              {
+                "actor": "shambler",
+                "weight": 2
+              },
+              {
+                "actor": "runner",
+                "weight": 2
+              },
+              {
+                "actor": "acid_zombie",
+                "weight": 1
+              },
+              {
+                "actor": "brute_shambler",
+                "weight": 1
+              }
+            ],
+            "count": [8, 14],
+            "withinMetres": 8
+          },
+          "size": [96, 96]
+        },
+        {
+          "cellMetres": 100,
           "id": "land",
           "kind": "fill",
           "mix": [
             {
-              "count": 5,
+              "count": 4,
               "distance": {
                 "curve": [[250, 0], [350, 1], [800, 1]],
                 "from": "shelter"
@@ -2613,6 +3136,419 @@
         }
       },
       "size": [10, 3, 10]
+    },
+    {
+      "id": "military_fence_panel",
+      "layers": [
+        ["................"],
+        ["pfffffffpfffffff"],
+        ["pfffffffpfffffff"],
+        ["pfffffffpfffffff"],
+        ["pfffffffpfffffff"],
+        ["p.......p......."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "f": "chain_link",
+        "p": "concrete"
+      },
+      "size": [16, 6, 1]
+    },
+    {
+      "id": "military_fence_corner",
+      "layers": [
+        ["........", "........", "........", "........", "........", "........", "........", "........"],
+        ["pfffffff", "f.......", "f.......", "f.......", "f.......", "f.......", "f.......", "f......."],
+        ["pfffffff", "f.......", "f.......", "f.......", "f.......", "f.......", "f.......", "f......."],
+        ["pfffffff", "f.......", "f.......", "f.......", "f.......", "f.......", "f.......", "f......."],
+        ["pfffffff", "f.......", "f.......", "f.......", "f.......", "f.......", "f.......", "f......."],
+        ["p.......", "........", "........", "........", "........", "........", "........", "........"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "f": "chain_link",
+        "p": "concrete"
+      },
+      "size": [8, 6, 8]
+    },
+    {
+      "id": "military_fence_gate",
+      "layers": [
+        ["................"],
+        ["pp............pp"],
+        ["pp............pp"],
+        ["pp............pp"],
+        ["pp............pp"],
+        ["pp............pp"],
+        ["pp............pp"],
+        ["pp............pp"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "f": "chain_link",
+        "p": "concrete"
+      },
+      "size": [16, 8, 1]
+    },
+    {
+      "id": "military_vehicle_park",
+      "layers": [
+        [
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "palette": {
+        ".": "air",
+        "H": {
+          "furniture": "site_hulk_cargo_truck"
+        },
+        "a": "asphalt",
+        "h": {
+          "furniture": "site_hulk_tactical"
+        }
+      },
+      "size": [30, 7, 44]
     }
   ]
 }

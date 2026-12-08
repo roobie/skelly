@@ -6,6 +6,7 @@ read_if:
   - you're iterating on a site's layout or seeds, or change how the map picks its content, site or seed
   - you change how the map follows content edits or its game link
   - you change how the map labels or colours a composed site's destinations
+  - you change how the map draws a compound's outline, perimeter or gates
   - you change the map's destination list, hover card or what the card says about loot and occupants
   - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
   - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
@@ -47,12 +48,17 @@ without a code change. See `src/siteMapInspect.ts`, `valueClasses`, and
 `src/siteMapOverlay.ts`, `destinationLegend`.
 
 The destination list and the hover card are how a review walks a seed: each building but
-a road's transitions, grouped by the ask that placed it and, within a fill, by value class
+a road's transitions and a compound's perimeter, grouped by the ask that placed it and, within a fill, by value class
 under the legend's swatch and order, with its distance and compass point from the
 player's start. A layout drawn as authored has no asks, so its buildings go by their
 index in the layout. Bearings follow the game's compass, north at −z, so a card
 reads the same as the player's heading. See `src/siteMapInspect.ts`, `destinations` and
 `bearingBetween`.
+
+A compound's perimeter is drawn, not listed: its outline dashed, its fence pieces in the outline's
+colour and its gates as white bars across their openings, because a review of a large site needs to
+see where its fence lets the player in, and a list of fence panels would bury its buildings. See
+`src/siteMapOverlay.ts`, `drawCompounds`.
 
 The card's loot context and points come from the built site through the accessors its
 own constructor stocks the game with, and its marker spawns from the actors the site

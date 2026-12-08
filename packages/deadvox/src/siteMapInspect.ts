@@ -40,7 +40,10 @@ export interface MapBuilding {
   index: number;
   rect: Rect;
   origin: BuildingOrigin | undefined;
-  /** What placed it: a place ask's id, a fill ask with its cell, a link, or for a layout drawn as authored its index. */
+  /**
+   * What placed it: a place ask's id, a compound ask with its child, a fill ask with its cell, a link, or for a layout
+   * drawn as authored its index.
+   */
   ask: string;
   /** The template or assembly standing there. */
   template: string;
@@ -54,6 +57,10 @@ const originLabel = (origin: BuildingOrigin | undefined, index: number): Pick<Ma
   switch (origin?.role) {
     case 'ask':
       return origin.pool === undefined ? { ask: origin.ask } : { ask: origin.ask, valueClass: origin.pool };
+    case 'compound': {
+      const ask = `${origin.ask} ${origin.child}`;
+      return origin.pool === undefined ? { ask } : { ask, valueClass: origin.pool };
+    }
     case 'cell':
       return {
         ask: `${origin.ask} ${origin.cell.join(',')}`,
@@ -103,8 +110,8 @@ export const compassPoint = (bearing: number): CompassPoint =>
   COMPASS_POINTS[Math.round(bearing / 45) % COMPASS_POINTS.length]!;
 
 /**
- * A building a review walks to: every building but a road's transitions, measured from the player's start when the
- * site has one; a refused site's partial layout has none.
+ * A building a review walks to: every building but a road's transitions and a compound's perimeter, measured from the
+ * player's start when the site has one; a refused site's partial layout has none.
  */
 export interface Destination extends MapBuilding {
   /** What the list groups it under: its ask, or the layout for one drawn as authored. */
@@ -124,13 +131,15 @@ export const destinations = (model: Pick<SiteMapModel, 'content' | 'layout' | 'c
   const start = model.layout?.player?.position;
   const from: [number, number] | undefined = start && [start[0], start[2]];
   const listed = mapBuildings(model)
-    .filter(({ origin }) => origin?.role !== 'transition')
+    .filter(
+      ({ origin }) => origin?.role !== 'transition' && !(origin?.role === 'compound' && origin.part === 'perimeter'),
+    )
     .map((building) => {
       const to = centre(building.rect);
       const { origin } = building;
       return {
         ...building,
-        group: origin?.role === 'ask' || origin?.role === 'cell' ? origin.ask : 'layout',
+        group: origin?.role === 'ask' || origin?.role === 'compound' || origin?.role === 'cell' ? origin.ask : 'layout',
         pool: origin?.role === 'cell' ? origin.pool : undefined,
         fromStart: from && {
           distance: Math.hypot(to[0] - from[0], to[1] - from[1]),

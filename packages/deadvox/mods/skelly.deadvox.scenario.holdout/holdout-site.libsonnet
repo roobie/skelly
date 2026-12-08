@@ -23,6 +23,7 @@ local worn4x4 = {
 local plant = import 'holdout-plant.libsonnet';
 local home = import 'holdout-home.libsonnet';
 local destinations = import 'holdout-destinations.libsonnet';
+local militaryComplex = import 'holdout-military-complex.libsonnet';
 // A few small groups walk the land between destinations, so the open ground is not safe by default.
 local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
 local stockpile = function(id, items) {
@@ -68,6 +69,7 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
   stockpiles: [starterStockpile, boardStockpile, sheetStockpile],
   plant: plant,
   destinations: destinations,
+  militaryComplex: militaryComplex,
   scenario(afterGameHours):: {
     id: 'holdout',
     kind: 'composedSite',
@@ -106,6 +108,9 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
         kind: 'place', id: 'plant_stores', template: plant.stores.id, supplies: ['plant_spares'],
         distance: { from: 'shelter', curve: [[0, 0], [20, 2], [80, 2], [150, 0]] },
       },
+      // The large sites take their whole cells before the fill draws the rest; see
+      // `packages/deadvox/docs/holdout.md`, "Large sites".
+      militaryComplex.ask(destinations.beyond(250, 350)),
       destinations.fill,
     ],
     guarantee: { building_materials: 3, plant_spares: 1 },

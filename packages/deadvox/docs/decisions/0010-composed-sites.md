@@ -2,6 +2,7 @@
 read_if:
   - you add a composed-site ask, anchor, landscape cover or population mechanism
   - you change how a fill ask claims cells, draws buildings, skips a crowded cell or stands occupants
+  - you add or change a compound ask, or how a large site's plan takes its cell
   - you change what happens when a place ask cannot be placed
   - you add or change a link that joins two asks with a road
   - you decide whether a world feature belongs in the city planner or authored layout
@@ -117,9 +118,9 @@ value tag on buildings would move that meaning into code. A row's pool rows keep
 `atMost`, so a row of a few rare sites does not repeat one of them; see
 `packages/engine/src/core/composeFill.ts`, `drawBuildings`.
 
-A fill ask follows every place ask, so the start, the unique landmarks and every guaranteed supply
-keep first claim on the ground. A cell that already holds a placed building is that ask's
-destination and gets no second one.
+A fill ask follows every place and compound ask, so the start, the unique landmarks, the large sites
+and every guaranteed supply keep first claim on the ground. A cell that already holds a placed
+building or a compound's plan is that ask's destination and gets no second one.
 
 A cell whose building finds no room stays empty and the site still composes. Source count is the
 hard supply rule and belongs to `guarantee`; a fill is redundancy, and refusing a site over one
@@ -145,6 +146,37 @@ A row may stand occupants around its buildings, as explicit layout actors on ope
 one. Most buildings carry no spawn markers, and a destination's danger should follow the row that
 placed it, not wait for every building to be authored with markers; markers stay the way to put
 occupants inside. See `packages/engine/src/core/composeFill.ts`, `occupantSpawns`.
+
+## Compound asks
+
+A compound ask stands several buildings on one authored plan that takes one whole cell of a grid over
+the bounds, because a large site, a perimeter round a few big buildings and some small ones, is one
+designed place: its buildings stand where the plan puts them against each other, which separate place
+asks could not hold. See `packages/engine/src/core/schema/scenarios.ts`, `CompoundAskSchema`, and
+`packages/engine/src/core/composeLayout.ts`, `placeCompound`.
+
+Each child is its own layout building at a literal spot on the plan, so each keeps its own terrain
+lot: a fence panel or a hall levels only its own ground once the land has relief (#481), where one
+assembly of the whole plan would be one flat pad a cell wide. A child names its building as a place
+ask does, a template, an assembly with a style or a pool, and is admitted as a place ask's building
+is. A child is a building to walk into or a stretch of perimeter, so the review map lists the one
+and draws the other as the compound's outline.
+
+The plan takes a whole cell, centred in it, in a seeded quarter turn, and its cell is drawn by a
+distance curve as a fill row's cells are. Taking whole cells keeps Holdout's containment rule: a
+large site never consumes a neighbouring cell, and the fill finds its cell held. Validation keeps
+every child on the plan and apart from every other child, every gate on the plan's edge, and the plan
+with its apron within one cell in any turn, so no seed can fail inside the plan; only the cell can be
+refused, when everything placed before it has taken every free cell, and then the site refuses as a
+place ask's would, because a large site is a landmark and not redundancy. See
+`packages/engine/src/core/composeLayout.ts`, `compoundIssues`.
+
+A compound's gates are the ways through its perimeter, recorded where the turned plan puts them, so
+the review map draws them and a start may stand at one: a compound with a gate may be the start ask,
+and the player stands just outside its first gate facing in. Its occupants stand on the plan's open
+ground between its children; markers in the children's own buildings stay the way to put occupants
+inside. See `packages/engine/src/core/composeLayout.ts`, `compoundGatePlayer`, and
+`packages/engine/src/core/composeCompound.ts`.
 
 ## Refused asks
 
@@ -234,8 +266,10 @@ vegetation; units supply exclusions rather than their own tree pass. Spawn admis
 must agree with the generated land. See `packages/engine/src/core/composeLayout.ts`,
 `resolveAnchors`, and `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`.
 
-Nesting and route diagnostics need their own mechanisms; these constraints keep their
-extension points open without pretending they are implemented.
+A compound ask is one level of that tree: an ask that owns an area and literal children, under
+"Compound asks". Deeper nesting, children that are asks of their own kinds, and route diagnostics
+need their own mechanisms; these constraints keep their extension points open without pretending
+they are implemented.
 The horde count budget is content and bounds every release, authored or directed, as the
 sum of its members. The player-position horde target remains an engine constraint; move
 it to content when adding a target mechanism.

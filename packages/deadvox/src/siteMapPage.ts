@@ -25,6 +25,7 @@ import {
   drawAnchors,
   drawBuildings,
   drawCellGrid,
+  drawCompounds,
   drawFailures,
   drawOccupants,
   drawPicked,
@@ -469,6 +470,7 @@ const drawLayout = (ctx: CanvasRenderingContext2D, model: SiteMapModel, anchors:
     drawCellGrid(ctx, model, overlayView);
   }
   drawTracks(ctx, model, overlayView);
+  drawCompounds(ctx, model, overlayView);
   drawBuildings(ctx, model, overlayView);
   if (layers.has('rings')) {
     drawRings(ctx, model, overlayView);

@@ -18,8 +18,11 @@ export interface OverlayView {
 /** Colours for value classes, in the order the fill rows name their pools; past the last colour they repeat. Why by
  * order: `docs/review-map.md`, "Destinations". */
 const CLASS_COLOURS = ['#e3a36f', '#e6cd63', '#9fcb78', '#6fb6c6', '#a08fd6', '#d690bd', '#c9b48f', '#8fb7a0'];
-/** A footprint with no value class: a place ask's, or one of a layout drawn as authored. */
+/** A footprint with no value class: a place ask's, a compound's building, or one of a layout drawn as authored. */
 const PLAIN_COLOUR = '#e8dfc4';
+/** A compound's perimeter, its outline and its gates. */
+const PERIMETER_COLOUR = '#4a4f57';
+const GATE_COLOUR = '#f2f2f2';
 const TRANSITION_COLOUR = '#a7a39a';
 
 export interface LegendEntry {
@@ -53,7 +56,10 @@ export const destinationLegend = (composition: SiteComposition | undefined, fail
     label: `${pool} · ${rows.join(', ')}`,
   }));
   return [
-    { colour: PLAIN_COLOUR, label: 'Place ask' },
+    { colour: PLAIN_COLOUR, label: composition.compounds.length > 0 ? 'Place ask, or compound building' : 'Place ask' },
+    ...(composition.compounds.length > 0
+      ? [{ colour: PERIMETER_COLOUR, label: 'Compound: its outline and perimeter; its gates in white' }]
+      : []),
     ...classes,
     ...(composition.buildings.some(({ role }) => role === 'transition')
       ? [{ colour: TRANSITION_COLOUR, label: 'Road transition' }]
@@ -70,6 +76,8 @@ const fillOf = (origin: BuildingOrigin | undefined, colours: ReadonlyMap<string,
       return colours.get(origin.pool) ?? PLAIN_COLOUR;
     case 'transition':
       return TRANSITION_COLOUR;
+    case 'compound':
+      return origin.part === 'perimeter' ? PERIMETER_COLOUR : PLAIN_COLOUR;
     default:
       return PLAIN_COLOUR;
   }
@@ -131,13 +139,41 @@ export const drawBuildings = (ctx: CanvasRenderingContext2D, model: SiteMapModel
     ctx.strokeStyle = '#252d2b';
     ctx.lineWidth = 1.2;
     ctx.strokeRect(x, y, w, h);
-    if (view.scale >= 0.7 && w > LABEL_PX * 2.4 && linesFitting(h) > 0) {
+    const perimeter = origin?.role === 'compound' && origin.part === 'perimeter';
+    if (!perimeter && view.scale >= 0.7 && w > LABEL_PX * 2.4 && linesFitting(h) > 0) {
       drawLabel(
         ctx,
         [ask, kind, valueClass].filter((line): line is string => Boolean(line)),
         [x, y],
         [w, h],
       );
+    }
+  }
+};
+
+/**
+ * Each compound's outline, dashed beneath its footprints, and each of its gates as a white bar across its opening, so
+ * the review sees where the perimeter lets the player in.
+ */
+export const drawCompounds = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
+  for (const { rect, gates } of model.composition?.compounds ?? []) {
+    const [x, y] = view.point(rect.x0, rect.z0);
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = PERIMETER_COLOUR;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, (rect.x1 - rect.x0) * view.scale, (rect.z1 - rect.z0) * view.scale);
+    ctx.setLineDash([]);
+    for (const { at, side, widthMetres } of gates) {
+      const half = widthMetres / 2;
+      const across = side === 'n' || side === 's';
+      const [ax, ay] = view.point(at[0] - (across ? half : 0), at[1] - (across ? 0 : half));
+      const [bx, by] = view.point(at[0] + (across ? half : 0), at[1] + (across ? 0 : half));
+      ctx.strokeStyle = GATE_COLOUR;
+      ctx.lineWidth = Math.max(3, view.scale);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
     }
   }
 };
@@ -174,7 +210,7 @@ export const LAYER_LEGEND: Record<MapLayer, { label: string; swatches: LegendEnt
     label: 'Fill cells',
     swatches: [
       { colour: OUTCOME_COLOURS.placed, label: 'placed' },
-      { colour: OUTCOME_COLOURS.held, label: 'held by a place ask' },
+      { colour: OUTCOME_COLOURS.held, label: 'held by a place or compound ask' },
       { colour: OUTCOME_COLOURS.open, label: 'left open' },
       { colour: OUTCOME_COLOURS.crowded, label: 'crowded' },
       { colour: OUTCOME_COLOURS.short, label: 'short: its pool ran out' },

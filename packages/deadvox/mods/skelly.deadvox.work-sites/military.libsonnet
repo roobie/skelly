@@ -78,6 +78,22 @@ local pallets = t.stocked('site_pallet_stack', 3, 'site_military_stores');
       cover: 'Hard cover everywhere and one way through: the barred inner door is a choke point for whoever holds either ' +
              'side of it, and the stores open off one corridor behind it.',
     },
+    brief {
+      id: 'vehicle_shed',
+      plot: { along: 54, depth: 32 },
+      styles: ['work_site_sheet', 'work_site_block'],
+      program: {
+        vehicle_bay: { purpose: "The tall hall the unit's trucks were parked and serviced in, a roller door to each bay and the spares stacked along the back.", serves: ['storage'] },
+        workshop: { purpose: 'The fitters\' room off the end of the hall: benches under the front windows, spares shelving and crates of stores.' },
+      },
+      references: [
+        'Motor pool sheds of Nordic and Central European garrisons, 1960s to 1980s: a long flat-roofed hall of sheet steel ' +
+        'or blockwork on a grid of columns, a roller door to each vehicle bay along the front, and a workshop at one end.',
+      ],
+      facade: 'A long low front of three roller doors and a man door, the workshop windows at the end.',
+      cover: 'The parked trucks and the columns break up a big open hall; the one door into the workshop is the only choke point, ' +
+             'and the roller doors open the whole front to the yard.',
+    },
   ],
   sites: [
     // The hut, with a tower over its back corner. The flight climbs east along the back wall from the watch room; the
@@ -329,6 +345,55 @@ local pallets = t.stocked('site_pallet_stack', 3, 'site_military_stores');
         },
       ],
       entrance: [17, 14],
+    }),
+    // A tall hall of three vehicle bays behind roller doors on a grid of columns, spares along its back, and the
+    // workshop through a doorway at its east end.
+    kit.site(site('military_vehicle_shed', 'vehicle_shed', 'Tier2', ['work_site_sheet']) {
+      storeys: [{
+        id: 'ground',
+        height: 7,
+        rooms: { vehicle_bay: [36, 3], workshop: [45, 23] },
+        plan: [
+            ',,::::::::::::::::::::::::::::::::::::::::::::::::,,',
+            '###RRRRRR######RRRRRR######RRRRRR##DD#####WWW##WWW##',
+            '#..................................__..#...........#',
+            '#..................................__..#...........#',
+            '#..HHHHHH.......hhhhh......HHHHHH..__..#..www..www.#',
+            '#..HHHHHH.......hhhhh......HHHHHH..__..#..www..www.#',
+            '#..HHHHHH.......hhhhh......HHHHHH..__..#...........#',
+            '#..HHHHHH.......hhhhh......HHHHHH..__..#...........#',
+            '#..HHHHHH...C...hhhhh...C..HHHHHH..__..#..........V#',
+            '#..HHHHHH.......hhhhh......HHHHHH..__..#..........V#',
+            '#..HHHHHH.......hhhhh......HHHHHH..__..#...........#',
+            '#..HHHHHH.......hhhhh......HHHHHH..__..#..........V#',
+            '#..HHHHHH.z.....hhhhh......HHHHHH..__..#..........V#',
+            '#..HHHHHH.......hhhhh......HHHHHH..__..#...........#',
+            '#..HHHHHH..................HHHHHH..__..#...........#',
+            '#..HHHHHH..................HHHHHH..__..#...........#',
+            '#..HHHHHH...C...........C..HHHHHH..__..#.....z.....#',
+            '#..HHHHHH..................HHHHHH..__..#...........#',
+            '#..................................__..#...........#',
+            '#..................................__..#...........#',
+            '#.............................y....__..#...........#',
+            '#..................................__..#...........#',
+            '#______________________________________o___________#',
+            '#______________________________________o___________#',
+            '#......................................#...........#',
+            '#......................................#...........#',
+            '#.ppp.ppp...C..cc.cc....C...aa.aa......#..kk.kk....#',
+            '#.ppp.ppp......cc.cc........aa.aa......#..kk.kk....#',
+            '#.................................SSSS.#...........#',
+            '####################################################',
+        ],
+      }],
+      legend: {
+        D: t.door(), W: t.window(), R: t.thing('workshop_roller_door', 5) { wall: true }, C: t.column(7),
+        H: t.thing('site_hulk_cargo_truck', 6), h: t.thing('site_hulk_tactical', 4),
+        p: pallets, c: t.crate('site_military_stores'), a: ammo, S: t.shelf('site_military_stores'),
+        w: t.thing('workbench', 2), V: t.shelf('equipment_locker', 'w'), k: t.crate('camp_supplies'),
+        y: soldier, z: soldier,
+      },
+      entrance: [36, 3],
     }),
   ],
 }

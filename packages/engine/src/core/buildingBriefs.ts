@@ -45,10 +45,11 @@ export const rootStyles = (registry: Registry, assembly: MapAssemblyDef): (strin
       .map(({ template: id, style }) => ({ kind: 'assembly' as const, id, style })),
     ...[...registry.scenarios.values()]
       .flatMap((scenario) => (scenario.kind === 'composedSite' ? scenario.asks : []))
-      .flatMap((ask) =>
-        ask.kind !== 'place' || ask.template === undefined
-          ? []
-          : [{ kind: 'assembly' as const, id: ask.template, style: ask.style }],
+      .flatMap((ask): { template?: string | undefined; style?: string | undefined }[] =>
+        ask.kind === 'compound' ? ask.children : ask.kind === 'place' ? [ask] : [],
+      )
+      .flatMap(({ template, style }) =>
+        template === undefined ? [] : [{ kind: 'assembly' as const, id: template, style }],
       ),
   ];
   const styled = refs.filter((ref) => ref.kind === 'assembly' && ref.id === assembly.id && ref.style !== undefined);

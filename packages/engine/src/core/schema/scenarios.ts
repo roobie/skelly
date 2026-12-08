@@ -276,6 +276,64 @@ const OccupantsSchema = strictObject({
   withinMetres: pipe(OnPlacementGrid, minValue(1)),
 });
 
+const Side = picklist(['n', 'e', 's', 'w']);
+
+/** One building of a compound, at a literal spot on the compound's plan as the plan stands unturned. */
+const CompoundChildSchema = strictObject({
+  id: Id,
+  /** A literal template or a curated map assembly, by id, as a layout building names its building. */
+  template: optional(Id),
+  /** A map pool the child draws its one building from. */
+  pool: optional(Id),
+  /** A map style an assembly hands down to its pieces. A pool row carries its own. */
+  style: optional(Id),
+  /** Metres [x, z] of the footprint's minimum corner on the unturned plan, in the child's own turn. */
+  at: tuple([OnPlacementGrid, OnPlacementGrid]),
+  rotation: picklist([0, 90, 180, 270]),
+  /**
+   * What the child is to the compound: a building to walk into, or a stretch of its perimeter, which closes the plan
+   * but is no destination.
+   */
+  part: optional(picklist(['building', 'perimeter']), 'building'),
+});
+
+/**
+ * Several buildings on one authored plan that takes a whole cell of a grid over the bounds: the plan's children stand
+ * at their literal spots, turned with the plan, each as a layout building of its own. See
+ * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Compound asks".
+ */
+const CompoundAskSchema = strictObject({
+  kind: literal('compound'),
+  id: Id,
+  /** The cell edge of the grid whose one cell the compound takes, aligned to the bounds' minimum corner. */
+  cellMetres: pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
+  /** Metres [x, z] the plan spans unturned; the compound stands centred in its cell. */
+  size: tuple([
+    pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
+    pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
+  ]),
+  /** Weights the choice of cell by each cell centre's distance from a placed ask; without it every free cell is as likely. */
+  distance: optional(DistanceCurveSchema),
+  children: pipe(array(CompoundChildSchema), nonEmpty('needs a child')),
+  /**
+   * The ways in through its perimeter, on the unturned plan: the middle of each opening, on the plan's edge on its
+   * `side`, and how wide it is.
+   */
+  gates: optional(
+    array(
+      strictObject({
+        id: Id,
+        side: Side,
+        at: tuple([OnPlacementGrid, OnPlacementGrid]),
+        widthMetres: pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
+      }),
+    ),
+    [],
+  ),
+  /** Who stands in its open ground, between its children. */
+  occupants: optional(OccupantsSchema),
+});
+
 const FillRowFields = {
   /** The map pool each of the row's cells draws its building from, under the pool rows' `atLeast` and `atMost`. */
   pool: Id,
@@ -430,10 +488,22 @@ export const ComposedSiteSchema = strictObject({
   asks: array(
     // A variant option must be a plain object schema, so the place ask's checks pipe the variant.
     pipe(
-      variant('kind', [PlaceAskSchema, FillAskSchema]),
+      variant('kind', [PlaceAskSchema, CompoundAskSchema, FillAskSchema]),
       check(
         (ask) => ask.kind !== 'place' || (ask.template === undefined) !== (ask.pool === undefined),
         'needs exactly one of template or pool',
+      ),
+      check(
+        (ask) =>
+          ask.kind !== 'compound' ||
+          ask.children.every(({ template, pool }) => (template === undefined) !== (pool === undefined)),
+        'each child needs exactly one of template or pool',
+      ),
+      check(
+        (ask) =>
+          ask.kind !== 'compound' ||
+          ask.children.every(({ template, style }) => style === undefined || template !== undefined),
+        "a child's style needs a template",
       ),
       check(
         (ask) => ask.kind !== 'place' || ask.style === undefined || ask.template !== undefined,
@@ -480,3 +550,4 @@ export const ScenarioSchema = variant('kind', [CityScenarioSchema, ComposedSiteS
 export type ComposedSiteDef = InferOutput<typeof ComposedSiteSchema>;
 export type PlaceAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'place' }>;
 export type FillAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'fill' }>;
+export type CompoundAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'compound' }>;
