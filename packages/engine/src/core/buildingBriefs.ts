@@ -71,6 +71,14 @@ const carriedRooms = (assembly: MapAssemblyDef, brief: BuildingBriefDef): [strin
   return Object.entries(brief.program).filter(([, room]) => cellar || !room.cellar);
 };
 
+/** Where `pieceStyles` stands in the slot tree: the style handed down, whether no slot above set one, and the path. */
+interface StyleWalk {
+  inherited: string | undefined;
+  fromRoot: boolean;
+  path: string;
+  ancestors: readonly string[];
+}
+
 /**
  * Every piece style reachable under `assembly`, with the first slot path and variant that leads to it, and whether any
  * piece is built in the style the assembly is placed in rather than one a slot under it sets. Slots whose choices do
@@ -83,13 +91,7 @@ const pieceStyles = (
 ): { built: Map<string, string>; rootReaches: boolean } => {
   const found = new Map<string, string>();
   let rootReaches = false;
-  const walk = (
-    assembly: MapAssemblyDef,
-    inherited: string | undefined,
-    fromRoot: boolean,
-    path: string,
-    ancestors: readonly string[],
-  ) => {
+  const walk = (assembly: MapAssemblyDef, { inherited, fromRoot, path, ancestors }: StyleWalk) => {
     if (ancestors.includes(assembly.id)) {
       return;
     }
@@ -100,7 +102,7 @@ const pieceStyles = (
       if (ref.kind === 'assembly') {
         const nested = registry.mapAssemblies.get(ref.id);
         if (nested) {
-          walk(nested, style, rooted, at, [...ancestors, assembly.id]);
+          walk(nested, { inherited: style, fromRoot: rooted, path: at, ancestors: [...ancestors, assembly.id] });
         }
         return;
       }
@@ -125,7 +127,7 @@ const pieceStyles = (
       visit(`seam_${join.id}`, { kind: 'piece', id: join.seam.piece });
     }
   };
-  walk(root, rootStyle, true, root.id, []);
+  walk(root, { inherited: rootStyle, fromRoot: true, path: root.id, ancestors: [] });
   return { built: found, rootReaches };
 };
 

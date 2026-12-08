@@ -10,6 +10,7 @@ import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
 import { startupContent } from './baseRegistry.ts';
 
 const { registry } = startupContent();
+const OPEN_STAIR_HEAD = /stair head open to the sky/;
 const blockAt = (template: CompiledTemplate, [x, y, z]: Vec3) =>
   template.blocks[x + template.size[0] * (z + template.size[2] * y)]!;
 const solidCells = (template: CompiledTemplate) =>
@@ -208,6 +209,6 @@ it('covers every roof of a briefed building with one course of a roof-role mater
 
 it('refuses a work site whose stair head stands roofed but unwalled over an open storey', () => {
   expect(() => compileJsonnetFile('packages/deadvox/test/fixtures/jsonnet/open-stair-head.jsonnet')).toThrow(
-    /stair head open to the sky/,
+    OPEN_STAIR_HEAD,
   );
 });
