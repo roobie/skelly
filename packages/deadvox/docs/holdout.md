@@ -142,10 +142,11 @@ home. See `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet` and
 `mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `plant`.
 
 A floodlight stands in the open by the hall's door, on the plant's grid, so the restored plant lights the ground the
-player defends. It also draws waves, so lighting the yard trades seeing for being seen; see `holdout.md`, "Waves and
-attention". It is mounted fixed, and the player cannot build one until #2337: only an authored placement is wired, so
-a moved or built floodlight would stand dark. See `mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`,
-`floodlightPad`.
+player defends. It also draws waves, so lighting the yard trades seeing for being seen; see
+`holdout.md`, "Waves and attention". It is mounted fixed, and the player cannot build one until #2337: only an
+authored placement is wired, so a moved or built floodlight would stand dark. See
+`mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet`, `floodlight`, for where it stands, and
+`mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `floodlightPad`, for the piece.
 
 ## Supplies and progression
 

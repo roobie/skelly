@@ -2,11 +2,11 @@ import { requireDayCycle } from '@skelly/engine/content';
 import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
-import { dayPhaseAt } from '@skelly/engine/sim';
 import { Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
+import { phaseMidpoint } from './dayPhaseFixture.ts';
 import { contentLookup, encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
 vi.mock('@skelly/engine/internal/game/streamer.ts', () => {
@@ -54,9 +54,7 @@ const place = (at: Vec3, breaker: Vec3, generator: Vec3): PlacedPowerDevice[] =>
 const near = place([11, 1, 0], [2, 1, 0], [15, 1, 0]);
 const far = place([0, 1, 70], [2, 1, 70], [4, 1, 70]);
 
-const noon = Array.from({ length: 24 }, (_, hour) => hour * 3600).find(
-  (time) => dayPhaseAt(requireDayCycle(registry), time).phase === 'day',
-)!;
+const midday = phaseMidpoint('day', requireDayCycle(registry));
 
 const fixture = ({
   devices = near,
@@ -82,7 +80,7 @@ const fixture = ({
     scale,
     seed: 7,
     // Calendar zero is midnight, so the lamp is the only stimulus around.
-    start: day ? noon : 0,
+    start: day ? midday : 0,
     spawn: [0, 1, 0],
     ready: () => true,
     isSolid: (_x, y) => y === 0,
@@ -142,7 +140,7 @@ describe('powered fixed lamps in the light sense', () => {
     expect(open.session.actorStore.get(openId)!.agent!.mode).toBe('investigate');
   });
 
-  // The shade fills the cell over the emitter, so only the body exemption lets the sky reach the lamp's own light.
+  // The emitter sits inside the shade's opaque cell, so only the body exemption lets the sky reach the lamp's own light.
   it('leaves a lit lamp in sunlight unsensed, its own shade notwithstanding', () => {
     const f = fixture({ day: true });
     expect(f.lampLight()).toBeDefined();

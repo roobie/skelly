@@ -3,11 +3,11 @@ import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { lightSenseRangeScale } from '@skelly/engine/internal/core/lights.ts';
 import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
 import { createSession, IDLE } from '@skelly/engine/session';
-import { dayPhaseAt } from '@skelly/engine/sim';
 import { Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
+import { phaseMidpoint } from './dayPhaseFixture.ts';
 
 vi.mock('@skelly/engine/internal/game/streamer.ts', () => {
   class Streamer {}
@@ -26,10 +26,7 @@ const reach = (metres: number) =>
   metres *
   lightSenseRangeScale('world', false, claimed(registry.senses, 'player')!.light) *
   (shambler.agent.lightSightScale ?? 1);
-const cycle = requireDayCycle(registry);
-const noon = Array.from({ length: 24 }, (_, hour) => hour * 3600).find(
-  (time) => dayPhaseAt(cycle, time).phase === 'day',
-)!;
+const midday = phaseMidpoint('day', requireDayCycle(registry));
 
 const device = (type: string, pos: Vec3): PlacedPowerDevice => ({
   type,
@@ -58,12 +55,11 @@ const fixture = ({ day = false, wall = false, unpowered = false } = {}) => {
     scale,
     seed: 7,
     // Calendar zero is midnight.
-    start: day ? noon : 0,
+    start: day ? midday : 0,
     spawn: [0, 1, 0],
     ready: () => true,
     isSolid: (_x, y) => y === 0,
-    isOpaque: (x, y, z) =>
-      y === 0 || placed?.obstructs(x, y, z, 'sight') === true || (wall && x === wallX && y >= 1),
+    isOpaque: (x, y, z) => y === 0 || placed?.obstructs(x, y, z, 'sight') === true || (wall && x === wallX && y >= 1),
     powerDevices: devices,
     controls: {
       active: () => true,
