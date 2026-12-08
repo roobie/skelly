@@ -116,10 +116,20 @@ A cell whose building finds no room stays empty and the site still composes. Sou
 hard supply rule and belongs to `guarantee`; a fill is redundancy, and refusing a site over one
 crowded cell would bring back the per-seed correctness the decision above avoids. Validation refuses
 a pool row that could never stand inside a cell with its apron, and a cell's building is tried only
-at corners where it fits in the turn drawn, so an empty cell is crowding and never a content mistake;
-see `packages/engine/src/core/composeLayout.ts`, `askCandidate`. For the same reason nothing
-reports how many cells a seed filled: validation composes no seed, and a seed's crowding is not
-something an author fixes.
+at corners where it fits in the turn drawn, so a crowded cell comes of where one seed placed the
+buildings before it, never of a content mistake; see `packages/engine/src/core/composeLayout.ts`, `askCandidate`. Validation therefore counts
+no crowded cells: it composes no seed, and a seed's crowding is not something an author fixes.
+
+A row whose pool's `atMost` caps run out before its cells do is a content mistake, so validation
+refuses a mix row that asks more cells than its pool can give; see
+`packages/engine/src/core/composeFill.ts`, `fillShapeIssues`. Caps count within one row's draw and a
+mix row's count is authored, so that bound needs no seed. The rest row asks a share of whatever cells
+the seed left free, so a capped rest pool can still fall short on one seed and not on another; that
+is the only short row a seed can have, and validation cannot see it without composing seeds.
+
+The composer records what became of every cell and how far each row fell short, because a review of
+one seed must show what is missing rather than leave it silently empty, and #2294's seed sweep can
+read the same counts. See `packages/engine/src/core/composeLayout.ts`, `SiteComposition`.
 
 A row may stand occupants around its buildings, as explicit layout actors on open ground near each
 one. Most buildings carry no spawn markers, and a destination's danger should follow the row that

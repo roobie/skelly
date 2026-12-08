@@ -14,6 +14,7 @@ import {
   BLOCK_SIZE,
   buildRunSite,
   createTerrainEvaluator,
+  type SiteComposition,
   sitePalette,
   type TerrainEvaluator,
   terrainShapeOf,
@@ -39,6 +40,8 @@ export interface SiteMapModel {
   config: GameConfig;
   /** The layout the game builds for this site and seed; undefined for a site with none. */
   layout: SiteMapLayout | undefined;
+  /** How the seed composed that layout; undefined for a site that is not composed. */
+  composition: SiteComposition | undefined;
   /** The start the game link opens; undefined for a site no start stands on. */
   start: StartDef | undefined;
   terrain: TerrainEvaluator;
@@ -106,6 +109,15 @@ const framedBounds = (layout: SiteMapLayout | undefined, state: SiteMapState): S
   };
 };
 
+/**
+ * What the map draws of the built site. Each kind of site that has something to draw is read here alone, so another
+ * kind adds its branch in one place.
+ */
+const drawnSite = (built: ReturnType<typeof buildRunSite>): Pick<SiteMapModel, 'layout' | 'composition'> =>
+  built instanceof AuthoredSite
+    ? { layout: built.layout, composition: built.composition }
+    : { layout: undefined, composition: undefined };
+
 /** Builds the site through the game's own path, so the map draws the layout the game builds for this seed. */
 export const siteMapModel = (content: StartupContent, state: SiteMapState): SiteMapModel => {
   const { registry } = content;
@@ -120,7 +132,7 @@ export const siteMapModel = (content: StartupContent, state: SiteMapState): Site
     ...(start ? { startId: start.id } : {}),
   });
   const built = buildRunSite(config, registry);
-  const layout = built instanceof AuthoredSite ? built.layout : undefined;
+  const { layout, composition } = drawnSite(built);
   const terrain = createTerrainEvaluator({
     seed: config.seed,
     scale: config.scale,
@@ -140,6 +152,7 @@ export const siteMapModel = (content: StartupContent, state: SiteMapState): Site
     content,
     config,
     layout,
+    composition,
     start,
     terrain,
     bounds: {

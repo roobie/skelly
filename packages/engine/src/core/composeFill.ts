@@ -106,17 +106,29 @@ export const drawBuildings = (rng: Rng, pool: MapPoolDef, count: number): PoolRe
   return refs;
 };
 
+/**
+ * The most buildings one row can draw from a pool, as `drawBuildings` draws them: each pool row's `atLeast`, and by
+ * weight up to its `atMost`; unbounded once a weighted pool row has no `atMost`. Caps count within one row's draw.
+ */
+const poolCapacity = (pool: MapPoolDef): number =>
+  pool.choices.reduce(
+    (sum, { weight, atLeast = 0, atMost }) =>
+      sum + (weight > 0 ? Math.max(atLeast, atMost ?? Number.POSITIVE_INFINITY) : atLeast),
+    0,
+  );
+
 type LayoutActor = SiteLayoutDef['actors'][number];
 
 /**
  * Where a building's occupants stand, at `height` metres: on the placement grid within the row's reach of its reserved
- * rectangle, inside its cell, off every reservation and apart from each other. One that finds no such spot is left out.
+ * rectangle, inside its cell, off every reservation and apart from each other. One that finds no such spot is left out,
+ * and `wanted` keeps how many were drawn, so the shortfall can be reported.
  */
 export const occupantSpawns = (
   rng: Rng,
   occupants: NonNullable<FillRow['occupants']>,
   { reserved, cell, height, taken }: { reserved: Rect; cell: Rect; height: number; taken: readonly Rect[] },
-): LayoutActor[] => {
+): { spawns: LayoutActor[]; wanted: number } => {
   const reach = occupants.withinMetres;
   const area: Rect = {
     x0: Math.max(cell.x0, reserved.x0 - reach),
@@ -145,7 +157,7 @@ export const occupantSpawns = (
       break;
     }
   }
-  return spawns;
+  return { spawns, wanted };
 };
 
 /** Tries one occupant gets at a free spot. A building's surroundings are mostly open, so a miss is a crowded corner. */
@@ -199,6 +211,13 @@ export const fillShapeIssues = (
       issues.push([
         `${rowPath}.pool`,
         `pool "${pool.id}" needs ${required} quota buildings but the row asks ${row.count}`,
+      ]);
+    }
+    const most = poolCapacity(pool);
+    if (row.count !== undefined && most < row.count) {
+      issues.push([
+        `${rowPath}.pool`,
+        `pool "${pool.id}" can give at most ${most} buildings under its atMost caps but the row asks ${row.count}`,
       ]);
     }
   }

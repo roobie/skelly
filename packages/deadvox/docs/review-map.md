@@ -5,6 +5,7 @@ read_if:
   - you're deciding whether a layout property belongs in a test or in an authoring check
   - you're iterating on a site's layout or seeds, or change how the map picks its content, site or seed
   - you change how the map follows content edits or its game link
+  - you change how the map labels or colours a composed site's destinations
 ---
 
 # Review map
@@ -25,6 +26,20 @@ pixels, so scattered young trees do not become map symbols. This preview is deve
 evidence, not carried-paper completion (#1483). See
 `packages/presentation/src/render/paperMapRender.ts`, `createGroundCoverSampler`, and
 `packages/presentation/src/render/siteMap.ts`, `siteMapPixels`.
+
+## Destinations
+
+A composed site's footprints are labelled and coloured from the composer's own record of
+the seed: what placed each building, and what became of every fill cell. The map derives
+none of it again, so a label cannot disagree with what the game composed, and the record
+is plain data so a seed sweep can read the same outcomes. See
+`packages/engine/src/core/composeLayout.ts`, `SiteComposition`, and
+`src/siteMapModel.ts`, `drawnSite`.
+
+A value class is the pool its fill row draws from, since content already names value
+through pools and a second label would have to be kept in step with them. Colours follow
+the order in which the fill rows name their pools, so content can add or rename a class
+without a code change. See `src/siteMapOverlay.ts`, `destinationLegend`.
 
 ## Iterating on a site
 
