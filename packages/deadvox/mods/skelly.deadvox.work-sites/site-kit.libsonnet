@@ -1,7 +1,8 @@
 // A work site drawn as a ground plan per storey and raised to a flat-roofed building with its yard: `site` turns each
 // storey's plan into a shell piece and each flight into a stair piece, the top storey's roofed cells into a roof piece,
-// and gives each outside door a doorway slot and each window bay a window slot. Why a plan and not a piece per room:
-// `packages/deadvox/docs/building-pathway.md`, "Worked example: work sites".
+// each thing taller than its storey into a piece of its own, and gives each outside door a doorway slot and each window
+// bay a window slot. Why a plan and not a piece per room: `packages/deadvox/docs/building-pathway.md`, "Worked example:
+// work sites".
 //
 // A site lists its storeys from the bottom up, `cellars` of them below the ground storey (none when left out). Every
 // storey's plan has the same width and depth; the lowest stands on a footing, and each one above stands on a slab
@@ -33,6 +34,9 @@
 // and on the roof of the storey below above it. On the ground storey it stands on a poured slab when it adds
 // `pad: true`. A thing set in a wall's line, such as a roller door, adds `wall: true` so the wall closes over it on a
 // steel lintel, since an opening that wide is more than blockwork spans.
+// A thing taller than its storey, such as a scaffold, is a piece of its own standing from the storey's floor through
+// the courses above, so it rises past the storey only where nothing is built over it: in the open, a well or a '|'
+// double-height room. Under a slab, a deck or the roof it is refused.
 //
 // A cell is roofed when it is not ground, a way, '*' or in the open. Storeys stack without overhangs: above the ground
 // storey a storey roofs only cells the storey below roofs, and every cell the storey below roofs is roofed again, '*' or
@@ -278,6 +282,75 @@ local claim(mark, spawns) =
       ])
     ],
     assert openHeads == [] : 'site "%s": storey %s has a stair head open to the sky; wall it in' % [spec.id, std.join(', ', openHeads)],
+    // A thing taller than its storey, a scaffold or a raised barrier, is a piece of its own standing from the storey's
+    // floor through the courses above, one per run of its mark. Each run is a rectangle, so it splits into whole pieces.
+    local tallAt(i, x, z) = kindAt(i, x, z) == 'thing' && entryAt(i, x, z).tall > heights[i],
+    local run(i, region) =
+      local mark = at(i, region[0] % width, std.floor(region[0] / width));
+      local grown = std.set(region + [
+        key(n[0], n[1])
+        for k in region
+        for n in neighbours(k % width, std.floor(k / width))
+        if inside(n[0], n[1]) && at(i, n[0], n[1]) == mark
+      ]);
+      if std.length(grown) == std.length(region) then region else run(i, grown),
+    local talls = std.flattenArrays([
+      local starts = [cell for cell in cells if tallAt(i, cell[0], cell[1])];
+      local runs = [run(i, [key(cell[0], cell[1])]) for cell in starts];
+      local own = [
+        runs[n]
+        for n in std.range(0, std.length(starts) - 1)
+        if runs[n][0] == key(starts[n][0], starts[n][1])
+      ];
+      [
+        local xs = [k % width for k in own[n]];
+        local zs = [std.floor(k / width) for k in own[n]];
+        local first = own[n][0];
+        {
+          storey: i,
+          index: n,
+          entry: entryAt(i, first % width, std.floor(first / width)),
+          x0: std.minArray(xs),
+          x1: std.maxArray(xs),
+          z0: std.minArray(zs),
+          z1: std.maxArray(zs),
+          cells: std.length(own[n]),
+          // The highest course it fills, counted as the site's are.
+          top: floors[i] + self.entry.tall - 1,
+          size: [self.x1 - self.x0 + 1, self.entry.tall, self.z1 - self.z0 + 1],
+          covers(x, z):: x >= self.x0 && x <= self.x1 && z >= self.z0 && z <= self.z1,
+        }
+        for n in std.range(0, std.length(own) - 1)
+      ]
+      for i in levels
+    ]),
+    local ragged = [storeys[tall.storey].id for tall in talls if tall.cells != tall.size[0] * tall.size[2]],
+    assert ragged == [] : 'site "%s": storey %s has a thing taller than its storey in a run that is no rectangle' % [spec.id, std.join(', ', ragged)],
+    // It rises through the storeys above only where nothing is built over it: a well, a double-height room or open
+    // sky. A slab, a deck or the roof over it would be pierced.
+    local clearAbove(tall, j, x, z) =
+      std.member(['well', 'void'], kindAt(j, x, z)) || (!coveredAt(j - 1, x, z) && !coveredAt(j, x, z) && kindAt(j, x, z) != 'deck'),
+    local pierced = [
+      storeys[tall.storey].id
+      for tall in talls
+      if std.any([
+        !clearAbove(tall, j, x, z)
+        for j in levels
+        if j > tall.storey && floors[j] - 1 <= tall.top
+        for x in std.range(tall.x0, tall.x1)
+        for z in std.range(tall.z0, tall.z1)
+      ]) || std.any([
+        coveredAt(top, x, z)
+        for x in std.range(tall.x0, tall.x1)
+        for z in std.range(tall.z0, tall.z1)
+      ]) && tall.top >= floors[top] + heights[top]
+      || tall.top >= floors[top] + heights[top] + (if roofedStorey[top] then 2 else 0)
+    ],
+    assert pierced == [] : 'site "%s": storey %s has a thing taller than its storey under a slab or a roof; stand it in a well, a double-height room or the open' % [spec.id, std.join(', ', pierced)],
+    // The courses a tall thing fills are left to its piece in every storey it rises through.
+    local reached(i, x, z, y) =
+      local course = floors[i] - 1 + y;
+      std.any([tall.covers(x, z) && course >= floors[tall.storey] && course <= tall.top for tall in talls]),
     // A room's anchor and the entrance are where a body stands, so each must fall on a cell left clear to stand on.
     local rooms = [
       { name: room, storey: i, at: storeys[i].rooms[room] }
@@ -328,7 +401,13 @@ local claim(mark, spawns) =
       else if kinds[i][z][x] == 'void' then '.'
       else cellMark(i - 1, x, z, heights[i - 1] + 1),
     local layers(i, from, to) = [
-      [std.join('', [if y == 0 then baseMark(i, x, z) else cellMark(i, x, z, y) for x in std.range(0, width - 1)]) for z in std.range(0, depth - 1)]
+      [
+        std.join('', [
+          if reached(i, x, z, y) then '-' else if y == 0 then baseMark(i, x, z) else cellMark(i, x, z, y)
+          for x in std.range(0, width - 1)
+        ])
+        for z in std.range(0, depth - 1)
+      ]
       for y in std.range(from, to)
     ],
     local palette(i) = {
@@ -379,6 +458,16 @@ local claim(mark, spawns) =
       ports: [],
     },
     local stairs = [i for i in levels if flights[i] != null],
+    local tallPiece(tall) = base + {
+      local rows = [[repeat('T', tall.size[0]) for _ in std.range(1, tall.size[2])] for _ in std.range(1, tall.size[1])],
+      id: '%s_tall%s_%d' % [spec.id, tag(tall.storey), tall.index],
+      size: tall.size,
+      palette: { T: tall.entry.thing },
+      layers: rows,
+      ownership: { layers: claims(rows) },
+      anchors: {},
+      ports: [],
+    },
     local whole(piece, at) = { id: piece.id[std.length(spec.id) + 1:], at: at, size: piece.size, turn: 0, choices: [{ ref: { kind: 'piece', id: piece.id }, weight: 1 }] },
     local doorSize(face) = if across(face) then [1, doorTall, 2] else [2, doorTall, 1],
     local doorCells(face, mark) = [
@@ -401,7 +490,7 @@ local claim(mark, spawns) =
       [kind]: windowSlots('%s_%s' % [spec.id, kind], base, std.set([window.entry.face for window in allWindows if window.entry.window == kind]), kind)
       for kind in glassKinds
     },
-    mapPieces: shells + roofs + [stairPiece(i) for i in stairs]
+    mapPieces: shells + roofs + [stairPiece(i) for i in stairs] + [tallPiece(tall) for tall in talls]
                + std.flattenArrays([
                  [doorPiece(i, doors[i][index], index, false), doorPiece(i, doors[i][index], index, true)]
                  for i in levels
@@ -430,7 +519,8 @@ local claim(mark, spawns) =
       id: if std.length(spec.styles) == 1 then spec.id else spec.id + '_build',
       slots: [whole(shells[i], [0, floors[i] - 1, 0]) for i in levels]
              + [whole(roof, [0, floors[top] + heights[top], 0]) for roof in roofs]
-             + [whole(stairPiece(i), [flights[i].x0, floors[i], flights[i].z0]) for i in stairs] + [
+             + [whole(stairPiece(i), [flights[i].x0, floors[i], flights[i].z0]) for i in stairs]
+             + [whole(tallPiece(tall), [tall.x0, floors[tall.storey], tall.z0]) for tall in talls] + [
                {
                  local door = doors[i][index],
                  id: 'door%s_%d' % [tag(i), index],

@@ -46,9 +46,9 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
       references: [
         'Self-built and contractor-built houses left part-finished across Yugoslavia, Greece and Poland in the 1970s ' +
         'and 1980s: the ground floor closed in, the first-floor slab poured and its walls a few courses high, ' +
-        'the mixer and the skip in the yard.',
+        'scaffold along the front and the mixer in the yard.',
       ],
-      facade: 'A blockwork ground floor, its first-floor walls stopped a few courses up round an open slab, a hut on the slab over the stair.',
+      facade: 'A blockwork ground floor behind scaffold, its first-floor walls stopped a few courses up round an open slab, a hut on the slab over the stair.',
       cover: 'The ground floor has one door; on the slab above the low walls give cover to a crouched body from every side and hide nothing standing.',
     },
   ],
@@ -99,7 +99,7 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
       entrance: [10, 2],
     }),
     // The ground floor closed in with the tool store walled off; above it the slab, three courses of wall and the
-    // hut over the stair. The mixer, cement, timber and the skip in the yard.
+    // hut over the stair. Scaffold along the front; the mixer, cement, timber and the skip in the yard.
     kit.site(site('construction_building_site', 'building_site', 'Tier2', ['work_site_block', 'work_site_brick']) {
       storeys: [
         {
@@ -109,7 +109,7 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
           rooms: { building_floor: [10, 13], tool_store: [21, 10] },
           legend: {
             D: t.door(), W: t.window(), C: t.column(6),
-            M: t.outdoors(t.thing('site_concrete_mixer', 3)) { pad: true },
+            B: t.outdoors(t.thing('site_scaffold_bay', 8)), M: t.outdoors(t.thing('site_concrete_mixer', 3)) { pad: true },
             c: t.outdoors(cement()), K: t.outdoors(t.stocked('site_skip', 3, 'site_construction_stock')),
             n: t.outdoors(boards) { pad: true }, y: t.outdoors(worker),
             b: boards, p: cement(), m: sheets,
@@ -119,8 +119,8 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
             ',,,,,,,,,,,,,,::::,,,,,,,,,,,,,,',
             ',,,,,,,,,,,,,,::::,,,,,,,,,,,,,,',
             ',,,,,,,,,,,,,,::::,,,,,,,,,,,,,,',
-            ',,,,,,,,,,,,,,::::,,,,,,,,,,,,,,',
-            ',,,,,,,,,,,,,,::::,,,,,,,,,,,,,,',
+            ',,,,,,BBBBBBBB::::BBBBBBBB,,,,,,',
+            ',,,,,,BBBBBBBB::::BBBBBBBB,,,,,,',
             ',,,,,,###WWW###DD###WWW###,,,,,,',
             ',,,,,,#........__.#kk...S#,,,,,,',
             ',,,,,,#.bbppp..__.#kk...S#,KKKK,',

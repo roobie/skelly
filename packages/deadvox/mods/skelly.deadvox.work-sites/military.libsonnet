@@ -31,7 +31,7 @@ local pallets = t.stocked('site_pallet_stack', 3, 'site_military_stores');
       references: [
         'Road checkpoints and gate guardhouses of conscript armies of the 1970s and 1980s in Finland, Sweden, Austria ' +
         'and Yugoslavia: a one-room hut or blockwork box beside the road, sandbagged in front when the post was live, ' +
-        'with a watch tower over it where the road had to be seen far off.',
+        'a barrier across the road and a watch tower over the hut where the road had to be seen far off.',
       ],
       facade: 'A small flat-roofed box with a door and a window facing the road, a tower glazed on every face over its back ' +
               'corner, and sandbag walls either side of the way in.',
@@ -91,7 +91,7 @@ local pallets = t.stocked('site_pallet_stack', 3, 'site_military_stores');
           plan: [
             ',,,,,,::::,,,,,,',
             ',xx,,,;;;;,,,xx,',
-            ',xx,,,;;;;,,,xx,',
+            ',xx,,,;;;;PP,xx,',
             ',,,,,,;;;;,,,,,,',
             ',,#####DD#WWW#,,',
             ',,#RRRR__...a#,,',
@@ -128,7 +128,7 @@ local pallets = t.stocked('site_pallet_stack', 3, 'site_military_stores');
         },
       ],
       legend: {
-        D: t.door(), W: t.window(), x: t.sandbags,
+        D: t.door(), W: t.window(), x: t.sandbags, P: t.outdoors(t.thing('site_barrier_pole', 8)) { pad: true },
         // The field supplies hold nothing at Tier1, so the picket's desk draws the stores.
         f: fieldDesk('s', 'site_military_stores'), L: locker, R: rack('s'), a: t.stocked('ammo_can', 1, 'armoury_ammunition'), z: soldier,
       },

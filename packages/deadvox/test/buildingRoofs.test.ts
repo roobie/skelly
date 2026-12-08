@@ -11,6 +11,7 @@ import { startupContent } from './baseRegistry.ts';
 
 const { registry } = startupContent();
 const OPEN_STAIR_HEAD = /stair head open to the sky/;
+const PIERCED_SLAB = /taller than its storey under a slab or a roof/;
 const blockAt = (template: CompiledTemplate, [x, y, z]: Vec3) =>
   template.blocks[x + template.size[0] * (z + template.size[2] * y)]!;
 const solidCells = (template: CompiledTemplate) =>
@@ -211,4 +212,8 @@ it('refuses a work site whose stair head stands roofed but unwalled over an open
   expect(() => compileJsonnetFile('packages/deadvox/test/fixtures/jsonnet/open-stair-head.jsonnet')).toThrow(
     OPEN_STAIR_HEAD,
   );
+});
+
+it('refuses a work site whose thing taller than its storey stands under the slab of the storey above', () => {
+  expect(() => compileJsonnetFile('packages/deadvox/test/fixtures/jsonnet/pierced-slab.jsonnet')).toThrow(PIERCED_SLAB);
 });

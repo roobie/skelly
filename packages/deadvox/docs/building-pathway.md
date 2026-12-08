@@ -747,8 +747,8 @@ are a stair head, roofed and walled in where they meet the open: a roof over the
 hang over a deck with nothing under its edges, so a storey left open, a building site's
 unfinished top, reaches its deck through a stair hut. The kit refuses any landing room that
 opens to the sky, not only one under a roof that would hang: a stair that comes up into an
-open-fronted bay is refused too, so no landing has to be judged case by case. The well's sides are guarded as a
-double-height room's are, but where the drop to the last tread is one step.
+open-fronted bay is refused too, so no landing has to be judged case by case. The well's sides
+are guarded as a double-height room's are, but where the drop to the last tread is one step.
 
 **A set-back storey keeps the roof below.** A storey smaller than the one below, such as a
 checkpoint's watch tower, leaves the lower roof in its own plan as roof open above, so the
@@ -765,12 +765,12 @@ as cellar rooms for the brief because their floor lies below the ground storey's
 ([Cellar twins](#cellar-twins)).
 
 **Each site draws its own plan.** A trade's fittings set the shape of its rooms: a ward's
-beds, a laboratory's benches, a yard a crane truck turns in. A plan shared between trades fitted
-none of them, so every site draws its own storeys; see
-`mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`. Fittings no other pack has, the plant, stock piles and
-wrecks of the trades, are the pack's own; a wreck is a released vehicle with what a stripper
-takes first removed, keeping its wheels and everything they carry, so no kept part hangs in
-the air; see `mods/skelly.deadvox.work-sites/site-furniture.jsonnet`.
+beds, a laboratory's benches, a yard a crane truck turns in. A plan shared between trades
+fitted none of them, so every site draws its own storeys; see
+`mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`. Fittings no other pack has, the
+plant, stock piles and wrecks of the trades, are the pack's own; a wreck is a released vehicle
+with what a stripper takes first removed, keeping its wheels and everything they carry, so no
+kept part hangs in the air; see `mods/skelly.deadvox.work-sites/site-furniture.jsonnet`.
 
 **A brief describes a building, not a trade.** A lock-up store and a depot are built the same
 whoever stocks them, so several sites answer one brief and the brief's program names rooms any
@@ -791,6 +791,14 @@ it ([Fit check](#fit-check), styles). See `mods/skelly.deadvox.work-sites/site-k
 site's unfinished walls are what make it read from a distance, so they are drawn on the same
 plan and placed with it, under no roof. The roof is a piece of its own above the walls, so the
 roof check judges the covering and not the yard.
+
+**A thing taller than its storey is a piece of its own.** A scaffold reaches the courses of the
+storey above, and a raised barrier stands taller than the hut it guards, so neither fits in one
+storey's shell. The kit stands each as its own piece from the storey's floor, and the shells
+leave it the courses it fills. It rises only where nothing is built over it, in the open, a
+well or a double-height room, and the kit refuses one under a slab, a deck or the roof, since
+it would stand through a floor a body walks on. See
+`mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`.
 
 **Width is what the slab spans.** No joists are drawn: a room narrow enough stands between
 its walls, and a hall wider than a concrete slab spans stands on columns spaced at the slab's
