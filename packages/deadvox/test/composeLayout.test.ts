@@ -337,6 +337,9 @@ it('refuses an ask too large for its rectangle, naming the ask, rectangle, overh
   expect(refused).toMatchObject({ ask: 'stock', within });
   // The last candidate is the footprint whose apron overhung, so grown by the apron it leaves the rectangle.
   const { rect } = refused;
+  if (!rect) {
+    throw new Error('a refused place ask names its last candidate');
+  }
   const apron = scenario.placement.apronMetres;
   expect(
     rect.x0 - apron < within.x0 ||
@@ -1355,4 +1358,142 @@ it('keeps a road off a vehicle an earlier ask parked where the road would otherw
   // Without the vehicle the road ran across its spot, so only the vehicle turned it.
   expect(trackEnters(plain.tracks[0]!, parked)).toBe(true);
   expect(trackEnters(layout.tracks[0]!, parked)).toBe(false);
+});
+
+// A compound's plan, small and longer than deep so a quarter turn shows: a gate in its west edge and a hut inside.
+const YARD_CELL = 20;
+type CompoundChild = {
+  id: string;
+  template: string;
+  at: [number, number];
+  rotation: 0 | 90 | 180 | 270;
+  part?: string;
+};
+const yardGate: CompoundChild = { id: 'gate', template: 'fixture_barn', at: [0, 3], rotation: 0, part: 'gate' };
+const yardHut: CompoundChild = { id: 'hut', template: 'fixture_cabin', at: [6, 2], rotation: 0 };
+const yardAsk = (patch: Record<string, unknown> = {}) => ({
+  kind: 'compound' as const,
+  id: 'yard',
+  cellMetres: YARD_CELL,
+  size: [12, 8] as [number, number],
+  children: [yardGate, yardHut],
+  ...patch,
+});
+const withAsks = (asks: unknown[], start = 'home'): ComposedSiteDef =>
+  parse(ComposedSiteSchema, {
+    ...scenarioFixture(),
+    start: { ask: start },
+    asks: [...scenarioFixture().asks, ...asks],
+  });
+
+it("stands a compound's plan whole in one cell in every quarter turn, a gate on the edge it opens out of", () => {
+  const scenario = withAsks([yardAsk()], 'yard');
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const turns = new Set<number>();
+  // Seeds until every turn has stood, so the property is not met by one lucky turn.
+  for (let seed = 1; turns.size < 4 && seed <= 64; seed++) {
+    const { layout, composition } = composeLayout(seed, registry, scenario);
+    const record = composition.compounds.find(({ ask }) => ask === 'yard')!;
+    const { rect } = record;
+    const cellX0 = scenario.bounds.x0 + Math.floor((rect.x0 - scenario.bounds.x0) / YARD_CELL) * YARD_CELL;
+    const cellZ0 = scenario.bounds.z0 + Math.floor((rect.z0 - scenario.bounds.z0) / YARD_CELL) * YARD_CELL;
+    expect(rect.x1 <= cellX0 + YARD_CELL && rect.z1 <= cellZ0 + YARD_CELL, 'the plan stays in its cell').toBe(true);
+    expect(rect.x1 - rect.x0, 'a quarter turn swaps the plan').toBe(record.turn % 2 === 0 ? 12 : 8);
+    layout.buildings.forEach((building, index) => {
+      if (composition.buildings[index]?.role === 'compound') {
+        const own = buildingFootprint(registry, building);
+        const inside = own.x0 >= rect.x0 && own.z0 >= rect.z0 && own.x1 <= rect.x1 && own.z1 <= rect.z1;
+        expect(inside, `building ${index} stands on the plan`).toBe(true);
+      }
+    });
+    expect(layout.yards, 'the plan is owned ground, kept clear of trees').toEqual([rect]);
+    const [gate] = record.gates;
+    expect(record.gates).toHaveLength(1);
+    const { at, side } = gate!;
+    const edge = { n: at[1] === rect.z0, s: at[1] === rect.z1, w: at[0] === rect.x0, e: at[0] === rect.x1 }[side];
+    const across = side === 'n' || side === 's' ? [at[0], rect.x0, rect.x1] : [at[1], rect.z0, rect.z1];
+    expect(edge && across[0]! > across[1]! && across[0]! < across[2]!, 'the gate lies on the edge it faces').toBe(true);
+    // The start stands outside the gate, facing in through it.
+    const [px, , pz] = layout.player.position;
+    const outside = { n: pz < rect.z0, s: pz > rect.z1, w: px < rect.x0, e: px > rect.x1 }[side];
+    expect(outside, 'the start stands outside the gate').toBe(true);
+    expect(layout.player.bearing).toBe({ n: 180, e: 270, s: 0, w: 90 }[side]);
+    turns.add(record.turn);
+  }
+  expect(turns.size).toBe(4);
+});
+
+it.each([
+  [
+    'a child overhanging the plan',
+    [yardAsk({ children: [yardGate, { ...yardHut, at: [11, 2] }] })],
+    'overhangs the plan',
+  ],
+  [
+    'two children crossing',
+    [yardAsk({ children: [yardGate, yardHut, { ...yardHut, id: 'shed' }] })],
+    'child "shed" "fixture_cabin" crosses child "hut"',
+  ],
+  [
+    'a gate whose port opens inside the plan',
+    [yardAsk({ children: [{ ...yardGate, at: [2, 3] }, yardHut] })],
+    `gate "gate" port "gate" does not open out through the plan's edge`,
+  ],
+  [
+    'a gate naming no assembly',
+    [yardAsk({ children: [{ ...yardGate, template: 'fixture_cabin' }, yardHut] })],
+    'gate "gate" must name a map assembly',
+  ],
+  ['a plan too big for its cell', [yardAsk({ size: [18, 8] })], '22 m with its apron does not fit a 20 m cell'],
+  [
+    'a fill before the compound',
+    [{ kind: 'fill', id: 'land', cellMetres: YARD_CELL, rest: { pool: 'none' } }, yardAsk()],
+    'fill ask "land" must follow every place and compound ask',
+  ],
+  [
+    'a fill on another grid',
+    [yardAsk(), { kind: 'fill', id: 'land', cellMetres: 40, rest: { pool: 'none' } }],
+    'compound "yard" takes a 20 m cell, but fill "land" lays 40 m cells',
+  ],
+])("refuses at load a compound's plan with %s", (_, asks, message) => {
+  expect(load(withAsks(asks)).issues).toContainEqual(
+    expect.objectContaining({ message: expect.stringContaining(message) }),
+  );
+});
+
+it('refuses at load a start on a compound with no gate', () => {
+  expect(load(withAsks([yardAsk({ children: [yardHut] })], 'yard')).issues).toContainEqual(
+    expect.objectContaining({
+      path: expect.stringContaining('.start.ask'),
+      message: expect.stringContaining('no start ask "yard": a place ask, or a compound ask with a gate'),
+    }),
+  );
+});
+
+it.each([
+  ['without a distance curve', {}, 'no 160 m cell is free of the asks placed before it'],
+  [
+    'by its distance curve',
+    { distance: { from: 'home', curve: [[0, 1], [400, 1]] } },
+    'no 160 m cell its distance curve from "home" weights is free of the asks placed before it',
+  ],
+])('refuses the site over a compound that finds no free cell, %s, with no candidate to draw', (_, patch, reason) => {
+  // One cell spans the whole land, and the home stands in it.
+  const scenario = withAsks([yardAsk({ cellMetres: 160, ...patch })]);
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  let refusal: unknown;
+  try {
+    composeLayout(11, registry, scenario);
+  } catch (error) {
+    refusal = error;
+  }
+  expect(refusal).toBeInstanceOf(ComposedSiteRefusal);
+  const { refused, partial } = refusal as ComposedSiteRefusal;
+  expect(refused).toEqual({ ask: 'yard', reason });
+  expect(partial.composition.buildings.map((origin) => origin.role === 'ask' && origin.ask)).toEqual([
+    'home',
+    'stock',
+  ]);
 });

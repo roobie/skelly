@@ -110,7 +110,7 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
       },
       // The large sites take their whole cells before the fill draws the rest; see
       // `packages/deadvox/docs/holdout.md`, "Large sites".
-      militaryComplex.ask(destinations.beyond(250, 350)),
+      militaryComplex.ask(destinations.beyond(250, 350), destinations.cellMetres),
       destinations.fill,
     ],
     guarantee: { building_materials: 3, plant_spares: 1 },

@@ -119,23 +119,28 @@ const poolCapacity = (pool: MapPoolDef): number =>
 
 type LayoutActor = SiteLayoutDef['actors'][number];
 
+/** Where a fill row's occupants may stand: within the row's reach of the building's reserved rectangle, in its cell. */
+export const occupantArea = (
+  { withinMetres: reach }: Pick<NonNullable<FillRow['occupants']>, 'withinMetres'>,
+  reserved: Rect,
+  cell: Rect,
+): Rect => ({
+  x0: Math.max(cell.x0, reserved.x0 - reach),
+  z0: Math.max(cell.z0, reserved.z0 - reach),
+  x1: Math.min(cell.x1, reserved.x1 + reach),
+  z1: Math.min(cell.z1, reserved.z1 + reach),
+});
+
 /**
- * Where a building's occupants stand, at `height` metres: on the placement grid within the row's reach of its reserved
- * rectangle, inside its cell, off every reservation and apart from each other. One that finds no such spot is left out,
- * and `wanted` keeps how many were drawn, so the shortfall can be reported.
+ * Where occupants stand, at `height` metres: on the placement grid inside `area`, off every rectangle `taken` and apart
+ * from each other. One that finds no such spot is left out, and `wanted` keeps how many were drawn, so the shortfall
+ * can be reported.
  */
 export const occupantSpawns = (
   rng: Rng,
-  occupants: NonNullable<FillRow['occupants']>,
-  { reserved, cell, height, taken }: { reserved: Rect; cell: Rect; height: number; taken: readonly Rect[] },
+  occupants: Pick<NonNullable<FillRow['occupants']>, 'actors' | 'count'>,
+  { area, height, taken }: { area: Rect; height: number; taken: readonly Rect[] },
 ): { spawns: LayoutActor[]; wanted: number } => {
-  const reach = occupants.withinMetres;
-  const area: Rect = {
-    x0: Math.max(cell.x0, reserved.x0 - reach),
-    z0: Math.max(cell.z0, reserved.z0 - reach),
-    x1: Math.min(cell.x1, reserved.x1 + reach),
-    z1: Math.min(cell.z1, reserved.z1 + reach),
-  };
   const spawns: LayoutActor[] = [];
   const wanted = rng.int(occupants.count[0], occupants.count[1]);
   for (let n = 0; n < wanted; n++) {
@@ -165,7 +170,11 @@ const OCCUPANT_ATTEMPTS = 16;
 /** Occupants stand at least a body's width apart, so two never start inside each other. */
 const OCCUPANT_SPACING_METRES = 1;
 
-export const occupantIssues = (registry: Registry, row: Pick<FillRow, 'occupants'>, path: string): Issue[] =>
+export const occupantIssues = (
+  registry: Registry,
+  row: { occupants?: Pick<NonNullable<FillRow['occupants']>, 'actors'> | undefined },
+  path: string,
+): Issue[] =>
   (row.occupants?.actors ?? []).flatMap(({ actor }, index): Issue[] =>
     registry.actors.has(actor) ? [] : [[`${path}.occupants.actors[${index}].actor`, `no actor "${actor}"`]],
   );

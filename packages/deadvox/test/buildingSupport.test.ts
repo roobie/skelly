@@ -221,7 +221,6 @@ const ADMISSION_CANDIDATES = [
   'holdout_sheet_stockpile',
   'military_fence_panel',
   'military_fence_corner',
-  'military_fence_gate',
   'military_vehicle_park',
   'shed',
   'small_house',

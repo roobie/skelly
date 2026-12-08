@@ -67,9 +67,9 @@ profile's surface and a link names none; a profile has no class until something 
 since a track has exactly a width and a surface. Gates on profiles of different surfaces
 are refused, because the one transition a link names does not change surface. The first
 content uses single routes. A cycle of links is not yet proven to compose: the composer
-re-rolls a compound's turn only for an arriving link, so a ring closes only for some
+re-rolls a gated assembly's turn only for an arriving link, so a ring closes only for some
 seeds, and a test pinned to one seed would break on any change to the random stream. The
-first content loop (#2003) is the trigger to prove it. The first compounds are road ends with one gate each, though the schema
+first content loop (#2003) is the trigger to prove it. The first gated assemblies are road ends with one gate each, though the schema
 still allows an assembly to export a pair of gates, because an internal road is a slot with
 two ports, joined locally and re-exported as gates, so exported pairs cost no engine work
 and wait only on content. The site's start stands just outside its start ask's outgoing road gate, facing
@@ -153,44 +153,60 @@ A compound ask stands several buildings on one authored plan that takes one whol
 the bounds, because a large site, a perimeter round a few big buildings and some small ones, is one
 designed place: its buildings stand where the plan puts them against each other, which separate place
 asks could not hold. See `packages/engine/src/core/schema/scenarios.ts`, `CompoundAskSchema`, and
-`packages/engine/src/core/composeLayout.ts`, `placeCompound`.
+`packages/engine/src/core/composeLayout.ts`, `placeCompound`. "Compound" in this ADR means this ask
+kind; a place ask's walled assembly, such as a road's end or Holdout's home compound, is one building
+and not a compound ask.
 
 Each child is its own layout building at a literal spot on the plan, so each keeps its own terrain
 lot: a fence panel or a hall levels only its own ground once the land has relief (#481), where one
 assembly of the whole plan would be one flat pad a cell wide. A child names its building as a place
 ask does, a template, an assembly with a style or a pool, and is admitted as a place ask's building
-is. A child is a building to walk into or a stretch of perimeter, so the review map lists the one
-and draws the other as the compound's outline.
+is. A child is a building to walk into, a stretch of perimeter or a gate, so the review map lists
+the first and draws the others as the compound's outline.
 
-The plan takes a whole cell, centred in it, in a seeded quarter turn, and its cell is drawn by a
-distance curve as a fill row's cells are. Taking whole cells keeps Holdout's containment rule: a
-large site never consumes a neighbouring cell, and the fill finds its cell held. Validation keeps
-every child on the plan and apart from every other child, every gate on the plan's edge, and the plan
-with its apron within one cell in any turn, so no seed can fail inside the plan; only the cell can be
-refused, when everything placed before it has taken every free cell, and then the site refuses as a
-place ask's would, because a large site is a landmark and not redundancy. See
-`packages/engine/src/core/composeLayout.ts`, `compoundIssues`.
+The plan takes a whole cell that no earlier reservation reaches into, centred in it, in a seeded
+quarter turn, and its cell is drawn by a distance curve as a fill row's cells are. Taking whole cells
+keeps Holdout's containment rule: a large site never consumes a neighbouring cell or shares its own,
+and the fill finds its cell held. The cell is the fill's: validation refuses a compound and a fill on
+grids of different sizes, since a compound's cell would then split the fill's cells. Validation also
+keeps every child on the plan and apart from every other child, every gate's road ports opening out
+through the plan's edge, and the plan with its apron within one cell in any turn, so no seed can fail
+inside the plan. Only the cell can be refused, when everything placed before it has reached into
+every cell, and then the site refuses as a place ask's would, because a large site is a landmark
+and not redundancy. See `packages/engine/src/core/composeLayout.ts`, `compoundIssues` and
+`cellGridIssues`.
 
-A compound's gates are the ways through its perimeter, recorded where the turned plan puts them, so
-the review map draws them and a start may stand at one: a compound with a gate may be the start ask,
-and the player stands just outside its first gate facing in. Its occupants stand on the plan's open
-ground between its children; markers in the children's own buildings stay the way to put occupants
-inside. See `packages/engine/src/core/composeLayout.ts`, `compoundGatePlayer`, and
-`packages/engine/src/core/composeCompound.ts`.
+A compound's ways in are the road ports of its gate children, because a road joining the compound
+(#2351) docks on a port, as a link docks on a place ask's gate: authoring each gate once on its piece
+makes one value serve the road, the start and the review map, where a gate listed on the compound
+would be a second copy of the opening that could drift from the fence. A gate child is therefore an
+assembly, since only a kit piece carries ports. The compound records each gate where its child stands
+turned, so the review map draws it and a start may stand at one: a compound with a gate may be the
+start ask, and the player stands just outside its first gate's mouth facing in, by the same rule
+that stands a start at a link's gate facing out. See `packages/engine/src/core/composeLayout.ts`,
+`compoundStartPlayer` and `gatePlayer`, and `packages/engine/src/core/composeCompound.ts`,
+`opensOutOfPlan`.
+
+The plan is owned ground: the layout carries it as a yard, and no tree grows there, since a compound's
+open ground is its parade square and its vehicle park, not woodland. See
+`packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`, `yards`. Its occupants stand
+anywhere on that open ground between its children; markers in the children's own buildings stay the
+way to put occupants inside.
 
 ## Refused asks
 
 A place ask that no attempt could stand refuses the whole site, because a place ask is the start, a
 unique landmark or a guaranteed supply: a run without one breaks the supply rule or the start, and
-quietly building it anyway would hide that. A crowded fill cell is different, as "Fill asks" says,
-and stays a warning.
+quietly building it anyway would hide that. A compound that finds no free cell refuses the site for the
+same reason. A crowded fill cell is different, as "Fill asks" says, and stays a warning.
 
-The refusal carries the ask, the rectangle it owns, its last candidate and its reason, with the
+The refusal carries the ask, the rectangle it owns, its reason and its last candidate, with the
 buildings, tracks and record composed before it, so the review map draws how far the seed got
-instead of showing only a message. The game drops that partial site and still refuses; the map
-alone draws it, over natural ground, since the site's terrain plan is built with the finished site. See
-`packages/engine/src/core/composeLayout.ts`, `ComposedSiteRefusal`, and
-`packages/deadvox/src/siteMapModel.ts`, `buildOrRefusal`.
+instead of showing only a message. A compound tries no candidate, since validation already stands its
+plan in any cell, so its refusal carries none and the map only labels it. The game drops that partial
+site and still refuses; the map alone draws it, over natural ground, since the site's terrain plan is
+built with the finished site. See `packages/engine/src/core/composeLayout.ts`, `ComposedSiteRefusal`,
+and `packages/deadvox/src/siteMapModel.ts`, `buildOrRefusal`.
 
 ## Roaming groups
 

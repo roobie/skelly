@@ -147,6 +147,7 @@ export class AuthoredSite implements Site {
     const reserved = [
       ...(catalogue ? [catalogue.rect] : []),
       ...groundData.lots.map((lot) => grow(rectBlocks(lot.rect), LOT_APRON_M / s)),
+      ...(layout.yards ?? []).map(rectBlocks),
       { x0: player[0] - 3 / s, x1: player[0] + 3 / s, z0: player[2] - 3 / s, z1: player[2] + 3 / s },
     ];
     const cover = { regions: layout.woodlands, vegetation: tuning.vegetation };

@@ -188,6 +188,40 @@
           "turn": 0
         }
       ]
+    },
+    {
+      "anchors": {},
+      "id": "military_fence_gate",
+      "joins": [],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ports": [
+        {
+          "id": "gate",
+          "port": "gate",
+          "slot": "body"
+        }
+      ],
+      "size": [16, 8, 4],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_fence_gate_piece",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "body",
+          "size": [16, 8, 4],
+          "turn": 0
+        }
+      ]
     }
   ],
   "mapPieces": [
@@ -583,6 +617,71 @@
       "ports": [],
       "size": [10, 4, 8],
       "style": "works_brick"
+    },
+    {
+      "anchors": {},
+      "id": "military_fence_gate_piece",
+      "layers": [
+        ["kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk"],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp............pp", "................", "................", "................"],
+        ["pp............pp", "................", "................", "................"],
+        ["pp............pp", "................", "................", "................"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [
+          ["SSSSSSSSSSSSSSSS", "SSSSSSSSSSSSSSSS", "SSSSSSSSSSSSSSSS", "SSSSSSSSSSSSSSSS"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSAAAAAAAAAAAASS", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"],
+          ["SSAAAAAAAAAAAASS", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"],
+          ["SSAAAAAAAAAAAASS", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "_": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "k": {
+          "material": "sill",
+          "role": "support"
+        },
+        "p": {
+          "material": "posts",
+          "role": "support"
+        }
+      },
+      "ports": [
+        {
+          "aperture": [10, 4],
+          "at": [8, 1, 0],
+          "clearance": {
+            "min": [2, 1, 0],
+            "size": [12, 4, 4]
+          },
+          "facing": "n",
+          "id": "gate",
+          "standing": [8, 1, 2],
+          "traversal": "walk",
+          "type": "military_road"
+        }
+      ],
+      "size": [16, 8, 4],
+      "style": "military_fence"
     }
   ],
   "mapPools": [
@@ -857,6 +956,30 @@
         }
       },
       "id": "holdout_plant"
+    },
+    {
+      "bindings": {
+        "opening": {
+          "block": "air",
+          "role": "opening"
+        },
+        "posts": {
+          "block": "concrete",
+          "role": "support"
+        },
+        "sill": {
+          "block": "concrete",
+          "role": "support"
+        }
+      },
+      "id": "military_fence"
+    }
+  ],
+  "roadProfiles": [
+    {
+      "id": "military_road",
+      "surface": "asphalt",
+      "widthMetres": 5
     }
   ],
   "scenarios": [
@@ -1094,10 +1217,10 @@
               "template": "military_fence_panel"
             },
             {
-              "at": [71, 28.5],
+              "at": [71, 27],
               "id": "arms_gate",
               "part": "perimeter",
-              "rotation": 0,
+              "rotation": 180,
               "template": "military_fence_gate"
             },
             {
@@ -1134,6 +1257,20 @@
               "part": "perimeter",
               "rotation": 90,
               "template": "military_fence_panel"
+            },
+            {
+              "at": [44, 94],
+              "id": "main_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "military_fence_gate"
+            },
+            {
+              "at": [28, 0],
+              "id": "motor_pool_gate",
+              "part": "gate",
+              "rotation": 0,
+              "template": "military_fence_gate"
             },
             {
               "at": [0, 0],
@@ -1183,13 +1320,6 @@
               "part": "perimeter",
               "rotation": 0,
               "template": "military_fence_panel"
-            },
-            {
-              "at": [28, 0],
-              "id": "motor_pool_gate",
-              "part": "perimeter",
-              "rotation": 0,
-              "template": "military_fence_gate"
             },
             {
               "at": [36, 0],
@@ -1274,13 +1404,6 @@
               "part": "perimeter",
               "rotation": 0,
               "template": "military_fence_panel"
-            },
-            {
-              "at": [44, 95.5],
-              "id": "main_gate",
-              "part": "perimeter",
-              "rotation": 0,
-              "template": "military_fence_gate"
             },
             {
               "at": [52, 95.5],
@@ -1476,20 +1599,6 @@
             "curve": [[250, 0], [350, 1], [800, 1]],
             "from": "shelter"
           },
-          "gates": [
-            {
-              "at": [48, 96],
-              "id": "main_gate",
-              "side": "s",
-              "widthMetres": 6
-            },
-            {
-              "at": [32, 0],
-              "id": "motor_pool_gate",
-              "side": "n",
-              "widthMetres": 6
-            }
-          ],
           "id": "military_complex",
           "kind": "compound",
           "occupants": {
@@ -1515,8 +1624,7 @@
                 "weight": 1
               }
             ],
-            "count": [8, 14],
-            "withinMetres": 8
+            "count": [8, 14]
           },
           "size": [96, 96]
         },
@@ -3184,31 +3292,17 @@
       "size": [8, 6, 8]
     },
     {
-      "id": "military_fence_gate",
-      "layers": [
-        ["................"],
-        ["pp............pp"],
-        ["pp............pp"],
-        ["pp............pp"],
-        ["pp............pp"],
-        ["pp............pp"],
-        ["pp............pp"],
-        ["pp............pp"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": ["Military"]
+      "access": {
+        "entrance": [8, 1, 20],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
       },
-      "palette": {
-        ".": {
-          "ground": true
-        },
-        "f": "chain_link",
-        "p": "concrete"
-      },
-      "size": [16, 8, 1]
-    },
-    {
       "id": "military_vehicle_park",
       "layers": [
         [

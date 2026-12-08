@@ -234,10 +234,10 @@
               "template": "military_fence_panel"
             },
             {
-              "at": [71, 28.5],
+              "at": [71, 27],
               "id": "arms_gate",
               "part": "perimeter",
-              "rotation": 0,
+              "rotation": 180,
               "template": "military_fence_gate"
             },
             {
@@ -274,6 +274,20 @@
               "part": "perimeter",
               "rotation": 90,
               "template": "military_fence_panel"
+            },
+            {
+              "at": [44, 94],
+              "id": "main_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "military_fence_gate"
+            },
+            {
+              "at": [28, 0],
+              "id": "motor_pool_gate",
+              "part": "gate",
+              "rotation": 0,
+              "template": "military_fence_gate"
             },
             {
               "at": [0, 0],
@@ -323,13 +337,6 @@
               "part": "perimeter",
               "rotation": 0,
               "template": "military_fence_panel"
-            },
-            {
-              "at": [28, 0],
-              "id": "motor_pool_gate",
-              "part": "perimeter",
-              "rotation": 0,
-              "template": "military_fence_gate"
             },
             {
               "at": [36, 0],
@@ -414,13 +421,6 @@
               "part": "perimeter",
               "rotation": 0,
               "template": "military_fence_panel"
-            },
-            {
-              "at": [44, 95.5],
-              "id": "main_gate",
-              "part": "perimeter",
-              "rotation": 0,
-              "template": "military_fence_gate"
             },
             {
               "at": [52, 95.5],
@@ -616,20 +616,6 @@
             "curve": [[250, 0], [350, 1], [800, 1]],
             "from": "shelter"
           },
-          "gates": [
-            {
-              "at": [48, 96],
-              "id": "main_gate",
-              "side": "s",
-              "widthMetres": 6
-            },
-            {
-              "at": [32, 0],
-              "id": "motor_pool_gate",
-              "side": "n",
-              "widthMetres": 6
-            }
-          ],
           "id": "military_complex",
           "kind": "compound",
           "occupants": {
@@ -655,8 +641,7 @@
                 "weight": 1
               }
             ],
-            "count": [8, 14],
-            "withinMetres": 8
+            "count": [8, 14]
           },
           "size": [96, 96]
         },

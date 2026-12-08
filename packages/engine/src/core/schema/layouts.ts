@@ -257,6 +257,11 @@ export const SiteLayoutSchema = strictObject({
       surface: Id,
     }),
   ),
+  /**
+   * Ground a site's plan owns beyond its buildings, such as a compound's yard, so no tree grows there. See
+   * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Compound asks".
+   */
+  yards: optional(array(LayoutRect)),
   /** Observation only: playtest metrics record when the player first stands in each beat's area. */
   beats: optional(array(strictObject({ id: Id, area: LayoutRect }))),
   /** Practice's optional modules: the items each teaches and the labels its steps show. */

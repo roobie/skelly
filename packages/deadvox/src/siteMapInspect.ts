@@ -132,7 +132,7 @@ export const destinations = (model: Pick<SiteMapModel, 'content' | 'layout' | 'c
   const from: [number, number] | undefined = start && [start[0], start[2]];
   const listed = mapBuildings(model)
     .filter(
-      ({ origin }) => origin?.role !== 'transition' && !(origin?.role === 'compound' && origin.part === 'perimeter'),
+      ({ origin }) => origin?.role !== 'transition' && !(origin?.role === 'compound' && origin.part !== 'building'),
     )
     .map((building) => {
       const to = centre(building.rect);

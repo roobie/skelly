@@ -77,7 +77,7 @@ const fillOf = (origin: BuildingOrigin | undefined, colours: ReadonlyMap<string,
     case 'transition':
       return TRANSITION_COLOUR;
     case 'compound':
-      return origin.part === 'perimeter' ? PERIMETER_COLOUR : PLAIN_COLOUR;
+      return origin.part === 'building' ? PLAIN_COLOUR : PERIMETER_COLOUR;
     default:
       return PLAIN_COLOUR;
   }
@@ -139,7 +139,7 @@ export const drawBuildings = (ctx: CanvasRenderingContext2D, model: SiteMapModel
     ctx.strokeStyle = '#252d2b';
     ctx.lineWidth = 1.2;
     ctx.strokeRect(x, y, w, h);
-    const perimeter = origin?.role === 'compound' && origin.part === 'perimeter';
+    const perimeter = origin?.role === 'compound' && origin.part !== 'building';
     if (!perimeter && view.scale >= 0.7 && w > LABEL_PX * 2.4 && linesFitting(h) > 0) {
       drawLabel(
         ctx,
@@ -234,7 +234,7 @@ export const LAYER_LEGEND: Record<MapLayer, { label: string; swatches: LegendEnt
   occupants: {
     label: 'Occupants',
     swatches: [
-      { colour: LAYOUT_ACTOR_COLOUR, label: "layout actors: a fill row's occupants" },
+      { colour: LAYOUT_ACTOR_COLOUR, label: "layout actors: a fill row's or a compound yard's occupants" },
       { colour: MARKER_COLOUR, label: 'building spawn markers' },
     ],
   },
@@ -355,7 +355,8 @@ const dashedRect = (ctx: CanvasRenderingContext2D, view: OverlayView, rect: MapB
 
 /**
  * What the seed did not place, always drawn so nothing is silently missing: each crowded cell outlined with the
- * footprint it last refused, each short cell outlined, and a refused ask's rectangle with its last candidate.
+ * footprint it last refused, each short cell outlined, and a refused ask's rectangle with its last candidate filled,
+ * when it had one, under its label.
  */
 export const drawFailures = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
   ctx.strokeStyle = FAILURE_COLOUR;
@@ -378,7 +379,13 @@ export const drawFailures = (ctx: CanvasRenderingContext2D, model: SiteMapModel,
   if (refusal.within) {
     dashedRect(ctx, view, refusal.within, [10, 5]);
   }
-  fillRect(ctx, view, refusal.rect, FAILURE_COLOUR);
-  const [x, y] = view.point(refusal.rect.x0, refusal.rect.z0);
-  smallLabel(ctx, `${refusal.ask} refused`, [x, y - 6], FAILURE_COLOUR);
+  if (refusal.rect) {
+    fillRect(ctx, view, refusal.rect, FAILURE_COLOUR);
+  }
+  // A compound that found no free cell had no candidate, so its label stands at the site's corner, over no footprint.
+  const corner = refusal.rect ?? refusal.within ?? model.layout?.bounds;
+  if (corner) {
+    const [x, y] = view.point(corner.x0, corner.z0);
+    smallLabel(ctx, `${refusal.ask} refused`, [x, y - 6], FAILURE_COLOUR);
+  }
 };

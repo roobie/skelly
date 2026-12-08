@@ -81,8 +81,10 @@ landmark rather than a random substitute for another kind of home resource.
 ## Large sites
 
 A large site is one compound that takes a whole fill cell: a perimeter round a couple of big
-buildings and some small ones, on one authored plan. It keeps cell containment: it stays inside its
-one cell, so it never consumes a neighbour, and the fill builds nothing else there. Its buildings are
+buildings and some small ones, on one authored plan. It keeps cell containment: it takes a cell
+nothing else reaches into and stays inside it, so it never consumes a neighbour, and the fill builds
+nothing else there. Its cell is the fill's, one cell size authored once for both; see
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `cellMetres`. Its buildings are
 the trades' own work sites, so their loot and spawn markers are those sites' own, and its yard stands
 occupants of its own. Each building is its own layout building, so each keeps its own lot once the
 ground has relief (#481). See `docs/decisions/0010-composed-sites.md`, "Compound asks".
@@ -102,7 +104,7 @@ motor-pool gate, so there is more than one way in. The one armoury stands in the
 alone in a cell, so the great prize sits behind the complex's garrison. See
 `mods/skelly.deadvox.scenario.holdout/holdout-military-complex.libsonnet`, and
 `test/militaryComplex.test.ts` for the properties that it takes one whole cell, that its perimeter is
-shut but for its gates, and that every building's door is reachable from each gate. To review it by eye, use
+shut but for its gates, and that every building's entrance is reachable through each gate alone. To review it by eye, use
 `mods/skelly.deadvox.scenario.holdout.military-complex-look/README.md`, "Holdout military complex look".
 
 ## Site placement and the start

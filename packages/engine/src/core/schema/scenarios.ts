@@ -262,21 +262,24 @@ const PlaceAskSchema = strictObject({
 });
 
 /** Who stands around a filled cell's building: a seeded count of a weighted actor mix, set on open ground near it. */
-const OccupantsSchema = strictObject({
+/** Who stands somewhere, and how many: the draw a fill row's building and a compound's yard share. */
+const OccupantDraw = {
   actors: pipe(
     array(strictObject({ actor: Id, weight: NonnegativeFinite })),
     check((rows) => rows.some(({ weight }) => weight > 0), 'needs a positive weight'),
   ),
-  /** Fewest and most occupants one building gets. */
+  /** Fewest and most occupants one building, or one compound's yard, gets. */
   count: pipe(
     tuple([Count, Count]),
     check(([fewest, most]) => fewest <= most, 'fewest must not exceed most'),
   ),
+};
+
+const OccupantsSchema = strictObject({
+  ...OccupantDraw,
   /** Metres beyond the building's reserved rectangle within which they stand, on the placement grid they stand on. */
   withinMetres: pipe(OnPlacementGrid, minValue(1)),
 });
-
-const Side = picklist(['n', 'e', 's', 'w']);
 
 /** One building of a compound, at a literal spot on the compound's plan as the plan stands unturned. */
 const CompoundChildSchema = strictObject({
@@ -291,10 +294,11 @@ const CompoundChildSchema = strictObject({
   at: tuple([OnPlacementGrid, OnPlacementGrid]),
   rotation: picklist([0, 90, 180, 270]),
   /**
-   * What the child is to the compound: a building to walk into, or a stretch of its perimeter, which closes the plan
-   * but is no destination.
+   * What the child is to the compound: a building to walk into; a stretch of its perimeter, which closes the plan but
+   * is no destination; or a gate, a stretch of perimeter whose road ports on the plan's edge are the compound's ways
+   * in. A gate is an assembly, since only an assembly carries ports.
    */
-  part: optional(picklist(['building', 'perimeter']), 'building'),
+  part: optional(picklist(['building', 'perimeter', 'gate']), 'building'),
 });
 
 /**
@@ -315,23 +319,8 @@ const CompoundAskSchema = strictObject({
   /** Weights the choice of cell by each cell centre's distance from a placed ask; without it every free cell is as likely. */
   distance: optional(DistanceCurveSchema),
   children: pipe(array(CompoundChildSchema), nonEmpty('needs a child')),
-  /**
-   * The ways in through its perimeter, on the unturned plan: the middle of each opening, on the plan's edge on its
-   * `side`, and how wide it is.
-   */
-  gates: optional(
-    array(
-      strictObject({
-        id: Id,
-        side: Side,
-        at: tuple([OnPlacementGrid, OnPlacementGrid]),
-        widthMetres: pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
-      }),
-    ),
-    [],
-  ),
-  /** Who stands in its open ground, between its children. */
-  occupants: optional(OccupantsSchema),
+  /** Who stands in its open ground, anywhere on the plan between its children. */
+  occupants: optional(strictObject(OccupantDraw)),
 });
 
 const FillRowFields = {

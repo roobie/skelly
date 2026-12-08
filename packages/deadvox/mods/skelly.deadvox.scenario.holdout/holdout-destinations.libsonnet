@@ -79,10 +79,12 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
       { ref: outbuilding('outhouse'), weight: 1 },
     ]),
   ],
+  // The edge of the land's grid of destination cells, which the fill fills and a large site takes whole cells of.
+  cellMetres:: 100,
   fill: {
     kind: 'fill',
     id: 'land',
-    cellMetres: 100,
+    cellMetres: $.cellMetres,
     mix: [
       { pool: 'holdout_very_high_value', count: 4, distance: beyond(250, 350), occupants: occupants.intense },
       { pool: 'holdout_high_value', count: 10, distance: beyond(150, 250), occupants: occupants.busy },

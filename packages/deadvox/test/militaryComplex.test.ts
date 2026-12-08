@@ -1,5 +1,5 @@
 // Holdout's military complex as a seed composes it: one whole fill cell, a perimeter shut but for its gates, and every
-// building reachable from each gate. Why the complex is a compound: `docs/holdout.md`, "Large sites".
+// building reachable through each gate. Why the complex is a compound: `docs/holdout.md`, "Large sites".
 import { buildingFootprint, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
 import { turned } from '@skelly/engine/internal/core/templates.ts';
@@ -11,17 +11,27 @@ const COMPLEX = 'military_complex';
 const PER_METRE = 2;
 /** The courses a standing body fills above the ground course; anything solid in them stops a walker. */
 const BODY_COURSES = 4;
+/** Seeds tried for a turn of each parity, so the plan is walked both as authored and turned a quarter. */
+const SEARCH = 32;
 
-const composed = (seed: number) => {
-  const { registry } = startupContent();
-  const scenario = registry.scenarios.get('holdout');
-  if (scenario?.kind !== 'composedSite') {
+const { registry } = startupContent();
+const scenario = (() => {
+  const found = registry.scenarios.get('holdout');
+  if (found?.kind !== 'composedSite') {
     throw new Error('Holdout is a composed site');
   }
-  const ask = scenario.asks.find((candidate) => candidate.id === COMPLEX);
-  if (ask?.kind !== 'compound') {
+  return found;
+})();
+const ask = (() => {
+  const found = scenario.asks.find((candidate) => candidate.id === COMPLEX);
+  if (found?.kind !== 'compound') {
     throw new Error('Holdout asks for the military complex as a compound');
   }
+  return found;
+})();
+
+const worlds = new Map<number, ReturnType<typeof compose>>();
+const compose = (seed: number) => {
   const { layout, composition } = composeLayout(seed, registry, scenario);
   const record = composition.compounds.find((compound) => compound.ask === COMPLEX);
   if (!record) {
@@ -31,16 +41,40 @@ const composed = (seed: number) => {
     const origin = composition.buildings[index];
     return origin?.role === 'compound' && origin.ask === COMPLEX ? [{ building, origin }] : [];
   });
-  return { registry, scenario, ask, layout, composition, record, children };
+  return { composition, record, children };
 };
+const composed = (seed: number) => {
+  if (!worlds.has(seed)) {
+    worlds.set(seed, compose(seed));
+  }
+  return worlds.get(seed)!;
+};
+
+/** The first seed whose plan stands in a turn of each parity: as authored or a half turn, and a quarter turn off. */
+const seedsByParity = (() => {
+  const seeds = new Map<number, number>();
+  for (let seed = 1; seeds.size < 2 && seed <= SEARCH; seed++) {
+    const parity = composed(seed).record.turn % 2;
+    if (!seeds.has(parity)) {
+      seeds.set(parity, seed);
+    }
+  }
+  if (seeds.size < 2) {
+    throw new Error(`no seed up to ${SEARCH} turns the military complex a quarter from another`);
+  }
+  return [...seeds.values()];
+})();
+
+type World = ReturnType<typeof compose>;
+type Gate = World['record']['gates'][number];
 
 /**
  * The compound's ground as a walker meets it, a block a cell over its rectangle and a margin round it: solid where a
- * child's blocks stand in a body's courses. Furniture is left out, doors and hulks alike, so a path is only as sound as
- * the shells' openings; and `shut` gates are filled in.
+ * child's blocks stand in a body's courses, and across every gate but `open`. Furniture is air, doors and parked
+ * hulks alike, so the walk tests the shells and the fence, not the clutter inside them.
  */
-const walkGrid = (world: ReturnType<typeof composed>, shut: boolean) => {
-  const { registry, scenario, record, children } = world;
+const walkGrid = (world: World, open: Gate | 'none') => {
+  const { record, children } = world;
   const margin = 2;
   const x0 = record.rect.x0 * PER_METRE - margin;
   const z0 = record.rect.z0 * PER_METRE - margin;
@@ -71,20 +105,22 @@ const walkGrid = (world: ReturnType<typeof composed>, shut: boolean) => {
       }
     }
   }
-  if (shut) {
-    for (const { at, side, widthMetres } of record.gates) {
-      const across = side === 'n' || side === 's';
-      const along = (across ? at[0] : at[1]) * PER_METRE;
-      const half = (widthMetres * PER_METRE) / 2;
-      // The gate's line of cells, just inside the plan's edge on its side.
-      const edge = { n: record.rect.z0, s: record.rect.z1, w: record.rect.x0, e: record.rect.x1 }[side];
-      const line = edge * PER_METRE - (side === 's' || side === 'e' ? 1 : 0);
-      for (let cell = along - half; cell < along + half; cell++) {
-        if (across) {
-          mark(cell, line);
-        } else {
-          mark(line, cell);
-        }
+  for (const gate of record.gates) {
+    if (open === gate) {
+      continue;
+    }
+    // A bar across the gate's mouth, the line of cells just inside the plan's edge on its side.
+    const { at, side, widthMetres } = gate;
+    const across = side === 'n' || side === 's';
+    const along = (across ? at[0] : at[1]) * PER_METRE;
+    const half = (widthMetres * PER_METRE) / 2;
+    const edge = { n: record.rect.z0, s: record.rect.z1, w: record.rect.x0, e: record.rect.x1 }[side];
+    const line = edge * PER_METRE - (side === 's' || side === 'e' ? 1 : 0);
+    for (let cell = along - half; cell < along + half; cell++) {
+      if (across) {
+        mark(cell, line);
+      } else {
+        mark(line, cell);
       }
     }
   }
@@ -115,9 +151,15 @@ const walkGrid = (world: ReturnType<typeof composed>, shut: boolean) => {
   return { reach, outside: [x0, z0] as [number, number] };
 };
 
-describe.each([11, 73])('Holdout military complex (seed %s)', (seed) => {
+/** The open square at the plan's middle, which a walker in through a gate reaches. */
+const yardCentre = ({ record }: World): [number, number] => [
+  Math.floor(((record.rect.x0 + record.rect.x1) / 2) * PER_METRE),
+  Math.floor(((record.rect.z0 + record.rect.z1) / 2) * PER_METRE),
+];
+
+describe.each(seedsByParity)('Holdout military complex (seed %s)', (seed) => {
   it('takes one whole fill cell, its children inside its rectangle, and the fill builds nothing else there', () => {
-    const { registry, scenario, ask, composition, record, children } = composed(seed);
+    const { composition, record, children } = composed(seed);
     const { cellMetres } = ask;
     const column = Math.floor((record.rect.x0 - scenario.bounds.x0) / cellMetres);
     const row = Math.floor((record.rect.z0 - scenario.bounds.z0) / cellMetres);
@@ -135,40 +177,40 @@ describe.each([11, 73])('Holdout military complex (seed %s)', (seed) => {
     expect(cells.find((cell) => cell.column === column && cell.row === row)?.outcome).toBe('held');
   });
 
-  it('shuts its perimeter but for its gates', () => {
+  it('shuts its perimeter but for its gates, each of which opens it alone', () => {
     const world = composed(seed);
     const { record } = world;
-    expect(record.gates.length).toBeGreaterThan(0);
-    const { reach, outside } = walkGrid(world, true);
-    const reached = reach(outside);
-    const centre: [number, number] = [
-      Math.floor(((record.rect.x0 + record.rect.x1) / 2) * PER_METRE),
-      Math.floor(((record.rect.z0 + record.rect.z1) / 2) * PER_METRE),
-    ];
-    // The square at the plan's middle is open yard, so a walker reaching it would show the fence open.
-    expect(reached(...centre), 'the yard is shut off with every gate closed').toBe(false);
-    expect(walkGrid(world, false).reach(outside)(...centre), 'the yard opens through the gates').toBe(true);
+    expect(record.gates.length, 'the complex has more than one way in').toBeGreaterThan(1);
+    const { reach, outside } = walkGrid(world, 'none');
+    expect(reach(outside)(...yardCentre(world)), 'the yard is shut off with every gate closed').toBe(false);
+    for (const gate of record.gates) {
+      const opened = walkGrid(world, gate);
+      expect(opened.reach(opened.outside)(...yardCentre(world)), `the yard opens through ${gate.child}`).toBe(true);
+    }
   });
 
-  it('lets a walker through each gate to every building door', () => {
+  it('lets a walker through each gate alone to every building entrance', () => {
     const world = composed(seed);
-    const { registry, record, children } = world;
-    const doors = children.flatMap(({ building, origin }) => {
-      const { template, origin: at, turn } = placementOf(registry, building);
-      const entrance = template.access?.entrance;
-      if (origin.part !== 'building' || !entrance) {
-        return [];
-      }
-      const [u, v] = turned(template.size, turn, entrance[0], entrance[2]);
-      return [{ child: origin.child, cell: [at[0] + u, at[2] + v] as [number, number] }];
-    });
-    expect(doors.length, 'the complex has buildings with doors').toBeGreaterThan(1);
-    const { reach } = walkGrid(world, false);
+    const { record, children } = world;
+    const entrances = children
+      .filter(({ origin }) => origin.part === 'building')
+      .map(({ building, origin }) => {
+        const { template, origin: at, turn } = placementOf(registry, building);
+        const entrance = template.access?.entrance;
+        expect(entrance, `building ${origin.child} has an entrance`).toBeDefined();
+        const [u, v] = turned(template.size, turn, entrance![0], entrance![2]);
+        return { child: origin.child, cell: [at[0] + u, at[2] + v] as [number, number] };
+      });
+    expect(entrances.length, 'the complex has buildings').toBeGreaterThan(1);
     for (const gate of record.gates) {
       const [nx, nz] = ({ n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const)[gate.side];
-      const reached = reach([Math.floor(gate.at[0] * PER_METRE + nx), Math.floor(gate.at[1] * PER_METRE + nz)]);
-      for (const { child, cell } of doors) {
-        expect(reached(...cell), `${child} from ${gate.id}`).toBe(true);
+      // The cell just outside the gate's mouth, with every other gate shut, so no walker comes round through another.
+      const reached = walkGrid(world, gate).reach([
+        Math.floor(gate.at[0] * PER_METRE + (nx < 0 ? -1 : 0)),
+        Math.floor(gate.at[1] * PER_METRE + (nz < 0 ? -1 : 0)),
+      ]);
+      for (const { child, cell } of entrances) {
+        expect(reached(...cell), `${child} from ${gate.child}`).toBe(true);
       }
     }
   });
