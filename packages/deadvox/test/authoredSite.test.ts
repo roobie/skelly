@@ -17,6 +17,7 @@ import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerra
 import { couldFit } from '@skelly/engine/internal/core/items.ts';
 import { lootTypeIssue, militaryLootItems } from '@skelly/engine/internal/core/loot.ts';
 import { layoutApproaches } from '@skelly/engine/internal/core/lotApproach.ts';
+import { SiteLayoutSchema } from '@skelly/engine/internal/core/schema/layouts.ts';
 import type { SiteLayoutDef, TemplateDef } from '@skelly/engine/internal/core/schema.ts';
 import { grow, rectsOverlap } from '@skelly/engine/internal/core/site.ts';
 import { siteGenerationOf } from '@skelly/engine/internal/core/sitePalette.ts';
@@ -40,8 +41,11 @@ import {
   type Vec3,
   World,
 } from '@skelly/engine/world';
+import { parse } from 'valibot';
 import { describe, expect, it, vi } from 'vitest';
 import { baseContentSources, doorTrailLookSources } from './baseContentFiles.ts';
+import { baseRegistry } from './baseRegistry.ts';
+import { vehicleLockerStart } from './browser/vehicle-locker-flow.mjs';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
 import { fixtureActorFigures } from './fixtures/actorFigures.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
@@ -216,6 +220,13 @@ it('gives a vehicle nosed into a building a lot, and one wholly inside none', ()
   expect(parkedLots(registry, [at(20)], [building])).toEqual([
     { rect: parkedOutline(registry, at(20)), floor: 0, key: 'vehicle:fixture.20' },
   ]);
+});
+
+// The stage boots this site and waits on play, so a site its parked vehicle makes invalid fails only as a timeout.
+it("lets the vehicle locker stage's site, its fire engine parked beside the player, pass layout validation", () => {
+  const site = parse(SiteLayoutSchema, vehicleLockerStart.layouts[0]);
+  expect(site.vehicles?.length).toBeGreaterThan(0);
+  expect(authoredLayoutIssues(site, baseRegistry())).toEqual([]);
 });
 
 it('refuses unsupported parking bays', () => {
