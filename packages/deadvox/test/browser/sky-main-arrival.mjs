@@ -462,18 +462,25 @@ const packageExportsOf = (packageSources) =>
   );
 
 /**
- * The error naming each served branch import a base overlay lacks, else `otherwise`.
+ * The error naming each served branch import a base overlay lacks; undefined when there is none.
  * @param {readonly OverlayGap[]} gaps
- * @param {unknown} [otherwise]
  */
-const overlayBoundaryError = (gaps, otherwise) =>
+const overlayBoundaryError = (gaps) =>
   gaps.length === 0
-    ? otherwise
+    ? undefined
     : new Error(
         `Branch modules import names the base overlays lack; extend mainSourceOverlays over the changed boundary: ${gaps
           .map(({ importer, module, names }) => `${importer} imports ${names.join(', ')} from ${module}`)
           .join('; ')}`,
       );
+
+/**
+ * Why a run failed: a boundary gap when there is one, since a module missing a base export fails to link and the page
+ * shows only the consequence, else the error the run raised.
+ * @param {readonly OverlayGap[]} gaps
+ * @param {unknown} error
+ */
+const failureCause = (gaps, error) => overlayBoundaryError(gaps) ?? error;
 
 /** @param {readonly OverlayGap[]} gaps */
 const assertServedBoundary = (gaps) => {
@@ -484,17 +491,22 @@ const assertServedBoundary = (gaps) => {
 };
 
 /**
- * Gaps of one served module: none for an overlay, which is base code, or for a module id that is not plain script.
+ * Gaps of one served module. An overlay, a base copy and any other query's module are not branch source, so they have
+ * none; a worker entry's `worker_file` id is its module's own source.
  * @param {{ overlays: ReadonlyMap<string, string>, packageExports: PackageExports }} boundary
  * @param {string | null} relative
  * @param {string} id
  * @param {string} code
  * @returns {OverlayGap[]}
  */
-const servedModuleGaps = ({ overlays, packageExports }, relative, id, code) =>
-  relative === null || overlays.has(relative) || id !== withoutQuery(id) || !SCRIPT_MODULE.test(id)
+export const servedModuleGaps = ({ overlays, packageExports }, relative, id, code) => {
+  const path = withoutQuery(id);
+  const query = new URLSearchParams(id.slice(path.length + 1));
+  const branchSource = path === id || (query.has('worker_file') && !id.includes(BASE_COPY));
+  return relative === null || overlays.has(relative) || !branchSource || !SCRIPT_MODULE.test(path)
     ? []
     : overlayBoundaryGaps(overlays, new Map([[relative, code]]), packageExports);
+};
 
 // Base startup reads one default fogginess from the branch's day-cycle content and one fogginess from the
 // branch's look controls; both became whole weather states (#1543). Content selectors and object members are
@@ -800,9 +812,6 @@ export async function measureMainFirstMesh(browser, { root, artifacts, fixtureTr
     }
   }
   const overlays = new Map(sourceOverlays.map((key) => [key, showBase(key)]));
-  // A branch module the reference serves links against the overlays' base copies, so it may import only what they
-  // export. Only served modules are checked: a branch module base startup never loads, such as another page's,
-  // cannot break the reference, and may import what the branch added to an overlaid module.
   const packageExports = packageExportsOf(packageSources);
   /** @type {OverlayGap[]} */
   const servedGaps = [];
@@ -971,8 +980,7 @@ export async function measureMainFirstMesh(browser, { root, artifacts, fixtureTr
         startupErrors: document.querySelector('#errors')?.textContent,
       }))
       .catch(() => null);
-    // A served module missing a base export fails to link, so the boundary names the cause the page errors only show.
-    const cause = overlayBoundaryError(servedGaps, error);
+    const cause = failureCause(servedGaps, error);
     const failure = {
       error: String(cause),
       base,
