@@ -11,6 +11,7 @@ import type { Registry } from './content.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { furnitureSurfacePosition } from './furnitureSurface.ts';
 import {
+  type LootContext,
   type LootPointSource,
   type LootSpawnPoint,
   lootPointStream,
@@ -159,13 +160,17 @@ const pointSupply = (table: string | undefined, items: readonly FixedLootItemDef
   return table === undefined ? { kind: 'empty' } : { kind: 'table', table };
 };
 
+/** The loot context a placement's points start from: the one its site handed down, else its template's own. */
+export const placementLootContext = (placement: Placement): LootContext =>
+  placement.lootContext ?? placement.template.lootContext;
+
 export const lootSourcesOf = (
   registry: Registry,
   site: string,
   placement: Placement,
   fixedLoot: readonly FixedLootOverrideDef[] = [],
 ): LootPointSource[] => {
-  const context = placement.lootContext ?? placement.template.lootContext;
+  const context = placementLootContext(placement);
   const building = JSON.stringify([placement.origin, placement.turn]);
   const placed = placedPieces(placement);
   const furniture = placement.template.pieces.flatMap((piece, i) => {

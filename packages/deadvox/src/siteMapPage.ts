@@ -7,10 +7,12 @@ import { CONTENT_COMPILE_EVENT } from './contentCompileEvent.ts';
 import { inputBindings, keyboardInput } from './product/input.ts';
 import { productModIntake } from './product/mods.ts';
 import { debugGameHref } from './siteMapGameLink.ts';
+import { cardLines, type Destination, destinationAt, destinations, whereFromStart } from './siteMapInspect.ts';
 import { type SiteMapBounds, type SiteMapModel, siteMapContent, siteMapGrid, siteMapModel } from './siteMapModel.ts';
 import {
   destinationLegend,
   drawBuildings,
+  drawPicked,
   drawTracks,
   LABEL_PX,
   labelFont,
@@ -34,6 +36,8 @@ const siteFixed = document.querySelector<HTMLElement>('#site-fixed')!;
 const viewButtons = document.querySelectorAll<HTMLButtonElement>('[data-view]');
 const legend = document.querySelector<HTMLElement>('#legend')!;
 const legendPanel = document.querySelector<HTMLElement>('#legend-panel')!;
+const destinationList = document.querySelector<HTMLElement>('#destinations')!;
+const card = document.querySelector<HTMLElement>('#card')!;
 inputBindings.setDebugRun();
 
 interface Viewport {
@@ -46,6 +50,7 @@ interface Viewport {
 /** One model's renders. Its controller aborts them all when another model replaces it. */
 interface Generation {
   readonly model: SiteMapModel;
+  readonly destinations: readonly Destination[];
   readonly controller: AbortController;
   surface?: MapRender;
   /** Block-grid y of the highest ground in the map; stepping starts below it. */
@@ -66,6 +71,8 @@ let wantedSlice: number | undefined;
 let view: SiteMapView = state.view;
 let viewport: Viewport | undefined;
 let selected: { x: number; y: number; z: number } | undefined;
+/** The destination whose card is pinned in the selected-ground panel. */
+let picked: Destination | undefined;
 let drag:
   | { pointerId: number; startX: number; startY: number; viewX: number; viewY: number; moved: boolean }
   | undefined;
@@ -138,10 +145,45 @@ const siteGroup = (name: string, sites: Iterable<string>) => {
   return group;
 };
 
-/** Names each footprint colour of the shown site; hidden for a site whose footprints carry no value class. */
-const showLegend = (model: SiteMapModel) => {
+const cardElements = (lines: readonly string[]): HTMLElement[] =>
+  lines.map((line, index) => {
+    const element = document.createElement(index === 0 ? 'strong' : 'div');
+    element.textContent = line;
+    return element;
+  });
+
+/** Lists the shown site's destinations under their asks; a row zooms to its footprint and pins its card. */
+const showDestinations = (list: readonly Destination[]) => {
+  document.documentElement.dataset.destinations = String(list.length);
+  let group: string | undefined;
+  destinationList.replaceChildren(
+    ...list.flatMap((destination) => {
+      const heading = destination.group === group ? [] : [document.createElement('h3')];
+      ({ group } = destination);
+      for (const element of heading) {
+        element.textContent = group;
+      }
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'destination';
+      row.dataset.ask = destination.ask;
+      row.textContent = `${destination.template} · ${whereFromStart(destination)}`;
+      row.title = destination.ask;
+      row.addEventListener('click', () => {
+        selected = undefined;
+        zoomTo(destination);
+        pin(destination, []);
+      });
+      return [...heading, row];
+    }),
+  );
+};
+
+/** Names each footprint colour of the shown site and lists its destinations; hidden for a site with neither. */
+const showLegend = (model: SiteMapModel, list: readonly Destination[]) => {
   const entries = destinationLegend(model.composition);
-  legendPanel.hidden = entries.length === 0;
+  legendPanel.hidden = entries.length === 0 && list.length === 0;
+  showDestinations(list);
   legend.replaceChildren(
     ...entries.map(({ colour, label: text }) => {
       const item = document.createElement('li');
@@ -187,6 +229,28 @@ const fitToBounds = () => {
   };
   draw();
 };
+
+/** Margin around a destination the list zooms to, so its yard and neighbours show. */
+const ZOOM_MARGIN_METRES = 12;
+
+function zoomTo({ rect: footprint }: Destination) {
+  if (!(generation && viewport)) {
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  const { bounds } = generation.model;
+  const width = footprint.x1 - footprint.x0 + ZOOM_MARGIN_METRES * 2;
+  const height = footprint.z1 - footprint.z0 + ZOOM_MARGIN_METRES * 2;
+  const scale = Math.max(
+    viewport.fitScale * 0.25,
+    Math.min(viewport.fitScale * 24, rect.width / width, rect.height / height),
+  );
+  viewport.scale = scale;
+  viewport.x = rect.width / 2 - ((footprint.x0 + footprint.x1) / 2 - bounds.minX) * scale;
+  viewport.y = rect.height / 2 - ((footprint.z0 + footprint.z1) / 2 - bounds.minZ) * scale;
+  rememberViewport();
+  draw();
+}
 
 /**
  * Keeps the view on the same ground when the next model's bounds differ, so stepping seeds of a composed site compares
@@ -358,6 +422,9 @@ const draw = () => {
     }
     drawGrid(context, model, rect);
     drawLayout(context, model);
+    if (picked) {
+      drawPicked(context, picked.rect, { scale: v.scale, point: (x, z) => screenPoint(model, x, z) });
+    }
     drawPlayer(context, model);
     if (selected) {
       const [x, y] = screenPoint(model, selected.x, selected.z);
@@ -376,8 +443,17 @@ const draw = () => {
 
 const clearSelection = () => {
   selected = undefined;
+  picked = undefined;
   pointPanel.textContent = 'Click a point on the map.';
 };
+
+/** Pins a destination's card above what else the panel shows of the clicked ground. */
+function pin(destination: Destination | undefined, ground: readonly HTMLElement[]) {
+  picked = destination;
+  const cardLinesShown = destination && generation ? cardElements(cardLines(generation.model, destination)) : [];
+  pointPanel.replaceChildren(...cardLinesShown, ...ground);
+  draw();
+}
 
 /** Where the user is looking, so the columns there are generated first. */
 const focusOf = (model: SiteMapModel): { x: number; z: number } => {
@@ -543,6 +619,7 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
   state = next;
   generation = {
     model,
+    destinations: destinations(model),
     controller: new AbortController(),
     surfaceTopBlock: Number.POSITIVE_INFINITY,
     slices: new Map(),
@@ -553,7 +630,7 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
   place(placement, previous?.model.bounds, model.bounds);
   clearSelection();
   updateWorldControls(model);
-  showLegend(model);
+  showLegend(model, generation.destinations);
   updateLabel();
   void renderSurface(generation);
   return true;
@@ -583,6 +660,15 @@ const showView = (next: SiteMapView) => {
   draw();
 };
 
+/** The ground point under a pointer on the canvas. */
+const worldAt = (model: SiteMapModel, v: Viewport, clientX: number, clientY: number) => {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: model.bounds.minX + (clientX - rect.left - v.x) / v.scale,
+    z: model.bounds.minZ + (clientY - rect.top - v.y) / v.scale,
+  };
+};
+
 const selectAt = (clientX: number, clientY: number) => {
   const shown = generation?.shown;
   if (!(generation && viewport && shown)) {
@@ -590,9 +676,7 @@ const selectAt = (clientX: number, clientY: number) => {
   }
   const { model } = generation;
   const { bounds, width, height } = model;
-  const rect = canvas.getBoundingClientRect();
-  const worldX = bounds.minX + (clientX - rect.left - viewport.x) / viewport.scale;
-  const worldZ = bounds.minZ + (clientY - rect.top - viewport.y) / viewport.scale;
+  const { x: worldX, z: worldZ } = worldAt(model, viewport, clientX, clientY);
   if (worldX < bounds.minX || worldX >= bounds.maxX || worldZ < bounds.minZ || worldZ >= bounds.maxZ) {
     return;
   }
@@ -605,17 +689,32 @@ const selectAt = (clientX: number, clientY: number) => {
   selected = { x, y, z };
   const position = document.createElement('div');
   position.textContent = `x ${x.toFixed(1)} m · y ${y.toFixed(1)} m · z ${z.toFixed(1)} m`;
-  if (overlay || !model.start) {
-    pointPanel.replaceChildren(position);
-  } else {
+  const ground: HTMLElement[] = [position];
+  if (!overlay && model.start) {
     const link = document.createElement('a');
     link.href = debugGameHref(globalThis.location.href, { start: model.start, seed: model.config.seed }, { x, z });
     link.textContent = 'Open a fresh debug game here';
     link.target = '_blank';
     link.rel = 'noopener';
-    pointPanel.replaceChildren(position, link);
+    ground.push(link);
   }
-  draw();
+  pin(destinationAt(generation.destinations, worldX, worldZ), ground);
+};
+
+/** Shows the card of the destination under the pointer beside it; a click pins it. */
+const hoverAt = (clientX: number, clientY: number) => {
+  const current = generation;
+  const ground = current && viewport && worldAt(current.model, viewport, clientX, clientY);
+  const hovered = current && ground && destinationAt(current.destinations, ground.x, ground.z);
+  card.hidden = !hovered;
+  if (!(current && hovered)) {
+    return;
+  }
+  card.replaceChildren(...cardElements(cardLines(current.model, hovered)));
+  const stage = canvas.getBoundingClientRect();
+  const left = clientX - stage.left + 16;
+  card.style.left = `${Math.min(left, stage.width - card.offsetWidth - 8)}px`;
+  card.style.top = `${Math.min(clientY - stage.top + 16, stage.height - card.offsetHeight - 8)}px`;
 };
 
 type KeyEventLike = Parameters<NonNullable<typeof globalThis.onkeydown>>[0];
@@ -678,7 +777,7 @@ if (overlay) {
   };
   document.querySelector<HTMLButtonElement>('#close')!.addEventListener('click', requestClose);
   document.querySelector<HTMLElement>('#hint')!.textContent =
-    'Drag to pan · wheel to zoom · click for ground coordinates · Esc to close';
+    'Drag to pan · wheel to zoom · hover a footprint for its card · click to pin it · Esc to close';
   globalThis.onkeydown = (event) => {
     if (!pageKey(event)) {
       forwardKey(event, 'down');
@@ -740,9 +839,13 @@ canvas.addEventListener('pointerdown', (event) => {
   };
 });
 canvas.addEventListener('pointermove', (event) => {
+  if (!drag) {
+    hoverAt(event.clientX, event.clientY);
+  }
   if (!(drag && viewport) || drag.pointerId !== event.pointerId) {
     return;
   }
+  card.hidden = true;
   const dx = event.clientX - drag.startX;
   const dy = event.clientY - drag.startY;
   drag.moved ||= Math.hypot(dx, dy) > 4;
@@ -764,6 +867,9 @@ canvas.addEventListener('pointerup', (event) => {
   }
   drag = undefined;
   canvas.classList.remove('dragging');
+});
+canvas.addEventListener('pointerleave', () => {
+  card.hidden = true;
 });
 canvas.addEventListener('pointercancel', () => {
   drag = undefined;

@@ -2921,11 +2921,31 @@ try {
   await mapShows(7, mapSites.second.site, 'picking a site');
   await mapPage.goBack();
   await mapShows(7, mapSites.first.site, 'going back');
+  // A composed site lists its destinations; a row zooms to its footprint and pins its card. The list is drawn with the
+  // layout, before the terrain render, so the step waits on it alone.
+  const composedUrl = new URL('/map.html', stageOrigin);
+  composedUrl.searchParams.set('mods', 'skelly.deadvox.scenario.roads-look');
+  composedUrl.searchParams.set('start', 'roadslook');
+  await mapPage.goto(composedUrl.href, { waitUntil: 'domcontentloaded' });
+  await waitFor(
+    () => mapPage.evaluate(() => Number(document.documentElement.dataset.destinations ?? 0) > 0),
+    "the review map lists the composed site's destinations",
+  );
+  const firstRow = mapPage.locator('#destinations .destination').first();
+  const rowAsk = await firstRow.getAttribute('data-ask');
+  assert.ok(rowAsk, 'a destination row names its ask');
+  await firstRow.click();
+  // A card line heads with the ask, alone or before its value class; the template's name may contain the ask's.
+  const pinnedLines = await mapPage.locator('#point > *').allTextContents();
+  assert.ok(
+    pinnedLines.some((line) => line === rowAsk || line.startsWith(`${rowAsk} · `)),
+    `clicking a destination row pins a card naming its ask ${rowAsk}: ${JSON.stringify(pinnedLines)}`,
+  );
   assert.deepEqual(mapErrors, [], 'the review map raises no page errors');
   await mapPage.close();
 
   process.stdout.write(
-    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps.\n',
+    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin.\n',
   );
 } catch (error) {
   if (viteDiagnostics.state !== 'listening') {

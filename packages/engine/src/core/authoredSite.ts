@@ -7,7 +7,7 @@ import { claimed, claimedId } from './capabilities.ts';
 import type { SiteComposition } from './composeLayout.ts';
 import type { Registry } from './content.ts';
 import { toChunk, type Vec3, yawFromBearing } from './coords.ts';
-import { type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
+import { type LootPointSource, type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
 import { placementKeyLoot } from './placementLoot.ts';
 import type { PublicCartographicFeature } from './publicCartography.ts';
 import { Rng } from './random.ts';
@@ -40,6 +40,12 @@ import { type Placement, placedPieces, placedSpawns } from './templates.ts';
 import { type SiteTerrainPlan, terrainPlacements } from './terrainPlan.ts';
 import { type TreePlacement, vegetationPlacements } from './vegetation.ts';
 
+/** One starting actor and the placement whose spawn marker put it there; none for a layout's own actors. */
+export interface PlacedActorSpawn {
+  readonly spawn: ActorSpawn;
+  readonly building: number | undefined;
+}
+
 export class AuthoredSite implements Site {
   readonly spawn: Site['spawn'];
   readonly terrain: SiteTerrainPlan;
@@ -51,7 +57,8 @@ export class AuthoredSite implements Site {
   get trees(): readonly TreePlacement[] {
     return this.terrainTrees;
   }
-  private readonly spawns: readonly ActorSpawn[];
+  /** Who stands on the site at the start, each with the building whose marker placed it, if one did. */
+  private readonly spawns: readonly PlacedActorSpawn[];
   private readonly hordes: readonly HordeSpawn[];
   private readonly terrainTrees: readonly TreePlacement[];
   private readonly lootColumns: ReadonlyMap<string, readonly LootSpawnPoint[]>;
@@ -106,12 +113,7 @@ export class AuthoredSite implements Site {
     const { data: groundData, ways } = layoutGround(registry, seed, layout, pieces);
     const { protectedBuildings, spawnPoints } = groundData;
     this.publicCartography = layout.tracks.map(({ points, width }) => ({ kind: 'track', points, width }));
-    this.lootColumns = lootPointsByColumn(
-      this.placements.flatMap((placement, i) => {
-        const sources = lootSourcesOf(registry, layout.id, placement, layout.buildings[i]?.fixedLoot);
-        return layout.demo ? sources.map((source) => ({ ...source, fixture: true as const })) : sources;
-      }),
-    );
+    this.lootColumns = lootPointsByColumn(this.placements.flatMap((_, i) => this.buildingLoot(i)));
     this.supplyFootprints = new SupplyFootprints(
       this.placements.flatMap(placedPieces),
       [...this.lootColumns.values()].flat(),
@@ -187,12 +189,19 @@ export class AuthoredSite implements Site {
       data: { catalogue: catalogue?.terrain, trees, litter, sand: terrain.sand },
       placements: terrainPlacements(this.placements),
     };
-    const markers = (options.authoredMarkers === false ? [] : this.placements.flatMap(placedSpawns)).map((marker) => ({
+    const markers = (
+      options.authoredMarkers === false
+        ? []
+        : this.placements.flatMap((placement, building) =>
+            placedSpawns(placement).map((marker) => ({ marker, building })),
+          )
+    ).map(({ marker, building }) => ({
       type: marker.actor,
       ...(marker.outfitMix === undefined ? {} : { outfitMix: marker.outfitMix }),
       pos: marker.pos,
       chance: marker.chance,
       ...(marker.window ? { window: marker.window } : {}),
+      building,
     }));
     const explicit = layout.actors.map((spawn) => ({
       ...spawn,
@@ -203,10 +212,13 @@ export class AuthoredSite implements Site {
     this.spawns = [...markers, ...explicit]
       .filter((spawn, i) => Rng.stream(seed, `layout:${layout.id}:spawn:${i}`).chance(spawn.chance))
       .map((spawn) => ({
-        type: spawn.type,
-        ...(spawn.outfitMix === undefined ? {} : { outfitMix: spawn.outfitMix }),
-        pos: spawn.pos,
-        ...(spawn.window ? { window: spawn.window } : {}),
+        spawn: {
+          type: spawn.type,
+          ...(spawn.outfitMix === undefined ? {} : { outfitMix: spawn.outfitMix }),
+          pos: spawn.pos,
+          ...(spawn.window ? { window: spawn.window } : {}),
+        },
+        building: 'building' in spawn ? spawn.building : undefined,
       }));
     this.hordes = (layout.hordes ?? []).map(({ id, position, releaseTarget, members }) => ({
       id: `${layout.id}_${id}`,
@@ -217,6 +229,18 @@ export class AuthoredSite implements Site {
         ...((members ?? HORDE_MEMBERS) as [number, number]),
       ),
     }));
+  }
+
+  /** The actors the site starts with, after their chance rolls, as `actorsIn` hands them to the game. */
+  get actorSpawns(): readonly PlacedActorSpawn[] {
+    return this.spawns;
+  }
+
+  /** The loot points of one placement, as the game stocks them. */
+  buildingLoot(index: number): LootPointSource[] {
+    const { registry, layout } = this;
+    const sources = lootSourcesOf(registry, layout.id, this.placements[index]!, layout.buildings[index]?.fixedLoot);
+    return layout.demo ? sources.map((source) => ({ ...source, fixture: true as const })) : sources;
   }
 
   focus(furniture: string): Site['spawn'] | undefined {
@@ -242,7 +266,9 @@ export class AuthoredSite implements Site {
     ];
   }
   actorsIn(cx: number, cz: number): ActorSpawn[] {
-    return this.spawns.filter((spawn) => toChunk(spawn.pos[0]) === cx && toChunk(spawn.pos[2]) === cz);
+    return this.spawns
+      .map(({ spawn }) => spawn)
+      .filter((spawn) => toChunk(spawn.pos[0]) === cx && toChunk(spawn.pos[2]) === cz);
   }
   hordesIn(cx: number, cz: number): HordeSpawn[] {
     return this.hordes

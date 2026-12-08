@@ -14,6 +14,10 @@ import {
   BLOCK_SIZE,
   buildRunSite,
   createTerrainEvaluator,
+  type LootContext,
+  type LootPointSource,
+  type PlacedActorSpawn,
+  placementLootContext,
   type SiteComposition,
   sitePalette,
   type TerrainEvaluator,
@@ -35,6 +39,13 @@ export interface SiteMapBounds {
   maxZ: number;
 }
 
+/** What the map can ask the built site about its buildings, through the accessors the game itself uses. */
+interface SiteMapInspection {
+  /** One layout building's loot context and points, as the game stocks them. */
+  loot: (index: number) => { context: LootContext; points: readonly LootPointSource[] };
+  actorSpawns: readonly PlacedActorSpawn[];
+}
+
 export interface SiteMapModel {
   content: StartupContent;
   config: GameConfig;
@@ -42,6 +53,8 @@ export interface SiteMapModel {
   layout: SiteMapLayout | undefined;
   /** How the seed composed that layout; undefined for a site that is not composed. */
   composition: SiteComposition | undefined;
+  /** Undefined for a site with no layout. */
+  inspection: SiteMapInspection | undefined;
   /** The start the game link opens; undefined for a site no start stands on. */
   start: StartDef | undefined;
   terrain: TerrainEvaluator;
@@ -113,10 +126,22 @@ const framedBounds = (layout: SiteMapLayout | undefined, state: SiteMapState): S
  * What the map draws of the built site. Each kind of site that has something to draw is read here alone, so another
  * kind adds its branch in one place.
  */
-const drawnSite = (built: ReturnType<typeof buildRunSite>): Pick<SiteMapModel, 'layout' | 'composition'> =>
+const drawnSite = (
+  built: ReturnType<typeof buildRunSite>,
+): Pick<SiteMapModel, 'layout' | 'composition' | 'inspection'> =>
   built instanceof AuthoredSite
-    ? { layout: built.layout, composition: built.composition }
-    : { layout: undefined, composition: undefined };
+    ? {
+        layout: built.layout,
+        composition: built.composition,
+        inspection: {
+          loot: (index) => ({
+            context: placementLootContext(built.placements[index]!),
+            points: built.buildingLoot(index),
+          }),
+          actorSpawns: built.actorSpawns,
+        },
+      }
+    : { layout: undefined, composition: undefined, inspection: undefined };
 
 /** Builds the site through the game's own path, so the map draws the layout the game builds for this seed. */
 export const siteMapModel = (content: StartupContent, state: SiteMapState): SiteMapModel => {
@@ -132,7 +157,7 @@ export const siteMapModel = (content: StartupContent, state: SiteMapState): Site
     ...(start ? { startId: start.id } : {}),
   });
   const built = buildRunSite(config, registry);
-  const { layout, composition } = drawnSite(built);
+  const { layout, composition, inspection } = drawnSite(built);
   const terrain = createTerrainEvaluator({
     seed: config.seed,
     scale: config.scale,
@@ -153,6 +178,7 @@ export const siteMapModel = (content: StartupContent, state: SiteMapState): Site
     config,
     layout,
     composition,
+    inspection,
     start,
     terrain,
     bounds: {
