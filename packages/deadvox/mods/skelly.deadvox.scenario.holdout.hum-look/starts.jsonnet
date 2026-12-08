@@ -19,6 +19,7 @@ local half = std.floor(reach / (2 * std.sqrt(2)) * 2) / 2;
     start: { ask: 'power_plant' },
     asks: [{ kind: 'place', id: 'power_plant', template: site.plant.plant.id }],
     guarantee: {},
+    population+: { roaming: [] },
     // Half the square's side from the door: always resolvable, since a square's farthest corner from any point in it
     // is farther, and far enough that the wave walks in rather than appearing at the door.
     anchors: [only(super.anchors, 'north_road') + { id: 'within_hum', minDistance: half }],

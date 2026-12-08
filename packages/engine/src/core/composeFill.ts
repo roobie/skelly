@@ -1,0 +1,206 @@
+// The parts of a fill ask that need no placement state: its grid, which cells its rows claim, what each cell draws and
+// where its occupants stand. Why a fill ask exists: `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Fill asks".
+import type { Registry } from './content.ts';
+import { drawOnPlacementGrid, PLACEMENT_GRID_METRES } from './placementGrid.ts';
+import { pickWeighted, type Rng } from './random.ts';
+import type { ComposedSiteDef, FillAskDef } from './schema/scenarios.ts';
+import type { MapPoolDef, SiteLayoutDef } from './schema.ts';
+import type { Rect } from './site.ts';
+import { rectsOverlap } from './site.ts';
+
+type PoolRef = MapPoolDef['choices'][number]['ref'];
+type Issue = [path: string, message: string];
+/** What a mix row and the rest row share: the pool a cell draws from and who stands around its building. */
+export type FillRow = Pick<FillAskDef['rest'], 'pool' | 'occupants'>;
+type Curve = NonNullable<FillAskDef['mix'][number]['distance']>['curve'];
+
+/** A fill ask with the scenario it fills and the path its issues are reported at. */
+export interface FillSite {
+  readonly scenario: ComposedSiteDef;
+  readonly ask: FillAskDef;
+  readonly path: string;
+}
+
+export interface FillCell {
+  /** The cell's column and row in the grid, which name its placement. */
+  readonly column: number;
+  readonly row: number;
+  readonly rect: Rect;
+}
+
+/** The whole cells of the grid over the bounds, row by row from the minimum corner. */
+export const fillCells = (bounds: Rect, cellMetres: number): FillCell[] => {
+  const columns = Math.floor((bounds.x1 - bounds.x0) / cellMetres);
+  const rows = Math.floor((bounds.z1 - bounds.z0) / cellMetres);
+  const cells: FillCell[] = [];
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const x0 = bounds.x0 + column * cellMetres;
+      const z0 = bounds.z0 + row * cellMetres;
+      cells.push({ column, row, rect: { x0, z0, x1: x0 + cellMetres, z1: z0 + cellMetres } });
+    }
+  }
+  return cells;
+};
+
+/** A curve's weight at a distance: linear between its points, nothing outside them, as a place ask samples it. */
+export const curveWeight = (curve: Curve, distance: number): number => {
+  for (let i = 1; i < curve.length; i++) {
+    const [a, wa] = curve[i - 1]!;
+    const [b, wb] = curve[i]!;
+    if (distance >= a && distance <= b) {
+      return wa + ((wb - wa) * (distance - a)) / (b - a);
+    }
+  }
+  return 0;
+};
+
+/** Up to `count` of the cells, drawn without replacement by weight; fewer when too few carry any weight. */
+export const claimCells = <T>(rng: Rng, cells: readonly T[], count: number, weightOf: (cell: T) => number): T[] => {
+  const open = cells.map((cell) => ({ cell, weight: weightOf(cell) }));
+  const claimed: T[] = [];
+  while (claimed.length < count) {
+    const pick = pickWeighted(open, rng);
+    if (!pick) {
+      break;
+    }
+    open.splice(open.indexOf(pick), 1);
+    claimed.push(pick.cell);
+  }
+  return claimed;
+};
+
+const rowKey = ({ id, style }: PoolRef): string => `${id}@${style ?? ''}`;
+
+/**
+ * The buildings one row's cells get, in the order its cells were claimed: each pool row's `atLeast` first, then
+ * weighted draws over the rows still under their `atMost`. Fewer than `count` when every row reaches its `atMost`.
+ */
+export const drawBuildings = (rng: Rng, pool: MapPoolDef, count: number): PoolRef[] => {
+  const drawn = new Map<string, number>();
+  const refs: PoolRef[] = [];
+  const take = (ref: PoolRef): void => {
+    drawn.set(rowKey(ref), (drawn.get(rowKey(ref)) ?? 0) + 1);
+    refs.push(ref);
+  };
+  for (const { ref, atLeast = 0 } of pool.choices) {
+    for (let n = 0; n < atLeast && refs.length < count; n++) {
+      take(ref);
+    }
+  }
+  while (refs.length < count) {
+    const open = pool.choices.filter(
+      ({ ref, atMost }) => atMost === undefined || (drawn.get(rowKey(ref)) ?? 0) < atMost,
+    );
+    const pick = pickWeighted(open, rng);
+    if (!pick) {
+      break;
+    }
+    take(pick.ref);
+  }
+  // The forced rows would otherwise always take the first cells claimed, the likeliest by the row's distance curve.
+  for (let i = refs.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    [refs[i], refs[j]] = [refs[j]!, refs[i]!];
+  }
+  return refs;
+};
+
+type LayoutActor = SiteLayoutDef['actors'][number];
+
+/**
+ * Where a building's occupants stand, at `height` metres: on the placement grid within the row's reach of its reserved
+ * rectangle, inside its cell, off every reservation and apart from each other. One that finds no such spot is left out.
+ */
+export const occupantSpawns = (
+  rng: Rng,
+  occupants: NonNullable<FillRow['occupants']>,
+  { reserved, cell, height, taken }: { reserved: Rect; cell: Rect; height: number; taken: readonly Rect[] },
+): LayoutActor[] => {
+  const reach = occupants.withinMetres;
+  const area: Rect = {
+    x0: Math.max(cell.x0, reserved.x0 - reach),
+    z0: Math.max(cell.z0, reserved.z0 - reach),
+    x1: Math.min(cell.x1, reserved.x1 + reach),
+    z1: Math.min(cell.z1, reserved.z1 + reach),
+  };
+  const spawns: LayoutActor[] = [];
+  const wanted = rng.int(occupants.count[0], occupants.count[1]);
+  for (let n = 0; n < wanted; n++) {
+    const { actor } = pickWeighted(occupants.actors, rng)!;
+    for (let attempt = 0; attempt < OCCUPANT_ATTEMPTS; attempt++) {
+      const x = drawOnPlacementGrid(rng, area.x0, area.x1 - PLACEMENT_GRID_METRES);
+      const z = drawOnPlacementGrid(rng, area.z0, area.z1 - PLACEMENT_GRID_METRES);
+      if (x === undefined || z === undefined) {
+        break;
+      }
+      const spot: Rect = { x0: x, z0: z, x1: x + PLACEMENT_GRID_METRES, z1: z + PLACEMENT_GRID_METRES };
+      const crowded = spawns.some(
+        ({ position }) => Math.hypot(position[0] - x, position[2] - z) < OCCUPANT_SPACING_METRES,
+      );
+      if (crowded || taken.some((other) => rectsOverlap(spot, other))) {
+        continue;
+      }
+      spawns.push({ type: actor, position: [x, height, z] });
+      break;
+    }
+  }
+  return spawns;
+};
+
+/** Tries one occupant gets at a free spot. A building's surroundings are mostly open, so a miss is a crowded corner. */
+const OCCUPANT_ATTEMPTS = 16;
+/** Occupants stand at least a body's width apart, so two never start inside each other. */
+const OCCUPANT_SPACING_METRES = 1;
+
+const occupantIssues = (registry: Registry, row: FillRow, path: string): Issue[] =>
+  (row.occupants?.actors ?? []).flatMap(({ actor }, index): Issue[] =>
+    registry.actors.has(actor) ? [] : [[`${path}.occupants.actors[${index}].actor`, `no actor "${actor}"`]],
+  );
+
+/**
+ * What is wrong with a fill ask's own shape. Each pool row's building is checked by the caller, which knows how a
+ * building is admitted at a site.
+ */
+export const fillShapeIssues = (
+  registry: Registry,
+  { scenario, ask, path }: FillSite,
+  earlier: ReadonlySet<string>,
+): Issue[] => {
+  const issues: Issue[] = [];
+  const { bounds } = scenario;
+  for (const [axis, span] of [
+    ['x', bounds.x1 - bounds.x0],
+    ['z', bounds.z1 - bounds.z0],
+  ] as const) {
+    if (span % ask.cellMetres !== 0) {
+      issues.push([
+        `${path}.cellMetres`,
+        `the bounds' ${span} m along ${axis} are not whole cells of ${ask.cellMetres} m`,
+      ]);
+    }
+  }
+  const rows: [FillRow & { count?: number; distance?: { from: string } | undefined }, string][] = [
+    ...ask.mix.map((row, index): [(typeof ask.mix)[number], string] => [row, `${path}.mix[${index}]`]),
+    [ask.rest, `${path}.rest`],
+  ];
+  for (const [row, rowPath] of rows) {
+    issues.push(...occupantIssues(registry, row, rowPath));
+    if (row.distance && !earlier.has(row.distance.from)) {
+      issues.push([`${rowPath}.distance.from`, `ask "${row.distance.from}" must precede "${ask.id}"`]);
+    }
+    const pool = registry.mapPools.get(row.pool);
+    if (!pool) {
+      issues.push([`${rowPath}.pool`, `no map pool "${row.pool}"`]);
+      continue;
+    }
+    const required = pool.choices.reduce((sum, { atLeast }) => sum + (atLeast ?? 0), 0);
+    if (row.count !== undefined && required > row.count) {
+      issues.push([
+        `${rowPath}.pool`,
+        `pool "${pool.id}" needs ${required} quota buildings but the row asks ${row.count}`,
+      ]);
+    }
+  }
+  return issues;
+};

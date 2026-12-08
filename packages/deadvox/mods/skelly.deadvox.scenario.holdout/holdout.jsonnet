@@ -4,5 +4,6 @@ local site = import 'holdout-site.libsonnet';
   templates: site.stockpiles + [site.plant.plant],
   mapPieces: [site.plant.storesRacking],
   mapAssemblies: [site.plant.stores],
+  mapPools: site.destinations.pools,
   starts: [site.start],
 }
