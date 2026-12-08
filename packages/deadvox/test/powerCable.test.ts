@@ -31,14 +31,22 @@ const kindOf = (type: string) => base.powerDevices.get(base.furniture.get(type)!
 const generatorType = house.find(({ type }) => kindOf(type) === 'generator')!.type;
 const lampType = house.find(({ type }) => base.furniture.get(type)!.power!.light)!.type;
 const breakerType = house.find(({ type }) => kindOf(type) === 'switch')!.type;
+/** The piece a placement recipe builds. */
+const builtType = (recipe: string) => {
+  const { result } = base.recipes.get(recipe) ?? registry.recipes.get(recipe)!;
+  if (!('entity' in result)) {
+    throw new Error(`${recipe} builds no piece`);
+  }
+  return result.entity;
+};
 const FLOODLIGHT = 'build_floodlight';
 /** The floodlight's recipe building a breaker, so a ruined breaker can be rebuilt where it stood. */
 const BREAKER_BUILD = 'fixture_build_breaker';
 const CABLE = [...base.items.values()].find((def) => def.cable)!.id;
 const SHORT_CABLE = 'fixture_short_cable';
 
-// Two buildings beside the spawn: a plant with a generator, a breaker and a lamp, and a shed with only a lamp; and a lamp
-// in the far corner of the yard, beyond the player's reach. Every piece is one cell, so a box gap counts whole cells;
+// Two buildings beside the spawn: a plant with a generator, a breaker and a lamp, and a shed with only a lamp; a lamp
+// in the far corner of the yard, beyond the player's reach; and a floodlight on its own porch grid. Every piece is one cell, so a box gap counts whole cells;
 // the short cable spans one cell's gap and no more.
 const plant = { min: [2, 1, 3] as Vec3, max: [5, 4, 8] as Vec3 };
 const shed = { min: [6, 1, 3] as Vec3, max: [9, 4, 8] as Vec3 };
@@ -55,8 +63,10 @@ const devices = [
   device(lampType, [7, 1, 6], 'shed', shed),
   device(breakerType, [3, 1, 7], 'plant', plant),
   device(lampType, [14, 1, 14], 'yard'),
+  device(builtType('build_floodlight'), [5, 1, 8], 'porch'),
 ];
-const [generator, plantLamp, shedLamp, breaker, farLamp] = devices as [
+const [generator, plantLamp, shedLamp, breaker, farLamp, porchLight] = devices as [
+  PlacedPowerDevice,
   PlacedPowerDevice,
   PlacedPowerDevice,
   PlacedPowerDevice,
@@ -200,7 +210,11 @@ const fixture = (restore?: SaveSnapshot, start?: ReturnType<typeof builderOf>) =
     arrange(session.crafting.place(recipe, { kind: 'entity', pos, facing: 'n' }), 'start the build');
     const work = [...session.inventory.items()].find(({ item }) => item.work?.kind === 'craft')!.item.work!;
     session.sim.scheduler.advance((work.duration - work.elapsed) / session.sim.clock.ratio + 1);
-    return session.entities.atOrigin(pos)!;
+    const built = session.entities.atOrigin(pos);
+    if (!built || built.type !== builtType(recipe)) {
+      throw new Error(`The build left no ${recipe} piece at ${pos.join()}`);
+    }
+    return built;
   };
   return {
     session,
@@ -347,6 +361,18 @@ describe('placed consumers and cable', () => {
     f.ruin(floodlight);
     expect(ids().has(joined!)).toBe(false);
     expect(f.supply(plantLamp)).toBe('powered');
+  });
+
+  it('keeps the switch of a placement rebuilt where its ruined piece stood, through a save', async () => {
+    const f = fixture(undefined, builder);
+    expect(f.session.powerControl(f.piece(porchLight).uid, false)).toBeUndefined();
+    f.ruin(f.piece(porchLight));
+    const rebuilt = f.build(porchLight.pos);
+    expect(f.power.control(rebuilt)).toMatchObject({ enabled: false });
+    const decoded = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
+    const restored = fixture(decoded.snapshot);
+    expect(restored.piece(porchLight).uid).toBe(rebuilt.uid);
+    expect(restored.power.control(restored.piece(porchLight))).toMatchObject({ enabled: false });
   });
 
   it('cuts what a ruined breaker fed, and a piece of another type built where it stood does not close it', () => {

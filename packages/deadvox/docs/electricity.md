@@ -114,17 +114,19 @@ feeds the rest. See `packages/engine/src/core/sitePower.ts`, `placedPowerDevices
 Site power exists on every site whose content has powered furniture, not only on sites with authored devices,
 because the player can build a powered piece anywhere. A powered piece the player builds joins the network the moment
 its work finishes, by the same rule: it is wired into the building it is set down in, or takes a cable. It is known
-by its piece, so it keeps its switch through a save, and ruin or take-apart drops it from the network. It starts with
-no fuel, because crafting puts none in. See `packages/engine/src/core/sitePower.ts`, `SitePower.idOf`,
-`SitePower.rejoin` and `SitePower.initialState`, `packages/engine/src/core/blockEntities.ts`, `BlockEntities.add`,
-and `packages/engine/src/game/session.ts`, `createSessionPower`.
+by its piece, so it keeps its switch through a save, and ruin or take-apart drops it from the network. Every piece,
+found or built, starts with its type's content fuel, so a piece a column furnishes outside the authored placements is
+fuelled as content describes it. A type a recipe builds carries no fuel, so building never makes fuel. See
+`packages/engine/src/core/sitePower.ts`, `SitePower.idOf`, `SitePower.rejoin` and `SitePower.initialState`,
+`packages/engine/src/core/blockEntities.ts`, `BlockEntities.add`, `packages/engine/src/core/content.ts`,
+`checkRecipeResult`, and `packages/engine/src/game/session.ts`, `createSessionPower`.
 
 A piece of the same type built at an authored placement's origin takes over that placement's device, so a destroyed
 authored piece rebuilt where it stood resumes its role with the device's switch, fuel and stored energy: the device is
 the placement's, and the piece is only what stands for it. A piece of another type built there never does, so a
 shelf on a ruined breaker's cell leaves the breaker open. A rebuild facing another way does not stand as placed,
-so it joins whichever building it stands in, like any moved piece. See `packages/engine/src/core/sitePower.ts`, `SitePower.entityOf` and
-`SitePower.standsAsPlaced`.
+so it joins whichever building it stands in, like any moved piece. See `packages/engine/src/core/sitePower.ts`,
+`SitePower.entityOf` and `SitePower.standsAsPlaced`.
 
 A placement's own switch that is not standing in that placement's building reads open for its building, so lifting or
 ruining a breaker cuts what it fed rather than bypassing it. See `packages/engine/src/core/sitePower.ts`,
@@ -142,7 +144,8 @@ saves fuel without disabling independent solar and storage; opening the breaker
 isolates its grid's consumers even while those sources remain available. Keep storage on the
 supply side so disconnecting the house does not prevent charging. Switches interrupt
 connectivity rather than disabling consumers, preserving each appliance's own state.
-See `packages/engine/src/core/power.ts`, `PowerNetwork.setEnabled`, and `packages/engine/src/core/sitePower.ts`, `SitePower`.
+See `packages/engine/src/core/power.ts`, `PowerNetwork.setEnabled`, and
+`packages/engine/src/core/sitePower.ts`, `SitePower`.
 
 Generators, modules, switches and consumers have an on/off control at their piece, so what runs against the grid's
 capacity is the player's choice. Solar panels and batteries have none. A switch is the player's intent: a breaker
@@ -207,7 +210,9 @@ it stands, so a moved far piece keeps the link, a later piece at a gone piece's 
 save keeps the link with the pieces and nothing else needs saving. The link carries power only while both pieces
 stand within the cable's length, so lifting either end breaks it without losing the cable, and setting it down within
 the length restores it. Taking a cable up gives back the same item, at the piece holding it or at the far piece while
-the cable still reaches between them, so a cable never jumps back across a gap longer than itself. A piece holding a
+the cable still reaches between them, so a cable never jumps back across a gap longer than itself. It goes into the
+first pocket with room, else a hand, and with room in neither the take-up is refused. Both refusals show on the
+take-up before the player tries, as every cable action's does. A piece holding a
 cable cannot be taken apart, and a ruined one drops it whole. See `packages/engine/src/core/blockEntities.ts`,
 `LaidCable`, `packages/engine/src/core/sitePower.ts`, `SitePower.laidCables` and `SitePower.takeUpCable`, and
 `packages/engine/src/core/furnitureMove.ts`, `planRuin`.

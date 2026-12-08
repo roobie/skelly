@@ -11,6 +11,7 @@ import type { FurniturePart } from './furniturePick.ts';
 import { type HousingSlotView, requirementFailures } from './housing.ts';
 import type { Inventory, Target } from './inventory.ts';
 import { type ConditionBand, conditionBand, type Item } from './items.ts';
+import { takeBackTarget } from './options.ts';
 import { type Rotation, rotatedPoint, rotatedSize, rotationOf } from './orientation.ts';
 import { POWER_SWITCH_PART } from './plantInstruments.ts';
 import { type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
@@ -385,14 +386,14 @@ export class SitePower {
     }
   }
 
-  /** A placement's device starts with the fuel content gives it; a piece built in play starts dry, as crafted. */
-  private initialState({ id, type, authored }: Member): PowerDeviceState {
+  /** Every piece starts with its type's content fuel, found or built (`src/core/schema/furniture.ts`, `fuelLitres`). */
+  private initialState({ id, type }: Member): PowerDeviceState {
     const spec = this.registry.furniture.get(type)!.power!;
     return {
       id,
       type: spec.device,
       enabled: spec.enabled,
-      fuelUnits: authored ? exactUnits(spec.fuelLitres, POWER_UNITS.amount) : 0,
+      fuelUnits: exactUnits(spec.fuelLitres, POWER_UNITS.amount),
       storedMicrojoules: 0,
       powered: false,
       restartBlocked: false,
@@ -857,26 +858,32 @@ export class SitePower {
   }
 
   /**
-   * Why a cable cannot be taken up at this end. At the far end the cable must still stretch from its host to the piece
-   * the player reaches, so it is never pulled in from beyond its length.
+   * A cable at this piece and where it would go on the player, or why it cannot be taken up here. At the far end the
+   * cable must still stretch from its host to the piece the player reaches, so it is never pulled in from beyond its
+   * length.
    */
-  takeUpRefusal(entity: BlockEntity, uid: number): string | undefined {
+  private takeUp(entity: BlockEntity, uid: number): { host: BlockEntity; output: Target } | { refusal: string } {
     const cable = this.cablesAt(entity).find(({ item }) => item.uid === uid);
     if (!cable) {
-      return coreMessage(this.registry, 'gone');
+      return { refusal: coreMessage(this.registry, 'gone') };
     }
-    return cable.host === entity || this.reaches(cable.item, cable.host, entity)
-      ? undefined
-      : coreMessage(this.registry, 'cableTooShort');
+    if (cable.host !== entity && !this.reaches(cable.item, cable.host, entity)) {
+      return { refusal: coreMessage(this.registry, 'cableTooShort') };
+    }
+    const output = takeBackTarget(this.inventory!, cable.item);
+    return output ? { host: cable.host, output } : { refusal: coreMessage(this.registry, 'noRoomOnMe') };
   }
 
-  /** Takes a cable up at either of its ends into `output`; it comes back as the same item. */
-  takeUpCable(entity: BlockEntity, uid: number, output: Target): string | undefined {
-    const refusal = this.takeUpRefusal(entity, uid);
-    if (refusal) {
-      return refusal;
-    }
-    return this.inventory!.unplugCable(this.cablesAt(entity).find(({ item }) => item.uid === uid)!.host, uid, output);
+  /** Why a cable cannot be taken up at this end, asked before the player tries. */
+  takeUpRefusal(entity: BlockEntity, uid: number): string | undefined {
+    const taken = this.takeUp(entity, uid);
+    return 'refusal' in taken ? taken.refusal : undefined;
+  }
+
+  /** Takes a cable up at either of its ends onto the player; it comes back as the same item. */
+  takeUpCable(entity: BlockEntity, uid: number): string | undefined {
+    const taken = this.takeUp(entity, uid);
+    return 'refusal' in taken ? taken.refusal : this.inventory!.unplugCable(taken.host, uid, taken.output);
   }
 
   advance(at: SimTimestamp): void {

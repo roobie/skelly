@@ -116,7 +116,7 @@ import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/fur
 import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
-import { dropSpots, type HandSide, Inventory, type Location, type Target } from '../core/inventory.ts';
+import { dropSpots, type HandSide, Inventory, type Location } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
 import { settleCell } from '../core/itemThrow.ts';
 import { climb, LadderHold } from '../core/ladders.ts';
@@ -133,7 +133,7 @@ import {
 import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
-import { freshDropTarget, playerPockets } from '../core/options.ts';
+import { freshDropTarget } from '../core/options.ts';
 import { type Body, bodyOverlapsTerrain, CONTACT_SKIN, type PhysicsParams, stepBody } from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
@@ -846,14 +846,6 @@ const sessionClock = ({ restore, start }: SessionOptions, ratio: number): ClockS
 };
 
 /** Where a cable taken up goes: the first of the player's pockets with room for it, else a free hand. */
-const cableOutput = (inventory: Inventory, item: Item): Target | undefined =>
-  [
-    ...playerPockets(inventory).map(({ owner, pocket }): Target => ({ kind: 'pocket', owner, pocket })),
-    ...[dominantSide(inventory.character), offSide(inventory.character)].map(
-      (side): Target => ({ kind: 'hand', side }),
-    ),
-  ].find((target) => inventory.planAdd(item, target).ok);
-
 /** A cable operation at a piece the player reaches and may use. */
 const workCable = (
   power: SitePower,
@@ -870,12 +862,7 @@ const workCable = (
     const item = inventory.carriedByUid(operation.itemUid);
     return item ? power.payOutCable(entity, item) : coreMessage(registry, 'gone');
   }
-  const cable = power.cablesAt(entity).find(({ item }) => item.uid === operation.itemUid);
-  if (!cable) {
-    return coreMessage(registry, 'gone');
-  }
-  const output = cableOutput(inventory, cable.item);
-  return output ? power.takeUpCable(entity, cable.item.uid, output) : coreMessage(registry, 'noRoomOnMe');
+  return power.takeUpCable(entity, operation.itemUid);
 };
 
 const createSessionPower = (

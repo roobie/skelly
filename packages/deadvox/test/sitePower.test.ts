@@ -36,7 +36,9 @@ const machine = 'fixture_machine';
 const furniture = registry.furniture.values().next().value!;
 const fixtureRegistry = {
   ...registry,
+  // Content's own devices stay, since furnished content pieces join the network wherever they stand.
   powerDevices: new Map([
+    ...registry.powerDevices,
     [
       'fixture_supply',
       {

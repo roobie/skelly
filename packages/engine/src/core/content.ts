@@ -2530,6 +2530,9 @@ const checkRecipeResult = (registry: Registry, recipe: RecipeDef, report: Report
     }
   } else if (!registry.furniture.has(result.entity)) {
     report('recipes', recipe.id, '.result.entity', `no furniture "${result.entity}"`);
+  } else if ((registry.furniture.get(result.entity)!.power?.fuelLitres ?? 0) > 0) {
+    // A piece's fuel is its type's, found or built, so a built one would come with fuel no recipe put in.
+    report('recipes', recipe.id, '.result.entity', `builds "${result.entity}", whose type starts with fuel`);
   }
   if (recipe.kind === 'repair' || recipe.activation) {
     report('recipes', recipe.id, '.result', 'world placement cannot repair or activate an item');
