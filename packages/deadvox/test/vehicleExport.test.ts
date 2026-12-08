@@ -109,6 +109,40 @@ const barredAxle = (...wheelsX: number[]) => {
   };
 };
 
+/** A fixture engine burning `fuel`. */
+const fixtureEngine = (fuel: string) =>
+  modPart('fixture_engine', ['power'], undefined, {
+    engine: {
+      idleRevs: 800,
+      redlineRevs: 6000,
+      torqueCurve: [
+        [800, 100],
+        [6000, 120],
+      ],
+      brakingNm: 40,
+      startSimSeconds: 0.5,
+      fuel,
+    },
+  });
+
+/** A fixture engine burning `burns`, with a fixture tank resting on it that takes `takes`. */
+const fuelled = (burns: string, takes: string) => {
+  const engine = fixtureEngine(burns);
+  const tank = modPart('fixture_tank', ['fuel']);
+  return {
+    models: [...engine.models, ...tank.models],
+    items: [
+      ...engine.items,
+      ...tank.items.map((item) => ({
+        ...item,
+        name: 'Fixture tank',
+        vessel: { capacityMicrolitres: 1_000_000, accepts: [takes], initialContents: { kind: 'empty' } },
+      })),
+    ],
+    ...blueprint(fitting('engine', 'fixture_engine'), fitting('tank', 'fixture_tank', ['engine'])),
+  };
+};
+
 const fittingOf = (registry: Registry, host: string, id: string): PlacedFitting =>
   loadVehicleBlueprint(registry, host).fittings.find((placed) => placed.id === id)!;
 
@@ -312,15 +346,18 @@ describe('vehicle export contract', () => {
     ],
     ['an anti-roll bar with both its wheels on one side', barredAxle(0.5, 1), 'vehicleBlueprints[0].fittings'],
     [
-      'a fuel tank that does not take what its engine burns',
-      blueprint(fitting('engine', 'hoist_engine'), fitting('tank', 'fuel_tank_car', ['engine'])),
-      'vehicleBlueprints[0].fittings[1]',
+      'an engine burning a liquid no pack registers',
+      fixtureEngine('fixture_no_such_fuel'),
+      'items[0].vehicle.engine.fuel',
     ],
   ];
-  it('takes a fuel tank that holds what its engine burns', () => {
-    expect(
-      withMod(blueprint(fitting('engine', 'hoist_engine'), fitting('tank', 'hoist_fuel_tank', ['engine']))).issues,
-    ).toEqual([]);
+  it('refuses a fuel tank that does not take what its engine burns, and takes one that does', () => {
+    expect(withMod(fuelled('diesel', 'diesel')).issues).toEqual([]);
+    const { issues } = withMod(fuelled('diesel', 'gasoline'));
+    expect(issues.map(({ path, message }) => [path, message])).toContainEqual([
+      'vehicleBlueprints[0].fittings[1]',
+      'fuel tank "fixture_tank" does not take "diesel", which engine "fixture_engine" burns',
+    ]);
   });
   it('takes an anti-roll bar with a wheel on each side', () => {
     expect(withMod(barredAxle(0.5, -0.5)).issues).toEqual([]);

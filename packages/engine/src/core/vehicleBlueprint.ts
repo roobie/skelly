@@ -135,7 +135,16 @@ const voiceIssues = (part: NonNullable<ItemDef['vehicle']>, { sounds }: Pick<Reg
   return issues;
 };
 
-const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>, registry: Pick<Registry, 'sounds'>): PathIssue[] => {
+/** An engine burns a liquid some pack registers, so a typo is refused at the engine rather than at every tank. */
+const engineFuelIssues = (
+  { engine }: NonNullable<ItemDef['vehicle']>,
+  { liquids }: Pick<Registry, 'liquids'>,
+): PathIssue[] => (engine && !liquids.has(engine.fuel) ? [['.vehicle.engine.fuel', `no liquid "${engine.fuel}"`]] : []);
+
+const partMetadataIssues = (
+  part: NonNullable<ItemDef['vehicle']>,
+  registry: Pick<Registry, 'sounds' | 'liquids'>,
+): PathIssue[] => {
   const issues: PathIssue[] = [];
   if (part.cargoSpace && !part.addon) {
     issues.push(['.vehicle.addon', 'a cargo space needs an add-on face requirement']);
@@ -155,7 +164,7 @@ const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>, registry: Pic
   if (antiRoll) {
     issues.push(['.vehicle.antiRoll', antiRoll]);
   }
-  issues.push(...driveDataIssues(part), ...voiceIssues(part, registry));
+  issues.push(...driveDataIssues(part), ...voiceIssues(part, registry), ...engineFuelIssues(part, registry));
   if (part.tyre !== undefined && !part.capabilities.includes('wheel') && !part.capabilities.includes('track')) {
     issues.push(['.vehicle.tyre', 'only a wheel or track part has a tyre']);
   }

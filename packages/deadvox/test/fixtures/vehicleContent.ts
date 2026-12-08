@@ -2,10 +2,8 @@ import type { ContentSource } from '@skelly/engine/content';
 
 /**
  * The base content files a vehicle case needs, not the whole base: a full rebuild per case grows with every content
- * file and times out on loaded runners. Besides the vehicle pack, that is the sounds its parts name, the inventory's
- * cell size cargo is measured in, item wear, the shared item models, and the fuel pack's liquids its tanks take, with
- * the container model the fuel pack's canister needs. One list for every such case, so a dependency the vehicle pack
- * gains is added once.
+ * file and times out on loaded runners. One list serves every such case, so a file the vehicle content comes to need
+ * is added once.
  */
 const VEHICLE_CONTENT_FILES = [
   'vehicles.json',
