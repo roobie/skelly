@@ -1,4 +1,4 @@
-import { gameSeconds } from '@skelly/engine/sim';
+import { gameSeconds, gameSecondsToMinutes } from '@skelly/engine/sim';
 import { describe, expect, it } from 'vitest';
 import { bearingBetween, releasesByAnchor } from '../src/siteMapInspect.ts';
 
@@ -28,7 +28,7 @@ describe('the review map destinations', () => {
       { counts, phases = [] }: { counts: number[]; phases?: Phase[] },
     ) => ({
       id,
-      // Content authors hours and the schema stores game seconds, so the map converts back.
+      // Content authors hours and the schema stores game seconds.
       trigger: { kind: 'elapsed' as const, afterGameHours: gameSeconds(hours * 3600) },
       conditions: phases.length > 0 ? [{ kind: 'dayPhase' as const, phases }] : [],
       effects: [
@@ -50,7 +50,12 @@ describe('the review map destinations', () => {
       Object.fromEntries(
         [...grouped].map(([anchor, list]) => [
           anchor,
-          list.map(({ rule, afterHours, phases, members }) => [rule, afterHours, phases, members]),
+          list.map(({ rule, afterGameSeconds, phases, members }) => [
+            rule,
+            gameSecondsToMinutes(afterGameSeconds) / 60,
+            phases,
+            members,
+          ]),
         ]),
       ),
     ).toEqual({

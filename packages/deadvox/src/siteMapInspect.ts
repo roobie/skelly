@@ -4,7 +4,7 @@
 
 import type { EventRuleDef } from '@skelly/engine/content';
 import { compareCodeUnits } from '@skelly/engine/packs';
-import { gameSecondsToMinutes } from '@skelly/engine/sim';
+import { type GameSeconds, gameSecondsToMinutes } from '@skelly/engine/sim';
 import { buildingBounds } from '@skelly/engine/terrain';
 import {
   BLOCK_SIZE,
@@ -211,8 +211,8 @@ export const cardLines = (
 /** One release a site's rules send to an anchor: when, under which day phases, and how many arrive. */
 interface AnchorRelease {
   rule: string;
-  /** Game hours after the run starts. */
-  afterHours: number;
+  /** After the run starts, as the rule's trigger holds it. */
+  afterGameSeconds: GameSeconds;
   phases: readonly string[];
   members: number;
 }
@@ -241,7 +241,7 @@ export const releasesByAnchor = (
         ...(releases.get(anchor) ?? []),
         {
           rule,
-          afterHours: gameSecondsToMinutes(trigger.afterGameHours) / 60,
+          afterGameSeconds: trigger.afterGameHours,
           phases: conditions.flatMap(({ phases }) => phases),
           members: members.reduce((sum, { count }) => sum + count, 0),
         },
@@ -249,7 +249,7 @@ export const releasesByAnchor = (
     }
   }
   for (const list of releases.values()) {
-    list.sort((a, b) => a.afterHours - b.afterHours);
+    list.sort((a, b) => a.afterGameSeconds - b.afterGameSeconds);
   }
   return releases;
 };
@@ -303,8 +303,8 @@ export const anchorCardLines = ({ id, kind, waveEntry, releases }: MapAnchor): s
   ...releases
     .slice(0, CARD_RELEASES)
     .map(
-      ({ rule, afterHours, phases, members }) =>
-        `${Number(afterHours.toFixed(1))} h${phases.length > 0 ? ` (${phases.join(', ')})` : ''} · ${members} members · ${rule}`,
+      ({ rule, afterGameSeconds, phases, members }) =>
+        `${Number((gameSecondsToMinutes(afterGameSeconds) / 60).toFixed(1))} h${phases.length > 0 ? ` (${phases.join(', ')})` : ''} · ${members} members · ${rule}`,
     ),
   ...(releases.length > CARD_RELEASES ? [`and ${releases.length - CARD_RELEASES} later`] : []),
 ];
