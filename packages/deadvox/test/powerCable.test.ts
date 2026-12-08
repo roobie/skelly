@@ -6,7 +6,7 @@ import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, makeConfig } from '@skelly/engine/session';
 import { fillText } from '@skelly/engine/text';
 import { type BlockEntity, Chunk, createWorldSetup, makeScale, type Vec3, World } from '@skelly/engine/world';
-import { cablePanel } from '@skelly/presentation/internal/ui/cablePanel.ts';
+import { cablePanels } from '@skelly/presentation/internal/ui/cablePanel.ts';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -32,6 +32,8 @@ const generatorType = house.find(({ type }) => kindOf(type) === 'generator')!.ty
 const lampType = house.find(({ type }) => base.furniture.get(type)!.power!.light)!.type;
 const breakerType = house.find(({ type }) => kindOf(type) === 'switch')!.type;
 const FLOODLIGHT = 'build_floodlight';
+/** The floodlight's recipe building a breaker, so a ruined breaker can be rebuilt where it stood. */
+const BREAKER_BUILD = 'fixture_build_breaker';
 const CABLE = [...base.items.values()].find((def) => def.cable)!.id;
 const SHORT_CABLE = 'fixture_short_cable';
 
@@ -72,26 +74,33 @@ const registry = {
     [...base.furniture].map(([id, def]) => [id, { ...def, size: [1, 1, 1] as Vec3, shape: undefined }]),
   ),
   items: new Map([...base.items, [SHORT_CABLE, { ...cableDef, id: SHORT_CABLE, cable: { lengthMetres: blockSize } }]]),
+  recipes: new Map([
+    ...base.recipes,
+    [BREAKER_BUILD, { ...base.recipes.get(FLOODLIGHT)!, id: BREAKER_BUILD, result: { entity: breakerType, count: 1 } }],
+  ]),
 };
 
 /**
- * A builder's start: the floodlight's recipe, the skill it asks, and its inputs and every quality's tool at the feet,
- * so the build runs the way a player starts it.
+ * A builder's start: the given recipes, the skill the floodlight's asks, and inputs for as many of its builds and every
+ * quality's tool at the feet, so a build runs the way a player starts it.
  */
-const builder = (() => {
+const builderOf = (recipes: readonly string[], builds: number) => {
   const recipe = base.recipes.get(FLOODLIGHT)!;
   const feet: Vec3 = [5, 1, 5];
   const tools = Object.keys(recipe.qualities).map(
     (quality) => [...base.items.values()].find((def) => (def.tool?.qualities[quality] ?? 0) > 0)!.id,
   );
   const inputs: { item: string; count: number }[] = [
-    ...recipe.components.map((options) => options.find((option) => 'item' in option)!),
+    ...recipe.components.map((options) => {
+      const { item, count } = options.find((option) => 'item' in option)!;
+      return { item, count: count * builds };
+    }),
     ...tools.map((item) => ({ item, count: 1 })),
   ];
   const start = [...base.starts.values()][0]!;
   return {
     ...start,
-    recipes: [FLOODLIGHT],
+    recipes: [...recipes],
     skills: { ...recipe.skills },
     kit: inputs.map(({ item, count }, index) => ({
       id: `input_${index}`,
@@ -100,7 +109,10 @@ const builder = (() => {
       destination: { kind: 'pile' as const, pos: feet },
     })),
   };
-})();
+};
+const builder = builderOf([FLOODLIGHT], 1);
+/** Two builds, either recipe; a save cannot carry the fixture's breaker recipe, so only unsaved cases use it. */
+const rebuilder = builderOf([FLOODLIGHT, BREAKER_BUILD], 2);
 
 /** A fixture step that must succeed for the case to mean anything; a refusal names the step. */
 const arrange = (refusal: unknown, step: string) => {
@@ -109,7 +121,7 @@ const arrange = (refusal: unknown, step: string) => {
   }
 };
 
-const fixture = (restore?: SaveSnapshot, start?: typeof builder) => {
+const fixture = (restore?: SaveSnapshot, start?: ReturnType<typeof builderOf>) => {
   const world = new World();
   const chunk = new Chunk(0, 0, 0);
   for (let x = 0; x < 16; x++) {
@@ -119,7 +131,14 @@ const fixture = (restore?: SaveSnapshot, start?: typeof builder) => {
   }
   world.addChunk(chunk);
   const scale = makeScale(blockSize);
-  const source = { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] };
+  // Every piece stands in column 0,0, which arrives with them, so a gone piece reads gone rather than not streamed in.
+  const source = {
+    furnitureIn: (cx: number, cz: number) =>
+      cx === 0 && cz === 0 ? devices.map(({ entitySpec }) => ({ spec: entitySpec!, loot: [] })) : [],
+    lootPointsIn: () => [],
+    supplySourcesIn: () => [[0, 0] as const],
+    actorsIn: () => [],
+  };
   const session = createSession({
     registry: { ...registry, dayCycle: BASE_DAY_CYCLE },
     actorFigureFiles: stackActorFigureFiles(registry),
@@ -148,9 +167,7 @@ const fixture = (restore?: SaveSnapshot, start?: typeof builder) => {
     onRead: () => undefined,
   });
   if (!restore) {
-    for (const placed of devices) {
-      session.inventory.furnishSpawn({ spec: placed.entitySpec!, loot: [] });
-    }
+    session.onColumn(0, 0, source);
   }
   session.sim.paused = false;
   const { power } = session;
@@ -159,6 +176,12 @@ const fixture = (restore?: SaveSnapshot, start?: typeof builder) => {
   const move = (placed: PlacedPowerDevice, to: Vec3) => {
     arrange(session.liftFurniture(piece(placed).uid), 'lift the piece');
     arrange(session.placeFurniture(to), 'set the piece down');
+  };
+  const ruin = (entity: BlockEntity) => {
+    const { durability } = registry.furniture.get(entity.type)!.breach;
+    if (session.bashFurniture(entity, bluntBlowLanding(registry, entity.type, durability)) !== 'ruined') {
+      throw new Error('Could not ruin the piece');
+    }
   };
   const holdCable = (type = CABLE) => {
     const cable = session.inventory.create(type);
@@ -172,9 +195,9 @@ const fixture = (restore?: SaveSnapshot, start?: typeof builder) => {
     arrange(session.cableControl({ operation: 'payOut', entityUid: piece(from).uid, itemUid: cable.uid }), 'pay out');
     return { cable, refusal: session.cableControl({ operation: 'connect', entityUid: piece(to).uid }) };
   };
-  /** Builds a floodlight by its recipe at `pos` and runs the work to its end. */
-  const build = (pos: Vec3): BlockEntity => {
-    arrange(session.crafting.place(FLOODLIGHT, { kind: 'entity', pos, facing: 'n' }), 'start the build');
+  /** Builds a piece by its recipe at `pos` and runs the work to its end. */
+  const build = (pos: Vec3, recipe = FLOODLIGHT): BlockEntity => {
+    arrange(session.crafting.place(recipe, { kind: 'entity', pos, facing: 'n' }), 'start the build');
     const work = [...session.inventory.items()].find(({ item }) => item.work?.kind === 'craft')!.item.work!;
     session.sim.scheduler.advance((work.duration - work.elapsed) / session.sim.clock.ratio + 1);
     return session.entities.atOrigin(pos)!;
@@ -186,6 +209,7 @@ const fixture = (restore?: SaveSnapshot, start?: typeof builder) => {
     supply,
     move,
     holdCable,
+    ruin,
     lay,
     build,
     snapshot: () => session.snapshot({ worldId: 'cable-fixture', characterId: 'survivor' }),
@@ -257,6 +281,8 @@ describe('placed consumers and cable', () => {
     f.move(generator, [5, 1, 6]);
     const { cable } = f.lay(generator, shedLamp, SHORT_CABLE);
     f.move(generator, [4, 1, 6]);
+    const [line] = cablePanels(f.power, f.session.inventory)(f.piece(shedLamp))!.lines;
+    expect(line?.takeUp.reason).toBe(coreMessage(registry, 'cableTooShort'));
     expect(f.session.cableControl({ operation: 'takeUp', entityUid: f.piece(shedLamp).uid, itemUid: cable.uid })).toBe(
       coreMessage(registry, 'cableTooShort'),
     );
@@ -276,10 +302,10 @@ describe('placed consumers and cable', () => {
     const f = fixture();
     const { cable } = f.lay(shedLamp, generator);
     const host = f.piece(shedLamp);
-    const { durability } = registry.furniture.get(host.type)!.breach;
-    expect(f.session.bashFurniture(host, bluntBlowLanding(registry, host.type, durability))).toBe('ruined');
+    f.ruin(host);
     expect(f.session.inventory.locate(cable)?.kind).toBe('pile');
   });
+
   it('cuts what a lifted breaker fed, as if it were open, until it stands in its building again', () => {
     const f = fixture();
     expect(f.supply(plantLamp)).toBe('powered');
@@ -313,11 +339,32 @@ describe('placed consumers and cable', () => {
 
   it('takes a ruined built floodlight out of the network', () => {
     const f = fixture(undefined, builder);
+    const ids = () => new Set(f.power.snapshot().devices.map(({ id }) => id));
+    const before = ids();
     const floodlight = f.build([7, 1, 4]);
-    const { durability } = registry.furniture.get(floodlight.type)!.breach;
-    expect(f.session.bashFurniture(floodlight, bluntBlowLanding(registry, floodlight.type, durability))).toBe('ruined');
-    expect(f.power.snapshot().devices.some(({ id }) => id.endsWith(`#${floodlight.uid}`))).toBe(false);
+    const [joined] = [...ids()].filter((id) => !before.has(id));
+    expect(joined).toBeDefined();
+    f.ruin(floodlight);
+    expect(ids().has(joined!)).toBe(false);
     expect(f.supply(plantLamp)).toBe('powered');
+  });
+
+  it('cuts what a ruined breaker fed, and a piece of another type built where it stood does not close it', () => {
+    const f = fixture(undefined, rebuilder);
+    f.ruin(f.piece(breaker));
+    expect(f.supply(plantLamp)).toBe('noSupply');
+    f.build(breaker.pos);
+    expect(f.supply(plantLamp)).toBe('noSupply');
+  });
+
+  it("lets a breaker rebuilt where a ruined one stood take over its building's switch", () => {
+    const f = fixture(undefined, rebuilder);
+    f.ruin(f.piece(breaker));
+    const rebuilt = f.build(breaker.pos, BREAKER_BUILD);
+    expect(f.power.control(rebuilt)?.enabled).toBe(true);
+    expect(f.supply(plantLamp)).toBe('powered');
+    expect(f.session.powerControl(rebuilt.uid, false)).toBeUndefined();
+    expect(f.supply(plantLamp)).toBe('noSupply');
   });
 
   it('refuses to connect at a piece out of reach, leaving the cable paid out', () => {
@@ -337,7 +384,9 @@ describe('placed consumers and cable', () => {
 
   it('labels each cable on the entries of both its pieces, and offers what the player can do with one there', () => {
     const f = fixture();
-    const panel = (placed: PlacedPowerDevice) => cablePanel(f.piece(placed), f.power, f.session.inventory);
+    const panel = (placed: PlacedPowerDevice) => cablePanels(f.power, f.session.inventory)(f.piece(placed));
+    // No cable at the piece and none to work: no panel, so a pocketless piece earns no inventory entry.
+    expect(panel(generator)).toBeUndefined();
     const cable = f.holdCable();
     const cableName = registry.items.get(cable.type)!.name.toLowerCase();
     expect(panel(generator)?.actions.map(({ label }) => label)).toEqual([

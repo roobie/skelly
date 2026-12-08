@@ -111,12 +111,20 @@ carried or gone is wired into no grid. A building with no source is still wired,
 feeds the rest. See `packages/engine/src/core/sitePower.ts`, `placedPowerDevices`, `SitePower.gridOf` and
 `buildingWires`.
 
-A powered piece the player builds joins the network the moment its work finishes, by the same rule: it is wired into
-the building it is set down in, or takes a cable. It is known by its piece, so it keeps its switch through a save,
-and ruin or take-apart drops it from the network. A piece built at an authored placement's origin, of the same type,
-takes over that placement's device, so a destroyed authored piece rebuilt where it stood resumes its role. See
-`packages/engine/src/core/sitePower.ts`, `SitePower.idOf` and `SitePower.rejoin`, and
-`packages/engine/src/core/blockEntities.ts`, `BlockEntities.add`.
+Site power exists on every site whose content has powered furniture, not only on sites with authored devices,
+because the player can build a powered piece anywhere. A powered piece the player builds joins the network the moment
+its work finishes, by the same rule: it is wired into the building it is set down in, or takes a cable. It is known
+by its piece, so it keeps its switch through a save, and ruin or take-apart drops it from the network. It starts with
+no fuel, because crafting puts none in. See `packages/engine/src/core/sitePower.ts`, `SitePower.idOf`,
+`SitePower.rejoin` and `SitePower.initialState`, `packages/engine/src/core/blockEntities.ts`, `BlockEntities.add`,
+and `packages/engine/src/game/session.ts`, `createSessionPower`.
+
+A piece of the same type built at an authored placement's origin takes over that placement's device, so a destroyed
+authored piece rebuilt where it stood resumes its role with the device's switch, fuel and stored energy: the device is
+the placement's, and the piece is only what stands for it. A piece of another type built there never does, so a
+shelf on a ruined breaker's cell leaves the breaker open. A rebuild facing another way does not stand as placed,
+so it joins whichever building it stands in, like any moved piece. See `packages/engine/src/core/sitePower.ts`, `SitePower.entityOf` and
+`SitePower.standsAsPlaced`.
 
 A placement's own switch that is not standing in that placement's building reads open for its building, so lifting or
 ruining a breaker cuts what it fed rather than bypassing it. See `packages/engine/src/core/sitePower.ts`,
@@ -206,7 +214,7 @@ cable cannot be taken apart, and a ruined one drops it whole. See `packages/engi
 
 Cable is worked on the piece's entry on the inventory screen, because the furniture action ring is full, so a
 powered piece in reach is listed there whenever it has cable to show or the player has cable to work on it. See
-`packages/presentation/src/ui/cablePanel.ts`, `cablePanel`.
+`packages/presentation/src/ui/cablePanel.ts`, `cablePanels`.
 
 ## Links and state
 

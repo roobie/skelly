@@ -126,7 +126,7 @@
           "item": "wrench"
         },
         {
-          "count": 4,
+          "count": 8,
           "destination": {
             "kind": "pile",
             "pos": [8, 43, 4]
@@ -135,7 +135,7 @@
           "item": "scrap_metal"
         },
         {
-          "count": 1,
+          "count": 2,
           "destination": {
             "kind": "pile",
             "pos": [8, 43, 4]
@@ -144,7 +144,7 @@
           "item": "sheet_metal_small"
         },
         {
-          "count": 1,
+          "count": 2,
           "destination": {
             "kind": "pile",
             "pos": [8, 43, 4]
@@ -153,7 +153,7 @@
           "item": "glass_lens"
         },
         {
-          "count": 1,
+          "count": 2,
           "destination": {
             "kind": "pile",
             "pos": [8, 43, 4]
@@ -162,7 +162,7 @@
           "item": "glass_bulb"
         },
         {
-          "count": 2,
+          "count": 4,
           "destination": {
             "kind": "pile",
             "pos": [8, 43, 4]

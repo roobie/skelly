@@ -385,13 +385,14 @@ export class SitePower {
     }
   }
 
-  private initialState({ id, type }: Member): PowerDeviceState {
+  /** A placement's device starts with the fuel content gives it; a piece built in play starts dry, as crafted. */
+  private initialState({ id, type, authored }: Member): PowerDeviceState {
     const spec = this.registry.furniture.get(type)!.power!;
     return {
       id,
       type: spec.device,
       enabled: spec.enabled,
-      fuelUnits: exactUnits(spec.fuelLitres, POWER_UNITS.amount),
+      fuelUnits: authored ? exactUnits(spec.fuelLitres, POWER_UNITS.amount) : 0,
       storedMicrojoules: 0,
       powered: false,
       restartBlocked: false,
@@ -434,11 +435,16 @@ export class SitePower {
     return id === undefined ? undefined : this.members.get(id);
   }
 
-  /** A member's piece, carried or standing; undefined before its column arrives and once it is gone. */
+  /**
+   * A member's piece, carried or standing; undefined before its column arrives and once it is gone. An authored
+   * member's piece is whichever piece of its type claims its origin, so a piece of another type built where a ruined
+   * one stood never revives it.
+   */
   private entityOf(member: Member): BlockEntity | undefined {
     const entities = this.inventory?.entities;
     if (member.authored) {
-      return entities?.atOrigin(member.authored.pos);
+      const entity = entities?.atOrigin(member.authored.pos);
+      return entity?.type === member.type ? entity : undefined;
     }
     return entities?.byUid(member.uid!);
   }
@@ -851,18 +857,26 @@ export class SitePower {
   }
 
   /**
-   * Takes a cable up at either of its ends into `output`; it comes back as the same item. At the far end the cable must
-   * still stretch from its host to the piece the player reaches, so it is never pulled in from beyond its length.
+   * Why a cable cannot be taken up at this end. At the far end the cable must still stretch from its host to the piece
+   * the player reaches, so it is never pulled in from beyond its length.
    */
-  takeUpCable(entity: BlockEntity, uid: number, output: Target): string | undefined {
+  takeUpRefusal(entity: BlockEntity, uid: number): string | undefined {
     const cable = this.cablesAt(entity).find(({ item }) => item.uid === uid);
     if (!cable) {
       return coreMessage(this.registry, 'gone');
     }
-    if (cable.host !== entity && !this.reaches(cable.item, cable.host, entity)) {
-      return coreMessage(this.registry, 'cableTooShort');
+    return cable.host === entity || this.reaches(cable.item, cable.host, entity)
+      ? undefined
+      : coreMessage(this.registry, 'cableTooShort');
+  }
+
+  /** Takes a cable up at either of its ends into `output`; it comes back as the same item. */
+  takeUpCable(entity: BlockEntity, uid: number, output: Target): string | undefined {
+    const refusal = this.takeUpRefusal(entity, uid);
+    if (refusal) {
+      return refusal;
     }
-    return this.inventory!.unplugCable(cable.host, uid, output);
+    return this.inventory!.unplugCable(this.cablesAt(entity).find(({ item }) => item.uid === uid)!.host, uid, output);
   }
 
   advance(at: SimTimestamp): void {

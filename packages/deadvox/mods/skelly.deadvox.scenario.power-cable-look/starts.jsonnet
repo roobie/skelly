@@ -49,7 +49,7 @@ local shed(id) = {
     id: 'power_cable_look', site: 'power_cable_look',
     startTimeGameTimeOfDay: kit.day.midnightGameTimeOfDay,
     recipes+: ['build_floodlight'],
-    // The floodlight's inputs and wrench lie on the pad's open floor, so a build there joins the pad's grid.
+    // Inputs for two floodlights and a wrench lie on the pad's open floor, so a build there joins the pad's grid.
     local floor = [8, 43, 4],
     local recipe = std.filter(
       function(r) r.id == 'build_floodlight',
@@ -59,7 +59,7 @@ local shed(id) = {
       { id: 'cable', item: 'power_cable', destination: { kind: 'hand', role: 'dominant' } },
       { id: 'wrench', item: 'wrench', destination: { kind: 'pile', pos: floor } },
     ] + [
-      { id: 'floodlight_' + options[0].item, item: options[0].item, count: options[0].count,
+      { id: 'floodlight_' + options[0].item, item: options[0].item, count: 2 * options[0].count,
         destination: { kind: 'pile', pos: floor } }
       for options in recipe.components
     ],

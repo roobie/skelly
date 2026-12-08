@@ -155,7 +155,8 @@ export interface ScreenHooks {
   activeFind?: () => FindActions | undefined;
   charger?: (entity: BlockEntity) => ChargerPanel | undefined;
   powerControl?: (entity: BlockEntity) => PowerControlPanel | undefined;
-  cable?: (entity: BlockEntity) => CablePanel | undefined;
+  /** Made once per pass over the pieces in view; see `src/ui/cablePanel.ts`, `cablePanels`. */
+  cablePanels?: () => (entity: BlockEntity) => CablePanel | undefined;
   housingFaults?: (entity: BlockEntity) => readonly HousingFault[];
   chargerRevision?: () => number;
   /** The vehicle the player opened by interacting with it, while it stays in reach. */
@@ -1370,12 +1371,15 @@ export class InventoryScreen {
   }
 
   /** What a piece's switch, supply and cable lines show, so a change to any redraws the screen. */
-  private powerControlSignature(entity: BlockEntity): string {
+  private powerControlSignature(
+    entity: BlockEntity,
+    cablePanel: ((entity: BlockEntity) => CablePanel | undefined) | undefined,
+  ): string {
     const panel = this.hooks.powerControl?.(entity);
-    const cable = this.hooks.cable?.(entity);
+    const cable = cablePanel?.(entity);
     const cables = cable
       ? [
-          ...cable.lines.map(({ label }) => label),
+          ...cable.lines.map(({ label, takeUp }) => `${label}:${takeUp.reason ?? ''}`),
           ...cable.actions.map(({ label, reason }) => `${label}:${reason ?? ''}`),
         ]
       : [];
@@ -1421,11 +1425,12 @@ export class InventoryScreen {
       .nearby()
       .map((p) => p.pos.join(','))
       .join(';');
+    const cablePanel = this.hooks.cablePanels?.();
     const containers = this.hooks
       .containers()
       .map(
         (entity) =>
-          `${entity.uid}:${entity.searched ? 1 : 0}:${this.hooks.searching(entity) ? 1 : 0}:${conditionBand(this.inv.registry, this.inv.entities.conditionOf(entity)).from}:${this.powerControlSignature(entity)}`,
+          `${entity.uid}:${entity.searched ? 1 : 0}:${this.hooks.searching(entity) ? 1 : 0}:${conditionBand(this.inv.registry, this.inv.entities.conditionOf(entity)).from}:${this.powerControlSignature(entity, cablePanel)}`,
       )
       .join(',');
     const view = this.hooks.reach();
@@ -2151,6 +2156,7 @@ export class InventoryScreen {
     );
     const feet = this.hooks.feet();
     const hasFeetPile = this.hooks.nearby().some((pile) => pile.pos.join(',') === feet.join(','));
+    const cablePanel = this.hooks.cablePanels?.();
     const furniture = this.hooks.containers().map((entity): FurnitureViewModel => {
       this.entityByUid.set(entity.uid, entity);
       const key = `furniture:${entity.uid}`;
@@ -2175,7 +2181,7 @@ export class InventoryScreen {
         uid: entity.uid,
         charger: this.hooks.charger?.(entity),
         powerControl: this.hooks.powerControl?.(entity),
-        cable: this.hooks.cable?.(entity),
+        cable: cablePanel?.(entity),
         housingFaults: this.hooks.housingFaults?.(entity) ?? [],
         storage: def.container !== undefined,
         label: fillText(text.furniture, { name: def.name, distance: decimalText(this.hooks.entityDistance(entity)) }),
