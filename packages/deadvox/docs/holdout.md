@@ -264,8 +264,8 @@ every few days, each spending a share of a threat that grows with the run; see
   ones unlock later. Their pockets reward fighting a wave, but must not make defending
   home an easier replacement for specialist-site raids.
 - **Arrival sides are drawn uniformly.** Holdout has an arrival anchor on each side of its
-  land, and each wave draws one independently, so a side may repeat. This is provisional:
-  a procedural pattern of sides may replace it once play shows a need.
+  land, and each wave draws one independently, so a side may repeat. This is provisional,
+  kept simple until a procedural pattern of sides replaces it (#2340).
 
 The plant anchors both the player's investment and wave attraction. Waves remain the
 forcing function because they come regardless of optional PoI fights, and the plant

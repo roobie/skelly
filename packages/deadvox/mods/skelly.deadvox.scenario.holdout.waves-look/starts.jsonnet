@@ -1,5 +1,5 @@
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
-local waves = import '../skelly.deadvox.scenario.holdout/holdout-waves.libsonnet';
+local site = import '../skelly.deadvox.scenario.holdout/holdout-site.libsonnet';
 {
   templates: [{
     id: 'wave_look_pad', size: [4, 1, 4],
@@ -18,7 +18,7 @@ local waves = import '../skelly.deadvox.scenario.holdout/holdout-waves.libsonnet
       { id: edge[0], kind: 'edge', side: edge[1], minDistance: 12, clearOf: ['building'], spawnMarginMetres: 10, woodlandDensityFloor: 0.1 }
       for edge in [['north_road', 'n'], ['east_road', 'e'], ['south_road', 's'], ['west_road', 'w']]
     ],
-    waves: waves.look,
+    waves: site.lookWaves,
   }],
   starts: [kit.fixture + kit.notSiteDefault + {
     id: 'holdout_waves_look', site: 'holdout_waves_look',

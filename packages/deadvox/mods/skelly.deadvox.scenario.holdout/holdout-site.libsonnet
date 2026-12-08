@@ -1,4 +1,3 @@
-local waves = import 'holdout-waves.libsonnet';
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 local context = { usage: ['Residential'], tier: 'Tier1' };
 // The bounds are centred on a paper-map sheet centre, see `packages/engine/src/core/paperMap.ts`, `paperMapBounds`;
@@ -60,9 +59,22 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
   boards: [{ item: 'wooden_plank', count: 20 }],
   sheets: [{ item: 'sheet_metal', count: 20 }],
 });
+// A plant hand: enough mechanics to know the spares and fit any part the plant can fail on.
+local start = kit.common + {
+  id: 'holdout',
+  site: 'holdout',
+  skills: { mechanics: 1 },
+  kit+: [
+    { id: 'compass', item: 'compass', destination: { kind: 'pocket', parent: 'jeans', pocket: 0 } },
+    // The sheet holding the start: the sheet whose centre the shelter stands on, see `packages/engine/src/core/paperMap.ts`, `paperMapAt`.
+    { id: 'regional_map', item: 'regional_map', destination: { kind: 'pocket', parent: 'jeans', pocket: 1 }, paperMap: { x: 0, z: 0 } },
+  ],
+};
+local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
 {
   waves: waves.normal,
   debugWaves: waves.debug,
+  lookWaves: waves.look,
   shelter: house,
   home: home,
   stockpiles: [starterStockpile, boardStockpile, sheetStockpile],
@@ -118,21 +130,13 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
       { id: id, kind: 'open', minDistance: 200, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 }
       for id in roamers
     ] + [
+      // One arrival per side. The wide margin keeps two neighbouring sides' anchors from resolving together by a shared
+      // corner, so a draw among them picks between distinct approaches.
       { id: edge[0], kind: 'edge', side: edge[1], minDistance: 100, clearOf: ['woodland', 'building'], spawnMarginMetres: 40, woodlandDensityFloor: 0.1 }
       for edge in [['north_road', 'n'], ['east_road', 'e'], ['south_road', 's'], ['west_road', 'w']]
     ],
     hordeCountBudget: 64,
     [if director != null then 'waves']: director,
   },
-  // A plant hand: enough mechanics to know the spares and fit any part the plant can fail on.
-  start: kit.common + {
-    id: 'holdout',
-    site: 'holdout',
-    skills: { mechanics: 1 },
-    kit+: [
-      { id: 'compass', item: 'compass', destination: { kind: 'pocket', parent: 'jeans', pocket: 0 } },
-      // The sheet holding the start: the sheet whose centre the shelter stands on, see `packages/engine/src/core/paperMap.ts`, `paperMapAt`.
-      { id: 'regional_map', item: 'regional_map', destination: { kind: 'pocket', parent: 'jeans', pocket: 1 }, paperMap: { x: 0, z: 0 } },
-    ],
-  },
+  start: start,
 }

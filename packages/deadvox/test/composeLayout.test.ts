@@ -636,6 +636,28 @@ it.each([
     {},
     ['.waves.beats[0].within.toGameHours', 'inside the slot'],
   ],
+  [
+    'a phase deadline on a beat with no phases',
+    { beats: [{ ...wavesFixture().beats[0]!, phasesUntilGameHours: 24 }] },
+    {},
+    ['.waves.beats[0].phasesUntilGameHours', 'needs phases'],
+  ],
+  [
+    'a held window on a beat with no phases',
+    { beats: [{ ...wavesFixture().beats[0]!, heldWithin: { fromGameHours: 1, toGameHours: 2 } }] },
+    {},
+    ['.waves.beats[0].heldWithin', 'needs phases'],
+  ],
+  [
+    'a held arrival past its slot',
+    {
+      beats: [
+        { ...wavesFixture().beats[0]!, phases: ['night'], heldWithin: { fromGameHours: 12, toGameHours: 30 } },
+      ],
+    },
+    {},
+    ['.waves.beats[0].heldWithin.toGameHours', 'inside the slot'],
+  ],
 ] as const)('rejects a wave director with %s', (_label, change, scenarioChange, [pathEnd, message]) => {
   const scenario = withWaves(wavesFixture(change), scenarioChange);
   const { registry, issues } = load(scenario);

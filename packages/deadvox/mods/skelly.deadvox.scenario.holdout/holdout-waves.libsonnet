@@ -1,7 +1,8 @@
-// Holdout's wave director; the rules it keeps are in `packages/deadvox/docs/holdout.md`, "Waves and attention".
-local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
+// Holdout's wave director, for a run starting at Holdout's start row's time of day; the rules it keeps are in
+// `packages/deadvox/docs/holdout.md`, "Waves and attention".
+function(startTimeGameTimeOfDay)
 local day = 24;
-local clock = std.split(kit.common.startTimeGameTimeOfDay, ':');
+local clock = std.split(startTimeGameTimeOfDay, ':');
 // While held to night, a wave is due by the first midnight after its slot starts, so it lands on that same night: it
 // never slips into the next slot's night, and the first probe lands on the first night. Once the hold ends, a wave may
 // be due at any point of its slot, so any hour of the day.

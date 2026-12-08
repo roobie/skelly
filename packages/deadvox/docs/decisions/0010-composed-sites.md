@@ -198,9 +198,12 @@ otherwise compose different worlds, so the phase condition is what keeps a wave 
 night. A beat may also end its hold: only slots starting before a set time since the run
 started hold their wave, and a held wave may draw its arrival from a window of its own. The
 compiler knows each slot's start on that same clock, so the deadline needs no new runtime
-condition and leaves the session's event rules unchanged. The held window lets content keep a
-held wave on its own slot's night, which a phase condition alone cannot, while a free wave
-draws over its whole slot and so can arrive at any hour.
+condition and leaves the session's event rules unchanged. A phase condition alone lets a
+wave due after its night ends wait for the next slot's night. The held window prevents that:
+the compiler still knows no time of day, so content sizes the window from its own start
+row's time of day, ending it before that slot's night does. A wave whose slot is not held
+draws over the whole slot and so can arrive at any hour. See
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `toMidnight`.
 
 A wave's size is a threat budget: the threat curve at its due time times a share drawn
 for the beat. It is spent on roster rows drawn uniformly among those unlocked, affordable
