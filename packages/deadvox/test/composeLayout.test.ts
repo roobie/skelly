@@ -10,11 +10,11 @@ import { onPlacementGrid, snapToPlacementGrid } from '@skelly/engine/internal/co
 import { SiteLayoutSchema } from '@skelly/engine/internal/core/schema/layouts.ts';
 import { type ComposedSiteDef, ComposedSiteSchema } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import type { ContentFile, SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
-import { rectsOverlap } from '@skelly/engine/internal/core/site.ts';
+import { type Rect, rectsOverlap } from '@skelly/engine/internal/core/site.ts';
 import { STAIR_BODY_HALF_WIDTH, STAIR_BODY_HEIGHT } from '@skelly/engine/internal/core/stairFlight.ts';
 import { templateBodySpace } from '@skelly/engine/internal/core/templateSpatial.ts';
-import type { Placement } from '@skelly/engine/internal/core/templates.ts';
-import { placedPort, portsMate } from '@skelly/engine/internal/core/templates.ts';
+import type { Placement, Turn } from '@skelly/engine/internal/core/templates.ts';
+import { placedPort, portsMate, unturned } from '@skelly/engine/internal/core/templates.ts';
 import { gameHours } from '@skelly/engine/internal/core/time.ts';
 import { parkedOutline, yawForFacing } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { makeScale } from '@skelly/engine/world';
@@ -1132,19 +1132,9 @@ it("refuses an ask's vehicle standing on its building, a fill its blueprint lack
   expect(result.issues?.map(({ message }) => message)).toContain('vehicles need a template');
 });
 
-it('keeps a road off the vehicle its own ask parks before the gate, refusing the ask rather than driving through it', () => {
-  const scenario = roadScenario(LANE);
+/** The lane scenario's registry with the fixture vehicles loaded, and the first blueprint's unturned outline. */
+const vehicleRoads = (scenario: ComposedSiteDef) => {
   const vehicles = parkedVehicleSources();
-  const { registry: subset } = buildFixtureRegistry(vehicles);
-  const blueprint = subset.vehicleBlueprints.keys().next().value!;
-  const outline = parkedOutline(subset, { blueprint, position: [0, 0, 0], facing: 'e' });
-  // Nose along the homestead's east wall, its flank just clear of the gate the transition docks at.
-  const at: [number, number] = [4 + Math.ceil(-outline.x0 / 0.5), 2];
-  scenario.asks[0] = {
-    ...scenario.asks[0]!,
-    vehicles: [{ blueprint, placementKey: 'fixture.at-gate', at, facing: 'e' }],
-  };
-  scenario.placement = { ...scenario.placement, attempts: 20 };
   const { registry, issues } = buildFixtureRegistry([
     ...fixtureScenarioSources(),
     { source: 'fixture-kits.json', data: kitsAdmitting([scenario.settlementKind]) },
@@ -1154,9 +1144,81 @@ it('keeps a road off the vehicle its own ask parks before the gate, refusing the
     },
     ...vehicles,
   ]);
-  expect(issues).toEqual([]);
-  expect(() => composeLayout(11, registry, scenario)).toThrow(
+  if (issues.length > 0) {
+    throw new Error(`fixture scenario did not load cleanly: ${JSON.stringify(issues)}`);
+  }
+  const blueprint = registry.vehicleBlueprints.keys().next().value!;
+  return { registry, blueprint, outline: parkedOutline(registry, { blueprint, position: [0, 0, 0], facing: 'e' }) };
+};
+
+/** Whether a drawn track, at its width, enters a rectangle; sampled finely enough for a vehicle-sized one. */
+const trackEnters = ({ points, width }: SiteLayoutDef['tracks'][number], rect: Rect): boolean =>
+  points.slice(1).some((to, i) => {
+    const from = points[i]!;
+    const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 0.05);
+    return Array.from({ length: steps + 1 }, (_unused, step) => step / steps).some((t) => {
+      const [x, z] = [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
+      return x > rect.x0 - width / 2 && x < rect.x1 + width / 2 && z > rect.z0 - width / 2 && z < rect.z1 + width / 2;
+    });
+  });
+
+it('keeps a road off the vehicle its own ask parks before the gate, refusing the ask rather than driving through it', () => {
+  const scenario = { ...roadScenario(LANE), placement: { ...roadScenario(LANE).placement, attempts: 20 } };
+  const { blueprint, outline } = vehicleRoads(scenario);
+  // Nose along the homestead's east wall, its flank just clear of the gate the transition docks at.
+  scenario.asks[0] = {
+    ...scenario.asks[0]!,
+    vehicles: [{ blueprint, placementKey: 'fixture.at-gate', at: [4 + Math.ceil(-outline.x0 / 0.5), 2], facing: 'e' }],
+  };
+  expect(() => composeLayout(11, vehicleRoads(scenario).registry, scenario)).toThrow(
     // biome-ignore lint/performance/useTopLevelRegex: one throw-message shape, safe to construct per call
     /ask "homestead" did not fit after 20 attempts: .*no room beside ask "homestead" for the road to leave/,
   );
+});
+
+it('keeps the road arriving at an ask off the vehicle that ask parks before its gate', () => {
+  const scenario = { ...roadScenario(LANE), placement: { ...roadScenario(LANE).placement, attempts: 20 } };
+  const { blueprint, outline } = vehicleRoads(scenario);
+  // Along the barn's west wall, across the gate the arriving road's transition docks at.
+  scenario.asks[1] = {
+    ...scenario.asks[1]!,
+    vehicles: [{ blueprint, placementKey: 'fixture.barn-gate', at: [-Math.ceil(outline.x1 / 0.5), 2], facing: 'e' }],
+  };
+  expect(() => composeLayout(11, vehicleRoads(scenario).registry, scenario)).toThrow(
+    // biome-ignore lint/performance/useTopLevelRegex: one throw-message shape, safe to construct per call
+    /ask "barn" did not fit after 20 attempts: .*crosses the footprint of parked vehicle "fixture\.barn-gate"/,
+  );
+});
+
+it('keeps a road off a vehicle an earlier ask parked where the road would otherwise run', () => {
+  const seed = 11;
+  const base = { ...roadScenario(LANE), placement: { apronMetres: 0, attempts: 20 } };
+  const { registry, blueprint } = vehicleRoads(base);
+  const plain = composeLayout(seed, registry, base).layout;
+  // The open stretch between the transitions is the track's longest leg; the homestead parks across its middle.
+  const legs = plain.tracks[0]!.points.slice(1).map((next, i) => [plain.tracks[0]!.points[i]!, next] as const);
+  const [start, end] = legs.reduce((long, leg) =>
+    Math.hypot(leg[1][0] - leg[0][0], leg[1][1] - leg[0][1]) >
+    Math.hypot(long[1][0] - long[0][0], long[1][1] - long[0][1])
+      ? leg
+      : long,
+  );
+  const homestead = plain.buildings[0]!;
+  const { size } = registry.mapAssemblies.get(homestead.template)!;
+  const [u, v] = unturned(
+    size,
+    (homestead.rotation / 90) as Turn,
+    ((start[0] + end[0]) / 2 - homestead.position[0]) / 0.5 - 0.5,
+    ((start[1] + end[1]) / 2 - homestead.position[2]) / 0.5 - 0.5,
+  );
+  const scenario = structuredClone(base);
+  scenario.asks[0] = {
+    ...scenario.asks[0]!,
+    vehicles: [{ blueprint, placementKey: 'fixture.on-the-way', at: [u + 0.5, v + 0.5], facing: 'n' }],
+  };
+  const { layout } = composeLayout(seed, vehicleRoads(scenario).registry, scenario);
+  const parked = parkedOutline(registry, layout.vehicles![0]!);
+  // Without the vehicle the road ran across its spot, so only the vehicle turned it.
+  expect(trackEnters(plain.tracks[0]!, parked)).toBe(true);
+  expect(trackEnters(layout.tracks[0]!, parked)).toBe(false);
 });
