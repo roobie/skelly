@@ -18,18 +18,16 @@ const browser = await launchChromium('main-first-mesh', { headless: process.env.
 try {
   // The reference lands on the camo fixture scene, so its arrival evidence describes the same geometry the
   // camo stage captures. The manufactured-blocks rewrite stays camo-only: nothing reads pixels here.
-  /** @type {MainFirstMeshOptions['fixtureTransform']} */
-  const fixtureTransform = (code, id) => {
-    if (id.endsWith('/mods/skelly.deadvox.scenario.stairs/templates-stairs.json')) {
-      return addCamoWitnessTemplate(code);
-    }
-    return id.endsWith('/engine/src/core/authoredSite.ts') ? injectSiteFixture(code, CAMO_WITNESS) : null;
+  /** @type {MainFirstMeshOptions['sourceTransforms']} */
+  const sourceTransforms = {
+    'packages/deadvox/mods/skelly.deadvox.scenario.stairs/templates-stairs.json': addCamoWitnessTemplate,
+    'packages/engine/src/core/authoredSite.ts': (source) => injectSiteFixture(source, CAMO_WITNESS),
   };
   await measureMainFirstMesh(browser, {
     root,
     artifacts,
     viewport: { width: 640, height: 400 },
-    fixtureTransform,
+    sourceTransforms,
     eventPath: process.env.GITHUB_EVENT_PATH,
   });
 } finally {
