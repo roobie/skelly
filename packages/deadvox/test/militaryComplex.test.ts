@@ -67,33 +67,18 @@ const turnedBy = (parity: Parity) => {
 type World = ReturnType<typeof compose>;
 type Gate = World['record']['gates'][number];
 
-/**
- * The compound's ground as a walker meets it, a block a cell over its rectangle and a margin round it: solid where a
- * child's blocks stand in a body's courses, and across every gate but `open`. Furniture is air, doors and parked
- * hulks alike, so the walk tests the shells and the fence, not the clutter inside them.
- */
-const walkGrid = (world: World, open: Gate | 'none') => {
-  const { record, children } = world;
-  const margin = 2;
-  const x0 = record.rect.x0 * PER_METRE - margin;
-  const z0 = record.rect.z0 * PER_METRE - margin;
-  const width = (record.rect.x1 - record.rect.x0) * PER_METRE + 2 * margin;
-  const depth = (record.rect.z1 - record.rect.z0) * PER_METRE + 2 * margin;
-  const solid = new Uint8Array(width * depth);
-  const mark = (x: number, z: number) => {
-    if (x >= x0 && x < x0 + width && z >= z0 && z < z0 + depth) {
-      solid[x - x0 + width * (z - z0)] = 1;
-    }
-  };
+type Mark = (x: number, z: number) => void;
+
+/** Every block of the children that stands in a body's courses. Furniture is air, doors and parked hulks alike. */
+const markChildren = ({ children }: World, mark: Mark) => {
   const groundCourse = scenario.ground * PER_METRE;
   for (const { building } of children) {
     const { template, origin, turn } = placementOf(registry, building);
     const [sx, sy, sz] = template.size;
-    for (let y = 0; y < sy; y++) {
-      const course = origin[1] + y - groundCourse;
-      if (course < 1 || course > BODY_COURSES) {
-        continue;
-      }
+    // The template's layers that stand in a body's courses above the ground course.
+    const lowest = Math.max(0, groundCourse + 1 - origin[1]);
+    const highest = Math.min(sy - 1, groundCourse + BODY_COURSES - origin[1]);
+    for (let y = lowest; y <= highest; y++) {
       for (let z = 0; z < sz; z++) {
         for (let x = 0; x < sx; x++) {
           if (template.blocks[x + sx * (z + sz * y)] !== 0) {
@@ -104,47 +89,74 @@ const walkGrid = (world: World, open: Gate | 'none') => {
       }
     }
   }
-  for (const gate of record.gates) {
-    if (open === gate) {
-      continue;
+};
+
+/** A bar across a gate's mouth: the line of cells just inside the plan's edge on its side. */
+const markGate = ({ record }: World, { at, side, widthMetres }: Gate, mark: Mark) => {
+  const across = side === 'n' || side === 's';
+  const along = (across ? at[0] : at[1]) * PER_METRE;
+  const half = (widthMetres * PER_METRE) / 2;
+  const edge = { n: record.rect.z0, s: record.rect.z1, w: record.rect.x0, e: record.rect.x1 }[side];
+  const line = edge * PER_METRE - (side === 's' || side === 'e' ? 1 : 0);
+  for (let cell = along - half; cell < along + half; cell++) {
+    if (across) {
+      mark(cell, line);
+    } else {
+      mark(line, cell);
     }
-    // A bar across the gate's mouth, the line of cells just inside the plan's edge on its side.
-    const { at, side, widthMetres } = gate;
-    const across = side === 'n' || side === 's';
-    const along = (across ? at[0] : at[1]) * PER_METRE;
-    const half = (widthMetres * PER_METRE) / 2;
-    const edge = { n: record.rect.z0, s: record.rect.z1, w: record.rect.x0, e: record.rect.x1 }[side];
-    const line = edge * PER_METRE - (side === 's' || side === 'e' ? 1 : 0);
-    for (let cell = along - half; cell < along + half; cell++) {
-      if (across) {
-        mark(cell, line);
-      } else {
-        mark(line, cell);
+  }
+};
+
+/** Every open cell of a `width` by `depth` grid reached from `start`, stepping along x and z. */
+const flood = (solid: Uint8Array, width: number, depth: number, [sx, sz]: [number, number]): Uint8Array => {
+  const seen = new Uint8Array(width * depth);
+  const queue = [[sx, sz] as const];
+  seen[sx + width * sz] = 1;
+  while (queue.length > 0) {
+    const [x, z] = queue.pop()!;
+    for (const [dx, dz] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      const nx = x + dx;
+      const nz = z + dz;
+      const index = nx + width * nz;
+      if (nx >= 0 && nz >= 0 && nx < width && nz < depth && !seen[index] && !solid[index]) {
+        seen[index] = 1;
+        queue.push([nx, nz]);
       }
     }
   }
-  /** Every free cell reached from `start` stepping along x and z. */
-  const reach = ([sx, sz]: [number, number]): ((x: number, z: number) => boolean) => {
-    const seen = new Uint8Array(width * depth);
-    const queue = [[sx - x0, sz - z0] as const];
-    seen[sx - x0 + width * (sz - z0)] = 1;
-    while (queue.length > 0) {
-      const [x, z] = queue.pop()!;
-      for (const [dx, dz] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ] as const) {
-        const nx = x + dx;
-        const nz = z + dz;
-        const index = nx + width * nz;
-        if (nx >= 0 && nz >= 0 && nx < width && nz < depth && !seen[index] && !solid[index]) {
-          seen[index] = 1;
-          queue.push([nx, nz]);
-        }
-      }
+  return seen;
+};
+
+/**
+ * The compound's ground as a walker meets it, a block a cell over its rectangle and a margin round it: solid where a
+ * child's blocks stand in a body's courses, and across every gate but `open`. Furniture is air, doors and parked
+ * hulks alike, so the walk tests the shells and the fence, not the clutter inside them.
+ */
+const walkGrid = (world: World, open: Gate | 'none') => {
+  const { record } = world;
+  const margin = 2;
+  const x0 = record.rect.x0 * PER_METRE - margin;
+  const z0 = record.rect.z0 * PER_METRE - margin;
+  const width = (record.rect.x1 - record.rect.x0) * PER_METRE + 2 * margin;
+  const depth = (record.rect.z1 - record.rect.z0) * PER_METRE + 2 * margin;
+  const solid = new Uint8Array(width * depth);
+  const mark: Mark = (x, z) => {
+    if (x >= x0 && x < x0 + width && z >= z0 && z < z0 + depth) {
+      solid[x - x0 + width * (z - z0)] = 1;
     }
+  };
+  markChildren(world, mark);
+  for (const gate of record.gates.filter((shut) => shut !== open)) {
+    markGate(world, gate, mark);
+  }
+  /** Every free cell reached from `start`. */
+  const reach = ([sx, sz]: [number, number]): ((x: number, z: number) => boolean) => {
+    const seen = flood(solid, width, depth, [sx - x0, sz - z0]);
     return (x, z) => seen[x - x0 + width * (z - z0)] === 1;
   };
   return { reach, outside: [x0, z0] as [number, number] };

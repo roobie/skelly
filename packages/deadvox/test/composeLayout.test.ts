@@ -1362,13 +1362,13 @@ it('keeps a road off a vehicle an earlier ask parked where the road would otherw
 
 // A compound's plan, small and longer than deep so a quarter turn shows: a gate in its west edge and a hut inside.
 const YARD_CELL = 20;
-type CompoundChild = {
+interface CompoundChild {
   id: string;
   template: string;
   at: [number, number];
   rotation: 0 | 90 | 180 | 270;
   part?: string;
-};
+}
 const yardGate: CompoundChild = { id: 'gate', template: 'fixture_barn', at: [0, 3], rotation: 0, part: 'gate' };
 const yardHut: CompoundChild = { id: 'hut', template: 'fixture_cabin', at: [6, 2], rotation: 0 };
 const yardAsk = (patch: Record<string, unknown> = {}) => ({
@@ -1456,7 +1456,7 @@ it.each([
     [yardAsk(), { kind: 'fill', id: 'land', cellMetres: 40, rest: { pool: 'none' } }],
     'compound "yard" takes a 20 m cell, but fill "land" lays 40 m cells',
   ],
-])("refuses at load a compound's plan with %s", (_, asks, message) => {
+])("refuses at load a compound's plan with %s", (_label, asks, message) => {
   expect(load(withAsks(asks)).issues).toContainEqual(
     expect.objectContaining({ message: expect.stringContaining(message) }),
   );
@@ -1495,25 +1495,36 @@ it.each([
   ['without a distance curve', {}, 'no 160 m cell is free of the asks placed before it'],
   [
     'by its distance curve',
-    { distance: { from: 'home', curve: [[0, 1], [400, 1]] } },
+    {
+      distance: {
+        from: 'home',
+        curve: [
+          [0, 1],
+          [400, 1],
+        ],
+      },
+    },
     'no 160 m cell its distance curve from "home" weights is free of the asks placed before it',
   ],
-])('refuses the site over a compound that finds no free cell, %s, with no candidate to draw', (_, patch, reason) => {
-  // One cell spans the whole land, and the home stands in it.
-  const scenario = withAsks([yardAsk({ cellMetres: 160, ...patch })]);
-  const { registry, issues } = load(scenario);
-  expect(issues).toEqual([]);
-  let refusal: unknown;
-  try {
-    composeLayout(11, registry, scenario);
-  } catch (error) {
-    refusal = error;
-  }
-  expect(refusal).toBeInstanceOf(ComposedSiteRefusal);
-  const { refused, partial } = refusal as ComposedSiteRefusal;
-  expect(refused).toEqual({ ask: 'yard', reason });
-  expect(partial.composition.buildings.map((origin) => origin.role === 'ask' && origin.ask)).toEqual([
-    'home',
-    'stock',
-  ]);
-});
+])(
+  'refuses the site over a compound that finds no free cell, %s, with no candidate to draw',
+  (_label, patch, reason) => {
+    // One cell spans the whole land, and the home stands in it.
+    const scenario = withAsks([yardAsk({ cellMetres: 160, ...patch })]);
+    const { registry, issues } = load(scenario);
+    expect(issues).toEqual([]);
+    let refusal: unknown;
+    try {
+      composeLayout(11, registry, scenario);
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toBeInstanceOf(ComposedSiteRefusal);
+    const { refused, partial } = refusal as ComposedSiteRefusal;
+    expect(refused).toEqual({ ask: 'yard', reason });
+    expect(partial.composition.buildings.map((origin) => origin.role === 'ask' && origin.ask)).toEqual([
+      'home',
+      'stock',
+    ]);
+  },
+);
