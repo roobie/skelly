@@ -147,8 +147,11 @@ describe('authored facility power', () => {
       return { power, placed, supplied: consumers(false), beside: consumers(true) };
     };
 
+    const separate = site();
+    const joined = site('lab');
+
     it('powers nothing in another placement from a source in one', () => {
-      const { power, supplied, beside } = site();
+      const { power, supplied, beside } = separate;
       expect(supplied.length).toBeGreaterThan(0);
       expect(beside.length).toBeGreaterThan(0);
       expect(supplied.every((device) => power.isPowered(device))).toBe(true);
@@ -156,29 +159,23 @@ describe('authored facility power', () => {
     });
 
     it('shares power between placements that name one grid key', () => {
-      const { power, beside } = site('lab');
+      const { power, beside } = joined;
       expect(beside.length).toBeGreaterThan(0);
       expect(beside.every((device) => power.isPowered(device))).toBe(true);
     });
 
-    it('derives the wiring again on load instead of trusting the saved links', () => {
-      const { power, placed, beside } = site();
-      const saved = power.network.snapshot();
-      const [source] = saved.devices.filter(({ type }) => registry.powerDevices.get(type)!.kind === 'generator');
-      // One bus across both placements, as a save written under other wiring would hold.
-      const links = saved.devices
-        .filter(({ id }) => id !== source!.id)
-        .map(({ id }, index) => ({ from: source!.id, to: id, itemUid: index + 1 }));
-      const restored = new SitePower({
+    it("loads a save wired by the layout's grids, with its power flags right before any tick", () => {
+      // Saved while the placements were separate grids, loaded where they share one.
+      const loaded = new SitePower({
         registry,
         inventory: new Inventory(registry),
-        devices: placed,
+        devices: joined.placed,
         clock: BASE_CLOCK,
         cycle: BASE_DAY_CYCLE,
-        saved: { ...saved, links },
+        saved: separate.power.snapshot(),
       });
-      restored.advance(simTimestamp(1));
-      expect(beside.some((device) => restored.isPowered(device))).toBe(false);
+      expect(joined.beside.length).toBeGreaterThan(0);
+      expect(joined.beside.every((device) => loaded.isPowered(device))).toBe(true);
     });
   });
 

@@ -496,6 +496,7 @@
         "capacity": 3,
         "facing": "n",
         "focusDistance": 1,
+        "grid": "test_house",
         "row": [-12, 21, 15],
         "slots": [
           {

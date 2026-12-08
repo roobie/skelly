@@ -99,6 +99,7 @@
           "template": "test_house_reading_booth"
         },
         {
+          "grid": "test_house",
           "position": [0, 20.5, -22],
           "rotation": 0,
           "template": "test_house_lamp_cube_room"
@@ -119,6 +120,7 @@
         "capacity": 3,
         "facing": "s",
         "focusDistance": 1,
+        "grid": "test_house",
         "row": [-12, 21.5, -1],
         "slots": [],
         "spacing": 1

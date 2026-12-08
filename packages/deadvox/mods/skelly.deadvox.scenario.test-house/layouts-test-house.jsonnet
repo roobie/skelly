@@ -36,7 +36,8 @@ local liquidRecoveryStock = [
       level: 19.5, shore: 2,
       polygon: [[-165, 115], [-120, 35], [25, 20], [165, 35], [225, 115], [165, 195], [25, 215], [-120, 195]],
     }],
-    // The shed's sources and breaker supply the house, garage and showroom: one property, one grid.
+    // The shed's sources and breaker supply the house, the garage, the showroom's battery charger and the showroom
+    // slots: one property, one grid.
     buildings: [
       { template: 'test_house_home', grid: 'test_house', position: [4, 20.5, -4.5], rotation: 0 },
       { template: 'test_house_shed', grid: 'test_house', position: [-5, 20.5, -7], rotation: 0 },
@@ -90,6 +91,7 @@ local liquidRecoveryStock = [
         { furniture: 'workbench', items: liquidRecoveryStock },
       ],
       focusDistance: 1,
+      grid: 'test_house',
     },
     bays: bays,
     vehicles: [{ blueprint: 'hatchback', placementKey: 'testHouse.parked-hatchback' } + bays[0]],

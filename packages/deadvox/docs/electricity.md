@@ -94,10 +94,10 @@ stands in: a plant cannot feed fridges in shops far across the map, and a breake
 cuts only its own building. A facility's floors belong to one place, not separate
 power puzzles, so a placement is one grid however many storeys it has. A facility
 built from several placements, such as a house whose sources stand in a shed, joins
-them by giving each layout building the same grid key. Carrying power between grids
-is cable's job, which #2279 adds. See `packages/engine/src/core/sitePower.ts`,
-`placedPowerDevices` and `authoredWires`, and `packages/engine/src/core/schema/layouts.ts`,
-`LayoutBuilding`.
+them by giving each layout building, and the showroom's slots, the same grid key.
+Carrying power between grids is cable's job, which #2314 adds. See
+`packages/engine/src/core/sitePower.ts`, `placedPowerDevices` and `authoredWires`, and
+`packages/engine/src/core/schema/layouts.ts`, `LayoutBuilding` and `ShowroomSchema`.
 
 Build from finished placements rather than streamed entities so a remote floor draws
 power before the player visits it. See `packages/engine/src/core/sitePower.ts`,
@@ -137,11 +137,15 @@ service window cannot produce. See `packages/engine/src/core/sitePower.ts`,
 
 Authored fixed wiring uses stable local link identities, not player inventory cables;
 routing and refuelling remain separate interactions to design. Session time drives
-fuel and blackouts, and the world snapshot keeps the network so Continue cannot
-replenish it. The authored links are derived from the placements again on every load
-and replace the saved ones, so a save cannot keep wiring its placements no longer
-give. See `packages/engine/src/core/saveState.ts`, `snapshotSession`, and
-`packages/engine/src/core/sitePower.ts`, `SitePower`.
+fuel and blackouts, and the world snapshot keeps the devices' state so Continue cannot
+replenish it.
+
+Authored wiring is part of the layout, as its pieces are, so a save does not keep it:
+every load derives the links from the placements and balances at once, so service is
+right before the first tick. A save keeps only links the layout cannot give, and
+there are none until player cable (#2314). See `packages/engine/src/core/sitePower.ts`,
+`SitePower.snapshot` and `SavedSitePower`, and `packages/engine/src/core/saveState.ts`,
+`snapshotSession`.
 
 ## Links and state
 

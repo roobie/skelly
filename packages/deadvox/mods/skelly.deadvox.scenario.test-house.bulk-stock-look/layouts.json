@@ -114,6 +114,7 @@
         "capacity": 5,
         "facing": "s",
         "focusDistance": 1,
+        "grid": "test_house",
         "row": [-12, 21.5, -1],
         "slots": [
           {

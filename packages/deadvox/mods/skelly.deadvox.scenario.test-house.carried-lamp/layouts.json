@@ -119,6 +119,7 @@
         "capacity": 3,
         "facing": "s",
         "focusDistance": 1,
+        "grid": "test_house",
         "row": [-12, 21.5, -1],
         "slots": [],
         "spacing": 1
@@ -315,6 +316,7 @@
         "capacity": 3,
         "facing": "s",
         "focusDistance": 1,
+        "grid": "test_house",
         "row": [-12, 21.5, -1],
         "slots": [],
         "spacing": 1
@@ -511,6 +513,7 @@
         "capacity": 3,
         "facing": "s",
         "focusDistance": 1,
+        "grid": "test_house",
         "row": [-12, 21.5, -1],
         "slots": [],
         "spacing": 1

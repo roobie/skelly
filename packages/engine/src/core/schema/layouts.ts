@@ -155,6 +155,8 @@ const ShowroomSchema = strictObject({
   ),
   /** How far in front of a prop a focus spawn stands. */
   focusDistance: PositiveHalfMetres,
+  /** The slots join the power grid of the buildings that name this key, as a building does. */
+  grid: optional(Id),
   catalogue: optional(
     strictObject({
       /** The floor's north-west corner, feet height; rows run east and each next row lies further south. */

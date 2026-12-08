@@ -16,7 +16,7 @@ import { PowerNetwork, type PowerState } from './power.ts';
 import { exactUnits, POWER_UNITS } from './powerContent.ts';
 import type { SoundId } from './soundEvents.ts';
 import { type Placement, placedPieces } from './templates.ts';
-import { type SimTimestamp, simTimestamp } from './time.ts';
+import type { SimTimestamp } from './time.ts';
 
 export interface PlacedPowerDevice {
   readonly type: string;
@@ -25,6 +25,12 @@ export interface PlacedPowerDevice {
   readonly grid: string;
   readonly entitySpec?: EntitySpec;
 }
+
+/**
+ * What a save keeps of site power. Authored links are part of the layout, as its pieces are, so they are derived on
+ * load and never saved.
+ */
+export type SavedSitePower = Omit<PowerState, 'links'>;
 
 export interface PoweredLight {
   /** Stable source identity avoids retaining a separate grid for every moving pose. */
@@ -136,7 +142,7 @@ export class SitePower {
     devices: readonly PlacedPowerDevice[];
     clock: ClockSettings;
     cycle: DayCycle;
-    saved?: PowerState;
+    saved?: SavedSitePower;
     inventory?: Inventory;
     /** Whether the column a piece's origin belongs to has been furnished; modules need it. */
     arrived?: (origin: Readonly<Vec3>) => boolean;
@@ -191,8 +197,7 @@ export class SitePower {
       registry,
       states.map(({ id, type }, index) => ({ id, type, grid: devices[index]!.grid })),
     ).map(([from, to], index) => ({ from, to, itemUid: index + 1 }));
-    // The saved links are replaced, not trusted: wiring is derived from placements on every load. A removed consumer
-    // leaves the saved devices, and its wire goes with it.
+    // A consumer removed before the save is missing from its devices, and its wire goes with it.
     const kept = new Set(saved?.devices.map(({ id }) => id));
     const state: PowerState = saved
       ? { ...saved, links: links.filter(({ from, to }) => kept.has(from) && kept.has(to)) }
@@ -209,9 +214,8 @@ export class SitePower {
     };
     this.chargers = inventory ? new BatteryChargers(inventory, environment, state, endpoints) : undefined;
     this.network = this.chargers?.network ?? new PowerNetwork(environment, state);
-    if (!saved) {
-      this.network.advance(simTimestamp(0));
-    }
+    // Service follows from the wiring, so it is balanced as soon as the wiring is built, before the first tick.
+    this.network.rebalance();
   }
 
   private bindCharger(
@@ -402,6 +406,11 @@ export class SitePower {
 
   advance(at: SimTimestamp): void {
     this.network.advance(at);
+  }
+
+  snapshot(): SavedSitePower {
+    const { links: _, ...saved } = this.network.snapshot();
+    return saved;
   }
 
   isPowered(device: PlacedPowerDevice): boolean {
