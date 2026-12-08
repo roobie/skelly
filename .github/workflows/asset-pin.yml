@@ -1,13 +1,16 @@
 name: asset pin
 
 # A pin bump's reviewer sees every bundled mob whose body the new release changed, and whether it was re-rolled or
-# rebuilt, and the evidence `docs/git-workflow.md`, "Shared asset pin bumps" asks for before a bump merges. A change
-# to this workflow runs it too, so its own pull request proves it.
+# rebuilt; see `tools/skelly-assets/reroll-report.mjs`, `mobChanges`. The pin bump also gets the validate and
+# simulation digest evidence `docs/git-workflow.md`, "Shared asset pin bumps" asks for before it merges. A change to
+# this workflow or to what its evidence job runs on triggers it too, so that change's own pull request proves it.
 on:
   pull_request:
     paths:
       - 'tools/skelly-assets/release.json'
       - '.github/workflows/asset-pin.yml'
+      - '.github/actions/pinned-downloads/**'
+      - 'tools/pinned-download-cache.mjs'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
@@ -16,36 +19,36 @@ concurrency:
 permissions:
   contents: read
 
+# The base is the checked-out merge commit's first parent, the main the bump would land on; the pull request's
+# recorded base can be older and would credit main's later commits to the bump.
 jobs:
   mob-rerolls:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch the base pin
-        run: git fetch --depth=1 origin "$BASE_SHA"
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Report mob re-rolls
         # bash fails the step on the report's own failure, not only tee's.
         shell: bash
-        run: node tools/skelly-assets/reroll-report.mjs --base "$BASE_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node tools/skelly-assets/reroll-report.mjs --base "$(git rev-parse HEAD^1)" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Each tree runs whole from its own setup, as a fresh clone of it would, so the base's results are main's own.
   pin-evidence:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
+          fetch-depth: 2
       - uses: ./.github/actions/pinned-downloads
         with:
           jsonnet: 'true'
@@ -59,49 +62,79 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             tools/lit-check/package-lock.json
+      - name: Make the evidence folder
+        run: mkdir -p "$RUNNER_TEMP/pin-evidence"
       - name: Set up the head
+        id: head-setup
         timeout-minutes: 10
         run: npm run setup
       - name: Check out the base
+        id: base
         # The submodules come first, since the downloads seeded into them need their checkout.
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          git worktree add --detach "$RUNNER_TEMP/pin-base" "$BASE_SHA"
+          sha="$(git rev-parse HEAD^1)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          git worktree add --detach "$RUNNER_TEMP/pin-base" "$sha"
           git -C "$RUNNER_TEMP/pin-base" submodule update --init --recursive
           node tools/pinned-download-cache.mjs . "$RUNNER_TEMP/pin-base"
       - name: Set up the base
+        id: base-setup
         working-directory: ${{ runner.temp }}/pin-base
         timeout-minutes: 10
         run: npm run setup
-      - name: Validate and digest the base and the head
-        # Every result reaches the summary before a failure fails the step.
-        shell: bash
-        timeout-minutes: 25
+      # A failing validate at the base is main's, so it is reported, not failed on.
+      - name: Validate the base
+        if: ${{ !cancelled() && steps.base-setup.outcome == 'success' }}
+        working-directory: ${{ runner.temp }}/pin-base/packages/deadvox
+        timeout-minutes: 12
+        run: |
+          status=0
+          npm run --silent validate > "$RUNNER_TEMP/pin-evidence/base-validate.txt" || status=$?
+          echo "$status" > "$RUNNER_TEMP/pin-evidence/base-validate.status"
+          echo "validate at the base exited $status"
+      - name: Validate the head
+        if: ${{ !cancelled() && steps.head-setup.outcome == 'success' }}
+        working-directory: packages/deadvox
+        timeout-minutes: 12
+        run: |
+          status=0
+          npm run --silent validate > "$RUNNER_TEMP/pin-evidence/head-validate.txt" || status=$?
+          echo "$status" > "$RUNNER_TEMP/pin-evidence/head-validate.status"
+          echo "validate at the head exited $status"
+          exit "$status"
+      - name: Digest the base
+        if: ${{ !cancelled() && steps.base-setup.outcome == 'success' }}
+        working-directory: ${{ runner.temp }}/pin-base/packages/deadvox
+        timeout-minutes: 5
+        run: npm run --silent digest:simulation | tee "$RUNNER_TEMP/pin-evidence/base-digest.json"
+      - name: Digest the head
+        if: ${{ !cancelled() && steps.head-setup.outcome == 'success' }}
+        working-directory: packages/deadvox
+        timeout-minutes: 5
+        run: npm run --silent digest:simulation | tee "$RUNNER_TEMP/pin-evidence/head-digest.json"
+      - name: Summarize the evidence
+        if: ${{ always() }}
+        timeout-minutes: 1
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+        # The summary holds at most 1 MiB, so the validate diff is capped; the full outputs are the run's artifact.
         run: |
           evidence="$RUNNER_TEMP/pin-evidence"
           mkdir -p "$evidence"
-          failed=0
-          for tree in base head; do
-            if [ "$tree" = base ]; then root="$RUNNER_TEMP/pin-base"; else root="$GITHUB_WORKSPACE"; fi
-            status=0
-            (cd "$root/packages/deadvox" && npm run --silent validate) > "$evidence/$tree-validate.txt" || status=$?
-            echo "$status" > "$evidence/$tree-validate.status"
-            if [ "$tree" = head ] && [ "$status" -ne 0 ]; then failed=1; fi
-            (cd "$root/packages/deadvox" && npm run --silent digest:simulation) > "$evidence/$tree-digest.json" || failed=1
-          done
-
-          digest() { jq -r ".$2 // \"(none)\"" "$evidence/$1-digest.json" 2>/dev/null || echo '(none)'; }
+          field() { jq -r ".$2 // \"(none)\"" "$evidence/$1" 2>/dev/null || echo '(none)'; }
           {
-            echo "### Pin bump evidence, base ${BASE_SHA:0:12} to head"
+            echo "### Pin bump evidence, base ${BASE_SHA:-(unknown)} to head"
             echo
             echo '| | Base | Head |'
             echo '| --- | --- | --- |'
-            echo "| \`validate\` exit status | $(cat "$evidence/base-validate.status") | $(cat "$evidence/head-validate.status") |"
-            for field in flat raw; do
-              echo "| \`digest:simulation\` $field | \`$(digest base "$field")\` | \`$(digest head "$field")\` |"
+            echo "| \`validate\` exit status | $(field base-validate.status '') | $(field head-validate.status '') |"
+            for name in flat raw; do
+              echo "| \`digest:simulation\` $name | \`$(field base-digest.json "$name")\` | \`$(field head-digest.json "$name")\` |"
             done
             echo
-            if cmp -s "$evidence/base-digest.json" "$evidence/head-digest.json"; then
+            if [ ! -s "$evidence/base-digest.json" ] || [ ! -s "$evidence/head-digest.json" ]; then
+              echo '**A digest is missing**, so this run is no evidence for the bump.'
+            elif cmp -s "$evidence/base-digest.json" "$evidence/head-digest.json"; then
               echo 'The simulation digests are equal.'
             else
               echo '**The simulation digests differ.** Report the difference to the maintainer before merging.'
@@ -111,22 +144,28 @@ jobs:
               echo '~~~'
             fi
             echo
-            echo '<details><summary><code>validate</code> output, base to head</summary>'
+            echo '<details><summary><code>validate</code> output, base to head (capped; full outputs in the <code>pin-evidence</code> artifact)</summary>'
             echo
             echo '~~~diff'
-            if cmp -s "$evidence/base-validate.txt" "$evidence/head-validate.txt"; then
-              echo '(no difference)'
+            if [ -f "$evidence/base-validate.txt" ] && [ -f "$evidence/head-validate.txt" ]; then
+              if cmp -s "$evidence/base-validate.txt" "$evidence/head-validate.txt"; then
+                echo '(no difference)'
+              else
+                diff -u --label base --label head "$evidence/base-validate.txt" "$evidence/head-validate.txt" | head -c 200000 || true
+              fi
             else
-              diff -u --label base --label head "$evidence/base-validate.txt" "$evidence/head-validate.txt" || true
+              echo '(a validate output is missing)'
             fi
             echo '~~~'
             echo '</details>'
-            echo
-            echo '<details><summary><code>validate</code> output at the head</summary>'
-            echo
-            echo '~~~'
-            cat "$evidence/head-validate.txt"
-            echo '~~~'
-            echo '</details>'
           } >> "$GITHUB_STEP_SUMMARY"
-          exit "$failed"
+          if [ -s "$evidence/base-digest.json" ] && [ -s "$evidence/head-digest.json" ] \
+            && ! cmp -s "$evidence/base-digest.json" "$evidence/head-digest.json"; then
+            echo "::warning title=Simulation digests differ::The pin bump changes the simulation digest; report it to the maintainer before merging."
+          fi
+      - name: Upload the evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pin-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pin-evidence/
