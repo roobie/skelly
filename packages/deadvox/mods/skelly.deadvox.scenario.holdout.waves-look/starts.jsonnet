@@ -1,19 +1,20 @@
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 local site = import '../skelly.deadvox.scenario.holdout/holdout-site.libsonnet';
+local context = { usage: ['Residential'], tier: 'Tier1' };
 {
   templates: [{
-    id: 'wave_look_pad', size: [4, 1, 4],
+    id: 'wave_look_pad', size: [4, 1, 4], lootContext: context,
     palette: { '=': 'dirt' }, layers: [['====', '====', '====', '====']],
   }],
   scenarios: [{
     id: 'holdout_waves_look', kind: 'composedSite', outbreakAgeGameHours: 24,
     decalLimit: 48, body: 'player', compression: 'player',
     bounds: { x0: -24, z0: -24, x1: 24, z1: 24 }, ground: 21,
-    lootContext: { usage: ['Residential'], tier: 'Tier1' },
+    lootContext: context, settlementKind: 'rural',
     woodlands: [],
     start: { ask: 'pad' }, placement: { apronMetres: 2, attempts: 100 },
     asks: [{ kind: 'place', id: 'pad', template: 'wave_look_pad', at: [0, 0] }],
-    guarantee: {}, population: { roaming: [] }, hordeCountBudget: 8,
+    guarantee: {}, population: { authoredMarkers: false, roaming: [] }, hordeCountBudget: 8,
     anchors: [
       { id: edge[0], kind: 'edge', side: edge[1], minDistance: 12, clearOf: ['building'], spawnMarginMetres: 10, woodlandDensityFloor: 0.1 }
       for edge in [['north_road', 'n'], ['east_road', 'e'], ['south_road', 's'], ['west_road', 'w']]

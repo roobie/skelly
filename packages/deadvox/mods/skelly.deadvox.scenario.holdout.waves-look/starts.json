@@ -71,8 +71,10 @@
         "attempts": 100
       },
       "population": {
+        "authoredMarkers": false,
         "roaming": []
       },
+      "settlementKind": "rural",
       "start": {
         "ask": "pad"
       },
@@ -381,6 +383,10 @@
     {
       "id": "wave_look_pad",
       "layers": [["====", "====", "====", "===="]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
       "palette": {
         "=": "dirt"
       },
