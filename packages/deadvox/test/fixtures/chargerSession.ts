@@ -75,10 +75,11 @@ export const createChargerSession = (
     spawn: [0, 1, 0],
     ready: () => true,
     powerDevices: [
-      { type: 'test_charger_supply', pos: [-2, 1, -1] },
+      { type: 'test_charger_supply', pos: [-2, 1, -1], grid: 'fixture' },
       {
         type: charger.id,
         pos: [1, 1, 0],
+        grid: 'fixture',
         entitySpec: { type: charger.id, pos: [1, 1, 0], size: charger.size, facing: 'n' },
       },
     ],

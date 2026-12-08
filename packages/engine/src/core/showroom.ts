@@ -77,7 +77,8 @@ export const slotProps = (registry: Registry, showroom: ShowroomDef): ShowroomPr
 
 /**
  * The slots as one placement whose cells are all "the ground here", so it stamps nothing and its pieces are
- * ordinary authored furniture: fixture stock, the demo loot rule and house power reach them as they reach the house.
+ * ordinary authored furniture: fixture stock and the demo loot rule reach them as they reach the house, and house power
+ * does when the showroom names the house's grid key.
  */
 export const slotPlacement = (registry: Registry, layout: SiteLayoutDef): Placement | undefined => {
   const { showroom } = layout;
@@ -109,7 +110,13 @@ export const slotPlacement = (registry: Registry, layout: SiteLayoutDef): Placem
     spawns: [],
     groundLoot: [],
   };
-  return { template, origin, turn: 0, lootContext: layout.lootContext };
+  return {
+    template,
+    origin,
+    turn: 0,
+    lootContext: layout.lootContext,
+    ...(showroom.grid ? { grid: showroom.grid } : {}),
+  };
 };
 
 /**
