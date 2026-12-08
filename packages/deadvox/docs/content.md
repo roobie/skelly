@@ -162,11 +162,13 @@ clearance, runs in validate alone, which every content change still passes befor
 A check that does both splits: the part the game reads stays in the build. See
 `packages/engine/src/core/content.ts`, `referenceIssues` and `authoringIssues`.
 
-A validate run that checks the stack's opt-ins walks each building's fit once, not once per
-selection. Every opt-in loads the defaults, so without reuse the dearest check is paid again for
-each one, and the run grows with the opt-ins times the defaults' buildings. A fit in a style is
-walked again only where the opt-in changed a registry entry the walk read: the reads are recorded
-as the walk makes them, so no list of its inputs can fall behind the code. See
+A validate process walks each building's fit in each placed style once, and reuses it for every
+opt-in selection it checks; the stack's opt-ins are split across shard processes, and each walks
+the defaults' fits for itself. Every opt-in loads the defaults, so without reuse the dearest check
+is paid again for each one, and the run grows with the opt-ins times the defaults' buildings. A fit
+in a style is walked again only where the opt-in changed a registry entry the walk read, or added or
+removed one it looked for: the reads are recorded as the walk makes them, so no list of its inputs
+can fall behind the code. See
 `packages/engine/src/core/registryReads.ts`, `RegistryReadMemo`, and
 `packages/engine/src/core/buildingBriefs.ts`, `assemblyFitIssues`.
 

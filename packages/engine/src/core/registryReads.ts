@@ -4,8 +4,11 @@ import type { Registry } from './content.ts';
 const WHOLE = Symbol('whole field');
 type ReadKey = unknown;
 
-/** Each read entry's print, by field and key: what a reuse must find again. */
-type Reads = Map<string, Map<ReadKey, string>>;
+/** What a read found: an entry's print, or only whether the entry exists. */
+type Read = { readonly print: string } | { readonly present: boolean };
+
+/** Each read, by field and key: what a reuse must find again. */
+type Reads = Map<string, Map<ReadKey, Read>>;
 
 interface Entry<T> {
   readonly reads: Reads;
@@ -19,8 +22,9 @@ interface Entry<T> {
  * another reuses what the other computed wherever the pack changed nothing it read. A reuse needs the computation to
  * depend on its registry only through what it reads, and on nothing else that can differ between calls.
  *
- * A value prints by its data. A function or an instance of a class prints as itself alone, so a computation that read
- * one is reused only with that same registry. Whether a value is reused never depends on which registry first filled
+ * A value prints by its data. A function or an instance of a class prints as a new token each time, so a computation
+ * that read one is never reused. A `has` notes only whether the entry exists, so a change to an entry the computation
+ * only looked for does not stop a reuse. Whether a value is reused never depends on which registry first filled
  * the memo, so results do not depend on the order registries are asked of. Prints are kept by value object, so no
  * registry may change while the memo holds it.
  */
@@ -43,8 +47,8 @@ export class RegistryReadMemo<T> {
   private unchanged(registry: Registry, reads: Reads): boolean {
     for (const [field, keys] of reads) {
       const value: unknown = registry[field as keyof Registry];
-      for (const [key, print] of keys) {
-        if (this.printOf(key === WHOLE ? value : (value as Map<unknown, unknown>).get(key)) !== print) {
+      for (const [key, read] of keys) {
+        if (!this.found(key === WHOLE ? { value } : { map: value as Map<unknown, unknown>, key }, read)) {
           return false;
         }
       }
@@ -52,19 +56,38 @@ export class RegistryReadMemo<T> {
     return true;
   }
 
+  private found(at: { value: unknown } | { map: Map<unknown, unknown>; key: unknown }, read: Read): boolean {
+    if ('present' in read) {
+      return 'map' in at && at.map.has(at.key) === read.present;
+    }
+    return this.printOf('map' in at ? at.map.get(at.key) : at.value) === read.print;
+  }
+
   /**
    * A view of `registry` that notes each read: an entry looked up in a map field by its key, anything else as the whole
    * field. A view is made per computation, so a cache another computation keyed by the registry never hides a read.
    */
   private recording(registry: Registry, reads: Reads): Registry {
-    const note = (field: string, key: ReadKey, value: unknown) => {
+    const keysOf = (field: string) => {
       let keys = reads.get(field);
       if (!keys) {
         keys = new Map();
         reads.set(field, keys);
       }
+      return keys;
+    };
+    // A print says whether the entry exists too, so it replaces an existence read and is never replaced by one.
+    const note = (field: string, key: ReadKey, value: unknown) => {
+      const keys = keysOf(field);
+      const known = keys.get(key);
+      if (!(known && 'print' in known)) {
+        keys.set(key, { print: this.printOf(value) });
+      }
+    };
+    const notePresence = (field: string, key: ReadKey, present: boolean) => {
+      const keys = keysOf(field);
       if (!keys.has(key)) {
-        keys.set(key, this.printOf(value));
+        keys.set(key, { present });
       }
     };
     const fields = new Map<string, unknown>();
@@ -83,6 +106,7 @@ export class RegistryReadMemo<T> {
           view = mapView(
             value,
             (key) => note(property, key, value.get(key)),
+            (key) => notePresence(property, key, value.has(key)),
             () => note(property, WHOLE, value),
           );
           fields.set(property, view);
@@ -145,8 +169,13 @@ export class RegistryReadMemo<T> {
   }
 }
 
-/** A map whose `get` and `has` note the key they look up, and whose every other use notes the whole map. */
-const mapView = <K, V>(map: Map<K, V>, noteKey: (key: K) => void, noteWhole: () => void): Map<K, V> =>
+/** A map whose `get` notes the entry it looks up, whose `has` notes whether it exists, and whose every other use notes the whole map. */
+const mapView = <K, V>(
+  map: Map<K, V>,
+  noteKey: (key: K) => void,
+  notePresence: (key: K) => void,
+  noteWhole: () => void,
+): Map<K, V> =>
   new Proxy(map, {
     get: (target, property) => {
       if (property === 'get') {
@@ -157,7 +186,7 @@ const mapView = <K, V>(map: Map<K, V>, noteKey: (key: K) => void, noteWhole: () 
       }
       if (property === 'has') {
         return (key: K) => {
-          noteKey(key);
+          notePresence(key);
           return target.has(key);
         };
       }

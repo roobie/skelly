@@ -589,21 +589,22 @@ describe('building doorway contract', () => {
 describe('building fits across selections', () => {
   it('walks an assembly again in a selection whose opt-in overrides a piece the assembly places', () => {
     const fits = buildingFits();
-    const defaults = {
+    // Parsed again for each registry, as validate parses every file again for each selection.
+    const defaults = () => ({
       source: 'fit-fixture.json',
       data: fitContent(
         servicedAnswer(['fitted_room', 'fitted_other_room']),
         brief({ program: SERVICED_PROGRAM }),
         serviceContent(),
       ),
-    };
+    });
     const fitOf = (sources: ContentSource[]) => {
       const { registry } = buildRegistry(sources);
       return authoringIssues(registry, { fits }).filter(({ message }) => message.includes('brief "fixture_brief"'));
     };
-    expect(fitOf([defaults])).toEqual([]);
+    expect(fitOf([defaults()])).toEqual([]);
     const bare = { source: 'opt-in.json', data: { mapPieces: [serviceRoom('fitted_room', false)] } };
-    expect(rulesOf(fitOf([defaults, bare]))).toEqual([{ path: `${ANSWER}.slots`, rule: 'services' }]);
+    expect(rulesOf(fitOf([defaults(), bare]))).toEqual([{ path: `${ANSWER}.slots`, rule: 'services' }]);
   });
 });
 
