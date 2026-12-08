@@ -832,9 +832,9 @@ district, and an item listed only at lower tiers still turns up in a prize; see
 size. Its spawn markers are who was inside it, part of the building as its stock is. Who stands
 around it is the scenario's to say, so a scenario can make a small site dangerous or a large one
 quiet; see `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `pools`. A
-layout switches its buildings' markers on or off all at once, never site by site, since a
-building without the people who were in it would be another building; a composed scenario's
-population sets the switch. See `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`.
+layout switches its buildings' markers on or off all at once, never site by site: the markers
+belong to the building, so a scenario does not pick which sites stand occupied one at a time. A
+composed scenario's population sets the switch. See `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`.
 
 **Seen on one walk.** No settlement pool names a work site, so a look fixture stands every one
 empty along two streets, the sites of more than one storey beside the village shop and the rest

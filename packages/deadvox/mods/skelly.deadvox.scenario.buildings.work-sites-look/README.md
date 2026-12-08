@@ -55,19 +55,24 @@ Then, site by site:
 On each, judge whether it reads as its trade from the street before a door is opened, and
 whether each room has room to move and fight in. Then:
 
-- **Aid post, clinic:** whether the consulting and treatment rooms read as medical without a
-  sign, and the clinic's waiting room as public.
-- **Site office, materials store:** whether the materials store's roller door and stacks read
-  as a builder's store and not a garage.
-- **Fuel store, goods shed:** whether the drum stacks and sack stacks fill the bays as stock
-  and leave a way through.
-- **Machine shop, sawmill:** whether the machine shop's benches and the sawmill's saw bench and
-  log stacks read as working shops.
+- **Aid post:** whether the treatment room reads as medical without a sign.
+- **Site office:** whether the plan table, the desk and the hard hats by the door read as the
+  foreman's hut.
+- **Fuel store:** whether the drum stacks fill the bays either side of the way in as stock and
+  leave a way through.
+- **Machine shop:** whether the benches and the grinder read as a working shop.
+- **Materials store:** whether the roller door and the stacks read as a builder's store and not
+  a garage.
 - **Field station:** whether the bench laboratory reads as cleaner and better kept than a store.
+- **Goods shed:** whether the sack and pallet stacks fill the bays as stock and leave a way
+  through.
+- **Sawmill:** whether the saw bench and the log stacks read as a working shop.
+- **Clinic:** whether the consulting and treatment rooms read as medical without a sign, and
+  the waiting room as public.
 - **Scrap yard:** whether the wrecks, tyres and scrap read as a breaker's yard, and whether the
   4×4 stands on its wheels.
-- **Metalworks, fuel depot:** whether the gantry and furnace read as a heavy shop, and whether
-  the fuel tanks, their bund and the bowser read as a fuel yard.
+- **Metalworks:** whether the gantry and furnace read as a heavy shop.
+- **Fuel depot:** whether the fuel tanks, their bund and the bowser read as a fuel yard.
 - **Armoury:** whether the sandbag blast walls and the blank front read as guarded, and whether
   the walk from the guard room through the issue room to the arms store and the magazine reads
   as layered.

@@ -5,9 +5,8 @@ local ref(kind, id, style=null) = { kind: kind, id: id } + (if style == null the
 local outbuilding(id) = ref('assembly', id, 'rural_outbuilding');
 local site(id) = ref('assembly', id);
 local pool(id, rows) = { id: id, choices: rows };
-// Who stands around a destination. The classes rise from a straggler or none to a crowd with its specialists.
-// No class brings workers: the busy and intense classes ring military, medical and industrial prizes alike, and a
-// site's trade shows in its own markers, so a class-wide worker crowd would put labourers around an armoury.
+// Who stands around a destination. The classes rise from a straggler or none to a crowd with its specialists, and
+// none brings workers, for the reason in `packages/deadvox/docs/holdout.md`, "A landscape of destinations".
 local crowd(count, actors) = { count: count, withinMetres: 8, actors: actors };
 local occupants = {
   quiet: crowd([0, 2], [{ actor: 'shambler', weight: 4 }, { actor: 'crawler', weight: 1 }]),

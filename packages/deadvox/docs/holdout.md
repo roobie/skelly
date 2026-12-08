@@ -43,7 +43,7 @@ first days' trips are short and the best finds are far. Size, danger and loot us
 rise together but are separate content values, so a quiet rich site or a crowded poor
 one stays possible.
 
-The valuable classes are the trades' work sites: military, medical, laboratory,
+The valuable classes are chiefly the trades' work sites: military, medical, laboratory,
 construction and industry buildings from the shared work-sites pack, each stocked with what
 its trade used, so where to go depends on what the player lacks; see
 `docs/building-pathway.md`, "Worked example: work sites". A site keeps its tier and the tiers
