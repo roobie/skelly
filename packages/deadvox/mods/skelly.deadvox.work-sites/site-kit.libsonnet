@@ -250,9 +250,12 @@ local claim(mark, spawns) =
     ],
     assert exposedWells == [] : 'site "%s": storey %s has a well beside a floor deeper than a step' % [spec.id, std.join(', ', exposedWells)],
     // The stair head: the roofed room a flight's landing opens into, found by spreading from the landing through roofed
-    // cells short of walls, doors, windows and things set in a wall's line. Where it meets an unroofed cell, its roof
-    // would hang over the open.
-    local walled(i, x, z) = std.member(['wall', 'door', 'window', 'gap'], kindAt(i, x, z)) || std.get(entryAt(i, x, z), 'wall', false),
+    // cells short of walls, doors, windows, things set in a wall's line and blocks as tall as the room. Where it meets
+    // an unroofed cell, its roof would hang over the open.
+    local walled(i, x, z) =
+      local entry = entryAt(i, x, z);
+      std.member(['wall', 'door', 'window', 'gap'], kindAt(i, x, z)) || std.get(entry, 'wall', false)
+      || (kindAt(i, x, z) == 'block' && !open(entry) && entry.tall >= heights[i]),
     local within(i, x, z) = coveredAt(i, x, z) && !walled(i, x, z),
     local key(x, z) = z * width + x,
     local head(i, region) =

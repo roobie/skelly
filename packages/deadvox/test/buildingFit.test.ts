@@ -266,6 +266,34 @@ describe('building fit check', () => {
     expect(issues[0]!.message).toContain('style "fixture_third"');
   });
 
+  it('reports a style a pool asks of a wrapper whose one slot sets its own', () => {
+    // The work sites' wrapper: one slot builds the whole route in a style of its own, so the pool's style reaches
+    // nothing and the place that asked for it would get the slot's.
+    const wrapper = answer({
+      slots: [
+        {
+          id: 'build',
+          at: [0, 0, 0],
+          size: route.size,
+          turn: 0,
+          choices: [{ ref: { kind: 'assembly', id: 'fixture_route', style: 'fixture_style' }, weight: 1 }],
+        },
+      ],
+      joins: [],
+      ports: route.ports.map(({ id }) => ({ id, port: id, slot: 'build' })),
+    });
+    const issues = fitIssues(wrapper, brief(), {
+      mapPools: [
+        {
+          id: 'fixture_pool',
+          choices: [{ ref: { kind: 'assembly', id: 'fixture_answer', style: 'fixture_other' }, weight: 1 }],
+        },
+      ],
+    });
+    expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.slots`, rule: 'styles' }]);
+    expect(issues[0]!.message).toContain('builds no piece in it');
+  });
+
   it('reports an entrance that reaches no opening on the front edge it defaults to', () => {
     // Two empty rows on the north side leave the entrance no floor to walk to the north edge, which is the front an
     // answer without `access.front` declares.

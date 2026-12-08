@@ -745,7 +745,9 @@ the first tread already stands a block up while still over the foot. A flight ne
 over the flight below, so an `s` over a flight is always its well. The well and the landing
 are a stair head, roofed and walled in where they meet the open: a roof over them alone would
 hang over a deck with nothing under its edges, so a storey left open, a building site's
-unfinished top, reaches its deck through a stair hut. The well's sides are guarded as a
+unfinished top, reaches its deck through a stair hut. The kit refuses any landing room that
+opens to the sky, not only one under a roof that would hang: a stair that comes up into an
+open-fronted bay is refused too, so no landing has to be judged case by case. The well's sides are guarded as a
 double-height room's are, but where the drop to the last tread is one step.
 
 **A set-back storey keeps the roof below.** A storey smaller than the one below, such as a
