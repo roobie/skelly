@@ -1,4 +1,4 @@
-import type { StartDef } from '@skelly/engine/content';
+import type { EventRuleDef, StartDef } from '@skelly/engine/content';
 import { type ModIntake, type StartupContent, selectBundledMods } from '@skelly/engine/packs';
 import {
   defaultViewRadiusM,
@@ -44,6 +44,8 @@ interface SiteMapInspection {
   /** One layout building's loot context and points, as the game stocks them. */
   loot: (index: number) => { context: LootContext; points: readonly LootPointSource[] };
   actorSpawns: readonly PlacedActorSpawn[];
+  /** The site's releases with their anchors resolved, authored and directed alike, as the session runs them. */
+  eventRules: readonly EventRuleDef[];
 }
 
 export interface SiteMapModel {
@@ -139,6 +141,7 @@ const drawnSite = (
             points: built.buildingLoot(index),
           }),
           actorSpawns: built.actorSpawns,
+          eventRules: built.eventRules,
         },
       }
     : { layout: undefined, composition: undefined, inspection: undefined };

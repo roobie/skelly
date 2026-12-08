@@ -7,20 +7,36 @@ import { CONTENT_COMPILE_EVENT } from './contentCompileEvent.ts';
 import { inputBindings, keyboardInput } from './product/input.ts';
 import { productModIntake } from './product/mods.ts';
 import { debugGameHref } from './siteMapGameLink.ts';
-import { cardLines, type Destination, destinationAt, destinations, whereFromStart } from './siteMapInspect.ts';
+import {
+  anchorCardLines,
+  cardLines,
+  type Destination,
+  destinationAt,
+  destinations,
+  type MapAnchor,
+  mapAnchors,
+  whereFromStart,
+} from './siteMapInspect.ts';
 import { type SiteMapBounds, type SiteMapModel, siteMapContent, siteMapGrid, siteMapModel } from './siteMapModel.ts';
 import {
   destinationLegend,
+  drawAnchors,
   drawBuildings,
+  drawCellGrid,
+  drawOccupants,
   drawPicked,
+  drawRings,
+  drawRoaming,
   drawTracks,
   LABEL_PX,
+  LAYER_LEGEND,
   labelFont,
+  MARKER_HOVER_PX,
   type OverlayView,
   valueClassColours,
 } from './siteMapOverlay.ts';
 import { type MapRender, mapColumns, renderMap } from './siteMapRender.ts';
-import { parseSeed, readSiteMapUrl, type SiteMapState, siteMapHref } from './siteMapUrl.ts';
+import { MAP_LAYERS, type MapLayer, parseSeed, readSiteMapUrl, type SiteMapState, siteMapHref } from './siteMapUrl.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#map')!;
 const context = canvas.getContext('2d', { alpha: false })!;
@@ -39,6 +55,7 @@ const legend = document.querySelector<HTMLElement>('#legend')!;
 const legendPanel = document.querySelector<HTMLElement>('#legend-panel')!;
 const destinationList = document.querySelector<HTMLElement>('#destinations')!;
 const card = document.querySelector<HTMLElement>('#card')!;
+const layerList = document.querySelector<HTMLElement>('#layers')!;
 inputBindings.setDebugRun();
 
 interface Viewport {
@@ -52,6 +69,7 @@ interface Viewport {
 interface Generation {
   readonly model: SiteMapModel;
   readonly destinations: readonly Destination[];
+  readonly anchors: readonly MapAnchor[];
   readonly controller: AbortController;
   surface?: MapRender;
   /** Block-grid y of the highest ground in the map; stepping starts below it. */
@@ -73,7 +91,9 @@ let view: SiteMapView = state.view;
 let viewport: Viewport | undefined;
 let selected: { x: number; y: number; z: number } | undefined;
 /** The destination the hover card shows, so moving within one footprint keeps its card. */
-let hoveredCard: { generation: Generation; index: number } | undefined;
+let hoveredCard: { generation: Generation; key: string } | undefined;
+/** The layers switched on, as the URL names them. */
+let layers = new Set<MapLayer>(state.layers);
 /** The destination whose card is pinned in the selected-ground panel. */
 let picked: Destination | undefined;
 let drag:
@@ -392,8 +412,23 @@ const drawLayout = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
   ctx.rect(v.x, v.y, width * v.scale, height * v.scale);
   ctx.clip();
   const overlayView: OverlayView = { scale: v.scale, point: (x, z) => screenPoint(model, x, z) };
+  if (layers.has('grid')) {
+    drawCellGrid(ctx, model, overlayView);
+  }
   drawTracks(ctx, model, overlayView);
   drawBuildings(ctx, model, overlayView);
+  if (layers.has('rings')) {
+    drawRings(ctx, model, overlayView);
+  }
+  if (layers.has('occupants')) {
+    drawOccupants(ctx, model, overlayView);
+  }
+  if (layers.has('roaming')) {
+    drawRoaming(ctx, model, overlayView);
+  }
+  if (layers.has('anchors')) {
+    drawAnchors(ctx, generation!.anchors, overlayView);
+  }
   ctx.strokeStyle = '#15201b';
   ctx.lineWidth = 1.5;
   const [left, top] = screenPoint(model, layout.bounds.x0, layout.bounds.z0);
@@ -649,6 +684,7 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
   generation = {
     model,
     destinations: destinations(model),
+    anchors: mapAnchors(model),
     controller: new AbortController(),
     surfaceTopBlock: Number.POSITIVE_INFINITY,
     slices: new Map(),
@@ -683,6 +719,16 @@ const navigate = (change: { seed?: number; site?: string }) => {
 const stepSeed = (delta: number) => navigate({ seed: (state.seed + delta) | 0 });
 
 /** Shows `next` as the view, with its button pressed and the label naming it. */
+/** Switches on the given layers, with their boxes checked to match. */
+const showLayers = (next: readonly MapLayer[]) => {
+  layers = new Set(next);
+  for (const box of layerBoxes) {
+    box.checked = layers.has(box.value as MapLayer);
+  }
+  hoveredCard = undefined;
+  draw();
+};
+
 const showView = (next: SiteMapView) => {
   view = next;
   for (const button of viewButtons) {
@@ -733,19 +779,41 @@ const selectAt = (clientX: number, clientY: number) => {
   pin(destinationAt(generation.destinations, worldX, worldZ), ground);
 };
 
-/** Shows the card of the destination under the pointer beside it; a click pins it. */
+/** The shown anchor whose marker is under the pointer, when the anchors layer is on. */
+const anchorAt = (current: Generation, clientX: number, clientY: number): MapAnchor | undefined => {
+  if (!(layers.has('anchors') && viewport)) {
+    return undefined;
+  }
+  const rect = canvas.getBoundingClientRect();
+  return current.anchors.find(({ x, z }) => {
+    const [px, py] = screenPoint(current.model, x, z);
+    return Math.hypot(px - (clientX - rect.left), py - (clientY - rect.top)) <= MARKER_HOVER_PX;
+  });
+};
+
+/** What the pointer hovers: an anchor's marker before the footprint beneath it. */
+const hoveredAt = (current: Generation, clientX: number, clientY: number) => {
+  const anchor = anchorAt(current, clientX, clientY);
+  if (anchor) {
+    return { key: `anchor:${anchor.id}`, lines: () => anchorCardLines(anchor) };
+  }
+  const ground = viewport && worldAt(current.model, viewport, clientX, clientY);
+  const destination = ground && destinationAt(current.destinations, ground.x, ground.z);
+  return destination && { key: `building:${destination.index}`, lines: () => cardLines(current.model, destination) };
+};
+
+/** Shows the card of what is under the pointer beside it; a click pins a destination's. */
 const hoverAt = (clientX: number, clientY: number) => {
   const current = generation;
-  const ground = current && viewport && worldAt(current.model, viewport, clientX, clientY);
-  const hovered = current && ground && destinationAt(current.destinations, ground.x, ground.z);
+  const hovered = current && hoveredAt(current, clientX, clientY);
   card.hidden = !hovered;
   if (!(current && hovered)) {
     return;
   }
-  // The card reads the site's loot, so it is built once per destination hovered, not on every move.
-  if (hoveredCard?.generation !== current || hoveredCard.index !== hovered.index) {
-    card.replaceChildren(...cardElements(cardLines(current.model, hovered)));
-    hoveredCard = { generation: current, index: hovered.index };
+  // A destination's card reads the site's loot, so a card is built once per thing hovered, not on every move.
+  if (hoveredCard?.generation !== current || hoveredCard.key !== hovered.key) {
+    card.replaceChildren(...cardElements(hovered.lines()));
+    hoveredCard = { generation: current, key: hovered.key };
   }
   const stage = canvas.getBoundingClientRect();
   const left = clientX - stage.left + 16;
@@ -853,6 +921,7 @@ if (overlay) {
     const shownHref = siteMapHref(globalThis.location.href, { seed: state.seed, site: state.site, view });
     if (show(next, savedViewport(event.state) ?? (next.site === state.site ? 'rebase' : 'fit'))) {
       showView(next.view);
+      showLayers(next.layers);
     } else {
       // The entry cannot be built, so the address goes back to the map still shown.
       globalThis.history.replaceState(historyEntry(), '', shownHref);
@@ -936,6 +1005,35 @@ canvas.addEventListener(
   },
   { passive: false },
 );
+
+/** One switch per layer, with the swatches its legend names. */
+const layerBoxes = MAP_LAYERS.map((layer) => {
+  const { label: text, swatches } = LAYER_LEGEND[layer];
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.value = layer;
+  box.checked = layers.has(layer);
+  box.addEventListener('change', () => {
+    showLayers(layerBoxes.filter(({ checked }) => checked).map(({ value }) => value as MapLayer));
+    globalThis.history.replaceState(historyEntry(), '', siteMapHref(globalThis.location.href, { layers: [...layers] }));
+  });
+  const name = document.createElement('label');
+  name.append(box, ` ${text}`);
+  const legendItems = document.createElement('ul');
+  legendItems.className = 'layer-legend';
+  legendItems.append(
+    ...swatches.map(({ colour, label: swatchLabel }) => {
+      const item = document.createElement('li');
+      const swatch = document.createElement('span');
+      swatch.className = 'swatch';
+      swatch.style.background = colour;
+      item.append(swatch, swatchLabel);
+      return item;
+    }),
+  );
+  layerList.append(name, legendItems);
+  return box;
+});
 
 for (const button of viewButtons) {
   button.setAttribute('aria-pressed', String(button.dataset.view === view));

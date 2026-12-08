@@ -7,6 +7,16 @@ const INT32_MIN = -(2 ** 31);
 const INT32_MAX = 2 ** 31 - 1;
 const WHOLE_NUMBER = /^[-+]?\d+$/;
 
+/** The layers a review can switch on over the footprints, in the order the URL and the panel list them. */
+export const MAP_LAYERS = ['grid', 'rings', 'anchors', 'roaming', 'occupants'] as const;
+export type MapLayer = (typeof MAP_LAYERS)[number];
+
+/** The known layers a `layers` value names, in their own order; unknown names are dropped. */
+const readLayers = (value: string | null): MapLayer[] => {
+  const named = new Set(value?.split(',') ?? []);
+  return MAP_LAYERS.filter((layer) => named.has(layer));
+};
+
 /** Where the debug game's overlay map centres and marks the player; absent on the standalone page. */
 interface SiteMapOverlay {
   center: { x: number; z: number };
@@ -21,6 +31,8 @@ export interface SiteMapState {
   /** The run's start, which the overlay names; absent: the start the content selects. */
   start: string | undefined;
   view: SiteMapView;
+  /** The layers switched on; absent from the URL, none. */
+  layers: MapLayer[];
   mods: string[];
   startMod: StartModRequest | undefined;
   /** Overrides the start's; absent keeps it. */
@@ -48,6 +60,7 @@ export const readSiteMapUrl = (params: URLSearchParams): SiteMapState => {
     site: params.get('site') ?? undefined,
     start: params.get('start') ?? undefined,
     view: params.get('view') === 'satellite' ? 'satellite' : 'topographic',
+    layers: readLayers(params.get('layers')),
     mods: bundledModIdsFromUrl(params),
     startMod: startModFromUrl(params),
     ...mapWorldShape(params),
@@ -67,7 +80,7 @@ export const readSiteMapUrl = (params: URLSearchParams): SiteMapState => {
 /** The map's link with only what changed rewritten, so the content selection and world shape stay as linked. */
 export const siteMapHref = (
   href: string,
-  change: Partial<Pick<SiteMapState, 'seed' | 'view'>> & { site?: string | undefined },
+  change: Partial<Pick<SiteMapState, 'seed' | 'view' | 'layers'>> & { site?: string | undefined },
 ): string => {
   const url = new URL(href);
   if (change.seed !== undefined) {
@@ -75,6 +88,14 @@ export const siteMapHref = (
   }
   if (change.view !== undefined) {
     url.searchParams.set('view', change.view);
+  }
+  if (change.layers !== undefined) {
+    const layers = MAP_LAYERS.filter((layer) => change.layers!.includes(layer));
+    if (layers.length === 0) {
+      url.searchParams.delete('layers');
+    } else {
+      url.searchParams.set('layers', layers.join(','));
+    }
   }
   if ('site' in change) {
     if (change.site === undefined) {

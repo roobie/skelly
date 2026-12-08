@@ -1,9 +1,13 @@
 // What the map says about each building it draws: its label, where it stands from the start, its loot context and who
 // stands around it. Everything here reads the built site and its composition record; see `docs/review-map.md`,
 // "Destinations".
+
+import type { EventRuleDef } from '@skelly/engine/content';
 import { compareCodeUnits } from '@skelly/engine/packs';
+import { gameSecondsToMinutes } from '@skelly/engine/sim';
 import { buildingBounds } from '@skelly/engine/terrain';
 import {
+  BLOCK_SIZE,
   type BuildingOrigin,
   buildingSource,
   compassBearing,
@@ -203,3 +207,103 @@ export const cardLines = (
   lines.push(`Marker spawns ${markers}`);
   return lines;
 };
+
+/** One release a site's rules send to an anchor: when, under which day phases, and how many arrive. */
+interface AnchorRelease {
+  rule: string;
+  /** Game hours after the run starts. */
+  afterHours: number;
+  phases: readonly string[];
+  members: number;
+}
+
+type AnchorRecord = SiteComposition['anchors'][number];
+
+/**
+ * The releases arriving at each anchor, earliest first. A resolved release names its anchor's cell, and anchors cannot
+ * share a cell because each reserves its ground, so the cell finds the anchor.
+ * @internal Exported for tests.
+ */
+export const releasesByAnchor = (
+  anchors: readonly AnchorRecord[],
+  eventRules: readonly EventRuleDef[],
+): Map<string, AnchorRelease[]> => {
+  const byCell = new Map(anchors.map(({ id, at }) => [at.join(','), id]));
+  const releases = new Map<string, AnchorRelease[]>();
+  for (const { id: rule, trigger, conditions, effects } of eventRules) {
+    for (const { at, members } of effects) {
+      const anchor = byCell.get(at.join(','));
+      if (anchor === undefined) {
+        continue;
+      }
+      releases.set(anchor, [
+        ...(releases.get(anchor) ?? []),
+        {
+          rule,
+          afterHours: gameSecondsToMinutes(trigger.afterGameHours) / 60,
+          phases: conditions.flatMap(({ phases }) => phases),
+          members: members.reduce((sum, { count }) => sum + count, 0),
+        },
+      ]);
+    }
+  }
+  for (const list of releases.values()) {
+    list.sort((a, b) => a.afterHours - b.afterHours);
+  }
+  return releases;
+};
+
+/** An anchor as the map draws it: where its cell's centre stands, and whether waves may arrive there. */
+export interface MapAnchor {
+  id: string;
+  kind: AnchorRecord['kind'];
+  x: number;
+  z: number;
+  /** Named by the wave director's edges or by an authored release, so a horde may arrive there. */
+  waveEntry: boolean;
+  releases: readonly AnchorRelease[];
+}
+
+/** The anchors the scenario names as arrival points: its wave edges and every authored release's choices. */
+const waveEntries = (model: Pick<SiteMapModel, 'content' | 'config'>): Set<string> => {
+  const scenario = model.content.registry.scenarios.get(model.config.site);
+  if (scenario?.kind !== 'composedSite') {
+    return new Set();
+  }
+  return new Set([
+    ...(scenario.waves?.edges ?? []),
+    ...scenario.eventRules.flatMap(({ effects }) => effects.flatMap(({ at }) => (typeof at === 'string' ? [at] : at))),
+  ]);
+};
+
+export const mapAnchors = (
+  model: Pick<SiteMapModel, 'content' | 'config' | 'composition' | 'inspection'>,
+): MapAnchor[] => {
+  const anchors = model.composition?.anchors ?? [];
+  const releases = releasesByAnchor(anchors, model.inspection?.eventRules ?? []);
+  const entries = waveEntries(model);
+  return anchors.map(({ id, kind, at: [x, , z] }) => ({
+    id,
+    kind,
+    x: (x + 0.5) * BLOCK_SIZE,
+    z: (z + 0.5) * BLOCK_SIZE,
+    waveEntry: entries.has(id),
+    releases: releases.get(id) ?? [],
+  }));
+};
+
+/** Releases an anchor's card lists before it sums up the rest, so a busy edge's card stays beside the pointer. */
+const CARD_RELEASES = 8;
+
+/** An anchor's hover card: its kind, and the releases arriving there and when, earliest first. */
+export const anchorCardLines = ({ id, kind, waveEntry, releases }: MapAnchor): string[] => [
+  `Anchor ${id} · ${kind}`,
+  waveEntry ? `Wave entry · ${releases.length} releases this seed` : 'No releases arrive here',
+  ...releases
+    .slice(0, CARD_RELEASES)
+    .map(
+      ({ rule, afterHours, phases, members }) =>
+        `${Number(afterHours.toFixed(1))} h${phases.length > 0 ? ` (${phases.join(', ')})` : ''} · ${members} members · ${rule}`,
+    ),
+  ...(releases.length > CARD_RELEASES ? [`and ${releases.length - CARD_RELEASES} later`] : []),
+];

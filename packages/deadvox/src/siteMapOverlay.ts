@@ -1,8 +1,9 @@
 // The map's vector layer: the built layout's tracks and footprints, labelled and coloured by what placed them. Why the
 // map reads the composer's own record: `docs/review-map.md`, "Destinations".
-import type { BuildingOrigin, SiteComposition } from '@skelly/engine/world';
-import { type MapBuilding, mapBuildings, valueClasses } from './siteMapInspect.ts';
+import { BLOCK_SIZE, type BuildingOrigin, type SiteComposition } from '@skelly/engine/world';
+import { type MapAnchor, type MapBuilding, mapBuildings, valueClasses } from './siteMapInspect.ts';
 import type { SiteMapModel } from './siteMapModel.ts';
+import type { MapLayer } from './siteMapUrl.ts';
 
 /** On-map text: grid, building and player labels, sized for reading at a glance over the terrain. */
 export const LABEL_PX = 20;
@@ -21,7 +22,7 @@ const CLASS_COLOURS = ['#e3a36f', '#e6cd63', '#9fcb78', '#6fb6c6', '#a08fd6', '#
 const PLAIN_COLOUR = '#e8dfc4';
 const TRANSITION_COLOUR = '#a7a39a';
 
-interface LegendEntry {
+export interface LegendEntry {
   colour: string;
   label: string;
 }
@@ -138,4 +139,164 @@ export const drawPicked = (ctx: CanvasRenderingContext2D, rect: MapBuilding['rec
   ctx.strokeStyle = '#d52f26';
   ctx.lineWidth = 3;
   ctx.strokeRect(x - 3, y - 3, (rect.x1 - rect.x0) * view.scale + 6, (rect.z1 - rect.z0) * view.scale + 6);
+};
+
+type FillOutcome = SiteComposition['fills'][number]['cells'][number]['outcome'];
+
+const OUTCOME_COLOURS: Record<FillOutcome, string> = {
+  placed: '#3f8f4a',
+  held: '#6f62b8',
+  open: '#b5ad93',
+  crowded: '#d0402c',
+  short: '#d98a26',
+};
+const RING_COLOUR = '#1d3b52';
+const ANCHOR_COLOUR = '#1f4e79';
+const WAVE_ENTRY_COLOUR = '#c2185b';
+const ROAMING_COLOUR = '#7b2d9b';
+const LAYOUT_ACTOR_COLOUR = '#0d47a1';
+const MARKER_COLOUR = '#e65100';
+/** Metres between distance rings. */
+const RING_METRES = 100;
+
+/** What each layer draws, named once for its switch and its legend swatches. */
+export const LAYER_LEGEND: Record<MapLayer, { label: string; swatches: LegendEntry[] }> = {
+  grid: {
+    label: 'Fill cells',
+    swatches: [
+      { colour: OUTCOME_COLOURS.placed, label: 'placed' },
+      { colour: OUTCOME_COLOURS.held, label: 'held by a place ask' },
+      { colour: OUTCOME_COLOURS.open, label: 'left open' },
+      { colour: OUTCOME_COLOURS.crowded, label: 'crowded' },
+      { colour: OUTCOME_COLOURS.short, label: 'short: its pool ran out' },
+    ],
+  },
+  rings: {
+    label: 'Distance rings',
+    swatches: [{ colour: RING_COLOUR, label: `every ${RING_METRES} m from the start` }],
+  },
+  anchors: {
+    label: 'Anchors',
+    swatches: [
+      { colour: ANCHOR_COLOUR, label: 'anchor, by kind' },
+      { colour: WAVE_ENTRY_COLOUR, label: 'wave entry; hover for its releases' },
+    ],
+  },
+  roaming: {
+    label: 'Roaming groups',
+    swatches: [{ colour: ROAMING_COLOUR, label: 'start, with fewest–most members' }],
+  },
+  occupants: {
+    label: 'Occupants',
+    swatches: [
+      { colour: LAYOUT_ACTOR_COLOUR, label: "layout actors: a fill row's occupants" },
+      { colour: MARKER_COLOUR, label: 'building spawn markers' },
+    ],
+  },
+};
+
+const fillRect = (ctx: CanvasRenderingContext2D, view: OverlayView, rect: MapBuilding['rect'], colour: string) => {
+  const [x, y] = view.point(rect.x0, rect.z0);
+  const w = (rect.x1 - rect.x0) * view.scale;
+  const h = (rect.z1 - rect.z0) * view.scale;
+  ctx.fillStyle = `${colour}55`;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = `${colour}cc`;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x, y, w, h);
+};
+
+/** Each fill cell shaded by what became of it, beneath the footprints. */
+export const drawCellGrid = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
+  for (const fill of model.composition?.fills ?? []) {
+    for (const { rect, outcome } of fill.cells) {
+      fillRect(ctx, view, rect, OUTCOME_COLOURS[outcome]);
+    }
+  }
+};
+
+const smallLabel = (ctx: CanvasRenderingContext2D, text: string, [x, y]: [number, number], colour: string) => {
+  ctx.font = labelFont;
+  const { width } = ctx.measureText(text);
+  ctx.fillStyle = '#f4f1e7e0';
+  ctx.fillRect(x - 4, y - LABEL_PX, width + 8, LABEL_PX * 1.3);
+  ctx.fillStyle = colour;
+  ctx.fillText(text, x, y);
+};
+
+/** Rings around the player's start every hundred metres, out to the map's farthest corner. */
+export const drawRings = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
+  const start = model.layout?.player.position;
+  if (!start) {
+    return;
+  }
+  const [sx, , sz] = start;
+  const { minX, maxX, minZ, maxZ } = model.bounds;
+  const reach = Math.max(...[minX, maxX].flatMap((x) => [minZ, maxZ].map((z) => Math.hypot(x - sx, z - sz))));
+  const [cx, cy] = view.point(sx, sz);
+  ctx.strokeStyle = `${RING_COLOUR}b0`;
+  ctx.lineWidth = 1.5;
+  for (let radius = RING_METRES; radius <= reach; radius += RING_METRES) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * view.scale, 0, Math.PI * 2);
+    ctx.stroke();
+    smallLabel(ctx, `${radius} m`, [cx + 4, cy - radius * view.scale - 4], RING_COLOUR);
+  }
+};
+
+/** How near, in screen pixels, a pointer must come to a point marker to hover it. */
+export const MARKER_HOVER_PX = 10;
+
+/** Anchors by kind, a wave entry ringed in its own colour. */
+export const drawAnchors = (ctx: CanvasRenderingContext2D, anchors: readonly MapAnchor[], view: OverlayView) => {
+  for (const { id, kind, x, z, waveEntry } of anchors) {
+    const [px, py] = view.point(x, z);
+    const colour = waveEntry ? WAVE_ENTRY_COLOUR : ANCHOR_COLOUR;
+    ctx.beginPath();
+    ctx.moveTo(px, py - 9);
+    ctx.lineTo(px + 9, py);
+    ctx.lineTo(px, py + 9);
+    ctx.lineTo(px - 9, py);
+    ctx.closePath();
+    ctx.fillStyle = colour;
+    ctx.fill();
+    ctx.strokeStyle = '#fff8e7';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    smallLabel(ctx, `${id} · ${kind}`, [px + 12, py + 6], colour);
+  }
+};
+
+/** The roaming groups at their starts, with the member range they draw from. */
+export const drawRoaming = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
+  for (const { id, position, members } of model.layout?.hordes ?? []) {
+    const [px, py] = view.point(position[0], position[2]);
+    ctx.beginPath();
+    ctx.arc(px, py, 8, 0, Math.PI * 2);
+    ctx.fillStyle = ROAMING_COLOUR;
+    ctx.fill();
+    ctx.strokeStyle = '#fff8e7';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const size = members ? `${members[0]}–${members[1]} members` : 'settlement horde size';
+    smallLabel(ctx, `${id} · ${size}`, [px + 12, py + 6], ROAMING_COLOUR);
+  }
+};
+
+/** The actors the site starts with: a layout's own as dots, building markers as squares. */
+export const drawOccupants = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
+  for (const { spawn, building } of model.inspection?.actorSpawns ?? []) {
+    const [px, py] = view.point(spawn.pos[0] * BLOCK_SIZE, spawn.pos[2] * BLOCK_SIZE);
+    ctx.beginPath();
+    if (building === undefined) {
+      ctx.arc(px, py, 4, 0, Math.PI * 2);
+    } else {
+      ctx.rect(px - 3.5, py - 3.5, 7, 7);
+    }
+    ctx.fillStyle = building === undefined ? LAYOUT_ACTOR_COLOUR : MARKER_COLOUR;
+    ctx.fill();
+    ctx.strokeStyle = '#fff8e7';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
 };
