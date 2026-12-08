@@ -36,8 +36,14 @@ export const valueClassColours = (composition: SiteComposition | undefined): Map
     ]),
   );
 
-/** The legend for a composed site's footprints; none for a layout drawn as authored. */
-export const destinationLegend = (composition: SiteComposition | undefined): LegendEntry[] => {
+/** What the seed could not place: a crowded cell's outline and footprint, or a refused ask's candidate. */
+const FAILURE_COLOUR = '#c62828';
+
+/**
+ * The legend for a composed site's footprints, naming the failure colour when the map draws a failure; none for a
+ * layout drawn as authored.
+ */
+export const destinationLegend = (composition: SiteComposition | undefined, failuresDrawn: boolean): LegendEntry[] => {
   if (!composition) {
     return [];
   }
@@ -51,6 +57,9 @@ export const destinationLegend = (composition: SiteComposition | undefined): Leg
     ...classes,
     ...(composition.buildings.some(({ role }) => role === 'transition')
       ? [{ colour: TRANSITION_COLOUR, label: 'Road transition' }]
+      : []),
+    ...(failuresDrawn
+      ? [{ colour: FAILURE_COLOUR, label: 'Not placed: a crowded cell, dashed, or a refused ask' }]
       : []),
   ];
 };
@@ -226,7 +235,7 @@ const smallLabel = (ctx: CanvasRenderingContext2D, text: string, [x, y]: [number
 
 /** Rings around the player's start every hundred metres, out to the map's farthest corner. */
 export const drawRings = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
-  const start = model.layout?.player.position;
+  const start = model.layout?.player?.position;
   if (!start) {
     return;
   }
@@ -299,4 +308,41 @@ export const drawOccupants = (ctx: CanvasRenderingContext2D, model: SiteMapModel
     ctx.lineWidth = 1;
     ctx.stroke();
   }
+};
+
+const dashedRect = (ctx: CanvasRenderingContext2D, view: OverlayView, rect: MapBuilding['rect'], dash: number[]) => {
+  const [x, y] = view.point(rect.x0, rect.z0);
+  ctx.setLineDash(dash);
+  ctx.strokeRect(x, y, (rect.x1 - rect.x0) * view.scale, (rect.z1 - rect.z0) * view.scale);
+  ctx.setLineDash([]);
+};
+
+/**
+ * What the seed did not place, always drawn so nothing is silently missing: each crowded cell outlined with the
+ * footprint it last refused, and a refused ask's rectangle with its last candidate.
+ */
+export const drawFailures = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
+  ctx.strokeStyle = FAILURE_COLOUR;
+  ctx.lineWidth = 2;
+  for (const fill of model.composition?.fills ?? []) {
+    for (const { rect, outcome, refusal } of fill.cells) {
+      if (outcome === 'crowded') {
+        dashedRect(ctx, view, rect, [6, 4]);
+        if (refusal) {
+          dashedRect(ctx, view, refusal.rect, [2, 3]);
+        }
+      }
+    }
+  }
+  const { refusal } = model;
+  if (!refusal) {
+    return;
+  }
+  ctx.lineWidth = 2.5;
+  if (refusal.within) {
+    dashedRect(ctx, view, refusal.within, [10, 5]);
+  }
+  fillRect(ctx, view, refusal.rect, FAILURE_COLOUR);
+  const [x, y] = view.point(refusal.rect.x0, refusal.rect.z0);
+  smallLabel(ctx, `${refusal.ask} refused`, [x, y - 6], FAILURE_COLOUR);
 };

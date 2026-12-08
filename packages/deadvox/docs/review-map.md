@@ -8,6 +8,7 @@ read_if:
   - you change how the map labels or colours a composed site's destinations
   - you change the map's destination list, hover card or what the card says about loot and occupants
   - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
+  - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
 ---
 
 # Review map
@@ -75,6 +76,18 @@ a cell because each reserves its ground (see
 anchor. See
 `src/siteMapInspect.ts`, `releasesByAnchor` and `mapAnchors`, and
 `src/siteMapOverlay.ts`, `LAYER_LEGEND`.
+
+## Not placed
+
+What the seed asked for and did not get is always drawn and listed last under "Not
+placed", so a review never mistakes it for empty ground. A crowded cell is outlined
+with the footprint it last tried, and a row that placed fewer buildings than it asked
+for shows its counts; both are warnings, because the game builds the site without them.
+A refused place ask is listed apart: the game refuses the site, so the map shows the
+reason in its error panel and draws what was composed before it, the ask's rectangle
+and its last candidate. The reasons are in
+`docs/decisions/0010-composed-sites.md`, "Refused asks". See
+`src/siteMapInspect.ts`, `notPlaced`, and `src/siteMapOverlay.ts`, `drawFailures`.
 
 ## Iterating on a site
 

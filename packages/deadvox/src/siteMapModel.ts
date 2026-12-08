@@ -13,6 +13,7 @@ import {
   AuthoredSite,
   BLOCK_SIZE,
   buildRunSite,
+  ComposedSiteRefusal,
   createTerrainEvaluator,
   type LootContext,
   type LootPointSource,
@@ -30,7 +31,17 @@ const OUTSIDE_MARGIN_METRES = 24;
 /** Half the square drawn around a point when there is no layout to frame. */
 const UNFRAMED_HALF_METRES = 128;
 
-type SiteMapLayout = AuthoredSite['layout'];
+type BuiltLayout = AuthoredSite['layout'];
+/**
+ * What the map draws of a layout: the whole of a built one, or of a refused composed site its bounds and the buildings
+ * and tracks placed before the refusal, with no start to measure from.
+ */
+type SiteMapLayout = Pick<BuiltLayout, 'bounds' | 'buildings' | 'tracks' | 'hordes'> & {
+  player?: BuiltLayout['player'];
+};
+
+/** A composed site the game refuses: why, the refused ask, the rectangle it owns if any, and its last candidate. */
+type SiteMapRefusal = ComposedSiteRefusal['refused'] & { message: string };
 
 export interface SiteMapBounds {
   minX: number;
@@ -55,8 +66,10 @@ export interface SiteMapModel {
   layout: SiteMapLayout | undefined;
   /** How the seed composed that layout; undefined for a site that is not composed. */
   composition: SiteComposition | undefined;
-  /** Undefined for a site with no layout. */
+  /** Undefined for a site with no layout, or one the game refuses. */
   inspection: SiteMapInspection | undefined;
+  /** Set when the game refuses the composed site; the map then draws what was composed before the refusal. */
+  refusal: SiteMapRefusal | undefined;
   /** The start the game link opens; undefined for a site no start stands on. */
   start: StartDef | undefined;
   terrain: TerrainEvaluator;
@@ -129,9 +142,18 @@ const framedBounds = (layout: SiteMapLayout | undefined, state: SiteMapState): S
  * kind adds its branch in one place.
  */
 const drawnSite = (
-  built: ReturnType<typeof buildRunSite>,
-): Pick<SiteMapModel, 'layout' | 'composition' | 'inspection'> =>
-  built instanceof AuthoredSite
+  built: ReturnType<typeof buildRunSite> | ComposedSiteRefusal,
+): Pick<SiteMapModel, 'layout' | 'composition' | 'inspection' | 'refusal'> => {
+  if (built instanceof ComposedSiteRefusal) {
+    const { bounds, buildings, tracks, composition } = built.partial;
+    return {
+      layout: { bounds, buildings, tracks },
+      composition,
+      inspection: undefined,
+      refusal: { ...built.refused, message: built.message },
+    };
+  }
+  return built instanceof AuthoredSite
     ? {
         layout: built.layout,
         composition: built.composition,
@@ -143,8 +165,26 @@ const drawnSite = (
           actorSpawns: built.actorSpawns,
           eventRules: built.eventRules,
         },
+        refusal: undefined,
       }
-    : { layout: undefined, composition: undefined, inspection: undefined };
+    : { layout: undefined, composition: undefined, inspection: undefined, refusal: undefined };
+};
+
+/**
+ * The site the game builds, or the refusal of a composed site the game would refuse, so the map draws how far the
+ * composer got; any other failure still stops the map. Why the game refuses while the map draws:
+ * `docs/decisions/0010-composed-sites.md`, "Refused asks".
+ */
+const buildOrRefusal = (config: GameConfig, registry: StartupContent['registry']) => {
+  try {
+    return buildRunSite(config, registry);
+  } catch (error) {
+    if (error instanceof ComposedSiteRefusal) {
+      return error;
+    }
+    throw error;
+  }
+};
 
 /** Builds the site through the game's own path, so the map draws the layout the game builds for this seed. */
 export const siteMapModel = (content: StartupContent, state: SiteMapState): SiteMapModel => {
@@ -159,14 +199,15 @@ export const siteMapModel = (content: StartupContent, state: SiteMapState): Site
     debug: true,
     ...(start ? { startId: start.id } : {}),
   });
-  const built = buildRunSite(config, registry);
-  const { layout, composition, inspection } = drawnSite(built);
+  const built = buildOrRefusal(config, registry);
+  const { layout, composition, inspection, refusal } = drawnSite(built);
   const terrain = createTerrainEvaluator({
     seed: config.seed,
     scale: config.scale,
     blocks: sitePalette(registry).terrain,
     shape: terrainShapeOf(registry),
-    site: built?.terrain ?? { kind: 'natural' },
+    // A refused site has no terrain plan of its own, so its partial layout stands on the natural ground.
+    site: (built instanceof ComposedSiteRefusal ? undefined : built?.terrain) ?? { kind: 'natural' },
     structures: [],
   });
   const requested = framedBounds(layout, state);
@@ -182,6 +223,7 @@ export const siteMapModel = (content: StartupContent, state: SiteMapState): Site
     layout,
     composition,
     inspection,
+    refusal,
     start,
     terrain,
     bounds: {

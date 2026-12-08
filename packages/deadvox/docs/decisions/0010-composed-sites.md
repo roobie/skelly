@@ -2,6 +2,7 @@
 read_if:
   - you add a composed-site ask, anchor, landscape cover or population mechanism
   - you change how a fill ask claims cells, draws buildings, skips a crowded cell or stands occupants
+  - you change what happens when a place ask cannot be placed
   - you add or change a link that joins two asks with a road
   - you decide whether a world feature belongs in the city planner or authored layout
   - you change supply guarantees or the boundary between wave content and runtime events
@@ -135,6 +136,20 @@ A row may stand occupants around its buildings, as explicit layout actors on ope
 one. Most buildings carry no spawn markers, and a destination's danger should follow the row that
 placed it, not wait for every building to be authored with markers; markers stay the way to put
 occupants inside. See `packages/engine/src/core/composeFill.ts`, `occupantSpawns`.
+
+## Refused asks
+
+A place ask that no attempt could stand refuses the whole site, because a place ask is the start, a
+unique landmark or a guaranteed supply: a run without one breaks the supply rule or the start, and
+quietly building it anyway would hide that. A crowded fill cell is different, as "Fill asks" says,
+and stays a warning.
+
+The refusal carries the ask, the rectangle it owns, its last candidate and its reason, with the
+buildings, tracks and record composed before it, so the review map draws how far the seed got
+instead of showing only a message. The game drops that partial site and still refuses; the map
+alone draws it, over natural ground, since the site's terrain plan is built with the finished site. See
+`packages/engine/src/core/composeLayout.ts`, `ComposedSiteRefusal`, and
+`packages/deadvox/src/siteMapModel.ts`, `buildOrRefusal`.
 
 ## Roaming groups
 

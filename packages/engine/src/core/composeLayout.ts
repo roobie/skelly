@@ -115,6 +115,32 @@ type Issue = [path: string, message: string];
 type LayoutBuilding = SiteLayoutDef['buildings'][number];
 type Ask = PlaceAskDef;
 
+/** A refused place ask: its id, the rectangle it owns when it names one, and its last candidate. */
+type RefusedAsk = { ask: string; within?: Rect } & PlacementRefusal;
+
+/**
+ * A place ask no attempt could stand, with what the seed composed before it, as plain data, so a review tool can draw
+ * how far the site got. The game refuses the whole site all the same; why:
+ * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Refused asks".
+ */
+export class ComposedSiteRefusal extends Error {
+  readonly refused: RefusedAsk;
+  /** The site's bounds, the layout's buildings and tracks placed before the refusal, and their record. */
+  readonly partial: {
+    bounds: SiteLayoutDef['bounds'];
+    buildings: LayoutBuilding[];
+    tracks: SiteLayoutDef['tracks'];
+    composition: SiteComposition;
+  };
+
+  constructor(message: string, refused: RefusedAsk, partial: ComposedSiteRefusal['partial']) {
+    super(message);
+    this.name = 'ComposedSiteRefusal';
+    this.refused = refused;
+    this.partial = partial;
+  }
+}
+
 /** The asks that each place one building; a fill ask's cells are placed as asks of this kind too. */
 const placeAsks = (scenario: ComposedSiteDef): Ask[] => scenario.asks.filter((ask): ask is Ask => ask.kind === 'place');
 type PoolRef = MapPoolDef['choices'][number]['ref'];
@@ -1326,9 +1352,9 @@ const placeChosen = (
   return { refusal: refusal! };
 };
 
-/** Place one ask, refusing with the last attributable reason, a link's or the ask's rectangle's, when no attempt
- * could stand. */
-const placeAsk = (state: PlacementState, ask: Ask): void => {
+/** Place one ask; when no attempt could stand, its refusal, with the last attributable reason, a link's or the ask's
+ * rectangle's. */
+const placeAsk = (state: PlacementState, ask: Ask): RefusedAsk | undefined => {
   const { seed, registry, scenario } = state;
   const placed = placeChosen(
     state,
@@ -1336,13 +1362,9 @@ const placeAsk = (state: PlacementState, ask: Ask): void => {
     askBuilding(seed, registry, scenario, ask),
     ask.pool === undefined ? { role: 'ask', ask: ask.id } : { role: 'ask', ask: ask.id, pool: ask.pool },
   );
-  if ('refusal' in placed) {
-    const { reason } = placed.refusal;
-    throw new Error(
-      `Composed site "${scenario.id}": ask "${ask.id}" did not fit after ${scenario.placement.attempts} attempts` +
-        (reason ? `: ${reason}` : ''),
-    );
-  }
+  return 'refusal' in placed
+    ? { ask: ask.id, ...(ask.within ? { within: ask.within } : {}), ...placed.refusal }
+    : undefined;
 };
 
 const centreDistance = ({ rect }: FillCell, from: LayoutBuilding): number =>
@@ -1519,7 +1541,20 @@ export const composeLayout = (
     if (ask.kind === 'fill') {
       fills.push(placeFill(state, ask, actors));
     } else {
-      placeAsk(state, ask);
+      const refused = placeAsk(state, ask);
+      if (refused) {
+        throw new ComposedSiteRefusal(
+          `Composed site "${scenario.id}": ask "${ask.id}" did not fit after ${scenario.placement.attempts} attempts` +
+            (refused.reason ? `: ${refused.reason}` : ''),
+          refused,
+          {
+            bounds: scenario.bounds,
+            buildings: [...buildings],
+            tracks: [...tracks],
+            composition: { buildings: [...origins], fills: [...fills], anchors: [] },
+          },
+        );
+      }
     }
   }
   const layout: SiteLayoutDef = {
