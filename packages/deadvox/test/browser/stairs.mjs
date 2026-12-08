@@ -198,11 +198,16 @@ const vite = await createStageServer({
         if (id.endsWith('/engine/src/core/authoredSite.ts')) {
           let transformed = injectSiteFixture(code, siteFixture.building);
           if (isLightingMode) {
-            const lot = 'lotOf(building, rect)';
-            assert.equal(code.split(lot).length, 2);
+            // The fixture cabin's lot floor sits at the layout's ground, before the site shapes any ground from it.
+            const built = 'const { data: groundData, ways } = layoutGround(registry, seed, layout, pieces);';
+            assert.equal(code.split(built).length, 2);
             transformed = transformed.replace(
-              lot,
-              '{...lotOf(building, rect), ...(building === siteFixture ? {floor: layout.ground} : {})}',
+              built,
+              [
+                'const { data: builtGround, ways } = layoutGround(registry, seed, layout, pieces);',
+                'const groundData = {...builtGround, lots: builtGround.lots.map((lot, i) =>',
+                '  layout.buildings[i] === siteFixture ? {...lot, floor: layout.ground} : lot)};',
+              ].join('\n'),
             );
           }
           return transformed;
