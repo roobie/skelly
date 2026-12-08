@@ -3146,7 +3146,10 @@ A powered fixture's light position has one owner, which the renderer and the rul
 lit from one place and count as lit from another. A fixture with no authored offset shines from the centre of its origin
 cell, which keeps a piece nobody tuned sane; one whose bulb sits elsewhere, such as a ceiling strip or a lamp's shade,
 authors an offset, and the offset turns with the piece. See `packages/engine/src/core/sitePower.ts`, `emitterOf`, and
-`packages/engine/src/core/schema/furniture.ts`, `offset`.
+`packages/engine/src/core/schema/furniture.ts`, `offset`. The emitter sits inside the fixture's body, so the body never
+hides it from the rules: it neither stops the sense ray to the emitter nor shades it from the sun. Otherwise a shade
+over the bulb would make a lamp unseen at night and a lure in daylight. See `packages/engine/src/core/illumination.ts`,
+`reaches`, and `packages/engine/src/core/lights.ts`, `lightSkyPoint`.
 
 A lit fixture shows its own body as lit through content-tuned glow: its light sits inside the opaque body,
 so a point light cannot light the body's outward-facing surfaces. Unpowered pieces must not borrow that glow
@@ -3825,8 +3828,8 @@ Calm wandering must not wreck the surroundings merely to reach a formation slot.
 Bashing follows what the zombie attends to. Prey means it bashes on every attack
 cooldown; a place it heard or was sent to means it bashes intermittently, because
 interest without visible prey is less urgent; nothing means it never bashes.
-Members gathering on another member's chase, horde release and lone investigation
-all attend to a place, so they bash intermittently. This is one rule, and each
+Members gathering on another member's chase, horde release, a group drawn by a light
+it sees and lone investigation all attend to a place, so they bash intermittently. This is one rule, and each
 mode's interval is a content field, so changing one needs no mechanism change. See
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`; and
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`.
