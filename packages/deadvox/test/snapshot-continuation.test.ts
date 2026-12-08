@@ -102,7 +102,7 @@ describe('fixture save/load continuation', () => {
     advance(source, 97);
     const state = source.zombies.snapshotState();
     expect(state.hordes[0]?.mode).toBe('noise');
-    expect(state.hordes[0]?.heard).toBeDefined();
+    expect(state.hordes[0]?.followed).toBeDefined();
     expect(state.hordes[0]?.lastNoiseId).toBeGreaterThan(0);
 
     const savedNoise = capture(source);
