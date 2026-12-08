@@ -162,7 +162,7 @@ it('refuses a parked vehicle outside the bounds, on a spawn or another vehicle, 
     position,
     facing: 'n' as const,
   });
-  // Validation reads the layout it is given, so every case shares the file's registry rather than admitting its own.
+  // Validation reads the layout it is given, so every case shares the file's registry.
   const vehicleIssues = (data: SiteLayoutDef) =>
     authoredLayoutIssues(data, registry).filter(([path]) => path.startsWith('.vehicles'));
   const clear = validationLayout('fixture_clear_parking');
