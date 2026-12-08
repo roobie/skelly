@@ -73,12 +73,11 @@ const bodyCells = ({ building }: Child): [number, number][] => {
   const { template, origin, turn } = placementOf(registry, building);
   const [sx, sy, sz] = template.size;
   const groundCourse = scenario.ground * PER_METRE;
+  // The template's layers that stand in a body's courses above the ground course.
+  const lowest = Math.max(0, groundCourse + 1 - origin[1]);
+  const highest = Math.min(sy - 1, groundCourse + BODY_COURSES - origin[1]);
   const cells: [number, number][] = [];
-  for (let y = 0; y < sy; y++) {
-    const course = origin[1] + y - groundCourse;
-    if (course < 1 || course > BODY_COURSES) {
-      continue;
-    }
+  for (let y = lowest; y <= highest; y++) {
     for (let z = 0; z < sz; z++) {
       for (let x = 0; x < sx; x++) {
         if (template.blocks[x + sx * (z + sz * y)] !== 0) {
@@ -97,6 +96,59 @@ const blockFootprint = ({ building }: Child) => {
   return { x0: x0 * PER_METRE, z0: z0 * PER_METRE, x1: x1 * PER_METRE, z1: z1 * PER_METRE };
 };
 
+type Mark = (x: number, z: number) => void;
+
+/** A bar across a gate's mouth: the line of cells just inside the plan's edge on its side. */
+const markGate = ({ record }: World, { at, side, widthMetres }: Gate, mark: Mark) => {
+  const across = side === 'n' || side === 's';
+  const along = (across ? at[0] : at[1]) * PER_METRE;
+  const half = (widthMetres * PER_METRE) / 2;
+  const edge = { n: record.rect.z0, s: record.rect.z1, w: record.rect.x0, e: record.rect.x1 }[side];
+  const line = edge * PER_METRE - (side === 's' || side === 'e' ? 1 : 0);
+  for (let cell = along - half; cell < along + half; cell++) {
+    if (across) {
+      mark(cell, line);
+    } else {
+      mark(line, cell);
+    }
+  }
+};
+
+/** A child's whole footprint, as if solid. */
+const markFootprint = (child: Child, mark: Mark) => {
+  const { x0, z0, x1, z1 } = blockFootprint(child);
+  for (let z = z0; z < z1; z++) {
+    for (let x = x0; x < x1; x++) {
+      mark(x, z);
+    }
+  }
+};
+
+/** Every open cell of a `width` by `depth` grid reached from `start`, stepping along x and z. */
+const flood = (solid: Uint8Array, width: number, depth: number, [sx, sz]: [number, number]): Uint8Array => {
+  const seen = new Uint8Array(width * depth);
+  const queue = [[sx, sz] as const];
+  seen[sx + width * sz] = 1;
+  while (queue.length > 0) {
+    const [x, z] = queue.pop()!;
+    for (const [dx, dz] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      const nx = x + dx;
+      const nz = z + dz;
+      const index = nx + width * nz;
+      if (nx >= 0 && nz >= 0 && nx < width && nz < depth && !seen[index] && !solid[index]) {
+        seen[index] = 1;
+        queue.push([nx, nz]);
+      }
+    }
+  }
+  return seen;
+};
+
 /**
  * The compound's ground as a walker meets it, a block a cell over its rectangle and a margin round it: solid where a
  * child's blocks stand in a body's courses, across every gate but `open`, and over the whole footprint of each `barred`
@@ -111,7 +163,7 @@ const walkGrid = (world: World, open: Gate | 'none', barred: readonly Child[] = 
   const width = (record.rect.x1 - record.rect.x0) * PER_METRE + 2 * margin;
   const depth = (record.rect.z1 - record.rect.z0) * PER_METRE + 2 * margin;
   const solid = new Uint8Array(width * depth);
-  const mark = (x: number, z: number) => {
+  const mark: Mark = (x, z) => {
     if (x >= x0 && x < x0 + width && z >= z0 && z < z0 + depth) {
       solid[x - x0 + width * (z - z0)] = 1;
     }
@@ -122,54 +174,14 @@ const walkGrid = (world: World, open: Gate | 'none', barred: readonly Child[] = 
     }
   }
   for (const child of barred) {
-    const footprint = blockFootprint(child);
-    for (let z = footprint.z0; z < footprint.z1; z++) {
-      for (let x = footprint.x0; x < footprint.x1; x++) {
-        mark(x, z);
-      }
-    }
+    markFootprint(child, mark);
   }
-  for (const gate of record.gates) {
-    if (open === gate) {
-      continue;
-    }
-    // A bar across the gate's mouth, the line of cells just inside the plan's edge on its side.
-    const { at, side, widthMetres } = gate;
-    const across = side === 'n' || side === 's';
-    const along = (across ? at[0] : at[1]) * PER_METRE;
-    const half = (widthMetres * PER_METRE) / 2;
-    const edge = { n: record.rect.z0, s: record.rect.z1, w: record.rect.x0, e: record.rect.x1 }[side];
-    const line = edge * PER_METRE - (side === 's' || side === 'e' ? 1 : 0);
-    for (let cell = along - half; cell < along + half; cell++) {
-      if (across) {
-        mark(cell, line);
-      } else {
-        mark(line, cell);
-      }
-    }
+  for (const gate of record.gates.filter((shut) => shut !== open)) {
+    markGate(world, gate, mark);
   }
-  /** Every free cell reached from `start` stepping along x and z. */
+  /** Every free cell reached from `start`. */
   const reach = ([sx, sz]: [number, number]): ((x: number, z: number) => boolean) => {
-    const seen = new Uint8Array(width * depth);
-    const queue = [[sx - x0, sz - z0] as const];
-    seen[sx - x0 + width * (sz - z0)] = 1;
-    while (queue.length > 0) {
-      const [x, z] = queue.pop()!;
-      for (const [dx, dz] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ] as const) {
-        const nx = x + dx;
-        const nz = z + dz;
-        const index = nx + width * nz;
-        if (nx >= 0 && nz >= 0 && nx < width && nz < depth && !seen[index] && !solid[index]) {
-          seen[index] = 1;
-          queue.push([nx, nz]);
-        }
-      }
-    }
+    const seen = flood(solid, width, depth, [sx - x0, sz - z0]);
     return (x, z) => seen[x - x0 + width * (z - z0)] === 1;
   };
   return { reach, outside: [x0, z0] as [number, number] };
@@ -178,7 +190,10 @@ const walkGrid = (world: World, open: Gate | 'none', barred: readonly Child[] = 
 /** The block cell just outside a gate's mouth. */
 const outsideGate = (gate: Gate): [number, number] => {
   const [nx, nz] = ({ n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const)[gate.side];
-  return [Math.floor(gate.at[0] * PER_METRE + (nx < 0 ? -1 : 0)), Math.floor(gate.at[1] * PER_METRE + (nz < 0 ? -1 : 0))];
+  return [
+    Math.floor(gate.at[0] * PER_METRE + (nx < 0 ? -1 : 0)),
+    Math.floor(gate.at[1] * PER_METRE + (nz < 0 ? -1 : 0)),
+  ];
 };
 
 /** Whether a walker could pass straight through a child's footprint, along x or along z, between its blocks. */
@@ -211,10 +226,12 @@ const opensThrough = (child: Child): boolean => {
  * extent in block cells; the one that reaches the plan's edge is its perimeter, and the rest stand inside it.
  */
 const barriers = (world: World) => {
-  const pieces = world.children.filter(({ origin }) => origin.part !== 'building').map((child) => ({
-    child,
-    footprint: blockFootprint(child),
-  }));
+  const pieces = world.children
+    .filter(({ origin }) => origin.part !== 'building')
+    .map((child) => ({
+      child,
+      footprint: blockFootprint(child),
+    }));
   const groups: (typeof pieces)[] = [];
   for (const piece of pieces) {
     const touching = groups.filter((group) =>
@@ -229,7 +246,7 @@ const barriers = (world: World) => {
     const merged = [piece, ...touching.flat()];
     groups.splice(0, groups.length, ...groups.filter((group) => !touching.includes(group)), merged);
   }
-  const rect = world.record.rect;
+  const { rect } = world.record;
   return groups.map((group) => {
     const extent = {
       x0: Math.min(...group.map(({ footprint }) => footprint.x0)),

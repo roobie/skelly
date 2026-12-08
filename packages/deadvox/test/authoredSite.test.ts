@@ -1245,7 +1245,7 @@ it("keeps trees off a layout's yard while the woodland round it still grows", ()
     z1: yard.z1 / scale.blockSize,
   };
   const seed = 73;
-  const inYard = (site: AuthoredSite) => site.trees.filter((tree) => rectsOverlap(yardInBlocks, tree.bounds));
+  const inYard = (grown: AuthoredSite) => grown.trees.filter((tree) => rectsOverlap(yardInBlocks, tree.bounds));
   // Without the yard the woodland grows there, so the yard alone clears it.
   expect(inYard(new AuthoredSite(seed, registry, scale, woodland)).length).toBeGreaterThan(0);
   const site = new AuthoredSite(seed, registry, scale, { ...woodland, yards: [yard] });

@@ -180,25 +180,31 @@ export const drawBuildings = (ctx: CanvasRenderingContext2D, model: SiteMapModel
  */
 export const drawCompounds = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
   for (const { rect, gates } of model.composition?.compounds ?? []) {
-    const [x, y] = view.point(rect.x0, rect.z0);
-    ctx.setLineDash([8, 6]);
     ctx.strokeStyle = PERIMETER_COLOUR;
     ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, (rect.x1 - rect.x0) * view.scale, (rect.z1 - rect.z0) * view.scale);
-    ctx.setLineDash([]);
-    for (const { at, side, widthMetres } of gates) {
-      const half = widthMetres / 2;
-      const across = side === 'n' || side === 's';
-      const [ax, ay] = view.point(at[0] - (across ? half : 0), at[1] - (across ? 0 : half));
-      const [bx, by] = view.point(at[0] + (across ? half : 0), at[1] + (across ? 0 : half));
-      ctx.strokeStyle = GATE_COLOUR;
-      ctx.lineWidth = Math.max(3, view.scale);
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.lineTo(bx, by);
-      ctx.stroke();
+    dashedRect(ctx, view, rect, [8, 6]);
+    for (const gate of gates) {
+      drawGate(ctx, view, gate);
     }
   }
+};
+
+/** A compound's gate as a white bar across its opening, along the edge it faces out of. */
+const drawGate = (
+  ctx: CanvasRenderingContext2D,
+  view: OverlayView,
+  { at, side, widthMetres }: SiteComposition['compounds'][number]['gates'][number],
+) => {
+  const half = widthMetres / 2;
+  const [dx, dz] = side === 'n' || side === 's' ? [half, 0] : [0, half];
+  const [ax, ay] = view.point(at[0] - dx, at[1] - dz);
+  const [bx, by] = view.point(at[0] + dx, at[1] + dz);
+  ctx.strokeStyle = GATE_COLOUR;
+  ctx.lineWidth = Math.max(3, view.scale);
+  ctx.beginPath();
+  ctx.moveTo(ax, ay);
+  ctx.lineTo(bx, by);
+  ctx.stroke();
 };
 
 /** Rings a destination the review picked, so the card beside the map points at one footprint. */
@@ -394,10 +400,18 @@ export const drawFailures = (ctx: CanvasRenderingContext2D, model: SiteMapModel,
       }
     }
   }
-  const { refusal } = model;
-  if (!refusal) {
-    return;
+  if (model.refusal) {
+    drawRefusal(ctx, model.refusal, model.layout?.bounds, view);
   }
+};
+
+/** A refused ask: its rectangle dashed, its last candidate filled when it had one, and its label. */
+const drawRefusal = (
+  ctx: CanvasRenderingContext2D,
+  refusal: NonNullable<SiteMapModel['refusal']>,
+  bounds: MapBuilding['rect'] | undefined,
+  view: OverlayView,
+) => {
   ctx.lineWidth = 2.5;
   if (refusal.within) {
     dashedRect(ctx, view, refusal.within, [10, 5]);
@@ -406,7 +420,7 @@ export const drawFailures = (ctx: CanvasRenderingContext2D, model: SiteMapModel,
     fillRect(ctx, view, refusal.rect, FAILURE_COLOUR);
   }
   // A compound that found no free cell had no candidate, so its label stands at the site's corner, over no footprint.
-  const corner = refusal.rect ?? refusal.within ?? model.layout?.bounds;
+  const corner = refusal.rect ?? refusal.within ?? bounds;
   if (corner) {
     const [x, y] = view.point(corner.x0, corner.z0);
     smallLabel(ctx, `${refusal.ask} refused`, [x, y - 6], FAILURE_COLOUR);
