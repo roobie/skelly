@@ -5,142 +5,142 @@
         {
           "chance": 1,
           "position": [2, 21, -17],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [3, 21, -17],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [4, 21, -17],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [2, 21, -18],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [3, 21, -18],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [4, 21, -18],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [17, 21, -17],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [19, 21, -17],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [21, 21, -17],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [17, 21, -15],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [21, 21, -15],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [17, 21, -13],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [19, 21, -13],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [21, 21, -13],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [34, 21, -13],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [35, 21, -13],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [36, 21, -13],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [34, 21, -12],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [35, 21, -12],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [36, 21, -12],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [1, 21, -22],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [4, 21, -22],
-          "type": "crawler"
+          "type": "lamp_crowd_crawler"
         },
         {
           "chance": 1,
           "position": [-31, 21, -36],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [-30, 21, -36],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [-29, 21, -36],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [-31, 21, -37],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [-30, 21, -37],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [-29, 21, -37],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         }
       ],
       "attemptPolicy": {
