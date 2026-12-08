@@ -86,6 +86,8 @@ export const mainSourceOverlays = [
   'engine:game/config.ts',
   'engine:session.ts',
   'engine:game/worldSetup.ts',
+  // The world entry re-exports world setup's names, so the two keep one revision.
+  'engine:world.ts',
   'engine:game/streamer.ts',
   // Queue retirement and worker replies must match the streamer's revision, not merely its exports.
   'engine:game/terrainJobs.ts',
@@ -447,35 +449,64 @@ export function baseOnlyWorkspacePlugin({ deletedFrom, baseCopy }) {
 }
 
 /**
- * A branch module beside the overlays links against their base copies, so it may import only what they export.
+ * Each workspace package's `exports`, which resolve a branch module's package imports to overlay keys.
  * @param {ReadonlyMap<string, string>} packageSources
- * @param {ReadonlyMap<string, string>} overlays
- * @param {ReadonlyMap<string, ReadonlySet<string>>} branchPaths
+ * @returns {PackageExports}
  */
-function assertOverlayBoundary(packageSources, overlays, branchPaths) {
-  /** @type {Map<string, string>} */
-  const branchSources = new Map();
-  /** @type {Map<string, Record<string, PackageExport>>} */
-  const packageExports = new Map();
-  for (const [name, directory] of packageSources) {
-    const manifest = JSON.parse(readFileSync(resolve(directory, '../package.json'), 'utf8'));
-    packageExports.set(name, manifest.exports ?? {});
-    for (const relative of branchPaths.get(name) ?? []) {
-      const key = `${name}:${relative}`;
-      const path = resolve(directory, relative);
-      if (SCRIPT_MODULE.test(relative) && !overlays.has(key) && existsSync(path)) {
-        branchSources.set(key, readFileSync(path, 'utf8'));
-      }
-    }
+const packageExportsOf = (packageSources) =>
+  new Map(
+    [...packageSources].map(([name, directory]) => [
+      name,
+      JSON.parse(readFileSync(resolve(directory, '../package.json'), 'utf8')).exports ?? {},
+    ]),
+  );
+
+/**
+ * The error naming each served branch import a base overlay lacks; undefined when there is none.
+ * @param {readonly OverlayGap[]} gaps
+ */
+const overlayBoundaryError = (gaps) =>
+  gaps.length === 0
+    ? undefined
+    : new Error(
+        `Branch modules import names the base overlays lack; extend mainSourceOverlays over the changed boundary: ${gaps
+          .map(({ importer, module, names }) => `${importer} imports ${names.join(', ')} from ${module}`)
+          .join('; ')}`,
+      );
+
+/**
+ * Why a run failed: a boundary gap when there is one, since a module missing a base export fails to link and the page
+ * shows only the consequence, else the error the run raised.
+ * @param {readonly OverlayGap[]} gaps
+ * @param {unknown} error
+ */
+const failureCause = (gaps, error) => overlayBoundaryError(gaps) ?? error;
+
+/** @param {readonly OverlayGap[]} gaps */
+const assertServedBoundary = (gaps) => {
+  const error = overlayBoundaryError(gaps);
+  if (error) {
+    throw error;
   }
-  const gaps = overlayBoundaryGaps(overlays, branchSources, packageExports);
-  if (gaps.length > 0) {
-    const listed = gaps.map(({ importer, module, names }) => `${importer} imports ${names.join(', ')} from ${module}`);
-    throw new Error(
-      `Branch modules import names the base overlays lack; extend mainSourceOverlays over the changed boundary: ${listed.join('; ')}`,
-    );
-  }
-}
+};
+
+/**
+ * Gaps of one served module. An overlay, a base copy and any other query's module are not branch source, so they have
+ * none; a worker entry's `worker_file` id is its module's own source.
+ * @param {{ overlays: ReadonlyMap<string, string>, packageExports: PackageExports }} boundary
+ * @param {string | null} relative
+ * @param {string} id
+ * @param {string} code
+ * @returns {OverlayGap[]}
+ */
+export const servedModuleGaps = ({ overlays, packageExports }, relative, id, code) => {
+  const path = withoutQuery(id);
+  const query = new URLSearchParams(id.slice(path.length + 1));
+  const branchSource = path === id || (query.has('worker_file') && !id.includes(BASE_COPY));
+  return relative === null || overlays.has(relative) || !branchSource || !SCRIPT_MODULE.test(path)
+    ? []
+    : overlayBoundaryGaps(overlays, new Map([[relative, code]]), packageExports);
+};
 
 // Base startup reads one default fogginess from the branch's day-cycle content and one fogginess from the
 // branch's look controls; both became whole weather states (#1543). Content selectors and object members are
@@ -766,7 +797,6 @@ export async function measureMainFirstMesh(browser, { root, artifacts, fixtureTr
   const treeAt = (revision, packages) =>
     new Map([...packages].map(([pkg, directory]) => [pkg, treeSources(git, revision, `${directory}/src`)]));
   const basePaths = treeAt(base, basePackages);
-  const branchPaths = treeAt('HEAD', branchPackages);
   /** @param {string} key */
   const showBase = (key) => {
     const [pkg, path] = overlayKeyParts(key);
@@ -782,7 +812,9 @@ export async function measureMainFirstMesh(browser, { root, artifacts, fixtureTr
     }
   }
   const overlays = new Map(sourceOverlays.map((key) => [key, showBase(key)]));
-  assertOverlayBoundary(packageSources, overlays, branchPaths);
+  const packageExports = packageExportsOf(packageSources);
+  /** @type {OverlayGap[]} */
+  const servedGaps = [];
   // A main source may import an export the branch removed from a module both keep. That module stays the
   // branch's owner outside the contract-coupled overlays: a shim adds only removed names from main's copy.
   const modules = removedModuleExports(git, base);
@@ -851,6 +883,7 @@ export async function measureMainFirstMesh(browser, { root, artifacts, fixtureTr
           if (relative !== null && overlays.has(relative)) {
             appliedSources.add(relative);
           }
+          servedGaps.push(...servedModuleGaps({ overlays, packageExports }, relative, id, code));
           if (
             relative === 'engine:core/authoredSite.ts' ||
             id.endsWith('/mods/skelly.deadvox.scenario.stairs/templates-stairs.json')
@@ -906,6 +939,7 @@ export async function measureMainFirstMesh(browser, { root, artifacts, fixtureTr
       {},
       { timeout: 60_000 },
     );
+    assertServedBoundary(servedGaps);
     if (errors.length > 0) {
       throw new Error(`Main source overlay browser errors: ${errors.join('\n')}`);
     }
@@ -946,8 +980,9 @@ export async function measureMainFirstMesh(browser, { root, artifacts, fixtureTr
         startupErrors: document.querySelector('#errors')?.textContent,
       }))
       .catch(() => null);
+    const cause = failureCause(servedGaps, error);
     const failure = {
-      error: String(error),
+      error: String(cause),
       base,
       appliedSources: [...appliedSources],
       shimmedExports: shimmedExports(),
@@ -956,7 +991,7 @@ export async function measureMainFirstMesh(browser, { root, artifacts, fixtureTr
     };
     await writeFile(resolve(artifacts, 'main-first-mesh-failure.json'), JSON.stringify(failure, null, 2));
     process.stdout.write(`MAIN_FIRST_MESH_FAILURE ${JSON.stringify(failure)}\n`);
-    throw error;
+    throw cause;
   } finally {
     await page.close();
     await server.close();

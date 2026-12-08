@@ -114,6 +114,7 @@ export { layoutVehicleQueries, registerLayoutVehicles } from './game/layoutVehic
 export type { MeshSource, TerrainEditSource } from './game/meshSources.ts';
 export { type OutwardProbe, OutwardSearch } from './game/outwardSearch.ts';
 export type { StreamerStats } from './game/streamer.ts';
+export { TerrainJobs, type TerrainWorkerOptions } from './game/terrainJobs.ts';
 export {
   createTerrainService,
   type FromTerrain,
@@ -122,4 +123,4 @@ export {
   type ToTerrain,
 } from './game/terrainProtocol.ts';
 export type { ViewShape } from './game/viewShape.ts';
-export { createWorldSetup, playerStartFromWorld, siteForReviewMap, type WorldSetup } from './game/worldSetup.ts';
+export { buildRunSite, createWorldSetup, playerStartFromWorld, type WorldSetup } from './game/worldSetup.ts';
