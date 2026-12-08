@@ -2,17 +2,22 @@
 read_if:
   - you're checking calm horde lamp investigation, completion or blocked-lamp give-up by eye
   - you're checking lamp selection beside a remembered nearer lamp
+  - you're checking group-level non-carried light attraction and habituation
 ---
 
 # Calm horde lamps at night
 
 Open `/?start-mod=skelly.deadvox.scenario.test-house.calm-horde-lamps-look#{debug:true,actorposetrace:true}`.
 The start supplies max skills, lit lamps and calm groups; no spawning or lighting setup is needed.
-The noon calm and arrival looks are separate and unchanged.
+The noon calm and arrival looks are separate. Each group is drawn to a lamp it sees as a group
+and by its members one by one, so both run here; a group drawn by light must still not bash the
+fence. What a group does not see, behind a wall, in sunlight or carried by the player, is proved in
+`packages/deadvox/test/hordeLight.test.ts`.
 
 1. Watch the group beside the open lamps. Members should approach and search, including looking away
    and strolling during search, without repeatedly dropping into calm wandering and reacquiring the same lamp.
-   At the end they can wander or attend the farther lamp even while the nearer spent lamp remains visible.
+   At the end they can wander or attend the farther lamp even while the nearer spent lamp remains visible,
+   and the group does not walk back to a lamp it has searched.
 2. Watch the group facing the fenced lamp. Members should try to reach it, then give up and wander
    without bashing the fence or immediately starting the same attempt again.
 

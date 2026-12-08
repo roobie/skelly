@@ -2,20 +2,20 @@ import { horizontalDistance } from './actorMotion.ts';
 import type { ContinuousSound, HearingTier, PlayerSense, SoundHearing, SoundSource } from './actorSense.ts';
 import { type Actor, copy, projectSnapshot, validRngState, validVec3State } from './actorState.ts';
 import type { ActorSystemOptions } from './actorSystem.ts';
-import { heardTarget, soundTier, surerHearing, surerTier } from './agentPerception.ts';
+import { heardTarget, soundTier, surerHearing, surerTier, visibleLightTarget } from './agentPerception.ts';
 import type { Vec3 } from './coords.ts';
 import type { DayPhase } from './dayPhase.ts';
 import type { EntityStore } from './entities.ts';
 import type { Rng, RngState } from './random.ts';
 import type { ActorDef } from './schema.ts';
 
-/** How surely a horde heard the sound it follows, and which sound that was. */
+/** A committed source and its certainty; visible light uses the exact near tier, sharing sound's pursuit and arrival. */
 export interface HordeHeard {
   tier: HearingTier;
   source: string;
 }
 /**
- * How near a horde has come to the sound it follows, how long it has gained no ground on it, and how long only blows
+ * How near a horde has come to the source it follows, how long it has gained no ground on it, and how long only blows
  * that did no harm have held it there.
  */
 export interface HordeApproach {
@@ -23,12 +23,12 @@ export interface HordeApproach {
   stalledSimSeconds: number;
   resistedSimSeconds: number;
 }
-/** A world sound the horde got used to, and when it last sounded, so one silent long enough is forgotten. */
+/** A world source the horde got used to, and when it was last present, so one absent long enough is forgotten. */
 export interface HordeHabituation {
   source: string;
   soundedAt: number;
 }
-export const HORDE_MODES = ['stray', 'roam', 'noise', 'release'] as const;
+export const HORDE_MODES = ['stray', 'roam', 'noise', 'light', 'release'] as const;
 export interface HordeState {
   id: string;
   type: string;
@@ -39,11 +39,11 @@ export interface HordeState {
   mode: (typeof HORDE_MODES)[number];
   roamTimer: number;
   riledUntilSimSeconds?: number | undefined;
-  /** Present exactly in `noise` mode. */
+  /** Present while pursuing a sound or light. */
   heard?: HordeHeard | undefined;
-  /** Present exactly in `noise` mode. */
+  /** Present while pursuing a sound or light. */
   approach?: HordeApproach | undefined;
-  /** World sounds the horde got used to; they no longer draw it. */
+  /** World sources the horde got used to; they no longer draw it. */
   habituated: HordeHabituation[];
   lastNoiseId: number;
   rng: RngState;
@@ -51,8 +51,8 @@ export interface HordeState {
 const hearingTiers: readonly HearingTier[] = ['near', 'far'];
 const validHeard = (horde: HordeState): boolean =>
   horde.heard === undefined || horde.approach === undefined
-    ? horde.mode !== 'noise' && horde.heard === undefined && horde.approach === undefined
-    : horde.mode === 'noise' &&
+    ? horde.mode !== 'noise' && horde.mode !== 'light' && horde.heard === undefined && horde.approach === undefined
+    : (horde.mode === 'noise' || horde.mode === 'light') &&
       hearingTiers.includes(horde.heard.tier) &&
       horde.heard.source.length > 0 &&
       Number.isFinite(horde.approach.closestMetres) &&
@@ -128,14 +128,15 @@ export const snapshotHorde = (horde: Omit<HordeState, 'rng'>, rng: Rng): HordeSn
 
 /** Player vocal noises share one source, so a newer shout heard near again refines the target like a hum does. */
 const PLAYER_VOICE_SOURCE = 'player-voice';
-/** A wander or release point is a place to walk to, so it is reached close by; a followed sound uses its type's arrival radius. */
+const lightKey = (pos: Readonly<Vec3>): string => `world-light:${pos.join(',')}`;
+/** A wander or release point is a place to walk to, so it is reached close by; a followed source uses its type's arrival radius. */
 export const HORDE_ARRIVAL_METRES = 3;
 const reached = (from: Vec3, target: Vec3, blockSize: number, withinMetres = HORDE_ARRIVAL_METRES): boolean =>
   horizontalDistance(from, target) * blockSize <= withinMetres;
 
 const samePlace = (a: Vec3, b: Vec3): boolean => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
-/** Ends whatever sound the horde followed and lets it stray, or roam by night, from where it is drawn. */
+/** Ends the source commitment so wandering can resume from the group's last attention. */
 const settle = (horde: Omit<HordeState, 'rng'>, night: boolean): void => {
   horde.riledUntilSimSeconds = undefined;
   horde.heard = undefined;
@@ -144,10 +145,10 @@ const settle = (horde: Omit<HordeState, 'rng'>, night: boolean): void => {
   horde.roamTimer = 0;
 };
 
-/** Habituation fades once its source has been silent long enough, so a restarted source catches attention again. */
+/** Habituation fades once its source has been absent long enough, so restarting it can catch attention again. */
 const forgetSilent = (
   horde: Omit<HordeState, 'rng'>,
-  sounding: readonly ContinuousSound[],
+  sounding: readonly Pick<ContinuousSound, 'key'>[],
   time: number,
   coolOffSimSeconds: number,
 ): void => {
@@ -159,7 +160,7 @@ const forgetSilent = (
   horde.habituated = horde.habituated.filter(({ soundedAt }) => time - soundedAt < coolOffSimSeconds);
 };
 
-/** A horde following a sound walks its stretch unless a surer sound arrives or the same sound is heard near again. */
+/** Equal-certainty sources cannot keep diverting a commitment; an exact re-observation can refine its own target. */
 const movesHorde = ({
   horde,
   tier,
@@ -194,7 +195,10 @@ const wanderAround = ({
 };
 
 export class AgentHorde {
-  private readonly options: Pick<ActorSystemOptions, 'blockSize' | 'isSoundBlocking' | 'isSolid' | 'tuning'>;
+  private readonly options: Pick<
+    ActorSystemOptions,
+    'blockSize' | 'isSoundBlocking' | 'isSolid' | 'isOpaque' | 'isSunExposedAt' | 'tuning'
+  >;
   private readonly store: EntityStore<Actor>;
   constructor(options: AgentHorde['options'], store: EntityStore<Actor>) {
     this.options = options;
@@ -250,7 +254,7 @@ export class AgentHorde {
   }
 
   /**
-   * A member's sighting becomes its horde's last attention the moment it is seen, replacing any sound or release the
+   * A member's sighting becomes its horde's last attention the moment it is seen, replacing any source or release the
    * horde followed, so losing sight before the next horde update still leaves the group where it last saw its prey.
    */
   attendSighting(actor: Actor, seen: Vec3, dayPhase: DayPhase): void {
@@ -270,8 +274,8 @@ export class AgentHorde {
   }
 
   /**
-   * A horde has arrived at a sound once it is within its arrival radius and can get no closer: it reached the source,
-   * or it gained no ground for the stall time. A source heard from inside the radius still draws the horde in, and an
+   * A horde has arrived at a source once it is within its arrival radius and can get no closer: it reached the source,
+   * or it gained no ground for the stall time. A source noticed inside the radius still draws the horde in, and an
    * unreachable one still ends the commitment. A member bashing its way through counts as progress, since the pause
    * between its blows is no sign the way is shut. Blows that do no harm count only for a capped time, so a horde at
    * something it cannot break gives up instead of bashing forever; a harmful blow or real ground gained renews it.
@@ -379,9 +383,59 @@ export class AgentHorde {
     };
   }
 
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Keep ordered noise, sight, arrival, bashing, habituation, night-roam and day-stray transitions together as one horde state machine.
+  /**
+   * The nearest light any member sees, not one seen from the group's centre, which may stand inside a wall; it is
+   * exact, so it commits like a sound heard near. Sunlight and walls stop it through the members' own light sense.
+   */
+  private seenLight(
+    horde: Omit<HordeState, 'rng'>,
+    sources: NonNullable<PlayerSense['lightSources']>,
+    dayPhase: DayPhase,
+  ): { target: Vec3; heard: HordeHeard } | undefined {
+    const candidates = sources.filter(({ pos }) => {
+      const source = lightKey(pos);
+      return !horde.habituated.some((entry) => entry.source === source) && movesHorde({ horde, tier: 'near', source });
+    });
+    if (candidates.length === 0) {
+      return undefined;
+    }
+    const { blockSize, isOpaque, isSunExposedAt, tuning } = this.options;
+    let nearest: { target: Vec3; distance: number } | undefined;
+    for (const [, member] of this.store.entries()) {
+      if (member.agent?.hordeId !== horde.id) {
+        continue;
+      }
+      const seen = visibleLightTarget(
+        {
+          def: member.type,
+          from: member.body.pos,
+          facing: member.facing,
+          dayPhase,
+          blockSize,
+          isOpaque,
+          isSunExposedAt,
+          tuning,
+        },
+        candidates,
+        () => false,
+      );
+      if (!seen) {
+        continue;
+      }
+      const distance = horizontalDistance(member.body.pos, seen.pos);
+      if (!nearest || distance < nearest.distance) {
+        nearest = { target: copy(seen.pos), distance };
+      }
+    }
+    return nearest && { target: nearest.target, heard: { tier: 'near', source: lightKey(nearest.target) } };
+  }
+
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Keep ordered sound, light, sight, arrival, bashing, habituation, night-roam and day-stray transitions together as one horde state machine.
   updateHordes(dt: number, time: number, player: PlayerSense, dayPhase: DayPhase): void {
     const { blockSize } = this.options;
+    // Carried light already exposes the player through sight; a group draws only to lights left in the world.
+    const worldLights = (player.lightSources ?? []).filter(({ carried }) => !carried);
+    const sources = [...(player.soundSources ?? []), ...worldLights.map(({ pos }) => ({ key: lightKey(pos) }))];
     for (const { state: horde, rng } of this.hordes.values()) {
       const center = this.hordeCenter(horde.id);
       const member = [...this.store.entries()].find(([, actor]) => actor.agent?.hordeId === horde.id)?.[1];
@@ -391,7 +445,7 @@ export class AgentHorde {
       const def = member.type;
       const agent = def.agent!;
       // What the horde got used to keeps fading or refreshing through a chase, which only holds where it heads.
-      forgetSilent(horde, player.soundSources ?? [], time, agent.hordeHabituationCoolOffSimSeconds);
+      forgetSilent(horde, sources, time, agent.hordeHabituationCoolOffSimSeconds);
       const night = dayPhase !== 'day';
       if (horde.riledUntilSimSeconds !== undefined) {
         if (time < horde.riledUntilSimSeconds) {
@@ -403,13 +457,15 @@ export class AgentHorde {
         }
         settle(horde, night);
       }
-      // A chase holds the sighting `attendSighting` recorded; no sound or wander may move it until sight is lost.
+      // A chase holds the sighting `attendSighting` recorded; no source or wander may move it until sight is lost.
       if (this.chasing(horde)) {
         continue;
       }
-      const heard = this.surestHeard({ horde, rng, def, from: center, nowSimSeconds: time, player });
+      const sound = this.surestHeard({ horde, rng, def, from: center, nowSimSeconds: time, player });
+      const light = sound?.heard.tier === 'near' ? undefined : this.seenLight(horde, worldLights, dayPhase);
+      const heard = light ?? sound;
       if (heard) {
-        // Hearing the same sound at the same place again keeps the approach, so a steady hum can still stall it.
+        // Re-observing the same source must not reset progress, or a steady source could never stall.
         const sameApproach = horde.heard?.source === heard.heard.source && samePlace(horde.target, heard.target);
         if (!(sameApproach && horde.approach)) {
           horde.approach = {
@@ -419,14 +475,14 @@ export class AgentHorde {
           };
         }
         horde.target = heard.target;
-        horde.mode = 'noise';
+        horde.mode = light ? 'light' : 'noise';
         horde.heard = heard.heard;
         horde.attention = copy(heard.target);
       }
       const arrived = reached(center, horde.target, blockSize);
-      if (horde.mode === 'noise' && this.arrivedAtSound({ horde, center, dt, agent })) {
+      if ((horde.mode === 'noise' || horde.mode === 'light') && this.arrivedAtSound({ horde, center, dt, agent })) {
         const { tier, source } = horde.heard!;
-        // Only a sound heard near was found to hold nothing; a far waypoint walks on by hearing again.
+        // Only a located source was found to hold nothing; a bearing waypoint must hear the source again.
         if (
           tier === 'near' &&
           source !== PLAYER_VOICE_SOURCE &&
@@ -444,7 +500,7 @@ export class AgentHorde {
         }
         settle(horde, night);
       }
-      if (horde.mode === 'noise' || horde.mode === 'release') {
+      if (horde.mode === 'noise' || horde.mode === 'light' || horde.mode === 'release') {
         continue;
       }
       horde.roamTimer -= dt;

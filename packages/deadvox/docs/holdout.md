@@ -2,6 +2,7 @@
 read_if:
   - you're designing or implementing Holdout's world, encounters or progression
   - you're changing Holdout's power plant, wave attention or high-ground threats
+  - you're changing group-level light sensing or source habituation
   - you're authoring Holdout PoIs or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
   - you're changing the start's parked 4x4, its fuel or its wear
@@ -263,54 +264,70 @@ output never varies, so deriving loudness from it would compute one constant fro
 another; authoring it on the module is the honest model with one value. See
 `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
 
-Only hearing gives a wave a plant target. A heard target is kept through silence until
-the group arrives, and hearing the same source near again refines it; at a waypoint
-with nothing new, the group strays around it as below. This fits the horde's existing target and
-mode. A wave does not take a plant target from a hearing owner kept from before its
-release, because no such owner exists, and a separate uncertainty state is not needed.
-Far hearing does not point at the plant: it sets a waypoint a fixed distance along a noisy bearing,
-so a far wave walks that stretch and must hear the plant again to close in. A quiet
-plant therefore loses distant waves and a running one pulls them in step by step, which
-is how going quiet matters without an extra rule.
+Sound and light both give a wave a target. Every light the player is not carrying
+draws a group: a powered fixture, a dropped flare or glowstick. What feeds
+a light is not an attraction rule, because the group sees only that something is lit.
+A carried light already exposes the player to a member's sight, so it does not also draw
+the group. A light draws only when a member sees it, by the same light sense individual
+zombies use, so walls and covered windows stop it and sunlight masks it; the group's
+centre is not an eye and may stand inside a wall. See
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.seenLight`; and
+`packages/engine/src/core/agentPerception.ts`, `visibleLightTarget`.
 
-A wave keeps its target unless a surer sound arrives: a near sound replaces a far
-target, and another far sound does not divert it. So a far gunshot on a supply run does
-not pull a wave already committed to the plant. Surer means the near or far tier, so the
-rule needs no loudness strength the tiers do not produce. A group following nothing
-picks among what it hears by the same rule. See
-`packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes`; and
-`packages/engine/src/core/agentPerception.ts`, `surerHearing`.
+A target is kept through silence or darkness until the group arrives, and noticing the
+same source again refines it; at a waypoint with nothing new, the group strays around it
+as below. Switching a light off or stopping a module therefore stops fresh attention,
+not a group already on its way. Far hearing does not point at the plant: it sets a
+waypoint a fixed distance along a noisy bearing, so a far wave walks that stretch and
+must hear the plant again to close in. A quiet plant therefore loses distant waves and a
+running one pulls them in step by step, which is how going quiet matters without an
+extra rule. A seen light is exact, so it counts as heard near.
 
-A group arrives at a sound only when it is within its arrival radius and can get no
+A wave keeps its target unless a surer source arrives: a near sound or a seen light
+replaces a far target, and a source no surer does not divert it. So a far gunshot on a
+supply run does not pull a wave already committed to the plant, and a flare does not
+pull one already closing on a near hum. Surer means the near or far tier, so the rule
+needs no loudness or brightness strength the tiers do not produce. A group following
+nothing takes a sound heard near over a light seen at the same moment, so it does not
+flip between them from one update to the next. A group drawn by light bashes at the
+pace content sets for investigating a light, not for following noise, so a lit window
+alone does not make a group break in the way a noise does. See `packages/engine/src/core/agentHorde.ts`,
+`AgentHorde.updateHordes`; `packages/engine/src/core/agent.ts`,
+`AgentController.obstacleBashInterval`; and `packages/engine/src/core/agentPerception.ts`,
+`surerHearing`.
+
+A group arrives at a source only when it is within its arrival radius and can get no
 closer: it reached the source, or it gained no ground for the stall time. So a source
-heard from inside the radius still draws the group in, and an unreachable source still
+noticed from inside the radius still draws the group in, and an unreachable source still
 ends the commitment. A member bashing its way through counts as ground gained, because
 bashing is attacking and the pause between blows is no sign the way is shut. A group at
 something it cannot break gives up after a while instead of bashing forever, while one
 breaking through stays committed: blows that do no harm count only for a capped time,
 and a harmful blow or real ground gained renews it. A bash is loud too: its noise draws
 groups like any one-off noise the player makes. See
-`packages/engine/src/core/agentHorde.ts`, `arrivedAtSound`; and
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.arrivedAtSound`; and
 `packages/engine/src/game/session.ts`, `playNoisyWorldSound`.
 
-A group that arrives at a source it heard near gets used to it: that source no longer
-draws it, so a constant hum stops pulling the group rather than holding it in place, and
-the group strays around where its last attention was until another sound or a sighting
-draws it. Only a real source is got used to. The player's one-off noise never is, and a
-far waypoint ends the commitment without getting used to anything, because far hearing
-never found the source, so the wave walks on by hearing again. Getting used to a source
-fades once it has been silent for the cool-off, so a restarted source catches attention
-again.
+A group that arrives at a located source, a sound heard near or a light seen, gets used
+to it: that source no longer draws it, so a constant hum or a lamp left on stops
+pulling the group rather than holding it in place, and the group strays around where its
+last attention was until another source or a sighting draws it. Only a real source is
+got used to. The player's one-off noise never is, and a far waypoint ends the commitment
+without getting used to anything, because far hearing never found the source, so the
+wave walks on by hearing again. Getting used to a source fades once it has been silent
+or dark for the cool-off, so a restarted source catches attention again. A light is
+known by where it stands, so a flare thrown somewhere new is a new source. See
+`packages/engine/src/core/agentHorde.ts`, `forgetSilent` and `lightKey`.
 
 A group has no home: its home is where its last attention was, and by night it roams. A
-member's sighting is attention too: it ends any sound the group followed, without getting
+member's sighting is attention too: it ends any source the group followed, without getting
 used to it, and once sight is lost the group strays where it last saw its prey, not back
-at the sound. With several members in sight, the latest sighting counts. The arrival
+at the source. With several members in sight, the latest sighting counts. The arrival
 radius, stall time, resisted-blow cap, cool-off and how far the group strays are content;
 see `packages/engine/src/core/schema/actors.ts`, `ActorSchema`. One radius is code,
 `packages/engine/src/core/agentHorde.ts`, `HORDE_ARRIVAL_METRES`: a wander or release point
 is a place to walk to, so it counts as reached that close, and a group that close to a
-followed sound has arrived without waiting out the stall time.
+followed source has arrived without waiting out the stall time.
 
 Do not confuse this target contract with arrival placement. See
 `packages/engine/src/core/eventRules.ts`, `advanceEventRules`, for event execution, and
