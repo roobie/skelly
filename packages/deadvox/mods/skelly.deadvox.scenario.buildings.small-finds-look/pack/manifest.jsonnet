@@ -5,5 +5,5 @@ manifest(
   tier='scenario',
   optIn=true,
   content=['layouts', 'starts'],
-  dependencies=kit.dependencies(['skelly.deadvox.buildings', 'skelly.deadvox.small-finds']),
+  dependencies=kit.dependencies(['skelly.deadvox.small-finds']),
 )

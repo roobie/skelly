@@ -2,7 +2,6 @@
 // long trip. Why the classes, their counts and their occupants are content: `packages/deadvox/docs/holdout.md`,
 // "A landscape of destinations".
 local ref(kind, id, style=null) = { kind: kind, id: id } + (if style == null then {} else { style: style });
-local outbuilding(id) = ref('assembly', id, 'rural_outbuilding');
 local pool(id, rows) = { id: id, choices: rows };
 // Who stands around a destination. The classes rise from a straggler or none to a crowd with its specialists.
 local crowd(count, actors) = { count: count, withinMetres: 8, actors: actors };
@@ -47,7 +46,6 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
       { ref: ref('template', 'wayside_wreck'), weight: 2 },
       { ref: ref('template', 'small_wood_lot'), weight: 2 },
       { ref: ref('template', 'small_army_tent'), weight: 1 },
-      { ref: outbuilding('rural_garage'), weight: 2 },
     ]),
   ],
   fill: {

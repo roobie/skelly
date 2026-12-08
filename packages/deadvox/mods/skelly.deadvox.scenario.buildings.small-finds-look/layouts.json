@@ -4,9 +4,9 @@
       "actors": [],
       "bounds": {
         "x0": -12,
-        "x1": 80,
+        "x1": 82,
         "z0": -12,
-        "z1": 35
+        "z1": 20
       },
       "buildings": [
         {
@@ -35,20 +35,14 @@
           "template": "wayside_wreck"
         },
         {
-          "position": [52, 21, 0],
+          "position": [50, 21, 0],
           "rotation": 0,
           "template": "small_wood_lot"
         },
         {
-          "position": [62, 21, 0],
+          "position": [60, 21, 0],
           "rotation": 0,
           "template": "small_army_tent"
-        },
-        {
-          "position": [0, 21, 12],
-          "rotation": 0,
-          "style": "rural_outbuilding",
-          "template": "rural_garage"
         }
       ],
       "demo": true,

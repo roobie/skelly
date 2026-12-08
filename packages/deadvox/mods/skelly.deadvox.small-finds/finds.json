@@ -337,11 +337,7 @@
             }
           ]
         },
-        "T": "fabric",
-        "z": {
-          "chance": 0.40000000000000002,
-          "spawn": "military_shambler"
-        }
+        "T": "fabric"
       },
       "size": [12, 4, 8]
     }

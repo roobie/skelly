@@ -1,4 +1,3 @@
-local camp = import '../skelly.deadvox.camp/camp.libsonnet';
 local find(id, size, layers, palette) = {
   id: id, size: size, layers: layers, palette: { '.': 'air', '=': 'dirt' } + palette,
   eligibility: { settlementKinds: ['rural'] },
@@ -26,7 +25,6 @@ local hideLayers = [
   ['rrrrrr', 'rrrrrr', 'rrrrrr', 'rrrrrr', 'rrrrrr', 'rrrrrr'],
 ];
 local timber = { p: 'plank_floor', w: 'plank_wall', b: 'steel_joist', r: 'galvanized' };
-local tent = [t for t in camp.templates if t.id == 'camp_tent'][0];
 {
   templates: [
     find('forest_shack', [8, 7, 8], shackLayers, timber + { C: stock('kitchen_knife', { condition: 0.4 }) }),
@@ -58,17 +56,14 @@ local tent = [t for t in camp.templates if t.id == 'camp_tent'][0];
       ['........', '.LLL....', '.LLL....', '........', '........', '....CC..', '....CC..', '........'],
       ['........', '.LLL....', '.LLL....', '........', '........', '........', '........', '........'],
     ], { L: { furniture: 'log_pile' }, C: stock('hacksaw') }),
-    // The camp's tent alone, rural, with one footlocker in place of its pair.
-    tent + {
-      id: 'small_army_tent',
-      eligibility: { settlementKinds: ['rural'] },
-      lootContext: { usage: ['Military'], tier: 'Tier1' },
-      palette+: { F: { furniture: 'footlocker', items: [{ item: 'bandage', count: 1 }] } },
-      layers: [
-        tent.layers[0],
-        [if row == 5 then std.strReplace(tent.layers[1][row], 'FF', '..') else tent.layers[1][row]
-         for row in std.range(0, std.length(tent.layers[1]) - 1)],
-      ] + tent.layers[2:],
-    },
+    // A lone army tent with the camp's cots and one footlocker, its roof open over the aisle and the footlocker.
+    find('small_army_tent', [12, 4, 8], [
+      ['============', '============', '============', '============', '============', '============', '============', '============'],
+      ['TTTT....TTTT', 'T..........T', 'T.BB..BB...T', 'T.BB..BB...T', 'T.BB..BBFF.T', 'T.BB..BB...T', 'T..........T', 'TTTT....TTTT'],
+      ['TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT......TT', 'TTTT......TT', 'TTTT....TTTT', 'TTTT....TTTT'],
+      ['............', '............', '............', '............', '............', '............', '............', '............'],
+    ], {
+      T: 'fabric', B: { furniture: 'camp_cot' }, F: { furniture: 'footlocker', items: [{ item: 'bandage', count: 1 }] },
+    }) + { lootContext: { usage: ['Military'], tier: 'Tier1' } },
   ],
 }

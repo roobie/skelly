@@ -681,14 +681,6 @@
             "kind": "template"
           },
           "weight": 1
-        },
-        {
-          "ref": {
-            "id": "rural_garage",
-            "kind": "assembly",
-            "style": "rural_outbuilding"
-          },
-          "weight": 2
         }
       ],
       "id": "holdout_small_finds"
