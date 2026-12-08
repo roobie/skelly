@@ -59,7 +59,7 @@ export const destinationLegend = (composition: SiteComposition | undefined, fail
       ? [{ colour: TRANSITION_COLOUR, label: 'Road transition' }]
       : []),
     ...(failuresDrawn
-      ? [{ colour: FAILURE_COLOUR, label: 'Not placed: a crowded cell, dashed, or a refused ask' }]
+      ? [{ colour: FAILURE_COLOUR, label: 'Not placed: a crowded or short cell, dashed, or a refused ask' }]
       : []),
   ];
 };
@@ -319,18 +319,18 @@ const dashedRect = (ctx: CanvasRenderingContext2D, view: OverlayView, rect: MapB
 
 /**
  * What the seed did not place, always drawn so nothing is silently missing: each crowded cell outlined with the
- * footprint it last refused, and a refused ask's rectangle with its last candidate.
+ * footprint it last refused, each short cell outlined, and a refused ask's rectangle with its last candidate.
  */
 export const drawFailures = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
   ctx.strokeStyle = FAILURE_COLOUR;
   ctx.lineWidth = 2;
   for (const fill of model.composition?.fills ?? []) {
     for (const { rect, outcome, refusal } of fill.cells) {
-      if (outcome === 'crowded') {
+      if (outcome === 'crowded' || outcome === 'short') {
         dashedRect(ctx, view, rect, [6, 4]);
-        if (refusal) {
-          dashedRect(ctx, view, refusal.rect, [2, 3]);
-        }
+      }
+      if (outcome === 'crowded' && refusal) {
+        dashedRect(ctx, view, refusal.rect, [2, 3]);
       }
     }
   }

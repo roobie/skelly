@@ -314,7 +314,8 @@ export const anchorCardLines = ({ id, kind, waveEntry, releases }: MapAnchor): s
 
 /**
  * What the seed asked for and did not get: a place ask the game refuses, a fill cell whose building found no room, or
- * a fill row that placed fewer buildings than it asked for. `rect` is where the map zooms: the refused candidate.
+ * a fill row that placed fewer buildings than it asked for. `rect` is where the map zooms: the refused candidate, or
+ * the bounds of a row's cells that stand empty.
  */
 export interface NotPlaced {
   kind: 'refused' | 'crowded' | 'short';
@@ -323,12 +324,34 @@ export interface NotPlaced {
   rect: Rect | undefined;
 }
 
-const rowShortfall = (ask: string, row: SiteComposition['fills'][number]['rows'][number]): NotPlaced => ({
-  kind: 'short',
-  label: `${ask} ${rowName(row.fillRow)} · ${row.pool}`,
-  lines: [`Asked ${row.asked} · claimed ${row.claimed} · drew ${row.drawn} · placed ${row.placed}`],
-  rect: undefined,
-});
+type FillRecord = SiteComposition['fills'][number];
+
+const boundsOf = (rects: readonly Rect[]): Rect | undefined =>
+  rects.length === 0
+    ? undefined
+    : {
+        x0: Math.min(...rects.map(({ x0 }) => x0)),
+        z0: Math.min(...rects.map(({ z0 }) => z0)),
+        x1: Math.max(...rects.map(({ x1 }) => x1)),
+        z1: Math.max(...rects.map(({ z1 }) => z1)),
+      };
+
+/** A row that placed fewer than it asked for: its counts, and which of its cells stand empty and why. */
+const rowShortfall = ({ ask, cells }: FillRecord, row: FillRecord['rows'][number]): NotPlaced => {
+  const empty = cells.filter(
+    ({ fillRow, outcome }) => fillRow === row.fillRow && (outcome === 'crowded' || outcome === 'short'),
+  );
+  const crowded = empty.filter(({ outcome }) => outcome === 'crowded').length;
+  return {
+    kind: 'short',
+    label: `${ask} ${rowName(row.fillRow)} · ${row.pool}`,
+    lines: [
+      `Asked ${row.asked} · claimed ${row.claimed} · drew ${row.drawn} · placed ${row.placed}`,
+      `${crowded} of the ${row.asked - row.placed} missing crowded; ${empty.length - crowded} short, the pool ran out`,
+    ],
+    rect: boundsOf(empty.map(({ rect }) => rect)),
+  };
+};
 
 /** The "Not placed" list: the refused ask first, since it stops the site, then each fill's crowded cells and rows. */
 export const notPlaced = (model: Pick<SiteMapModel, 'composition' | 'refusal'>): NotPlaced[] => {
@@ -349,18 +372,18 @@ export const notPlaced = (model: Pick<SiteMapModel, 'composition' | 'refusal'>):
         },
       ]
     : [];
-  const fills = (model.composition?.fills ?? []).flatMap(({ ask, cells, rows }) => [
-    ...cells
+  const fills = (model.composition?.fills ?? []).flatMap((fill) => [
+    ...fill.cells
       .filter(({ outcome }) => outcome === 'crowded')
       .map(
         ({ column, row, rect, template, refusal: cellRefusal }): NotPlaced => ({
           kind: 'crowded',
-          label: `${ask} ${column},${row} · ${template ?? 'building'} crowded`,
+          label: `${fill.ask} ${column},${row} · ${template ?? 'building'} crowded`,
           lines: [cellRefusal?.reason ?? 'No attempt named a reason'],
           rect: cellRefusal?.rect ?? rect,
         }),
       ),
-    ...rows.filter(({ asked, placed }) => placed < asked).map((row) => rowShortfall(ask, row)),
+    ...fill.rows.filter(({ asked, placed }) => placed < asked).map((row) => rowShortfall(fill, row)),
   ]);
   return [...refused, ...fills];
 };

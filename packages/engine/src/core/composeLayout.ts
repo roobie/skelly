@@ -1551,7 +1551,8 @@ export const composeLayout = (
             bounds: scenario.bounds,
             buildings: [...buildings],
             tracks: [...tracks],
-            composition: { buildings: [...origins], fills: [...fills], anchors: [] },
+            // Every fill follows every place ask (see `composedSiteIssues`), and anchors resolve after the asks.
+            composition: { buildings: [...origins], fills: [], anchors: [] },
           },
         );
       }
