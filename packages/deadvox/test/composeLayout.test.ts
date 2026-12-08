@@ -317,13 +317,13 @@ it('refuses an ask too large for its rectangle, naming the ask, rectangle and ov
   );
 });
 
-it('suppresses authored template actors only when composed population disallows markers', () => {
+it("spawns the buildings' own markers unless the layout switches them off", () => {
   const scenario = scenarioFixture();
   const { registry, issues } = load(scenario, undefined, true);
   expect(issues).toEqual([]);
   const { layout } = composeLayout(11, registry, scenario);
-  const enabled = new AuthoredSite(11, registry, makeScale(0.5), layout, { authoredMarkers: true });
-  const disabled = new AuthoredSite(11, registry, makeScale(0.5), layout, { authoredMarkers: false });
+  const enabled = new AuthoredSite(11, registry, makeScale(0.5), layout);
+  const disabled = new AuthoredSite(11, registry, makeScale(0.5), { ...layout, authoredMarkers: false });
   const [x, , z] = layout.player.position;
   const column = [Math.floor(x / 16), Math.floor(z / 16)] as const;
   expect(enabled.actorsIn(...column).length).toBeGreaterThan(0);

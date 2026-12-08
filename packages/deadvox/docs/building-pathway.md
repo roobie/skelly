@@ -818,10 +818,13 @@ district, and an item listed only at lower tiers still turns up in a prize; see
 `packages/engine/src/core/templates.ts`, `compileAssembly`, and
 `packages/engine/src/core/site.ts`, `lootSourcesOf`.
 
-**Size, danger and stock are separate.** A site's tier sets its stock, its plan sets
-its size, and who stands around it is the scenario's to say, so a scenario can make a small
-site dangerous or a large one quiet; see
-`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `pools`.
+**Size, danger and stock are separate.** A site's tier sets its stock and its plan sets its
+size. Its spawn markers are who was inside it, part of the building as its stock is. Who stands
+around it is the scenario's to say, so a scenario can make a small site dangerous or a large one
+quiet; see `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `pools`. A
+layout switches its buildings' markers on or off all at once, never site by site, since a
+building without the people who were in it would be another building; a composed scenario's
+population sets the switch. See `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`.
 
 **Seen on one walk.** No settlement pool names a work site, so a look fixture stands every one
 on a street per trade; see `mods/skelly.deadvox.scenario.buildings.work-sites-look/README.md`.

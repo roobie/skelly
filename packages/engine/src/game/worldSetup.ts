@@ -79,10 +79,8 @@ const SCENARIO_SITES: Record<ScenarioKind, (options: ScenarioSiteOptions) => Sit
       throw new Error('Expected composedSite scenario');
     }
     const composed = composeLayout(seed, registry, scenario);
-    return new AuthoredSite(seed, registry, scale, composed.layout, {
-      authoredMarkers: scenario.population.authoredMarkers,
-      eventRules: composed.eventRules,
-    });
+    const layout = { ...composed.layout, authoredMarkers: scenario.population.authoredMarkers };
+    return new AuthoredSite(seed, registry, scale, layout, { eventRules: composed.eventRules });
   },
 };
 

@@ -69,13 +69,13 @@ export class AuthoredSite implements Site {
 
   readonly eventRules: readonly import('./schema/scenarios.ts').EventRuleDef[];
 
-  // biome-ignore lint/complexity/useMaxParams: Scenario population and resolved events are runtime metadata, not authored layout fields.
+  // biome-ignore lint/complexity/useMaxParams: Resolved event rules are scenario metadata, not authored layout fields.
   constructor(
     seed: number,
     registry: Registry,
     scale: Scale,
     layout: SiteLayoutDef,
-    options: { authoredMarkers?: boolean; eventRules?: readonly import('./schema/scenarios.ts').EventRuleDef[] } = {},
+    options: { eventRules?: readonly import('./schema/scenarios.ts').EventRuleDef[] } = {},
   ) {
     this.eventRules = options.eventRules ?? [];
     this.seed = seed;
@@ -178,7 +178,7 @@ export class AuthoredSite implements Site {
       data: { catalogue: catalogue?.terrain, trees, litter, sand: terrain.sand },
       placements: terrainPlacements(this.placements),
     };
-    const markers = (options.authoredMarkers === false ? [] : this.placements.flatMap(placedSpawns)).map((marker) => ({
+    const markers = (layout.authoredMarkers === false ? [] : this.placements.flatMap(placedSpawns)).map((marker) => ({
       type: marker.actor,
       ...(marker.outfitMix === undefined ? {} : { outfitMix: marker.outfitMix }),
       pos: marker.pos,
