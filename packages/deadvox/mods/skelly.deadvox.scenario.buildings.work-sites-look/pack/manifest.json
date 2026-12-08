@@ -1,6 +1,7 @@
 {
   "dependencies": [
     "skelly.basic-recipes",
+    "skelly.deadvox.buildings",
     "skelly.deadvox.work-sites",
     "skelly.hand-tools",
     "skelly.light-sources",

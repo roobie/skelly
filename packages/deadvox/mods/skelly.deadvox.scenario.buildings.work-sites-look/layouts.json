@@ -2,117 +2,136 @@
   "layouts": [
     {
       "actors": [],
+      "authoredMarkers": false,
       "bounds": {
         "x0": -12,
-        "x1": 169,
+        "x1": 271,
         "z0": -16,
-        "z1": 220
+        "z1": 58
       },
       "buildings": [
         {
           "position": [0, 21, 0],
           "rotation": 0,
-          "template": "construction_site_office"
+          "style": "village_shop_render",
+          "template": "village_shop"
         },
         {
-          "position": [13, 21, 0],
-          "rotation": 0,
-          "template": "construction_materials_store"
-        },
-        {
-          "position": [28, 21, 0],
-          "rotation": 0,
-          "template": "construction_building_site"
-        },
-        {
-          "position": [50, 21, 0],
-          "rotation": 0,
-          "template": "construction_contractors_depot"
-        },
-        {
-          "position": [0, 21, 44],
+          "position": [16, 21, 0],
           "rotation": 0,
           "template": "military_checkpoint"
         },
         {
-          "position": [14, 21, 44],
+          "position": [30, 21, 0],
           "rotation": 0,
           "template": "military_barrack_block"
         },
         {
-          "position": [35, 21, 44],
+          "position": [51, 21, 0],
           "rotation": 0,
-          "template": "military_armoury"
+          "template": "construction_building_site"
         },
         {
-          "position": [60, 21, 44],
+          "position": [73, 21, 0],
           "rotation": 0,
           "template": "military_supply_depot"
         },
         {
-          "position": [0, 21, 88],
-          "rotation": 0,
-          "template": "medical_aid_post"
-        },
-        {
-          "position": [13, 21, 88],
-          "rotation": 0,
-          "template": "medical_clinic"
-        },
-        {
-          "position": [33, 21, 88],
+          "position": [96, 21, 0],
           "rotation": 0,
           "template": "medical_health_centre"
         },
         {
-          "position": [0, 21, 132],
+          "position": [119, 21, 0],
           "rotation": 0,
-          "template": "laboratory_field_station"
+          "template": "construction_contractors_depot"
         },
         {
-          "position": [16, 21, 132],
+          "position": [142, 21, 0],
           "rotation": 0,
           "template": "laboratory_research_block"
         },
         {
-          "position": [0, 21, 176],
+          "position": [168, 21, 0],
           "rotation": 0,
-          "template": "industry_goods_shed"
+          "template": "industry_freight_warehouse"
         },
         {
-          "position": [18, 21, 176],
+          "position": [0, 21, 29],
+          "rotation": 0,
+          "style": "rural_outbuilding",
+          "template": "rural_garage"
+        },
+        {
+          "position": [10, 21, 29],
+          "rotation": 0,
+          "storeys": 1,
+          "template": "workshop_hall"
+        },
+        {
+          "position": [28, 21, 29],
+          "rotation": 0,
+          "template": "medical_aid_post"
+        },
+        {
+          "position": [41, 21, 29],
+          "rotation": 0,
+          "template": "construction_site_office"
+        },
+        {
+          "position": [54, 21, 29],
           "rotation": 0,
           "template": "industry_fuel_store"
         },
         {
-          "position": [32, 21, 176],
+          "position": [68, 21, 29],
           "rotation": 0,
           "template": "industry_machine_shop"
         },
         {
-          "position": [46, 21, 176],
+          "position": [82, 21, 29],
           "rotation": 0,
-          "template": "industry_scrap_yard"
+          "template": "construction_materials_store"
         },
         {
-          "position": [65, 21, 176],
+          "position": [97, 21, 29],
+          "rotation": 0,
+          "template": "laboratory_field_station"
+        },
+        {
+          "position": [113, 21, 29],
+          "rotation": 0,
+          "template": "industry_goods_shed"
+        },
+        {
+          "position": [131, 21, 29],
           "rotation": 0,
           "template": "industry_sawmill"
         },
         {
-          "position": [83, 21, 176],
+          "position": [149, 21, 29],
+          "rotation": 0,
+          "template": "medical_clinic"
+        },
+        {
+          "position": [169, 21, 29],
+          "rotation": 0,
+          "template": "industry_scrap_yard"
+        },
+        {
+          "position": [188, 21, 29],
           "rotation": 0,
           "template": "industry_metalworks"
         },
         {
-          "position": [106, 21, 176],
+          "position": [211, 21, 29],
           "rotation": 0,
           "template": "industry_fuel_depot"
         },
         {
-          "position": [129, 21, 176],
+          "position": [234, 21, 29],
           "rotation": 0,
-          "template": "industry_freight_warehouse"
+          "template": "military_armoury"
         }
       ],
       "demo": true,
@@ -124,37 +143,22 @@
       },
       "player": {
         "bearing": 90,
-        "position": [-8, 21.5, -5]
+        "position": [13, 21.5, -5]
       },
       "terrain": [],
       "tracks": [
         {
-          "points": [[-8, -5], [165, -5]],
+          "points": [[-8, -5], [267, -5]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 39], [165, 39]],
+          "points": [[-8, 24], [267, 24]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 83], [165, 83]],
-          "surface": "asphalt",
-          "width": 6
-        },
-        {
-          "points": [[-8, 127], [165, 127]],
-          "surface": "asphalt",
-          "width": 6
-        },
-        {
-          "points": [[-8, 171], [165, 171]],
-          "surface": "asphalt",
-          "width": 6
-        },
-        {
-          "points": [[-8, -5], [-8, 171]],
+          "points": [[-8, -5], [-8, 24]],
           "surface": "asphalt",
           "width": 6
         }

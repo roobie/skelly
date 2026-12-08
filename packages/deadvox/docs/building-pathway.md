@@ -827,7 +827,9 @@ building without the people who were in it would be another building; a composed
 population sets the switch. See `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`.
 
 **Seen on one walk.** No settlement pool names a work site, so a look fixture stands every one
-on a street per trade; see `mods/skelly.deadvox.scenario.buildings.work-sites-look/README.md`.
+empty along two streets, the sites of more than one storey beside the village shop and the rest
+beside a garage and the workshop hall, so each is judged against a building already accepted;
+see `mods/skelly.deadvox.scenario.buildings.work-sites-look/README.md`.
 How they sit on open land is Holdout's destinations look to show; see
 `mods/skelly.deadvox.scenario.holdout.destinations-look/README.md`.
 
