@@ -300,6 +300,11 @@ export const ActorSchema = strictObject({
   breathes: optional(vBoolean(), true),
   figure: optional(picklist(Object.keys(FIGURE_VARIANTS) as ActorModel[])),
   /**
+   * The actor type whose built figures this one draws, so a type can differ in behaviour while sharing a baked body.
+   * See `src/core/schema/actors.ts`, `actorFigureOwner`.
+   */
+  figureOf: optional(Id),
+  /**
    * The uniform scale a fused mass's built body was baked at, not a further multiplier: resizing changes the body in
    * the asset pipeline, and admission holds this value to the built body's scale. See `src/core/content.ts`, `figureTypeIssues`.
    */
@@ -1173,6 +1178,10 @@ export const actorClipIssues = (body: ActorBody, clips: ActorClips): string[] =>
 
 /** The registry key of one built figure, named as the asset submodule names its files. */
 export const actorFigureKey = (type: string, seed: number): string => `${type}.${seed}`;
+
+/** The actor type whose built figures a type draws: the one it borrows from, else itself. */
+export const actorFigureOwner = (type: { readonly id: string; readonly figureOf?: string | undefined }): string =>
+  type.figureOf ?? type.id;
 
 const FIGURE_KEY = /^(.+)\.(\d+)$/;
 

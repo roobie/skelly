@@ -8,7 +8,7 @@
       {
         id: 'holding_wave_%d' % (n + 1),
         trigger: { kind: 'elapsed', afterGameHours: first + n * gap },
-        effects: [{ kind: 'releaseHorde', actor: row.actor, count: row.count, at: anchors }],
+        effects: [{ kind: 'releaseHorde', members: [{ actor: row.actor, count: row.count }], at: anchors }],
       }
       for n in std.range(0, count - 1)
     ],

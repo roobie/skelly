@@ -5,142 +5,142 @@
         {
           "chance": 1,
           "position": [2, 21, -17],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [3, 21, -17],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [4, 21, -17],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [2, 21, -18],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [3, 21, -18],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [4, 21, -18],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [17, 21, -17],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [19, 21, -17],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [21, 21, -17],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [17, 21, -15],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [21, 21, -15],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [17, 21, -13],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [19, 21, -13],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [21, 21, -13],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [34, 21, -13],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [35, 21, -13],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [36, 21, -13],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [34, 21, -12],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [35, 21, -12],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [36, 21, -12],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [1, 21, -22],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [4, 21, -22],
-          "type": "crawler"
+          "type": "lamp_crowd_crawler"
         },
         {
           "chance": 1,
           "position": [-31, 21, -36],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [-30, 21, -36],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [-29, 21, -36],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [-31, 21, -37],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [-30, 21, -37],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         },
         {
           "chance": 1,
           "position": [-29, 21, -37],
-          "type": "shambler"
+          "type": "lamp_crowd_shambler"
         }
       ],
       "attemptPolicy": {
@@ -176,16 +176,19 @@
       },
       "buildings": [
         {
+          "grid": "test_house",
           "position": [4, 20.5, -4.5],
           "rotation": 0,
           "template": "test_house_home"
         },
         {
+          "grid": "test_house",
           "position": [-5, 20.5, -7],
           "rotation": 0,
           "template": "test_house_shed"
         },
         {
+          "grid": "test_house",
           "position": [-22, 20.5, -12],
           "rotation": 0,
           "template": "test_house_garage"
@@ -226,6 +229,7 @@
           "template": "test_house_loose_wardrobe"
         },
         {
+          "grid": "test_house",
           "position": [-12.5, 20.5, -3],
           "rotation": 0,
           "template": "test_house_showroom"
@@ -271,6 +275,7 @@
         "capacity": 3,
         "facing": "s",
         "focusDistance": 1,
+        "grid": "test_house",
         "row": [-12, 21.5, -1],
         "slots": [],
         "spacing": 1

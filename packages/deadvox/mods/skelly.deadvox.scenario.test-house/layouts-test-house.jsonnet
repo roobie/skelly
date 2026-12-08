@@ -36,10 +36,12 @@ local liquidRecoveryStock = [
       level: 19.5, shore: 2,
       polygon: [[-165, 115], [-120, 35], [25, 20], [165, 35], [225, 115], [165, 195], [25, 215], [-120, 195]],
     }],
+    // The shed's sources and breaker supply the house, the garage, the showroom's battery charger and the showroom
+    // slots: one property, one grid.
     buildings: [
-      { template: 'test_house_home', position: [4, 20.5, -4.5], rotation: 0 },
-      { template: 'test_house_shed', position: [-5, 20.5, -7], rotation: 0 },
-      { template: 'test_house_garage', position: [-22, 20.5, -12], rotation: 0 },
+      { template: 'test_house_home', grid: 'test_house', position: [4, 20.5, -4.5], rotation: 0 },
+      { template: 'test_house_shed', grid: 'test_house', position: [-5, 20.5, -7], rotation: 0 },
+      { template: 'test_house_garage', grid: 'test_house', position: [-22, 20.5, -12], rotation: 0 },
       { template: 'test_house_garage_ladder', position: [-22.5, 20.5, -8.5], rotation: 0 },
       { template: 'test_house_garden_wall', position: [-2, 20.5, 4.5], rotation: 0 },
       { template: 'test_house_path', position: [-4, 20.5, -1], rotation: 0 },
@@ -48,7 +50,7 @@ local liquidRecoveryStock = [
       { template: 'test_house_sign', position: [-2, 20.5, 0.5], rotation: 0 },
       { template: 'test_house_loose_wardrobe', position: [-2, 20.5, -3], rotation: 0 },
       // East of both bays' drive-out lanes.
-      { template: 'test_house_showroom', position: [-12.5, 20.5, -3], rotation: 0 },
+      { template: 'test_house_showroom', grid: 'test_house', position: [-12.5, 20.5, -3], rotation: 0 },
       // Behind the house, clear of the showroom deck; its doorway opens north.
       { template: 'test_house_reading_booth', position: [0, 20.5, -11.5], rotation: 0 },
     ],
@@ -89,6 +91,7 @@ local liquidRecoveryStock = [
         { furniture: 'workbench', items: liquidRecoveryStock },
       ],
       focusDistance: 1,
+      grid: 'test_house',
     },
     bays: bays,
     vehicles: [{ blueprint: 'hatchback', placementKey: 'testHouse.parked-hatchback' } + bays[0]],

@@ -41,7 +41,12 @@ const around = Array.from({ length: 81 }, (_, i): [number, number] => [(i % 9) -
 const devices = house.map((device, index): PlacedPowerDevice => {
   const [x, z] = around[index]!;
   const pos: Vec3 = [x, 1, z];
-  return { type: device.type, pos, entitySpec: { type: device.type, pos, size: [1, 1, 1], facing: 'n', fixed: true } };
+  return {
+    type: device.type,
+    pos,
+    grid: device.grid,
+    entitySpec: { type: device.type, pos, size: [1, 1, 1], facing: 'n', fixed: true },
+  };
 });
 const registry = {
   ...base,
@@ -222,7 +227,7 @@ describe('house supply and player controls', () => {
     const saved = f.snapshot();
     const decoded = await decodeSave(await encodeFixture(saved), { version: formatVersion, contentLookup });
     const restored = fixture(43_200, decoded.snapshot);
-    expect(restored.session.power!.network.snapshot()).toEqual(saved.world.power);
+    expect(restored.session.power!.snapshot()).toEqual(saved.world.power);
     expect(restored.powered().every((powered) => !powered)).toBe(true);
     expect(restored.command('switch', true)).toBeUndefined();
     expect(restored.powered().every(Boolean)).toBe(true);
@@ -238,7 +243,7 @@ describe('house supply and player controls', () => {
     const decoded = await decodeSave(await encodeFixture(saved), { version: formatVersion, contentLookup });
     const restored = fixture(0, decoded.snapshot, false, pace);
     const { network } = restored.session.power!;
-    expect(network.snapshot()).toEqual(saved.world.power);
+    expect(restored.session.power!.snapshot()).toEqual(saved.world.power);
     const boundary = simTimestamp(restored.session.sim.time);
     f.session.power!.network.advance(boundary);
     network.advance(boundary);
