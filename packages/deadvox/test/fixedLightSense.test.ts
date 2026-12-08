@@ -39,6 +39,7 @@ const registry = {
 const device = (type: string, pos: Vec3, size: readonly number[]): PlacedPowerDevice => ({
   type,
   pos,
+  grid: 'fixture',
   entitySpec: { type, pos, size: [...size] as Vec3, facing: 'n', fixed: true },
 });
 

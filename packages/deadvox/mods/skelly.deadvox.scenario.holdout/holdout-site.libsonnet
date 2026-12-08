@@ -2,11 +2,12 @@ local waves = import 'waves.libsonnet';
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 local context = { usage: ['Residential'], tier: 'Tier1' };
 // The bounds are centred on a paper-map sheet centre, see `packages/engine/src/core/paperMap.ts`, `paperMapBounds`;
-// the shelter, the hub every other ask is placed from, stands at that centre.
+// the home, the hub every other ask is placed from, stands at that centre.
 local bounds = { x0: -244, z0: -244, x1: 756, z1: 756 };
 local shelterAt = [(bounds.x0 + bounds.x1) / 2, (bounds.z0 + bounds.z1) / 2];
 local house = import 'holdout-house.libsonnet';
 local plant = import 'holdout-plant.libsonnet';
+local home = import 'holdout-home.libsonnet';
 local destinations = import 'holdout-destinations.libsonnet';
 // A few small groups walk the land between destinations, so the open ground is not safe by default.
 local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
@@ -49,6 +50,7 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
   waveDay: 24 * 3,
   debugWaveDay: 0.1,
   shelter: house,
+  home: home,
   stockpiles: [starterStockpile, boardStockpile, sheetStockpile],
   plant: plant,
   destinations: destinations,
@@ -72,7 +74,8 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
     start: { ask: 'shelter' },
     placement: { apronMetres: 2, attempts: 1000 },
     asks: [
-      { kind: 'place', id: 'shelter', template: house.id, at: shelterAt },
+      // The shelter ask places the whole home compound, the plant with it.
+      { kind: 'place', id: 'shelter', template: home.id, at: shelterAt },
       {
         kind: 'place', id: 'starter_stockpile', template: starterStockpile.id, supplies: ['building_materials'],
         distance: { from: 'shelter', curve: [[0, 8], [80, 8], [180, 1], [260, 0]] },
@@ -85,14 +88,9 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
         kind: 'place', id: 'sheet_stockpile', template: sheetStockpile.id, supplies: ['building_materials'],
         distance: { from: 'shelter', curve: [[0, 1], [100, 3], [300, 2], [450, 0]] },
       },
-      // Far enough that power is a trip, near enough that the first days can make it.
-      {
-        kind: 'place', id: 'power_plant', template: plant.plant.id,
-        distance: { from: 'shelter', curve: [[0, 0], [60, 1], [150, 3], [250, 1], [350, 0]] },
-      },
       {
         kind: 'place', id: 'plant_stores', template: plant.stores.id, supplies: ['plant_spares'],
-        distance: { from: 'power_plant', curve: [[0, 0], [20, 2], [80, 2], [150, 0]] },
+        distance: { from: 'shelter', curve: [[0, 0], [20, 2], [80, 2], [150, 0]] },
       },
       destinations.fill,
     ],

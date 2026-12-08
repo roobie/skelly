@@ -4,6 +4,7 @@ read_if:
   - you're changing Holdout's power plant, wave attention or high-ground threats
   - you're authoring Holdout PoIs or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
+  - you're changing Holdout's home compound, or what shares the plant's grid
   - you're changing the destination classes, their counts, occupants or the destinations-look fixture
   - you're selecting Holdout phase questions or designing modular plant repair
   - you're changing a P1 mechanism (housing slots, part-gated modules, ruin, part service) or its fixture start
@@ -27,7 +28,7 @@ The map is a 1 × 1 km square with one self-contained point of interest wholly i
 most 100 m × 100 m cells. Cell containment gives every part of the map a distinct
 destination without letting a large compound consume its neighbours; an empty map leaves
 exploring nothing to find and waves nothing to interrupt. A fill ask places them after
-the shelter, the plant and the guaranteed supplies; see
+the home and the guaranteed supplies; see
 `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Fill asks", and
 `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`.
 [Site placement and the start](#site-placement-and-the-start) owns what containment means. To review the
@@ -38,7 +39,7 @@ Destinations come in classes of rising worth, and most are small: a few great pr
 more good finds, many ordinary sites, and the rest small finds or open ground; see
 `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `fill`. A few great
 prizes among many small ones gives a trip a reason and a choice; an even spread would
-make every direction the same. The valuable classes lean away from the shelter so the
+make every direction the same. The valuable classes lean away from home so the
 first days' trips are short and the best finds are far. Size, danger and loot usually
 rise together but are separate content values, so a quiet rich site or a crowded poor
 one stays possible.
@@ -66,13 +67,12 @@ landmark rather than a random substitute for another kind of home resource.
 
 ## Site placement and the start
 
-The shelter is the hub of the site and takes a fixed spot in the middle of the map, for two reasons: the supplies,
-the plant and the valuable destination classes are placed by distance from it, directly or through the plant, so its
-spot decides whether they fit; and the start must sit mid-sheet so its kit map covers the land around it. The
-shelter's spot is the centre of one of the four middle cells, not the centre of the bounds: a cell grid aligned to
-the bounds puts that centre on four cell corners, so no cell could hold the shelter whole. Both reasons hold half a
-cell's diagonal from the centre, a player cannot see the offset, and the map's size is a rough size rather than a
-hard number. Map size and cell size are content. See `packages/engine/src/core/schema/scenarios.ts`,
+The home is the hub of the site and takes a fixed spot in the middle of the map, for two reasons: the supplies, the
+plant's stores and the valuable destination classes are placed by distance from it, so its spot decides whether they
+fit; and the start must sit mid-sheet so its kit map covers the land around it. The home's corner stands at the
+centre of the bounds. A cell grid aligned to the bounds puts that centre on four cell corners, and a placement's
+position is its building's corner, so the home lies within one of the four middle cells rather than across them. Map
+size and cell size are content. See `packages/engine/src/core/schema/scenarios.ts`,
 `PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/holdoutStart.test.ts` for the property that the start
 lies on its kit sheet.
 
@@ -117,6 +117,20 @@ the plot's entrance rather than preserving the old house's entrance. Visual revi
 uses `mods/skelly.deadvox.scenario.holdout.condition-look/README.md`, "Shelter condition look",
 so judging the breach and condition does not require a supply trip or surviving a wave.
 
+## Home compound
+
+The plant is the home: the shelter plot and the plant's hall stand together as one home compound, which the start ask
+places as one building. A home apart from its most valuable installation would split what the player defends between
+two places a trip apart, and the waves the plant draws would come to a spot the player does not live in. One building
+is also one grid, so the plant powers the home's equipment with no cable, and nothing beyond the compound draws on it;
+see `docs/electricity.md`, "Authored building wiring", for the grid rule and what carries power between grids.
+
+The compound is its own assembly of the shared breached plot and the plant's hall, not a Holdout fork of the plot, so
+the plot stays the shared building the condition look compares with its intact twin. The hall stands beside the
+plot with its door by the yard path. The hall is its own assembly too, so a look can place the plant without the
+home. See `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet` and
+`mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `plant`.
+
 ## Supplies and progression
 
 A rich site supplies most essentials in its speciality, not everything the player could
@@ -145,9 +159,11 @@ The cross-kind rule and phased adoption belong to
 inspection from making every component permanent save data.
 
 Each output module is a separate source with content-authored required slots and
-capacity, on one bus. A single-module plant uses the same mechanism; later progression
-adds modules through content rather than a second repair system. Reuse
-`packages/engine/src/core/sitePower.ts`, `SitePower`, for the shared bus. Do not average
+capacity, and every module of the plant supplies the home compound's one grid. A
+single-module plant uses the same mechanism; later progression adds modules through
+content rather than a second repair system. Reuse
+`packages/engine/src/core/sitePower.ts`, `SitePower`, which wires each placement's
+grid; see `holdout.md`, "Home compound". Do not average
 part conditions into output: a pristine casing must not compensate for a ruined
 controller. Modules convert energy from the shared heat source. Whether that source
 caps their combined output remains open; any such ceiling belongs in content. Temperature will become part of the plant's simulation, so no mechanism may assume it never will: the heat source stays a quantity a later phase can model, not a constant built into code.
@@ -403,7 +419,7 @@ its switch intent stays as it was; see `packages/engine/src/core/sitePower.ts`,
 
 World-mounted instruments make plant state discoverable without a temporary plant screen.
 Each housing needs its own reading because a fault in one module is not a fault in every
-source on the pooled bus. The period industrial look makes the housing read as maintainable
+source on the pooled grid. The period industrial look makes the housing read as maintainable
 machinery; its enamel, brass, ivory and incandescent treatment belongs in
 `packages/mods/skelly.electric-power/plant-instruments.libsonnet`, `panel` and `run`.
 
