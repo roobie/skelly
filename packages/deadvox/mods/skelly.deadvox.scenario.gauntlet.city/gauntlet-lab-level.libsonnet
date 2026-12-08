@@ -177,8 +177,9 @@ local stair = {
         else empty
         for y in std.range(0, height - 2)
       ];
+      // A bay only ever stands in its level, whose range its stock rolls in, so validation judges it in that range.
       {
-        id: prefix + '_bay_' + d.id, size: [4, height - 1, 4], style: 'concrete_lab', lootContext: level.context,
+        id: prefix + '_bay_' + d.id, size: [4, height - 1, 4], style: 'concrete_lab', lootContext: level.context + level.range,
         palette: { '.': { role: 'opening', material: 'air' }, p: { role: 'interior_floor', material: d.room.finish.floor }, '=': { role: 'shell', material: d.room.finish.wall },
           L: { furniture: if d.fixture == 'broken' then 'gauntlet_lab_fixture_broken' else 'lab_fixture' },
         } + { [glyph]: { furniture: if std.type(kit.furniture[glyph]) == 'object' then kit.furniture[glyph].id else kit.furniture[glyph],

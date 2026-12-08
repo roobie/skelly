@@ -6,7 +6,8 @@ import { StressCity } from '@skelly/engine/internal/core/city.ts';
 import { dropSpots } from '@skelly/engine/internal/core/inventory.ts';
 // biome-ignore lint/performance/noNamespaceImport: The spy observes the actual site-to-selector handoff.
 import * as selection from '@skelly/engine/internal/core/loot.ts';
-import { placementLootIssues } from '@skelly/engine/internal/core/placementLoot.ts';
+import { placementLootIssues, templateStockIssues } from '@skelly/engine/internal/core/placementLoot.ts';
+import type { TemplateDef } from '@skelly/engine/internal/core/schema.ts';
 import { lootSourcesOf, type Site } from '@skelly/engine/internal/core/site.ts';
 import { compileTemplate, placedPieces } from '@skelly/engine/internal/core/templates.ts';
 import { PILE_GRID } from '@skelly/engine/inventory';
@@ -105,7 +106,7 @@ describe('loot source routing', () => {
       lootContext: { usage: ['Hunting'], tier: 'Tier1', lowerTiers: true },
       palette: {
         A: { furniture: 'fixture_container', loot: 'fixture_source', lootTier: 'Tier2', items: [{ item: stock }] },
-        B: { furniture: 'fixture_container', loot: 'fixture_source' },
+        B: { furniture: 'fixture_container' },
         C: { furniture: 'fixture_container', loot: 'fixture_source', lootTier: 'Tier3' },
       },
       layers: [['ABC']],
@@ -426,5 +427,94 @@ describe('loot source routing', () => {
     expect(f.session.inventory.locate(held)).toMatchObject({ kind: 'pile' });
     expect(f.moveSounds).toHaveLength(1);
     expect(f.notice).not.toHaveBeenCalled();
+  });
+});
+
+describe('a stocked table must admit an item', () => {
+  const PoliceStock = 'fixture_police_stock';
+  const Tier1Stock = 'fixture_tier1_stock';
+  /** The fixture registry with a leaf only Police admits, a leaf only Tier1 admits, and tables over them. */
+  const admissionRegistry = (): Registry => {
+    const registry = fixtureRegistry();
+    const economies: [string, selection.ItemEconomy][] = [
+      [PoliceStock, { usage: ['Police'], tiers: ['Tier1', 'Tier2', 'Tier3'] }],
+      [Tier1Stock, { ...fixtureEconomy(), tiers: ['Tier1'] }],
+    ];
+    for (const [id, economy] of economies) {
+      registry.items.set(id, { ...registry.items.get(stock)!, id });
+      registry.itemEconomy.set(id, { id, ...economy, notLoot: false });
+    }
+    const tables: [string, ({ item: string } | { table: string } | { nothing: true })[]][] = [
+      ['fixture_police', [{ item: PoliceStock }]],
+      ['fixture_police_nested', [{ table: 'fixture_police' }]],
+      ['fixture_nested_admitted', [{ table: 'fixture_police' }, { table: 'fixture_source' }]],
+      ['fixture_tier1', [{ item: Tier1Stock }]],
+      ['fixture_empty', [{ nothing: true }]],
+    ];
+    for (const [id, entries] of tables) {
+      registry.loot.set(id, {
+        id,
+        rolls: [1, 1],
+        entries: entries.map((entry, index) => ({ id: `row_${index}`, weight: 1, ...entry })),
+      });
+    }
+    return registry;
+  };
+  const Residential: selection.LootContext = { usage: ['Residential'], tier: 'Tier1' };
+  /** The paths of a one-cell template's stock issues that name a table admitting nothing. */
+  const deadTablePaths = (
+    registry: Registry,
+    lootContext: selection.LootContext,
+    entry: TemplateDef['palette'][string],
+  ): string[] =>
+    templateStockIssues(
+      registry,
+      compileTemplate(registry, {
+        id: 'fixture_stock',
+        lootContext,
+        size: [1, 1, 1],
+        palette: { F: entry },
+        layers: [['F']],
+      }),
+    )
+      .filter(([, message]) => message.includes('names no item its source context admits'))
+      .map(([path]) => path);
+
+  it('reports a container whose table names no item its source context admits', () => {
+    const registry = admissionRegistry();
+    const container = (loot: string) => ({ furniture: 'fixture_container', loot });
+    expect(deadTablePaths(registry, Residential, container('fixture_police'))).toEqual(['.pieces[0].loot']);
+    expect(deadTablePaths(registry, Residential, container('fixture_source'))).toEqual([]);
+  });
+
+  it('leaves a table of only nothing rows alone, as empty by design', () => {
+    const registry = admissionRegistry();
+    const container = { furniture: 'fixture_container', loot: 'fixture_empty' };
+    expect(deadTablePaths(registry, Residential, container)).toEqual([]);
+    expect(deadTablePaths(registry, Residential, { ...container, loot: 'fixture_police' })).toEqual([
+      '.pieces[0].loot',
+    ]);
+  });
+
+  it('follows a nested table to its leaves', () => {
+    const registry = admissionRegistry();
+    const container = (loot: string) => ({ furniture: 'fixture_container', loot });
+    expect(deadTablePaths(registry, Residential, container('fixture_police_nested'))).toEqual(['.pieces[0].loot']);
+    expect(deadTablePaths(registry, Residential, container('fixture_nested_admitted'))).toEqual([]);
+  });
+
+  it('reports a ground table supply that names no item its source context admits', () => {
+    const registry = admissionRegistry();
+    const ground = (table: string) => ({ groundLoot: { kind: 'table' as const, table } });
+    expect(deadTablePaths(registry, Residential, ground('fixture_police'))).toEqual(['.groundLoot[0].supply.table']);
+    expect(deadTablePaths(registry, Residential, ground('fixture_source'))).toEqual([]);
+  });
+
+  it('judges a tier above every leaf by whether the context reaches lower tiers', () => {
+    const registry = admissionRegistry();
+    const container = { furniture: 'fixture_container', loot: 'fixture_tier1' };
+    const prize: selection.LootContext = { usage: ['Residential'], tier: 'Tier2' };
+    expect(deadTablePaths(registry, prize, container)).toEqual(['.pieces[0].loot']);
+    expect(deadTablePaths(registry, { ...prize, lowerTiers: true }, container)).toEqual([]);
   });
 });
