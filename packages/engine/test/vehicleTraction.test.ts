@@ -108,17 +108,15 @@ describe('tractionOf', () => {
 
   it('launches a coupled all-wheel drive that spins every tyre at its friction, rolling only slowing the wheels', () => {
     const launch = first(car([FRONT, REAR], { coupled: true, lowRange: 4 }));
-    const low = tractionOf(car([FRONT, REAR], { coupled: true, lowRange: 4 }), WORLD).find(
-      ({ range }) => range === 'low',
-    )!;
+    const low = lowOf(car([FRONT, REAR], { coupled: true, lowRange: 4 }));
     expect(launch.launchLimit).toBe('torque');
     expect(low.launchLimit).toBe('grip');
     expect(low.launchAcceleration).toBeCloseTo(WORLD.gravity * TYRE.longitudinal.friction, 6);
   });
 
   it('grips harder on the driven rear and softer on the driven front as the pull leans the weight back', () => {
-    const rear = tractionOf(car([REAR], { lowRange: 4 }), WORLD).find(({ range }) => range === 'low')!;
-    const front = tractionOf(car([FRONT], { lowRange: 4 }), WORLD).find(({ range }) => range === 'low')!;
+    const rear = lowOf(car([REAR], { lowRange: 4 }));
+    const front = lowOf(car([FRONT], { lowRange: 4 }));
     expect([rear.launchLimit, front.launchLimit]).toEqual(['grip', 'grip']);
     const halfWeight = (1200 * WORLD.gravity * TYRE.longitudinal.friction) / 2;
     expect(rear.gripNewtons).toBeGreaterThan(halfWeight);

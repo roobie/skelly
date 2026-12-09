@@ -151,7 +151,8 @@ const coupledGroups = ({ drive, wheels }: TractionBuild): readonly (readonly (re
  * What a group of coupled shafts pushes the ground with, `asked` and `grip` per wheel. Each shaft's wheels take its
  * torque in fixed parts, so a shaft holds until its weakest wheel lets go, and the coupling moves the rest to the
  * shafts that still hold. Once every shaft has a wheel spinning the coupling has nowhere left to move torque, and each
- * wheel pushes what its own torque and grip give, or what the shafts held at most, whichever is more.
+ * wheel pushes what its own torque and grip give, or what the shafts held at most, whichever is more: a lower bound,
+ * since the coupling still evens the spinning shafts out.
  */
 const groupPush = (
   shafts: readonly (readonly number[])[],

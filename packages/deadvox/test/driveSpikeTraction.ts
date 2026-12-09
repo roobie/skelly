@@ -28,10 +28,9 @@ export const predictionOf = ({ model }: Pick<ProbedCar, 'model'>): GearTraction[
 
 /**
  * How far a measured launch may stray from the predicted one, as a share of it. The prediction leaves out only what the
- * parts do not state: the tyre's slip below its peak, the suspension's pitch and the drag of the first metre. The
- * pitch weighs most on a build of three axles or more, whose springs share its weight otherwise than the lever rule.
+ * parts do not state: the tyre's slip below its peak, the suspension's pitch and the drag of the first metre.
  */
-export const LAUNCH_BAND = 0.12;
+export const LAUNCH_BAND = 0.08;
 /** How far the probe's grades stand below and above the predicted gradeability, as a share of it. */
 const GRADE_BAND = 0.15;
 /**
@@ -40,13 +39,16 @@ const GRADE_BAND = 0.15;
  */
 const GRADE_SLACK = 0.03;
 
+/** How near its tyres' grip, as a share of it, a gear's pull on the level leaves which of them spins to chance. */
+const GRIP_EDGE = 0.08;
+
 /**
- * Whether a gear's pull on the level is within the launch band of what its tyres hold. Which of its driven tyres spin
+ * Whether a gear's pull on the level is within `GRIP_EDGE` of what its tyres hold. Which of its driven tyres spin
  * is then settled by what the prediction leaves out, such as the drive's torque leaning the body onto one of them, so
  * a manual box's clutch may close by wheelspin or slip on until it stalls.
  */
 const atEdgeOfGrip = ({ pullNewtons, gripNewtons }: GearTraction): boolean =>
-  Math.abs(pullNewtons / gripNewtons - 1) < LAUNCH_BAND;
+  Math.abs(pullNewtons / gripNewtons - 1) < GRIP_EDGE;
 
 /**
  * The grades the probe holds a gear to: one it must climb, and one it must not. It holds none it must climb where the
