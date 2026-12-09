@@ -125,13 +125,16 @@ A row whose pool's `atMost` caps run out before its cells do is a content mistak
 refuses a mix row that asks more cells than its pool can give; see
 `packages/engine/src/core/composeFill.ts`, `fillShapeIssues`. Caps count within one row's draw and a
 mix row's count is authored, so that bound needs no seed. The rest row asks a share of whatever cells
-the seed left free, so a capped rest pool can still fall short on one seed and not on another; that
-is the only short row a seed can have, and validation cannot see it without composing seeds.
+the seed left free, so a capped rest pool can still fall short on one seed and not on another. A mix
+row claims only free cells with weight under its distance curve, and how many of those the asks
+before it leave free depends on the seed, so it can claim fewer cells than it asks. Validation
+cannot see either shortfall without composing seeds.
 
 The composer records what became of every cell and how far each row fell short, because a review of
-one seed must show what is missing rather than leave it silently empty, and the review map's seed
-sweep reads the same counts. See `packages/engine/src/core/composeLayout.ts`, `SiteComposition`, and
-`packages/deadvox/src/siteMapSweep.ts`, `sweepSeed`.
+one seed must show what is missing rather than leave it silently empty. A cell no row claimed carries
+no row's outcome, so a review reads a row's shortfall from its counts, through one projection that
+the review map and its seed sweep share. See `packages/engine/src/core/composeLayout.ts`,
+`SiteComposition`, and `packages/deadvox/src/siteMapInspect.ts`, `rowShortfall`.
 
 A row may stand occupants around its buildings, as explicit layout actors on open ground near each
 one. Most buildings carry no spawn markers, and a destination's danger should follow the row that

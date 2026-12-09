@@ -325,6 +325,25 @@ export interface NotPlaced {
 }
 
 type FillRecord = SiteComposition['fills'][number];
+type FillRowRecord = FillRecord['rows'][number];
+
+/**
+ * Where a fill row's missing buildings went, from the composer's counts: cells it never claimed, since too few free
+ * cells carried weight; claimed cells its pool drew no building for, its `atMost` caps spent; and drawn buildings that
+ * found no room. Only unclaimed cells have no cell outcome to count, so the map and the sweep both read a row's
+ * shortfall here rather than from its cells.
+ */
+export interface RowShortfall {
+  unclaimed: number;
+  undrawn: number;
+  crowded: number;
+}
+
+export const rowShortfall = ({ asked, claimed, drawn, placed }: FillRowRecord): RowShortfall => ({
+  unclaimed: asked - claimed,
+  undrawn: claimed - drawn,
+  crowded: drawn - placed,
+});
 
 const boundsOf = (rects: readonly Rect[]): Rect | undefined =>
   rects.length === 0
@@ -336,18 +355,23 @@ const boundsOf = (rects: readonly Rect[]): Rect | undefined =>
         z1: Math.max(...rects.map(({ z1 }) => z1)),
       };
 
-/** A row that placed fewer than it asked for: its counts, and which of its cells stand empty and why. */
-const rowShortfall = ({ ask, cells }: FillRecord, row: FillRecord['rows'][number]): NotPlaced => {
+/**
+ * A row that placed fewer than it asked for: its counts, why each missing building is missing, and the bounds of its
+ * empty cells. An unclaimed cell has no place on the grid, so a row missing only those has nowhere to zoom.
+ */
+const rowNotPlaced = ({ ask, cells }: FillRecord, row: FillRowRecord): NotPlaced => {
+  const { unclaimed, undrawn, crowded } = rowShortfall(row);
   const empty = cells.filter(
     ({ fillRow, outcome }) => fillRow === row.fillRow && (outcome === 'crowded' || outcome === 'short'),
   );
-  const crowded = empty.filter(({ outcome }) => outcome === 'crowded').length;
   return {
     kind: 'short',
     label: `${ask} ${rowName(row.fillRow)} · ${row.pool}`,
     lines: [
       `Asked ${row.asked} · claimed ${row.claimed} · drew ${row.drawn} · placed ${row.placed}`,
-      `${crowded} of the ${row.asked - row.placed} missing crowded; ${empty.length - crowded} short, the pool ran out`,
+      ...(unclaimed > 0 ? [`${unclaimed} unclaimed: too few free cells with weight`] : []),
+      ...(undrawn > 0 ? [`${undrawn} undrawn: the pool's atMost caps ran out`] : []),
+      ...(crowded > 0 ? [`${crowded} crowded: the building drawn found no room`] : []),
     ],
     rect: boundsOf(empty.map(({ rect }) => rect)),
   };
@@ -383,7 +407,7 @@ export const notPlaced = (model: Pick<SiteMapModel, 'composition' | 'refusal'>):
           rect: cellRefusal?.rect ?? rect,
         }),
       ),
-    ...fill.rows.filter(({ asked, placed }) => placed < asked).map((row) => rowShortfall(fill, row)),
+    ...fill.rows.filter(({ asked, placed }) => placed < asked).map((row) => rowNotPlaced(fill, row)),
   ]);
   return [...refused, ...fills];
 };
