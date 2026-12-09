@@ -141,7 +141,9 @@ from home and so a prize near the start is the outlier. The half rule scales by 
 rare prize seldom fills half the seeds in any sector, so it flags no gaps, while an
 ordinary class flags every seed with a hole. The row of every destination also flags a
 seed whose relief left out a form or body of water, naming the rows short, because a left
-out form is no failure of any ask but changes the land a review is judging. Each flagged
+out form is no failure of any ask but changes the land a review is judging. It likewise flags
+a seed whose roads left a destination unjoined, naming the road, the target and why, because
+the destination still stands but off the network a review expects it on. Each flagged
 seed links to its map, keeping the sweep, so Back returns to the summary.
 
 A place ask's Placed column shows a dash: a place ask that misses refuses its seed, so it

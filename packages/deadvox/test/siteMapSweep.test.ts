@@ -8,12 +8,13 @@ const record = (
   seed: number,
   destinations: Destination[],
   rows: Row[] = [],
-  relief: SweepRecord['relief'] = [],
+  drawn: Partial<Pick<SweepRecord, 'relief' | 'unjoined'>> = {},
 ): SweepRecord => ({
   seed,
   destinations,
   rows,
-  relief,
+  relief: drawn.relief ?? [],
+  unjoined: drawn.unjoined ?? [],
 });
 /** A fill class's destination at a bearing and distance. */
 const shop = (bearing: number, distance = 100): Destination => ({ group: 'land', pool: 'shops', distance, bearing });
@@ -86,8 +87,8 @@ describe('the seed sweep summary', () => {
   it('counts refused and errored seeds apart, keeping them out of the rates and sectors', () => {
     const records: SweepRecord[] = [
       record(1, [home(0)]),
-      { seed: 2, refused: { ask: 'home' }, destinations: [], rows: [], relief: [] },
-      { seed: 3, error: 'no such start', destinations: [], rows: [], relief: [] },
+      { seed: 2, refused: { ask: 'home' }, destinations: [], rows: [], relief: [], unjoined: [] },
+      { seed: 3, error: 'no such start', destinations: [], rows: [], relief: [], unjoined: [] },
     ];
     const summary = sweepSummary(records);
     expect([summary.seeds, summary.built, summary.refused, summary.errored]).toEqual([3, 1, [2], [3]]);
@@ -100,9 +101,20 @@ describe('the seed sweep summary', () => {
   it('flags on the every-row a built seed whose relief left a row short, naming the row', () => {
     const lake = { row: 'lake', asked: 1, drawn: 0 };
     const hills = { row: 'hills', asked: 5, drawn: 5 };
-    const every = key([record(1, [home()], [], [hills]), record(2, [home()], [], [hills, lake])], 'All destinations');
+    const every = key(
+      [record(1, [home()], [], { relief: [hills] }), record(2, [home()], [], { relief: [hills, lake] })],
+      'All destinations',
+    );
     expect(every.outliers.filter(({ reason }) => reason === 'relief')).toEqual([
       { seed: 2, reason: 'relief', detail: 'lake 0 of 1' },
+    ]);
+  });
+
+  it('flags on the every-row a built seed that left a road unjoined, naming the road and why', () => {
+    const unjoined = { road: 'tracks', target: 'land:3,4', reason: 'no route' };
+    const every = key([record(1, [home()]), record(2, [home()], [], { unjoined: [unjoined] })], 'All destinations');
+    expect(every.outliers.filter(({ reason }) => reason === 'road')).toEqual([
+      { seed: 2, reason: 'road', detail: 'tracks to land:3,4 (no route)' },
     ]);
   });
 

@@ -17,6 +17,8 @@ export interface SweepRecord {
   rows: { ask: string; pool: string; asked: number; placed: number; crowded: number; short: number }[];
   /** Each relief row's forms or bodies asked for and drawn. */
   relief: { row: string; asked: number; drawn: number }[];
+  /** Each road a roads ask could not join to the network, by its class and target, with why. */
+  unjoined: { road: string; target: string; reason: string }[];
 }
 
 /** One seed's record from building its site; a refusal is a record, and so is any other failure. */
@@ -31,6 +33,7 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
       destinations: [],
       rows: [],
       relief: [],
+      unjoined: [],
     };
   }
   const rows = (site.composition?.fills ?? []).flatMap(({ ask, rows: fillRows, cells }) =>
@@ -54,12 +57,17 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
     ),
     rows,
     relief: (site.composition?.relief ?? []).map(({ row, asked, drawn }) => ({ row, asked, drawn })),
+    unjoined: (site.composition?.roads ?? []).flatMap(({ road, joins }) =>
+      joins.flatMap(({ target, outcome, reason }) =>
+        outcome === 'unjoined' ? [{ road, target, reason: reason ?? '' }] : [],
+      ),
+    ),
   };
 };
 
 type KeyKind = 'every' | 'place' | 'class';
 
-type SweepOutlierReason = 'refused' | 'crowded' | 'short' | 'near' | 'far' | 'gap' | 'error' | 'relief';
+type SweepOutlierReason = 'refused' | 'crowded' | 'short' | 'near' | 'far' | 'gap' | 'error' | 'relief' | 'road';
 
 export interface SweepOutlier {
   seed: number;
@@ -366,11 +374,23 @@ export const sweepSummary = (unordered: readonly SweepRecord[]): SweepSummary =>
         ]
       : [];
   });
+  // Likewise a road left unjoined: its destination still stands, only off the network.
+  const roads = built.flatMap(({ seed, unjoined }): SweepOutlier[] =>
+    unjoined.length > 0
+      ? [
+          {
+            seed,
+            reason: 'road',
+            detail: unjoined.map(({ road, target, reason }) => `${road} to ${target} (${reason})`).join(', '),
+          },
+        ]
+      : [],
+  );
   return {
     seeds: records.length,
     built: built.length,
     refused: records.filter(({ refused }) => refused).map(({ seed }) => seed),
     errored: records.filter(({ error }) => error !== undefined).map(({ seed }) => seed),
-    keys: [keySummary(records, built, every, [...errors, ...relief]), ...keys],
+    keys: [keySummary(records, built, every, [...errors, ...relief, ...roads]), ...keys],
   };
 };

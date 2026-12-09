@@ -35,6 +35,7 @@ const OUTLIER_ORDER: readonly SweepOutlier['reason'][] = [
   'far',
   'gap',
   'relief',
+  'road',
 ];
 
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) => {
