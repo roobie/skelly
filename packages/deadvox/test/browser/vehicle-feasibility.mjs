@@ -19,7 +19,7 @@ import { CONTACT_GROUP_PREFIX, defaultGroups } from './vehicle-feasibility-group
 const { firefox, webkit } = await import('playwright');
 
 /** A group's name is the first word of its step; the rest are the engines the step is limited to. */
-const groupNames = [...new Set(defaultGroups.map((step) => step.split(' ')[0]))];
+const groupNames = [...new Set(defaultGroups.map((step) => step.slice(0, `${step} `.indexOf(' '))))];
 const groups = [...groupNames, 'local-rapier'];
 const args = process.argv.slice(2);
 const group = args[0] !== undefined && groups.includes(args[0]) ? args.shift() : undefined;
