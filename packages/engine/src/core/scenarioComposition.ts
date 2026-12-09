@@ -486,16 +486,27 @@ export const startFixedLootIssues = (
 
 /** Every building a composed site's ask may place: its template, or each row of every pool it can draw from. */
 const askSources = (registry: Registry, ask: ComposedSiteDef['asks'][number]): string[] => {
+  if (ask.kind === 'compound') {
+    return ask.children.flatMap((child) =>
+      child.template === undefined ? poolSources(registry, [child.pool!]) : [child.template],
+    );
+  }
   if (ask.kind === 'place' && ask.template !== undefined) {
     return [ask.template];
   }
-  const pools = ask.kind === 'place' ? [ask.pool!] : [...ask.mix.map(({ pool }) => pool), ask.rest.pool];
-  return pools.flatMap((pool) =>
+  return poolSources(
+    registry,
+    ask.kind === 'place' ? [ask.pool!] : [...ask.mix.map(({ pool }) => pool), ask.rest.pool],
+  );
+};
+
+/** Every row each pool can draw. */
+const poolSources = (registry: Registry, pools: string[]): string[] =>
+  pools.flatMap((pool) =>
     (registry.mapPools.get(pool)?.choices ?? [])
       .filter(({ weight, atLeast }) => weight > 0 || atLeast !== undefined)
       .map(({ ref }) => ref.id),
   );
-};
 
 export const scenarioSources = (
   registry: Registry,

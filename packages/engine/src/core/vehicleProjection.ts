@@ -4,7 +4,14 @@ import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
 import type { Rect } from './site.ts';
 import type { SkyBlocker } from './skylight.ts';
-import { loadVehicleBlueprint, type PlacedFitting, placeFitting } from './vehicleBlueprint.ts';
+import { stowedMasses } from './stowage.ts';
+import {
+  type AssembledVehicle,
+  assembledVehicle,
+  loadVehicleBlueprint,
+  type PlacedFitting,
+  placeFitting,
+} from './vehicleBlueprint.ts';
 import type { VehicleInstance, VehicleInstances } from './vehicleInstances.ts';
 import {
   applyPose,
@@ -173,6 +180,14 @@ export const placedFittings = (registry: Registry, vehicle: VehicleInstance): re
       part: fitting.item.type,
       ...(fitting.item.cargo ? { cargo: fitting.item.cargo } : {}),
     }),
+  );
+
+/** The build as one rigid body at rest, as it stands now: its fittings and the kit stowed in them. */
+export const assembledBuild = (registry: Registry, vehicle: VehicleInstance): AssembledVehicle =>
+  assembledVehicle(
+    vehicle.blueprint ?? vehicle.placementKey,
+    placedFittings(registry, vehicle),
+    vehicle.fittings.flatMap((fitting) => stowedMasses(registry, fitting)),
   );
 
 const rigVehicle = (

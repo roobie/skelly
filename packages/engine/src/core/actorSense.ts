@@ -46,6 +46,8 @@ export interface PlayerSense {
   lightSeenFrom: number;
   /** Also the height of the light the player carries. */
   eyeHeightMetres: number;
+  /** The chest the player's stance holds above the feet (`stanceChests`); look never moves it, so aim at it stays put. */
+  chestHeightMetres: number;
   /** Direct sunlight at the player's position; omitted by isolated perception fixtures. */
   sunlit?: boolean | undefined;
   lightSources?: readonly SensedLightSource[] | undefined;

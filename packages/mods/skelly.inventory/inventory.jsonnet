@@ -23,7 +23,6 @@
       deadBodies: { capacity: 64, removeWhenEmpty: false, driftMetres: 2, rotSimSeconds: 7 * 24 * 60 * 60 },
       autoPlacementTallMinFreeAreaGainCells: 4,
       reachMetres: 2,
-      chestHeightMetres: 1,
       useReachMetres: 2,
       search: { minSimSeconds: 1, maxSimSeconds: 3, cellsForMax: 160 },
       throwFlightSimSeconds: 0.75,

@@ -33,7 +33,6 @@ local responses(blunt, cut, pierce, acid) = {
     knockoutRefusal: "I'm out cold",
     resources: { exertion: 'stamina' },
     exertion: { sprintPerSimSecond: 5, windedBelow: 10 },
-    proneEyeHeightMetres: 0.3,
     fragmentRegionHeights: { head: 0.85, torso: 0.45 },
     shockPerDamage: responses(2, 0, 0, 1),
     // Acid eats the outermost worn layer, so clothing is a consumable (`packages/deadvox/docs/acid-zombie.md`).

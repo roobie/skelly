@@ -7,7 +7,6 @@ local crouch = {
   senses: [
     {
       id: 'player', capability: 'player',
-      chestEyeFraction: 0.62,
       // Holding the crouch key this long lies down instead of toggling crouch.
       crouchProneHoldRealSeconds: 0.5,
       standing: { hearingRangeScale: 1, sightRangeScale: 1 },
