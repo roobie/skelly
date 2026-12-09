@@ -52,15 +52,21 @@ const memo = (compose: (ask: CompoundAskDef, seed: number) => Composed): Land =>
 /** The seed's whole Holdout land, composed once for every compound walked in it. */
 const wholeLand = memo((_ask, seed) => composeLayout(seed, registry, scenario));
 
+/** Cells along each side of a plan's land: one free ring round any cell, so a gate can open onto land as in the game. */
+const PLAN_LAND_CELLS = 3;
+
 /**
- * The compound alone on one flat cell of Holdout's grid, its start at its gate: the plan as a seed turns it, without
- * composing the whole land. Its walks read only its own children, so the rest of the land changes none of them.
+ * The compound alone in one cell of a small flat land of Holdout's grid, its start at its gate: the plan as a seed
+ * places and turns it, without composing the whole land. The land is more than its one cell because the game refuses a
+ * plan whose every gate opens off the land, and a one-cell land puts every gate at its edge. Its walks read only its
+ * own children, so the rest of the land changes none of them.
  */
 const planLand = memo((ask, seed) => {
   const { x0, z0 } = scenario.bounds;
+  const span = PLAN_LAND_CELLS * ask.cellMetres;
   const site: ComposedSiteDef = {
     ...scenario,
-    bounds: { x0, z0, x1: x0 + ask.cellMetres, z1: z0 + ask.cellMetres },
+    bounds: { x0, z0, x1: x0 + span, z1: z0 + span },
     relief: undefined,
     woodlands: [],
     start: { ask: ask.id, stand: 'door' },
