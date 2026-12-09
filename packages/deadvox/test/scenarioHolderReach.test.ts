@@ -1,5 +1,5 @@
-import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { cityGridOf } from '@skelly/engine/internal/core/cityPlan.ts';
+import { humanBodySearchBox } from '@skelly/engine/internal/core/deadBody.ts';
 import { reachTuning } from '@skelly/engine/internal/core/reach.ts';
 import { ScenarioRouteSpace } from '@skelly/engine/internal/core/scenarioRoute.ts';
 import { TEMPLATE_BLOCK_SIZE } from '@skelly/engine/internal/core/settlementSpawns.ts';
@@ -43,9 +43,9 @@ it('reaches a source held by an authored corpse at the body it seeds, though no 
   expect(space.holderReach([at[0] - 2, at[1], at[2]], at)).toBe(true);
   // The column is loaded by now, so an absent piece is the corpse's doing, not an unread chunk.
   expect(space.entities.at(...at)).toBeUndefined();
-  // The searched box is the figure's reach grown by how far the body may drift; a human figure's drawn radius stays under 2 m.
-  const { driftMetres } = claimed(registry.inventory, 'player')!.deadBodies;
-  const beyond = Math.ceil((reachTuning(registry).reachMetres + driftMetres + 2) / TEMPLATE_BLOCK_SIZE) + 1;
+  // Past the searched box's half-width by more than the reach limit, so the body is out of reach.
+  const { halfWidth } = humanBodySearchBox(registry, corpse.corpse!.figure, at, TEMPLATE_BLOCK_SIZE);
+  const beyond = Math.ceil(halfWidth + reachTuning(registry).reachMetres / TEMPLATE_BLOCK_SIZE) + 1;
   expect(space.holderReach([at[0] - beyond, at[1], at[2]], at)).toBe(false);
   expect(space.holderReach([at[0] - 2, at[1], at[2]], [at[0] + 2, at[1], at[2]])).toBeUndefined();
 });

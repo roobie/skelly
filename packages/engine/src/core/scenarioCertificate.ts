@@ -297,9 +297,7 @@ class Certificate {
   }
 
   stockAt(at: Readonly<Vec3>) {
-    const spawn = this.site
-      .furnitureIn(toChunk(at[0]), toChunk(at[2]))
-      .find((candidate) => candidate.spec.pos.join(',') === at.join(','));
+    const spawn = this.space.spawnAt(at);
     return spawn && [...spawn.loot, ...(spawn.surfaceLoot ?? [])];
   }
 

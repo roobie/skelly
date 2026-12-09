@@ -662,10 +662,10 @@ Authored and killed bodies therefore share one saved owner for looks, wounds, wo
 and carried stock, including pocket contents. Furniture must not remain a second owner.
 See `packages/engine/src/core/deadBody.ts`, `DeadBody`,
 `packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
-`packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`. Since no piece stands
-where an authored body lies, a route certificate reaches the stock such a body is promised at the box
-play searches the body in, so a body can hold a keycard the route depends on. See
-`packages/engine/src/core/scenarioRoute.ts`, `ScenarioRouteSpace.holderReach`.
+`packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`. An authored body leaves
+no piece behind, so a route certificate checks stock promised on it the way play reaches it: at the
+box the body is searched in. See `packages/engine/src/core/scenarioRoute.ts`,
+`ScenarioRouteSpace.holderReach`.
 
 Worn eligibility has one boundary for content admission and saved owners so an
 item cannot be admitted as a garment by one path and refused by another. Owner

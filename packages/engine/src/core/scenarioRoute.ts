@@ -4,9 +4,10 @@ import { worldOpaque, worldSolid } from './collision.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { authoredBodyPos, humanBodySearchBox } from './deadBody.ts';
 import { raycast } from './raycast.ts';
-import { pileDistance, reachTuning } from './reach.ts';
+import { type Box, bodyBox, pileDistance, reachTuning } from './reach.ts';
 import { makeScale } from './scale.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
+import type { FurnitureSpawn } from './site.ts';
 import { sitePalette, terrainShapeOf } from './sitePalette.ts';
 import { STAIR_BODY_HALF_WIDTH, STAIR_BODY_HEIGHT } from './stairFlight.ts';
 import { footprint, type Placement } from './templates.ts';
@@ -291,7 +292,7 @@ export class ScenarioRouteSpace {
 
   visibleReach(point: Readonly<Vec3>, entity: BlockEntity): boolean {
     const high = entity.pos.map((value, axis) => value + entity.size[axis]!) as Vec3;
-    return this.visibleBoxReach(point, entity.pos, high, entity);
+    return this.visibleBoxReach(point, [entity.pos, high], entity);
   }
 
   /**
@@ -305,9 +306,7 @@ export class ScenarioRouteSpace {
     if (entity) {
       return this.visibleReach(point, entity);
     }
-    const spawn = this.site
-      .furnitureIn(toChunk(at[0]), toChunk(at[2]))
-      .find(({ spec }) => spec.pos.every((value, axis) => value === at[axis]));
+    const spawn = this.spawnAt(at);
     const corpse = spawn && this.site.registry.furniture.get(spawn.spec.type)?.corpse;
     if (!corpse) {
       return undefined;
@@ -318,21 +317,18 @@ export class ScenarioRouteSpace {
       authoredBodyPos(spawn.spec),
       TEMPLATE_BLOCK_SIZE,
     );
-    const { pos, halfWidth, height } = body;
-    return this.visibleBoxReach(
-      point,
-      [pos[0] - halfWidth, pos[1], pos[2] - halfWidth],
-      [pos[0] + halfWidth, pos[1] + height, pos[2] + halfWidth],
-    );
+    return this.visibleBoxReach(point, bodyBox(body));
+  }
+
+  /** The site's furniture spawn anchored exactly at `at`, if any. */
+  spawnAt(at: Readonly<Vec3>): FurnitureSpawn | undefined {
+    return this.site
+      .furnitureIn(toChunk(at[0]), toChunk(at[2]))
+      .find(({ spec }) => spec.pos.every((value, axis) => value === at[axis]));
   }
 
   /** Chest to the nearest point of a box, along a clear line that the box's own piece, if any, does not block. */
-  private visibleBoxReach(
-    point: Readonly<Vec3>,
-    low: Readonly<Vec3>,
-    high: Readonly<Vec3>,
-    entity?: BlockEntity,
-  ): boolean {
+  private visibleBoxReach(point: Readonly<Vec3>, [low, high]: Box, entity?: BlockEntity): boolean {
     const { chestHeightMetres, reachMetres } = reachTuning(this.site.registry);
     const chest: Vec3 = [point[0], point[1] + chestHeightMetres / TEMPLATE_BLOCK_SIZE, point[2]];
     const target = chest.map((value, axis) => Math.max(low[axis]!, Math.min(value, high[axis]!))) as Vec3;
