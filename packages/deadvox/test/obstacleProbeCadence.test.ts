@@ -517,6 +517,7 @@ it('keeps a loaded wait beside a vehicle parked before the load and ends it once
         lit: false,
         lightSeenFrom: 40,
         eyeHeightMetres: 1.3,
+        chestHeightMetres: FIXTURE_CHEST_METRES,
         stance: 'standing',
       }),
       isSolid: solidWithVehicle,

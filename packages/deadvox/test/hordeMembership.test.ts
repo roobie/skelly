@@ -8,6 +8,7 @@ import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
@@ -78,6 +79,7 @@ it.each(rows.map((row, seed) => ({ ...row, seed })))(
       lit: true,
       lightSeenFrom: 40,
       eyeHeightMetres: 1.3,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
       stance: 'standing',
     };
     let loaded = true;
@@ -161,6 +163,7 @@ const firstSighting = (shot: boolean) => {
     lit: true,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   };
   const system = new IndexedActorSystem({
