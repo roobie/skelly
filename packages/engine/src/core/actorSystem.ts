@@ -2958,8 +2958,9 @@ export class ActorSystem {
   }
 
   /**
-   * The one way an actor goes down: it stays in the store with its identity and kit, but stops and leaves its horde's
-   * decisions, which a restore rebuilds by the same rule.
+   * The one way play puts an actor down; the debug ragdoll sweep sets the flag on its hordeless props itself. The
+   * body stays in the store with its identity and kit, but stops and leaves its horde's decisions, which a restore
+   * rebuilds by the same rule.
    */
   private incapacitate(id: EntityId, actor: Actor): void {
     actor.incapacitated = true;
