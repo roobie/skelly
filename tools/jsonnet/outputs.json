@@ -701,6 +701,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.map-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.overlook-look/overlook-look.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.overlook-look/overlook-look.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.overlook-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.overlook-look/pack/manifest.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.play/pack/manifest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.play/pack/manifest.json"
     },
@@ -739,6 +747,14 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.stores-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.stores-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout.jsonnet",

@@ -19,7 +19,8 @@
     "skelly.readables",
     "skelly.ground-vehicles",
     "skelly.fuel",
-    "skelly.deadvox.work-sites"
+    "skelly.deadvox.work-sites",
+    "skelly.bestiary"
   ],
   "files": [
     {

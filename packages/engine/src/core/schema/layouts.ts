@@ -72,6 +72,17 @@ const TerrainPrimitive = union([
     rise: PositiveMetres,
     width: PositiveMetres,
   }),
+  /** A channel cut along a polyline: a ridge turned over. */
+  strictObject({
+    kind: literal('valley'),
+    points: pipe(
+      array(LayoutPoint),
+      minLength(2),
+      check((points) => hasSegment(points), 'valley needs a non-zero segment'),
+    ),
+    depth: PositiveMetres,
+    width: PositiveMetres,
+  }),
   strictObject({
     kind: literal('hill'),
     centre: LayoutPoint,

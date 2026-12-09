@@ -63,11 +63,13 @@ local automatic(box) = box + {
 };
 // A four-wheel-drive build's gearbox also divides the drive between its front and rear shafts, in the gearbox's own
 // model, as the release has no transfer case for it. The case has no differential, so the two shafts turn together and
-// an axle that loses its grip cannot take the drive from the one that holds.
-local withTransferCase(box) = box + {
+// an axle that loses its grip cannot take the drive from the one that holds. `lowRange` is for a build whose real case
+// has two speeds. It is the real low gear over the real high one, not the low gear itself, because the high range is
+// direct here and the final drives already carry what a real case's high gear adds.
+local withTransferCase(box, lowRange=null) = box + {
   id: box.id + '_4wd',
   name: box.name + ' with transfer case',
-  vehicle+: { split: { front: 0.5, rear: 0.5 }, coupled: true },
+  vehicle+: { split: { front: 0.5, rear: 0.5 }, coupled: true, [if lowRange != null then 'lowRange']: lowRange },
 };
 local gearboxInline = gearbox('gearbox_inline', 'Inline gearbox', [4, 3], { ratios: [2.9, 1.9, 1.4, 1.0, 0.8], reverseRatio: 2.6 } + byHand);
 local gearboxTruck = gearbox('gearbox_truck', 'Truck gearbox', [4, 3], { ratios: [4.8, 2.7, 1.6, 1.0, 0.75], reverseRatio: 4.4 } + byHandHeavy);
@@ -926,7 +928,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('light_tactical_vehicle_fuel_tank', 'Tactical vehicle fuel tank', [6, 3], ['fuel'])
     + vehicles.fuelTank(95, 'diesel') + { model: 'fuel_tank_car' },
     gearboxInline,
-    withTransferCase(gearboxInline),
+    // The classic 4x4's case, after the LT230 of the upright British 4x4s it is drawn from.
+    withTransferCase(gearboxInline, lowRange=3.32 / 1.22),
     gearboxTransaxle,
     automatic(gearboxTransaxle),
     part('muscle_car_bonnet', 'Muscle car bonnet', pileSize, ['protection'], opening=opens.lid),
@@ -987,7 +990,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       fuel: 'diesel',
     }),
     gearboxTruck,
-    withTransferCase(gearboxTruck),
+    // The light tactical vehicle's case, after the NP242 of the HMMWV, whose high range is direct.
+    withTransferCase(gearboxTruck, lowRange=2.72),
     part('radiator_van', 'Van radiator', [8, 4], []),
     part('exhaust_military', 'Military exhaust', [10, 2], []),
     part('marker_lamp', 'Marker lamp', [2, 1], ['light']),

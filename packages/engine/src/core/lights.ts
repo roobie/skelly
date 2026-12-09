@@ -16,11 +16,11 @@ import type { Inventory, Location, Pile } from './inventory.ts';
 import { defOf, type Item } from './items.ts';
 import { isInHeldItemSlotTree, itemRoots, type TreeEntry, walkItemTree } from './itemTree.ts';
 import { vesselFillShare } from './liquids.ts';
+import { OccluderBoundsView, type VehicleOccluders } from './occluderBounds.ts';
 import type { SolidAt } from './raycast.ts';
 import type { NightVision, SenseDef, WearSlot } from './schema.ts';
 import type { PoweredLight } from './sitePower.ts';
 import { sunDirection } from './sky.ts';
-import type { SkyOccluders } from './skyField.ts';
 import type { SkyBounds } from './skylight.ts';
 import type { ChunkSource } from './terrainRead.ts';
 import { type GameRate, type GameSeconds, gameSeconds } from './time.ts';
@@ -206,7 +206,7 @@ export const fixedLightSenseSourceFor = (light: PoweredLight): LightSenseSource 
 interface SunExposureOwner {
   world: ChunkSource;
   entities: BlockEntities;
-  occluders?: SkyOccluders;
+  occluders?: VehicleOccluders;
 }
 
 /** Reuses the highest opaque block in each vertical column for the session's sun checks. */
@@ -216,18 +216,16 @@ export class SunExposureCache {
   private readonly skyBottom: number;
   private readonly isOpaque: SolidAt;
 
-  private readonly owner: SunExposureOwner | undefined;
   private readonly unwatch: (() => void) | undefined;
-  private blockerVersion: number | undefined;
   private readonly furniture: FurnitureBoundsView | undefined;
-  private blockers = new Map<string, SkyBounds>();
+  private readonly occluders: OccluderBoundsView | undefined;
 
   constructor(skyTop: number, skyBottom: number, isOpaque: SolidAt, owner?: SunExposureOwner) {
     this.skyTop = skyTop;
     this.skyBottom = skyBottom;
     this.isOpaque = isOpaque;
-    this.owner = owner;
     this.furniture = owner && new FurnitureBoundsView(owner.entities);
+    this.occluders = owner && new OccluderBoundsView(owner.occluders);
     this.unwatch = owner?.world.watchChunks((cx, cy, cz, cell) => {
       const min: Vec3 = cell ? [...cell] : [cx * CHUNK, cy * CHUNK, cz * CHUNK];
       const extent = cell ? 1 : CHUNK;
@@ -259,29 +257,8 @@ export class SunExposureCache {
   }
 
   private refreshBlockers(): void {
-    const { owner } = this;
-    if (!owner) {
-      return;
-    }
     this.furniture?.refresh((box) => this.invalidate(box));
-    const version = owner.occluders?.version;
-    if (version === this.blockerVersion) {
-      return;
-    }
-    const boxes = owner.occluders?.boxes() ?? [];
-    const blockers = new Map(boxes.map((box) => [`${box.min.join()},${box.max.join()}`, box]));
-    for (const [key, box] of blockers) {
-      if (!this.blockers.has(key)) {
-        this.invalidate(box);
-      }
-    }
-    for (const [key, box] of this.blockers) {
-      if (!blockers.has(key)) {
-        this.invalidate(box);
-      }
-    }
-    this.blockers = blockers;
-    this.blockerVersion = version;
+    this.occluders?.refresh((box) => this.invalidate(box));
   }
 
   isExposedAt(position: readonly [number, number, number], gameHours: number, cycle: DayCycle): boolean {

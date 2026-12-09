@@ -2241,10 +2241,7 @@ export const createSession = (options: SessionOptions) => {
       changesSince: (mark) => entities.standingChangesSince(mark),
     },
     watchChunks: (changed) => world.watchChunks(changed),
-    vehicleObstruction: {
-      version: () => inventory.vehicles.version,
-      boxes: () => vehicleOccupancy.boxes(),
-    },
+    vehicleObstruction: vehicleOccupancy,
     blockSize: s,
     physics,
     tuning: senseTuning,
@@ -3494,7 +3491,7 @@ export const createSession = (options: SessionOptions) => {
   bindCutting();
   const power = createSessionPower(options, sim, inventory, columnSupply.arrived);
   const lampReach = new LampReachCache(
-    { world, entities, isSightBlocking: isOpaque },
+    { world, entities, occluders: vehicleLight, isSightBlocking: isOpaque },
     isLightBlocking,
     s,
     claimed(registry.senses, 'player')!.light.illumination.reach,
