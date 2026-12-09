@@ -1,55 +1,87 @@
 import { describe, expect, it } from 'vitest';
-import { RoadGrid, type RoadLand, type RoadPoint, routeRoad, startAt } from '../src/core/composeRoads.ts';
+import { RoadGrid, type RoadLand, type RoadPoint, roadNetwork, roadRouter, startAt } from '../src/core/composeRoads.ts';
 import { type Rect, segmentEntersRect } from '../src/core/site.ts';
 
-// A slope too steep to climb straight at the road's grade, with a wall across the direct line: the road must wind
-// round the wall and across the contours to reach the network.
-const land: RoadLand = { bounds: { x0: 0, z0: 0, x1: 200, z1: 200 }, gridMetres: 4, height: (x) => 0.25 * x };
-const network: RoadPoint[][] = [
+const bounds: Rect = { x0: 0, z0: 0, x1: 200, z1: 200 };
+const width = 4;
+const maxGrade = 0.12;
+const grownBy = (rect: Rect, by: number): Rect => ({
+  x0: rect.x0 - by,
+  z0: rect.z0 - by,
+  x1: rect.x1 + by,
+  z1: rect.z1 + by,
+});
+const eastNetwork: RoadPoint[][] = [
   [
     [180, 0],
     [180, 200],
   ],
 ];
-const wall: Rect = { x0: 60, z0: 40, x1: 140, z1: 160 };
-const width = 4;
-const maxGrade = 0.12;
-const closed = [{ x0: wall.x0 - width / 2, z0: wall.z0 - width / 2, x1: wall.x1 + width / 2, z1: wall.z1 + width / 2 }];
 
-const grade = ([ax, az]: RoadPoint, [bx, bz]: RoadPoint) =>
-  Math.abs(land.height(bx, bz) - land.height(ax, az)) / Math.hypot(bx - ax, bz - az);
-
-describe('routeRoad', () => {
-  const routed = routeRoad(
-    new RoadGrid(land),
-    { width, maxGrade, closed },
-    { start: startAt(land, width, { at: [20, 100], normal: [1, 0] }), network },
+/** The steepest rise per metre along each straight run of a route, read every metre on the ground. */
+const steepest = (land: RoadLand, points: readonly RoadPoint[]): number =>
+  Math.max(
+    ...points.slice(1).flatMap((to, i) => {
+      const from = points[i]!;
+      const steps = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1])));
+      const at = (s: number): RoadPoint => [
+        from[0] + ((to[0] - from[0]) * s) / steps,
+        from[1] + ((to[1] - from[1]) * s) / steps,
+      ];
+      return Array.from({ length: steps }, (_, s) => {
+        const [a, b] = [at(s), at(s + 1)];
+        return Math.abs(land.height(...b) - land.height(...a)) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+      });
+    }),
   );
+
+const route = (land: RoadLand, closed: readonly Rect[], from: { at: RoadPoint; normal: RoadPoint }) => {
+  const grid = new RoadGrid(land);
+  return roadRouter(grid, { width, maxGrade, closed }).route({
+    start: startAt(land, width, from),
+    network: roadNetwork(grid, eastNetwork),
+  });
+};
+
+// A slope too steep to climb straight at the road's grade, with a wall across the direct line: the road must wind
+// round the wall and across the contours to reach the network.
+describe('a road across a slope and round a wall', () => {
+  const land: RoadLand = { bounds, gridMetres: 4, height: (x) => 0.25 * x };
+  const wall = grownBy({ x0: 60, z0: 40, x1: 140, z1: 160 }, width / 2);
+  const routed = route(land, [wall], { at: [20, 100], normal: [1, 0] });
 
   it('reaches the network from its start', () => {
     expect(Array.isArray(routed)).toBe(true);
     const points = routed as RoadPoint[];
     expect(points[0]).toEqual([20, 100]);
-    const [x] = points.at(-1)!;
-    expect(Math.abs(x - 180)).toBeLessThanOrEqual(land.gridMetres);
+    expect(Math.abs(points.at(-1)![0] - 180)).toBeLessThanOrEqual(1e-9);
   });
 
-  it('keeps every piece clear of closed ground and within its grade past the stub', () => {
+  it('keeps every run clear of closed ground and every metre within its grade past the stub', () => {
     const points = (routed as RoadPoint[]).slice(1);
     for (let i = 1; i < points.length; i++) {
-      expect(closed.some((rect) => segmentEntersRect(points[i - 1]!, points[i]!, rect))).toBe(false);
-      expect(grade(points[i - 1]!, points[i]!)).toBeLessThanOrEqual(maxGrade + 1e-9);
+      expect(segmentEntersRect(points[i - 1]!, points[i]!, wall)).toBe(false);
     }
+    expect(steepest(land, points)).toBeLessThanOrEqual(maxGrade + 1e-9);
   });
 
   it('refuses when the network lies beyond any route', () => {
-    const walled = [...closed, { x0: 150, z0: -10, x1: 170, z1: 210 }];
-    expect(
-      routeRoad(
-        new RoadGrid(land),
-        { width, maxGrade, closed: walled },
-        { start: startAt(land, width, { at: [20, 100], normal: [1, 0] }), network },
-      ),
-    ).toBe('no route');
+    expect(route(land, [wall, { x0: 150, z0: -10, x1: 170, z1: 210 }], { at: [20, 100], normal: [1, 0] })).toBe(
+      'no route',
+    );
+  });
+});
+
+// A ridge across the whole land, narrower than a long step: a step from one flank to the other has level ends, so only
+// its pieces between them meet the ridge's climb.
+describe('a ridge narrower than a step', () => {
+  const ridge: RoadLand = {
+    bounds,
+    gridMetres: 4,
+    height: (x) => Math.max(0, 2 - Math.abs(x - 102) / 2),
+  };
+
+  it('stops a road that would cross it steeper than its grade', () => {
+    expect(route(ridge, [], { at: [20, 100], normal: [1, 0] })).toBe('no route');
   });
 });

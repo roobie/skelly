@@ -15,7 +15,7 @@ export interface RoadLand {
   readonly height: (x: number, z: number) => number;
 }
 
-/** One road to route: its surface's width, the steepest rise along it, and what it may not enter. */
+/** One road class's routing: its surface's width, the steepest rise along it, and what it may not enter. */
 export interface RoadRoute {
   readonly width: number;
   readonly maxGrade: number;
@@ -27,16 +27,26 @@ export interface RoadRoute {
 const CLIMB_COST = 8;
 
 /**
- * Neighbour steps in grid cells: every step of up to three cells whose two counts share no factor, so a route can
- * bend gently and cross a slope at a shallow angle where a straight climb would break its grade.
+ * Sample points per grid step that a fractional point on a step's pieces can fall on: every step's pieces divide it
+ * into two or three, so sixths of a step hold them all.
  */
+const LATTICE = 6;
+
 type Step = readonly [dx: number, dz: number];
 
-const STEPS: readonly Step[] = [-3, -2, -1, 0, 1, 2, 3].flatMap((dx) =>
-  [-3, -2, -1, 0, 1, 2, 3]
+/**
+ * Neighbour steps in grid cells: every step of up to two cells whose two counts share no factor, sixteen headings, so
+ * a route can cross a slope at a shallow angle where a straight climb would break its grade; pulling the route tight
+ * then straightens it between them.
+ */
+const STEPS: readonly Step[] = [-2, -1, 0, 1, 2].flatMap((dx) =>
+  [-2, -1, 0, 1, 2]
     .filter((dz) => (dx !== 0 || dz !== 0) && gcd(Math.abs(dx), Math.abs(dz)) === 1)
     .map((dz) => [dx, dz] as const),
 );
+
+/** How many pieces each step's grade is read over, so none is longer than a grid step: as `RoadGrid.climb` cuts it. */
+const STEP_PIECES = STEPS.map(([dx, dz]) => Math.max(1, Math.ceil(Math.hypot(dx, dz) - 1e-9)));
 
 function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b);
@@ -91,19 +101,30 @@ const popNode = ({ nodes, costs }: NodeHeap): number => {
   return top;
 };
 
-/** A roads ask's grid over its land, each node's ground read once and kept. */
+/**
+ * A roads ask's grid over its land, with every height it reads kept: a node's, and a point a twelfth of a step apart
+ * on the lattice the steps' pieces fall on.
+ */
 export class RoadGrid {
   readonly land: RoadLand;
   readonly columns: number;
   readonly rows: number;
-  private readonly heights: Float64Array;
+  /** The ground on the lattice of sixths of a step, NaN until read. */
+  private readonly lattice: Float64Array;
+  private readonly latticeColumns: number;
+  /** Each step from each node: its summed climb, which only prices it, and its steepest piece's grade; NaN until read. */
+  private readonly climbs: Float32Array;
+  private readonly steepness: Float64Array;
 
   constructor(land: RoadLand) {
     this.land = land;
     const { bounds, gridMetres } = land;
     this.columns = Math.floor((bounds.x1 - bounds.x0) / gridMetres) + 1;
     this.rows = Math.floor((bounds.z1 - bounds.z0) / gridMetres) + 1;
-    this.heights = new Float64Array(this.count).fill(Number.NaN);
+    this.latticeColumns = (this.columns - 1) * LATTICE + 1;
+    this.lattice = new Float64Array(this.latticeColumns * ((this.rows - 1) * LATTICE + 1)).fill(Number.NaN);
+    this.climbs = new Float32Array(this.count * STEPS.length).fill(Number.NaN);
+    this.steepness = new Float64Array(this.count * STEPS.length).fill(Number.NaN);
   }
 
   get count(): number {
@@ -126,26 +147,122 @@ export class RoadGrid {
   }
 
   height(node: number): number {
-    let value = this.heights[node]!;
+    return this.latticeHeight((node % this.columns) * LATTICE, Math.floor(node / this.columns) * LATTICE);
+  }
+
+  /** The ground at a point, kept when the point lies on the lattice of sixths of a step within the grid. */
+  heightAt([x, z]: RoadPoint): number {
+    const { bounds, gridMetres } = this.land;
+    const u = ((x - bounds.x0) / gridMetres) * LATTICE;
+    const v = ((z - bounds.z0) / gridMetres) * LATTICE;
+    const iu = Math.round(u);
+    const iv = Math.round(v);
+    const onLattice =
+      Math.abs(u - iu) <= 1e-6 &&
+      Math.abs(v - iv) <= 1e-6 &&
+      iu >= 0 &&
+      iv >= 0 &&
+      iu < this.latticeColumns &&
+      iv <= (this.rows - 1) * LATTICE;
+    return onLattice ? this.latticeHeight(iu, iv) : this.land.height(x, z);
+  }
+
+  private latticeHeight(iu: number, iv: number): number {
+    const slot = iv * this.latticeColumns + iu;
+    let value = this.lattice[slot]!;
     if (Number.isNaN(value)) {
-      value = this.land.height(...this.point(node));
-      this.heights[node] = value;
+      const { bounds, gridMetres } = this.land;
+      value = this.land.height(bounds.x0 + (iu * gridMetres) / LATTICE, bounds.z0 + (iv * gridMetres) / LATTICE);
+      this.lattice[slot] = value;
     }
     return value;
   }
 
+  /**
+   * The climb of a straight run between two points, summed over pieces no longer than a grid step, or none when a piece
+   * rises steeper than the grade. A step's ends alone would miss a ridge narrower than the step.
+   */
+  climb(a: RoadPoint, b: RoadPoint, maxGrade: number): number | undefined {
+    const [climb, steepest] = this.measure(a, b);
+    return steepest > maxGrade + 1e-9 ? undefined : climb;
+  }
+
+  /** A step's climb from a node, as `climb` reads it, or none when a piece is steeper than the grade; read once. */
+  stepClimb(node: number, step: number, maxGrade: number): number | undefined {
+    const slot = node * STEPS.length + step;
+    if (Number.isNaN(this.steepness[slot]!)) {
+      // The step's pieces read the lattice by whole sixths: a step of n pieces moves 6 / n sixths a piece each way.
+      const [dx, dz] = STEPS[step]!;
+      const pieces = STEP_PIECES[step]!;
+      const piece = (Math.hypot(dx, dz) * this.land.gridMetres) / pieces;
+      const u = (node % this.columns) * LATTICE;
+      const v = Math.floor(node / this.columns) * LATTICE;
+      let climb = 0;
+      let steepest = 0;
+      let previous = this.latticeHeight(u, v);
+      for (let i = 1; i <= pieces; i++) {
+        const next = this.latticeHeight(u + (dx * LATTICE * i) / pieces, v + (dz * LATTICE * i) / pieces);
+        const rise = Math.abs(next - previous);
+        climb += rise;
+        steepest = Math.max(steepest, rise / piece);
+        previous = next;
+      }
+      this.climbs[slot] = climb;
+      this.steepness[slot] = steepest;
+    }
+    return this.steepness[slot]! > maxGrade + 1e-9 ? undefined : this.climbs[slot]!;
+  }
+
+  /** A straight run's summed climb and the grade of its steepest piece, its pieces no longer than a grid step. */
+  private measure(a: RoadPoint, b: RoadPoint): [climb: number, steepest: number] {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const pieces = Math.max(1, Math.ceil(length / this.land.gridMetres - 1e-9));
+    const piece = length / pieces;
+    let climb = 0;
+    let steepest = 0;
+    let previous = this.heightAt(a);
+    for (let i = 1; i <= pieces; i++) {
+      const next = this.heightAt([a[0] + ((b[0] - a[0]) * i) / pieces, a[1] + ((b[1] - a[1]) * i) / pieces]);
+      const rise = Math.abs(next - previous);
+      climb += rise;
+      steepest = Math.max(steepest, piece === 0 ? 0 : rise / piece);
+      previous = next;
+    }
+    return [climb, steepest];
+  }
+
   /** The nodes whose points stand within a rectangle, its edges included. */
   *within(rect: Rect): Generator<number> {
-    const { bounds, gridMetres } = this.land;
-    const c0 = Math.max(0, Math.ceil((rect.x0 - bounds.x0) / gridMetres));
-    const c1 = Math.min(this.columns - 1, Math.floor((rect.x1 - bounds.x0) / gridMetres));
-    const r0 = Math.max(0, Math.ceil((rect.z0 - bounds.z0) / gridMetres));
-    const r1 = Math.min(this.rows - 1, Math.floor((rect.z1 - bounds.z0) / gridMetres));
+    const [c0, c1, r0, r1] = this.span(rect, Math.ceil, Math.floor);
     for (let row = r0; row <= r1; row++) {
       for (let column = c0; column <= c1; column++) {
         yield row * this.columns + column;
       }
     }
+  }
+
+  /** The cells, each a node and the step east and south of it, that a rectangle touches. */
+  *cells(rect: Rect): Generator<number> {
+    const [c0, c1, r0, r1] = this.span(rect, Math.floor, Math.floor);
+    for (let row = r0; row <= r1; row++) {
+      for (let column = c0; column <= c1; column++) {
+        yield row * this.columns + column;
+      }
+    }
+  }
+
+  private span(
+    rect: Rect,
+    low: (n: number) => number,
+    high: (n: number) => number,
+  ): [c0: number, c1: number, r0: number, r1: number] {
+    const { bounds, gridMetres } = this.land;
+    return [
+      Math.max(0, low((rect.x0 - bounds.x0) / gridMetres)),
+      Math.min(this.columns - 1, high((rect.x1 - bounds.x0) / gridMetres)),
+      Math.max(0, low((rect.z0 - bounds.z0) / gridMetres)),
+      Math.min(this.rows - 1, high((rect.z1 - bounds.z0) / gridMetres)),
+    ];
   }
 }
 
@@ -161,109 +278,195 @@ const inside = (land: RoadLand, width: number): Rect => grown(land.bounds, -widt
 
 const at = (rect: Rect, [x, z]: RoadPoint): boolean => x >= rect.x0 && x <= rect.x1 && z >= rect.z0 && z <= rect.z1;
 
-/** The rise per metre from one point to another over the land. */
-const grade = (land: RoadLand, a: RoadPoint, b: RoadPoint): number =>
-  Math.abs(land.height(...b) - land.height(...a)) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+const spanOf = (a: RoadPoint, b: RoadPoint): Rect => ({
+  x0: Math.min(a[0], b[0]),
+  z0: Math.min(a[1], b[1]),
+  x1: Math.max(a[0], b[0]),
+  z1: Math.max(a[1], b[1]),
+});
 
-/** Metres on a side of the buckets a route's closed rectangles are filed in, so a short run checks only its own. */
-const BUCKET_METRES = 32;
+/**
+ * The roads laid so far, which a new road ends on: their centre lines, and the grid nodes those lines pass nearest, a
+ * route's goal.
+ */
+export interface RoadNetwork {
+  readonly lines: RoadPoint[][];
+  readonly marks: Uint8Array;
+  /** Each node's straight distance in metres to the nearest marked node, worked out again once a road is added. */
+  distance?: Float64Array | undefined;
+}
 
-/** Whether a road's centre may run straight between two points: on the land and clear of every closed rectangle. */
-type Clearance = (a: RoadPoint, b: RoadPoint) => boolean;
-
-/** The buckets a rectangle touches, each by its key; keys stay unique for land within a million metres of the origin. */
-const bucketsOf = (rect: Rect): number[] => {
-  const keys: number[] = [];
-  for (let bx = Math.floor(rect.x0 / BUCKET_METRES); bx <= Math.floor(rect.x1 / BUCKET_METRES); bx++) {
-    for (let bz = Math.floor(rect.z0 / BUCKET_METRES); bz <= Math.floor(rect.z1 / BUCKET_METRES); bz++) {
-      keys.push(bx * 100_003 + bz);
+/**
+ * One line of an exact squared distance transform (Felzenszwalb and Huttenlocher's lower envelope of parabolas): each
+ * cell's least squared distance to a cell plus that cell's value.
+ */
+const squaredLine = (f: Float64Array): Float64Array => {
+  const n = f.length;
+  const d = new Float64Array(n);
+  const v = new Int32Array(n);
+  const z = new Float64Array(n + 1);
+  let k = -1;
+  for (let q = 0; q < n; q++) {
+    if (f[q] === Number.POSITIVE_INFINITY) {
+      continue;
     }
+    let s = Number.NEGATIVE_INFINITY;
+    while (k >= 0) {
+      s = (f[q]! + q * q - (f[v[k]!]! + v[k]! * v[k]!)) / (2 * q - 2 * v[k]!);
+      if (s > z[k]!) {
+        break;
+      }
+      k -= 1;
+    }
+    k += 1;
+    v[k] = q;
+    z[k] = k === 0 ? Number.NEGATIVE_INFINITY : s;
+    z[k + 1] = Number.POSITIVE_INFINITY;
   }
-  return keys;
+  if (k < 0) {
+    return d.fill(Number.POSITIVE_INFINITY);
+  }
+  let j = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[j + 1]! < q) {
+      j += 1;
+    }
+    d[q] = (q - v[j]!) ** 2 + f[v[j]!]!;
+  }
+  return d;
 };
 
-const clearanceOf = (land: RoadLand, route: RoadRoute): Clearance => {
-  const within = inside(land, route.width);
-  const buckets = new Map<number, Rect[]>();
-  for (const rect of route.closed) {
-    for (const key of bucketsOf(rect)) {
-      buckets.set(key, [...(buckets.get(key) ?? []), rect]);
+/** Grid nodes on a side of the blocks the network's distance is worked out over. */
+const BLOCK = 2;
+
+/**
+ * Each node's distance in metres to the nearest marked node, never more than the true one: the distance between the
+ * centres of its block and the nearest block holding a mark, less a block's diagonal, which both ends can stand off
+ * their centres by between them. Worked out over blocks, it costs little to redo each time a road is added.
+ */
+const markDistance = (grid: RoadGrid, marks: Uint8Array): Float64Array => {
+  const { columns, rows } = grid;
+  const blockColumns = Math.ceil(columns / BLOCK);
+  const blockRows = Math.ceil(rows / BLOCK);
+  const has = new Uint8Array(blockColumns * blockRows);
+  marks.forEach((mark, node) => {
+    if (mark) {
+      has[Math.floor(Math.floor(node / columns) / BLOCK) * blockColumns + Math.floor((node % columns) / BLOCK)] = 1;
+    }
+  });
+  const slack = Math.SQRT2 * BLOCK;
+  // An exact squared distance transform over the blocks, along rows and then along columns.
+  const squared = new Float64Array(blockColumns * blockRows);
+  const row = new Float64Array(blockColumns);
+  for (let r = 0; r < blockRows; r++) {
+    for (let c = 0; c < blockColumns; c++) {
+      row[c] = has[r * blockColumns + c] ? 0 : Number.POSITIVE_INFINITY;
+    }
+    squared.set(squaredLine(row), r * blockColumns);
+  }
+  const column = new Float64Array(blockRows);
+  const near = new Float64Array(blockColumns * blockRows);
+  for (let c = 0; c < blockColumns; c++) {
+    for (let r = 0; r < blockRows; r++) {
+      column[r] = squared[r * blockColumns + c]!;
+    }
+    const done = squaredLine(column);
+    for (let r = 0; r < blockRows; r++) {
+      near[r * blockColumns + c] = Math.max(0, Math.sqrt(done[r]!) * BLOCK - slack) * grid.land.gridMetres;
     }
   }
-  return (a, b) => {
-    if (!(at(within, a) && at(within, b))) {
-      return false;
-    }
-    const span: Rect = {
-      x0: Math.min(a[0], b[0]),
-      z0: Math.min(a[1], b[1]),
-      x1: Math.max(a[0], b[0]),
-      z1: Math.max(a[1], b[1]),
-    };
-    return !bucketsOf(span).some((key) => buckets.get(key)?.some((rect) => segmentEntersRect(a, b, rect)));
-  };
+  const distance = new Float64Array(grid.count);
+  for (let node = 0; node < grid.count; node++) {
+    distance[node] =
+      near[Math.floor(Math.floor(node / columns) / BLOCK) * blockColumns + Math.floor((node % columns) / BLOCK)]!;
+  }
+  return distance;
 };
 
-/** The nodes a road's centre may stand on: on the land and clear of the closed ground. */
-const openNodes = (grid: RoadGrid, route: RoadRoute): Uint8Array => {
-  const open = new Uint8Array(grid.count);
-  for (const node of grid.within(inside(grid.land, route.width))) {
-    open[node] = 1;
-  }
-  for (const rect of route.closed) {
-    for (const node of grid.within(rect)) {
-      open[node] = 0;
-    }
-  }
-  return open;
-};
-
-/** The open nodes on a laid road's centre line, which a new route may end on. */
-const networkNodes = (grid: RoadGrid, open: Uint8Array, network: readonly (readonly RoadPoint[])[]): Uint8Array => {
-  const marked = new Uint8Array(grid.count);
-  const { gridMetres } = grid.land;
-  for (const points of network) {
-    for (let i = 1; i < points.length; i++) {
-      const [ax, az] = points[i - 1]!;
-      const [bx, bz] = points[i]!;
-      const samples = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (gridMetres / 2)));
-      for (let s = 0; s <= samples; s++) {
-        const node = grid.nearest([ax + ((bx - ax) * s) / samples, az + ((bz - az) * s) / samples]);
-        if (node !== undefined && open[node]) {
-          marked[node] = 1;
-        }
+/** Adds a laid road to the network. */
+export const joinNetwork = (grid: RoadGrid, network: RoadNetwork, points: readonly RoadPoint[]): void => {
+  network.lines.push([...points]);
+  network.distance = undefined;
+  for (let i = 1; i < points.length; i++) {
+    const [ax, az] = points[i - 1]!;
+    const [bx, bz] = points[i]!;
+    const samples = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (grid.land.gridMetres / 2)));
+    for (let s = 0; s <= samples; s++) {
+      const node = grid.nearest([ax + ((bx - ax) * s) / samples, az + ((bz - az) * s) / samples]);
+      if (node !== undefined) {
+        network.marks[node] = 1;
       }
     }
   }
-  return marked;
 };
 
-/** What a search may cross and must reach. */
-interface Search {
-  readonly open: Uint8Array;
-  readonly goal: Uint8Array;
-  readonly maxGrade: number;
-  readonly clearance: Clearance;
+/** A network over a grid holding the roads laid before it. */
+export const roadNetwork = (grid: RoadGrid, laid: readonly (readonly RoadPoint[])[]): RoadNetwork => {
+  const network: RoadNetwork = { lines: [], marks: new Uint8Array(grid.count) };
+  for (const points of laid) {
+    joinNetwork(grid, network, points);
+  }
+  return network;
+};
+
+/** Where a road starts: the stub that reaches a door, a gate or the bounds, and the point its route leaves from. */
+export interface RoadStart {
+  /** The stub's points, which the road begins with and the router leaves unchecked. */
+  readonly stub: readonly RoadPoint[];
+  /** Where the route leaves from, at the stub's end. */
+  readonly from: RoadPoint;
 }
 
+/** Why a road could not be routed, in words a review reads. */
+export type RouteRefusal = 'start closed' | 'no network' | 'no route';
+
+/** One road to route with a class's router. */
+export interface RoadRequest {
+  readonly start: RoadStart;
+  readonly network: RoadNetwork;
+  /** A through road's far exit, where the road ends instead of on the network. */
+  readonly to?: RoadStart;
+  /** The positions in the class's closed list a road to its own target may enter: the target's own reservations. */
+  readonly opened?: readonly number[];
+  /** Ground closed to this road alone, grown by half its width as the class's is: its target's footprint or plan. */
+  readonly shut?: Rect;
+}
+
+/** Routes a class's roads, over its closed ground filed once by grid cell. */
+export interface RoadRouter {
+  readonly route: (request: RoadRequest) => RoadPoint[] | RouteRefusal;
+}
+
+/** What one route may cross: the class's ground with its request's own openings and closing. */
+interface Passage {
+  readonly grid: RoadGrid;
+  readonly maxGrade: number;
+  readonly open: (node: number) => boolean;
+  readonly clear: (a: RoadPoint, b: RoadPoint) => boolean;
+  /** Whether a step from a node is clear, as `clear` reads its two nodes. */
+  readonly stepClear: (node: number, step: number) => boolean;
+}
+
+const STEP_COUNT = STEPS.length;
+const stepAt = (step: number): Step => STEPS[step]!;
+const NONE: ReadonlySet<number> = new Set();
+
+/** Each step's length in grid steps. */
+const STEP_LENGTHS = STEPS.map(([dx, dz]) => Math.hypot(dx, dz));
+
 /** What one step from a node to its neighbour costs, or none when the step leaves the grid, is closed or too steep. */
-const stepCost = (
-  grid: RoadGrid,
-  { open, maxGrade, clearance }: Search,
-  node: number,
-  [dx, dz]: Step,
-): number | undefined => {
+const stepCost = (passage: Passage, node: number, step: number): number | undefined => {
+  const { grid, maxGrade, open, stepClear } = passage;
+  const [dx, dz] = STEPS[step]!;
   const c = (node % grid.columns) + dx;
   const r = Math.floor(node / grid.columns) + dz;
-  const next = r * grid.columns + c;
-  if (c < 0 || r < 0 || c >= grid.columns || r >= grid.rows || open[next] !== 1) {
+  if (c < 0 || r < 0 || c >= grid.columns || r >= grid.rows || !open(r * grid.columns + c)) {
     return undefined;
   }
-  const length = Math.hypot(dx, dz) * grid.land.gridMetres;
-  const climb = Math.abs(grid.height(next) - grid.height(node));
-  return climb > maxGrade * length || !clearance(grid.point(node), grid.point(next))
+  const climb = grid.stepClimb(node, step, maxGrade);
+  return climb === undefined || !stepClear(node, step)
     ? undefined
-    : length + CLIMB_COST * climb;
+    : STEP_LENGTHS[step]! * grid.land.gridMetres + CLIMB_COST * climb;
 };
 
 /** The path back to the start through each node's predecessor. */
@@ -276,27 +479,38 @@ const pathTo = (from: Int32Array, node: number): number[] => {
 };
 
 /**
- * The cheapest grid route from a start node to any goal node, over open nodes by clear steps only, so no step cuts a
- * closed corner, refusing any step steeper than the grade; none when no goal can be reached.
+ * The cheapest grid route from a start node to a goal node, over open nodes by clear steps only, so no step cuts a
+ * closed corner, refusing any step one of whose pieces is steeper than the grade; none when no goal can be reached.
+ * A guess of the cost left guides the search, never more than the cheapest route's: the straight distance to the
+ * nearest goal, and to a single goal its climb too, as no step costs less than its length and its climb's price.
  */
-const searchRoute = (grid: RoadGrid, search: Search, start: number): number[] | undefined => {
+const searchRoute = (
+  passage: Passage,
+  { start, goal, guess }: { start: number; goal: (node: number) => boolean; guess: (node: number) => number },
+): number[] | undefined => {
+  const { grid } = passage;
   const cost = new Float64Array(grid.count).fill(Number.POSITIVE_INFINITY);
   const from = new Int32Array(grid.count).fill(-1);
+  const done = new Uint8Array(grid.count);
   const heap: NodeHeap = { nodes: [], costs: [] };
   cost[start] = 0;
-  pushNode(heap, start, 0);
+  pushNode(heap, start, guess(start));
   while (heap.nodes.length > 0) {
     const node = popNode(heap);
-    if (search.goal[node]) {
+    if (done[node]) {
+      continue;
+    }
+    done[node] = 1;
+    if (goal(node)) {
       return pathTo(from, node);
     }
-    for (const step of STEPS) {
-      const added = stepCost(grid, search, node, step);
-      const next = node + step[1] * grid.columns + step[0];
+    for (let step = 0; step < STEPS.length; step++) {
+      const added = stepCost(passage, node, step);
+      const next = node + STEPS[step]![1] * grid.columns + STEPS[step]![0];
       if (added !== undefined && cost[node]! + added < cost[next]!) {
         cost[next] = cost[node]! + added;
         from[next] = node;
-        pushNode(heap, next, cost[next]!);
+        pushNode(heap, next, cost[next]! + guess(next));
       }
     }
   }
@@ -304,45 +518,23 @@ const searchRoute = (grid: RoadGrid, search: Search, start: number): number[] | 
 };
 
 /**
- * A grid route pulled tight: from each point the route runs straight to the furthest later point it can reach clear
- * and within the grade, its points kept a grid step apart so the grade holds between every two of them.
+ * A route pulled tight: from each point it runs straight on as far as a run stays clear and within the grade, keeping
+ * only the points where it bends. Every two neighbouring points of the route already make such a run.
  */
-const pullTight = (
-  land: RoadLand,
-  { route, clearance }: { route: RoadRoute; clearance: Clearance },
-  points: readonly RoadPoint[],
-): RoadPoint[] => {
-  const straight = (a: RoadPoint, b: RoadPoint): RoadPoint[] | undefined => {
-    if (!clearance(a, b)) {
-      return undefined;
-    }
-    const pieces = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / land.gridMetres));
-    const run: RoadPoint[] = [];
-    let previous = a;
-    for (let i = 1; i <= pieces; i++) {
-      const point: RoadPoint = [a[0] + ((b[0] - a[0]) * i) / pieces, a[1] + ((b[1] - a[1]) * i) / pieces];
-      if (grade(land, previous, point) > route.maxGrade) {
-        return undefined;
-      }
-      run.push(point);
-      previous = point;
-    }
-    return run;
-  };
+const pullTight = ({ grid, maxGrade, clear }: Passage, points: readonly RoadPoint[]): RoadPoint[] => {
+  const straight = (a: RoadPoint, b: RoadPoint): boolean => clear(a, b) && grid.climb(a, b, maxGrade) !== undefined;
   const pulled: RoadPoint[] = [points[0]!];
   let i = 0;
   while (i < points.length - 1) {
     let reached = i + 1;
-    let run: RoadPoint[] = [points[i + 1]!];
-    for (let j = points.length - 1; j > i + 1; j--) {
-      const found = straight(points[i]!, points[j]!);
-      if (found) {
-        reached = j;
-        run = found;
-        break;
-      }
+    while (reached + 1 < points.length && straight(points[i]!, points[reached + 1]!)) {
+      reached += 1;
     }
-    pulled.push(...run);
+    const point = points[reached]!;
+    const last = pulled.at(-1)!;
+    if (point[0] !== last[0] || point[1] !== last[1]) {
+      pulled.push(point);
+    }
     i = reached;
   }
   return pulled;
@@ -369,97 +561,237 @@ const nearestOnLine = (points: readonly RoadPoint[], [x, z]: RoadPoint): { point
   return { point, distance };
 };
 
-/** Where a road starts: the stub that reaches a door, a gate or the bounds, and the point its route leaves from. */
-export interface RoadStart {
-  /** The stub's points, which the road begins with and the router leaves unchecked. */
-  readonly stub: readonly RoadPoint[];
-  /** Where the route leaves from, at the stub's end. */
-  readonly from: RoadPoint;
-}
-
-/** Why a road could not be routed, in words a review reads. */
-export type RouteRefusal = 'start closed' | 'no network' | 'no route';
+/** The open node nearest a point that a straight run from the point reaches clear and within the grade. */
+const entry = (passage: Passage, point: RoadPoint): number | undefined => {
+  const { grid, maxGrade, open, clear } = passage;
+  const node = grid.nearest(point);
+  if (node === undefined) {
+    return undefined;
+  }
+  const column = node % grid.columns;
+  return [[0, 0] as const, ...STEPS]
+    .filter(([dx]) => column + dx >= 0 && column + dx < grid.columns)
+    .map(([dx, dz]) => node + dz * grid.columns + dx)
+    .filter((n) => n >= 0 && n < grid.count)
+    .map((n) => ({ n, away: Math.hypot(grid.point(n)[0] - point[0], grid.point(n)[1] - point[1]) }))
+    .sort((a, b) => a.away - b.away)
+    .find(
+      ({ n, away }) =>
+        open(n) &&
+        clear(point, grid.point(n)) &&
+        (away === 0 || grid.climb(point, grid.point(n), maxGrade) !== undefined),
+    )?.n;
+};
 
 /**
- * A road from a start to the network: its stub, the route over the grid to the nearest laid road it can reach, and a
- * last straight run onto that road's centre line where the grade allows. Given `to`, it ends at that start instead,
- * for a through road's far exit.
+ * The closed rectangles filed by grid cell, and a test of whether a straight run enters one, each rectangle tested once
+ * per run, skipping those a request has opened.
  */
-export const routeRoad = (
-  grid: RoadGrid,
-  route: RoadRoute,
-  { start, network, to }: { start: RoadStart; network: readonly (readonly RoadPoint[])[]; to?: RoadStart },
-): RoadPoint[] | RouteRefusal => {
-  const { land } = grid;
-  const open = openNodes(grid, route);
-  const clearance = clearanceOf(land, route);
-  const entry = (point: RoadPoint): number | undefined => {
-    const node = grid.nearest(point);
-    if (node === undefined) {
-      return undefined;
+const closedFiling = (grid: RoadGrid, closed: readonly Rect[]) => {
+  const cover = new Uint16Array(grid.count);
+  const filed: number[][] = Array.from({ length: grid.count }, () => []);
+  closed.forEach((rect, index) => {
+    for (const node of grid.within(rect)) {
+      cover[node] = cover[node]! + 1;
     }
-    const column = node % grid.columns;
-    return [[0, 0] as const, ...STEPS]
-      .filter(([dx]) => column + dx >= 0 && column + dx < grid.columns)
-      .map(([dx, dz]) => node + dz * grid.columns + dx)
-      .find(
-        (n) =>
-          n >= 0 &&
-          n < grid.count &&
-          open[n] === 1 &&
-          clearance(point, grid.point(n)) &&
-          (Math.hypot(grid.point(n)[0] - point[0], grid.point(n)[1] - point[1]) === 0 ||
-            grade(land, point, grid.point(n)) <= route.maxGrade),
-      );
+    for (const cell of grid.cells(rect)) {
+      filed[cell]!.push(index);
+    }
+  });
+  const seen = new Int32Array(closed.length);
+  let check = 0;
+  const inCell = (cell: number, a: RoadPoint, b: RoadPoint, lifted: ReadonlySet<number>): boolean => {
+    for (const index of filed[cell]!) {
+      if (seen[index] !== check && !lifted.has(index)) {
+        seen[index] = check;
+        if (segmentEntersRect(a, b, closed[index]!)) {
+          return true;
+        }
+      }
+    }
+    return false;
   };
-  const first = entry(start.from);
-  const last = to && entry(to.from);
+  const enters = (a: RoadPoint, b: RoadPoint, lifted: ReadonlySet<number>): boolean => {
+    check += 1;
+    const { bounds, gridMetres } = grid.land;
+    const c0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - bounds.x0) / gridMetres));
+    const c1 = Math.min(grid.columns - 1, Math.floor((Math.max(a[0], b[0]) - bounds.x0) / gridMetres));
+    const r0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - bounds.z0) / gridMetres));
+    const r1 = Math.min(grid.rows - 1, Math.floor((Math.max(a[1], b[1]) - bounds.z0) / gridMetres));
+    for (let row = r0; row <= r1; row++) {
+      for (let column = c0; column <= c1; column++) {
+        if (inCell(row * grid.columns + column, a, b, lifted)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  return { cover, enters };
+};
+
+/**
+ * A request's own ground over the class's: the nodes open to it, its target's reservations opened where nothing else
+ * closes them and its footprint shut, and the nodes within a step's reach of either, whose steps it reads afresh.
+ */
+const requestGround = (
+  grid: RoadGrid,
+  {
+    land,
+    cover,
+    classOpen,
+    closed,
+  }: { land: Rect; cover: Uint16Array; classOpen: Uint8Array; closed: readonly Rect[] },
+  { opened, shut }: { opened: readonly number[]; shut: Rect | undefined },
+): { open: Uint8Array; own: Uint8Array } => {
+  const open = classOpen.slice();
+  const own = new Uint8Array(grid.count);
+  const reach = 2 * grid.land.gridMetres;
+  const uncovered = new Uint16Array(grid.count);
+  for (const index of opened) {
+    for (const node of grid.within(closed[index]!)) {
+      uncovered[node] = uncovered[node]! + 1;
+      if (uncovered[node] === cover[node] && at(land, grid.point(node))) {
+        open[node] = 1;
+      }
+    }
+    for (const node of grid.within(grown(closed[index]!, reach))) {
+      own[node] = 1;
+    }
+  }
+  for (const node of shut ? grid.within(shut) : []) {
+    open[node] = 0;
+  }
+  for (const node of shut ? grid.within(grown(shut, reach)) : []) {
+    own[node] = 1;
+  }
+  return { open, own };
+};
+
+/**
+ * A class's router. Its closed ground is filed once, and each step's clearance for the class is read once and kept; a
+ * request opens its own target's reservations and shuts its target's footprint for its one route.
+ */
+export const roadRouter = (grid: RoadGrid, { width, maxGrade, closed }: RoadRoute): RoadRouter => {
+  const land = inside(grid.land, width);
+  const { cover, enters } = closedFiling(grid, closed);
+  const classOpen = new Uint8Array(grid.count);
+  for (const node of grid.within(land)) {
+    classOpen[node] = cover[node] === 0 ? 1 : 0;
+  }
+  // Each step's clearance for the class: unread, clear or blocked.
+  const steps = new Uint8Array(grid.count * STEP_COUNT);
+  const stepEnds = (node: number, step: number): [RoadPoint, RoadPoint] => {
+    const [x, z] = grid.point(node);
+    const [dx, dz] = stepAt(step);
+    return [
+      [x, z],
+      [x + dx * grid.land.gridMetres, z + dz * grid.land.gridMetres],
+    ];
+  };
+  const classClear = (node: number, step: number): boolean => {
+    const slot = node * STEP_COUNT + step;
+    if (steps[slot] === 0) {
+      steps[slot] = enters(...stepEnds(node, step), NONE) ? 2 : 1;
+    }
+    return steps[slot] === 1;
+  };
+  const route = ({ start, network, to, opened = [], shut }: RoadRequest): RoadPoint[] | RouteRefusal => {
+    const lifted = new Set(opened);
+    const { open, own } = requestGround(grid, { land, cover, classOpen, closed }, { opened, shut });
+    const shuts = (a: RoadPoint, b: RoadPoint): boolean => shut !== undefined && segmentEntersRect(a, b, shut);
+    const passage: Passage = {
+      grid,
+      maxGrade,
+      open: (node) => open[node] === 1,
+      clear: (a, b) => at(land, a) && at(land, b) && !shuts(a, b) && !enters(a, b, lifted),
+      stepClear: (node, step) => {
+        const clear = classClear(node, step);
+        if (own[node] === 0) {
+          return clear;
+        }
+        const [a, b] = stepEnds(node, step);
+        return !shuts(a, b) && (clear || (lifted.size > 0 && !enters(a, b, lifted)));
+      },
+    };
+    return routeWith(passage, { start, network, ...(to ? { to } : {}) });
+  };
+  return { route };
+};
+
+/** What a search aims at: the far exit's node, or else any node the network passes, and the straight distance there. */
+const aimOf = (
+  grid: RoadGrid,
+  network: RoadNetwork,
+  last: number | undefined,
+): { goal: (node: number) => boolean; guess: (node: number) => number } => {
+  if (last === undefined) {
+    network.distance ??= markDistance(grid, network.marks);
+    const { distance, marks } = network;
+    return { goal: (node) => marks[node] === 1, guess: (node) => distance[node]! };
+  }
+  // Any route to the far exit is at least as long as the straight line there and climbs at least the height between.
+  const [ax, az] = grid.point(last);
+  const ah = grid.height(last);
+  return {
+    goal: (node) => node === last,
+    guess: (node) => {
+      const [x, z] = grid.point(node);
+      return Math.sqrt((ax - x) ** 2 + (az - z) ** 2) + CLIMB_COST * Math.abs(ah - grid.height(node));
+    },
+  };
+};
+
+/** A route's last straight run onto the nearest laid road's centre line, where it is clear and within the grade. */
+const ontoNetwork = ({ grid, maxGrade, clear }: Passage, network: RoadNetwork, end: RoadPoint): RoadPoint[] => {
+  const onto = network.lines
+    .map((points) => nearestOnLine(points, end))
+    .reduce((best, next) => (next.distance < best.distance ? next : best));
+  return onto.distance > 0 && clear(end, onto.point) && grid.climb(end, onto.point, maxGrade) !== undefined
+    ? [onto.point]
+    : [];
+};
+
+/** A road over a request's passage: its stub, its route, and its end on the network or at the far exit. */
+const routeWith = (
+  passage: Passage,
+  { start, network, to }: Pick<RoadRequest, 'start' | 'network' | 'to'>,
+): RoadPoint[] | RouteRefusal => {
+  const { grid } = passage;
+  const first = entry(passage, start.from);
+  const last = to && entry(passage, to.from);
   if (first === undefined || (to && last === undefined)) {
     return 'start closed';
   }
-  let goal: Uint8Array = new Uint8Array(grid.count);
-  if (last === undefined) {
-    goal = networkNodes(grid, open, network);
-    if (!goal.includes(1)) {
-      return 'no network';
-    }
-  } else {
-    goal[last] = 1;
+  if (last === undefined && !network.marks.includes(1)) {
+    return 'no network';
   }
-  const nodes = searchRoute(grid, { open, goal, maxGrade: route.maxGrade, clearance }, first);
+  const nodes = searchRoute(passage, { start: first, ...aimOf(grid, network, last) });
   if (!nodes) {
     return 'no route';
   }
   const routed: RoadPoint[] = [start.from, ...nodes.map((node) => grid.point(node))];
-  if (to) {
-    routed.push(to.from);
-  } else {
-    const end = routed.at(-1)!;
-    const onto = network
-      .map((points) => nearestOnLine(points, end))
-      .reduce((best, next) => (next.distance < best.distance ? next : best));
-    if (onto.distance > 0 && grade(land, end, onto.point) <= route.maxGrade && clearance(end, onto.point)) {
-      routed.push(onto.point);
-    }
-  }
-  return [...start.stub, ...pullTight(land, { route, clearance }, routed), ...(to ? [...to.stub].reverse() : [])];
+  routed.push(...(to ? [to.from] : ontoNetwork(passage, network, routed.at(-1)!)));
+  return [...start.stub, ...pullTight(passage, routed), ...(to ? [...to.stub].reverse() : [])];
 };
 
-/** The ground a road takes, as rectangles to reserve: its pieces no longer than `piece` metres, each grown by `reach`. */
-export const roadPieces = (points: readonly RoadPoint[], reach: number, piece: number): Rect[] => {
+/**
+ * The ground a road takes, as rectangles to reserve, each grown by `reach`: a run along an axis is one rectangle, and a
+ * slanting run is cut into pieces each no wider across its lesser extent than twice the reach, so no piece claims much
+ * more than the road's own surface.
+ */
+export const roadPieces = (points: readonly RoadPoint[], reach: number): Rect[] => {
   const rects: Rect[] = [];
   for (let i = 1; i < points.length; i++) {
     const [ax, az] = points[i - 1]!;
     const [bx, bz] = points[i]!;
-    const parts = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / piece));
+    const parts = Math.max(1, Math.ceil(Math.min(Math.abs(bx - ax), Math.abs(bz - az)) / (2 * reach)));
     for (let p = 0; p < parts; p++) {
       const x0 = ax + ((bx - ax) * p) / parts;
       const z0 = az + ((bz - az) * p) / parts;
       const x1 = ax + ((bx - ax) * (p + 1)) / parts;
       const z1 = az + ((bz - az) * (p + 1)) / parts;
-      rects.push(
-        grown({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1) }, reach),
-      );
+      rects.push(grown(spanOf([x0, z0], [x1, z1]), reach));
     }
   }
   return rects;
