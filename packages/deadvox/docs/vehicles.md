@@ -157,8 +157,9 @@ of mass and inertia, because a loaded locker or a stowed spare is real weight ou
 (`packages/engine/src/core/stowage.ts`, `stowedMasses`). A stowable item must have model parts, since they are what
 place its mass in the slot. Mass is read from a build as it stands, so it follows kit stowed or taken out
 (`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`); a blueprint claims none, because its load-out is
-filled when it spawns. A tank's liquid, a cargo space's contents and the people aboard do not count until #2436, since
-none has a seat to place it by. See `test/stowedMass.test.ts`.
+filled when it spawns. A car being driven reads its mass once, when it is taken, until #2391 moves driving out of the
+spike. A tank's liquid, what a fitted container holds outside its slots, a cargo space's contents and the people
+aboard do not count until #2436, since none has a seat to place it by. See `test/stowedMass.test.ts`.
 
 A fitted container is opened from the inventory's surroundings like a bag in a pile, because what is in reach is one
 list however it got there (`packages/engine/src/core/reach.ts`, `vehicleContainers`). A site `behind` a closure keeps

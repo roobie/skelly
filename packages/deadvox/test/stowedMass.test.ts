@@ -45,6 +45,8 @@ describe('stowed kit mass', () => {
     expect(loaded.massKg).toBeCloseTo(emptied.massKg + kitMass, 9);
     // The loaded centre lies on the line from the empty build's centre to the load's, by the load's share of the mass.
     const load = massCentre(loaded.stowed);
+    // A load at the empty build's own centre would leave it unmoved, which would prove nothing.
+    expect(Math.hypot(...minus(load, emptied.centreOfMass))).toBeGreaterThan(1e-3);
     expect(rounded(minus(loaded.centreOfMass, emptied.centreOfMass))).toEqual(
       rounded(minus(load, emptied.centreOfMass).map((offset) => (offset * kitMass) / loaded.massKg)),
     );

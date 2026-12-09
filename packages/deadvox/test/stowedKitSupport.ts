@@ -10,7 +10,7 @@ const seatsOf = (type: string) => base.models.get(base.items.get(type)?.model ??
 export const kitType = [...base.items.values()].find(({ id, container }) => !container && seatsOf(id).length > 0)!.id;
 export const kitModel = base.items.get(kitType)!.model!;
 export const seat = seatsOf(kitType)[0]!;
-export const [shipped, near, far] = [...base.vehicleBlueprints.values()].flatMap((blueprint) =>
+const [shipped, near, far] = [...base.vehicleBlueprints.values()].flatMap((blueprint) =>
   blueprint.fittings.flatMap((fitting) => {
     const twin = blueprint.fittings.find((other) => other.part === fitting.part && other.mirror && !fitting.mirror);
     const opens = base.models.get(
@@ -19,6 +19,9 @@ export const [shipped, near, far] = [...base.vehicleBlueprints.values()].flatMap
     return twin && opens ? [[blueprint, fitting, twin] as const] : [];
   }),
 )[0]!;
+
+export { far, near };
+
 const rackModel = base.models.get(base.items.get(near.part)!.model!)!;
 // The slot faces along the vehicle, so its far twin is turned, not reflected, and the two can be told apart.
 export const slot = {
