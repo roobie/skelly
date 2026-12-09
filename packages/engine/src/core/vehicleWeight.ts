@@ -10,11 +10,8 @@ type Vec3 = readonly [number, number, number];
 /** No wheel carries less than this fraction of the weight, so a lever rule never unloads a wheel entirely. */
 const MIN_LOAD_SHARE = 0.02;
 
-/**
- * Each wheel's share of the weight, spread evenly and then tilted along each ground axis until the shares balance on the
- * centre of mass, so a spring is as stiff as the load it carries and the springs do not pitch or roll a lopsided car.
- */
-export const staticLoadShares = (axles: readonly Vec3[], centreOfMass: Vec3): number[] => {
+/** Each wheel's share of the weight before the floor: even, then tilted along each ground axis by the centre of mass. */
+const leverShares = (axles: readonly Vec3[], centreOfMass: Vec3): number[] => {
   const count = axles.length;
   const tilt = (axis: 0 | 2): number[] => {
     const mean = axles.reduce((sum, axle) => sum + axle[axis], 0) / count;
@@ -24,10 +21,26 @@ export const staticLoadShares = (axles: readonly Vec3[], centreOfMass: Vec3): nu
   };
   const alongX = tilt(0);
   const alongZ = tilt(2);
-  const shares = axles.map((_, index) => Math.max(MIN_LOAD_SHARE, 1 / count + alongX[index]! + alongZ[index]!));
-  const total = shares.reduce((sum, share) => sum + share, 0);
-  return shares.map((share) => share / total);
+  return axles.map((_, index) => 1 / count + alongX[index]! + alongZ[index]!);
 };
+
+/**
+ * A share of the weight each wheel does not exceed with the centre of mass anywhere between `from` and `to`, and the
+ * share it takes where they are one point. Before the floor a share is straight in the centre of mass, so it is most
+ * and least at an end; a wheel's share is at most its most over the least the floored shares add up to.
+ */
+export const mostLoadShares = (axles: readonly Vec3[], from: Vec3, to: Vec3): number[] => {
+  const [atFrom, atTo] = [leverShares(axles, from), leverShares(axles, to)];
+  const least = atFrom.reduce((sum, share, index) => sum + Math.max(MIN_LOAD_SHARE, Math.min(share, atTo[index]!)), 0);
+  return atFrom.map((share, index) => Math.max(MIN_LOAD_SHARE, Math.max(share, atTo[index]!)) / least);
+};
+
+/**
+ * Each wheel's share of the weight, spread evenly and then tilted along each ground axis until the shares balance on the
+ * centre of mass, so a spring is as stiff as the load it carries and the springs do not pitch or roll a lopsided car.
+ */
+export const staticLoadShares = (axles: readonly Vec3[], centreOfMass: Vec3): number[] =>
+  mostLoadShares(axles, centreOfMass, centreOfMass);
 
 /** A wheel as its weight reads it: its axle in the vehicle frame, and how far below the axle it meets the ground. */
 export interface RestingWheel {
