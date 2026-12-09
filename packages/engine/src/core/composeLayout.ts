@@ -1370,7 +1370,7 @@ const cornerOnGrid = (rng: Rng, low: number, high: number): number =>
  * anywhere in the rectangle it owns or the bounds. In a rectangle the turn is drawn from those whose footprint with its
  * apron fits, and the corner only where it fits, so a building that fits with little slack is not left to chance.
  */
-const askCandidate = (
+export const askCandidate = (
   rng: Rng,
   ask: Ask,
   scenario: ComposedSiteDef,
