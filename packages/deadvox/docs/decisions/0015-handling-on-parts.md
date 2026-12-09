@@ -129,11 +129,10 @@ so it holds the axle whose part states it and no other; a rule that reads the dr
 wheels instead would put a front-driven car's handbrake on its front. A sprocket's brake
 holds its track's band as one, so the band carries all of it to the ground through the
 wheels it rests on, as it carries the drive (`packages/engine/src/core/vehicleWheel.ts`,
-`beltGain`): shared out to every wheel the band runs under and kept only where each touches,
-it would stop a tracked build by how much of its band touched, not by what its parts
-state. Which parts a build
-carries is the build's to say, so a build that drives is checked whole for a pedal brake and
-a handbrake on parts its wheels or tracks rest on
+`beltGain`): shared out to every wheel the band runs under and kept only where each
+touches, it would stop a tracked build by how much of its band touched, not by what its
+parts state. Which parts a build carries is the build's to say, so a build that drives is
+checked whole for a pedal brake and a handbrake on parts its wheels or tracks rest on
 (`packages/engine/src/core/vehicleBlueprint.ts`, `brakeIssues`): one without could not
 stop, or could not be left on a slope. No brake comes on by
 itself when the pedals are released. A car that is let go rolls against its engine, its
