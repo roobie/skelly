@@ -153,7 +153,9 @@ describe('site map model', () => {
   });
 
   it('refuses a site the loaded content does not define', () => {
-    expect(() => mapOf(mapPage({ 'start-mod': SMALL_COMPOSED.mod, site: 'no_such_site' }))).toThrow(NAMES_SITE);
+    const refusal = () => mapOf(mapPage({ 'start-mod': SMALL_COMPOSED.mod, site: 'no_such_site' }));
+    expect(refusal).toThrow(NAMES_SITE);
+    expect(refusal).not.toThrow(NAMES_START_MOD);
   });
 });
 
