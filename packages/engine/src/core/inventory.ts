@@ -458,6 +458,17 @@ export class Inventory {
   /** The world's say over clearing a rubble cell; the game binds it to its world, so cell work refuses without it. */
   rubble: RubbleClearing | undefined;
   burial: import('./rubble.ts').Rubble | undefined;
+  /**
+   * Why kit of type `type` can't be seated now in slot `slot` of the part in `fittingId` of build `vehicleId`: a body
+   * stands where it would block, and a cell turned solid around a body would trap it. The game sets it, since it knows
+   * the bodies.
+   */
+  stowingInTheWay: (seating: {
+    readonly vehicleId: number;
+    readonly fittingId: string;
+    readonly slot: string;
+    readonly type: string;
+  }) => string | undefined = () => undefined;
   /** Where a pile put down in a block comes to rest, or undefined with nowhere to land; the game sets it. */
   landing: (pos: Vec3) => Vec3 | undefined = (pos) => pos;
   /** The block a drop is made from, at the player's feet; the game sets it. */
@@ -3294,7 +3305,11 @@ export class Inventory {
       { type: item.type, count },
       inside,
     );
-    return refusal && coreMessage(this.registry, refusal);
+    if (refusal) {
+      return coreMessage(this.registry, refusal);
+    }
+    const fitted = this.vehicles.fittingOf(target.owner);
+    return fitted && this.stowingInTheWay({ ...fitted, slot, type: item.type });
   }
 
   /** `leaving` are items the placement takes out of this container, so their count no longer holds a place. */
@@ -3523,6 +3538,10 @@ export class Inventory {
       }
     }
     item.type = type;
+    const at = this.locate(item);
+    if (at?.kind === 'pocket') {
+      this.slotChanged(at.owner, at.pocket);
+    }
     this.version += 1;
   }
 
@@ -3599,6 +3618,7 @@ export class Inventory {
       case 'pocket': {
         const grid = from.owner.pockets![from.pocket]!;
         grid.splice(grid.indexOf(from.placed), 1);
+        this.slotChanged(from.owner, from.pocket);
         return;
       }
       case 'furniture': {
@@ -3635,6 +3655,13 @@ export class Inventory {
     }
   }
 
+  /** Tells the vehicles when a stowage slot changed, since the kit in a fitted part's slot blocks with its build. */
+  private slotChanged(owner: Item, pocket: number): void {
+    if (defOf(this.registry, owner.type).container?.pockets[pocket]?.slot !== undefined) {
+      this.vehicles.restowed(owner);
+    }
+  }
+
   private put(item: Item, target: Target, at?: Spot): void {
     this.settleFood(item, undefined);
     const spot =
@@ -3650,6 +3677,7 @@ export class Inventory {
         return;
       case 'pocket':
         target.owner.pockets![target.pocket]!.push({ item, ...spot });
+        this.slotChanged(target.owner, target.pocket);
         return;
       case 'furniture':
         target.entity.pockets![target.pocket]!.push({ item, ...spot });

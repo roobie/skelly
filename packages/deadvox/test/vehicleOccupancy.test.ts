@@ -7,7 +7,12 @@ import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { createSession, IDLE } from '@skelly/engine/session';
-import { projectVehicleParts, VehicleInstances, type VehiclePartProjection } from '@skelly/engine/vehicles';
+import {
+  blockingBoxes,
+  projectVehicleParts,
+  VehicleInstances,
+  type VehiclePartProjection,
+} from '@skelly/engine/vehicles';
 import {
   BlockEntities,
   bodyOverlapsTerrain,
@@ -19,11 +24,10 @@ import {
 } from '@skelly/engine/world';
 import { expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
-import { baseRegistry } from './baseRegistry.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { createPlayerBody } from './playerFixture.ts';
+import { near as rack, registry } from './stowedKitSupport.ts';
 
-const registry = baseRegistry();
 const scale = makeScale(0.5);
 
 const cellsOf = ({ min, max }: { min: Readonly<Vec3>; max: Readonly<Vec3> }): Vec3[] => {
@@ -318,7 +322,10 @@ it('leaves a player body clear in an empty cell of vehicle space beside a solid 
   expect(bodyOverlapsTerrain(bodyAt(found!.step), solid)).toBe(true);
 });
 
-/** Two builds sharing cells and bricks, the one each trigger acts on and its neighbour, and one far off. */
+/**
+ * Two builds sharing cells and bricks, the one each trigger acts on and its neighbour, and one far off; and a build
+ * with kit stowed in a rack beside them, with the rack's kit.
+ */
 const sharedFixture = () => {
   const inventory = new Inventory(registry);
   const { vehicles } = inventory;
@@ -330,7 +337,25 @@ const sharedFixture = () => {
   const opening = vehicles
     .get(near)!
     .fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.opening !== undefined)!;
-  return { inventory, vehicles, register, near, beside, far, opening };
+  const stowing = inventory.registerVehicle({
+    blueprint: 'fixture_kit',
+    placementKey: 'occupancy.stowing',
+    origin: [0, 0, 12],
+    facing: 'n',
+  });
+  const holder = vehicles.get(stowing)!.fittings.find(({ id }) => id === rack.id)!.item;
+  return {
+    inventory,
+    vehicles,
+    register,
+    near,
+    beside,
+    far,
+    opening,
+    stowing,
+    holder,
+    kit: holder.pockets![0]![0]!.item,
+  };
 };
 type SharedFixture = ReturnType<typeof sharedFixture>;
 
@@ -338,6 +363,7 @@ const CHANNELS = [undefined, 'sight', 'light'] as const;
 type Channel = (typeof CHANNELS)[number];
 const moved = (z: number) => ({ ...IDENTITY_POSE, translation: [0, 0, z] as Vec3 });
 
+/** Kit stops what the part holding it does. */
 const shareOn = (part: VehiclePartProjection, channel: Channel): number =>
   channel ? Number(registry.items.get(part.item.type)?.vehicle?.obstruction[channel] ?? 0) : 1;
 
@@ -347,7 +373,11 @@ const freshCells = (vehicles: VehicleInstances, channel: Channel) => {
   const standing = [...vehicles.records].flatMap(([id]) => (vehicles.stands(id) ? [id] : []));
   for (const part of standing.flatMap((id) => projectBuild(registry, vehicles, scale.blockSize, id))) {
     const share = shareOn(part, channel);
-    for (const key of share > 0 ? part.boxes.flatMap(cellsOf).map((cell) => cell.join(',')) : []) {
+    for (const key of share > 0
+      ? blockingBoxes(part)
+          .flatMap(cellsOf)
+          .map((cell) => cell.join(','))
+      : []) {
       const owners = cells.get(key) ?? new Map<number, number>();
       owners.set(part.vehicleId, Math.max(owners.get(part.vehicleId) ?? 0, share));
       cells.set(key, owners);
@@ -447,6 +477,21 @@ it.each<{ trigger: string; setup?: (f: SharedFixture) => void; act: (f: SharedFi
     },
   },
   { trigger: 'a build is added', act: ({ register }) => register('occupancy.added', [1, 0, -1]) },
+  {
+    trigger: 'kit is taken out of a slot',
+    act: ({ inventory, stowing, kit }) => {
+      expect(inventory.move(kit, { kind: 'hand', side: 'right' }).ok).toBe(true);
+      return stowing;
+    },
+  },
+  {
+    trigger: 'kit is stowed in a slot',
+    setup: ({ inventory, kit }) => inventory.move(kit, { kind: 'hand', side: 'right' }),
+    act: ({ inventory, stowing, holder, kit }) => {
+      expect(inventory.move(kit, { kind: 'pocket', owner: holder, pocket: 0 }).ok).toBe(true);
+      return stowing;
+    },
+  },
   {
     trigger: 'a build is retired',
     act: ({ vehicles, near }) => {

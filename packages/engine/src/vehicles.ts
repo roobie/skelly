@@ -30,7 +30,9 @@ export { VehicleParts } from './core/vehicleParts.ts';
 export { composePoses, invertPose, type RigidPose } from './core/vehiclePose.ts';
 export {
   assembledBuild,
+  blockingBoxes,
   placedFittings,
+  projectedPiece,
   projectVehicleParts,
   savedClock,
   type VehiclePartProjection,

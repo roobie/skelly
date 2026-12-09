@@ -7,9 +7,20 @@ import { registry as base } from './snapshotTestSupport.ts';
 // A test-owned rack: a shipped part that opens, and its far twin, given one stowage slot, with an item that seats
 // there stowed in both. Shipped content is only found by what it does, so a case holds whatever the vehicles are.
 const seatsOf = (type: string) => base.models.get(base.items.get(type)?.model ?? '')?.stowage?.seats ?? [];
-export const kitType = [...base.items.values()].find(({ id, container }) => !container && seatsOf(id).length > 0)!.id;
-export const kitModel = base.items.get(kitType)!.model!;
-export const seat = seatsOf(kitType)[0]!;
+const shippedKit = base.items.get(
+  [...base.items.values()].find(({ id, container }) => !container && seatsOf(id).length > 0)!.id,
+)!;
+export const seat = seatsOf(shippedKit.id)[0]!;
+const shippedKitModel = base.models.get(shippedKit.model!)!;
+// The kit is a test-owned copy of a shipped stowable item whose body bakes one box, since kit blocks and is picked by
+// its model's baked boxes and a shipped hand tool may bake none. The box reaches from the seat away from the slot,
+// past the rack, so some cells are the kit's alone.
+export const kitType = 'fixture_kit_item';
+export const kitModel = 'fixture_kit_model';
+const kitBox = {
+  min: seat.frame.position.map((value, axis) => Math.min(value, value - seat.frame.normal[axis]! * 1.2) - 0.2),
+  max: seat.frame.position.map((value, axis) => Math.max(value, value - seat.frame.normal[axis]! * 1.2) + 0.2),
+} as { min: Vec3; max: Vec3 };
 const [shipped, near, far] = [...base.vehicleBlueprints.values()].flatMap((blueprint) =>
   blueprint.fittings.flatMap((fitting) => {
     const twin = blueprint.fittings.find((other) => other.part === fitting.part && other.mirror && !fitting.mirror);
@@ -36,8 +47,18 @@ const built = buildRegistry([
   {
     source: 'stowed-kit-fixture.json',
     data: {
-      models: [{ ...rackModel, id: 'fixture_rack_model', stowage: { slots: [slot] } }],
+      models: [
+        { ...rackModel, id: 'fixture_rack_model', stowage: { slots: [slot] } },
+        {
+          ...shippedKitModel,
+          id: kitModel,
+          parts: Object.fromEntries(
+            Object.entries(shippedKitModel.parts!).map(([name, part]) => [name, { ...part, collision: [kitBox] }]),
+          ),
+        },
+      ],
       items: [
+        { ...shippedKit, id: kitType, name: 'Fixture kit', model: kitModel },
         {
           ...base.items.get(near.part)!,
           id: 'fixture_rack',

@@ -9,8 +9,7 @@ import type { Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { carModelOf } from '../src/debug/driveSpike/carModel.ts';
 import { baseContentSources } from './baseContentFiles.ts';
-import { registry as base } from './snapshotTestSupport.ts';
-import { far, kitType, near, parkedFixture, registry, slot } from './stowedKitSupport.ts';
+import { far, kitModel, kitType, near, parkedFixture, registry, slot } from './stowedKitSupport.ts';
 
 const kitKg = (item: Parameters<typeof weightOf>[1]) => weightOf(registry, item) / 1000;
 const minus = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -102,7 +101,7 @@ describe('stowed kit mass', () => {
   });
 
   it('refuses a stowable item whose model has no parts to place its mass by', () => {
-    const model = base.models.get(base.items.get(kitType)!.model!)!;
+    const model = registry.models.get(kitModel)!;
     const { parts: _parts, ...atom } = model;
     const { issues } = buildRegistry([
       ...baseContentSources(),
@@ -112,7 +111,7 @@ describe('stowed kit mass', () => {
           models: [{ ...atom, id: 'fixture_stowable_atom' }],
           items: [
             {
-              ...base.items.get(kitType)!,
+              ...registry.items.get(kitType)!,
               id: 'fixture_stowable',
               name: 'Fixture stowable',
               model: 'fixture_stowable_atom',

@@ -345,8 +345,8 @@ export class VehicleInstances {
   private readonly journal = new ChangeJournal<number>();
 
   /**
-   * Goes up when a build changes: added, rebuilt (a part opened or shut among them), ended, carried, or come to
-   * stand.
+   * Goes up when a build changes: added, rebuilt (a part opened or shut among them), ended, carried, come to stand,
+   * or restowed.
    */
   get revision(): number {
     return this.journal.stamp;
@@ -419,6 +419,29 @@ export class VehicleInstances {
       this.waiting.add(id);
     }
     this.changed(id);
+  }
+
+  /**
+   * Records that kit came into, left or changed in a stowage slot of the fitted part `part`, if a build holds it. Kit
+   * blocks and is picked with its build, but a part's pockets are the inventory's to change in place, so the inventory
+   * reports it, as it does furniture contents.
+   */
+  restowed(part: Item): void {
+    const fitted = this.fittingOf(part);
+    if (fitted) {
+      this.changed(fitted.vehicleId);
+    }
+  }
+
+  /** The build and fitting the part `part` is fitted in, if any. */
+  fittingOf(part: Item): { readonly vehicleId: number; readonly fittingId: string } | undefined {
+    for (const [vehicleId, vehicle] of this.records) {
+      const fitting = vehicle.fittings.find(({ item }) => item === part);
+      if (fitting) {
+        return { vehicleId, fittingId: fitting.id };
+      }
+    }
+    return undefined;
   }
 
   /** Stands every stopped build `clear` finds free to block its cells; the rest wait for the next call. */
