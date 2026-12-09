@@ -11,7 +11,7 @@ import type { VehicleTyre } from './schema.ts';
  * The speed a slip is measured against at least, in metres a second. Slip is a ratio of speeds, so at a standstill it
  * is a ratio of nothing: a car crawling or parked would read as sliding at the first sideways nudge.
  */
-const SLIP_SPEED_FLOOR = 1;
+export const SLIP_SPEED_FLOOR = 1;
 
 /** How the ground moves under a tyre's contact, in the tyre's own directions. */
 export interface TyreMotion {
