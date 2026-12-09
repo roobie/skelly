@@ -3,6 +3,7 @@ local brass = '#ad8e53';
 local ivory = '#e5dfbd';
 local ink = '#34382f';
 local amber = '#dca64b';
+local red = '#a8432f';
 local box(position, size, color) = { position: position, size: size, color: color };
 local from(at, offset) = [at[axis] + offset[axis] for axis in std.range(0, 2)];
 {
@@ -71,5 +72,25 @@ local from(at, offset) = [at[axis] + offset[axis] for axis in std.range(0, 2)];
       $.label('ON', [0.76, 0.04, -0.66], [0.14, 0.07]),
       $.label('OFF', [0.76, -0.12, -0.66], [0.18, 0.07]),
     ],
+  },
+  // `look` with its grid load gauge on a plate below the dial, beside the switch plate; the red mark is the overload
+  // stop. The plate takes the panel's lower corner, where a panel without slot anchors stands its flags.
+  gauged(look): look + {
+    gauge: {
+      plate: [box([0.05, -0.06, -0.655], [0.5, 0.32, 0.03], brass), box([0.05, -0.06, -0.675], [0.44, 0.26, 0.01], ivory)],
+      pivot: [0.05, -0.17, -0.69],
+      emptyDegrees: -50,
+      fullDegrees: 30,
+      overloadDegrees: 50,
+      markRadius: 0.19,
+      marks: [
+        { degrees: -50, size: [0.015, 0.05, 0.01], color: ink },
+        { degrees: -10, size: [0.012, 0.035, 0.01], color: ink },
+        { degrees: 30, size: [0.015, 0.05, 0.01], color: ink },
+        { degrees: 50, size: [0.03, 0.05, 0.01], color: red },
+      ],
+      pin: [box([0, 0.085, -0.01], [0.015, 0.17, 0.012], ink), box([0, 0, -0.015], [0.05, 0.05, 0.015], brass)],
+    },
+    labels+: [$.label('LOAD', [0.05, -0.1, -0.69], [0.16, 0.05]) + { color: ink }],
   },
 }

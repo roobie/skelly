@@ -839,7 +839,7 @@ export class AgentController {
       rule = 'chase';
     } else if (hordeMode === 'release') {
       rule = 'release';
-    } else if (hordeMode !== undefined) {
+    } else if (hordeMode !== undefined && hordeMode !== 'light') {
       rule = 'noise';
     }
     const interval = actor.type.agent!.obstacleBashIntervalSimSeconds[rule];

@@ -37,6 +37,22 @@ export const PlantInstrumentsSchema = strictObject({
   }),
   /** On a housing with slot anchors, a flag's boxes are local to its slot anchor's flag mount instead. */
   flags: array(strictObject({ slot: Id, raised: pipe(array(Box), nonEmpty()), dropped: pipe(array(Box), nonEmpty()) })),
+  /**
+   * The grid's load gauge: its needle turns from `emptyDegrees` at no load to `fullDegrees` at all the grid's sources
+   * produce, and rests at `overloadDegrees` while the load is more than that. Each mark stands at its angle.
+   */
+  gauge: optional(
+    strictObject({
+      plate: pipe(array(Box), nonEmpty()),
+      pivot: Position,
+      emptyDegrees: Coordinate,
+      fullDegrees: Coordinate,
+      overloadDegrees: Coordinate,
+      markRadius: Positive,
+      marks: array(strictObject({ degrees: Coordinate, size: Dimensions, color: Color })),
+      pin: pipe(array(Box), nonEmpty()),
+    }),
+  ),
   /** The housing's power switch, posed by its switch intent; a housing with one is switched only there. */
   switch: optional(strictObject({ on: pipe(array(Box), nonEmpty()), off: pipe(array(Box), nonEmpty()) })),
 });

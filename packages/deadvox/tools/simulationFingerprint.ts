@@ -119,7 +119,7 @@ export const SIMULATION_EXCLUSIONS = [
   'engine/core/skyTransport.ts',
   'engine/core/shell.ts',
   'engine/core/pileLayout.ts',
-  // Its public-cartography types describe printable features, not simulation or saved state.
+  // Public cartography and its builder describe printable features, not simulation or saved state.
   'engine/core/publicCartography.ts',
   'engine/game/audioPresentation.ts',
   // Vehicle voices are heard, never simulated: the mapping reads a sound state and writes nothing back.

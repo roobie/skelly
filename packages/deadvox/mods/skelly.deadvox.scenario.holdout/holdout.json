@@ -96,6 +96,21 @@
           "id": "plant",
           "size": [12, 7, 9],
           "turn": 2
+        },
+        {
+          "at": [26, 0, 14],
+          "choices": [
+            {
+              "ref": {
+                "id": "holdout_floodlight_pad",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "floodlight",
+          "size": [2, 5, 2],
+          "turn": 0
         }
       ]
     },
@@ -398,6 +413,32 @@
       },
       "ports": [],
       "size": [12, 7, 9],
+      "style": "holdout_plant"
+    },
+    {
+      "anchors": {},
+      "id": "holdout_floodlight_pad",
+      "layers": [["kk", "kk"], ["FF", "FF"], ["FF", "FF"], ["FF", "FF"], ["FF", "FF"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SS", "SS"], ["SS", "SS"], ["SS", "SS"], ["SS", "SS"], ["SS", "SS"]]
+      },
+      "palette": {
+        "F": {
+          "facing": "n",
+          "fixed": true,
+          "furniture": "floodlight"
+        },
+        "k": {
+          "material": "footing",
+          "role": "support"
+        }
+      },
+      "ports": [],
+      "size": [2, 5, 2],
       "style": "holdout_plant"
     },
     {
@@ -956,36 +997,6 @@
               }
             }
           ]
-        },
-        {
-          "distance": {
-            "curve": [[0, 8], [80, 8], [180, 1], [260, 0]],
-            "from": "shelter"
-          },
-          "id": "starter_stockpile",
-          "kind": "place",
-          "supplies": ["building_materials"],
-          "template": "holdout_starter_stockpile"
-        },
-        {
-          "distance": {
-            "curve": [[0, 1], [100, 3], [300, 2], [450, 0]],
-            "from": "shelter"
-          },
-          "id": "board_stockpile",
-          "kind": "place",
-          "supplies": ["building_materials"],
-          "template": "holdout_board_stockpile"
-        },
-        {
-          "distance": {
-            "curve": [[0, 1], [100, 3], [300, 2], [450, 0]],
-            "from": "shelter"
-          },
-          "id": "sheet_stockpile",
-          "kind": "place",
-          "supplies": ["building_materials"],
-          "template": "holdout_sheet_stockpile"
         },
         {
           "distance": {
@@ -2094,7 +2105,6 @@
       ],
       "ground": 21,
       "guarantee": {
-        "building_materials": 3,
         "plant_spares": 1
       },
       "hordeCountBudget": 64,
@@ -2389,230 +2399,6 @@
       "startTimeGameTimeOfDay": "10:00",
       "storeys": 1,
       "wounds": []
-    }
-  ],
-  "templates": [
-    {
-      "id": "holdout_starter_stockpile",
-      "layers": [
-        [
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG"
-        ],
-        [
-          "..........",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb.......",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ],
-        [
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "palette": {
-        ".": "air",
-        "G": {
-          "ground": true
-        },
-        "b": {
-          "furniture": "board_stack",
-          "items": [
-            {
-              "count": 24,
-              "item": "wooden_plank"
-            }
-          ]
-        },
-        "c": {
-          "furniture": "crate",
-          "loot": "building_materials"
-        },
-        "s": {
-          "furniture": "sheet_metal_stack",
-          "items": [
-            {
-              "count": 12,
-              "item": "sheet_metal"
-            }
-          ]
-        }
-      },
-      "size": [10, 3, 10]
-    },
-    {
-      "id": "holdout_board_stockpile",
-      "layers": [
-        [
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG"
-        ],
-        [
-          "..........",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb.......",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ],
-        [
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "palette": {
-        ".": "air",
-        "G": {
-          "ground": true
-        },
-        "b": {
-          "furniture": "board_stack",
-          "items": [
-            {
-              "count": 32,
-              "item": "wooden_plank"
-            }
-          ]
-        },
-        "c": {
-          "furniture": "crate",
-          "loot": "building_materials"
-        },
-        "s": {
-          "furniture": "sheet_metal_stack",
-          "items": [
-            {
-              "count": 20,
-              "item": "sheet_metal_small"
-            }
-          ]
-        }
-      },
-      "size": [10, 3, 10]
-    },
-    {
-      "id": "holdout_sheet_stockpile",
-      "layers": [
-        [
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG"
-        ],
-        [
-          "..........",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb.......",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ],
-        [
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "palette": {
-        ".": "air",
-        "G": {
-          "ground": true
-        },
-        "b": {
-          "furniture": "board_stack",
-          "items": [
-            {
-              "count": 20,
-              "item": "wooden_plank"
-            }
-          ]
-        },
-        "c": {
-          "furniture": "crate",
-          "loot": "building_materials"
-        },
-        "s": {
-          "furniture": "sheet_metal_stack",
-          "items": [
-            {
-              "count": 20,
-              "item": "sheet_metal"
-            }
-          ]
-        }
-      },
-      "size": [10, 3, 10]
     }
   ]
 }

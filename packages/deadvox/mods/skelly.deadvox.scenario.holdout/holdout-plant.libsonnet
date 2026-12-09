@@ -107,6 +107,14 @@ local drawn = hall(
   ],
 );
 local plantHall = asPiece(drawn);
+// A floodlight fixed on a concrete pad, for a placement to stand in the open on the plant's grid.
+local floodlightPad = asPiece({
+  id: 'holdout_floodlight_pad',
+  lootContext: context,
+  size: [2, 5, 2],
+  palette: { k: 'concrete', F: { furniture: 'floodlight', facing: 'n', fixed: true } },
+  layers: [['kk', 'kk']] + [['FF', 'FF'] for _ in std.range(1, 4)],
+});
 // The hall alone, for a site that places the plant without the home around it.
 local plant = {
   id: 'holdout_power_plant',
@@ -178,6 +186,7 @@ local racking = works.racking('holdout_plant_stores_racking', [rackingFloor, rac
     },
   },
   plantHall: plantHall,
+  floodlightPad: floodlightPad,
   plant: plant,
   hall: hall,
   supplies: { spares: spares, inputs: inputs, tools: tools, stocked: stocked },
