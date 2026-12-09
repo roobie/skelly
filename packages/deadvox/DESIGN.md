@@ -2901,8 +2901,8 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
 `ActorSchema`, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.applyMeleeHit`.
 
 - **Damage comes in types.** Every hit deals a mix of types, and every target
-  resists each type differently. The melee types above (blunt, cut, pierce) are
-  joined by, for example, fragment, blast and breach. The kind of damage decides
+  resists each type differently; the kinds are content
+  (`packages/mods/skelly.melee-classes/damage-kinds.jsonnet`). The kind of damage decides
   the outcome, not just the amount. The intended contrast: a hand grenade
   (fragment plus a modest blast) barely marks a brick wall but tears limbs off a
   shambler, while a breaching charge (directional, at contact) destroys a steel
@@ -2912,8 +2912,8 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   explosion's blast strikes both, while its fragments strike only the cells their rays
   meet (`packages/engine/src/game/session.ts`, `explosiveTerrainTargets`). Both reduce a blow by their material's resistance to
   its kind in one shared step, so a kind such as heat means the same against a wall
-  and a door (`packages/engine/src/core/blow.ts`, `strengthPast`). Breach charges
-  are owed under #1332.
+  and a door (`packages/engine/src/core/blow.ts`, `strengthPast`). Blast damage by
+  distance is the hand grenade's rule (`DESIGN.md`, "Hand grenade").
 - **Material admission.** Explicit block and furniture resistances let fragments and pressure
   differ without weapon-name exceptions or a later schema replacement. Missing
   metadata must fail admission rather than hide incomplete content behind a default.
@@ -3004,8 +3004,8 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   which are gameplay (`mods/skelly.deadvox.actors/enemies.jsonnet`, `severedGore`;
   `packages/engine/src/core/actorSystem.ts`, `ActorSystem.sever`; `packages/presentation/src/render/gore.ts`, `Gore.severed`).
   See `packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.actorSevered`, for the shared launch.
-  Where a droplet lands it leaves a splat. Splats fade and are not
-  saved, so a reload starts clean. A flesh chunk lands on a splat of its own,
+  Where a droplet lands it leaves a splat. Splats are decoration, so they fade
+  rather than being saved, which would add to every save; a reload starts clean. A flesh chunk lands on a splat of its own,
   small enough that the chunk stands out from it, and that splat ends with the
   chunk, whether the chunk expires or a new throw reuses its pool slot: a bare
   splat where a chunk was reads as a chunk that never came. A splat that has
@@ -3026,12 +3026,10 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   [Bleeding](#bleeding)). These cues derive from
   existing body wounds; none adds simulation or save state. Gore stays out of
   the simulation so that blood never changes a fight, a save or a replay.
-  Splats are decoration, so they fade rather than being saved, which would add
-  to every save. The simulation reports each shambler wound through a one-way
+  The simulation reports each shambler wound through a one-way
   callback and reads nothing back, and
   `test/actorSystem.test.ts` checks that a run with a listener matches one without.
-  Droplets and splats live in fixed pools, drips come from the nearest few
-  bodies, and a cap limits the droplets started per frame. Everything here
+  Everything here
   covers the amalgam too, which is fused from shamblers, except where a drip
   starts: a standing amalgam drips from the underside of its own live flesh, not
   from anywhere in its bounding box, because that box is mostly air around a
@@ -3041,12 +3039,10 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   `packages/presentation/src/render/crowd.ts`, `packBloodiness`.
 - **Determinism.** Hit regions, blast falloff and any spread are seeded, so
   saves and replays stay exact. Region and material state is simulation state:
-  it goes into the save snapshot and the source fingerprint.
-Still open: the full list of damage types and each material's resistances,
-shambler bleeding consequences,
-explosives damaging blocks, breach charges, and the sounds for severing and
-destruction (the audio manifest). Blast damage by distance is the hand grenade's
-rule ("Hand grenade").
+  it goes into the save snapshot and the replay state fingerprint.
+
+Still open: shambler bleeding consequences, breach charges (#1332), and the
+sounds for severing and destruction.
 
 ## Light
 
@@ -3474,6 +3470,9 @@ this is design intent, not an inventory of implemented systems. The picklist in
 `packages/engine/src/core/schema/actors.ts`, `ACTOR_ABILITIES`, admits an ability only once its runtime
 mechanism lands, because a content value no system reads is a silent no-op.
 
+The roster below is design intent too; the actor content defines which types exist
+(`mods/skelly.deadvox.actors/enemies.jsonnet`).
+
 | Tier | Type | Gist |
 | --- | --- | --- |
 | 0 | Shambler | Slow, weak, many |
@@ -3482,15 +3481,26 @@ mechanism lands, because a content value no system reads is a silent no-op.
 | 1 | Runner | Fast, fragile |
 | 1 | Screamer | Weak, but its scream pulls in the horde |
 | 1 | Bloater | Bursts into a noxious cloud |
-| 1 | Acid zombie | Spits acid from a distance; the first ranged enemy and first of the acid evolution line, lab storeys only. See `packages/deadvox/docs/acid-zombie.md`, "Acid zombie" |
+| 1 | Acid zombie | Spits acid from a distance; the first ranged enemy and first of the acid evolution line. See `packages/deadvox/docs/acid-zombie.md`, "Acid zombie" |
 | 2 | Brute | Big, knocks you back, breaks doors |
-| 2 | Military shambler | Armoured; carries ordinary kit at the military camp and the crisis HQ |
-| 2 | Hazmat | Resists acid and fire (from lab sites) |
+| 2 | Military shambler | Armoured; carries ordinary kit |
+| 2 | Hazmat | Resists acid and fire |
 | 3 | Smoulderer | Hot to the touch; sets flammable things on fire |
 | 3 | Incandescent hulk | A brute running a fever of a thousand degrees: glows, sets fires, warps glass. Seen from far away at night |
 | 3 | Lantern | Bioluminescent lure that draws you in, and others |
 
-Each zombie type with a mob in the asset release is named as the release titles that mob, because the release titles each part cut from a mob after it, so a severed arm names the zombie the player met. Zombie types are content definitions used by shared systems; choose behavior through content properties rather than type-id cases. `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, defines those properties, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.emitFootsteps`, uses the declared footstep family. The military shambler appears only at military-camp markers, explicit camp spawns, the crisis HQ's markers and the lab's research level, because the HQ is a military site whose threat should be mostly military shamblers and the research level is where the lab's threat changes kind (`DESIGN.md`, "Gauntlet"); no other place that merely looks military takes them; `packages/engine/src/core/settlementSpawns.ts`, `ordinarySpawnWeights`, excludes authored-only kinds from ordinary selection.
+Zombie types are content definitions used by shared systems; choose behaviour through
+content properties rather than type-id cases. See `packages/engine/src/core/schema/actors.ts`,
+`ActorSchema`. Each zombie type with a mob in the asset release is named as the release
+titles that mob, because the release titles each part cut from a mob after it, so a
+severed arm names the zombie the player met.
+
+Populations are authored. An authored-only kind appears only where a scenario, site or
+spawn source places it, because a type that marks a place's threat must not leak into
+places that merely look alike; ordinary settlement selection never draws it. Where each
+kind appears is content, not design. See `packages/engine/src/core/settlementSpawns.ts`,
+`ordinarySpawnWeights`; `mods/skelly.deadvox.work-sites/military.libsonnet`, `soldier`;
+and `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
 
 Ordinary unoutfitted spawns retain their content-selected death loot until #487
 settles population provenance. Explicit outfits transfer their existing trees instead:
@@ -3506,7 +3516,11 @@ not a second geography authority.
 Production worn items wait for crowd garment drawing: invisible protection would
 contradict the baked clothes the player sees.
 
-The cellar's brute shambler uses a distinct body so it reads as a different threat in the dark. Its authored placement introduces that silhouette before the evolution line introduces brutes, without granting the later door breaking and knockback. Those abilities belong together under `packages/deadvox/EPIC.md`, "5. Holding ground". See `packages/deadvox/docs/content.md`, "City building types", and `packages/engine/src/core/schema/actors.ts`, `BODY_PLAN`.
+The brute shambler uses a distinct figure so it reads as a different threat in the dark.
+Authored placements introduce that silhouette before the evolution line introduces brutes,
+without the heavy-hit response and player knockback, which belong together under
+`packages/deadvox/EPIC.md`, "5. Holding ground". See `packages/engine/src/core/schema/actors.ts`,
+`ActorSchema` (`figure`).
 
 ### Equipment ownership
 

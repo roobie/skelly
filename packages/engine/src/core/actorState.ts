@@ -167,7 +167,9 @@ export interface Actor {
    * stored pre-expanded here (a cut part already implies everything below it). */
   severed: string[];
   /** Voxel-grid cells of a fused mass's realized figure that hits have knocked out, ascending; empty for every
-   * other type. Holes are flesh only: they never change regions, damage, severing or hit tests. */
+   * other type. Holes never change region health, damage or severing, but they change contact: a ray strikes
+   * the flesh behind a hole or passes through it, and the body's terrain collider loses them. See
+   * `src/core/fusedMassCarving.ts`, `fleshHit`, and `src/core/fusedMassShape.ts`, `FusedMassShape.keep`. */
   carved: number[];
 }
 
