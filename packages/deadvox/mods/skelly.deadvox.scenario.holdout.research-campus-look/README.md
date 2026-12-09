@@ -20,8 +20,9 @@ Judge these by eye:
 - whether the service gate and the utility yard make a second way in worth taking;
 - whether the specimen pens feel wrong enough, and whether what stands in the grounds is few and strange enough
   beside the military complex's garrison. The amalgam in the holding pen is caged on purpose, too big for its
-  gateway: judge whether seeing it through the mesh is strange enough. Each pen's marker raises its occupant on the
-  seed's chance, so a run may find the holding pen empty.
+  gateway, behind a stand-off rail at the lane's end: judge whether seeing it over the rail and through the mesh is
+  strange enough. Each pen's marker raises its occupant on the seed's chance, so a run may find the holding pen
+  empty.
 
 Tests prove the perimeter and the laboratory wall shut. Open the map
 with `map.html?site=holdout&seed=N` to see the campus's outline, its gates and the cell it took; reload with

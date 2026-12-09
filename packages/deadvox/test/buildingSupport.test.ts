@@ -231,6 +231,7 @@ const ADMISSION_CANDIDATES = [
   'concrete_wall_doorway',
   'military_vehicle_park',
   'campus_specimen_pens',
+  'campus_holding_pen',
   'shed',
   'small_house',
   'bungalow',
