@@ -1,88 +1,11 @@
 // A fill ask's contract: `docs/decisions/0010-composed-sites.md`, "Fill asks".
-import { buildRegistry } from '@skelly/engine/content';
 import { fillCells } from '@skelly/engine/internal/core/composeFill.ts';
 import { composeLayout, type SiteReservation } from '@skelly/engine/internal/core/composeLayout.ts';
-import {
-  type ComposedSiteDef,
-  ComposedSiteSchema,
-  type FillAskDef,
-} from '@skelly/engine/internal/core/schema/scenarios.ts';
-import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
-import { parse } from 'valibot';
+import type { FillAskDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import { expect, it } from 'vitest';
-import { fixtureLootContext } from './economyFixtures.ts';
-import { fixtureScenario, fixtureScenarioSources, fixtureStartRow } from './fixtures/scenario.ts';
+import { BARN, BOUNDS, CELL, fill, HUT, hall, load, pool, scenarioWith } from './fixtures/fillSite.ts';
 
-const CELL = 40;
-const BOUNDS = { x0: -80, z0: -80, x1: 80, z1: 80 };
-const HUT = 'fixture_hut';
-const BARN = 'fixture_barn';
 const OCCUPANT = 'fixture_settlement_actor';
-
-type PoolRows = { id: string; weight: number; atLeast?: number; atMost?: number }[];
-const pool = (id: string, rows: PoolRows) => ({
-  id,
-  choices: rows.map(({ id: template, ...row }) => ({ ref: { kind: 'template' as const, id: template }, ...row })),
-});
-
-const fill = (ask: Partial<FillAskDef> = {}) => ({
-  kind: 'fill' as const,
-  id: 'land',
-  cellMetres: CELL,
-  rest: { pool: 'huts' },
-  ...ask,
-});
-
-const scenarioWith = (asks: unknown[], patch: Record<string, unknown> = {}): ComposedSiteDef => {
-  const city = fixtureScenario();
-  return parse(ComposedSiteSchema, {
-    id: 'fixture_filled',
-    kind: 'composedSite',
-    outbreakAgeGameHours: city.outbreakAgeGameHours,
-    decalLimit: city.decalLimit,
-    body: city.body,
-    compression: city.compression,
-    lootContext: fixtureLootContext(),
-    bounds: BOUNDS,
-    ground: 0,
-    settlementKind: 'fixture_city',
-    start: { ask: 'home' },
-    placement: { apronMetres: 2, attempts: 100 },
-    // The home's apron reaches past its cell's east edge, so that neighbour must still take a building beside it.
-    asks: [{ kind: 'place', id: 'home', template: HUT, at: [-42, -60] }, ...asks],
-    guarantee: {},
-    population: { authoredMarkers: false },
-    ...patch,
-  });
-};
-
-const hall = (id: string, [along, depth]: [number, number]) => ({
-  id,
-  lootContext: fixtureLootContext(),
-  size: [along, 2, depth] as [number, number, number],
-  palette: { '=': 'fixture_solid', '.': 'air' },
-  layers: ['=', '.'].map((block) => Array.from({ length: depth }, () => block.repeat(along))),
-  access: {
-    ground: 'ground',
-    entrance: [1, 1, 1] as [number, number, number],
-    storeys: [{ id: 'ground', floor: 1 }],
-    stairs: [],
-  },
-});
-
-const load = (
-  scenario: ComposedSiteDef,
-  pools: ReturnType<typeof pool>[] = [pool('huts', [{ id: HUT, weight: 1 }])],
-  templates: ReturnType<typeof hall>[] = [],
-) => {
-  const sources = fixtureScenarioSources();
-  const data = sources[0]!.data as ContentFile;
-  data.scenarios = [scenario];
-  data.starts = [fixtureStartRow(null, { site: scenario.id })];
-  data.templates!.push(hall(HUT, [3, 4]), hall(BARN, [6, 8]), ...templates);
-  data.mapPools = [...(data.mapPools ?? []), ...pools];
-  return buildRegistry(sources);
-};
 
 const cellOf = ({ ask }: SiteReservation) => {
   const [column, row] = ask.split(':')[1]!.split(',').map(Number) as [number, number];
