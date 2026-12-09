@@ -22,10 +22,11 @@ import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
 import { productModIntake } from '../src/product/mods.ts';
 import { baseRegistry, overlayContent } from './baseRegistry.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
+import { sweepGroup } from './sweeps.ts';
 
 /**
  * Buildings known not to hold, skipped by name until they do: issue #2031, buildings that do not hold.
- * Every entry is declared by a covered proof and still fails it, so the list cannot go stale.
+ * Every entry is declared by a proof on the default content and still fails it, so the list cannot go stale.
  */
 const KNOWN_UNSUPPORTED: ReadonlySet<string> = new Set([
   'bungalow',
@@ -40,16 +41,11 @@ const KNOWN_UNSUPPORTED: ReadonlySet<string> = new Set([
 const declaresBriefed = ({ files }: PackInput): boolean =>
   files.some(({ data }) => (data as ContentFile).mapAssemblies?.some(({ brief }) => brief !== undefined) === true);
 
-/** The defaults, and each opt-in pack that declares a briefed building, as the game loads it on the defaults. */
-const selections = (): string[][] => {
-  const { availablePackInputs } = productModIntake.content;
-  return [
-    [],
-    ...availablePackInputs
-      .filter((pack) => pack.manifest.optIn && declaresBriefed(pack))
-      .map(({ manifest }) => [manifest.id]),
-  ];
-};
+/** Each opt-in pack that declares a briefed building, as the game loads it on the defaults. */
+const optInSelections = (): string[][] =>
+  productModIntake.content.availablePackInputs
+    .filter((pack) => pack.manifest.optIn && declaresBriefed(pack))
+    .map(({ manifest }) => [manifest.id]);
 
 interface Frame {
   readonly size: Vec3;
@@ -183,16 +179,28 @@ it('drops a building whose undrawn slot alternative has the same solid cells but
   expect(unsupported(registry, id, undefined)).not.toEqual([]);
 });
 
-/** Each briefed building, once per style it is placed in, with the first registry that places it there. */
-const briefedBuilds = (): Map<string, { registry: Registry; id: string; style: string | undefined }> => {
-  const builds = new Map<string, { registry: Registry; id: string; style: string | undefined }>();
-  for (const ids of selections()) {
+interface BriefedBuild {
+  readonly registry: Registry;
+  readonly id: string;
+  readonly style: string | undefined;
+}
+
+/**
+ * Each briefed building the selections load, once per style it is placed in, with the first registry that places it
+ * there; a key in `known` was checked already.
+ */
+const briefedBuilds = (
+  selections: readonly (readonly string[])[],
+  known: ReadonlySet<string> = new Set(),
+): Map<string, BriefedBuild> => {
+  const builds = new Map<string, BriefedBuild>();
+  for (const ids of selections) {
     const { registry } = withReusedBuilds(() => selectBundledMods(productModIntake, ids)).content;
     for (const assembly of [...registry.mapAssemblies.values()].filter(({ brief }) => brief !== undefined)) {
       // An opt-in pack may place a default building in a style of its own, so each style is checked once.
       for (const style of rootStyles(registry, assembly)) {
         const key = style === undefined ? assembly.id : `${assembly.id} in style ${style}`;
-        if (!builds.has(key)) {
+        if (!(builds.has(key) || known.has(key))) {
           builds.set(key, { registry, id: assembly.id, style });
         }
       }
@@ -216,6 +224,20 @@ const droppedCells = (registry: Registry, id: string, style: string | undefined)
 };
 
 const ADMISSION_CANDIDATES = [
+  'forest_shack',
+  'hunting_hut',
+  'small_campsite',
+  'field_well',
+  'wayside_wreck',
+  'small_wood_lot',
+  'small_army_tent',
+  'chain_link_fence_panel',
+  'chain_link_fence_corner',
+  'concrete_wall_panel',
+  'concrete_wall_corner',
+  'concrete_wall_doorway',
+  'military_vehicle_park',
+  'campus_specimen_pens',
   'shed',
   'small_house',
   'bungalow',
@@ -269,7 +291,10 @@ const admissionEvidence = (): {
   return { declared, rural, failing, unexpectedDrops };
 };
 
-/** Every building a Holdout ask can place, with the style it is placed in: its own, or a row of a pool it draws from. */
+/**
+ * Every building a Holdout ask or a compound's child can place, with the style it is placed in: its own, or a row of a
+ * pool it draws from.
+ */
 const holdoutPlaced = (): { registry: Registry; placed: { id: string; style: string | undefined }[] } => {
   const { registry } = withReusedBuilds(() => selectBundledMods(productModIntake, [])).content;
   const holdout = registry.scenarios.get('holdout');
@@ -282,7 +307,9 @@ const holdoutPlaced = (): { registry: Registry; placed: { id: string; style: str
     if (ask.kind === 'fill') {
       return pools([...ask.mix.map(({ pool }) => pool), ask.rest.pool]);
     }
-    return ask.template === undefined ? pools([ask.pool!]) : [{ id: ask.template, style: ask.style }];
+    return (ask.kind === 'compound' ? ask.children : [ask]).flatMap(({ template, pool, style }) =>
+      template === undefined ? pools([pool!]) : [{ id: template, style }],
+    );
   });
   return { registry, placed };
 };
@@ -329,9 +356,8 @@ it('holds every unbriefed assembly Holdout places, intact on natural ground, und
   ).toEqual({});
 });
 
-it('holds every building that answers a brief, intact on natural ground, under the support rule', () => {
-  const builds = briefedBuilds();
-  const briefedIds = new Set([...builds.values()].map(({ id }) => id));
+/** The support proof of each build: drops of a build not known to fail, and which known ones still fail. */
+const supportReport = (builds: ReadonlyMap<string, BriefedBuild>) => {
   const unskipped: string[] = [];
   const failing: Record<string, number> = {};
   const stillFailing = new Set<string>();
@@ -356,14 +382,34 @@ it('holds every building that answers a brief, intact on natural ground, under t
       stillFailing.add(id);
     }
   }
+  return { unskipped, failing, stillFailing, errors };
+};
+
+const defaultBuilds = () => briefedBuilds([[]]);
+
+it('holds every building that answers a brief in the default content, intact on natural ground, under the support rule', () => {
+  const builds = defaultBuilds();
+  const { unskipped, failing, stillFailing, errors } = supportReport(builds);
   expect(errors, 'support proofs that threw, by building and style').toEqual({});
   expect(unskipped.length, 'some building that is not skipped is checked').toBeGreaterThan(0);
   expect(failing).toEqual({});
   const admission = admissionEvidence();
-  const declared = new Set([...briefedIds, ...admission.declared]);
+  const declared = new Set([...[...builds.values()].map(({ id }) => id), ...admission.declared]);
   const stillFails = new Set([...stillFailing, ...admission.failing]);
   expect(
     [...KNOWN_UNSUPPORTED].filter((id) => !(declared.has(id) && stillFails.has(id))),
     'known unsupported buildings that are undeclared or hold; drop them from KNOWN_UNSUPPORTED',
   ).toEqual([]);
+});
+
+// Each opt-in pack costs a content build of its own, so the sweep over every pack and style runs on demand.
+sweepGroup('building support across opt-in packs', () => {
+  it('holds every building an opt-in pack adds or restyles, intact on natural ground, under the support rule', () => {
+    const added = briefedBuilds(optInSelections(), new Set(defaultBuilds().keys()));
+    expect(added.size, 'some opt-in pack adds or restyles a briefed building').toBeGreaterThan(0);
+    const { unskipped, failing, errors } = supportReport(added);
+    expect(errors, 'support proofs that threw, by building and style').toEqual({});
+    expect(unskipped.length, 'some added build that is not skipped is checked').toBeGreaterThan(0);
+    expect(failing).toEqual({});
+  });
 });

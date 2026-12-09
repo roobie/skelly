@@ -74,7 +74,6 @@ const registry: Registry = (() => {
             deadBodies: { capacity: 1, removeWhenEmpty: false, driftMetres: 0, rotSimSeconds: 1 },
             autoPlacementTallMinFreeAreaGainCells: 0,
             reachMetres: 1,
-            chestHeightMetres: 1,
             useReachMetres: 1,
             search: { minSimSeconds: 0, maxSimSeconds: 0, cellsForMax: 1 },
             throwFlightSimSeconds: 1,

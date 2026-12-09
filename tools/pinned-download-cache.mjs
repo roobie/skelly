@@ -1,7 +1,10 @@
 // Lets a second checkout in one job set up from the downloads the first checkout's job restored, so its setup
 // contacts no release for a pin the two share; see `docs/browser-ci.md`, "Pinned download cache".
+// Usage: node tools/pinned-download-cache.mjs <source checkout> <target checkout>
 import { cpSync, existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
 const ACTION = '.github/actions/pinned-downloads/action.yml';
@@ -21,5 +24,15 @@ export function seedPinnedDownloads(source, target) {
     if (path !== undefined && existsSync(join(source, path))) {
       cpSync(join(source, path), join(target, path), { recursive: true });
     }
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  const [source, target] = process.argv.slice(2);
+  if (source === undefined || target === undefined) {
+    process.stderr.write('usage: node tools/pinned-download-cache.mjs <source checkout> <target checkout>\n');
+    process.exitCode = 1;
+  } else {
+    seedPinnedDownloads(source, target);
   }
 }

@@ -6,6 +6,7 @@ import { reachTuning } from '@skelly/engine/sim';
 import { CHUNK, type Vec3 } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { expect, it, vi } from 'vitest';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { blockId, createRuntime, registry, scale } from './snapshotTestSupport.ts';
 
 const s = scale.blockSize;
@@ -139,11 +140,13 @@ it('refuses vehicle service through another parked vehicle but not through its o
 
 it('needs the near part, not just any part, to be both in range and in view', () => {
   const runtime = createRuntime();
-  const { reachMetres: limit, chestHeightMetres: chest } = reachTuning(registry);
+  const { reachMetres: limit } = reachTuning(registry);
+  const chest = FIXTURE_CHEST_METRES;
   const player = {
     inventory: runtime.inventory,
     position: [0, 0, 0] as Vec3,
     blockSize: limit / 10,
+    chestHeightMetres: chest,
     obstacles: { version: 0, isSolid: (x: number) => x === 3 },
   };
   const near = { min: [limit * 0.6, chest - 0.1, 0], max: [limit * 0.7, chest + 0.1, 0.1] } as ModelBox;

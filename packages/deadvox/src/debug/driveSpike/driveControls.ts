@@ -25,6 +25,7 @@ export const DRIVE_KEYS = {
 
 const THROTTLE_UP_ACTION = 'debug.drive-throttle-up';
 const THROTTLE_DOWN_ACTION = 'debug.drive-throttle-down';
+const RANGE_ACTION = 'debug.drive-range';
 const GEAR_ACTION_PREFIX = 'debug.drive-gear.';
 
 /** The gear a driving key asks the box for, or undefined for any other action. */
@@ -45,12 +46,13 @@ const CENTRE_PER_SECOND = 4;
 
 /**
  * Turns held keys into a `DriveInput` once per physics step, so the steering and pedal ramps' rates do not depend on
- * frame rate. A shift is a key press, not a held key, so it waits here for the next step and goes out with that step
- * alone.
+ * frame rate. A shift or a change of range is a key press, not a held key, so it waits here for the next step and goes
+ * out with that step alone.
  */
 export class DriveControls {
   private steer = 0;
   private asked: number | undefined;
+  private rangeAsked = false;
   private readonly pedal = new ThrottlePedal();
   /** A replayed lap drives the car, so the driving keys are taken and change nothing until a reset ends it. */
   private replaying = false;
@@ -72,10 +74,16 @@ export class DriveControls {
     this.asked = to;
   }
 
+  /** Asks for the other range on the next step. */
+  changeRange(): void {
+    this.rangeAsked = true;
+  }
+
   /** Whether `action` is a driving key these controls take. */
   owns(action: string): boolean {
     return (
       shiftOf(action) !== undefined ||
+      action === RANGE_ACTION ||
       action === THROTTLE_UP_ACTION ||
       action === THROTTLE_DOWN_ACTION ||
       Object.values(DRIVE_KEYS).includes(action as (typeof DRIVE_KEYS)[keyof DriveKeys])
@@ -95,6 +103,8 @@ export class DriveControls {
     const gear = shiftOf(action);
     if (gear !== undefined) {
       this.shift(gear);
+    } else if (action === RANGE_ACTION) {
+      this.changeRange();
     } else if (action === DRIVE_KEYS.throttle) {
       this.pedal.press();
     } else if (action === THROTTLE_DOWN_ACTION) {
@@ -124,25 +134,28 @@ export class DriveControls {
     const outward = target !== 0 && Math.sign(target) !== -Math.sign(this.steer);
     const rate = outward ? STEER_PER_SECOND : CENTRE_PER_SECOND;
     this.steer = approach(this.steer, target, rate * STEP_SECONDS);
-    const shift = this.asked;
+    const [shift, changeRange] = [this.asked, this.rangeAsked];
     this.asked = undefined;
+    this.rangeAsked = false;
     return {
       throttle: this.pedal.step(keys.throttle),
       brake: keys.brake ? 1 : 0,
       steer: this.steer,
       handbrake: keys.handbrake,
       ...(shift === undefined ? {} : { shift }),
+      ...(changeRange ? { changeRange: true } : {}),
       starter: keys.starter,
     };
   }
 
   /**
-   * Centres the wheel, closes the pedal, forgets a shift not yet sent and a raise key pressed, and takes the driving keys
-   * back from a replay, as for a car just put down.
+   * Centres the wheel, closes the pedal, forgets a shift or a change of range not yet sent and a raise key pressed, and
+   * takes the driving keys back from a replay, as for a car just put down.
    */
   reset(): void {
     this.steer = 0;
     this.asked = undefined;
+    this.rangeAsked = false;
     this.replaying = false;
     this.raiseArmed = false;
     this.pedal.reset();

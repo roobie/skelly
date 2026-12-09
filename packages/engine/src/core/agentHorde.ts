@@ -5,7 +5,7 @@ import type { ActorSystemOptions } from './actorSystem.ts';
 import { heardTarget, soundTier, surerHearing, surerTier, visibleLightTarget } from './agentPerception.ts';
 import type { Vec3 } from './coords.ts';
 import type { DayPhase } from './dayPhase.ts';
-import type { EntityStore } from './entities.ts';
+import type { EntityId, EntityStore } from './entities.ts';
 import type { Rng, RngState } from './random.ts';
 import type { ActorDef } from './schema.ts';
 
@@ -196,6 +196,15 @@ const wanderAround = ({
   horde.roamTimer = rng.range(16, 28);
 };
 
+/**
+ * A horde's members in entity-store order, and those chasing. Kept by the actor lifecycle owner and the mode setter, so
+ * a horde query walks its own members and a member's chase is seen by the next member's query in the same update.
+ */
+interface HordeGroup {
+  readonly members: Map<EntityId, Actor>;
+  readonly chasing: Set<Actor>;
+}
+
 export class AgentHorde {
   private readonly options: Pick<
     ActorSystemOptions,
@@ -208,9 +217,70 @@ export class AgentHorde {
   }
 
   readonly hordes = new Map<string, { state: Omit<HordeState, 'rng'>; rng: Rng }>();
+  private readonly groups = new Map<string, HordeGroup>();
 
-  private hordeCenter(id: string): Vec3 | undefined {
-    const members = [...this.store.entries()].flatMap(([, actor]) => (actor.agent?.hordeId === id ? [actor] : []));
+  /** Adds the newest stored actor to its horde; only the newest keeps members in store order. */
+  join(id: EntityId, actor: Actor): void {
+    if (id !== this.store.nextId - 1 || this.store.get(id) !== actor) {
+      throw new Error(`Horde member ${id} is not the newest stored actor`);
+    }
+    this.addMember(id, actor);
+  }
+
+  private addMember(id: EntityId, actor: Actor): void {
+    const hordeId = actor.agent?.hordeId;
+    if (hordeId === undefined) {
+      return;
+    }
+    let group = this.groups.get(hordeId);
+    if (!group) {
+      group = { members: new Map(), chasing: new Set() };
+      this.groups.set(hordeId, group);
+    }
+    group.members.set(id, actor);
+    if (actor.agent!.mode === 'chase') {
+      group.chasing.add(actor);
+    }
+  }
+
+  /** Drops an actor leaving the store from its horde. */
+  leave(id: EntityId, actor: Actor): void {
+    const group = actor.agent?.hordeId === undefined ? undefined : this.groups.get(actor.agent.hordeId);
+    group?.members.delete(id);
+    group?.chasing.delete(actor);
+  }
+
+  /** Rebuilds every horde's members from a restored store, in its order. */
+  indexMembers(): void {
+    this.groups.clear();
+    for (const [id, actor] of this.store.entries()) {
+      this.addMember(id, actor);
+    }
+  }
+
+  /** Records a member starting or ending a chase; the agent's mode setter calls it on every change. */
+  chaseChanged(actor: Actor, chasing: boolean): void {
+    const group = actor.agent?.hordeId === undefined ? undefined : this.groups.get(actor.agent.hordeId);
+    if (chasing) {
+      group?.chasing.add(actor);
+    } else {
+      group?.chasing.delete(actor);
+    }
+  }
+
+  /** A horde's members in store order. */
+  members(hordeId: string): IterableIterator<[EntityId, Actor]> {
+    return (this.groups.get(hordeId)?.members ?? new Map<EntityId, Actor>()).entries();
+  }
+
+  /** Whether any member of the horde is chasing. */
+  chasing(hordeId: string): boolean {
+    return (this.groups.get(hordeId)?.chasing.size ?? 0) > 0;
+  }
+
+  /** The mean position of the horde's members, or undefined once none is left. */
+  hordeCenter(hordeId: string): Vec3 | undefined {
+    const members = [...(this.groups.get(hordeId)?.members.values() ?? [])];
     if (members.length === 0) {
       return undefined;
     }
@@ -244,7 +314,7 @@ export class AgentHorde {
 
   wanderHome(actor: Actor): Vec3 | undefined {
     const horde = actor.agent?.hordeId === undefined ? undefined : this.hordes.get(actor.agent.hordeId)?.state;
-    return horde && (horde.mode === 'stray' || horde.mode === 'roam') && !this.chasing(horde)
+    return horde && (horde.mode === 'stray' || horde.mode === 'roam') && !this.chasing(horde.id)
       ? this.hordeTarget(actor)
       : undefined;
   }
@@ -269,10 +339,6 @@ export class AgentHorde {
     if (horde.riledUntilSimSeconds === undefined) {
       settle(horde, dayPhase !== 'day');
     }
-  }
-
-  private chasing(horde: Omit<HordeState, 'rng'>): boolean {
-    return [...this.store.entries()].some(([, { agent }]) => agent?.hordeId === horde.id && agent.mode === 'chase');
   }
 
   /**
@@ -320,9 +386,9 @@ export class AgentHorde {
   /** The pause between intermittent noise blows must not look like abandonment of the piece in the way. */
   private bash(horde: Omit<HordeState, 'rng'>): 'harmful' | 'resisted' | undefined {
     let bash: 'resisted' | undefined;
-    for (const [, actor] of this.store.entries()) {
-      if (actor.agent?.hordeId === horde.id && (actor.attackWait > 0 || actor.agent.obstacleBashWait > 0)) {
-        if (!actor.agent.bashResisted) {
+    for (const [, actor] of this.members(horde.id)) {
+      if (actor.attackWait > 0 || actor.agent!.obstacleBashWait > 0) {
+        if (!actor.agent!.bashResisted) {
           return 'harmful';
         }
         bash = 'resisted';
@@ -403,10 +469,7 @@ export class AgentHorde {
     }
     const { blockSize, isOpaque, isSunExposedAt, tuning } = this.options;
     let nearest: { target: Vec3; distance: number } | undefined;
-    for (const [, member] of this.store.entries()) {
-      if (member.agent?.hordeId !== horde.id) {
-        continue;
-      }
+    for (const [, member] of this.members(horde.id)) {
       const seen = visibleLightTarget(
         {
           def: member.type,
@@ -440,7 +503,7 @@ export class AgentHorde {
     const sources = [...(player.soundSources ?? []), ...worldLights.map(({ pos }) => ({ key: lightKey(pos) }))];
     for (const { state: horde, rng } of this.hordes.values()) {
       const center = this.hordeCenter(horde.id);
-      const member = [...this.store.entries()].find(([, actor]) => actor.agent?.hordeId === horde.id)?.[1];
+      const member = this.members(horde.id).next().value?.[1];
       if (!(center && member?.type.agent)) {
         continue;
       }
@@ -460,7 +523,7 @@ export class AgentHorde {
         settle(horde, night);
       }
       // A chase holds the sighting `attendSighting` recorded; no source or wander may move it until sight is lost.
-      if (this.chasing(horde)) {
+      if (this.chasing(horde.id)) {
         continue;
       }
       const sound = this.surestSound({ horde, rng, def, from: center, nowSimSeconds: time, player });

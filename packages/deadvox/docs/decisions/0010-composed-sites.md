@@ -3,6 +3,7 @@ read_if:
   - you add a composed-site ask, anchor, landscape cover or population mechanism
   - you change how a composed site draws its relief or water, or levels a building on it
   - you change how a fill ask claims cells, draws buildings, skips a crowded cell or stands occupants
+  - you add or change a compound ask, or how a large site's plan takes its cell
   - you change what happens when a place ask cannot be placed
   - you add or change a link that joins two asks with a road
   - you decide whether a world feature belongs in the city planner or authored layout
@@ -20,39 +21,29 @@ read_if:
 Compile scenario asks into the authored layout before rendering. The layout schema is
 the shared output format and the target that grows: new world features belong there,
 not in city-only extensions. This keeps one terrain consumer and leaves city cores as a
-future ask kind rather than committing to parallel site systems. See
+future ask kind rather than committing to parallel site systems. What the layout schema
+can express limits composition, and that limit is a growth path rather than a wall. See
 `packages/engine/src/core/composeLayout.ts`, `composeLayout`;
 `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`; and
 `packages/engine/src/core/authoredSite.ts`, `AuthoredSite`.
 
-> A's real limit is "whatever the layout schema can express". That is a growth path, not a wall:
-
-> Long term this merges the two site systems into one: the layout schema becomes the shared
-> output format and the city generator becomes one ask kind. B would keep two systems forever.
-
 Incremental composition tolerates imperfect seeds because redundant affordances are
 cheaper to retune than per-seed correctness certificates. Where a scenario guarantees a
-supply, its source count is the hard rule; distance curves express preferences. A scenario
-may leave a supply unguaranteed, as Holdout leaves building materials; see
+supply, its source count is the hard rule; distance curves express preferences, which the
+engine samples without knowing what any band of them means. A scenario may leave a supply unguaranteed, as Holdout leaves building materials; see
 `packages/deadvox/docs/holdout.md`, "Supplies and progression". Do not introduce distance
 bands or route certificates as admission gates. See `packages/engine/src/core/composeLayout.ts`,
 `guaranteeIssues` and `composedSiteIssues`.
 
-> The engine just samples the curve and never knows what a band means.
-
-Anchors and wave pacing belong to content so mods choose placement kinds and pacing.
-Content either authors its waves as rows or names a wave director, which the compiler
+Anchors and wave pacing belong to content so mods choose placement kinds and pacing; the
+engine only resolves anchors, and a wave names an anchor, or a list of them to draw from,
+never a cell. Content either authors its waves as rows or names a wave director, which the compiler
 expands per seed (see "Wave director"). Either way the compiler resolves arrivals before
 the session, keeping event execution independent of world generation. Actor types own
 strength rather than wave-specific overrides.
 See `packages/engine/src/core/schema/scenarios.ts`, `ComposedSiteSchema`;
 `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`; and
 `packages/engine/src/core/eventRules.ts`, `advanceEventRules`.
-
-> Anchors are content, and the engine only resolves them.
-
-> A wave effect names an anchor (or a list of them to draw
-> from), never a cell.
 
 A link joins two placed asks with one authored road: each end names a walk gate whose
 `type` names one shared road profile, and a transition assembly docks on each gate, its
@@ -67,9 +58,9 @@ profile's surface and a link names none; a profile has no class until something 
 since a track has exactly a width and a surface. Gates on profiles of different surfaces
 are refused, because the one transition a link names does not change surface. The first
 content uses single routes. A cycle of links is not yet proven to compose: the composer
-re-rolls a compound's turn only for an arriving link, so a ring closes only for some
+re-rolls a gated assembly's turn only for an arriving link, so a ring closes only for some
 seeds, and a test pinned to one seed would break on any change to the random stream. The
-first content loop (#2003) is the trigger to prove it. The first compounds are road ends with one gate each, though the schema
+first content loop (#2003) is the trigger to prove it. The first gated assemblies are road ends with one gate each, though the schema
 still allows an assembly to export a pair of gates, because an internal road is a slot with
 two ports, joined locally and re-exported as gates, so exported pairs cost no engine work
 and wait only on content. The site's start stands just outside its start ask's outgoing road gate, facing
@@ -118,9 +109,9 @@ value tag on buildings would move that meaning into code. A row's pool rows keep
 `atMost`, so a row of a few rare sites does not repeat one of them; see
 `packages/engine/src/core/composeFill.ts`, `drawBuildings`.
 
-A fill ask follows every place ask, so the start, the unique landmarks and every guaranteed supply
-keep first claim on the ground. A cell that already holds a placed building is that ask's
-destination and gets no second one.
+A fill ask follows every place and compound ask, so the start, the unique landmarks, the large sites
+and every guaranteed supply keep first claim on the ground. A cell that already holds a placed
+building or a compound's plan is that ask's destination and gets no second one.
 
 A cell whose building finds no room stays empty and the site still composes. A supply's source
 count belongs to `guarantee`, and a fill's buildings count towards none, so one crowded cell breaks
@@ -135,18 +126,74 @@ A row whose pool's `atMost` caps run out before its cells do is a content mistak
 refuses a mix row that asks more cells than its pool can give; see
 `packages/engine/src/core/composeFill.ts`, `fillShapeIssues`. Caps count within one row's draw and a
 mix row's count is authored, so that bound needs no seed. The rest row asks a share of whatever cells
-the seed left free, so a capped rest pool can still fall short on one seed and not on another; that
-is the only short row a seed can have, and validation cannot see it without composing seeds.
+the seed left free, so a capped rest pool can still fall short on one seed and not on another. A mix
+row claims only free cells with weight under its distance curve, and how many of those the asks
+before it leave free depends on the seed, so it can claim fewer cells than it asks. Validation
+cannot see either shortfall without composing seeds.
 
 The composer records what became of every cell and how far each row fell short, because a review of
-one seed must show what is missing rather than leave it silently empty, and the review map's seed
-sweep reads the same counts. See `packages/engine/src/core/composeLayout.ts`, `SiteComposition`, and
-`packages/deadvox/src/siteMapSweep.ts`, `sweepSeed`.
+one seed must show what is missing rather than leave it silently empty. A row's unclaimed part is a
+count, not cells with an outcome, so a review reads a row's shortfall from its counts, through one
+projection that the review map and its seed sweep share. See `packages/engine/src/core/composeLayout.ts`,
+`SiteComposition`, and `packages/deadvox/src/siteMapInspect.ts`, `rowShortfall`.
 
 A row may stand occupants around its buildings, as explicit layout actors on open ground near each
 one. Most buildings carry no spawn markers, and a destination's danger should follow the row that
 placed it, not wait for every building to be authored with markers; markers stay the way to put
 occupants inside. See `packages/engine/src/core/composeFill.ts`, `occupantSpawns`.
+
+## Compound asks
+
+A compound ask stands several buildings on one authored plan that takes one whole cell of a grid over
+the bounds, because a large site, a perimeter round a few big buildings and some small ones, is one
+designed place: its buildings stand where the plan puts them against each other, which separate place
+asks could not hold. See `packages/engine/src/core/schema/scenarios.ts`, `CompoundAskSchema`, and
+`packages/engine/src/core/composeLayout.ts`, `placeCompound`. "Compound" in this ADR means this ask
+kind; a place ask's walled assembly, such as a road's end or Holdout's home compound, is one building
+and not a compound ask.
+
+Each child is its own layout building at a literal spot on the plan, so each keeps its own terrain
+lot: a fence panel or a hall levels only its own ground, where one assembly of the whole plan would be
+one flat pad a cell wide that no cell of a relief could level. A child names its building as a place
+ask does, a template, an assembly with a style or a pool, and is admitted as a place ask's building
+is. A child is a building to walk into, a stretch of perimeter or a gate, so the review map lists
+the first and draws the others as the compound's outline.
+
+The plan takes a whole cell that no earlier reservation reaches into, centred in it, in a seeded
+quarter turn, and its cell is drawn by a distance curve as a fill row's cells are. Taking whole cells
+keeps Holdout's containment rule: a large site never consumes a neighbouring cell or shares its own,
+so it reserves the whole cell and not only its plan, and an ask after it and the fill find the cell
+held. The cell is the fill's: validation refuses a compound and a fill on
+grids of different sizes, since a compound's cell would then split the fill's cells. Validation also
+keeps every child on the plan and apart from every other child, every gate's road ports opening out
+through the plan's edge, and the plan with its apron within one cell in any turn, so the plan itself
+is never what refuses a seed; only the land under it or a full grid can. See
+`packages/engine/src/core/composeLayout.ts`, `compoundIssues` and `cellGridIssues`.
+
+Each child stands on the land by the rule every placed building follows, under "Relief" below: its
+own levelled floor, and ground that stays a walk among its neighbours' lots and every lot placed
+before it. Only the land or a full grid can refuse a compound, so the composer tries the drawn turn
+and then the others in each free cell, in the cells' drawn order, and passes over a cell only when no
+turn stands every child there. When none does, or everything placed before it has reached into every
+cell, the site refuses as a place ask's would, because a large site is a landmark and not redundancy.
+See `packages/engine/src/core/composeLayout.ts`, `placeCompound` and `compoundCandidate`.
+
+A compound's ways in are the road ports of its gate children, because a road joining the compound
+(#2351) docks on a port, as a link docks on a place ask's gate: authoring each gate once on its piece
+makes one value serve the road, the start and the review map, where a gate listed on the compound
+would be a second copy of the opening that could drift from the fence. A gate child is therefore an
+assembly, since only a kit piece carries ports. The compound records each gate where its child stands
+turned, so the review map draws it and a start may stand at one: a compound with a gate may be the
+start ask, and the player stands just outside its first gate's mouth facing in, by the same rule
+that stands a start at a link's gate facing out. See `packages/engine/src/core/composeLayout.ts`,
+`compoundStartPlayer` and `gatePlayer`, and `packages/engine/src/core/composeCompound.ts`,
+`opensOutOfPlan`.
+
+The plan is owned ground: the layout carries it as a yard, and no tree grows there, since a compound's
+open ground is its parade square and its vehicle park, not woodland. See
+`packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`, `yards`. Its occupants stand
+anywhere on that open ground between its children; markers in the children's own buildings stay the
+way to put occupants inside.
 
 ## Relief
 
@@ -154,8 +201,11 @@ A composed site's relief is drawn per seed into the layout's terrain, before the
 the landform kinds, their counts, sizes and rises, the steepest grade they may make together, and the water they hold.
 Drawing into the layout keeps one terrain consumer, and drawing first places every ask on known ground, so retuning
 where asks go moves no hill. A fixed-spot ask is the exception: its spot, building and vehicles set the calm ground the
-landforms keep off. Each row draws from a seeded stream named by its id, so adding or reordering rows redraws no other
-row. See `packages/engine/src/core/composeRelief.ts`, `composeRelief`, and
+landforms keep off. Each row draws from a seeded stream named by its id, so adding or reordering rows changes no other
+row's random draws. Placement and acceptance still depend on row order: rows are drawn in order, and each candidate is
+tested against the forms and water already drawn, so reordering rows can change which candidates are accepted and the
+water levels, and with them the ground destinations stand on. Placement that ignores order is not built, since nothing
+needs it. See `packages/engine/src/core/composeRelief.ts`, `composeRelief`, and
 `packages/engine/src/core/schema/scenarios.ts`, `ReliefSchema`.
 
 The landforms are the layout's primitives, a valley among them: a channel along a polyline, a ridge turned over, which
@@ -166,8 +216,12 @@ and the three then add, so crossing valleys do not dig twice while a pond still 
 A landform is placed only where it stays inside the bounds' calm edge band, off the calm ground around every fixed-spot
 ask in any turn it may take, and within the grade, which bounds the steepest of each kind it meets and adds them. A
 landform that finds no such place is left out and counted in the composition's record, because relief shapes the land
-and no ask, count or guarantee depends on it, while a refused site would lose a whole seed to scenery. The edge band
-keeps edge arrivals level and stops the blend to natural ground making a wall; the calm ground keeps a fixed spot level
+and no ask, count or guarantee depends on it, while a refused site would lose a whole seed to scenery. A row whose
+smallest draw has no room even on empty land is different: it is an authoring mistake that would leave its scenery
+missing on every seed, so validation refuses it. Validation reads the same room the drawing places a form in, so it
+admits no hill or water row that has no room. See `packages/engine/src/core/composeRelief.ts`, `roundClaim` and
+`reliefIssues`. It does not judge a water row's depth, because the level a body settles at reads the drawn terrain and
+the ground's noise, which only a draw has. The edge band keeps edge arrivals level and stops the blend to natural ground making a wall; the calm ground keeps a fixed spot level
 on every seed. A cell anchor names its height, which ground drawn per seed cannot be held to, so a site with a relief
 refuses one.
 
@@ -188,9 +242,9 @@ never fails the validation of the layout it is composed into. See `packages/engi
 placed by their column alone, and take their height from the ground the site will build, which flattens exactly at each
 spawn's column. See `packages/engine/src/core/composeLayout.ts`, `settleOnGround`.
 
-A start may stand on the open crest nearest any water, facing it, instead of at its ask's door, so a look fixture opens
-on the relief. A seed whose relief left out its water or every open crest still opens, on the highest open crest or
-ground, so a look never refuses a seed. See `packages/engine/src/core/composeRelief.ts`, `overlookStand`.
+A start may stand on the open crest nearest any water, facing it, instead of where its start ask would stand it, so a
+look fixture opens on the relief. A seed whose relief left out its water or every open crest still opens, on the highest
+open crest or ground, so a look never refuses a seed. See `packages/engine/src/core/composeRelief.ts`, `overlookStand`.
 
 The ground buckets landforms and lots by the rectangle each reaches into chunk columns, so a column reads those whose
 rectangle covers it rather than every landform and lot of the site. See
@@ -200,13 +254,16 @@ rectangle covers it rather than every landform and lot of the site. See
 
 A place ask that no attempt could stand refuses the whole site, because a place ask is the start, a
 unique landmark or a guaranteed supply: a run without one breaks the supply rule or the start, and
-quietly building it anyway would hide that. A crowded fill cell is different, as "Fill asks" says,
-and stays a warning.
+quietly building it anyway would hide that. A compound that finds no free cell, or none whose land
+takes its children in any turn, refuses the site for the same reason. A crowded fill cell is
+different, as "Fill asks" says, and stays a warning.
 
-The refusal carries the ask, the rectangle it owns, its last candidate and its reason, with the
+The refusal carries the ask, the rectangle it owns, its reason and its last candidate, with the
 buildings, tracks and record composed before it, so the review map draws how far the seed got
-instead of showing only a message. The game drops that partial site and still refuses; the map
-alone draws it, over natural ground, since the site's terrain plan is built with the finished site. See
+instead of showing only a message. A compound's candidate is a cell: one refused by the land carries
+the last cell it tried, and one that found no free cell tried none, so its refusal carries none and
+the map only labels it. The game drops that partial site and still refuses; the map alone draws it,
+over natural ground, since the site's terrain plan is built with the finished site. See
 `packages/engine/src/core/composeLayout.ts`, `ComposedSiteRefusal`, and
 `packages/deadvox/src/siteMapModel.ts`, `buildOrRefusal`.
 
@@ -279,24 +336,24 @@ any compiled release over the budget, guarding the bound the session relies on. 
 
 ## Growth constraints
 
-> 1. Asks are a union keyed by `kind`, so a new ask kind is one entry.
-> 2. Reservations are one plain list of rectangles that every ask, nested generators
->    included, reads and adds to.
-> 3. Route checks run on the composed layout, not on city-only route code.
-> 4. The ADR names the layout schema as the target that grows; new world features go there,
->    not into the city.
-> 5. Asks form a tree: an ask may own an area and child asks. Holdout's flat list is the
->    shallowest case; nesting need not be built yet, only not ruled out.
-> 6. Template eligibility (settlement kinds) is passed down the tree, not ignored, so a
->    borough's kind narrows which templates fit in it.
+- Asks are a union keyed by `kind`, so a new ask kind is one entry.
+- Reservations are one plain list of rectangles that every ask, nested generators
+  included, reads and adds to.
+- Route checks run on the composed layout, not on city-only route code.
+- Asks form a tree: an ask may own an area and child asks. Holdout's flat list is the
+  shallowest case; nesting need not be built yet, only not ruled out.
+- Template eligibility (settlement kinds) is passed down the tree, not ignored, so a
+  borough's kind narrows which templates fit in it.
 
 Resolve landscape cover before dependent anchors, using the same density evaluator as
 vegetation; units supply exclusions rather than their own tree pass. Spawn admission
 must agree with the generated land. See `packages/engine/src/core/composeLayout.ts`,
 `settleOnGround`, and `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`.
 
-Nesting and route diagnostics need their own mechanisms; these constraints keep their
-extension points open without pretending they are implemented.
+A compound ask is one level of that tree: an ask that owns an area and literal children, under
+"Compound asks". Deeper nesting, children that are asks of their own kinds, and route diagnostics
+need their own mechanisms; these constraints keep their extension points open without pretending
+they are implemented.
 The horde count budget is content and bounds every release, authored or directed, as the
 sum of its members. The player-position horde target remains an engine constraint; move
 it to content when adding a target mechanism.
@@ -306,8 +363,9 @@ it to content when adding a target mechanism.
 Compiling asks reuses authored rendering without inheriting city shape or making
 correctness certificates the cost of each retune.
 
-> **B** (extend the city scenario) loses woods, tracks and terrain, which are what make the
-> shell choice a real trade-off, and keeps the forced hatch and map pool.
+Extending the city scenario would lose woods, tracks and terrain, which are what make the
+shell choice a real trade-off, and would keep the forced hatch and map pool. It would also
+leave two site systems standing for good.
 
-> **C** (asks on authored layouts) needs per-seed validation of every layout, the
-> correctness burden Holdout explicitly does not want.
+Asks on hand-authored layouts would need per-seed validation of every layout, the
+correctness burden Holdout does not want.

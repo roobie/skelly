@@ -6,7 +6,7 @@ import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
 import { axlesOf, FORWARD, LEFT, restingLoadShares, standingAtRest, UP, wheelbaseOf } from './vehicleFrame.ts';
-import { driveRequest, idleFor, steersByTracks, tracksAsBody } from './wheelDrive.ts';
+import { driveRequest, idleFor, passCommands, readingNow, steersByTracks, tracksAsBody } from './wheelDrive.ts';
 
 const { clamp } = MathUtils;
 
@@ -294,10 +294,7 @@ export const createArcadeModel = ({
 
   return {
     step(input: DriveInput) {
-      // A shift is asked on one step only, so the box hears it even on a step that a held or sleeping body skips.
-      if (input.shift !== undefined) {
-        powertrain?.shift(input.shift, speedsAt(vectorOf(body.linvel()).dot(frameOf(body).forward)));
-      }
+      passCommands(powertrain, input, () => speedsAt(vectorOf(body.linvel()).dot(frameOf(body).forward)));
       if (!idle(input)) {
         body.wakeUp();
       }
@@ -333,7 +330,7 @@ export const createArcadeModel = ({
         spins[index] = spins[index]! + ((along - yawRate * wheel.axle.x) / wheel.radius) * STEP_SECONDS;
       });
     },
-    driveReading: () => reading,
+    driveReading: () => readingNow(powertrain, reading),
     wheelPoses(): readonly WheelPose[] {
       return wheels.map(({ steered }, index) => ({
         steerRadians: steered ? -steer * MAX_STEER_RADIANS : 0,
