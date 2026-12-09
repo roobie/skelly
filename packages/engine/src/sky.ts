@@ -1,5 +1,5 @@
 export { type IlluminationScene, illuminationAt, readingLightRefusal } from './core/illumination.ts';
-export type { SkyOccluders } from './core/occluderBounds.ts';
+export type { VehicleOccluders } from './core/occluderBounds.ts';
 export {
   type Clouds,
   type DomeShape,

@@ -7,7 +7,7 @@ import type { LightBlocking, LightMemo } from './collision.ts';
 import type { Vec3 } from './coords.ts';
 import { CHUNK } from './coords.ts';
 import { reaches } from './illumination.ts';
-import { OccluderBoundsView, type SkyOccluders } from './occluderBounds.ts';
+import { OccluderBoundsView, type VehicleOccluders } from './occluderBounds.ts';
 import type { SolidAt } from './raycast.ts';
 import type { PoweredLight } from './sitePower.ts';
 import type { ChunkSource } from './terrainRead.ts';
@@ -82,7 +82,7 @@ export class LampReachCache {
   private readonly viewPoint: Vec3 = [0, 0, 0];
 
   constructor(
-    owner: { world: ChunkSource; entities: BlockEntities; occluders?: SkyOccluders; isSightBlocking?: SolidAt },
+    owner: { world: ChunkSource; entities: BlockEntities; occluders?: VehicleOccluders; isSightBlocking?: SolidAt },
     isBlocking: LightBlocking,
     blockSize: number,
     tuning: LampReachTuning,

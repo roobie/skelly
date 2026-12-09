@@ -1,7 +1,10 @@
 import type { SkyBlocker } from './skylight.ts';
 
-/** Light blockers that are neither blocks nor standing pieces, such as parked vehicles; `version` changes whenever `boxes` may. */
-export interface SkyOccluders {
+/**
+ * Standing vehicles' blocking boxes on one obstruction channel, the blockers that are neither blocks nor standing pieces;
+ * `version` is the vehicle collection's revision, so it moves whenever `boxes` may on any channel.
+ */
+export interface VehicleOccluders {
   readonly version: number;
   readonly boxes: () => readonly SkyBlocker[];
 }
@@ -13,18 +16,18 @@ const boxKey = ({ min, max, shade }: SkyBlocker): string => `${min.join()},${max
  * saw, so a cache stales only around the bounds a change left and the bounds it took.
  */
 export class OccluderBoundsView {
-  private source: SkyOccluders | undefined;
+  private source: VehicleOccluders | undefined;
   private scanned = false;
   private seen: number | undefined;
   private held = new Map<string, { box: SkyBlocker; count: number }>();
   private current: readonly SkyBlocker[] = [];
 
-  constructor(source?: SkyOccluders) {
+  constructor(source?: VehicleOccluders) {
     this.source = source;
   }
 
   /** Swaps the source; the next refresh hands over every box in which the new one differs from the old. */
-  setSource(source: SkyOccluders | undefined): void {
+  setSource(source: VehicleOccluders | undefined): void {
     this.source = source;
     this.scanned = false;
   }

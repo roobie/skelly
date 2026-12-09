@@ -2,7 +2,7 @@ import type { BlockEntities } from './blockEntities.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import { FurnitureBoundsView } from './furnitureBounds.ts';
-import { OccluderBoundsView, type SkyOccluders } from './occluderBounds.ts';
+import { OccluderBoundsView, type VehicleOccluders } from './occluderBounds.ts';
 import type { SkyBlocker, SkyBounds } from './skylight.ts';
 import {
   type CapturedSky,
@@ -146,7 +146,7 @@ export class SkyFields {
    * Adds blockers the world does not hold, such as a session's parked vehicles. A change to them rechecks only the
    * fields whose dependency box a changed box reaches, as a standing piece's change does.
    */
-  setOccluders(occluders: SkyOccluders | undefined): void {
+  setOccluders(occluders: VehicleOccluders | undefined): void {
     this.occluders.setSource(occluders);
   }
 

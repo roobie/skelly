@@ -16,7 +16,7 @@ import type { Inventory, Location, Pile } from './inventory.ts';
 import { defOf, type Item } from './items.ts';
 import { isInHeldItemSlotTree, itemRoots, type TreeEntry, walkItemTree } from './itemTree.ts';
 import { vesselFillShare } from './liquids.ts';
-import { OccluderBoundsView, type SkyOccluders } from './occluderBounds.ts';
+import { OccluderBoundsView, type VehicleOccluders } from './occluderBounds.ts';
 import type { SolidAt } from './raycast.ts';
 import type { NightVision, SenseDef, WearSlot } from './schema.ts';
 import type { PoweredLight } from './sitePower.ts';
@@ -206,7 +206,7 @@ export const fixedLightSenseSourceFor = (light: PoweredLight): LightSenseSource 
 interface SunExposureOwner {
   world: ChunkSource;
   entities: BlockEntities;
-  occluders?: SkyOccluders;
+  occluders?: VehicleOccluders;
 }
 
 /** Reuses the highest opaque block in each vertical column for the session's sun checks. */
