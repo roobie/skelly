@@ -375,8 +375,8 @@ const gateChildIssues = (
 /**
  * A compound answers for its plan: every child it can draw is admitted at the site and stands on the plan apart from
  * every other child, every gate child's road ports open out through the plan's edge, and the plan with its apron fits
- * one cell in any turn. The children then need no placement attempt of their own, since nothing but the plan stands in
- * its cell.
+ * one cell in any turn. No seed then fails inside the plan: only the land or a full grid can refuse the compound when
+ * it is placed, see `placeCompound`.
  */
 const compoundIssues = (
   { registry, compile }: Pick<LinkContext, 'registry' | 'compile'>,

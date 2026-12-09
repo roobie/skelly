@@ -163,9 +163,9 @@ so it reserves the whole cell and not only its plan, and an ask after it and the
 held. The cell is the fill's: validation refuses a compound and a fill on
 grids of different sizes, since a compound's cell would then split the fill's cells. Validation also
 keeps every child on the plan and apart from every other child, every gate's road ports opening out
-through the plan's edge, and the plan with its apron within one cell in any turn, so no seed can fail
-inside the plan. See `packages/engine/src/core/composeLayout.ts`, `compoundIssues` and
-`cellGridIssues`.
+through the plan's edge, and the plan with its apron within one cell in any turn, so the plan itself
+is never what refuses a seed; only the land under it or a full grid can. See
+`packages/engine/src/core/composeLayout.ts`, `compoundIssues` and `cellGridIssues`.
 
 Each child stands on the land by the rule every placed building follows, under "Relief" below: its
 own levelled floor, and ground that stays a walk among its neighbours' lots and every lot placed
@@ -232,9 +232,9 @@ never fails the validation of the layout it is composed into. See `packages/engi
 placed by their column alone, and take their height from the ground the site will build, which flattens exactly at each
 spawn's column. See `packages/engine/src/core/composeLayout.ts`, `settleOnGround`.
 
-A start may stand on the open crest nearest any water, facing it, instead of at its ask's door, so a look fixture opens
-on the relief. A seed whose relief left out its water or every open crest still opens, on the highest open crest or
-ground, so a look never refuses a seed. See `packages/engine/src/core/composeRelief.ts`, `overlookStand`.
+A start may stand on the open crest nearest any water, facing it, instead of where its start ask would stand it, so a
+look fixture opens on the relief. A seed whose relief left out its water or every open crest still opens, on the highest
+open crest or ground, so a look never refuses a seed. See `packages/engine/src/core/composeRelief.ts`, `overlookStand`.
 
 The ground buckets landforms and lots by the rectangle each reaches into chunk columns, so a column reads those whose
 rectangle covers it rather than every landform and lot of the site. See
@@ -245,16 +245,17 @@ rectangle covers it rather than every landform and lot of the site. See
 A place ask that no attempt could stand refuses the whole site, because a place ask is the start, a
 unique landmark or a guaranteed supply: a run without one breaks the supply rule or the start, and
 quietly building it anyway would hide that. A compound that finds no free cell, or none whose land
-takes its children in any turn, refuses the site for the same reason. A crowded fill cell is different, as "Fill asks" says, and stays a warning.
+takes its children in any turn, refuses the site for the same reason. A crowded fill cell is
+different, as "Fill asks" says, and stays a warning.
 
 The refusal carries the ask, the rectangle it owns, its reason and its last candidate, with the
 buildings, tracks and record composed before it, so the review map draws how far the seed got
 instead of showing only a message. A compound's candidate is a cell: one refused by the land carries
-the last cell it tried, and one that found no free cell tried none, so its refusal carries none and the
-map only labels it. The game drops that partial
-site and still refuses; the map alone draws it, over natural ground, since the site's terrain plan is
-built with the finished site. See `packages/engine/src/core/composeLayout.ts`, `ComposedSiteRefusal`,
-and `packages/deadvox/src/siteMapModel.ts`, `buildOrRefusal`.
+the last cell it tried, and one that found no free cell tried none, so its refusal carries none and
+the map only labels it. The game drops that partial site and still refuses; the map alone draws it,
+over natural ground, since the site's terrain plan is built with the finished site. See
+`packages/engine/src/core/composeLayout.ts`, `ComposedSiteRefusal`, and
+`packages/deadvox/src/siteMapModel.ts`, `buildOrRefusal`.
 
 ## Roaming groups
 

@@ -91,8 +91,7 @@ nothing else there. Its cell is the fill's, one cell size authored once for both
 `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `cellMetres`. Its buildings are
 the trades' own work sites, so their loot and spawn markers are those sites' own, and its yard stands
 occupants of its own. Each building is its own layout building on its own levelled lot, by the rule
-under "Relief", so the plan needs no cell-wide pad; where the land will not take every building, the
-site tries another turn and then another cell. See
+under "Relief"; how the site finds land that takes them all is
 `docs/decisions/0010-composed-sites.md`, "Compound asks".
 
 Every large site's plan starts from references, real places and games alike, taken as patterns and
