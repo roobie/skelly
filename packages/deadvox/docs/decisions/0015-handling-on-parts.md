@@ -133,8 +133,8 @@ drive (`packages/engine/src/core/vehicleWheel.ts`, `bandStep`). Shared out to th
 each braking on its own, the share of a wheel in the air would be lost, and so would the
 share of a wheel that braking unloads and locks while the loaded wheels still grip: a
 tracked build would stop by how much of its band touched and by how far braking moved its
-weight, not by what its parts state. Which parts a build carries is the build's to say, so a build that drives is
-checked whole for a pedal brake and a handbrake on parts its wheels or tracks rest on
+weight, not by what its parts state. Which parts a build carries is the build's to say,
+so a build that drives is checked whole for a pedal brake and a handbrake on parts its wheels or tracks rest on
 (`packages/engine/src/core/vehicleBlueprint.ts`, `brakeIssues`): one without could not
 stop, or could not be left on a slope. No brake comes on by
 itself when the pedals are released. A car that is let go rolls against its engine, its

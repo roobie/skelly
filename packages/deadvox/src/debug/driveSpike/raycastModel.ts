@@ -11,7 +11,6 @@ import {
   type DriveReading,
   hangWheels,
   heldRate,
-  heldSpeed,
   NO_CREEP,
   steeringOf,
   type TyreCreep,
@@ -392,12 +391,11 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
 
   /**
    * A wheel off the ground has no tyre, so it spins up under its share of the drive, as an open differential lets it. A
-   * wheel in a track whose band is on the ground turns with the band instead, so only wheels `carried` says the ground
-   * holds neither way are turned here.
+   * wheel in a track turns with its band instead, on the ground or off it.
    */
-  const spinFreeWheels = (input: DriveInput, carried: (index: number) => boolean): void => {
+  const spinFreeWheels = (input: DriveInput, grounded: (index: number) => boolean): void => {
     car.wheels.forEach((_, index) => {
-      if (!carried(index)) {
+      if (!grounded(index) && bandOfWheel[index] === undefined) {
         spinWheel(index, undefined, wheelTorques(input, index));
       }
     });
@@ -444,27 +442,22 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     const band = bandSpin(members);
     const applied = bandForces(input, members, driveOf);
     const down = members.filter((index) => grounds[index] !== undefined);
-    const { impulses, speed } = bandStep(
+    const { impulses, speed, free } = bandStep(
       band,
       applied,
       world.timestep,
       down.map((index) => grounds[index]!),
     );
-    const free = heldSpeed(band, applied, world.timestep);
     return { speed, pushes: down.map((index, at): BandPush => ({ index, free, impulse: impulses[at]! })) };
   };
 
   /**
-   * Steps every band on the ground and turns its wheels with it, drawn turned: what each of their wheels on the ground
-   * pushes, by wheel.
+   * Steps every band, on the ground or in the air, and turns its wheels with it, drawn turned: what each of their wheels
+   * on the ground pushes, by wheel.
    */
-  const turnBands = (
-    input: DriveInput,
-    grounds: readonly (WheelGround | undefined)[],
-    bandsDown: readonly (readonly number[])[],
-  ): Map<number, BandPush> => {
+  const turnBands = (input: DriveInput, grounds: readonly (WheelGround | undefined)[]): Map<number, BandPush> => {
     const pushed = new Map<number, BandPush>();
-    for (const members of bandsDown) {
+    for (const members of bands) {
       const { speed, pushes } = stepBand(input, members, grounds, (index) => torques[index] ?? 0);
       for (const index of members) {
         spinRates[index] = speed / radii[index]!;
@@ -478,14 +471,14 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   };
 
   /**
-   * The rate a wheel would turn at this step under `drive`, as a coupling asks it, turning nothing. A wheel of a band on
-   * the ground answers for its band: a band's wheels share one leg, which a coupling drives alike.
+   * The rate a wheel would turn at this step under `drive`, as a coupling asks it, turning nothing. A wheel of a band
+   * answers for its band: a band's wheels share one leg, which a coupling drives alike.
    */
   const answerUnder =
-    (input: DriveInput, grounds: readonly (WheelGround | undefined)[], bandsDown: readonly (readonly number[])[]) =>
+    (input: DriveInput, grounds: readonly (WheelGround | undefined)[]) =>
     (index: number, drive: number): number => {
       const band = bandOfWheel[index];
-      return band && bandsDown.includes(band)
+      return band
         ? stepBand(input, band, grounds, () => drive).speed / radii[index]!
         : stepWheel(index, grounds[index], wheelTorques(input, index, drive)).rate;
     };
@@ -701,12 +694,11 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       contacts.forEach((contact, at) => {
         grounds[contact.index] = groundUnder(frame, contact, grabs[at]!);
       });
-      const bandsDown = bands.filter((members) => members.some(isGrounded));
       if (coupled && reading) {
-        torques = coupled(reading.torques, answerUnder(input, grounds, bandsDown));
+        torques = coupled(reading.torques, answerUnder(input, grounds));
       }
-      const bandPushes = turnBands(input, grounds, bandsDown);
-      spinFreeWheels(input, onBelt);
+      const bandPushes = turnBands(input, grounds);
+      spinFreeWheels(input, isGrounded);
       contacts.forEach((contact, at) => {
         touching[contact.index] = true;
         loads[contact.index] = pressings[at]!;

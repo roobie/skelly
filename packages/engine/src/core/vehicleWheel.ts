@@ -1,6 +1,6 @@
 /**
- * One wheel's spin through one step: the drive turns it, its tyre pushes the car and is pushed back by it, and the
- * brakes and rolling resistance hold it back. Rapier-free, with the speeds and masses a contact model measures passed
+ * The spin of wheels that turn as one, a track's band or a lone wheel, through one step: the drive turns them, their
+ * tyres push the car and are pushed back by it, and the brakes and rolling resistance hold them back. Rapier-free, with the speeds and masses a contact model measures passed
  * in, so its invariants are testable without a physics engine (`packages/deadvox/docs/decisions/0015-handling-on-parts.md`).
  */
 
@@ -60,6 +60,8 @@ export interface BandStepped {
   /** The impulse along each ground contact the band's tyres apply to the car; the band takes the opposite. */
   readonly impulses: readonly number[];
   readonly speed: number;
+  /** The speed every tyre's push was worked out from (`heldSpeed`). */
+  readonly free: number;
 }
 
 /**
@@ -67,7 +69,7 @@ export interface BandStepped {
  * back: the speed every tyre's push is worked out from. The brakes come first because a drive they hold moves nothing:
  * a locked band that a coupling turns against its brake stays locked, and its tyres must still push against the slide.
  */
-export const heldSpeed = (band: BandSpin, { drive, held: hold }: BandForces, timestepSeconds: number): number =>
+const heldSpeed = (band: BandSpin, { drive, held: hold }: BandForces, timestepSeconds: number): number =>
   held(band.speed + (drive * timestepSeconds) / band.massKg, (hold * timestepSeconds) / band.massKg);
 
 /** The middle one of three numbers. */
@@ -97,7 +99,7 @@ export const bandStep = (
   const holding = (applied.held * timestepSeconds) / massKg;
   const free = heldSpeed(band, applied, timestepSeconds);
   if (grounds.length === 0) {
-    return { impulses: [], speed: free };
+    return { impulses: [], speed: free, free };
   }
   const wanted = grounds.map((ground) => ground.push(free) * timestepSeconds);
   /** Each contact's push if the band ends at `speed`: what its tyre wants, but none that carries the car past the band. */
@@ -107,7 +109,7 @@ export const bandStep = (
   // Locked, the brakes hold whatever the contacts leave the band with up to what they can hold.
   const unlocked = driven - pushedAt(0) / massKg;
   if (Math.abs(unlocked) <= holding) {
-    return { impulses: pushesAt(0), speed: 0 };
+    return { impulses: pushesAt(0), speed: 0, free };
   }
   // Turning, the band ends at the speed where it and what its brakes and contacts take from it agree.
   const target = driven - Math.sign(unlocked) * holding;
@@ -131,7 +133,7 @@ export const bandStep = (
       break;
     }
   }
-  return { impulses: pushesAt(speed), speed };
+  return { impulses: pushesAt(speed), speed, free };
 };
 
 /** A wheel alone, as the band of one it is. */
@@ -166,7 +168,7 @@ export const wheelStep = (
 };
 
 /** The wheels of the same track as the wheel at `index` that are on the ground; none for a wheel of no track. */
-export const groundedTrackMates = (
+const groundedTrackMates = (
   trackSides: readonly (number | undefined)[],
   index: number,
   grounded: (index: number) => boolean,
