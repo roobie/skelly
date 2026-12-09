@@ -1165,6 +1165,12 @@
       "usage": ["Police"]
     },
     {
+      "id": "baseball_cap",
+      "notLoot": false,
+      "tiers": ["Tier1", "Tier2", "Tier3"],
+      "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
+    },
+    {
       "id": "gas_canister",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],
@@ -1415,6 +1421,12 @@
       "notLoot": false,
       "tiers": ["Tier2", "Tier3"],
       "usage": ["Military"]
+    },
+    {
+      "id": "power_cable",
+      "notLoot": false,
+      "tiers": ["Tier1", "Tier2", "Tier3"],
+      "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
       "id": "exciter_brush_set",

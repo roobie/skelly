@@ -108,18 +108,28 @@ export function createAuthoredGround(data: AuthoredGroundData) {
     }
     return weight;
   };
-  const noiseWeight = (x: number, z: number, xm: number, zm: number): number => {
-    const [cx, cz] = [toChunk(x), toChunk(z)];
-    return Math.min(
-      buildingWeight(noiseBuildings.in(cx, cz), xm, zm),
-      ways.leastWeight(xm, zm, shoulderWeight),
-      spawnWeight(noiseSpawns.in(cx, cz), xm, zm),
-    );
+  /** How much the ground may move off its profile here: none on a lot's reach or a spawn's column, fully past them. */
+  const heldWeight = (xm: number, zm: number): number => {
+    const [cx, cz] = [toChunk(Math.floor(xm / s)), toChunk(Math.floor(zm / s))];
+    return Math.min(buildingWeight(noiseBuildings.in(cx, cz), xm, zm), spawnWeight(noiseSpawns.in(cx, cz), xm, zm));
+  };
+  /**
+   * The profile levelled across the nearest track to its centreline: the profile at the track's nearest point on the
+   * surface, blending back to the column's own over the shoulder, so a road on a hillside is a cut shelf, not a tilted
+   * strip. A lot's or a spawn's ground keeps its profile, as it keeps off noise.
+   */
+  const levelled = (profile: number, xm: number, zm: number, held: number): number => {
+    const near = ways.nearest(xm, zm, tracks.length);
+    if (!near || near.clearance >= topography.roadShoulderMetres || held === 0) {
+      return profile;
+    }
+    const centre = shaped.height(near.at, profile);
+    return profile + (centre - profile) * (1 - shoulderWeight(near.clearance)) * held;
   };
   /** One steps way with its climb worked out: treads rise a block each from the connection's ground to the door. */
   interface Flight {
     readonly approach: GroundApproach;
-    /** The unnoised ground at the road connection, in metres on the half-metre grid. */
+    /** The unnoised, levelled ground at the road connection, in metres on the half-metre grid. */
     readonly connection: number;
     readonly climb: number;
   }
@@ -141,7 +151,9 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   const flightOf = (approach: GroundApproach): Flight => {
     let flight = flights.get(approach);
     if (!flight) {
-      const connection = Math.round(shaped.height(approach.from, layout.ground) * 2) / 2;
+      const [xm, zm] = approach.from;
+      const ground = levelled(shaped.height(approach.from, layout.ground), xm, zm, heldWeight(xm, zm));
+      const connection = Math.round(ground * 2) / 2;
       flight = { approach, connection, climb: approach.floor - connection };
       flights.set(approach, flight);
     }
@@ -169,9 +181,11 @@ export function createAuthoredGround(data: AuthoredGroundData) {
       );
       return catalogue ? catalogueHeight(catalogue, x, z, Math.round(metres / s)) : Math.round(metres / s);
     }
-    const profile = shaped.height([xm, zm], natural * s);
+    const held = heldWeight(xm, zm);
+    const profile = levelled(shaped.height([xm, zm], natural * s), xm, zm, held);
     const noise = simplexNoise2(seed + 0x51_7e, xm / topography.wavelengthMetres, zm / topography.wavelengthMetres);
-    const ground = Math.round((profile + noise * topography.amplitudeMetres * noiseWeight(x, z, xm, zm)) / s);
+    const weight = Math.min(held, ways.leastWeight(xm, zm, shoulderWeight));
+    const ground = Math.round((profile + noise * topography.amplitudeMetres * weight) / s);
     return catalogue ? catalogueHeight(catalogue, x, z, ground) : ground;
   };
   const trackAt = (x: number, z: number): AuthoredGroundData['tracks'][number] | undefined =>

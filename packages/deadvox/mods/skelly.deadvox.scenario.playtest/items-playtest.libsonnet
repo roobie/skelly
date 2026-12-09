@@ -10,15 +10,6 @@
       "description": "A small key for Dad's cabin."
     },
     {
-      "id": "baseball_cap",
-      "name": "Baseball cap",
-      "category": "clothing",
-      "model": "baseball_cap",
-      "size": [2, 1],
-      "wearable": { "slot": "head", "encumbrance": 0 },
-      "figureModels": [{ "model": "baseball_cap", "frame": "head", "pivot": [0, 0, 0], "at": [0, 0.1, 0], "turn": [0, 0, 0] }]
-    },
-    {
       "id": "evacuation_note",
       "name": "Folded evacuation note",
       "category": "note",
