@@ -8,6 +8,7 @@ import type { Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
 
 const food = foodFixtureRegistry(baseRegistry());
@@ -158,7 +159,13 @@ describe('food exposure across ownership changes', () => {
     const { inventory, clock, put, exposure } = world();
     const stack = put(fixtureFood.id, pile(COLD), 3);
     clock.now = 2000;
-    const reach = bindReach({ inventory, position: COLD, blockSize: 0.5, clock: BASE_CLOCK })();
+    const reach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: COLD,
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
     const planned = planCraft(FOOD_RECIPE, reach, { skills: {}, knownRecipes: new Set([FOOD_RECIPE.id]) });
     if (!('plan' in planned)) {
       throw new Error(planned.missing.reason);

@@ -17,6 +17,7 @@ import {
   playerTuning,
   reachTuning,
   Simulation,
+  standingChestMetres,
   worldGravity,
 } from '@skelly/engine/sim';
 import { skyAt } from '@skelly/engine/sky';
@@ -169,6 +170,7 @@ export const startShamblerBench = (
         lit: true,
         lightSeenFrom: 40,
         eyeHeightMetres: Player.eye,
+        chestHeightMetres: standingChestMetres(engine.registry),
       }),
       dayPhase: () => dayPhaseAt(dayCycle, startTime),
       hurtPlayer: ({ damage }) => simulation.hurt(damage, 'a shambler'),

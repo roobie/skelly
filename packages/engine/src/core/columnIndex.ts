@@ -18,6 +18,17 @@ export const envelopeColumns = (area: Rect): Rect => ({
   z1: Math.ceil(area.z1 / CHUNK),
 });
 
+/**
+ * Every column a rectangle in metres touches, edges included, as a `Rect` whose units are columns; `span` is a
+ * column's width in metres.
+ */
+export const metreColumns = (area: Rect, span: number): Rect => ({
+  x0: Math.floor(area.x0 / span),
+  z0: Math.floor(area.z0 / span),
+  x1: Math.floor(area.x1 / span) + 1,
+  z1: Math.floor(area.z1 / span) + 1,
+});
+
 const keyOf = (cx: number, cz: number) => `${cx},${cz}`;
 
 /** Items filed under every column they occupy, each column keeping the order the items were given in. */

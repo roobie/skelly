@@ -4,6 +4,7 @@ import { ACTIVE_ACTOR_RATE, dayPhaseAt, type PlayerSense } from '@skelly/engine/
 import { makeScale, type Vec3 } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -47,6 +48,7 @@ const fixture = ({
     lit: false,
     lightSeenFrom: 0,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
   };
   const options = {
     player: () => player,

@@ -229,6 +229,16 @@ export interface PowerControl {
   readonly supply?: ConsumerSupply;
 }
 
+/**
+ * Whether a furniture type has an on/off control. Generators, modules, switches and consumers have one, so demand is
+ * the player's choice; solar panels and batteries have none.
+ */
+export const hasSwitch = (registry: Registry, furniture: string): boolean => {
+  const power = registry.furniture.get(furniture)?.power;
+  const kind = power && registry.powerDevices.get(power.device)?.kind;
+  return kind !== undefined && kind !== 'solar' && kind !== 'battery';
+};
+
 /** A grid with no production and no stored energy has nothing to give, so nothing it asks for is drawn. */
 const nothingToGive = ({ production, stored }: ReturnType<PowerNetwork['load']>): boolean =>
   production === 0 && !stored;
@@ -690,21 +700,23 @@ export class SitePower {
     return {};
   }
 
-  /**
-   * A piece's on/off control. Generators, modules, switches and consumers have one, so demand is the player's choice;
-   * solar panels and batteries have none.
-   */
+  /** A standing piece's on/off control, if its type has one (`hasSwitch`). */
   control(entity: BlockEntity): PowerControl | undefined {
-    if (entity.carried) {
+    const id = entity.carried ? undefined : this.idOf(entity);
+    return id === undefined ? undefined : this.controlOf(id, entity.type);
+  }
+
+  /** The control of the piece placed at `pos`, whether or not its column has arrived; a start switches by it. */
+  placedControl(piece: Pick<PlacedPowerDevice, 'type' | 'pos'>): PowerControl | undefined {
+    return this.controlOf(identity(piece), piece.type);
+  }
+
+  private controlOf(id: string, type: string): PowerControl | undefined {
+    const enabled = this.network.enabled(id);
+    if (enabled === undefined || !hasSwitch(this.registry, type)) {
       return undefined;
     }
-    const id = this.idOf(entity);
-    const power = this.registry.furniture.get(entity.type)?.power;
-    const kind = power && this.registry.powerDevices.get(power.device)!.kind;
-    const enabled = id === undefined ? undefined : this.network.enabled(id);
-    if (id === undefined || enabled === undefined || !(kind && kind !== 'solar' && kind !== 'battery')) {
-      return undefined;
-    }
+    const { kind } = this.registry.powerDevices.get(this.registry.furniture.get(type)!.power!.device)!;
     return kind === 'consumer' ? { id, enabled, supply: this.supply(id, enabled) } : { id, enabled };
   }
 

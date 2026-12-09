@@ -7,6 +7,7 @@ import { syncClock } from '../src/bench/renderClock.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { createPlayerBody, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -25,6 +26,7 @@ it('draws a background actor partway between its own slice updates when synced o
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   });
   const system = new ActorSystem({

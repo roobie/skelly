@@ -19,6 +19,7 @@ import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { BASE_CLOCK, BASE_DAY_CYCLE } from './dayPhaseFixture.ts';
 import { fixtureSources } from './economyFixtures.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import {
   advance,
@@ -794,7 +795,13 @@ describe('part-gated module sources', () => {
       compressionCaps: plantRegistry.compression.get(fixtureIds.player)!.caps,
     });
     const position: Vec3 = [0, 1, 0];
-    const reach = bindReach({ inventory, position, blockSize: 0.5, clock: BASE_CLOCK });
+    const reach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position,
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    });
     sim.actions.craft = craftActionHooks(inventory, character, reach, {
       feet: () => position,
       calendar: () => sim.calendar,

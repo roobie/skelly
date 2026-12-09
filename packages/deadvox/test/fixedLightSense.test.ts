@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { phaseMidpoint } from './dayPhaseFixture.ts';
+import { switchingStart } from './fixtures/debugStarts.ts';
 import { contentLookup, encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
 vi.mock('@skelly/engine/internal/game/streamer.ts', () => {
@@ -97,7 +98,9 @@ const fixture = ({
     audio: { play: () => undefined },
     notice: () => undefined,
     onRead: () => undefined,
-    ...(restore ? { restore } : {}),
+    ...(restore
+      ? { restore }
+      : { startState: { def: switchingStart(devices.filter(({ type }) => type === 'fuel_generator')) } }),
   });
   placed = session.entities;
   if (!restore) {

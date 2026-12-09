@@ -578,6 +578,10 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
       check(p, `.woodlands[${i}].polygon[${j}]`);
     });
   });
+  (layout.yards ?? []).forEach((yard, i) => {
+    check([yard.x0, yard.z0], `.yards[${i}]`);
+    check([yard.x1, yard.z1], `.yards[${i}]`);
+  });
   issues.push(...waterIssues(layout, footprints, standing, check));
   layout.tracks.forEach((track, i) => {
     track.points.forEach((p, j) => {

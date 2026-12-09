@@ -94,6 +94,7 @@ import { TEST_SENSE_TUNING } from './senseFixture.ts';
 const hearingGazeTarget = (target: Vec3, id: number, time: number): Vec3 =>
   renderHearingGazeTarget(target, id, time, LOOK_FIXTURE.mobActors.hearingGazeJitter);
 
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
 
 interface TestDebris {
@@ -547,6 +548,7 @@ const incapacitate = (
       lit: false,
       lightSeenFrom: 0,
       eyeHeightMetres: 1.3,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
     }),
     dayPhase: () => dayStateAtHour(12),
     hurtPlayer: () => undefined,

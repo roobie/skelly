@@ -1,3 +1,4 @@
+import { refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { POWER_UNITS } from '@skelly/engine/internal/core/powerContent.ts';
 import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
 import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
@@ -77,7 +78,12 @@ const columns = [
   [0, -1],
   [0, 0],
 ] as const;
-const fixture = (start = 0, restore?: SaveSnapshot, far = false, pace = 1) => {
+/** A fresh fixture switches its generator on as the player would, unless `asFound` leaves it as found. */
+const fixture = (
+  start = 0,
+  restore?: SaveSnapshot,
+  { far = false, pace = 1, asFound = far }: { far?: boolean; pace?: number; asFound?: boolean } = {},
+) => {
   const world = new World();
   // Generated ground at the floor the session's `isSolid` stands the player on, across the columns around the spawn,
   // so a piece set down in reach lands on it as it would in a streamed world.
@@ -140,6 +146,12 @@ const fixture = (start = 0, restore?: SaveSnapshot, far = false, pace = 1) => {
     }
     return applyReplayActionPayload(payload, { power: session.powerControl } as ReplayCommandOwners);
   };
+  if (!(restore || asFound)) {
+    const refusal = command('generator', true);
+    if (refusal) {
+      throw new Error(refusalText(refusal));
+    }
+  }
   const loadCharger = () => {
     const entity = [...session.entities.records].find((piece) => base.furniture.get(piece.type)!.charger)!;
     session.entities.markSearched(entity);
@@ -190,6 +202,15 @@ describe('house supply and player controls', () => {
     const ordinaryLoads = loads.filter((device) => !base.furniture.get(device.type)!.charger);
     expect(ordinaryLoads.length).toBeGreaterThan(0);
     expect(ordinaryLoads.every((device) => grid.isPowered(device))).toBe(true);
+  });
+
+  it('finds the generator off, so at night with empty storage the house has no supply until the player starts it', () => {
+    const f = fixture(0, undefined, { asFound: true });
+    const generator = f.control('generator');
+    expect(f.session.power!.control(generator)?.enabled).toBe(false);
+    expect(f.session.power!.control(f.control('consumer'))?.supply).toBe('noSupply');
+    expect(f.command('generator', true)).toBeUndefined();
+    expect(f.session.power!.control(f.control('consumer'))?.supply).toBe('powered');
   });
 
   it('switches one consumer independently and preserves its requested state through a save', async () => {
@@ -315,10 +336,14 @@ describe('house supply and player controls', () => {
     expect(f.powered().every((powered) => !powered)).toBe(true);
   });
 
-  it.each(['generator', 'switch'] as const)('refuses the %s action out of reach without changing power', (role) => {
-    const f = fixture(0, undefined, true);
+  // Each row commands the opposite of the piece's found state, so an accepted command would change power.
+  it.each([
+    ['generator', true],
+    ['switch', false],
+  ] as const)('refuses the %s action out of reach without changing power', (role, enabled) => {
+    const f = fixture(0, undefined, { far: true });
     const before = f.session.power!.network.snapshot();
-    expect(f.command(role, false)).toBeTypeOf('string');
+    expect(f.command(role, enabled)).toBeTypeOf('string');
     expect(f.session.power!.network.snapshot()).toEqual(before);
   });
 
@@ -345,7 +370,7 @@ describe('house supply and player controls', () => {
     f.session.frame(0.13);
     const saved = f.snapshot();
     const decoded = await decodeSave(await encodeFixture(saved), { version: formatVersion, contentLookup });
-    const restored = fixture(0, decoded.snapshot, false, pace);
+    const restored = fixture(0, decoded.snapshot, { pace });
     const { network } = restored.session.power!;
     expect(restored.session.power!.snapshot()).toEqual(saved.world.power);
     const boundary = simTimestamp(restored.session.sim.time);
