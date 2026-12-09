@@ -592,7 +592,7 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [14, 8, 10],
+      "size": [14, 6, 10],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -607,21 +607,6 @@
           ],
           "id": "shell",
           "size": [14, 6, 10],
-          "turn": 0
-        },
-        {
-          "at": [0, 6, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "construction_site_office_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [14, 2, 10],
           "turn": 0
         },
         {
@@ -722,7 +707,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [14, 8, 10],
+          "size": [14, 6, 10],
+          "turn": 0
+        },
+        {
+          "at": [0, 6, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "construction_site_office_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [14, 2, 10],
           "turn": 0
         }
       ]
@@ -795,7 +795,7 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [18, 9, 12],
+      "size": [18, 7, 12],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -810,21 +810,6 @@
           ],
           "id": "shell",
           "size": [18, 7, 12],
-          "turn": 0
-        },
-        {
-          "at": [0, 7, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "construction_materials_store_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [18, 2, 12],
           "turn": 0
         },
         {
@@ -925,7 +910,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [18, 9, 12],
+          "size": [18, 7, 12],
+          "turn": 0
+        },
+        {
+          "at": [0, 7, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "construction_materials_store_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [18, 2, 12],
           "turn": 0
         }
       ]
@@ -1014,7 +1014,7 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [32, 15, 24],
+      "size": [32, 9, 24],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -1169,10 +1169,10 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [32, 15, 24],
+      "size": [32, 6, 24],
       "slots": [
         {
-          "at": [0, 7, 0],
+          "at": [0, 0, 0],
           "choices": [
             {
               "ref": {
@@ -1184,21 +1184,6 @@
           ],
           "id": "shell_upper",
           "size": [32, 6, 24],
-          "turn": 0
-        },
-        {
-          "at": [0, 13, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "construction_building_site_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [32, 2, 24],
           "turn": 0
         }
       ]
@@ -1259,11 +1244,11 @@
             }
           ],
           "id": "storey_ground",
-          "size": [32, 15, 24],
+          "size": [32, 9, 24],
           "turn": 0
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 7, 0],
           "choices": [
             {
               "ref": {
@@ -1274,7 +1259,22 @@
             }
           ],
           "id": "storey_upper",
-          "size": [32, 15, 24],
+          "size": [32, 6, 24],
+          "turn": 0
+        },
+        {
+          "at": [0, 13, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "construction_building_site_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [32, 2, 24],
           "turn": 0
         }
       ]
@@ -1359,7 +1359,7 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [34, 15, 26],
+      "size": [34, 7, 26],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -1507,10 +1507,10 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [34, 15, 26],
+      "size": [34, 6, 26],
       "slots": [
         {
-          "at": [0, 7, 0],
+          "at": [0, 0, 0],
           "choices": [
             {
               "ref": {
@@ -1525,22 +1525,7 @@
           "turn": 0
         },
         {
-          "at": [0, 13, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "construction_contractors_depot_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [34, 2, 26],
-          "turn": 0
-        },
-        {
-          "at": [23, 9, 12],
+          "at": [23, 2, 12],
           "choices": [
             {
               "ref": {
@@ -1569,7 +1554,7 @@
           "turn": 0
         },
         {
-          "at": [28, 9, 12],
+          "at": [28, 2, 12],
           "choices": [
             {
               "ref": {
@@ -1598,7 +1583,7 @@
           "turn": 0
         },
         {
-          "at": [33, 9, 16],
+          "at": [33, 2, 16],
           "choices": [
             {
               "ref": {
@@ -1688,11 +1673,11 @@
             }
           ],
           "id": "storey_ground",
-          "size": [34, 15, 26],
+          "size": [34, 7, 26],
           "turn": 0
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 7, 0],
           "choices": [
             {
               "ref": {
@@ -1703,7 +1688,22 @@
             }
           ],
           "id": "storey_office",
-          "size": [34, 15, 26],
+          "size": [34, 6, 26],
+          "turn": 0
+        },
+        {
+          "at": [0, 13, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "construction_contractors_depot_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [34, 2, 26],
           "turn": 0
         }
       ]
@@ -1808,7 +1808,7 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [16, 15, 14],
+      "size": [16, 9, 14],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -1919,10 +1919,10 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [16, 15, 14],
+      "size": [16, 6, 14],
       "slots": [
         {
-          "at": [0, 7, 0],
+          "at": [0, 0, 0],
           "choices": [
             {
               "ref": {
@@ -1937,22 +1937,7 @@
           "turn": 0
         },
         {
-          "at": [0, 13, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "military_checkpoint_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [16, 2, 14],
-          "turn": 0
-        },
-        {
-          "at": [8, 9, 6],
+          "at": [8, 2, 6],
           "choices": [
             {
               "ref": {
@@ -1981,7 +1966,7 @@
           "turn": 0
         },
         {
-          "at": [5, 9, 7],
+          "at": [5, 2, 7],
           "choices": [
             {
               "ref": {
@@ -2010,7 +1995,7 @@
           "turn": 0
         },
         {
-          "at": [13, 9, 7],
+          "at": [13, 2, 7],
           "choices": [
             {
               "ref": {
@@ -2039,7 +2024,7 @@
           "turn": 0
         },
         {
-          "at": [8, 9, 12],
+          "at": [8, 2, 12],
           "choices": [
             {
               "ref": {
@@ -2121,11 +2106,11 @@
             }
           ],
           "id": "storey_ground",
-          "size": [16, 15, 14],
+          "size": [16, 9, 14],
           "turn": 0
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 7, 0],
           "choices": [
             {
               "ref": {
@@ -2136,7 +2121,22 @@
             }
           ],
           "id": "storey_tower",
-          "size": [16, 15, 14],
+          "size": [16, 6, 14],
+          "turn": 0
+        },
+        {
+          "at": [0, 13, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_checkpoint_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [16, 2, 14],
           "turn": 0
         }
       ]
@@ -2225,7 +2225,7 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [30, 18, 15],
+      "size": [30, 8, 15],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -2379,10 +2379,10 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [30, 18, 15],
+      "size": [30, 8, 15],
       "slots": [
         {
-          "at": [0, 8, 0],
+          "at": [0, 0, 0],
           "choices": [
             {
               "ref": {
@@ -2397,22 +2397,7 @@
           "turn": 0
         },
         {
-          "at": [0, 16, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "military_barrack_block_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [30, 2, 15],
-          "turn": 0
-        },
-        {
-          "at": [3, 10, 1],
+          "at": [3, 2, 1],
           "choices": [
             {
               "ref": {
@@ -2441,7 +2426,7 @@
           "turn": 0
         },
         {
-          "at": [8, 10, 1],
+          "at": [8, 2, 1],
           "choices": [
             {
               "ref": {
@@ -2470,7 +2455,7 @@
           "turn": 0
         },
         {
-          "at": [23, 10, 1],
+          "at": [23, 2, 1],
           "choices": [
             {
               "ref": {
@@ -2499,7 +2484,7 @@
           "turn": 0
         },
         {
-          "at": [3, 10, 14],
+          "at": [3, 2, 14],
           "choices": [
             {
               "ref": {
@@ -2528,7 +2513,7 @@
           "turn": 0
         },
         {
-          "at": [8, 10, 14],
+          "at": [8, 2, 14],
           "choices": [
             {
               "ref": {
@@ -2622,11 +2607,11 @@
             }
           ],
           "id": "storey_ground",
-          "size": [30, 18, 15],
+          "size": [30, 8, 15],
           "turn": 0
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 8, 0],
           "choices": [
             {
               "ref": {
@@ -2637,7 +2622,22 @@
             }
           ],
           "id": "storey_upper",
-          "size": [30, 18, 15],
+          "size": [30, 8, 15],
+          "turn": 0
+        },
+        {
+          "at": [0, 16, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_barrack_block_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [30, 2, 15],
           "turn": 0
         }
       ]
@@ -2738,7 +2738,7 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [38, 19, 30],
+      "size": [38, 7, 30],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -2782,10 +2782,10 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [38, 19, 30],
+      "size": [38, 10, 30],
       "slots": [
         {
-          "at": [0, 7, 0],
+          "at": [0, 0, 0],
           "choices": [
             {
               "ref": {
@@ -2800,22 +2800,7 @@
           "turn": 0
         },
         {
-          "at": [0, 17, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "military_armoury_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [38, 2, 30],
-          "turn": 0
-        },
-        {
-          "at": [16, 8, 4],
+          "at": [16, 1, 4],
           "choices": [
             {
               "ref": {
@@ -2838,7 +2823,7 @@
           "turn": 0
         },
         {
-          "at": [16, 8, 11],
+          "at": [16, 1, 11],
           "choices": [
             {
               "ref": {
@@ -2930,11 +2915,11 @@
             }
           ],
           "id": "storey_cellar",
-          "size": [38, 19, 30],
+          "size": [38, 7, 30],
           "turn": 0
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 7, 0],
           "choices": [
             {
               "ref": {
@@ -2945,7 +2930,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [38, 19, 30],
+          "size": [38, 10, 30],
+          "turn": 0
+        },
+        {
+          "at": [0, 17, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_armoury_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [38, 2, 30],
           "turn": 0
         }
       ]
@@ -2960,7 +2960,7 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [24, 29, 20],
+      "size": [24, 7, 20],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -3004,10 +3004,10 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [24, 29, 20],
+      "size": [24, 7, 20],
       "slots": [
         {
-          "at": [0, 7, 0],
+          "at": [0, 0, 0],
           "choices": [
             {
               "ref": {
@@ -3022,7 +3022,7 @@
           "turn": 0
         },
         {
-          "at": [2, 8, 5],
+          "at": [2, 1, 5],
           "choices": [
             {
               "ref": {
@@ -3048,10 +3048,10 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [24, 29, 20],
+      "size": [24, 7, 20],
       "slots": [
         {
-          "at": [0, 14, 0],
+          "at": [0, 0, 0],
           "choices": [
             {
               "ref": {
@@ -3066,7 +3066,7 @@
           "turn": 0
         },
         {
-          "at": [20, 15, 11],
+          "at": [20, 1, 11],
           "choices": [
             {
               "ref": {
@@ -3081,7 +3081,7 @@
           "turn": 0
         },
         {
-          "at": [11, 15, 3],
+          "at": [11, 1, 3],
           "choices": [
             {
               "ref": {
@@ -3104,7 +3104,7 @@
           "turn": 0
         },
         {
-          "at": [4, 16, 3],
+          "at": [4, 2, 3],
           "choices": [
             {
               "ref": {
@@ -3133,7 +3133,7 @@
           "turn": 0
         },
         {
-          "at": [16, 16, 3],
+          "at": [16, 2, 3],
           "choices": [
             {
               "ref": {
@@ -3173,10 +3173,10 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [24, 29, 20],
+      "size": [24, 6, 20],
       "slots": [
         {
-          "at": [0, 21, 0],
+          "at": [0, 0, 0],
           "choices": [
             {
               "ref": {
@@ -3188,21 +3188,6 @@
           ],
           "id": "shell_roof",
           "size": [24, 6, 20],
-          "turn": 0
-        },
-        {
-          "at": [0, 27, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "military_command_post_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [24, 2, 20],
           "turn": 0
         }
       ]
@@ -3283,11 +3268,11 @@
             }
           ],
           "id": "storey_strongroom",
-          "size": [24, 29, 20],
+          "size": [24, 7, 20],
           "turn": 0
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 7, 0],
           "choices": [
             {
               "ref": {
@@ -3298,11 +3283,11 @@
             }
           ],
           "id": "storey_operations",
-          "size": [24, 29, 20],
+          "size": [24, 7, 20],
           "turn": 0
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 14, 0],
           "choices": [
             {
               "ref": {
@@ -3313,11 +3298,11 @@
             }
           ],
           "id": "storey_ground",
-          "size": [24, 29, 20],
+          "size": [24, 7, 20],
           "turn": 0
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 21, 0],
           "choices": [
             {
               "ref": {
@@ -3328,7 +3313,22 @@
             }
           ],
           "id": "storey_roof",
-          "size": [24, 29, 20],
+          "size": [24, 6, 20],
+          "turn": 0
+        },
+        {
+          "at": [0, 27, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_command_post_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [24, 2, 20],
           "turn": 0
         }
       ]
@@ -3343,7 +3343,7 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [34, 15, 26],
+      "size": [34, 7, 26],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -3491,10 +3491,10 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [34, 15, 26],
+      "size": [34, 6, 26],
       "slots": [
         {
-          "at": [0, 7, 0],
+          "at": [0, 0, 0],
           "choices": [
             {
               "ref": {
@@ -3509,22 +3509,7 @@
           "turn": 0
         },
         {
-          "at": [0, 13, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "military_supply_depot_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [34, 2, 26],
-          "turn": 0
-        },
-        {
-          "at": [24, 9, 12],
+          "at": [24, 2, 12],
           "choices": [
             {
               "ref": {
@@ -3553,7 +3538,7 @@
           "turn": 0
         },
         {
-          "at": [28, 9, 12],
+          "at": [28, 2, 12],
           "choices": [
             {
               "ref": {
@@ -3582,7 +3567,7 @@
           "turn": 0
         },
         {
-          "at": [33, 9, 16],
+          "at": [33, 2, 16],
           "choices": [
             {
               "ref": {
@@ -3672,11 +3657,11 @@
             }
           ],
           "id": "storey_ground",
-          "size": [34, 15, 26],
+          "size": [34, 7, 26],
           "turn": 0
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 7, 0],
           "choices": [
             {
               "ref": {
@@ -3687,7 +3672,22 @@
             }
           ],
           "id": "storey_office",
-          "size": [34, 15, 26],
+          "size": [34, 6, 26],
+          "turn": 0
+        },
+        {
+          "at": [0, 13, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_supply_depot_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [34, 2, 26],
           "turn": 0
         }
       ]
@@ -3792,7 +3792,7 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [52, 10, 30],
+      "size": [52, 8, 30],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -3807,21 +3807,6 @@
           ],
           "id": "shell",
           "size": [52, 8, 30],
-          "turn": 0
-        },
-        {
-          "at": [0, 8, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "military_vehicle_shed_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [52, 2, 30],
           "turn": 0
         },
         {
@@ -3955,7 +3940,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [52, 10, 30],
+          "size": [52, 8, 30],
+          "turn": 0
+        },
+        {
+          "at": [0, 8, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_vehicle_shed_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [52, 2, 30],
           "turn": 0
         }
       ]
@@ -3970,7 +3970,7 @@
         "usage": ["Medical"]
       },
       "ports": [],
-      "size": [14, 8, 10],
+      "size": [14, 6, 10],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -3985,21 +3985,6 @@
           ],
           "id": "shell",
           "size": [14, 6, 10],
-          "turn": 0
-        },
-        {
-          "at": [0, 6, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "medical_aid_post_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [14, 2, 10],
           "turn": 0
         },
         {
@@ -4100,7 +4085,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [14, 8, 10],
+          "size": [14, 6, 10],
+          "turn": 0
+        },
+        {
+          "at": [0, 6, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "medical_aid_post_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [14, 2, 10],
           "turn": 0
         }
       ]
@@ -4181,7 +4181,7 @@
         "usage": ["Medical"]
       },
       "ports": [],
-      "size": [28, 9, 14],
+      "size": [28, 7, 14],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -4196,21 +4196,6 @@
           ],
           "id": "shell",
           "size": [28, 7, 14],
-          "turn": 0
-        },
-        {
-          "at": [0, 7, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "medical_clinic_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [28, 2, 14],
           "turn": 0
         },
         {
@@ -4360,7 +4345,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [28, 9, 14],
+          "size": [28, 7, 14],
+          "turn": 0
+        },
+        {
+          "at": [0, 7, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "medical_clinic_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [28, 2, 14],
           "turn": 0
         }
       ]
@@ -4453,7 +4453,7 @@
         "usage": ["Medical"]
       },
       "ports": [],
-      "size": [34, 18, 26],
+      "size": [34, 8, 26],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -4636,10 +4636,10 @@
         "usage": ["Medical"]
       },
       "ports": [],
-      "size": [34, 18, 26],
+      "size": [34, 8, 26],
       "slots": [
         {
-          "at": [0, 8, 0],
+          "at": [0, 0, 0],
           "choices": [
             {
               "ref": {
@@ -4654,22 +4654,7 @@
           "turn": 0
         },
         {
-          "at": [0, 16, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "medical_health_centre_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [34, 2, 26],
-          "turn": 0
-        },
-        {
-          "at": [5, 10, 10],
+          "at": [5, 2, 10],
           "choices": [
             {
               "ref": {
@@ -4698,7 +4683,7 @@
           "turn": 0
         },
         {
-          "at": [12, 10, 10],
+          "at": [12, 2, 10],
           "choices": [
             {
               "ref": {
@@ -4727,7 +4712,7 @@
           "turn": 0
         },
         {
-          "at": [19, 10, 10],
+          "at": [19, 2, 10],
           "choices": [
             {
               "ref": {
@@ -4756,7 +4741,7 @@
           "turn": 0
         },
         {
-          "at": [25, 10, 10],
+          "at": [25, 2, 10],
           "choices": [
             {
               "ref": {
@@ -4785,7 +4770,7 @@
           "turn": 0
         },
         {
-          "at": [31, 10, 11],
+          "at": [31, 2, 11],
           "choices": [
             {
               "ref": {
@@ -4814,7 +4799,7 @@
           "turn": 0
         },
         {
-          "at": [2, 10, 21],
+          "at": [2, 2, 21],
           "choices": [
             {
               "ref": {
@@ -4916,11 +4901,11 @@
             }
           ],
           "id": "storey_ground",
-          "size": [34, 18, 26],
+          "size": [34, 8, 26],
           "turn": 0
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 8, 0],
           "choices": [
             {
               "ref": {
@@ -4931,7 +4916,22 @@
             }
           ],
           "id": "storey_upper",
-          "size": [34, 18, 26],
+          "size": [34, 8, 26],
+          "turn": 0
+        },
+        {
+          "at": [0, 16, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "medical_health_centre_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [34, 2, 26],
           "turn": 0
         }
       ]
@@ -5032,7 +5032,7 @@
         "usage": ["Medical"]
       },
       "ports": [],
-      "size": [20, 9, 12],
+      "size": [20, 7, 12],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -5047,21 +5047,6 @@
           ],
           "id": "shell",
           "size": [20, 7, 12],
-          "turn": 0
-        },
-        {
-          "at": [0, 7, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "laboratory_field_station_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [20, 2, 12],
           "turn": 0
         },
         {
@@ -5191,7 +5176,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [20, 9, 12],
+          "size": [20, 7, 12],
+          "turn": 0
+        },
+        {
+          "at": [0, 7, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "laboratory_field_station_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [20, 2, 12],
           "turn": 0
         }
       ]
@@ -5272,7 +5272,7 @@
         "usage": ["Medical"]
       },
       "ports": [],
-      "size": [40, 26, 30],
+      "size": [40, 8, 30],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -5316,10 +5316,10 @@
         "usage": ["Medical"]
       },
       "ports": [],
-      "size": [40, 26, 30],
+      "size": [40, 8, 30],
       "slots": [
         {
-          "at": [0, 8, 0],
+          "at": [0, 0, 0],
           "choices": [
             {
               "ref": {
@@ -5334,7 +5334,7 @@
           "turn": 0
         },
         {
-          "at": [3, 9, 7],
+          "at": [3, 1, 7],
           "choices": [
             {
               "ref": {
@@ -5349,7 +5349,7 @@
           "turn": 0
         },
         {
-          "at": [19, 9, 2],
+          "at": [19, 1, 2],
           "choices": [
             {
               "ref": {
@@ -5372,7 +5372,7 @@
           "turn": 0
         },
         {
-          "at": [19, 9, 9],
+          "at": [19, 1, 9],
           "choices": [
             {
               "ref": {
@@ -5406,10 +5406,10 @@
         "usage": ["Medical"]
       },
       "ports": [],
-      "size": [40, 26, 30],
+      "size": [40, 8, 30],
       "slots": [
         {
-          "at": [0, 16, 0],
+          "at": [0, 0, 0],
           "choices": [
             {
               "ref": {
@@ -5424,22 +5424,7 @@
           "turn": 0
         },
         {
-          "at": [0, 24, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "laboratory_research_block_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [40, 2, 30],
-          "turn": 0
-        },
-        {
-          "at": [5, 18, 2],
+          "at": [5, 2, 2],
           "choices": [
             {
               "ref": {
@@ -5545,11 +5530,11 @@
             }
           ],
           "id": "storey_cellar",
-          "size": [40, 26, 30],
+          "size": [40, 8, 30],
           "turn": 0
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 8, 0],
           "choices": [
             {
               "ref": {
@@ -5560,11 +5545,11 @@
             }
           ],
           "id": "storey_ground",
-          "size": [40, 26, 30],
+          "size": [40, 8, 30],
           "turn": 0
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 16, 0],
           "choices": [
             {
               "ref": {
@@ -5575,7 +5560,22 @@
             }
           ],
           "id": "storey_upper",
-          "size": [40, 26, 30],
+          "size": [40, 8, 30],
+          "turn": 0
+        },
+        {
+          "at": [0, 24, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "laboratory_research_block_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [40, 2, 30],
           "turn": 0
         }
       ]
@@ -5680,7 +5680,7 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [24, 9, 14],
+      "size": [24, 7, 14],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -5695,21 +5695,6 @@
           ],
           "id": "shell",
           "size": [24, 7, 14],
-          "turn": 0
-        },
-        {
-          "at": [0, 7, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "industry_goods_shed_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [24, 2, 14],
           "turn": 0
         },
         {
@@ -5839,7 +5824,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [24, 9, 14],
+          "size": [24, 7, 14],
+          "turn": 0
+        },
+        {
+          "at": [0, 7, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_goods_shed_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [24, 2, 14],
           "turn": 0
         }
       ]
@@ -5928,7 +5928,7 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [16, 8, 11],
+      "size": [16, 6, 11],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -5943,21 +5943,6 @@
           ],
           "id": "shell",
           "size": [16, 6, 11],
-          "turn": 0
-        },
-        {
-          "at": [0, 6, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "industry_fuel_store_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [16, 2, 11],
           "turn": 0
         },
         {
@@ -6029,7 +6014,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [16, 8, 11],
+          "size": [16, 6, 11],
+          "turn": 0
+        },
+        {
+          "at": [0, 6, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_fuel_store_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [16, 2, 11],
           "turn": 0
         }
       ]
@@ -6118,7 +6118,7 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [16, 9, 11],
+      "size": [16, 7, 11],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -6133,21 +6133,6 @@
           ],
           "id": "shell",
           "size": [16, 7, 11],
-          "turn": 0
-        },
-        {
-          "at": [0, 7, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "industry_machine_shop_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [16, 2, 11],
           "turn": 0
         },
         {
@@ -6248,7 +6233,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [16, 9, 11],
+          "size": [16, 7, 11],
+          "turn": 0
+        },
+        {
+          "at": [0, 7, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_machine_shop_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [16, 2, 11],
           "turn": 0
         }
       ]
@@ -6329,7 +6329,7 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [26, 8, 24],
+      "size": [26, 6, 24],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -6344,21 +6344,6 @@
           ],
           "id": "shell",
           "size": [26, 6, 24],
-          "turn": 0
-        },
-        {
-          "at": [0, 6, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "industry_scrap_yard_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [26, 2, 24],
           "turn": 0
         },
         {
@@ -6434,7 +6419,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [26, 8, 24],
+          "size": [26, 6, 24],
+          "turn": 0
+        },
+        {
+          "at": [0, 6, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_scrap_yard_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [26, 2, 24],
           "turn": 0
         }
       ]
@@ -6519,7 +6519,7 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [24, 9, 16],
+      "size": [24, 7, 16],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -6534,21 +6534,6 @@
           ],
           "id": "shell",
           "size": [24, 7, 16],
-          "turn": 0
-        },
-        {
-          "at": [0, 7, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "industry_sawmill_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [24, 2, 16],
           "turn": 0
         }
       ]
@@ -6601,7 +6586,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [24, 9, 16],
+          "size": [24, 7, 16],
+          "turn": 0
+        },
+        {
+          "at": [0, 7, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_sawmill_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [24, 2, 16],
           "turn": 0
         }
       ]
@@ -6678,7 +6678,7 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [34, 10, 26],
+      "size": [34, 8, 26],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -6693,21 +6693,6 @@
           ],
           "id": "shell",
           "size": [34, 8, 26],
-          "turn": 0
-        },
-        {
-          "at": [0, 8, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "industry_metalworks_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [34, 2, 26],
           "turn": 0
         },
         {
@@ -6897,7 +6882,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [34, 10, 26],
+          "size": [34, 8, 26],
+          "turn": 0
+        },
+        {
+          "at": [0, 8, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_metalworks_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [34, 2, 26],
           "turn": 0
         }
       ]
@@ -6994,7 +6994,7 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [34, 8, 26],
+      "size": [34, 6, 26],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -7009,21 +7009,6 @@
           ],
           "id": "shell",
           "size": [34, 6, 26],
-          "turn": 0
-        },
-        {
-          "at": [0, 6, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "industry_fuel_depot_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [34, 2, 26],
           "turn": 0
         },
         {
@@ -7184,7 +7169,22 @@
             }
           ],
           "id": "storey_ground",
-          "size": [34, 8, 26],
+          "size": [34, 6, 26],
+          "turn": 0
+        },
+        {
+          "at": [0, 6, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_fuel_depot_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [34, 2, 26],
           "turn": 0
         }
       ]
@@ -7281,7 +7281,7 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [44, 15, 30],
+      "size": [44, 7, 30],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -7406,10 +7406,10 @@
         "usage": ["Industrial"]
       },
       "ports": [],
-      "size": [44, 15, 30],
+      "size": [44, 6, 30],
       "slots": [
         {
-          "at": [0, 7, 0],
+          "at": [0, 0, 0],
           "choices": [
             {
               "ref": {
@@ -7424,22 +7424,7 @@
           "turn": 0
         },
         {
-          "at": [0, 13, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "industry_freight_warehouse_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [44, 2, 30],
-          "turn": 0
-        },
-        {
-          "at": [6, 9, 1],
+          "at": [6, 2, 1],
           "choices": [
             {
               "ref": {
@@ -7468,7 +7453,7 @@
           "turn": 0
         },
         {
-          "at": [16, 9, 1],
+          "at": [16, 2, 1],
           "choices": [
             {
               "ref": {
@@ -7497,7 +7482,7 @@
           "turn": 0
         },
         {
-          "at": [27, 9, 1],
+          "at": [27, 2, 1],
           "choices": [
             {
               "ref": {
@@ -7526,7 +7511,7 @@
           "turn": 0
         },
         {
-          "at": [36, 9, 1],
+          "at": [36, 2, 1],
           "choices": [
             {
               "ref": {
@@ -7608,11 +7593,11 @@
             }
           ],
           "id": "storey_ground",
-          "size": [44, 15, 30],
+          "size": [44, 7, 30],
           "turn": 0
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 7, 0],
           "choices": [
             {
               "ref": {
@@ -7623,7 +7608,22 @@
             }
           ],
           "id": "storey_mezzanine",
-          "size": [44, 15, 30],
+          "size": [44, 6, 30],
+          "turn": 0
+        },
+        {
+          "at": [0, 13, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_freight_warehouse_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [44, 2, 30],
           "turn": 0
         }
       ]

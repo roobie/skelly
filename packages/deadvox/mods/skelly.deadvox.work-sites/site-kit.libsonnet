@@ -563,17 +563,21 @@ local claim(mark, spawns) =
         stairs: [],
       },
     },
-    // Each storey's slots, the top storey's roof among them, in an assembly of its own the size of the site, so the
-    // storey's tier range reaches its pieces and every slot keeps its place in the site.
+    // Each storey's slots in an assembly of its own, so the storey's tier range reaches its pieces. The assembly spans
+    // the storey's own courses, from the slab or footing under its floor to its ceiling or to the top of a thing that
+    // rises out of it, whichever is higher, so the roof stays a slot of the build that reaches the site's top. `y` is a
+    // course of the site.
+    local storeyBase(i) = floors[i] - 1,
+    local storeyTop(i) = std.foldl(std.max, [tall.top for tall in talls if tall.storey == i], floors[i] + heights[i] - 1),
     local storeySlots(i) =
-      [whole(shells[i], [0, floors[i] - 1, 0])]
-      + (if i == top then [whole(roof, [0, floors[top] + heights[top], 0]) for roof in roofs] else [])
-      + (if flights[i] == null then [] else [whole(stairPiece(i), [flights[i].x0, floors[i], flights[i].z0])])
-      + [whole(tallPiece(tall), [tall.x0, floors[tall.storey], tall.z0]) for tall in talls if tall.storey == i] + [
+      local y(course) = course - storeyBase(i);
+      [whole(shells[i], [0, y(floors[i] - 1), 0])]
+      + (if flights[i] == null then [] else [whole(stairPiece(i), [flights[i].x0, y(floors[i]), flights[i].z0])])
+      + [whole(tallPiece(tall), [tall.x0, y(floors[tall.storey]), tall.z0]) for tall in talls if tall.storey == i] + [
         {
           local door = doors[i][index],
           id: 'door%s_%d' % [tag(i), index],
-          at: [door.x, floors[i], door.z],
+          at: [door.x, y(floors[i]), door.z],
           size: doorSize(door.entry.face),
           turn: 0,
           doorway: true,
@@ -586,7 +590,7 @@ local claim(mark, spawns) =
       ] + [
         glazing[windows[i][index].entry.window].slot(
           'window%s_%d' % [tag(i), index],
-          [windows[i][index].x, floors[i] + std.get(windows[i][index].entry, 'sill', 2) - 1, windows[i][index].z],
+          [windows[i][index].x, y(floors[i] + std.get(windows[i][index].entry, 'sill', 2) - 1), windows[i][index].z],
           windows[i][index].entry.face
         )
         for index in std.range(0, std.length(windows[i]) - 1)
@@ -594,7 +598,7 @@ local claim(mark, spawns) =
     local storeyAssemblies = [
       {
         id: '%s_storey_%s' % [spec.id, storeys[i].id],
-        size: size,
+        size: [width, storeyTop(i) - storeyBase(i) + 1, depth],
         lootContext: storeyContexts[i],
         slots: storeySlots(i),
         joins: [],
@@ -606,9 +610,15 @@ local claim(mark, spawns) =
     local build = shared {
       id: if std.length(spec.styles) == 1 then spec.id else spec.id + '_build',
       slots: [
-        { id: 'storey_' + storeys[i].id, at: [0, 0, 0], size: size, turn: 0, choices: [{ ref: { kind: 'assembly', id: storeyAssemblies[i].id }, weight: 1 }] }
+        {
+          id: 'storey_' + storeys[i].id,
+          at: [0, storeyBase(i), 0],
+          size: storeyAssemblies[i].size,
+          turn: 0,
+          choices: [{ ref: { kind: 'assembly', id: storeyAssemblies[i].id }, weight: 1 }],
+        }
         for i in levels
-      ],
+      ] + [whole(roof, [0, floors[top] + heights[top], 0]) for roof in roofs],
     },
     // A site of several looks wraps its build in one slot that draws the style, and the style applies to the whole
     // nested build, so its walls and its roof always match. A style per slot would draw the shell and the roof apart.
