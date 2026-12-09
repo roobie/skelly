@@ -27,7 +27,11 @@ const holdout = () => {
   if (!start) {
     throw new Error('Holdout needs its start row');
   }
-  return { content, registry: content.registry, scenario, start };
+  const shelter = scenario.asks.find(({ id }) => id === scenario.start.ask);
+  if (shelter?.kind !== 'place') {
+    throw new Error('Holdout starts at a place ask');
+  }
+  return { content, registry: content.registry, scenario, start, shelter };
 };
 
 // One composition per seed serves every witness that reads the layout; only the factory witness composes again,
@@ -47,13 +51,9 @@ const composed = (seed: number) => {
 // the start, so the home takes a fixed spot at the centre (`packages/deadvox/docs/holdout.md`, "Site placement and the
 // start"). That composition honours a fixed spot is `test/composeLayout.test.ts`'s to prove.
 it('fixes the Holdout shelter at the centre of the site bounds', () => {
-  const { scenario } = holdout();
-  const ask = scenario.asks.find(({ id }) => id === scenario.start.ask);
-  if (ask?.kind !== 'place') {
-    throw new Error('Holdout starts at a place ask');
-  }
+  const { scenario, shelter } = holdout();
   const { x0, z0, x1, z1 } = scenario.bounds;
-  expect(ask.at).toEqual([(x0 + x1) / 2, (z0 + z1) / 2]);
+  expect(shelter.at).toEqual([(x0 + x1) / 2, (z0 + z1) / 2]);
 });
 
 // Holdout's start vehicles are made to fail: each holds some fuel short of a full tank and has worn parts.
@@ -133,12 +133,17 @@ sweepGroup('the composed Holdout site', () => {
   // The plant is the home (`packages/deadvox/docs/holdout.md`, "Home compound"), so the start's one placement holds a
   // plant module, and its grid reaches every powered piece of that placement and nothing beyond it.
   it('wires the start placement to its plant module, and no powered piece outside it', () => {
-    const { registry, scenario } = holdout();
+    const { registry, shelter } = holdout();
     let outside = 0;
     for (const seed of SEEDS) {
-      const { layout, reservations } = composed(seed);
+      const { layout } = composed(seed);
       const placements = layoutPieces(registry, seed, layout).buildings;
-      const start = placements[reservations.findIndex((reservation) => reservation.ask === scenario.start.ask)]!;
+      // The shelter is the one building standing on its fixed spot: buildings never overlap, so none shares its corner.
+      const index = layout.buildings.findIndex(
+        ({ position: [x, , z] }) => x === shelter.at?.[0] && z === shelter.at?.[1],
+      );
+      expect(index, `seed ${seed}: the shelter stands on its fixed spot`).toBeGreaterThanOrEqual(0);
+      const start = placements[index]!;
       const key = ({ type, pos }: { type: string; pos: readonly number[] }) => `${type}@${pos.join(',')}`;
       const home = new Set(placedPowerDevices(registry, [start]).map(key));
       const devices = placedPowerDevices(registry, placements);
