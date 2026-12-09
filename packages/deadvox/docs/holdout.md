@@ -4,6 +4,7 @@ read_if:
   - you're changing Holdout's power plant, wave attention or high-ground threats
   - you're changing Holdout's wave pacing, its wave roster or where waves arrive
   - you're changing group-level light sensing or source habituation
+  - you're changing whether a found generator starts running, or which authored generator runs from arrival
   - you're changing the floodlight, how far it draws waves or where the home compound mounts it
   - you're authoring Holdout PoIs, balancing small discoveries against compounds or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
@@ -514,6 +515,15 @@ sources, and a module that stops producing falls silent at once. A running modul
 output never varies, so deriving loudness from it would compute one constant from
 another; authoring it on the module is the honest model with one value. See
 `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
+
+A found generator starts off. Restoring power costs noise, so the noise is always the player's choice: a generator
+running from arrival would draw attention and burn fuel before the player chose either. A fixture that needs one
+running switches it on itself. The gauntlet lab is the authored exception: its generator runs from arrival on a small
+fuel reserve, because its temporary lights are the scenario's design; see `DESIGN.md`, "Gauntlet", and
+`mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab.libsonnet`, `gauntlet_lab_generator`.
+The Holdout plant's turbo-generator is found with its switch on and still fits the rule: the plant starts broken, so
+it produces nothing and makes no noise until the player repairs it, and that repair is the player's choice; see
+`holdout.md`, "Supplies and progression", and `packages/mods/skelly.electric-power/thermal-plant.jsonnet`, `turbo_generator`.
 
 Sound and light both give a wave a target. Every light the player is not carrying
 draws a group: a powered fixture, a dropped flare or glowstick. What feeds
