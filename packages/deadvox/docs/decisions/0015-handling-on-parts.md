@@ -134,7 +134,11 @@ because a real tyre's strain does not depend on the rate a solver steps it at. T
 spring's push acts on top of the impulse that stops the tyre's motion
 (`packages/engine/src/core/vehicleTyres.ts`, `creepPush`), so a held car comes to rest
 where the spring meets the pull on it at any step rate, and gives back no more than it
-stored. The speed below which a tyre counts as standing is not tyre data but a switch
+stored. The rest point does not depend on the rate, but the settling does: the spring is
+stepped explicitly, so it settles only while one step's fall under the tyre's grip, μ·g·dt² over
+its peak slip, is small beside its relaxation length. At the physics rate that fall is a
+few centimetres, and measured relaxation lengths, a tenth of a metre and more, clear it.
+The speed below which a tyre counts as standing is not tyre data but a switch
 between the two readings of one tyre, so it stays in the engine
 (`packages/engine/src/core/vehicleTyres.ts`, `STANDING_SPEED`).
 
