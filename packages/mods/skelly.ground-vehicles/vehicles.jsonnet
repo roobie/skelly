@@ -1068,7 +1068,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('drive_belt_light', 'Drive belt', [6, 4], []),
     // A 4x4's tank, 70 to 90 L.
     part('fuel_tank_van', 'Van fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(75, 'gasoline'),
-    part('spare_wheel_carrier_265_75r16', 'Spare wheel carrier', [2, 2], ['storage'])
+    part('spare_wheel_carrier_265_75r16', 'Spare wheel carrier', [3, 3], ['storage'])
     + { container: vehicles.stowageContainer(spareWheelCarrier) },
     part('tow_hitch', 'Tow hitch', [3, 2], []),
     part('wheel_265_75r16', 'Wheel 265/75 R16', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),

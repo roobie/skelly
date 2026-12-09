@@ -9356,7 +9356,7 @@
       "id": "spare_wheel_carrier_265_75r16",
       "model": "spare_wheel_carrier_265_75r16",
       "name": "Spare wheel carrier",
-      "size": [2, 2],
+      "size": [3, 3],
       "vehicle": {
         "capabilities": ["storage"],
         "drops": {
