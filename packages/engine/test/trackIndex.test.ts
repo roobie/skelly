@@ -75,7 +75,13 @@ const linearFirstWithin = (x: number, z: number, margin: number, limit: number):
 
 describe('TrackSegments', () => {
   it('finds the same first track as a walk over every polyline, at every margin and limit', () => {
-    const answers: { readonly found: number; readonly margin: number; readonly reach: number; at: Point }[] = [];
+    const answers: {
+      readonly found: number;
+      readonly margin: number;
+      readonly reach: number;
+      readonly limit: number;
+      at: Point;
+    }[] = [];
     for (const reach of [0, 1.5]) {
       const index = new TrackSegments(tracks, BLOCK, reach);
       const cases = queryPoints().flatMap((at) =>
@@ -86,15 +92,22 @@ describe('TrackSegments', () => {
       for (const { at, margin, limit } of cases) {
         const found = linearFirstWithin(at[0], at[1], margin, limit);
         expect(index.firstWithin(at[0], at[1], margin, limit), `${at} margin ${margin} limit ${limit}`).toBe(found);
-        answers.push({ found, margin, reach, at });
+        answers.push({ found, margin, reach, limit, at });
       }
     }
     const clearance = (at: Point, track: number) =>
       polylineDistance(at, tracks[track]!.points) - tracks[track]!.width / 2;
-    // Guards: hits and misses, ties between the twin tracks, and hits only the columns around the point can find.
+    // Guards: hits and misses, ties between the twin tracks, hits only the columns around the point can find, and a
+    // hit the full list finds that the lower limit cuts off.
     expect(answers.some(({ found }) => found < 0)).toBe(true);
     expect(answers.some(({ found, at, margin }) => found === 0 && clearance(at, 1) <= margin)).toBe(true);
     expect(answers.some(({ found, at, reach }) => found >= 0 && clearance(at, found) > reach + BLOCK)).toBe(true);
+    expect(
+      answers.some(
+        ({ found, at, margin, limit }) =>
+          limit === 3 && found < 0 && linearFirstWithin(at[0], at[1], margin, tracks.length) >= 3,
+      ),
+    ).toBe(true);
   });
 
   it('weighs every track as a walk over every polyline does, within the reach it was built for', () => {
