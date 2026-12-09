@@ -488,17 +488,34 @@ type Ask = ComposedSiteDef['asks'][number];
 
 /** The parts of an ask that each stand one building, by template or by pool: a place ask itself, or a compound's children. */
 const askSingles = (ask: Ask): { template?: string | undefined; pool?: string | undefined }[] => {
-  if (ask.kind === 'compound') {
-    return ask.children;
+  switch (ask.kind) {
+    case 'place':
+      return [ask];
+    case 'compound':
+      return ask.children;
+    case 'fill':
+      return [];
+    default: {
+      const unknown: never = ask;
+      throw new Error(`no buildings known for ask ${JSON.stringify(unknown)}`);
+    }
   }
-  return ask.kind === 'place' ? [ask] : [];
 };
 
 /** The map pools a composed site's ask draws from: its own, each of its compound children's, or each of its fill rows'. */
-export const askPools = (ask: Ask): string[] =>
-  ask.kind === 'fill'
-    ? [...ask.mix.map(({ pool }) => pool), ask.rest.pool]
-    : askSingles(ask).flatMap(({ pool }) => (pool === undefined ? [] : [pool]));
+export const askPools = (ask: Ask): string[] => {
+  switch (ask.kind) {
+    case 'place':
+    case 'compound':
+      return askSingles(ask).flatMap(({ pool }) => (pool === undefined ? [] : [pool]));
+    case 'fill':
+      return [...ask.mix.map(({ pool }) => pool), ask.rest.pool];
+    default: {
+      const unknown: never = ask;
+      throw new Error(`no pools known for ask ${JSON.stringify(unknown)}`);
+    }
+  }
+};
 
 /** Every building a composed site's ask may place: each template it names, and each row of every pool it can draw from. */
 const askSources = (registry: Registry, ask: Ask): string[] => [
