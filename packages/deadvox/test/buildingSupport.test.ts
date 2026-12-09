@@ -216,6 +216,13 @@ const droppedCells = (registry: Registry, id: string, style: string | undefined)
 };
 
 const ADMISSION_CANDIDATES = [
+  'chain_link_fence_panel',
+  'chain_link_fence_corner',
+  'concrete_wall_panel',
+  'concrete_wall_corner',
+  'concrete_wall_doorway',
+  'military_vehicle_park',
+  'campus_specimen_pens',
   'shed',
   'small_house',
   'bungalow',
@@ -269,7 +276,10 @@ const admissionEvidence = (): {
   return { declared, rural, failing, unexpectedDrops };
 };
 
-/** Every building a Holdout ask can place, with the style it is placed in: its own, or a row of a pool it draws from. */
+/**
+ * Every building a Holdout ask or a compound's child can place, with the style it is placed in: its own, or a row of a
+ * pool it draws from.
+ */
 const holdoutPlaced = (): { registry: Registry; placed: { id: string; style: string | undefined }[] } => {
   const { registry } = withReusedBuilds(() => selectBundledMods(productModIntake, [])).content;
   const holdout = registry.scenarios.get('holdout');
@@ -282,7 +292,9 @@ const holdoutPlaced = (): { registry: Registry; placed: { id: string; style: str
     if (ask.kind === 'fill') {
       return pools([...ask.mix.map(({ pool }) => pool), ask.rest.pool]);
     }
-    return ask.template === undefined ? pools([ask.pool!]) : [{ id: ask.template, style: ask.style }];
+    return (ask.kind === 'compound' ? ask.children : [ask]).flatMap(({ template, pool, style }) =>
+      template === undefined ? pools([pool!]) : [{ id: template, style }],
+    );
   });
   return { registry, placed };
 };
