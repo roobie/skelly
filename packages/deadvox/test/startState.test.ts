@@ -279,8 +279,9 @@ describe('debug and fixture starts', () => {
   });
 
   // Each start needs its own pack's stack, so this walk grows with every look and runs only in the sweep. Every PR
-  // still assembles each start's kit, debug kit included, through `startIssues` in validate over every selection,
-  // and the new-game application debug-kit cases cover placing the kit on a fixture.
+  // still assembles each start's own kit rows through `startIssues` in validate over every selection, with the debug
+  // kit only standing in as a parent a row may name; nothing there creates or places the debug kit itself. Placing it
+  // at application is covered by the new-game application debug-kit cases on a fixture, not on shipped starts.
   sweepGroup('every debug start against its own pack stack', () => {
     it('places every fixture start kit', () => {
       // Each start is walked against its own pack's stack, as `src/cli/validate.ts` scopes each start: the base
