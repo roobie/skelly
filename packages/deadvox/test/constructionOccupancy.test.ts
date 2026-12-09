@@ -25,6 +25,7 @@ import { expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 const base = baseContentSources();
 const { registry, issues } = buildRegistry([
@@ -193,6 +194,7 @@ it('lets sky light through a removed door and blocks it again after a restore', 
 it('refreshes a reach view when a closed door is removed', () => {
   const { inventory, entities, door, crate, isSolid } = site();
   const player: ReachPlayer = {
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     inventory,
     position: [1, 1, -1],
     blockSize: BLOCK_SIZE,
@@ -210,6 +212,7 @@ it('refreshes a reach view when a closed door is removed', () => {
 it('refreshes a reach view across restores of saves that hold as many pieces', () => {
   const { inventory, entities, door, crate, save, isSolid } = site();
   const player: ReachPlayer = {
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     inventory,
     position: [1, 1, -1],
     blockSize: BLOCK_SIZE,

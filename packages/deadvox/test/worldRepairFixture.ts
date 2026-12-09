@@ -4,6 +4,7 @@ import { bindReach, Character, Simulation } from '@skelly/engine/sim';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureSources } from './economyFixtures.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 export const STOCK = 'world_repair_stock';
 export const PIECE = 'world_repair_piece';
@@ -54,7 +55,13 @@ export const worldRepairFixture = (registry: Registry) => {
     compressionCaps: registry.compression.get(fixtureIds.player)!.caps,
   });
   const position: [number, number, number] = [0, 0, 0];
-  const reach = bindReach({ inventory, position, blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position,
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   const commands = new CraftCommands({ inventory, character, sim, queue: new HandlingQueue(inventory), reach });
   const target = inventory.entities.add({ type: PIECE, pos: [1, 1, 0], size: [1, 1, 1], facing: 'n' })!;
   if (inventory.entities.bash(target, { strength: DURABILITY / 2, kind: 'blunt' }) !== 'damaged') {

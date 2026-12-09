@@ -34,10 +34,27 @@ export class OccluderBoundsView {
   }
 
   /**
-   * Hands `changed` each box that left or arrived since the last refresh, its old and its new bounds alike. Returns
-   * whether the source moved on, which can change what it blocks on another channel without moving a box here.
+   * Hands `changed` each box that left or arrived since the last refresh or record, its old and its new bounds alike.
+   * Returns whether the source moved on, which can change what it blocks on another channel without moving a box here.
    */
   refresh(changed: (box: SkyBlocker) => void): boolean {
+    return this.scan(changed);
+  }
+
+  /**
+   * Takes the source's boxes as they stand without handing any over, for a consumer to which what already stands is
+   * no change, so its next refresh reports only what moves after this.
+   */
+  record(): void {
+    this.scan(undefined);
+  }
+
+  /** The boxes as of the last refresh or record. */
+  boxes(): readonly SkyBlocker[] {
+    return this.current;
+  }
+
+  private scan(changed: ((box: SkyBlocker) => void) | undefined): boolean {
     const version = this.source?.version;
     if (this.scanned && version === this.seen) {
       return false;
@@ -50,12 +67,12 @@ export class OccluderBoundsView {
     }
     for (const [key, { box, count }] of held) {
       if (this.held.get(key)?.count !== count) {
-        changed(box);
+        changed?.(box);
       }
     }
     for (const [key, { box }] of this.held) {
       if (!held.has(key)) {
-        changed(box);
+        changed?.(box);
       }
     }
     this.held = held;
@@ -63,10 +80,5 @@ export class OccluderBoundsView {
     this.seen = version;
     this.scanned = true;
     return true;
-  }
-
-  /** The boxes as of the last refresh. */
-  boxes(): readonly SkyBlocker[] {
-    return this.current;
   }
 }

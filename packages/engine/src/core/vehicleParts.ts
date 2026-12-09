@@ -1,7 +1,7 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
-import { ColumnIndex } from './columnIndex.ts';
+import { boxColumns, ColumnIndex } from './columnIndex.ts';
 import type { Registry } from './content.ts';
-import type { Vec3 } from './coords.ts';
+import { CHUNK, type Vec3 } from './coords.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
 import { projectBuild, type VehiclePartProjection } from './vehicleProjection.ts';
 
@@ -36,7 +36,11 @@ export class VehicleParts {
   private static readonly owners = new WeakMap<VehicleInstances, Map<number, VehicleParts>>();
 
   private readonly builds = new Map<number, ProjectedBuild>();
-  private readonly index = new ColumnIndex<number>();
+  /** Each build with bounds, filed by them in blocks, as a query asks. */
+  private readonly index = new ColumnIndex<number>([], (vehicleId) => {
+    const { min, max } = this.builds.get(vehicleId)!.bounds!;
+    return boxColumns(this.toBlocks(min), this.toBlocks(max), CHUNK);
+  });
   private seen = -1;
 
   private readonly registry: Registry;
@@ -84,8 +88,7 @@ export class VehicleParts {
   /** The builds whose bounds meet a box in world metres, by ascending id. */
   near(low: Readonly<Vec3>, high: Readonly<Vec3>): number[] {
     this.refresh();
-    const blocks = (point: Readonly<Vec3>) => point.map((value) => value / this.blockSize) as Vec3;
-    return [...this.index.near(blocks(low), blocks(high))]
+    return [...new Set(this.index.across(boxColumns(this.toBlocks(low), this.toBlocks(high), CHUNK)))]
       .filter((vehicleId) => meets(this.builds.get(vehicleId)!.bounds!, low, high))
       .sort((a, b) => a - b);
   }
@@ -117,11 +120,11 @@ export class VehicleParts {
     const bounds = boundsOf(boxes);
     this.builds.set(vehicleId, { parts, boxes, bounds });
     if (bounds) {
-      this.index.put(
-        vehicleId,
-        bounds.min.map((value) => value / this.blockSize) as Vec3,
-        bounds.max.map((value) => value / this.blockSize) as Vec3,
-      );
+      this.index.put(vehicleId);
     }
+  }
+
+  private toBlocks(point: Readonly<Vec3>): Vec3 {
+    return point.map((value) => value / this.blockSize) as Vec3;
   }
 }
