@@ -63,7 +63,7 @@ export interface GearTraction {
   readonly redlineSpeed: number;
   /** The steepest grade it pulls away up from rest, as rise over run. */
   readonly startGrade: number;
-  /** The steepest grade it keeps climbing once its clutch has closed, as rise over run. */
+  /** The steepest grade it keeps climbing once it is rolling, as rise over run. */
   readonly holdGrade: number;
   /** The steepest grade it climbs, the lower of the two. */
   readonly gradeability: number;
@@ -179,8 +179,6 @@ const groupPush = (
 interface Bench {
   readonly build: TractionBuild;
   readonly peakTorque: number;
-  /** The least torque the engine gives from idle up to its peak: all a grade may ask of it with the clutch closed. */
-  readonly closedTorque: number;
   /** The gearbox's output speed for a metre a second of road speed, as `Powertrain` reads it from the driven wheels. */
   readonly outputPerSpeed: number;
   /** Each wheel's load in newtons on grade `rise` while the build speeds up along the ground by `acceleration`. */
@@ -239,7 +237,6 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
   const lone = wheels.flatMap((_, index) => (grouped.has(index) ? [] : [index]));
   const peakRevs = peakRevsOf(engine);
   const peakTorque = curveAt(engine.torqueCurve, peakRevs);
-  const between = engine.torqueCurve.filter(([revs]) => revs > engine.idleRevs && revs < peakRevs);
   const rates = wheels.map(({ rollingRadiusMetres }) => 1 / rollingRadiusMetres);
   const driven = legs.flatMap((leg, index) => (onLeg[index]!.length > 0 ? [{ ...leg, on: onLeg[index]! }] : []));
   const loadsAt = loadsOf(build, gravity);
@@ -317,11 +314,6 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
   return {
     build,
     peakTorque,
-    closedTorque: Math.min(
-      curveAt(engine.torqueCurve, engine.idleRevs),
-      peakTorque,
-      ...between.map(([, torque]) => torque),
-    ),
     outputPerSpeed,
     loadsAt,
     wheelTorques,
@@ -335,7 +327,7 @@ const gripBound = ({ accelerationOn }: Bench, rise: number, torques: readonly nu
   accelerationOn(rise, torques, true) < accelerationOn(rise, torques, false) - GRIP_BOUND;
 
 const gearOf = (bench: Bench, range: DriveRange, rangeRatio: number, gear: number): GearTraction => {
-  const { build, peakTorque, closedTorque, outputPerSpeed, loadsAt, wheelTorques, accelerationOn, spinUpOn } = bench;
+  const { build, peakTorque, outputPerSpeed, loadsAt, wheelTorques, accelerationOn, spinUpOn } = bench;
   const { wheels, drive } = build;
   const { engine, gearbox } = drive;
   const ratio = gearbox.ratios[gear - 1]! * rangeRatio;
@@ -354,16 +346,12 @@ const gearOf = (bench: Bench, range: DriveRange, rangeRatio: number, gear: numbe
     return acceleration >= 0 && (!manual || spinUpOn(rise, atPeak, acceleration) * gearbox.slipSimSeconds >= idleSpeed);
   };
   const startGrade = largestHeld(0, STEEPEST_SEARCHED, pullsAway);
-  const closed = wheelTorques(ratio, manual ? closedTorque : peakTorque);
   /**
-   * Whether the build keeps climbing grade `rise`. A manual box that cannot hold the grade with its clutch closed slows
-   * below idle speed, where its clutch slips at the engine's peak torque again; it gains as much slip back as it spends
-   * while the closed clutch loses speed no faster than the slipping one gains it.
+   * Whether the build keeps climbing grade `rise` at the engine's peak torque. A manual box whose engine the grade lugs
+   * down to idle slips its clutch at the peak again until the wheels turn the engine there; it spends its slip only
+   * for the moment the wheels turn the engine below idle, and gains it back while they do not.
    */
-  const keepsClimbing = (rise: number): boolean =>
-    manual
-      ? accelerationOn(rise, atPeak, true) + Math.min(0, accelerationOn(rise, closed, true)) >= 0
-      : accelerationOn(rise, atPeak, true) >= 0;
+  const keepsClimbing = (rise: number): boolean => accelerationOn(rise, atPeak, true) >= 0;
   const holdGrade = largestHeld(0, STEEPEST_SEARCHED, keepsClimbing);
   const gradeability = Math.min(startGrade, holdGrade);
   const clutchBound = manual && startGrade < holdGrade;

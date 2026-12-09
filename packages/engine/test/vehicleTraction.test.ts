@@ -140,23 +140,21 @@ describe('tractionOf', () => {
     expect(top.startGrade).toBeGreaterThan(0);
   });
 
-  it('keeps a manual box climbing on its clutch slipping again, short of peak torque and past its closed torque', () => {
+  it('keeps a manual box climbing any grade its peak torque holds, its clutch slipping again when the engine lugs', () => {
     const grippy = { tyres: [TYRE, TYRE, onFriction(2), onFriction(2)] };
     const manual = first(car([REAR], grippy));
-    const peak = first(car([REAR], { ...grippy, gearbox: AUTOMATIC }));
-    const [idle, peakTorque] = [ENGINE.torqueCurve[0]![1], ENGINE.torqueCurve[1]![1]];
-    const flat = (torque: number): VehicleEngine => ({
+    const automatic = first(car([REAR], { ...grippy, gearbox: AUTOMATIC }));
+    const flatAtIdle: VehicleEngine = {
       ...ENGINE,
       torqueCurve: [
-        [ENGINE.idleRevs, torque],
-        [ENGINE.redlineRevs, torque],
+        [ENGINE.idleRevs, ENGINE.torqueCurve[0]![1]],
+        [ENGINE.redlineRevs, ENGINE.torqueCurve[0]![1]],
       ],
-    });
-    expect(peakTorque).toBeGreaterThan(idle);
-    const closed = first(car([REAR], { ...grippy, gearbox: AUTOMATIC, engine: flat(idle) }));
-    expect(peak.launchLimit).toBe('torque');
-    expect(manual.holdGrade).toBeLessThan(peak.holdGrade);
-    expect(manual.holdGrade).toBeGreaterThan(closed.holdGrade);
+    };
+    const closed = first(car([REAR], { ...grippy, gearbox: AUTOMATIC, engine: flatAtIdle }));
+    expect(automatic.launchLimit).toBe('torque');
+    expect(closed.holdGrade, 'the engine pulls harder at its peak than at idle').toBeLessThan(automatic.holdGrade);
+    expect(manual.holdGrade).toBe(automatic.holdGrade);
   });
 
   it('moves a coupling’s torque between its shafts, not between the wheels of one shaft', () => {
