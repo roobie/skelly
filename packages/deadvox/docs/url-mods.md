@@ -8,6 +8,7 @@ read_if:
   - you change scenario-owned starts, product defaults or the starting kit, including the automatic debug kit
   - you change how a start grants abilities or pools, or how a `starts` patch adds rows to another pack's start
   - you change admission or ordinary inventory placement of authored starts
+  - you switch placed pieces on from a start, or change how `switchedOn` is checked or applied
   - you change how the camera or other view state is written back to the URL
   - you write a browser test or CI script that opens the game with a prepared URL
   - you change how the bench reads its run parameters or sets up its world
@@ -47,6 +48,13 @@ Validation and application have separate responsibilities:
 - **Pack admission** attributes unresolved references, conflicting site defaults and invalid kit ownership to their start row, using the same diagnostics as other content. See `packages/engine/src/core/startIssues.ts`, `startIssues`, and `packages/engine/src/core/content.ts`, `referenceIssues`.
 - **Playable-stack validation** checks each start's recipe, kit and skill roots separately so another start cannot conceal missing knowledge. World sources remain stack-wide: static type reachability is not proof that every recipe can be completed within each individual site. A lower-layer stack without starts needs no playable-world closure. See `packages/engine/src/core/reachability.ts`, `checkStartReachability`, and `src/cli/validate.ts`, `validate`.
 - **New game** must use ordinary inventory placement and fitting so content cannot bypass pocket size or slot certification. A refusal stops startup with source and entry attribution instead of silently dropping the item. See `packages/engine/src/core/startState.ts`, `applyStartState`; progression remains character-owned through `packages/engine/src/core/character.ts`, `initializeProgression`.
+
+A start switches placed pieces on with `switchedOn`, naming each by its furniture and origin cell, the identity site
+power keys a device by. It throws each piece's own switch, the one the player works, so a look that needs a running
+generator gets the state play would give rather than power state written by hand. A piece must stand in one of its
+layout's literal templates, because an assembly's pieces vary with the run's seed. Admission refuses a piece without
+a switch, and a name where no such piece stands. See `packages/engine/src/core/startIssues.ts`,
+`switchedOnIssues`, and `packages/engine/src/game/session.ts`, `throwSwitch`.
 
 Callers must identify a fresh game explicitly. Continue and replay restore the saved world and must not reapply kit, wounds, progression or magic grants, including advancing the item allocator or refilling a pool. See `packages/engine/src/core/startState.ts`, `applyStartState`.
 

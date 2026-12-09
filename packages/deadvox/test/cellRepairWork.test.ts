@@ -19,6 +19,7 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { blockMaterialFixture, fixtureBlockMaterial } from './blockMaterialFixture.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
@@ -217,7 +218,13 @@ const make = (saved?: Saved) => {
     : new Inventory(registry, undefined, undefined, character);
   const sim = new Simulation({ seed: 1 });
   const position: [number, number, number] = [...ORIGIN];
-  const reach = bindReach({ inventory, position, blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position,
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   const hooks = craftActionHooks(inventory, character, reach, { feet: () => position, calendar: () => sim.calendar });
   sim.actions.craft = hooks;
   if (saved) {

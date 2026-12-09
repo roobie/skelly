@@ -2,7 +2,6 @@
 // long trip. Why the classes, their counts and their occupants are content: `packages/deadvox/docs/holdout.md`,
 // "A landscape of destinations".
 local ref(kind, id, style=null) = { kind: kind, id: id } + (if style == null then {} else { style: style });
-local outbuilding(id) = ref('assembly', id, 'rural_outbuilding');
 local site(id) = ref('assembly', id);
 local pool(id, rows) = { id: id, choices: rows };
 // Who stands around a destination. The classes rise from a straggler or none to a crowd with its specialists, and
@@ -38,11 +37,11 @@ local occupants = {
 // A class's cells lean away from the shelter, so the first days' trips are short and the best finds are far.
 local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800, 1]] };
 {
+  beyond:: beyond,
   pools: [
-    // The one armoury and the one closed laboratory are the land's two great prizes, so every run has each once.
+    // The land's two great prizes, the one armoury and the one closed laboratory, stand in its large sites, so this
+    // pool holds neither.
     pool('holdout_very_high_value', [
-      { ref: site('military_armoury'), weight: 1, atLeast: 1, atMost: 1 },
-      { ref: site('laboratory_research_block'), weight: 1, atLeast: 1, atMost: 1 },
       { ref: site('military_supply_depot'), weight: 2, atMost: 1 },
       { ref: site('medical_health_centre'), weight: 2, atMost: 1 },
       { ref: site('industry_freight_warehouse'), weight: 2, atMost: 1 },
@@ -73,21 +72,27 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
       { ref: site('industry_goods_shed'), weight: 2, atMost: 3 },
     ]),
     pool('holdout_small_finds', [
-      { ref: outbuilding('rural_woodshed'), weight: 2 },
-      { ref: outbuilding('rural_garage'), weight: 2 },
-      { ref: outbuilding('outhouse'), weight: 1 },
+      { ref: ref('template', 'forest_shack'), weight: 2 },
+      { ref: ref('template', 'hunting_hut'), weight: 2 },
+      { ref: ref('template', 'small_campsite'), weight: 2 },
+      { ref: ref('template', 'field_well'), weight: 1 },
+      { ref: ref('template', 'wayside_wreck'), weight: 2 },
+      { ref: ref('template', 'small_wood_lot'), weight: 2 },
+      { ref: ref('template', 'small_army_tent'), weight: 1 },
     ]),
   ],
+  // The edge of the land's grid of destination cells, which the fill fills and a large site takes whole cells of.
+  cellMetres:: 100,
   fill: {
     kind: 'fill',
     id: 'land',
-    cellMetres: 100,
+    cellMetres: $.cellMetres,
     mix: [
-      { pool: 'holdout_very_high_value', count: 5, distance: beyond(250, 350), occupants: occupants.intense },
+      { pool: 'holdout_very_high_value', count: 3, distance: beyond(250, 350), occupants: occupants.intense },
       { pool: 'holdout_high_value', count: 10, distance: beyond(150, 250), occupants: occupants.busy },
       { pool: 'holdout_small_works', count: 9, occupants: occupants.posts },
       { pool: 'rural_plots', count: 16, occupants: occupants.moderate },
     ],
-    rest: { pool: 'holdout_small_finds', emptyShare: 0.3, occupants: occupants.quiet },
+    rest: { pool: 'holdout_small_finds', emptyShare: 0.1, occupants: occupants.quiet },
   },
 }

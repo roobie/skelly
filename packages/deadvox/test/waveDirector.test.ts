@@ -123,6 +123,19 @@ describe('wave director', () => {
     expect(rules.some((rule) => total(rule) === BUDGET)).toBe(true);
   });
 
+  it('spreads un-held waves’ due times over their whole arrival window', () => {
+    // Every un-held slot of every seed is a uniform draw, so all of them missing a quarter of the window is negligible.
+    const waves = director();
+    const probe = waves.beats.find(({ id }) => id === 'probe')!;
+    const { fromGameHours: from, toGameHours: to } = probe.within;
+    const quarter = (to - from) / 4;
+    const offsets = SEEDS.flatMap((seed) => compose(seed, waves))
+      .filter((rule) => rule.conditions.length === 0)
+      .map((rule) => rule.trigger.afterGameHours - Number(rule.id.split(':')[2]) * waves.slotGameHours);
+    expect(offsets.some((offset) => offset < from + quarter)).toBe(true);
+    expect(offsets.some((offset) => offset > to - quarter)).toBe(true);
+  });
+
   it('gives a slot two beats land in to the beat authored first', () => {
     const [big, probe] = director().beats;
     // Both beats land in every slot, so every slot is contested.
@@ -138,14 +151,35 @@ describe('wave director', () => {
     }
   });
 
-  it('every affordable, unlocked roster row appears in some wave', () => {
-    const released = new Set(
-      SEEDS.flatMap((seed) => compose(seed).flatMap((rule) => effectOf(rule).members.map(({ actor }) => actor))),
-    );
-    expect([...released].sort()).toEqual(
-      director()
-        .roster.map(({ actor }) => actor)
-        .sort(),
-    );
+  it('fields a kind in every wave due after its unlock and in none before, whatever the seed', () => {
+    // Once the capped walker is drawn the brute is the only kind open, and every wave affords both.
+    const unlock = gameHours(8 * DAY);
+    const waves = director({
+      threat: [{ atGameHours: gameHours(0), threat: 20 }],
+      roster: [
+        { actor: 'fixture_walker', cost: 1, unlockGameHours: gameHours(0), most: 1 },
+        { actor: 'fixture_brute', cost: 1, unlockGameHours: unlock },
+      ],
+    });
+    const rules = SEEDS.flatMap((seed) => compose(seed, waves));
+    const fieldsBrute = (rule: EventRuleDef) => effectOf(rule).members.some(({ actor }) => actor === 'fixture_brute');
+    expect(rules.some((rule) => rule.trigger.afterGameHours < unlock)).toBe(true);
+    expect(rules.some((rule) => rule.trigger.afterGameHours >= unlock)).toBe(true);
+    for (const rule of rules) {
+      expect(fieldsBrute(rule)).toBe(rule.trigger.afterGameHours >= unlock);
+    }
+  });
+
+  it('fields a kind whose cost the wave’s whole threat share just affords', () => {
+    const waves = director({
+      threat: [{ atGameHours: gameHours(0), threat: 4 }],
+      beats: director().beats.map((beat) => ({ ...beat, share: [1, 1] as [number, number] })),
+      roster: [{ actor: 'fixture_brute', cost: 4, unlockGameHours: gameHours(0) }],
+    });
+    const rules = SEEDS.flatMap((seed) => compose(seed, waves));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) {
+      expect(effectOf(rule).members).toEqual([{ actor: 'fixture_brute', count: 1 }]);
+    }
   });
 });

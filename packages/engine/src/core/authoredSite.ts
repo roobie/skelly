@@ -1,13 +1,15 @@
 // Tiled is build-time only. This Site consumes validated layout JSON and existing ASCII templates.
 import { blocks } from './authoredPlacement.ts';
-import { LOT_APRON_M, polylineDistance } from './authoredTerrain.mjs';
+import { LOT_APRON_M } from './authoredTerrain.mjs';
 import { createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
 import { claimed, claimedId } from './capabilities.ts';
+import { ColumnIndex, ownerColumn } from './columnIndex.ts';
 import type { SiteComposition } from './composeLayout.ts';
 import type { Registry } from './content.ts';
-import { toChunk, type Vec3, yawFromBearing } from './coords.ts';
+import { type Vec3, yawFromBearing } from './coords.ts';
 import { type LootPointSource, type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
+import { PlacementColumns } from './placementColumns.ts';
 import { placementKeyLoot } from './placementLoot.ts';
 import { type PublicCartographicFeature, publicTracks } from './publicCartography.ts';
 import { Rng } from './random.ts';
@@ -25,18 +27,16 @@ import {
 } from './showroom.ts';
 import {
   type ActorSpawn,
-  furnitureOf,
   grow,
   type HordeSpawn,
   lootSourcesOf,
   type PlaytestMarks,
   type Rect,
   type Site,
-  SupplyFootprints,
 } from './site.ts';
 import { layoutGround, layoutPieces } from './siteGround.ts';
 import { sitePalette } from './sitePalette.ts';
-import { type Placement, placedPieces, placedSpawns } from './templates.ts';
+import { type Placement, placedSpawns } from './templates.ts';
 import { type SiteTerrainPlan, terrainPlacements } from './terrainPlan.ts';
 import { type TreePlacement, vegetationPlacements } from './vegetation.ts';
 
@@ -60,10 +60,11 @@ export class AuthoredSite implements Site {
   }
   /** Who stands on the site at the start, each with the building whose marker placed it, if one did. */
   private readonly spawns: readonly PlacedActorSpawn[];
-  private readonly hordes: readonly HordeSpawn[];
+  private readonly actors: ColumnIndex<ActorSpawn>;
+  private readonly hordes: ColumnIndex<HordeSpawn>;
   private readonly terrainTrees: readonly TreePlacement[];
   private readonly lootColumns: ReadonlyMap<string, readonly LootSpawnPoint[]>;
-  private readonly supplyFootprints: SupplyFootprints;
+  private readonly columns: PlacementColumns;
   readonly playtestMarks: PlaytestMarks;
   readonly practiceExitMark?: string;
   readonly guidance?: import('./schema/guidance.ts').GuidanceDef | undefined;
@@ -111,14 +112,11 @@ export class AuthoredSite implements Site {
     const pieces = layoutPieces(registry, seed, layout);
     const { catalogue } = pieces;
     this.placements = [...pieces.buildings, ...(pieces.slots ? [pieces.slots] : [])];
-    const { data: groundData, ways } = layoutGround(registry, seed, layout, pieces);
+    const groundData = layoutGround(registry, seed, layout, pieces);
     const { protectedOutlines, spawnPoints } = groundData;
     this.publicCartography = publicTracks(layout.tracks);
     this.lootColumns = lootPointsByColumn(this.placements.flatMap((_, i) => this.buildingLoot(i)));
-    this.supplyFootprints = new SupplyFootprints(
-      this.placements.flatMap(placedPieces),
-      [...this.lootColumns.values()].flat(),
-    );
+    this.columns = new PlacementColumns(this.placements, [...this.lootColumns.values()].flat());
     this.playtestMarks = {
       beats: (layout.beats ?? []).map((beat) => ({ id: beat.id, area: rectBlocks(beat.area) })),
       keyLoot: placementKeyLoot(
@@ -147,10 +145,11 @@ export class AuthoredSite implements Site {
     const reserved = [
       ...(catalogue ? [catalogue.rect] : []),
       ...groundData.lots.map((lot) => grow(rectBlocks(lot.rect), LOT_APRON_M / s)),
+      ...(layout.yards ?? []).map(rectBlocks),
       { x0: player[0] - 3 / s, x1: player[0] + 3 / s, z0: player[2] - 3 / s, z1: player[2] + 3 / s },
     ];
     const cover = { regions: layout.woodlands, vegetation: tuning.vegetation };
-    const baseline = createBaselineCover({ ...cover, ground: groundData });
+    const baseline = createBaselineCover({ ...cover, ground });
     const candidates = vegetationPlacements({
       seed,
       registry,
@@ -177,9 +176,7 @@ export class AuthoredSite implements Site {
       const centreZ = ((tree.bounds.z0 + tree.bounds.z1) / 2) * s;
       const radius = (Math.hypot(tree.bounds.x1 - tree.bounds.x0, tree.bounds.z1 - tree.bounds.z0) * s) / 2;
       // The trails a building declares keep the roads' tree clearance, so no tree stands on a way.
-      return ![...layout.tracks, ...ways.trails].some(
-        (track) => polylineDistance([centreX, centreZ], track.points) <= track.width / 2 + radius,
-      );
+      return !ground.nearTrack(centreX, centreZ, radius);
     });
     this.terrainTrees = trees;
     const { leafLitter: litter, terrain } = sitePalette(registry);
@@ -221,15 +218,22 @@ export class AuthoredSite implements Site {
         },
         building: 'building' in spawn ? spawn.building : undefined,
       }));
-    this.hordes = (layout.hordes ?? []).map(({ id, position, releaseTarget, members }) => ({
-      id: `${layout.id}_${id}`,
-      type: claimedId(registry.actors, 'settlementHorde'),
-      pos: blocks(position),
-      releaseTarget: releaseTarget && blocks(releaseTarget),
-      members: Rng.stream(seed, `authored-horde:${layout.id}:${id}`).int(
-        ...((members ?? HORDE_MEMBERS) as [number, number]),
-      ),
-    }));
+    this.actors = new ColumnIndex(
+      this.spawns.map(({ spawn }) => spawn),
+      ({ pos }) => ownerColumn(pos),
+    );
+    this.hordes = new ColumnIndex(
+      (layout.hordes ?? []).map(({ id, position, releaseTarget, members }) => ({
+        id: `${layout.id}_${id}`,
+        type: claimedId(registry.actors, 'settlementHorde'),
+        pos: blocks(position),
+        releaseTarget: releaseTarget && blocks(releaseTarget),
+        members: Rng.stream(seed, `authored-horde:${layout.id}:${id}`).int(
+          ...((members ?? HORDE_MEMBERS) as [number, number]),
+        ),
+      })),
+      ({ pos }) => ownerColumn(pos),
+    );
   }
 
   /** The actors the site starts with, after their chance rolls, as `actorsIn` hands them to the game. */
@@ -253,7 +257,7 @@ export class AuthoredSite implements Site {
   }
 
   supplySourcesIn(area: Rect) {
-    return [...this.supplyFootprints.in(area), ...(this.catalogue?.supplySourcesIn(area) ?? [])];
+    return [...this.columns.supplySourcesIn(area), ...(this.catalogue?.supplySourcesIn(area) ?? [])];
   }
 
   lootPointsIn(cx: number, cz: number): readonly LootSpawnPoint[] {
@@ -262,18 +266,14 @@ export class AuthoredSite implements Site {
 
   furnitureIn(cx: number, cz: number) {
     return [
-      ...this.placements.flatMap((placement) => furnitureOf(this, placement, [cx, cz], this.lootPointsIn(cx, cz))),
+      ...this.columns.furnitureIn(this, [cx, cz], this.lootPointsIn(cx, cz)),
       ...(this.catalogue?.furnitureIn(cx, cz) ?? []),
     ];
   }
   actorsIn(cx: number, cz: number): ActorSpawn[] {
-    return this.spawns
-      .map(({ spawn }) => spawn)
-      .filter((spawn) => toChunk(spawn.pos[0]) === cx && toChunk(spawn.pos[2]) === cz);
+    return [...this.actors.in(cx, cz)];
   }
   hordesIn(cx: number, cz: number): HordeSpawn[] {
-    return this.hordes
-      .filter((horde) => toChunk(horde.pos[0]) === cx && toChunk(horde.pos[2]) === cz)
-      .map((horde) => ({ ...horde, pos: [...horde.pos] as Vec3 }));
+    return this.hordes.in(cx, cz).map((horde) => ({ ...horde, pos: [...horde.pos] as Vec3 }));
   }
 }

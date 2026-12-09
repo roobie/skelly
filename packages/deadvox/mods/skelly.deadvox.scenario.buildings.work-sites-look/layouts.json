@@ -5,7 +5,7 @@
       "authoredMarkers": false,
       "bounds": {
         "x0": -12,
-        "x1": 271,
+        "x1": 303,
         "z0": -16,
         "z1": 58
       },
@@ -132,6 +132,11 @@
           "position": [234, 21, 29],
           "rotation": 0,
           "template": "military_armoury"
+        },
+        {
+          "position": [259, 21, 29],
+          "rotation": 0,
+          "template": "military_vehicle_shed"
         }
       ],
       "demo": true,
@@ -148,12 +153,12 @@
       "terrain": [],
       "tracks": [
         {
-          "points": [[-8, -5], [267, -5]],
+          "points": [[-8, -5], [299, -5]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 24], [267, 24]],
+          "points": [[-8, 24], [299, 24]],
           "surface": "asphalt",
           "width": 6
         },

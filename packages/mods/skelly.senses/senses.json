@@ -10,7 +10,6 @@
         "smallestAnchorMultiplier": 1.2
       },
       "capability": "player",
-      "chestEyeFraction": 0.62,
       "crouch": {
         "hearingRangeScale": 0.5,
         "sightRangeScale": 0.5
