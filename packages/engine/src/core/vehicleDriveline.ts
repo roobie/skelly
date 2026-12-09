@@ -393,11 +393,12 @@ interface Output {
  *
  * An automatic box takes a shift as its selector: reverse, neutral or drive. In drive it shifts to the gear that pulls
  * hardest at the wheels, by the engine's torque curve, and holds the gear it is in while no other pulls much harder.
- * Under the throttle a gear pulls with what the limiter would pass it, so a gear the wheels on the ground would race
- * past its redline pulls only what holds them there. That shifts it up as the road's speed reaches the redline, and
- * keeps it from hunting where a tyre spins: the gear below, which would spin it to the redline, still pulls what the
- * tyre takes, while the gear above pulls less. Under the throttle its engine never turns slower than its peak torque, so a car pulls away at full strength, and it
- * never stalls.
+ * Under the throttle a gear pulls with what the limiter would leave it from the wheels on the ground, its drive for
+ * the share of the step it passes less the engine's braking for the rest, so a gear the wheels would race past its
+ * redline pulls only what holds them there. That shifts it up as the road's speed reaches the redline, and keeps it
+ * from hunting where a grade or a spinning tyre holds the wheels back: the gear below, held at its redline, still pulls
+ * what holds them, while the gear above pulls less. Under the throttle its engine never turns slower than its peak
+ * torque, so a car pulls away at full strength, and it never stalls.
  *
  * A manual box holds the gear the driver asked for behind a clutch that works itself. A shift leaves the drive open
  * for a moment. While the wheels would turn the engine below its idle the clutch slips: off the throttle it is simply
@@ -597,7 +598,8 @@ export class Powertrain {
 
   /**
    * The forward gear an automatic box moves to from `gear` at an output `speed` of the wheels on the ground. Under the
-   * throttle a gear pulls with the share of its drive the limiter would pass it, `passedIn`.
+   * throttle a gear pulls with its drive for the share of the step the limiter would pass it, `passedIn`, less the
+   * engine's braking for the rest.
    */
   private nextGear(
     { ratios, shiftMargin }: AutomaticGearbox,
@@ -609,8 +611,9 @@ export class Powertrain {
     const [highest, revsIn] = [ratios.length, (at: number) => speed * ratios[at - 1]! * REVS_PER_RADIAN];
     if (throttle > 0) {
       const pullIn = (at: number) => {
-        const pull = this.pullAt(revsIn(at)) * ratios[at - 1]!;
-        return pull > 0 ? pull * passedIn(at) : 0;
+        const passed = passedIn(at);
+        const net = passed * this.pullAt(revsIn(at)) - (1 - passed) * this.plan.engine.brakingNm;
+        return Math.max(0, net * ratios[at - 1]!);
       };
       const holding = pullIn(gear);
       if (gear < highest && pullIn(gear + 1) > holding * (1 + shiftMargin)) {

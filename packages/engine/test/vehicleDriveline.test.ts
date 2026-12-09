@@ -718,21 +718,28 @@ describe('the redline', () => {
     expect(revsOf(answer(torques))).toBeLessThanOrEqual(ENGINE.redlineRevs);
   });
 
-  it('lets an automatic box shift up once the limiter holds its wheels on the ground at the redline', () => {
-    const [powertrain, massKg] = [powertrainOf(2), 1200];
+  it('lets an automatic box shift up once the limiter holds its wheels on the ground at the redline, however hard its engine brakes', () => {
+    const massKg = 1200;
     /** Gripping wheels on a car of `massKg`: the drive's pull speeds the car, and the wheels roll with it. */
     const rollingWith = (from: readonly number[]) => (torques: readonly number[]) => {
       const pull = torques.reduce((sum, torque) => sum + torque / WHEEL_RADIUS, 0);
       return from.map((speed) => speed + (pull / massKg / WHEEL_RADIUS) * STEP);
     };
-    let speeds = rolling(0);
-    let gear = 1;
-    for (let tick = 0; tick < 10 / STEP && gear === 1; tick++) {
-      const reading = powertrain.step(THROTTLE, { speeds, weights: ahead(), answer: rollingWith(speeds) });
-      speeds = [...rollingWith(speeds)(reading.torques)];
-      ({ gear } = reading);
+    const plan = drivePlanOf(rearDrive())!;
+    // The harder the engine brakes, the more of the drive the limiter passes to outweigh that braking, though a gear it
+    // holds at the redline still pulls no more than holds the wheels there.
+    const [, redlineTorque] = ENGINE.torqueCurve.at(-1)!;
+    for (const brakingNm of [ENGINE.brakingNm, 10 * redlineTorque]) {
+      const powertrain = new Powertrain({ ...plan, engine: { ...plan.engine, brakingNm } }, [0, 0], STEP);
+      let speeds = rolling(0);
+      let gear = 1;
+      for (let tick = 0; tick < 10 / STEP && gear === 1; tick++) {
+        const reading = powertrain.step(THROTTLE, { speeds, weights: ahead(), answer: rollingWith(speeds) });
+        speeds = [...rollingWith(speeds)(reading.torques)];
+        ({ gear } = reading);
+      }
+      expect(gear, `braking ${brakingNm} Nm`).toBe(2);
     }
-    expect(gear).toBe(2);
   });
 
   it('holds an automatic box at the redline in a gear where the gear above cannot hold the wheels, not hunting', () => {
