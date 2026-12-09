@@ -69,7 +69,7 @@ These must all work, because each is the reason the fight reads as more than tra
 
 ## Spawning
 
-Acid zombies appear wherever content places them. The type is `authoredOnly`, so ordinary settlement selection never draws it. In the lab, deeper levels hold more of them. Lab threat is authored per storey as weighted marker rows, which give chances, not counts, so the acid zombies take fixed marker cells beside those rows. See `mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab-threat.libsonnet`, `acidCounts`; `mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab.libsonnet`, `storeys`; and `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
+Acid zombies appear wherever content places them. The type is `authoredOnly`, so ordinary settlement selection never draws it. In the lab, each numbered level holds as many acid zombies as its depth below the hatch, so the deepest level holds the most. Lab threat is authored per storey as weighted marker rows, which give chances, not counts, so the acid zombies take fixed marker cells beside those rows. See `mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab-threat.libsonnet`, `acidCounts`; `mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab.libsonnet`, `storeys`; and `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
 
 ## Voice
 
