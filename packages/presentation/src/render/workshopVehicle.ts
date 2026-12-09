@@ -1,8 +1,10 @@
 import { contentVehicleFrame, type FurnitureDef, type Registry, type VehicleFittingDef } from '@skelly/engine/content';
+import { seatedPose } from '@skelly/engine/vehicles';
 import { BLOCK_SIZE, type BlockEntity, rotationOf } from '@skelly/engine/world';
 import { BoxGeometry, Group, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Vector3 } from 'three';
 import { applyItemStateLook } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
+import { posedHolder } from './vehicles.ts';
 
 /** A furniture def's vehicle: its content blueprint and the fittings the wreck is without. */
 export type VehicleLook = NonNullable<FurnitureDef['vehicle']>;
@@ -64,7 +66,37 @@ const contentPart = (fitting: VehicleFittingDef, content: ContentVehicleView): G
 };
 
 /**
- * A blueprint's fitted part models, cached per blueprint and `removed` set, in the piece's pose. The parts' own
+ * One kept fitting's factory load-out, each item's model seated at its slot as a parked build draws it (`vehicles.ts`,
+ * `VehicleMeshes`): at the site unmirrored, since kit is never reflected. Nothing until a model loads.
+ */
+const contentKit = (fitting: VehicleFittingDef, content: ContentVehicleView): Group | undefined => {
+  const seated = Object.entries(fitting.stowed ?? {}).flatMap(([slot, type]) => {
+    const model = content.registry.items.get(type)?.model;
+    const item = model === undefined ? undefined : content.models.part(model);
+    if (!item) {
+      return [];
+    }
+    item.traverse((object: Object3D) => {
+      object.castShadow = true;
+      object.receiveShadow = true;
+    });
+    const holder = posedHolder(
+      seatedPose(content.registry, { owner: fitting.part, slot, item: type, mirror: fitting.mirror === true }),
+    );
+    holder.add(item);
+    return [holder];
+  });
+  if (seated.length === 0) {
+    return undefined;
+  }
+  const site = new Group();
+  site.position.set(fitting.at[0], fitting.at[1], fitting.at[2]);
+  site.add(...seated);
+  return site;
+};
+
+/**
+ * A blueprint's fitted part models and their load-outs, cached per blueprint and `removed` set, in the piece's pose. The parts' own
  * models are authored in the model frame — z forward, y up, the near side at −x, metres, origin at the vehicle's
  * ground centre — and the piece's front is local −z, so each part turns 180° about y when it is placed. The kept
  * parts stand in the piece by `packages/engine/src/core/vehicleShapeSolid.ts`, `contentVehicleFrame`, the frame its
@@ -84,12 +116,12 @@ const contentDisplay = (look: VehicleLook, content: ContentVehicleView): Group =
     const { cx, cy, cz } = contentVehicleFrame(content.registry, look);
     const centre = new Group();
     centre.position.set(cx, -cy, cz);
-    for (const fitting of content.registry.vehicleBlueprints.get(look.blueprint)?.fittings ?? []) {
-      if (!look.removed.includes(fitting.id)) {
-        const holder = contentPart(fitting, content);
-        if (holder) {
-          centre.add(holder);
-        }
+    const kept = (content.registry.vehicleBlueprints.get(look.blueprint)?.fittings ?? []).filter(
+      ({ id }) => !look.removed.includes(id),
+    );
+    for (const holder of kept.flatMap((fitting) => [contentPart(fitting, content), contentKit(fitting, content)])) {
+      if (holder) {
+        centre.add(holder);
       }
     }
     centre.rotation.y = Math.PI;
@@ -99,11 +131,12 @@ const contentDisplay = (look: VehicleLook, content: ContentVehicleView): Group =
   return group.clone();
 };
 
-/** The part models a vehicle look is drawn with. */
+/** The part and load-out models a vehicle look is drawn with. */
 export const vehicleLookModels = (look: VehicleLook, registry: Registry): string[] =>
   (registry.vehicleBlueprints.get(look.blueprint)?.fittings ?? [])
     .filter(({ id }) => !look.removed.includes(id))
-    .flatMap(({ part }) => registry.items.get(part)?.model ?? []);
+    .flatMap(({ part, stowed }) => [part, ...Object.values(stowed ?? {})])
+    .flatMap((type) => registry.items.get(type)?.model ?? []);
 
 /**
  * Renders a furniture def's vehicle look in the piece's pose, standing on the piece's own floor. Collision turns the

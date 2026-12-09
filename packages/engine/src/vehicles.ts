@@ -1,4 +1,5 @@
 export type { VehicleTyre } from './core/schema.ts';
+export { seatedPose, stowedKit } from './core/stowage.ts';
 export { assembledVehicle, type PlacedFitting, rollingRadius } from './core/vehicleBlueprint.ts';
 export {
   couplingsOf,
