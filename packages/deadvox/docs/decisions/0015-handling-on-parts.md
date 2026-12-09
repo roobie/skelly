@@ -65,25 +65,26 @@ drive, not on a shaft, because a shaft only carries drive and one shaft part ser
 that divide nothing.
 
 A part that divides the drive says whether it couples its outputs
-(`packages/engine/src/core/schema/items.ts`, `coupled`), because a division by fixed torque
-shares alone leaves every shaft free to turn at its own speed: a wheel that lifts or slips
-races, the engine's revs follow it to the redline, and the limiter there passes only the
-torque that holds the racing wheel, which leaves the wheels that grip as little. A transfer
-case with no differential has no such freedom, so it is the case that says so, and a
-lockable differential is the same datum on another part. The coupling passes torque between the outputs and adds none
-(`packages/engine/src/core/vehicleDriveline.ts`, `couplingsOf`), so the engine's torque at
-the wheels and a lifted wheel's bound stay what the open driveline gives. It asks the
-contact model how each wheel answers to torque instead of assuming a free wheel, because
-only the model knows which wheels the ground holds; a model that turns no wheel of its own
-has nothing to couple. What it would pass is tried on the wheels
-and scaled back until no shaft it speeds up ends the step faster than one it slows
-(`packages/engine/src/core/vehicleDriveline.ts`, `shareKept`), because a tyre or a brake
-that holds a shaft lets go under enough torque, and a shaft that ran past the ones that
-gave to it would end with energy the coupling added. Torque that goes from a faster shaft
-to a slower one only takes energy out, so holding that order is the bound whatever the
-wheels do, where measuring the answer more closely is not: parts of unlike ratio or wheel
-may share one coupling. The shafts then end such a step short of one speed. Taking the engine's speed from the grounded wheels alone is not the
-remedy, because it leaves a lifted wheel's spin without a bound.
+(`packages/engine/src/core/schema/items.ts`, `coupled`), because a division by fixed
+torque shares alone leaves every shaft free to turn at its own speed: a wheel that lifts
+or slips races, the engine's revs follow it to the redline, and the limiter there passes
+only the torque that holds the racing wheel, which leaves the wheels that grip as little.
+A transfer case with no differential has no such freedom, so it is the case that says so,
+and a lockable differential is the same datum on another part. The coupling passes torque
+between the outputs and adds none (`packages/engine/src/core/vehicleDriveline.ts`,
+`couplingsOf`), so the engine's torque at the wheels and a lifted wheel's bound stay what
+the open driveline gives. It asks the contact model how each wheel answers to torque
+instead of assuming a free wheel, because only the model knows which wheels the ground
+holds; a model that turns no wheel of its own has nothing to couple. What it would pass is
+tried on the wheels and scaled back until no shaft it speeds up ends the step faster than
+one it slows (`packages/engine/src/core/vehicleDriveline.ts`, `shareKept`), because a tyre
+or a brake that holds a shaft lets go under enough torque, and a shaft that ran past the
+ones that gave to it would end with energy the coupling added. Torque that goes from a
+faster shaft to a slower one only takes energy out, so holding that order is the bound
+whatever the wheels do, where measuring the answer more closely is not: parts of unlike
+ratio or wheel may share one coupling. The shafts then end such a step short of one speed.
+Taking the engine's speed from the grounded wheels alone is not the remedy, because it
+leaves a lifted wheel's spin without a bound.
 
 A coupled part fed alone from an output of another coupled part, directly or through
 shafts that only carry the drive on, makes one coupling with it
