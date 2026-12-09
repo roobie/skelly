@@ -242,8 +242,9 @@ so judging the breach and condition does not require a supply trip or surviving 
 The plant is the home: the shelter plot and the plant's hall stand together as one home compound, which the start ask
 places as one building. A home apart from its most valuable installation would split what the player defends between
 two places a trip apart, and the waves the plant draws would come to a spot the player does not live in. One building
-is also one grid, so the plant powers the home's equipment with no cable, and nothing beyond the compound draws on it;
-see `docs/electricity.md`, "Authored building wiring", for the grid rule and what carries power between grids.
+is also one grid, so the plant powers the home's equipment with no cable, and nothing beyond the compound draws on it
+until the player carries power out. A powered piece set down elsewhere in the compound stays on its grid, and the
+plant's stores carry a cable for reaching beyond it; see `docs/electricity.md`, "Wiring", and `docs/electricity.md`, "Cable".
 
 The compound is its own assembly of the shared breached plot and the plant's hall, not a Holdout fork of the plot, so
 the plot stays the shared building the condition look compares with its intact twin. The hall stands beside the
@@ -253,8 +254,10 @@ home. See `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet` and
 
 A floodlight stands in the open by the hall's door, on the plant's grid, so the restored plant lights the ground the
 player defends. It also draws waves, so lighting the yard trades seeing for being seen; see
-`holdout.md`, "Waves and attention". It is mounted fixed, and the player cannot build one until #2337: only an
-authored placement is wired, so a moved or built floodlight would stand dark. See
+`holdout.md`, "Waves and attention". It is mounted fixed, so the yard always has its light. The player can build
+more; one set down in the open stands outside every building and takes a cable to light, as any piece does; see
+`docs/electricity.md`, "Cable", and `packages/mods/skelly.electric-power/electric-power-items.jsonnet`,
+`build_floodlight`. See
 `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet`, `floodlight`, for where it stands, and
 `mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `floodlightPad`, for the piece.
 
@@ -332,7 +335,7 @@ neither inspecting nor running the plant can alter it.
 Whether a module's parts let it produce is derived; see
 `packages/engine/src/core/sitePower.ts`, `SitePower.available`. Why it is derived and never
 saved, and why every parts, service, move or ruin change settles power at its
-timestamp first, belongs to `docs/electricity.md`, "Authored building wiring".
+timestamp first, belongs to `docs/electricity.md`, "Wiring".
 
 Plant service takes the parts path in `DESIGN.md`, "World repair selection": one job
 removes or fits one part and lives in the piece's work slot, so the shared review, explicit
@@ -463,7 +466,7 @@ accessible blip follows `INTERFACE.md`, "Condition".
 
 The module panel's load gauge reads its grid, not the module, so it stands on its own plate
 beside the condition dial rather than replacing it; its reasons are in `docs/electricity.md`,
-"Authored building wiring". Visual acceptance uses the isolated starts in
+"Wiring". Visual acceptance uses the isolated starts in
 
 `mods/skelly.deadvox.scenario.test-house.plant-instruments-look/README.md`, "Plant-instrument look", so BR judges mounting and readability without completing the restoration loop.
 
