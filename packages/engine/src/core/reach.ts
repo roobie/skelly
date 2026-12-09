@@ -121,10 +121,11 @@ export const reachOrigin = (player: ReachGeometry): Vec3 => [
 export const furnitureDistance = (player: ReachPlayer, entity: BlockEntity): number =>
   player.inventory.entities.distance(entity, reachOrigin(player)) * player.blockSize;
 
-type Box = readonly [low: Readonly<Vec3>, high: Readonly<Vec3>];
+export type Box = readonly [low: Readonly<Vec3>, high: Readonly<Vec3>];
 type BodyBox = Pick<Body, 'pos' | 'halfWidth' | 'height'>;
 
-const bodyBox = (body: BodyBox): Box => [
+/** A body's box: centred on its feet across, rising from them by its height. */
+export const bodyBox = (body: BodyBox): Box => [
   [body.pos[0] - body.halfWidth, body.pos[1], body.pos[2] - body.halfWidth],
   [body.pos[0] + body.halfWidth, body.pos[1] + body.height, body.pos[2] + body.halfWidth],
 ];
