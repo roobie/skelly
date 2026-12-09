@@ -242,7 +242,7 @@ export class VehicleMeshes {
     const live = new Set<number>();
     for (const [id, vehicle] of vehicles.records) {
       live.add(id);
-      this.syncVehicle(id, vehicle, { light: this.occupied.light, time, version });
+      this.syncVehicle(id, vehicle, { light: this.occupied.light, simSeconds: time, version });
     }
     this.removeMissing(live);
   }
@@ -250,7 +250,7 @@ export class VehicleMeshes {
   private syncVehicle(
     id: number,
     vehicle: ReturnType<VehicleInstances['get']>,
-    { light, time, version }: { light: VehicleOccupancy; time: number; version: number },
+    { light, simSeconds, version }: { light: VehicleOccupancy; simSeconds: number; version: number },
   ): void {
     if (!vehicle) {
       return;
@@ -261,7 +261,7 @@ export class VehicleMeshes {
       if (previous.drawnFrom.kitVersion !== version) {
         previous.drawnFrom = { ...previous.drawnFrom, kitVersion: version };
       }
-      this.swing(previous, vehicle, time);
+      this.swing(previous, vehicle, simSeconds);
       this.applyCarry(id, previous);
       return;
     }
@@ -271,7 +271,7 @@ export class VehicleMeshes {
     const signature = signatureOf(parts, drawnFrom);
     if (previous?.signature === signature) {
       previous.drawnFrom = drawnFrom;
-      this.swing(previous, vehicle, time);
+      this.swing(previous, vehicle, simSeconds);
       this.applyCarry(id, previous);
       return;
     }
@@ -301,7 +301,7 @@ export class VehicleMeshes {
           .filter(({ item }) => this.openingOf(item.type) !== undefined)
           .map((fitting) => [fitting.id, savedClock(fitting)]),
       ),
-      swings: this.swingsSince(previous, vehicle, time),
+      swings: this.swingsSince(previous, vehicle, simSeconds),
       // Anchored as the build stands saved, so a swinging part samples the sky from where it comes to rest.
       owned: this.anchorToSky(group, {
         blocked: (x, y, z) => light.isSolidFor(id, x, y, z),
@@ -315,7 +315,7 @@ export class VehicleMeshes {
       }),
     };
     this.rendered.set(id, rendered);
-    this.swing(rendered, vehicle, time);
+    this.swing(rendered, vehicle, simSeconds);
     this.applyCarry(id, rendered);
   }
 

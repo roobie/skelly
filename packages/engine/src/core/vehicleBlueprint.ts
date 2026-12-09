@@ -97,6 +97,7 @@ const driveDataIssues = ({
   finalDrive,
   split,
   coupled,
+  lowRange,
 }: NonNullable<ItemDef['vehicle']>): PathIssue[] => {
   const issues: PathIssue[] = [];
   if (capabilities.includes('power') !== (engine !== undefined)) {
@@ -110,6 +111,9 @@ const driveDataIssues = ({
   }
   if (coupled !== undefined && !split) {
     issues.push(['.vehicle.coupled', 'only a part that divides the drive couples its outputs']);
+  }
+  if (lowRange !== undefined && !capabilities.includes('transmission')) {
+    issues.push(['.vehicle.lowRange', 'only a transmission part has a low range']);
   }
   return issues;
 };
@@ -484,12 +488,16 @@ export interface PlacedFitting {
   readonly antiRoll?: VehicleAntiRoll;
   /** How a wheel or a track grips the ground. */
   readonly tyre?: VehicleTyre;
-  /** What it gives the drive: an engine's torque, a gearbox's gears, a final drive, or how it splits the drive. */
+  /**
+   * What it gives the drive: an engine's torque, a gearbox's gears, a final drive, how it splits the drive, or a low
+   * range.
+   */
   readonly engine?: VehicleEngine;
   readonly gearbox?: VehicleGearbox;
   readonly finalDrive?: number;
   readonly split?: VehicleSplit;
   readonly coupled?: boolean;
+  readonly lowRange?: number;
   /** Where it takes its drive from. */
   readonly drive?: VehicleDriveLink;
   /** A cargo space's size and pocket. */
@@ -588,14 +596,15 @@ const placeSuspension = (fitting: VehicleFittingDef, suspension: VehicleSuspensi
 
 /** The drive data a part brings and the link its fitting gives it, left off where there is none. */
 const placeDrive = (
-  { engine, gearbox, finalDrive, split, coupled }: NonNullable<ItemDef['vehicle']>,
+  { engine, gearbox, finalDrive, split, coupled, lowRange }: NonNullable<ItemDef['vehicle']>,
   { drive }: VehicleFittingDef,
-): Pick<PlacedFitting, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'drive'> => ({
+): Pick<PlacedFitting, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'lowRange' | 'drive'> => ({
   ...(engine ? { engine } : {}),
   ...(gearbox ? { gearbox } : {}),
   ...(finalDrive === undefined ? {} : { finalDrive }),
   ...(split ? { split } : {}),
   ...(coupled ? { coupled } : {}),
+  ...(lowRange === undefined ? {} : { lowRange }),
   ...(drive ? { drive } : {}),
 });
 

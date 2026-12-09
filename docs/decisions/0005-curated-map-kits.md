@@ -84,7 +84,7 @@ and repairable, while authored breaches remain literal geometry. Baseline block 
 derived rather than saved, so merely visiting a building cannot grow the changed-cell
 ledger. Player repairs override that baseline; windows retain their frame and pane save
 owner. See `packages/engine/src/core/templateDamage.ts`, `templateDamageSource`, and
-`packages/engine/src/core/site.ts`, `furnitureOf`.
+`packages/engine/src/core/site.ts`, `furnitureSpawns`.
 
 ## City storey boundaries
 

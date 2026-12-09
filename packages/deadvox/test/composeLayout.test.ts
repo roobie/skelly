@@ -1,7 +1,8 @@
 import { buildRegistry, type ContentSource } from '@skelly/engine/content';
+import { authoredLayoutIssues } from '@skelly/engine/internal/core/authoredLayout.ts';
 import { buildingFootprint, layoutBuildingSite, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
-import { lotOf } from '@skelly/engine/internal/core/authoredTerrain.mjs';
+import { lotOf, profileHeight } from '@skelly/engine/internal/core/authoredTerrain.mjs';
 import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import {
@@ -337,6 +338,9 @@ it('refuses an ask too large for its rectangle, naming the ask, rectangle, overh
   expect(refused).toMatchObject({ ask: 'stock', within });
   // The last candidate is the footprint whose apron overhung, so grown by the apron it leaves the rectangle.
   const { rect } = refused;
+  if (!rect) {
+    throw new Error('a refused place ask names its last candidate');
+  }
   const apron = scenario.placement.apronMetres;
   expect(
     rect.x0 - apron < within.x0 ||
@@ -428,6 +432,22 @@ it('resolves anchors once and gives each wave a named anchor cell without append
     expect(appended.anchors[id]).toEqual(cell);
   }
   expect(appended.eventRules.slice(0, resolved.eventRules.length)).toEqual(resolved.eventRules);
+});
+
+it('keeps each side-constrained arrival anchor on its authored edge', () => {
+  const scenario = scenarioFixture();
+  scenario.anchors = (['n', 'e', 's', 'w'] as const).map((side) => ({
+    ...edgeAnchor(side),
+    kind: 'edge',
+    side,
+  }));
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const { anchors } = composeLayout(11, registry, scenario);
+  expect(anchors.n![2] * 0.5).toBe(scenario.bounds.z0);
+  expect(anchors.e![0] * 0.5).toBe(scenario.bounds.x1 - 0.5);
+  expect(anchors.s![2] * 0.5).toBe(scenario.bounds.z1 - 0.5);
+  expect(anchors.w![0] * 0.5).toBe(scenario.bounds.x0);
 });
 
 it('enforces cell-anchor clearance classes and distance rather than silently relocating it', () => {
@@ -620,6 +640,26 @@ it.each([
     {},
     ['.waves.beats[0].within.toGameHours', 'inside the slot'],
   ],
+  [
+    'a phase deadline on a beat with no phases',
+    { beats: [{ ...wavesFixture().beats[0]!, phasesUntilGameHours: 24 }] },
+    {},
+    ['.waves.beats[0].phasesUntilGameHours', 'needs phases'],
+  ],
+  [
+    'a held window on a beat with no phases',
+    { beats: [{ ...wavesFixture().beats[0]!, heldWithin: { fromGameHours: 1, toGameHours: 2 } }] },
+    {},
+    ['.waves.beats[0].heldWithin', 'needs phases'],
+  ],
+  [
+    'a held arrival past its slot',
+    {
+      beats: [{ ...wavesFixture().beats[0]!, phases: ['night'], heldWithin: { fromGameHours: 12, toGameHours: 30 } }],
+    },
+    {},
+    ['.waves.beats[0].heldWithin.toGameHours', 'inside the slot'],
+  ],
 ] as const)('rejects a wave director with %s', (_label, change, scenarioChange, [pathEnd, message]) => {
   const scenario = withWaves(wavesFixture(change), scenarioChange);
   const { registry, issues } = load(scenario);
@@ -648,7 +688,7 @@ const roadScenario = (links: ComposedSiteDef['links']): ComposedSiteDef => {
   return {
     ...base,
     id: 'fixture_roads',
-    start: { ask: 'homestead' },
+    start: { ask: 'homestead', stand: 'door' },
     asks: [
       { kind: 'place', id: 'homestead', template: 'fixture_homestead', supplies: [] },
       {
@@ -1356,3 +1396,306 @@ it('keeps a road off a vehicle an earlier ask parked where the road would otherw
   expect(trackEnters(plain.tracks[0]!, parked)).toBe(true);
   expect(trackEnters(layout.tracks[0]!, parked)).toBe(false);
 });
+
+// A compound's plan, small and longer than deep so a quarter turn shows: a gate in its west edge and a hut inside.
+const YARD_CELL = 20;
+interface CompoundChild {
+  id: string;
+  template: string;
+  at: [number, number];
+  rotation: 0 | 90 | 180 | 270;
+  part?: string;
+}
+const yardGate: CompoundChild = { id: 'gate', template: 'fixture_barn', at: [0, 3], rotation: 0, part: 'gate' };
+const yardHut: CompoundChild = { id: 'hut', template: 'fixture_cabin', at: [6, 2], rotation: 0 };
+const yardAsk = (patch: Record<string, unknown> = {}) => ({
+  kind: 'compound' as const,
+  id: 'yard',
+  cellMetres: YARD_CELL,
+  size: [12, 8] as [number, number],
+  children: [yardGate, yardHut],
+  ...patch,
+});
+const withAsks = (asks: unknown[], start = 'home'): ComposedSiteDef =>
+  parse(ComposedSiteSchema, {
+    ...scenarioFixture(),
+    start: { ask: start },
+    asks: [...scenarioFixture().asks, ...asks],
+  });
+
+it("stands a compound's plan whole in one cell in every quarter turn, a gate on the edge it opens out of", () => {
+  const scenario = withAsks([yardAsk()], 'yard');
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const turns = new Set<number>();
+  // Seeds until every turn has stood, so the property is not met by one lucky turn.
+  for (let seed = 1; turns.size < 4 && seed <= 64; seed++) {
+    const { layout, composition } = composeLayout(seed, registry, scenario);
+    const record = composition.compounds.find(({ ask }) => ask === 'yard')!;
+    const { rect } = record;
+    const cellX0 = scenario.bounds.x0 + Math.floor((rect.x0 - scenario.bounds.x0) / YARD_CELL) * YARD_CELL;
+    const cellZ0 = scenario.bounds.z0 + Math.floor((rect.z0 - scenario.bounds.z0) / YARD_CELL) * YARD_CELL;
+    expect(rect.x1 <= cellX0 + YARD_CELL && rect.z1 <= cellZ0 + YARD_CELL, 'the plan stays in its cell').toBe(true);
+    expect(rect.x1 - rect.x0, 'a quarter turn swaps the plan').toBe(record.turn % 2 === 0 ? 12 : 8);
+    layout.buildings.forEach((building, index) => {
+      if (composition.buildings[index]?.role === 'compound') {
+        const own = buildingFootprint(registry, building);
+        const inside = own.x0 >= rect.x0 && own.z0 >= rect.z0 && own.x1 <= rect.x1 && own.z1 <= rect.z1;
+        expect(inside, `building ${index} stands on the plan`).toBe(true);
+      }
+    });
+    expect(layout.yards, 'the plan is owned ground, kept clear of trees').toEqual([rect]);
+    const [gate] = record.gates;
+    expect(record.gates).toHaveLength(1);
+    const { at, side } = gate!;
+    const edge = { n: at[1] === rect.z0, s: at[1] === rect.z1, w: at[0] === rect.x0, e: at[0] === rect.x1 }[side];
+    const across = side === 'n' || side === 's' ? [at[0], rect.x0, rect.x1] : [at[1], rect.z0, rect.z1];
+    expect(edge && across[0]! > across[1]! && across[0]! < across[2]!, 'the gate lies on the edge it faces').toBe(true);
+    // The start stands outside the gate, facing in through it.
+    const [px, , pz] = layout.player.position;
+    const outside = { n: pz < rect.z0, s: pz > rect.z1, w: px < rect.x0, e: px > rect.x1 }[side];
+    expect(outside, 'the start stands outside the gate').toBe(true);
+    expect(layout.player.bearing).toBe({ n: 180, e: 270, s: 0, w: 90 }[side]);
+    turns.add(record.turn);
+  }
+  expect(turns.size).toBe(4);
+});
+
+it("levels each of a compound's children on its own lot on a relief, as validation of its layout requires", () => {
+  // Hills steep enough across a small cell that a child left on the site's ground would need more than the tolerance.
+  const scenario = parse(ComposedSiteSchema, {
+    ...withAsks([yardAsk()], 'yard'),
+    relief: {
+      maxGrade: 0.4,
+      edgeMetres: 10,
+      aroundFixedMetres: 5,
+      attempts: 32,
+      forms: [
+        { kind: 'hill', id: 'hills', count: [4, 4], radiusMetres: [20, 30], aspect: [1, 1.3], riseMetres: [3, 5] },
+      ],
+      water: [],
+    },
+  });
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  let offGround = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const { layout, composition } = composeLayout(seed, registry, scenario);
+    expect(authoredLayoutIssues(layout, registry), `seed ${seed}`).toEqual([]);
+    layout.buildings.forEach((building, index) => {
+      const { x0, z0, x1, z1 } = buildingFootprint(registry, building);
+      const land = profileHeight(layout, (x0 + x1) / 2, (z0 + z1) / 2);
+      if (composition.buildings[index]?.role === 'compound' && Math.abs(land - scenario.ground) > 1) {
+        offGround += 1;
+      }
+    });
+  }
+  expect(offGround, 'some child stands where the site ground would not level it').toBeGreaterThan(0);
+});
+
+it.each([
+  [
+    'a child overhanging the plan',
+    [yardAsk({ children: [yardGate, { ...yardHut, at: [11, 2] }] })],
+    'overhangs the plan',
+  ],
+  [
+    'two children crossing',
+    [yardAsk({ children: [yardGate, yardHut, { ...yardHut, id: 'shed' }] })],
+    'child "shed" "fixture_cabin" crosses child "hut"',
+  ],
+  [
+    'a gate whose port opens inside the plan',
+    [yardAsk({ children: [{ ...yardGate, at: [2, 3] }, yardHut] })],
+    `gate "gate" port "gate" does not open out through the plan's edge`,
+  ],
+  [
+    'a gate naming no assembly',
+    [yardAsk({ children: [{ ...yardGate, template: 'fixture_cabin' }, yardHut] })],
+    'gate "gate" must name a map assembly',
+  ],
+  ['a plan too big for its cell', [yardAsk({ size: [18, 8] })], '22 m with its apron does not fit a 20 m cell'],
+  [
+    'a fill before the compound',
+    [{ kind: 'fill', id: 'land', cellMetres: YARD_CELL, rest: { pool: 'none' } }, yardAsk()],
+    'fill ask "land" must follow every place and compound ask',
+  ],
+  [
+    'a fill on another grid',
+    [yardAsk(), { kind: 'fill', id: 'land', cellMetres: 40, rest: { pool: 'none' } }],
+    'compound "yard" takes a 20 m cell, but fill "land" lays 40 m cells',
+  ],
+])("refuses at load a compound's plan with %s", (_label, asks, message) => {
+  expect(load(withAsks(asks)).issues).toContainEqual(
+    expect.objectContaining({ message: expect.stringContaining(message) }),
+  );
+});
+
+it('refuses at load a start on a compound with no gate', () => {
+  expect(load(withAsks([yardAsk({ children: [yardHut] })], 'yard')).issues).toContainEqual(
+    expect.objectContaining({
+      path: expect.stringContaining('.start.ask'),
+      message: expect.stringContaining('no start ask "yard": a place ask, or a compound ask with a gate'),
+    }),
+  );
+});
+
+it("stands a compound's occupants a placement apron off each of its children, so no body grazes a wall", () => {
+  // A yard crowded with occupants, so a spot right beside a child is drawn whenever the apron is not kept.
+  const scenario = withAsks(
+    [
+      yardAsk({
+        size: [16, 12],
+        occupants: { actors: [{ actor: 'fixture_settlement_actor', weight: 1 }], count: [24, 24] },
+      }),
+    ],
+    'yard',
+  );
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const apron = scenario.placement.apronMetres;
+  let stood = 0;
+  for (const seed of [1, 2, 3, 4]) {
+    const { layout, composition } = composeLayout(seed, registry, scenario);
+    const kept = layout.buildings
+      .filter((_building, index) => composition.buildings[index]?.role === 'compound')
+      .map((building) => buildingFootprint(registry, building))
+      .map(({ x0, z0, x1, z1 }) => ({ x0: x0 - apron, z0: z0 - apron, x1: x1 + apron, z1: z1 + apron }));
+    for (const { position } of layout.actors) {
+      const spot: Rect = { x0: position[0], z0: position[2], x1: position[0] + 0.5, z1: position[2] + 0.5 };
+      expect(
+        kept.some((rect) => rectsOverlap(rect, spot)),
+        `seed ${seed} occupant at ${position}`,
+      ).toBe(false);
+      stood += 1;
+    }
+  }
+  expect(stood, 'some occupant stands in the yard').toBeGreaterThan(0);
+});
+
+/** A yard alone on a small site of 20 m cells, under one hill steep enough that no child levels on its flanks. */
+const hillYard = (bounds: Rect, hill: boolean): ComposedSiteDef =>
+  parse(ComposedSiteSchema, {
+    ...scenarioFixture(),
+    bounds,
+    start: { ask: 'yard' },
+    asks: [yardAsk()],
+    guarantee: {},
+    ...(hill && {
+      relief: {
+        maxGrade: 0.9,
+        edgeMetres: 0,
+        aroundFixedMetres: 0,
+        attempts: 64,
+        forms: [
+          { kind: 'hill', id: 'hill', count: [1, 1], radiusMetres: [19, 19], aspect: [1, 1], riseMetres: [8, 8] },
+        ],
+        water: [],
+      },
+    }),
+  });
+
+it("tries a compound's other turns and then its other cells until the land takes every child", () => {
+  // The hill's own stream leaves the placement draw alone, so the flat site shows the cell and turn drawn first.
+  const bounds = { x0: -20, z0: -20, x1: 20, z1: 60 };
+  const flat = hillYard(bounds, false);
+  const hill = hillYard(bounds, true);
+  const flatLoad = load(flat);
+  const hillLoad = load(hill);
+  expect([...flatLoad.issues, ...hillLoad.issues]).toEqual([]);
+  const cellOf = ({ x0, z0 }: Rect) =>
+    [Math.floor((x0 - bounds.x0) / YARD_CELL), Math.floor((z0 - bounds.z0) / YARD_CELL)].join();
+  let otherTurn = false;
+  let otherCell = false;
+  // Seeds until both fallthroughs have stood, so neither is met by a lucky first draw.
+  for (let seed = 1; !(otherTurn && otherCell) && seed <= 64; seed++) {
+    const drawn = composeLayout(seed, flatLoad.registry, flat).composition.compounds[0]!;
+    const { layout, composition } = composeLayout(seed, hillLoad.registry, hill);
+    expect(authoredLayoutIssues(layout, hillLoad.registry), `seed ${seed}`).toEqual([]);
+    const stood = composition.compounds[0]!;
+    const sameCell = cellOf(stood.rect) === cellOf(drawn.rect);
+    otherTurn ||= sameCell && stood.turn !== drawn.turn;
+    otherCell ||= !sameCell;
+  }
+  expect(otherTurn, 'some seed stands its drawn cell in another turn').toBe(true);
+  expect(otherCell, 'some seed stands another cell').toBe(true);
+});
+
+it('refuses the site over a compound whose land takes its children in no cell and no turn, with the last cell tried', () => {
+  // Every one of the four cells lies on the hill's flanks.
+  const scenario = hillYard({ x0: -20, z0: -20, x1: 20, z1: 20 }, true);
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const cells = [-20, 0].flatMap((x0) => [-20, 0].map((z0) => ({ x0, z0, x1: x0 + YARD_CELL, z1: z0 + YARD_CELL })));
+  for (const seed of [1, 2, 3, 4]) {
+    let refusal: unknown;
+    try {
+      composeLayout(seed, registry, scenario);
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal, `seed ${seed}`).toBeInstanceOf(ComposedSiteRefusal);
+    const { refused } = refusal as ComposedSiteRefusal;
+    expect(refused.ask).toBe('yard');
+    expect(refused.reason).toContain('no free 20 m cell, in any turn, levels its children: ');
+    expect(cells, `seed ${seed} refuses with a whole cell`).toContainEqual(refused.rect);
+  }
+});
+
+it("keeps a place ask after a compound out of the compound's whole cell, not only off its plan", () => {
+  // One cell spans the whole land and the plan is small, so only the cell, not the plan, leaves no room after it.
+  const base = scenarioFixture();
+  const scenario = parse(ComposedSiteSchema, {
+    ...base,
+    start: { ask: 'yard' },
+    asks: [yardAsk({ cellMetres: 160 }), ...base.asks],
+  });
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  let refusal: unknown;
+  try {
+    composeLayout(11, registry, scenario);
+  } catch (error) {
+    refusal = error;
+  }
+  expect(refusal).toBeInstanceOf(ComposedSiteRefusal);
+  expect((refusal as ComposedSiteRefusal).refused.ask).toBe('home');
+});
+
+it.each([
+  ['without a distance curve', {}, 'no 160 m cell is free of the asks placed before it'],
+  [
+    'by its distance curve',
+    {
+      distance: {
+        from: 'home',
+        curve: [
+          [0, 1],
+          [400, 1],
+        ],
+      },
+    },
+    'no 160 m cell its distance curve from "home" weights is free of the asks placed before it',
+  ],
+])(
+  'refuses the site over a compound that finds no free cell, %s, with no candidate to draw',
+  (_label, patch, reason) => {
+    // One cell spans the whole land, and the home stands in it.
+    const scenario = withAsks([yardAsk({ cellMetres: 160, ...patch })]);
+    const { registry, issues } = load(scenario);
+    expect(issues).toEqual([]);
+    let refusal: unknown;
+    try {
+      composeLayout(11, registry, scenario);
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toBeInstanceOf(ComposedSiteRefusal);
+    const { refused, partial } = refusal as ComposedSiteRefusal;
+    expect(refused).toEqual({ ask: 'yard', reason });
+    expect(partial.composition.buildings.map((origin) => origin.role === 'ask' && origin.ask)).toEqual([
+      'home',
+      'stock',
+    ]);
+  },
+);

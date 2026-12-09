@@ -261,19 +261,66 @@ const PlaceAskSchema = strictObject({
   vehicles: optional(array(strictObject({ ...ParkedVehicleFields, at: tuple([CellCoordinate, CellCoordinate]) }))),
 });
 
-/** Who stands around a filled cell's building: a seeded count of a weighted actor mix, set on open ground near it. */
-const OccupantsSchema = strictObject({
+/** Who stands somewhere, and how many: the draw a fill row's building and a compound's yard share. */
+const OccupantDraw = {
   actors: pipe(
     array(strictObject({ actor: Id, weight: NonnegativeFinite })),
     check((rows) => rows.some(({ weight }) => weight > 0), 'needs a positive weight'),
   ),
-  /** Fewest and most occupants one building gets. */
+  /** Fewest and most occupants one building, or one compound's yard, gets. */
   count: pipe(
     tuple([Count, Count]),
     check(([fewest, most]) => fewest <= most, 'fewest must not exceed most'),
   ),
+};
+
+/** Who stands around a filled cell's building: a seeded count of a weighted actor mix, set on open ground near it. */
+const OccupantsSchema = strictObject({
+  ...OccupantDraw,
   /** Metres beyond the building's reserved rectangle within which they stand, on the placement grid they stand on. */
   withinMetres: pipe(OnPlacementGrid, minValue(1)),
+});
+
+/** One building of a compound, at a literal spot on the compound's plan as the plan stands unturned. */
+const CompoundChildSchema = strictObject({
+  id: Id,
+  /** A literal template or a curated map assembly, by id, as a layout building names its building. */
+  template: optional(Id),
+  /** A map pool the child draws its one building from. */
+  pool: optional(Id),
+  /** A map style an assembly hands down to its pieces. A pool row carries its own. */
+  style: optional(Id),
+  /** Metres [x, z] of the footprint's minimum corner on the unturned plan, in the child's own turn. */
+  at: tuple([OnPlacementGrid, OnPlacementGrid]),
+  rotation: picklist([0, 90, 180, 270]),
+  /**
+   * What the child is to the compound: a building to walk into; a stretch of its perimeter, which closes the plan but
+   * is no destination; or a gate, a stretch of perimeter whose road ports on the plan's edge are the compound's ways
+   * in. A gate is an assembly, since only an assembly carries ports.
+   */
+  part: optional(picklist(['building', 'perimeter', 'gate']), 'building'),
+});
+
+/**
+ * Several buildings on one authored plan that takes a whole cell of a grid over the bounds: the plan's children stand
+ * at their literal spots, turned with the plan, each as a layout building of its own. See
+ * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Compound asks".
+ */
+const CompoundAskSchema = strictObject({
+  kind: literal('compound'),
+  id: Id,
+  /** The cell edge of the grid whose one cell the compound takes, aligned to the bounds' minimum corner. */
+  cellMetres: pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
+  /** Metres [x, z] the plan spans unturned; the compound stands centred in its cell. */
+  size: tuple([
+    pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
+    pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
+  ]),
+  /** Weights the choice of cell by each cell centre's distance from a placed ask; without it every free cell is as likely. */
+  distance: optional(DistanceCurveSchema),
+  children: pipe(array(CompoundChildSchema), nonEmpty('needs a child')),
+  /** Who stands in its open ground, anywhere on the plan between its children. */
+  occupants: optional(strictObject(OccupantDraw)),
 });
 
 const FillRowFields = {
@@ -318,7 +365,12 @@ const AnchorFields = {
 };
 
 const AnchorSchema = variant('kind', [
-  strictObject({ ...AnchorFields, kind: literal('edge') }),
+  strictObject({
+    ...AnchorFields,
+    kind: literal('edge'),
+    /** The one side of the bounds the anchor stands on; without it, anywhere on the perimeter. */
+    side: optional(picklist(['n', 'e', 's', 'w'])),
+  }),
   /** A seeded point anywhere on the land. */
   strictObject({ ...AnchorFields, kind: literal('open') }),
   strictObject({ ...AnchorFields, kind: literal('cell'), at: CellPosition }),
@@ -336,6 +388,11 @@ const AnchoredEventRuleSchema = strictObject({
     nonEmpty(),
   ),
 });
+
+const ArrivalWindowSchema = pipe(
+  strictObject({ fromGameHours: GameHours, toGameHours: GameHours }),
+  check(({ fromGameHours, toGameHours }) => fromGameHours <= toGameHours, 'needs from no later than to'),
+);
 
 /**
  * A wave director: the compiler expands it per seed into ordinary event rules, before the session. See
@@ -371,12 +428,13 @@ const WavesSchema = strictObject({
           check(([least, most]) => least <= most, 'needs its least share no more than its most'),
         ),
         /** When in its slot a wave arrives. */
-        within: pipe(
-          strictObject({ fromGameHours: GameHours, toGameHours: GameHours }),
-          check(({ fromGameHours, toGameHours }) => fromGameHours <= toGameHours, 'needs from no later than to'),
-        ),
+        within: ArrivalWindowSchema,
         /** A due wave waits for one of these phases; without them it arrives in any phase. */
         phases: optional(pipe(array(picklist(DAY_PHASES)), nonEmpty())),
+        /** Only a slot starting before this time since the run started holds its wave to the phases. */
+        phasesUntilGameHours: optional(GameHours),
+        /** When in a slot that holds its wave to the phases the wave arrives; without it, `within`. */
+        heldWithin: optional(ArrivalWindowSchema),
       }),
     ),
     nonEmpty('needs a beat'),
@@ -408,6 +466,81 @@ const SiteLinkSchema = strictObject({
   transition: strictObject({ assembly: Id, gate: Id, outward: Id }),
 });
 
+/** Least and most of a drawn value. */
+const Span = pipe(
+  tuple([Positive, Positive]),
+  check(([least, most]) => least <= most, 'needs its least no more than its most'),
+);
+const CountSpan = pipe(
+  tuple([Count, Count]),
+  check(([least, most]) => least <= most, 'needs its least no more than its most'),
+);
+/** A row's id names its seeded stream, so adding or reordering rows redraws no other row. */
+const ReliefRowFields = { id: Id, /** How many forms of the row are drawn. */ count: CountSpan };
+const LineFormFields = {
+  ...ReliefRowFields,
+  lengthMetres: Span,
+  /** How far the form falls off its line, each side. */
+  widthMetres: Span,
+  /** Furthest the line's midpoint swings off straight. */
+  bendMetres: NonNegative,
+};
+
+/**
+ * The land's shape, drawn per seed into the layout's terrain. See `packages/deadvox/docs/decisions/0010-composed-sites.md`,
+ * "Relief".
+ */
+const ReliefSchema = strictObject({
+  /** Steepest rise per metre any mix of forms may reach; a block per half-metre column is 1, past which a walker
+   * would need to climb. */
+  maxGrade: pipe(
+    Positive,
+    check((grade) => grade < 1, 'must stay below 1'),
+  ),
+  /** Metres inside the bounds no form reaches, so the land meets the world around it, and edge arrivals, on calm ground. */
+  edgeMetres: NonNegative,
+  /** Metres around each fixed-spot ask, in any turn it takes, no form reaches. */
+  aroundFixedMetres: NonNegative,
+  /** Tries each form gets at a place where it fits; a form that finds none is left out. */
+  attempts: pipe(Count, minValue(1)),
+  forms: array(
+    variant('kind', [
+      strictObject({ kind: literal('ridge'), ...LineFormFields, riseMetres: Span }),
+      strictObject({ kind: literal('valley'), ...LineFormFields, depthMetres: Span }),
+      strictObject({
+        kind: literal('hill'),
+        ...ReliefRowFields,
+        radiusMetres: Span,
+        /** The long radius over the short. */
+        aspect: pipe(
+          Span,
+          check(([least]) => least >= 1, 'must be 1 or more'),
+        ),
+        riseMetres: Span,
+      }),
+    ]),
+  ),
+  /** Standing water in hollows: each body cuts a basin where the land already lies lowest among its tries. */
+  water: array(
+    strictObject({
+      ...ReliefRowFields,
+      radiusMetres: Span,
+      aspect: pipe(
+        Span,
+        check(([least]) => least >= 1, 'must be 1 or more'),
+      ),
+      depthMetres: Span,
+      /** Least depth of water over the deepest bed, past the ground's noise. */
+      leastDepthMetres: Positive,
+      /** Dry rim kept above the water past the ground's noise, so no edge of the body stands as a wall. */
+      freeboardMetres: NonNegative,
+      shoreMetres: NonNegative,
+    }),
+  ),
+});
+
+export type ReliefDef = InferOutput<typeof ReliefSchema>;
+
 export const ComposedSiteSchema = strictObject({
   id: Id,
   kind: literal(SCENARIO_KINDS.composedSite),
@@ -422,7 +555,12 @@ export const ComposedSiteSchema = strictObject({
   aftermathOdds: SiteLayoutSchema.entries.aftermathOdds,
   settlementKind: Id,
   woodlands: optional(SiteLayoutSchema.entries.woodlands, []),
-  start: strictObject({ ask: Id }),
+  relief: optional(ReliefSchema),
+  start: strictObject({
+    ask: Id,
+    /** Where the player starts: at the start ask's door, or on the relief's crest nearest its water, looking at it. */
+    stand: optional(picklist(['door', 'overlook']), 'door'),
+  }),
   placement: strictObject({
     apronMetres: NonnegativeFinite,
     attempts: pipe(Count, minValue(1)),
@@ -430,10 +568,22 @@ export const ComposedSiteSchema = strictObject({
   asks: array(
     // A variant option must be a plain object schema, so the place ask's checks pipe the variant.
     pipe(
-      variant('kind', [PlaceAskSchema, FillAskSchema]),
+      variant('kind', [PlaceAskSchema, CompoundAskSchema, FillAskSchema]),
       check(
         (ask) => ask.kind !== 'place' || (ask.template === undefined) !== (ask.pool === undefined),
         'needs exactly one of template or pool',
+      ),
+      check(
+        (ask) =>
+          ask.kind !== 'compound' ||
+          ask.children.every(({ template, pool }) => (template === undefined) !== (pool === undefined)),
+        'each child needs exactly one of template or pool',
+      ),
+      check(
+        (ask) =>
+          ask.kind !== 'compound' ||
+          ask.children.every(({ template, style }) => style === undefined || template !== undefined),
+        "a child's style needs a template",
       ),
       check(
         (ask) => ask.kind !== 'place' || ask.style === undefined || ask.template !== undefined,
@@ -480,3 +630,4 @@ export const ScenarioSchema = variant('kind', [CityScenarioSchema, ComposedSiteS
 export type ComposedSiteDef = InferOutput<typeof ComposedSiteSchema>;
 export type PlaceAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'place' }>;
 export type FillAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'fill' }>;
+export type CompoundAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'compound' }>;

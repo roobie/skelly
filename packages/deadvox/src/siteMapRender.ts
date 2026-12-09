@@ -234,6 +234,7 @@ const sampleTopBlocks = async (options: RenderOptions, buffers: Buffers): Promis
 interface RasterShading {
   shades: Float32Array;
   colors: Uint8Array;
+  liquids: readonly boolean[];
   baseline: boolean;
 }
 
@@ -241,7 +242,7 @@ const makeRaster = (
   model: SiteMapModel,
   buffers: Buffers,
   view: SiteMapView,
-  { shades, colors, baseline }: RasterShading,
+  { shades, colors, liquids, baseline }: RasterShading,
 ): HTMLCanvasElement => {
   const { width, height } = model;
   const rasterCanvas = document.createElement('canvas');
@@ -258,6 +259,7 @@ const makeRaster = (
       width,
       height,
       view,
+      liquidBlocks: liquids,
       ...(baseline && {
         groundCover: buffers.groundCover,
         coverTone: lookDefaultsOf(model.content.registry).mapCover,
@@ -331,6 +333,7 @@ export const renderMap = async (options: RenderOptions): Promise<MapRender> => {
   const shading = {
     shades: hillshade(buffers.heights, model.width, model.height, BLOCK_SIZE),
     colors: blockColors(model.content.registry),
+    liquids: model.content.registry.blocks.map((block) => block.liquid === true),
   };
   const topographic = makeRaster(model, buffers, 'topographic', { ...shading, baseline: ceilingY === undefined });
   const satellite = makeRaster(model, buffers, 'satellite', { ...shading, baseline: false });

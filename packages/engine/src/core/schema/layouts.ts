@@ -72,6 +72,17 @@ const TerrainPrimitive = union([
     rise: PositiveMetres,
     width: PositiveMetres,
   }),
+  /** A channel cut along a polyline: a ridge turned over. */
+  strictObject({
+    kind: literal('valley'),
+    points: pipe(
+      array(LayoutPoint),
+      minLength(2),
+      check((points) => hasSegment(points), 'valley needs a non-zero segment'),
+    ),
+    depth: PositiveMetres,
+    width: PositiveMetres,
+  }),
   strictObject({
     kind: literal('hill'),
     centre: LayoutPoint,
@@ -259,6 +270,11 @@ export const SiteLayoutSchema = strictObject({
       surface: Id,
     }),
   ),
+  /**
+   * Ground a site's plan owns beyond its buildings, such as a compound's yard, so no tree grows there. See
+   * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Compound asks".
+   */
+  yards: optional(array(LayoutRect)),
   /** Observation only: playtest metrics record when the player first stands in each beat's area. */
   beats: optional(array(strictObject({ id: Id, area: LayoutRect }))),
   /** Practice's optional modules: the items each teaches and the labels its steps show. */
