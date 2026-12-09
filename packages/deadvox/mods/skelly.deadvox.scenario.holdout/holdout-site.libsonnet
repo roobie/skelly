@@ -22,7 +22,9 @@ local worn4x4 = {
 local plant = import 'holdout-plant.libsonnet';
 local home = import 'holdout-home.libsonnet';
 local destinations = import 'holdout-destinations.libsonnet';
+local perimeter = import 'holdout-perimeter.libsonnet';
 local militaryComplex = import 'holdout-military-complex.libsonnet';
+local researchCampus = import 'holdout-research-campus.libsonnet';
 // A few small groups walk the land between destinations, so the open ground is not safe by default.
 local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
 // A plant hand: enough mechanics to know the spares and fit any part the plant can fail on.
@@ -45,7 +47,9 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
   home: home,
   plant: plant,
   destinations: destinations,
+  perimeter: perimeter,
   militaryComplex: militaryComplex,
+  researchCampus: researchCampus,
   // A null director leaves the site with no waves, for looks that must not be cut short.
   scenario(director):: {
     id: 'holdout',
@@ -95,9 +99,10 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
         kind: 'place', id: 'plant_stores', template: plant.stores.id, supplies: ['plant_spares'],
         distance: { from: 'shelter', curve: [[0, 0], [20, 2], [80, 2], [150, 0]] },
       },
-      // The large sites take their whole cells before the fill draws the rest; see
-      // `packages/deadvox/docs/holdout.md`, "Large sites".
+      // The large sites take their whole cells before the fill draws the rest, in the order asked, and lean to the far
+      // cells as the great prizes in them do; see `packages/deadvox/docs/holdout.md`, "Large sites".
       militaryComplex.ask(destinations.beyond(250, 350), destinations.cellMetres),
+      researchCampus.ask(destinations.beyond(250, 350), destinations.cellMetres),
       destinations.fill,
     ],
     guarantee: { plant_spares: 1 },
