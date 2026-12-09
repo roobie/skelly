@@ -134,7 +134,9 @@ const cageBox = (blocked: SolidAt, spawn: Vec3): [number, number, number, number
   const z = Math.floor(spawn[2]);
   while (!blocked(x, 1, z)) {
     x -= 1;
-    if (x < 0) throw new Error('no cage mesh west of the amalgam marker');
+    if (x < 0) {
+      throw new Error('no cage mesh west of the amalgam marker');
+    }
   }
   const mesh = flood([x, z], (cx, cz) => blocked(cx, 1, cz));
   const xs = mesh.map(([cx]) => cx);
