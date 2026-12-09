@@ -21,7 +21,7 @@ import type { DriveInput, WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
 import { GRAVITY, LEFT, restingLoadShares, UP } from './vehicleFrame.ts';
-import { driveRequest, idleFor } from './wheelDrive.ts';
+import { driveRequest, idleFor, passCommands, readingNow } from './wheelDrive.ts';
 
 const { clamp } = MathUtils;
 
@@ -471,10 +471,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
 
   return {
     step(input: DriveInput) {
-      // A shift is asked on one step only, so the box hears it even on a step a sleeping body skips.
-      if (input.shift !== undefined) {
-        powertrain?.shift(input.shift, spinRates);
-      }
+      passCommands(powertrain, input, () => spinRates);
       const frame = frameOf();
       // An impulse applied to a body that slept while parked does not wake it.
       if (!idle(input)) {
@@ -561,7 +558,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
         slips[contact.index] = slipLeft(frame, contact, slides[at]!.across);
       });
     },
-    driveReading: () => reading,
+    driveReading: () => readingNow(powertrain, reading),
     wheelPoses(): readonly WheelPose[] {
       return car.wheels.map((_, index) => ({
         steerRadians: steerAngles[index]!,

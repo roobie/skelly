@@ -5,14 +5,16 @@ read_if:
   - you're changing Holdout's wave pacing, its wave roster or where waves arrive
   - you're changing group-level light sensing or source habituation
   - you're changing the floodlight, how far it draws waves or where the home compound mounts it
-  - you're authoring Holdout PoIs or deciding what varies between runs
+  - you're authoring Holdout PoIs, balancing small discoveries against compounds or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
   - you're changing the start's parked 4x4, its fuel or its wear
   - you're changing where building materials come from, or what the scenario guarantees
   - you're changing Holdout's home compound, or what shares the plant's grid
   - you're changing the destination classes, their counts, occupants or the destinations-look fixture
+  - you're designing or changing a large site, such as the military complex or the research campus, or its look fixture
+  - you're changing Holdout's relief, its water or the overlook-look fixture
   - you're selecting Holdout phase questions or designing modular plant repair
-  - you're changing a P1 mechanism (housing slots, part-gated modules, ruin, part service) or its fixture start
+  - you're changing the plant's housing slots, part-gated modules, housing ruin or part service, or their fixture starts
   - you're authoring part condition gates, seeded failures or plant service jobs
   - you're building or authoring plant instruments, such as the RUN lamp, module dial, load gauge, slot fault flags or fault labels
 ---
@@ -22,8 +24,7 @@ read_if:
 ## Design contract
 
 Holdout is an endurance scenario about building a home worth returning to and defending.
-These rules own its intended experience. The P1 plant restoration is built, under "P1 build
-specification"; later phases remain intent until their own build.
+These rules own its intended experience.
 The construction playtest belongs to `SLICE-5.md`, "Settled base-building playtest rules";
 the composition architecture belongs to `docs/decisions/0010-composed-sites.md`, "Decision".
 
@@ -54,9 +55,8 @@ construction and industry buildings from the shared work-sites pack, each stocke
 its trade used, so where to go depends on what the player lacks; see
 `docs/building-pathway.md`, "Worked example: work sites". A site keeps its tier and the tiers
 beneath it wherever it stands, so a prize far out holds the trade's best stock and not the
-land's ordinary one. The land has one armoury and one closed laboratory in every run: they are
-its two great prizes, and a run without either would have no far goal. Every other site,
-small posts included, is drawn by weight under a cap, so no run is all of one trade.
+land's ordinary one. The land's two great prizes stand in its large sites, under "Large sites". Every
+other site, small posts included, is drawn by weight under a cap, so no run is all of one trade.
 
 The trades' small posts are a class of their own beside the homes, with the homes' crowd less
 its farmers, who belong to the farms. No class brings workers: the busy and intense classes
@@ -67,6 +67,23 @@ markers, so a class-wide worker crowd would put labourers around an armoury. See
 A PoI can be a lone shack in the woods with a rusty knife or a large construction
 site with abundant materials and enemies. Small discoveries matter alongside ambitious
 raids; not every destination needs to be a building complex.
+
+The fill asks more of its cells for small finds than for all its compound rows, the small
+posts among them, but a seed need not place a small find in most cells: forcing a majority
+of all cells would mean cutting worthwhile compounds, and the quiet stops between raids come
+from the allocation anyway. See `test/holdoutFindAllocation.test.ts`. Each small find holds
+one find fitting its kind in a fixed slot, so a quiet stop still rewards the visit, and the
+rest row's occupants keep it to a few; which find is content. See
+`mods/skelly.deadvox.small-finds/finds.jsonnet`, `templates`.
+
+A small find reads as its kind from how it is built and furnished, not from its loot alone,
+because the player judges a stop before opening anything. The forest shack and the hunting
+hut share one timber shell; the hut is a hide, with shooting slits a standing player can use
+and its crate kept clear of them. The army tent is thin canvas on poles: furniture pieces
+from `mods/skelly.deadvox.camp/army-tent.libsonnet`, fixed in place, that stand on the ground
+and on each other. Canvas blocks span one cell, so a tent built of them holds only when
+walled into narrow bays, which reads as bunkers rather than canvas. The support proof in
+`test/buildingSupport.test.ts` still covers every block a find stamps.
 
 Danger follows the same shape: each class stands its own occupants around its buildings,
 so most sites are quiet and the few great prizes are intense. The contrast gives
@@ -79,6 +96,62 @@ Keep the same landmark kinds across runs while varying their placement, contents
 approaches. Familiar functions reward learning; changed routes and circumstances keep
 that knowledge from becoming a memorised itinerary. The unique power plant remains a
 landmark rather than a random substitute for another kind of home resource.
+
+## Large sites
+
+A large site is one compound that takes a whole fill cell: a perimeter round a couple of big
+buildings and some small ones, on one authored plan. It keeps cell containment: it takes a cell
+nothing else reaches into and stays inside it, so it never consumes a neighbour, and the fill builds
+nothing else there. Its cell is the fill's, one cell size authored once for both; see
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `cellMetres`. Its buildings are
+the trades' own work sites, so their loot and spawn markers are those sites' own, and its yard stands
+occupants of its own. Each building is its own layout building on its own levelled lot, by the rule
+under "Relief"; how the site finds land that takes them all is
+`docs/decisions/0010-composed-sites.md`, "Compound asks".
+
+The land has one armoury and one closed laboratory in every run: they are its two great prizes, and a
+run without either would have no far goal. Each stands in a large site, the armoury in the military
+complex and the laboratory in the research campus, behind a barrier of its own, rather than alone in a
+cell, so the prize sits behind the site's occupants. A large site is asked for once, so a run has
+exactly one of each, and the fill's pools hold neither. Both large sites lean to the far cells, as the
+prizes in them do, and the military complex, asked first, takes its cell first; see
+`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
+
+Every large site's plan starts from references, real places and games alike, taken as patterns and
+never as a copy of one base or one level: references make a site plausible, and its play comes from
+choosing which patterns to keep. Each plan gives a sight line to its prize, cover on the way, and more
+than one way in. Its fences, walls and gates come from one kit, so every site closes the same way; see
+`mods/skelly.deadvox.scenario.holdout/holdout-perimeter.libsonnet`, `ring`. The other large sites
+follow #2350. `test/holdoutCompounds.test.ts` proves of every large site that it takes one whole cell,
+that its perimeter and every inner barrier are shut but for their openings, and that every building's
+entrance is reachable through each gate alone; and of the run that each great prize stands exactly
+once, in its large site.
+
+The military complex is the army's camp behind a chain-link fence. Its plan follows how garrison
+compounds are laid out: a living half by the main gate, with a guardhouse beside the road in and
+barracks round an open square; a working half at the back, with the motor pool's shed, its vehicle
+park and fuel point, and the depot; the arms behind a fence of their own in the corner farthest from
+the barracks; and a vehicle gate of its own into the motor pool. The sight line from the main gate
+crosses open ground to the armoury's inner fence, so the prize is seen before it is reached. The parked
+vehicles give cover on the way in from the motor-pool gate. See
+`mods/skelly.deadvox.scenario.holdout/holdout-military-complex.libsonnet`. To review it by eye, use
+`mods/skelly.deadvox.scenario.holdout.military-complex-look/README.md`, "Holdout military complex look".
+
+The research campus is an institute's grounds behind a chain-link fence, quieter and stranger than the
+complex: few occupants, mostly its own staff, and what the laboratories let out. Its plan follows
+research stations and containment laboratories: zones of rising hazard from the gate inwards, with the
+lodge and staff houses by the gate, the open laboratories round a green and the closed laboratory at
+the back; a service gate of its own into a utility yard with the generator, workshop and stores; and
+specimen pens set apart in a far corner. The closed laboratory stands behind a concrete wall, the
+second barrier, that hides it from the grounds but for its gate, which stands on the axis from the main
+gate, so the laboratory's steel door is seen down the length of the campus before it is reached. A
+service door in the wall from the utility yard is the other way to the prize: the separate route for
+supplies and waste that containment laboratories keep apart from the staff's. Each building carries
+its own work site's loot; the pens hold no loot, only what was kept in them. The holding pen at their
+far end cages an amalgam on purpose, too big for its gateway: a horror seen through the mesh rather
+than a fight, so the campus stays stranger than the complex and quieter. See
+`mods/skelly.deadvox.scenario.holdout/holdout-research-campus.libsonnet`. To review it by eye, use
+`mods/skelly.deadvox.scenario.holdout.research-campus-look/README.md`, "Holdout research campus look".
 
 ## Site placement and the start
 
@@ -105,6 +178,30 @@ lies inside the destination's envelope and not in the road between destinations.
 A literal joins the destination catalogue only once the support proof holds it, because
 an unheld cell falls in a later cascade. Rural eligibility is a second gate, not permission
 to bypass that proof. `test/buildingSupport.test.ts`, "reports support and rural eligibility for every Holdout admission candidate", keeps the evidence current.
+
+## Relief
+
+The land is rolling hills cut by a valley or two, with a ridge line or two, about ten to twenty metres from valley
+floor to crest, with ponds and a small lake in its hollows. Relief shapes the routes and views between destinations, and
+what is placed later, large sites, roads and land cover, is fitted to it rather than fighting it. All open ground stays
+a walk, the slopes where a building's level lot meets the land included, because the player and the waves both cross
+the land on foot; climbing belongs to what is built on it, see "Contested height".
+
+The relief is drawn per seed into the layout's terrain, so each run's land differs and the site's one terrain consumer
+reads it. The home and the bounds' edge band keep calm ground, so the start's spot always levels and edge arrivals and
+the land's meeting with the world around it stay level. Every building and its parked vehicles stand on a floor levelled
+from the land within the foundation tolerance, with ground round the lot a walker can climb: the same test layout
+validation applies, so a composed site never fails its own validation, and a building that would need deeper cut or
+fill or a steeper blend finds another spot or leaves its cell empty. The plant stores, a place ask with no calm ground
+of their own, keep a distance band from the shelter that reaches into the shelter's calm ground, so some of their tries
+always fall on level land.
+
+The shape, its counts, its steepness and its water are content; see
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `relief`; why a composed site draws it
+this way is `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Relief". A form or body that finds no place is
+left out, and the map's seed sweep flags the seed. The landforms are sized to Holdout's land, so a look that shrinks
+its bounds leaves the relief out. The `skelly.deadvox.scenario.holdout.overlook-look` fixture starts on
+a crest over water, and `test/holdoutRelief.test.ts` sweeps the properties across seeds.
 
 ## Shelter plot
 
@@ -175,14 +272,14 @@ around, and a guaranteed pile would make every run's first days the same. The pl
 stores are guaranteed because restoring the plant needs a reachable spare; see
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
 
-The unique thermal electric power plant is the home anchor. It starts broken but is
-repairable, making restoration part of progression. Its fixed resource gives the player
-an unusually valuable reason to build around it rather than relocate. Repaired, it
-provides inexhaustible energy for increasingly ambitious electrical equipment, with
-automated laser turrets an end-game example. Inexhaustible energy does not settle output
-capacity or equipment requirements; content must define those without equating energy
-with unlimited instantaneous output. The value of the installation, not an arbitrary home designation,
-makes defending it worthwhile.
+The unique thermal electric power plant is the home anchor. It starts broken but is repairable,
+making restoration part of progression. Its fixed resource gives the player an unusually
+valuable reason to build around it rather than relocate. Repaired, it provides inexhaustible
+energy for increasingly ambitious electrical equipment, with automated laser turrets an
+end-game example. Inexhaustible energy does not settle output capacity or equipment
+requirements; content must define those without equating energy with unlimited instantaneous
+output. The value of the installation, not an arbitrary home designation, makes defending it
+worthwhile.
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.
@@ -194,41 +291,66 @@ The cross-kind rule and phased adoption belong to
 `docs/decisions/0011-lazy-part-state.md`, "Scope". Its lazy-state constraint keeps
 inspection from making every component permanent save data.
 
+Housing slots belong to the block entity, not to a pocket, so a plant's parts have one owner
+and a pocket rule can never refuse a housing its own service; see
+`packages/engine/src/core/blockEntities.ts`, `BlockEntities.housingView`, `takeHousingPart` and
+`fitHousingPart`. The blueprint, slot compatibility and initial parts are validated content on
+the kind; see `packages/engine/src/core/schema/furniture.ts`, `PartBlueprintSchema`. A
+housing's parts are lazy as `docs/decisions/0011-lazy-part-state.md`, "Decision", requires, and
+a slot a simulation event changed stays stored even once it matches its baseline again, because
+the event happened; see `packages/engine/src/core/blockEntities.ts`, `overrideHousing`. Parts
+move between a slot and an owner only through `packages/engine/src/core/inventory.ts`,
+`Inventory.housingTransfer`, which admits the destination before either owner changes: a
+refused fit changes neither owner and allocates nothing, and an accepted transfer leaves
+exactly one owner.
+
 Each output module is a separate source with content-authored required slots and
 capacity, and every module of the plant supplies the home compound's one grid. A
 single-module plant uses the same mechanism; later progression adds modules through
-content rather than a second repair system. Reuse
-`packages/engine/src/core/sitePower.ts`, `SitePower`, which wires each placement's
-grid; see `holdout.md`, "Home compound". Do not average
-part conditions into output: a pristine casing must not compensate for a ruined
-controller. Modules convert energy from the shared heat source. Whether that source
-caps their combined output remains open; any such ceiling belongs in content. Temperature will become part of the plant's simulation, so no mechanism may assume it never will: the heat source stays a quantity a later phase can model, not a constant built into code.
+content rather than a second repair system. A module's output is content capacity, not
+fictitious generator fuel, and it joins the ordinary network rather than a plant solver; see
+`packages/engine/src/core/powerContent.ts`, `PowerDeviceSchema`, and
+`packages/engine/src/core/sitePower.ts`, `SitePower`, which wires each placement's grid
+(`holdout.md`, "Home compound"). Do not average part conditions into output: a pristine
+casing must not compensate for a ruined controller. Modules convert energy from the shared
+heat source. No code caps their combined output and no rule claims it unlimited; any such
+ceiling belongs in content. No mechanism may assume temperature stays outside the plant's
+simulation: the heat source stays a quantity the simulation can model, not a constant built
+into code.
 
 Each requirement has a content-authored minimum condition; omitting it means the part
 stops working only at ruin. Ruin is the lowest threshold of the same predicate, not a
 second gate mode, so content can choose simple survival behaviour without a hard-coded
-substitute for authored gates. The gate reads stored or computed condition through
-`packages/engine/src/math.ts` and writes nothing, preserving lazy part state. A part's
-condition does not drop while its module runs: there is no wear by use. The plant's
-instruments show a part below working condition by reading this gate, not by owning it;
-see `holdout.md`, "Plant instruments".
+substitute for authored gates. The gate is one pure predicate over the housing's parts, and
+its failures tell an absent, an incompatible and a too-worn part apart; see
+`packages/engine/src/core/housing.ts`, `requirementFailures`. It reads stored or computed
+condition through `packages/engine/src/math.ts` and writes nothing, preserving lazy part
+state. A part's condition does not drop while its module runs: there is no wear by use. So
+neither inspecting nor running the plant can alter it.
+
+Whether a module's parts let it produce is derived; see
+`packages/engine/src/core/sitePower.ts`, `SitePower.available`. Why it is derived and never
+saved, and why every parts, service, move or ruin change settles power at its
+timestamp first, belongs to `docs/electricity.md`, "Authored building wiring".
 
 Plant service takes the parts path in `DESIGN.md`, "World repair selection": one job
-removes or fits one part, lives in the piece's work slot, requires a review and explicit
-Start, and supports pause and continue from the ring. Time and tool/skill requirements
-are authored per part. Instant service is that same job with zero time and no tool or
-skill, still with review and Start; there is no item-exchange path or separate instant
-mode, and it is done at Start, so it never shows a running job its review called
-instant. Reusing the piece's work owner avoids two paths for fitting a part. Service time
-is Holdout's core tension: work exposes the player during a lull before the next wave,
-while per-part times keep trivial swaps from inheriting heavy maintenance costs. While
-a service job is under way, its module does not run: service is a maintenance window.
+removes or fits one part and lives in the piece's work slot, so the shared review, explicit
+Start, pause and ring-based continue serve the plant as they serve any piece. Reusing the
+piece's work owner avoids two paths for fitting a part, so there is no plant repair command
+or item exchange; see `packages/engine/src/core/craftCommands.ts`,
+`CraftCommands.partServiceOptions`. Time and tool/skill requirements are authored per part.
+Instant service is that same job with zero time and no tool or skill, still with review and
+Start; there is no separate instant mode, and it is done at Start, so it never shows a running
+job its review called instant. Service time is Holdout's core tension: work exposes the
+player during a lull before the next wave, while per-part times keep trivial swaps from
+inheriting heavy maintenance costs. While a service job is under way, its module does not
+run: service is a maintenance window. The playable surface is the piece's Work on review;
+see `packages/presentation/src/ui/inventoryScreen.ts`, `InventoryScreen.openWorldWork`.
 
-A fit's review lists each fitting spare the player can reach as its own row, with its
-condition and where it is, and the picked spare is the one the job escrows and fits.
-An automatically chosen spare hid which part went in, so a part just removed to the feet
-stayed there while another went in, and looked duplicated. See
-`packages/engine/src/core/craftCommands.ts`, `CraftCommands.partServiceOptions`.
+A fit takes the spare the player picks in the review, which lists every fitting spare in
+reach; see `docs/crafting-layout.md`, "Slots are the parts review's subject". An
+automatically chosen spare would hide which part went in, so a part just removed to the feet
+could stay there while another went in, and look duplicated.
 
 The spare a fit takes may be held in hand at Start, which takes it from the hand; any
 other held item still refuses the job for full hands. A player naturally picks up the
@@ -236,36 +358,113 @@ spare and then works on the piece, so refusing because the hand holds the very p
 be fitted is a false refusal. See `packages/engine/src/core/inventory.ts`,
 `Inventory.handsFreeBut`.
 
-Each blueprint slot carries its own name, while position and socket art belong to
-optional slot anchors on the housing, so a modded housing without anchors still
-lists named slots. Anchors are all or nothing: a set that misses, repeats or
-invents a slot is a content error, not a quiet list-only fallback. Socket art
-reuses furniture shape boxes, so art keyed to the part kind and uniform art are
-both content choices with no code. Socket art is optional: an anchored slot
-without it gets a default marking of its pick region, because an empty vehicle
-site has no part and no authored art, so the default must work with no content
-and keyed art is optional content on top. See
-`packages/presentation/src/render/slotSockets.ts`, `siteMarks`. On an anchored housing each slot's fault flag
-stands on its anchor's mount. The Work on picture shows the world's own
-instruments with the piece, because a second dial drawn only for the UI would
-be debt. See `packages/engine/src/core/housing.ts`, `housingContentIssues`, and
-`packages/presentation/src/render/plantInstruments.ts`, `PlantInstruments.depicted`.
+A slot's name belongs to the slot, as `docs/crafting-layout.md`,
+"Slots are the parts review's subject", says, while position and socket art belong to
+optional slot anchors on the housing.
+Anchors are all or nothing: a set that misses, repeats or invents a slot is a content error,
+not a quiet list-only fallback. Socket art reuses furniture shape boxes, so art keyed to the
+part kind and uniform art are both content choices with no code. Socket art is optional: an
+anchored slot without it gets a default marking of its pick region, because an empty vehicle
+site has no part and no authored art, so the default must work with no content and keyed art
+is optional content on top. See `packages/engine/src/core/housing.ts`, `housingContentIssues`,
+and `packages/presentation/src/render/slotSockets.ts`, `siteMarks`. To review slots by eye,
+use `packages/deadvox/mods/skelly.deadvox.scenario.test-house.housing-slots-look/README.md`,
+"Housing-slot look".
 
 Author the required initial failure, with the seed choosing among authored critical
-failures, and a reachable spare or crafting route. Each non-critical part's seeded
-condition range must stay above its requirement's minimum, so random condition cannot
-introduce failures outside the authored set. Parts should be abundant across supply
-destinations, with recipes broad enough that ordinary loot-table items probably always
-permit repair. This is not a guarantee about every
-random loot roll, nor permission to hide a guaranteed spare in engine code.
+failures, and a reachable spare or crafting route. A non-critical part's seeded condition
+range never falls below its requirement's minimum, and content validation refuses one that
+could, so the authored critical failures stay the only ones a world starts with; see
+`packages/engine/src/core/housing.ts`, `housingContentIssues`. Parts should be abundant
+across supply destinations, with recipes broad enough that ordinary loot-table items
+probably always permit repair. This is not a guarantee about every random loot roll, nor
+permission to hide a guaranteed spare in engine code or to prove the route with a full-map
+viability solver. The plant's failures, spares and recipes are content in
+`packages/mods/skelly.electric-power/thermal-plant.jsonnet`.
 
-Destroyed housings release surviving internals into ordinary world item piles through
-`packages/engine/src/core/furnitureMove.ts`, `ruinFurniture`. If drops have no room,
-the piece remains standing at full damage; no contents disappear. This follows
-`DESIGN.md`, "Vehicles", where surviving detached parts remain world items. Do not
-introduce a wreck owner beside piles or ruin pristine internals merely because the
-housing failed: both would replace a shared, understandable consequence with a second
-rule.
+The Holdout start grants the skill the plant's part service asks for; see
+`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `start`. Without it the
+player could neither service the governor nor learn its spare's recipe, so a governor
+failure would leave the plant unrepairable from the start.
+
+Destroyed housings release surviving internals into ordinary world item piles, through the
+same whole-plan drop admission as any ruined piece (`DESIGN.md`, "Ruined furniture"): if the
+parts have no room, the piece remains standing at full damage and no contents disappear.
+Fitted parts keep their identity and condition, and untouched baseline parts materialise
+only once the destruction is admitted, so a refused ruin allocates nothing. A housing kept
+standing this way is failed, not a live source. This follows `DESIGN.md`, "Vehicles", where
+surviving detached parts remain world items. Do not introduce a wreck owner beside piles or
+ruin pristine internals merely because the housing failed: both would replace a shared,
+understandable consequence with a second rule. See
+`packages/engine/src/core/furnitureMove.ts`, `planRuin`, `commitRuin` and `ruinFurniture`.
+
+## Plant instruments
+
+Plant instruments reflect real simulated state, and the simulation is never constrained to fit
+an invented display. World-mounted instruments make plant state discoverable without a
+temporary plant screen.
+Each housing needs its own reading because a fault in one module is not a fault in every
+source on the pooled grid. The period industrial look makes the housing read as maintainable
+machinery; its enamel, brass, ivory and incandescent treatment belongs in
+`packages/mods/skelly.electric-power/plant-instruments.libsonnet`, `panel` and `run`. The
+Work on picture shows the world's own instruments with the piece, because a second dial
+drawn only for the UI would be debt; see `packages/presentation/src/render/plantInstruments.ts`,
+`PlantInstruments.depicted`.
+
+RUN and the dial's stopped position deliberately repeat one production truth: the emitting
+lens works in darkness and at distance, while the incident-lit dial serves close inspection.
+A renderer must not rebuild that truth from switches, fuel or parts, because a second
+predicate could disagree with the simulation. See `packages/engine/src/core/power.ts`,
+`production`, and `packages/engine/src/core/sitePower.ts`, `SitePower.instruments`.
+
+Condition margin is useful where per-module delivered power is not: supply is pooled, sources
+do not follow load, and condition does not derate output. The weakest required part matters;
+averaging could hide it behind a pristine casing. Sharing `packages/engine/src/core/items.ts`,
+`conditionBand`, with the item blips avoids a second damage vocabulary. The power owner supplies
+the reduction so inspection stays lazy and the renderer owns no part policy. Replacements
+better than the repair ceiling remain valuable; see `packages/engine/src/core/items.ts`,
+`repairCeiling`.
+
+Calibration and mounting must remain content choices, not renderer constants. Shared band
+colours connect the dial to item blips, while tick position carries the reading without colour.
+Decorative sway supplies the period feel without claiming fluctuating output or wear; crossing
+a detent would falsely report a different condition. An empty required set has no weakest
+part, so admission rejects it instead of inventing a producing reading. See
+`packages/engine/src/core/schema/plantInstruments.ts`, `PlantInstrumentsSchema`, and
+`packages/engine/src/core/plantInstruments.ts`, `plantInstrumentIssues`.
+
+Mechanical flags remain meaningful on a dead bus. A powered fault lamp would go dark exactly
+when diagnosis matters; a self-powered fault lens would introduce another emission rule.
+Flags therefore need incident light and report slot failures by reading the gate, not shell
+damage. A retained ruined housing may contain healthy parts. On an anchored housing each
+slot's flag stands on its anchor's mount. See `packages/engine/src/core/housing.ts`,
+`requirementFailures`, and `packages/engine/src/core/sitePower.ts`, `SitePower.lights`.
+
+A housing whose instruments carry a power switch is switched only at that switch, never by a
+use anywhere on its body. The control is diegetic: the switch is the thing the player operates,
+so aiming at it is the act of switching, and its lever pose shows the switch intent the player
+set, which RUN alone cannot show when the source stops for parts. Housings without a switch keep
+their use-anywhere control. The switch is picked by its own boxes as windows and doors pick
+their panels, and only where the housing's drawn casing does not hide it. A switch can stand
+inside the housing's own cells, so its cells cannot tell a use at the switch's face from one
+through the housing, and a hidden switch must not be worked through its casing. See
+`packages/engine/src/core/furniturePick.ts`, `switchDistance`, and
+`packages/engine/src/core/sitePower.ts`, `SitePower.controlAt`.
+
+Fault wording names the operational consequence rather than an invented damage threshold.
+Unsuitability must not imply that a successfully fitted part could not fit its slot. Detail
+exposes an authored minimum through hover or keyboard focus; omission must not turn the
+comparison fallback into a claimed content value. Text belongs in
+`packages/mods/skelly.ui/ui-screen-text.libsonnet`, `housingFault`, and its projection in
+`packages/presentation/src/ui/housingFaults.ts`, `housingFaults`, under `INTERFACE.md`, "Text".
+Service review must not repeat condition words already seen on the selected card; its
+accessible blip follows `INTERFACE.md`, "Condition".
+
+The module panel's load gauge reads its grid, not the module, so it stands on its own plate
+beside the condition dial rather than replacing it; its reasons are in `docs/electricity.md`,
+"Authored building wiring". Visual acceptance uses the isolated starts in
+
+`mods/skelly.deadvox.scenario.test-house.plant-instruments-look/README.md`, "Plant-instrument look", so BR judges mounting and readability without completing the restoration loop.
 
 ## Waves and attention
 
@@ -405,184 +604,10 @@ Card only the active phase's choices. Earlier play can reshape later questions, 
 an up-front card queue for every phase would prematurely constrain the design. P1
 restores the plant; P2 turns that investment into a defence loop.
 
-P10's fliers are parked: flying actors need real three-dimensional movement, the
-largest cost for the smallest part of the vision. Revisit after P6–P9 establish whether
-height is contested enough without flight. This keeps the high-ground goal without
-committing to an unnecessary movement system.
-
-Plant instruments reflect real simulated state rather than constrain that state to an
-invented display; see `holdout.md`, "Plant instruments".
-
-## P1 build specification
-
-P1 is built. The plant is restored by part service through
-`packages/engine/src/core/craftCommands.ts`, `CraftCommands.partServiceOptions`, and the
-command `craft.service-part`; modules gate on `packages/engine/src/core/sitePower.ts`,
-`SitePower.available`; and `packages/deadvox/test/partService.test.ts` proves obtain, review,
-Start, fit, power and reload. The sections below keep the reasons behind each owner. The
-plant's instruments follow `holdout.md`, "Plant instruments": no temporary plant screen
-stands in for them. Gates and service follow `holdout.md`, "Supplies and progression". The
-shared heat-source ceiling remains a later question, so no code caps combined output and no
-rule claims it unlimited.
-
-### Slice A: lazy housing slots and transfer ownership
-
-Housing slots belong to the block entity, not to unrelated pockets, so a plant's parts
-have one owner and a pocket rule can never refuse a housing its own service; see
-`packages/engine/src/core/blockEntities.ts`, `BlockEntities.housingView`, `takeHousingPart`
-and `fitHousingPart`. The blueprint, slot compatibility and initial state are validated
-content on the kind (`packages/engine/src/core/schema/furniture.ts`, `PartBlueprintSchema`;
-`packages/engine/src/core/housing.ts`, `housingContentIssues`).
-
-The view is a deeply readonly baseline with an owner-only sparse override: no override
-means baseline, explicit absence means removed, and a changed item keeps its identity and
-condition. An override whose condition equals the baseline is kept. Baseline variation
-derives from the world seed,
-the authored assembly identity and the slot path, never from allocated item UID or
-observation order, so reading a housing in any order leaves the snapshot and the next item
-identity unchanged and inspection makes no component permanent save data; see
-`packages/engine/src/core/housing.ts`, `baselinePart`, and
-`docs/decisions/0011-lazy-part-state.md`, "Scope".
-
-Parts move between a slot and an owner only through
-`packages/engine/src/core/inventory.ts`, `Inventory.housingTransfer`, which admits the
-destination before either owner changes: a refused fit changes neither owner and allocates
-nothing, and an accepted transfer leaves exactly one owner. The playable surface is the
-piece's Work on review (`packages/presentation/src/ui/inventoryScreen.ts`,
-`InventoryScreen.openWorldWork`); the look fixture is
-`packages/deadvox/mods/skelly.deadvox.scenario.test-house.housing-slots-look/README.md`,
-"Housing-slot look".
-
-### Slice B: part-gated module sources
-
-An inexhaustible source's output is content capacity, not fictitious generator fuel
-(`packages/engine/src/core/powerContent.ts`, `PowerDeviceSchema`, kind `inexhaustible`),
-and it joins the ordinary network (`packages/engine/src/core/power.ts`, `PowerNetwork`)
-rather than a plant solver. A module produces only while
-`packages/engine/src/core/sitePower.ts`, `SitePower.available`, holds. Switch intent stays
-separate from that derived availability, so an enabled broken module does not produce and
-no second readiness or plant-condition field is saved: the switch is the player's intent
-and the parts are the truth.
-
-The gate is a pure required-part predicate over the readonly view, whose failure causes
-distinguish absent, incompatible and insufficient-condition parts
-(`packages/engine/src/core/housing.ts`, `requirementFailures`). Each requirement's
-content-authored minimum, with omission meaning failure only at ruin, goes through that one
-predicate. Reads materialise no part and change no condition, and operation causes no wear,
-so inspecting or running the plant cannot alter it. Housing requirements are explicit
-content dependencies, not averages. Content validation rejects a non-critical seeded
-condition range that can cross its minimum, so the authored critical-failure set stays
-exhaustive.
-
-Every parts, service or housing change settles power at the action timestamp first,
-through `SitePower.aroundChange`, so no interval is supplied retroactively: a repair cannot
-power the time before it and a maintenance window cannot produce. Maintenance
-unavailability derives from the piece's service job and suppresses only the serviced
-module; it is not a separately saved flag that could disagree with the job. The heat-source
-ceiling is outside this mechanism pending its ruling, not rejected by it.
-
-### Slice C: destruction preserves parts
-
-A ruined housing's parts fall with it: `packages/engine/src/core/furnitureMove.ts`,
-`planRuin` and `commitRuin`, beneath `ruinFurniture`, admit its slot contents in the same
-whole-plan pile reservations as pockets, escrow and debris, not a second
-post-destruction drop pass, so a ruin either keeps every part, with identity and
-condition, or stands. Fitted parts keep their items; untouched baseline parts materialise
-only once the destruction is admitted, so a refused ruin allocates nothing. The blow that
-ruins a housing settles power before it, like any parts change
-(`packages/engine/src/core/sitePower.ts`, `SitePower.aroundChange`), and a housing retained
-by blocked drops is failed, not a live source. Lifting, setting down, sliding, dropping,
-removing or destroying a module housing is a parts change too: power settles before it and
-rebalances at its timestamp, so a housing off its placement stops producing at once while
-its switch intent stays as it was; see `packages/engine/src/core/sitePower.ts`,
-`SitePower.beforeRemove`.
-
-### Plant instruments
-
-World-mounted instruments make plant state discoverable without a temporary plant screen.
-Each housing needs its own reading because a fault in one module is not a fault in every
-source on the pooled grid. The period industrial look makes the housing read as maintainable
-machinery; its enamel, brass, ivory and incandescent treatment belongs in
-`packages/mods/skelly.electric-power/plant-instruments.libsonnet`, `panel` and `run`.
-
-RUN and the dial's stopped position deliberately repeat one production truth: the emitting
-lens works in darkness and at distance, while the incident-lit dial serves close inspection.
-A renderer must not rebuild that truth from switches, fuel or parts, because a second
-predicate could disagree with the simulation. See `packages/engine/src/core/power.ts`,
-`production`, and `packages/engine/src/core/sitePower.ts`, `SitePower.instruments`.
-
-Condition margin is useful where per-module delivered power is not: supply is pooled, sources
-do not follow load, and condition does not derate output. The weakest required part matters;
-averaging could hide it behind a pristine casing. Sharing `packages/engine/src/core/items.ts`,
-`conditionBand`, with the item blips avoids a second damage vocabulary. The power owner supplies
-the reduction so inspection stays lazy and the renderer owns no part policy. Replacements
-better than the repair ceiling remain valuable; see `packages/engine/src/core/items.ts`,
-`repairCeiling`.
-
-Calibration and mounting must remain content choices, not renderer constants. Shared band
-colours connect the dial to item blips, while tick position carries the reading without colour.
-Decorative sway supplies the period feel without claiming fluctuating output or wear; crossing
-a detent would falsely report a different condition. An empty required set has no weakest
-part, so admission rejects it instead of inventing a producing reading. See
-`packages/engine/src/core/schema/plantInstruments.ts`, `PlantInstrumentsSchema`, and
-`packages/engine/src/core/plantInstruments.ts`, `plantInstrumentIssues`.
-
-Mechanical flags remain meaningful on a dead bus. A powered fault lamp would go dark exactly
-when diagnosis matters; a self-powered fault lens would introduce another emission rule.
-Flags therefore need incident light and report slot failures, not shell damage. A retained
-ruined housing may contain healthy parts. See `packages/engine/src/core/housing.ts`,
-`requirementFailures`, and `packages/engine/src/core/sitePower.ts`, `SitePower.lights`.
-
-A housing whose instruments carry a power switch is switched only at that switch, never by a
-use anywhere on its body. The control is diegetic: the switch is the thing the player operates,
-so aiming at it is the act of switching, and its lever pose shows the switch intent the player
-set, which RUN alone cannot show when the source stops for parts. Housings without a switch keep
-their use-anywhere control. The switch is picked by its own boxes as windows and doors pick
-their panels, and only where the housing's drawn casing does not hide it. A switch can stand
-inside the housing's own cells, so its cells cannot tell a use at the switch's face from one
-through the housing, and a hidden switch must not be worked through its casing. See
-`packages/engine/src/core/furniturePick.ts`, `switchDistance`, and
-`packages/engine/src/core/sitePower.ts`, `SitePower.controlAt`.
-
-Fault wording names the operational consequence rather than an invented damage threshold.
-Unsuitability must not imply that a successfully fitted part could not fit its slot. Detail
-exposes an authored minimum through hover or keyboard focus; omission must not turn the
-comparison fallback into a claimed content value. Text belongs in
-`packages/mods/skelly.ui/ui-screen-text.libsonnet`, `housingFault`, and its projection in
-`packages/presentation/src/ui/housingFaults.ts`, `housingFaults`, under `INTERFACE.md`, "Text".
-Service review must not repeat condition words already seen on the selected card; its
-accessible blip follows `INTERFACE.md`, "Condition".
-
-The module panel's load gauge reads its grid, not the module, so it stands on its own plate beside the
-condition dial rather than replacing it; its reasons are in `docs/electricity.md`, "Authored building wiring".
-Visual acceptance uses the isolated starts in
-`mods/skelly.deadvox.scenario.test-house.plant-instruments-look/README.md`, "Plant-instrument look",
-so BR judges mounting and readability without completing the restoration loop.
-
-### Slice D: authored restoration loop
-
-The plant's failures, spares and recipes are content in
-`packages/mods/skelly.electric-power/thermal-plant.jsonnet`, and the plant and its
-reachable supply destination are composed through
-`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`. Service is a
-parts-path job in the piece's work slot under `packages/engine/src/core/craftCommands.ts`,
-`CraftCommands.partServiceOptions`, not a separate plant repair command or item exchange,
-so the shared review, explicit Start, pause and ring-based continue serve the plant as they
-serve any piece; zero-time work follows the same contract. Time and tool/skill requirements
-are authored per part. No full-map viability solver or guaranteed random loot result
-strengthens the authored-route ruling.
-
-The Holdout start grants the skill the plant's part service asks for; see
-`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `start`. Without it the
-player could neither service the governor nor learn its spare's recipe, so a governor
-failure would leave the plant unrepairable from the start.
-
-The loop's proof is `packages/deadvox/test/partService.test.ts`, which traverses obtain,
-review, Start, fit, power and reload through public command owners, paused service and
-ring-based continue included, and the part-service steps of
-`packages/deadvox/test/browser/craft-catalogue-flow.mjs`. Whole-world route sweeps stay on
-demand under the repository test policy, and no test asserts production counts or exact
-layouts, because both drift during development.
+P10's fliers are not built: flying actors need real three-dimensional movement, the
+largest cost for the smallest part of the vision, while contested height may hold without
+flight. This keeps the high-ground goal without committing to an unnecessary movement
+system.
 
 ## Content ownership
 

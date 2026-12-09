@@ -1,13 +1,14 @@
 import { authoringIssues, buildRegistry } from '@skelly/engine/content';
 import { lootPointStream, lootPointsByColumn, rollLoot } from '@skelly/engine/internal/core/loot.ts';
+import { PlacementColumns } from '@skelly/engine/internal/core/placementColumns.ts';
 import { groundLootSupplyIssues } from '@skelly/engine/internal/core/placementLoot.ts';
 import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
-import { furnitureOf, lootSourcesOf, type Site, SupplyFootprints } from '@skelly/engine/internal/core/site.ts';
+import { lootSourcesOf, type Site } from '@skelly/engine/internal/core/site.ts';
 import {
   templateGroundLootIssues,
   templateGroundLootReservations,
 } from '@skelly/engine/internal/core/templateSpatial.ts';
-import { compileTemplate, placedPieces, stackTemplate } from '@skelly/engine/internal/core/templates.ts';
+import { compileTemplate, stackTemplate } from '@skelly/engine/internal/core/templates.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
@@ -37,6 +38,8 @@ const fixtureData = (): ContentFile => ({
   blocks: [floor],
   blockMaterials: [fixtureBlockMaterial(floor.id)],
   inventory: [...base.inventory.values()],
+  // Ground loot is checked for a standing body's reach, which starts at its chest.
+  player: [...base.player.values()],
   items: [
     {
       id: 'fixture_allowed',
@@ -141,12 +144,13 @@ const fixture = (withFurniture = true, supply: 'table' | 'fixed' = 'table') => {
     turn: 0,
   };
   const points = lootPointsByColumn(lootSourcesOf(registry, 'fixture_site', placement));
+  const columns = new PlacementColumns([placement], [...points.values()].flat());
   const site: Site = {
     terrain: { kind: 'natural' },
     spawn: { pos: [2.5, 1, 3.5], yaw: 0 },
-    supplySourcesIn: (area) => new SupplyFootprints(placedPieces(placement), [...points.values()].flat()).in(area),
+    supplySourcesIn: (area) => columns.supplySourcesIn(area),
     lootPointsIn: (cx, cz) => points.get(`${cx},${cz}`) ?? [],
-    furnitureIn: (cx, cz) => furnitureOf({ registry, seed }, placement, [cx, cz], site.lootPointsIn(cx, cz)),
+    furnitureIn: (cx, cz) => columns.furnitureIn({ registry, seed }, [cx, cz], site.lootPointsIn(cx, cz)),
     actorsIn: () => [],
   };
   const session = (restore?: Readonly<SaveSnapshot>) =>
@@ -287,6 +291,12 @@ describe('ground loot', () => {
       buildRegistry([{ source: 'stock-fixture', data }]).issues.map(({ path }) => path.replace(PIECES_PATH, ''));
     expect(paths(stocked('fixture_wrong_usage'))).toEqual(['[0].items[0].item']);
     expect(paths(stocked('fixture_allowed', 'fixture_board'))).toEqual(['[0].items']);
+  });
+
+  it('refuses ground loot it cannot check for want of a body to reach it from', () => {
+    const { registry, placement } = fixture(false);
+    const issues = templateGroundLootIssues({ ...registry, player: new Map() }, placement.template);
+    expect(issues.map(([path]) => path)).toEqual(['.groundLoot']);
   });
 
   it('keeps anchors out of reserved circulation and route poses', () => {

@@ -1316,22 +1316,15 @@ const worldWorkFlow = async ({ page, resizeViewport, output, depicted, activate,
     page.evaluate(async () => {
       const witness = globalThis.skellyPlayTest;
       globalThis.reachLib ??= await import('/@stage/@skelly/engine/internal/core/reach.ts');
-      const { furnitureDistance, reachTuning } = globalThis.reachLib;
-      const player = {
-        inventory: witness.session.inventory,
-        position: witness.session.body.pos,
-        blockSize: witness.engine.config.scale.blockSize,
-        clock: witness.session.sim.clock,
-      };
-      const reach = reachTuning(player.inventory.registry).reachMetres;
+      const { reachTuning } = globalThis.reachLib;
+      const { entityDistance } = witness.session;
+      const reach = reachTuning(witness.session.inventory.registry).reachMetres;
       /** @param {string} type */
       const of = (type) => {
         const [entity] = [...witness.session.inventory.entities.all]
           .filter((value) => value.type === type)
-          .sort((a, b) => furnitureDistance(player, a) - furnitureDistance(player, b));
-        return entity
-          ? { distance: furnitureDistance(player, entity), pos: [...entity.pos], size: [...entity.size] }
-          : undefined;
+          .sort((a, b) => entityDistance(a) - entityDistance(b));
+        return entity ? { distance: entityDistance(entity), pos: [...entity.pos], size: [...entity.size] } : undefined;
       };
       return { reach, chair: of('chair'), workbench: of('workbench') };
     });
@@ -1388,20 +1381,12 @@ const worldWorkFlow = async ({ page, resizeViewport, output, depicted, activate,
         if (!globalThis.reachLib) {
           return false;
         }
-        const { furnitureDistance, reachTuning } = globalThis.reachLib;
-        const player = {
-          inventory: witness.session.inventory,
-          position: witness.session.body.pos,
-          blockSize: witness.engine.config.scale.blockSize,
-          clock: witness.session.sim.clock,
-        };
-        const [workbench] = [...witness.session.inventory.entities.all]
+        const { reachTuning } = globalThis.reachLib;
+        const { entityDistance, inventory } = witness.session;
+        const [workbench] = [...inventory.entities.all]
           .filter((value) => value.type === 'workbench')
-          .sort((a, b) => furnitureDistance(player, a) - furnitureDistance(player, b));
-        return (
-          workbench !== undefined &&
-          furnitureDistance(player, workbench) > reachTuning(player.inventory.registry).reachMetres + 0.3
-        );
+          .sort((a, b) => entityDistance(a) - entityDistance(b));
+        return workbench !== undefined && entityDistance(workbench) > reachTuning(inventory.registry).reachMetres + 0.3;
       },
       undefined,
       { polling: 100 },

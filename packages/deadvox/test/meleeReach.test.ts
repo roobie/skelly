@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { PLAYER, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
@@ -47,6 +48,7 @@ const makeSystem = (seed: number, pose: (typeof poses)[number], distanceMetres: 
       lit: false,
       lightSeenFrom: 40,
       eyeHeightMetres: 1.3,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
     }),
     isSolid: FLOOR,
     isOpaque: FLOOR,

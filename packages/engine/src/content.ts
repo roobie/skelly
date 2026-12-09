@@ -114,7 +114,6 @@ export {
   type WeatheringDef,
 } from './core/schema.ts';
 export {
-  assembledVehicle,
   loadVehicleBlueprint,
   type PlacedFitting,
   rollingRadius,

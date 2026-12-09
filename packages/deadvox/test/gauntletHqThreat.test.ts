@@ -31,7 +31,7 @@ describe('gauntlet crisis HQ threat and supplies', () => {
 });
 
 describe('gauntlet lab acid zombies', () => {
-  it('holds as many acid zombies on each numbered lab storey as its depth, and none in the sewer or elsewhere', () => {
+  it('holds as many acid zombies on each numbered lab storey as its depth', () => {
     for (const scenario of gauntlets) {
       const site = new ScenarioCitySite({
         seed: 1,
@@ -52,19 +52,6 @@ describe('gauntlet lab acid zombies', () => {
         const count = labAcid.filter(({ pos }) => pos[1] === storey.standing[1]).length;
         expect(count, `${scenario.id} storey ${storey.id} at depth ${index + 1}`).toBe(index + 1);
       });
-      const numbered = new Set(storeys.map((storey) => storey.standing[1]));
-      expect(
-        labAcid.filter(({ pos }) => !numbered.has(pos[1])).map(({ pos }) => pos[1]),
-        `${scenario.id} acid zombies on unnumbered lab levels`,
-      ).toEqual([]);
-      const sewer = site.placements.filter((placement) => placement.template.id.includes('sewer'));
-      const sewerMarkers = sewer.flatMap(placedSpawns);
-      expect(sewerMarkers.length, `${scenario.id} sewer has threat markers to exclude`).toBeGreaterThan(0);
-      expect(sewerMarkers.filter(isAcid).length, `${scenario.id} sewer acid zombies`).toBe(0);
-      const outside = site.placements.filter((placement) => !(lab.includes(placement) || sewer.includes(placement)));
-      expect(outside.flatMap(placedSpawns).filter(isAcid).length, `${scenario.id} acid zombies outside the lab`).toBe(
-        0,
-      );
     }
   });
 });

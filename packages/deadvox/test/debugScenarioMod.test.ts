@@ -3,12 +3,12 @@ import { placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import { bashBlock } from '@skelly/engine/internal/core/blockDamage.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { playerTuning } from '@skelly/engine/internal/core/playerTuning.ts';
 import { bindReach } from '@skelly/engine/internal/core/reach.ts';
 import { rubbleBlockIds } from '@skelly/engine/internal/core/rubble.ts';
-import { furnitureOf } from '@skelly/engine/internal/core/site.ts';
+import { furnitureSpawns, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { createSupport } from '@skelly/engine/internal/core/structureSupport.ts';
-import { type Placement, placedBlockAt, placedPieces } from '@skelly/engine/internal/core/templates.ts';
-import { playerTuning } from '@skelly/engine/internal/game/player.ts';
+import { type Placement, placedBlockAt } from '@skelly/engine/internal/core/templates.ts';
 import { doorPlan, Inventory } from '@skelly/engine/inventory';
 import {
   admitPacks,
@@ -44,6 +44,7 @@ import { bundledPackInputs } from '../src/product/content.ts';
 import { productModIntake } from '../src/product/mods.ts';
 import { readAvailablePacks, readBundledPacks } from '../tools/readBundledPacks.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { content as baseContent, makeConfig } from './fixtures/startupContent.ts';
 import { sweepGroup } from './sweeps.ts';
 
@@ -102,7 +103,13 @@ const lookAim = async (id: string) => {
     throw new Error('The aim starts inside a solid cell');
   }
   const inventory = new Inventory(registry);
-  bindReach({ inventory, position: feet, blockSize, clock: { ratio: requireDayCycle(registry).clockRatio, start: 0 } });
+  bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: feet,
+    blockSize,
+    clock: { ratio: requireDayCycle(registry).clockRatio, start: 0 },
+  });
   return {
     registry,
     site,
@@ -274,9 +281,7 @@ describe('authored debug scenario mod', () => {
     const room = layout.buildings.find(({ template }) => template === 'test_house_build_kit')!;
     const placement = placementOf(registry, room, layout.lootContext);
     const inventory = new Inventory(registry);
-    const columns = new Set(placedPieces(placement).map(({ pos }) => `${toChunk(pos[0])},${toChunk(pos[2])}`));
-    const doors = [...columns]
-      .flatMap((column) => furnitureOf({ seed: 1, registry }, placement, column.split(',').map(Number) as never, []))
+    const doors = furnitureSpawns({ seed: 1, registry }, placedFurniture(placement), [])
       .map(({ spec }) => inventory.entities.add(spec)!)
       .filter((entity) => entity.boarding);
     expect(doors.length).toBeGreaterThan(0);
@@ -320,9 +325,7 @@ describe('authored debug scenario mod', () => {
     const room = layout.buildings.find(({ template }) => template === 'test_house_window_kit')!;
     const placement = placementOf(registry, room, layout.lootContext);
     const inventory = new Inventory(registry);
-    const columns = new Set(placedPieces(placement).map(({ pos }) => `${toChunk(pos[0])},${toChunk(pos[2])}`));
-    const windows = [...columns]
-      .flatMap((column) => furnitureOf({ seed: 1, registry }, placement, column.split(',').map(Number) as never, []))
+    const windows = furnitureSpawns({ seed: 1, registry }, placedFurniture(placement), [])
       .map(({ spec }) => inventory.entities.add(spec)!)
       .filter((entity) => entity.window);
     const { entities } = inventory;

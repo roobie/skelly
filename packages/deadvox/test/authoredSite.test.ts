@@ -8,10 +8,11 @@ import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import {
   LOT_APRON_M,
   LOT_BLEND_M,
+  LOT_REACH_M,
   layoutHeight,
+  lotBlendDistance,
   polylineDistance,
   profileHeight,
-  rectDistance,
 } from '@skelly/engine/internal/core/authoredTerrain.mjs';
 import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
 import { couldFit } from '@skelly/engine/internal/core/items.ts';
@@ -27,7 +28,8 @@ import { compileTemplate, placedBlockAt, placedSpawns } from '@skelly/engine/int
 // biome-ignore lint/performance/noNamespaceImport: spyOn must observe the real placement entry point.
 import * as vegetation from '@skelly/engine/internal/core/vegetation.ts';
 import { parkedOutline } from '@skelly/engine/internal/core/vehicleProjection.ts';
-import { claimedId, ItemFactory } from '@skelly/engine/inventory';
+import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
+import { claimedId, Inventory, ItemFactory } from '@skelly/engine/inventory';
 import { buildingBounds, defaultFoundation, lotOf, standingHeight } from '@skelly/engine/terrain';
 import {
   CHUNK,
@@ -122,6 +124,45 @@ it('fills a parked vehicle only in a fitted vessel, with a liquid it takes and n
   expect(fill(tank.fitting.id, refused, 1)).toHaveLength(1);
   expect(fill(dry.id, tank.liquid, 1)).toHaveLength(1);
   expect(fill('fixture_missing_fitting', tank.liquid, 1)).toHaveLength(1);
+});
+
+/** A blueprint with a fitted part that opens and one that does not, from the parked-vehicle sources. */
+const openingFittings = () => {
+  const { registry: subset } = buildRegistry(vehicleSources);
+  const opening = (part: string) => subset.items.get(part)?.vehicle?.opening !== undefined;
+  const [blueprint, opens, fixed] = [...subset.vehicleBlueprints.values()].flatMap(({ id, fittings }) => {
+    const door = fittings.find(({ part }) => opening(part));
+    const other = fittings.find(({ part }) => !opening(part));
+    return door && other ? [[id, door.id, other.id] as const] : [];
+  })[0]!;
+  return { subset, blueprint, opens, fixed };
+};
+const openParked = (blueprint: string, open: string[]) => ({
+  blueprint,
+  placementKey: 'fixture.opened',
+  position: [1, 0.5, 1] as Vec3,
+  facing: 'e' as const,
+  open,
+});
+
+it('stands a parked vehicle open only at fitted parts that open', () => {
+  const { blueprint, opens, fixed } = openingFittings();
+  const data = validationLayout('fixture_opened');
+  const standOpen = (open: string[]) => {
+    data.vehicles = [openParked(blueprint, open)];
+    return admitParked(data).issues.filter(({ path }) => path.includes('.open['));
+  };
+  expect(standOpen([opens])).toEqual([]);
+  expect(standOpen([fixed])).toHaveLength(1);
+  expect(standOpen(['fixture_missing_fitting'])).toHaveLength(1);
+});
+
+it('registers a parked vehicle with the parts its layout stands open open, and no others', () => {
+  const { subset, blueprint, opens } = openingFittings();
+  const inventory = new Inventory(subset);
+  registerLayoutVehicles(inventory, [openParked(blueprint, [opens])], 0.5);
+  const vehicle = inventory.vehicles.get(inventory.vehicles.idForPlacementKey('fixture.opened')!);
+  expect(vehicle!.fittings.filter(({ open }) => open).map(({ id }) => id)).toEqual([opens]);
 });
 
 it('levels the ground under a parked vehicle to the floor its wheels stand on', () => {
@@ -360,23 +401,23 @@ const expectAuthoredSiteHeight = (terrain: AuthoredTerrainCase, x: number, z: nu
   expect(
     terrainFor(terrain.site, terrain.site.registry, scale, terrain.site.seed).surface!.height(x, z, terrain.natural),
   ).toBe(authoredSiteHeight(terrain, x, z));
-const expectBuildingApronsUnnoised = (terrain: AuthoredTerrainCase): void => {
+const expectLotReachUnnoised = (terrain: AuthoredTerrainCase): void => {
   let checked = 0;
   for (const building of terrain.sourceLayout.buildings) {
     const bounds = buildingBounds(building, registry.templates.get(building.template)!.size);
     for (
-      let x = Math.floor((bounds.x0 - LOT_APRON_M) / scale.blockSize);
-      x < Math.ceil((bounds.x1 + LOT_APRON_M) / scale.blockSize);
+      let x = Math.floor((bounds.x0 - LOT_REACH_M) / scale.blockSize);
+      x < Math.ceil((bounds.x1 + LOT_REACH_M) / scale.blockSize);
       x++
     ) {
       for (
-        let z = Math.floor((bounds.z0 - LOT_APRON_M) / scale.blockSize);
-        z < Math.ceil((bounds.z1 + LOT_APRON_M) / scale.blockSize);
+        let z = Math.floor((bounds.z0 - LOT_REACH_M) / scale.blockSize);
+        z < Math.ceil((bounds.z1 + LOT_REACH_M) / scale.blockSize);
         z++
       ) {
         const centreX = (x + 0.5) * scale.blockSize;
         const centreZ = (z + 0.5) * scale.blockSize;
-        if (rectDistance(bounds, centreX, centreZ, scale.blockSize) <= LOT_APRON_M) {
+        if (lotBlendDistance(bounds, centreX, centreZ) < LOT_BLEND_M) {
           expectAuthoredSiteHeight(terrain, x, z);
           checked += 1;
         }
@@ -1031,6 +1072,11 @@ describe('authored layout acceptance', () => {
       'outside site bounds',
     );
   });
+  it('rejects a yard reaching outside the bounds', () => {
+    const fixture = acceptedSiteFixture();
+    const { x0, z0, x1, z1 } = fixture.bounds;
+    invalid({ ...fixture, yards: [{ x0, z0, x1: x1 + 1, z1 }] }, 'outside site bounds');
+  });
   it('checks the track width, not only its centreline, against bounds', () => {
     const fixture = acceptedSiteFixture();
     const { x1, z0, z1 } = fixture.bounds;
@@ -1099,7 +1145,7 @@ describe('authored layout acceptance', () => {
   });
 });
 
-it('fades authored terrain noise around structures, tracks and spawn while varying open ground', () => {
+it("keeps noise off each lot's reach, tracks and spawns while varying open ground", () => {
   const ridge = registry.layouts.get('hunting_cabins')!;
   const site = new AuthoredSite(73, registry, scale, ridge);
   const terrain: AuthoredTerrainCase = {
@@ -1110,7 +1156,7 @@ it('fades authored terrain noise around structures, tracks and spawn while varyi
     ),
     natural: ridge.ground / scale.blockSize,
   };
-  expectBuildingApronsUnnoised(terrain);
+  expectLotReachUnnoised(terrain);
   expectTracksUnnoised(terrain);
   expectSpawnMarginsUnnoised(terrain);
   expect(openGroundHasNoise(terrain)).toBe(true);
@@ -1201,6 +1247,51 @@ it('keeps trees out of an authored building covered by woodland', () => {
   expect(rectsOverlap(buildingInBlocks, witness.bounds)).toBe(true);
   expect(site.trees.length).toBeGreaterThan(0);
   expect(site.trees.some((tree) => rectsOverlap(buildingInBlocks, tree.bounds))).toBe(false);
+});
+
+it("keeps trees off a layout's yard while the woodland round it still grows", () => {
+  const ridge = registry.layouts.get('hunting_cabins')!;
+  const { bounds } = ridge;
+  const woodland: SiteLayoutDef = {
+    ...ridge,
+    id: 'yard-in-woodland-fixture',
+    buildings: [],
+    tracks: [],
+    actors: [],
+    woodlands: [
+      {
+        polygon: [
+          [bounds.x0, bounds.z0],
+          [bounds.x1, bounds.z0],
+          [bounds.x1, bounds.z1],
+          [bounds.x0, bounds.z1],
+        ],
+        profile: 'woodland',
+      },
+    ],
+  };
+  // The middle half of the land each way, so trees can stand both inside and around it.
+  const quarterX = (bounds.x1 - bounds.x0) / 4;
+  const quarterZ = (bounds.z1 - bounds.z0) / 4;
+  const yard = {
+    x0: bounds.x0 + quarterX,
+    z0: bounds.z0 + quarterZ,
+    x1: bounds.x1 - quarterX,
+    z1: bounds.z1 - quarterZ,
+  };
+  const yardInBlocks = {
+    x0: yard.x0 / scale.blockSize,
+    x1: yard.x1 / scale.blockSize,
+    z0: yard.z0 / scale.blockSize,
+    z1: yard.z1 / scale.blockSize,
+  };
+  const seed = 73;
+  const inYard = (grown: AuthoredSite) => grown.trees.filter((tree) => rectsOverlap(yardInBlocks, tree.bounds));
+  // Without the yard the woodland grows there, so the yard alone clears it.
+  expect(inYard(new AuthoredSite(seed, registry, scale, woodland)).length).toBeGreaterThan(0);
+  const site = new AuthoredSite(seed, registry, scale, { ...woodland, yards: [yard] });
+  expect(site.trees.length).toBeGreaterThan(0);
+  expect(inYard(site)).toEqual([]);
 });
 
 it('grounds the exported ridge lots, track and slope trees with order-independent overlapping profiles', () => {

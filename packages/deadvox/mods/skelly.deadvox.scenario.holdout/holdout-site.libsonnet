@@ -22,6 +22,9 @@ local worn4x4 = {
 local plant = import 'holdout-plant.libsonnet';
 local home = import 'holdout-home.libsonnet';
 local destinations = import 'holdout-destinations.libsonnet';
+local perimeter = import 'holdout-perimeter.libsonnet';
+local militaryComplex = import 'holdout-military-complex.libsonnet';
+local researchCampus = import 'holdout-research-campus.libsonnet';
 // A few small groups walk the land between destinations, so the open ground is not safe by default.
 local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
 // A plant hand: enough mechanics to know the spares and fit any part the plant can fail on.
@@ -44,6 +47,9 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
   home: home,
   plant: plant,
   destinations: destinations,
+  perimeter: perimeter,
+  militaryComplex: militaryComplex,
+  researchCampus: researchCampus,
   // A null director leaves the site with no waves, for looks that must not be cut short.
   scenario(director):: {
     id: 'holdout',
@@ -62,6 +68,28 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
       { polygon: [[-340, -260], [-40, -260], [-40, -40], [-340, -40]], profile: 'meadow' },
       { polygon: [[200, 40], [400, 40], [400, 220], [200, 220]], profile: 'meadow' },
     ],
+    // Rolling hills cut by a valley or two, with a ridge line or two, ponds and a small lake in the hollows; see
+    // `packages/deadvox/docs/holdout.md`, "Relief". A look that shrinks these bounds hides it, since its landforms are
+    // sized to this land.
+    relief: {
+      // With the ground's noise added, open slopes stay well under a block a column; a lot checks its own blend.
+      maxGrade: 0.45,
+      // Edge anchors stand on the bounds' rim, so the band keeps their arrivals on calm ground.
+      edgeMetres: 40,
+      // The plant stores hold no calm ground of their own, so this reaches past the near edge of their band from the
+      // shelter: some of their tries always fall on level land.
+      aroundFixedMetres: 30,
+      attempts: 64,
+      forms: [
+        { kind: 'ridge', id: 'ridges', count: [1, 2], lengthMetres: [350, 600], widthMetres: [80, 110], bendMetres: 80, riseMetres: [8, 12] },
+        { kind: 'valley', id: 'valleys', count: [1, 2], lengthMetres: [450, 750], widthMetres: [60, 90], bendMetres: 120, depthMetres: [4, 7] },
+        { kind: 'hill', id: 'hills', count: [4, 7], radiusMetres: [60, 120], aspect: [1, 1.6], riseMetres: [4, 9] },
+      ],
+      water: [
+        { id: 'ponds', count: [2, 3], radiusMetres: [28, 36], aspect: [1, 1.4], depthMetres: [4, 5], leastDepthMetres: 0.5, freeboardMetres: 0.25, shoreMetres: 3 },
+        { id: 'lake', count: [1, 1], radiusMetres: [50, 65], aspect: [1, 1.5], depthMetres: [5, 6.5], leastDepthMetres: 1, freeboardMetres: 0.25, shoreMetres: 4 },
+      ],
+    },
     start: { ask: 'shelter' },
     placement: { apronMetres: 2, attempts: 1000 },
     asks: [
@@ -71,6 +99,10 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
         kind: 'place', id: 'plant_stores', template: plant.stores.id, supplies: ['plant_spares'],
         distance: { from: 'shelter', curve: [[0, 0], [20, 2], [80, 2], [150, 0]] },
       },
+      // The large sites take their whole cells before the fill draws the rest, in the order asked, and lean to the far
+      // cells as the great prizes in them do; see `packages/deadvox/docs/holdout.md`, "Large sites".
+      militaryComplex.ask(destinations.beyond(250, 350), destinations.cellMetres),
+      researchCampus.ask(destinations.beyond(250, 350), destinations.cellMetres),
       destinations.fill,
     ],
     guarantee: { plant_spares: 1 },

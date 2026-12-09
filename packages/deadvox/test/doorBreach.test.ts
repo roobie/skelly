@@ -7,6 +7,7 @@ import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { buildFixtureRegistry, FIXTURE_BLOW_SOUND, fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
 import { bashStrikeFixture } from './fixtures/bodyStrike.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { capture, createRuntime, encodeFixture, formatVersion } from './snapshotTestSupport.ts';
@@ -86,6 +87,7 @@ const chaseThroughDoor = (strength: number, seconds: number) => {
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   });
   const bash = bashStrikeFixture(registry, { impulse: strength });

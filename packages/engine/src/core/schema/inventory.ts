@@ -81,8 +81,6 @@ export const InventoryTuningSchema = pipe(
     autoPlacementTallMinFreeAreaGainCells: pipe(number(), integer(), minValue(0)),
     /** Metres from the chest to the nearest point of a pile, furniture box or body for inventory actions. */
     reachMetres: Positive,
-    /** Metres above the feet at which reach is measured. */
-    chestHeightMetres: Positive,
     /** Metres within which a looked-at furniture piece can be used. */
     useReachMetres: Positive,
     /** Searching a container takes `minSimSeconds` for an empty one, rising linearly to `maxSimSeconds` at `cellsForMax` pocket cells. */
