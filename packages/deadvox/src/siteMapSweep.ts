@@ -2,6 +2,7 @@
 // the functions the map itself draws with, so a sweep never counts a seed differently from the map; why the sectors,
 // the outlier rules and the worker: `docs/review-map.md`, "Summary across seeds".
 
+import { promisedJoin } from '@skelly/engine/world';
 import {
   COMPASS_POINTS,
   type CompassPoint,
@@ -24,11 +25,19 @@ export interface SweepRecord {
   rows: ({ ask: string; pool: string; asked: number; placed: number } & RowShortfall)[];
   /** Each relief row's forms or bodies asked for and drawn. */
   relief: { row: string; asked: number; drawn: number }[];
+  /**
+   * Each road a roads ask could not join to the network, by its class, the kind of join it came from, and target, with
+   * why.
+   */
+  unjoined: { road: string; kind: 'through' | 'ask' | 'fill'; target: string; reason: string }[];
+  /** Milliseconds the seed's site took to build or fail, composition included; absent when it was not timed. */
+  buildRealMs?: number;
 }
 
 /** One seed's record from building its site; a refusal is a record, and so is any other failure. */
 export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord => {
   let site: SiteMapSite;
+  const started = performance.now();
   try {
     site = build();
   } catch (error) {
@@ -38,8 +47,11 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
       destinations: [],
       rows: [],
       relief: [],
+      unjoined: [],
+      buildRealMs: performance.now() - started,
     };
   }
+  const buildRealMs = performance.now() - started;
   const rows = (site.composition?.fills ?? []).flatMap(({ ask, rows: fillRows }) =>
     fillRows.map((row) => ({ ask, pool: row.pool, asked: row.asked, placed: row.placed, ...rowShortfall(row) })),
   );
@@ -51,12 +63,28 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
     ),
     rows,
     relief: (site.composition?.relief ?? []).map(({ row, asked, drawn }) => ({ row, asked, drawn })),
+    unjoined: (site.composition?.roads ?? []).flatMap(({ road, joins }) =>
+      joins.flatMap(({ kind, target, outcome, reason }) =>
+        outcome === 'unjoined' ? [{ road, kind, target, reason: reason ?? '' }] : [],
+      ),
+    ),
+    buildRealMs,
   };
 };
 
 type KeyKind = 'every' | 'place' | 'class';
 
-type SweepOutlierReason = 'refused' | 'crowded' | 'short' | 'near' | 'far' | 'gap' | 'error' | 'relief';
+type SweepOutlierReason =
+  | 'refused'
+  | 'crowded'
+  | 'short'
+  | 'near'
+  | 'far'
+  | 'gap'
+  | 'error'
+  | 'disconnected'
+  | 'relief'
+  | 'road';
 
 export interface SweepOutlier {
   seed: number;
@@ -109,6 +137,10 @@ export interface SweepSummary {
   built: number;
   refused: number[];
   errored: number[];
+  /** Built seeds whose network left a named ask, or the through road, unjoined: a failure of the site's design. */
+  disconnected: number[];
+  /** The median and slowest build of the timed seeds, whatever their outcome; absent when none was timed. */
+  buildRealMs: { median: number; max: number } | undefined;
   /** Every destination first, then each key in the order the seeds first show it. */
   keys: SweepKey[];
 }
@@ -334,6 +366,25 @@ const readersOf = (records: readonly SweepRecord[]): KeyReader[] => {
 };
 
 /**
+ * A built seed's roads left unjoined: a promised join off the network is a failure of the site's design, any other an
+ * outlier; see `packages/engine/src/core/composeLayout.ts`, `promisedJoin`.
+ */
+const roadOutliers = ({ seed, unjoined }: SweepRecord): SweepOutlier[] => {
+  const named = (promised: boolean) => unjoined.filter(({ kind }) => promisedJoin(kind) === promised);
+  const outlier = (reason: 'disconnected' | 'road', roads: SweepRecord['unjoined']): SweepOutlier[] =>
+    roads.length > 0
+      ? [
+          {
+            seed,
+            reason,
+            detail: roads.map(({ road, target, reason: why }) => `${road} to ${target} (${why})`).join(', '),
+          },
+        ]
+      : [];
+  return [...outlier('disconnected', named(true)), ...outlier('road', named(false))];
+};
+
+/**
  * Sums the records into one summary. Records are taken in seed order whatever order they arrive in, since a worker
  * pool returns seeds as they finish.
  */
@@ -374,11 +425,17 @@ export const sweepSummary = (unordered: readonly SweepRecord[]): SweepSummary =>
         ]
       : [];
   });
+  const roads = built.flatMap(roadOutliers);
+  const timed = records
+    .flatMap(({ buildRealMs }) => (buildRealMs === undefined ? [] : [buildRealMs]))
+    .sort((a, b) => a - b);
   return {
     seeds: records.length,
     built: built.length,
     refused: records.filter(({ refused }) => refused).map(({ seed }) => seed),
     errored: records.filter(({ error }) => error !== undefined).map(({ seed }) => seed),
-    keys: [keySummary(records, built, every, [...errors, ...relief]), ...keys],
+    disconnected: [...new Set(roads.flatMap(({ seed, reason }) => (reason === 'disconnected' ? [seed] : [])))],
+    buildRealMs: timed.length > 0 ? { median: nearestRank(timed, 0.5), max: timed.at(-1)! } : undefined,
+    keys: [keySummary(records, built, every, [...errors, ...relief, ...roads]), ...keys],
   };
 };

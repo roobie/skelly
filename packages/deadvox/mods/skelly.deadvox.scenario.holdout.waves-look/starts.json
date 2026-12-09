@@ -4,7 +4,7 @@
       "anchors": [
         {
           "clearOf": ["building"],
-          "id": "north_road",
+          "id": "north_side",
           "kind": "edge",
           "minDistance": 12,
           "side": "n",
@@ -13,7 +13,7 @@
         },
         {
           "clearOf": ["building"],
-          "id": "east_road",
+          "id": "east_side",
           "kind": "edge",
           "minDistance": 12,
           "side": "e",
@@ -22,7 +22,7 @@
         },
         {
           "clearOf": ["building"],
-          "id": "south_road",
+          "id": "south_side",
           "kind": "edge",
           "minDistance": 12,
           "side": "s",
@@ -31,7 +31,7 @@
         },
         {
           "clearOf": ["building"],
-          "id": "west_road",
+          "id": "west_side",
           "kind": "edge",
           "minDistance": 12,
           "side": "w",
@@ -96,7 +96,7 @@
             }
           }
         ],
-        "edges": ["north_road", "east_road", "south_road", "west_road"],
+        "edges": ["north_side", "east_side", "south_side", "west_side"],
         "horizonGameHours": 1.5,
         "roster": [
           {
