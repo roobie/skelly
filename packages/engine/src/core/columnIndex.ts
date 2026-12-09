@@ -44,8 +44,10 @@ interface Bucket<T> {
 /**
  * Derived, never saved: each member filed under every column `columnsOf` gives for it. Columns are coarse, so a
  * caller still tests each member's own bounds. Each column keeps its members in the order they were filed, because a
- * site's placement order fixes the identities its supply takes in saves and replays. A column's list is replaced,
- * never changed in place, so a list a caller holds stays as it was.
+ * site's placement order fixes the identities its supply takes in saves and replays. Members are filed by identity,
+ * and one stays under the columns it was filed under until it is `put` again, whatever `columnsOf` answers meanwhile.
+ * A column's list is replaced, never changed in place, so `in` hands a list out without copying and a list a caller
+ * holds stays as it was; reads are the hot path, so a move pays the copy.
  */
 export class ColumnIndex<T> {
   private readonly buckets = new Map<string, Bucket<T>>();
