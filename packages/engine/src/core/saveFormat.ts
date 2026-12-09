@@ -698,6 +698,7 @@ const vehiclePlacementFields = {
   at: vec3,
   mirror: opt(enumeration([true])),
   supportedBy: arr(str({ id: true })),
+  behind: opt(str({ id: true })),
   drive: opt(obj({ from: str({ id: true }), output: opt(str({ id: true })) })),
   service: opt(
     obj({

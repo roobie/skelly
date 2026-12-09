@@ -1,10 +1,18 @@
 import { buildRegistry } from '@skelly/engine/content';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { Inventory, useOption } from '@skelly/engine/inventory';
+import { decodeSave } from '@skelly/engine/save';
 import type { Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
-import { createRuntime, registry } from './snapshotTestSupport.ts';
+import {
+  capture,
+  contentLookup,
+  createRuntime,
+  encodeFixture,
+  formatVersion,
+  registry,
+} from './snapshotTestSupport.ts';
 
 /** A blueprint with a fitting that comes stowed and is closed away behind another. */
 const [blueprint, locker] = [...registry.vehicleBlueprints.values()].flatMap((candidate) =>
@@ -59,13 +67,17 @@ describe('vehicle lockers', () => {
     });
   });
 
-  it('keep their contents and what closes them away across a save', () => {
-    const { inventory, vehicleId, pocketOf, slot, type } = spawned();
-    const saved = JSON.parse(
-      JSON.stringify({ inventory: inventory.snapshotState(), vehicles: inventory.vehicles.snapshotState() }),
-    );
-    const restored = Inventory.restoreState(registry, saved.inventory, undefined, { vehicles: saved.vehicles });
-    const vehicle = restored.vehicles.get(vehicleId)!;
+  it('keep their contents and what closes them away across a save', async () => {
+    const runtime = createRuntime();
+    const vehicleId = runtime.inventory.registerVehicle({
+      blueprint: blueprint.id,
+      placementKey: 'fixture.lockers',
+      origin: [0, 0, 0],
+      facing: 'n',
+    });
+    const { pocketOf, slot, type } = spawned();
+    const decoded = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
+    const vehicle = createRuntime(decoded.snapshot).inventory.vehicles.get(vehicleId)!;
     const kept = vehicle.fittings.find(({ id }) => id === locker.id)!;
     expect(kept.behind).toBe(locker.behind);
     expect(vehicle.sites.find(({ id }) => id === locker.id)!.behind).toBe(locker.behind);
