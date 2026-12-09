@@ -10,7 +10,7 @@ import { MESH_REACH } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
 import type { CarModel, WheelFitting } from './carModel.ts';
 import type { SpikeApi } from './contactModel.ts';
-import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
+import { CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import type { DriveInput } from './driveInput.ts';
 import { LAP_LIFT_METRES } from './lap.ts';
 import { SpikeWorld } from './spikeWorld.ts';
@@ -335,14 +335,15 @@ const replayOf = (
   return { trace, movedMetres: Math.sqrt(farthestSquared), gears: [...gears], rangesWhenAsked, stalled };
 };
 
-/** Every scenario on every contact model and surface, keyed `"<scenario> <model> <surface>"`. */
-export function runContactReplay(api: SpikeApi) {
+/**
+ * Every scenario on every surface under one contact model, keyed `"<scenario> <model> <surface>"`. It takes one model
+ * so each model's agreement can be its own bounded browser step.
+ */
+export function runContactReplay(api: SpikeApi, contact: ContactModelName) {
   const replays: Record<string, ContactReplay> = {};
   for (const [name, scenario] of Object.entries(SCENARIOS)) {
-    for (const contact of CONTACT_MODEL_NAMES) {
-      for (const surface of SURFACE_KINDS) {
-        replays[`${name} ${contact} ${surface}`] = replayOf(api, scenario, contact, surface);
-      }
+    for (const surface of SURFACE_KINDS) {
+      replays[`${name} ${contact} ${surface}`] = replayOf(api, scenario, contact, surface);
     }
   }
   return replays;

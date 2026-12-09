@@ -12,6 +12,7 @@ import { listeningPort } from './stageServer.mjs';
  * @import { RapierApi } from '../../src/core/rapier.ts'
  * @import * as Driving from '../../src/feasibility/driving.ts'
  * @import * as ContactReplay from '../../src/debug/driveSpike/contactReplay.ts'
+ * @import { ContactModelName } from '../../src/debug/driveSpike/contactModels.ts'
  * @import * as Trace from '../../src/feasibility/trace.ts'
  * @import * as RawRapier from '../../vendor/rapier-f64/rapier_wasm3d.js'
  */
@@ -113,6 +114,36 @@ function inspectReplays(replays) {
 }
 
 /**
+ * Loads the vendored Rapier into Node for the probes, returning the API and the WASM bytes it was built from.
+ * @param {ViteDevServer} vite
+ */
+async function nodeRapier(vite) {
+  const wasm = await readFile(new URL('../../vendor/rapier-f64/rapier_wasm3d_bg.wasm', import.meta.url));
+  const raw = /** @type {typeof RawRapier} */ (await vite.ssrLoadModule('/vendor/rapier-f64/rapier_wasm3d.js'));
+  // biome-ignore lint/style/useNamingConvention: wasm-bindgen API
+  await raw.default({ module_or_path: wasm });
+  const api = /** @type {RapierApi} */ (await vite.ssrLoadModule('/vendor/rapier-f64/rapier.js'));
+  return { api, wasm };
+}
+
+/**
+ * The browser engines a probe compares with Node, each launched in turn.
+ * @param {Readonly<Record<string, () => Promise<Browser>>>} engines
+ * @param {readonly string[]} selected
+ */
+function browserLaunches(engines, selected) {
+  return (selected.length > 0 ? selected : Object.keys(engines))
+    .filter((name) => name !== 'node')
+    .map((engine) => {
+      const launch = Object.hasOwn(engines, engine) ? engines[engine] : undefined;
+      assert(launch, `Unknown engine: ${engine}`);
+      return /** @type {const} */ ([engine, launch]);
+    });
+}
+
+const RAPIER_URLS = { rawUrl: '/vendor/rapier-f64/rapier_wasm3d.js', apiUrl: '/vendor/rapier-f64/rapier.js' };
+
+/**
  * @param {ViteDevServer} vite
  * @param {Readonly<Record<string, () => Promise<Browser>>>} engines
  * @param {readonly string[]} selected
@@ -120,30 +151,13 @@ function inspectReplays(replays) {
 export async function runDrivingProbes(vite, engines, selected) {
   const artifacts = new URL('../../test-results/vehicle-driving/', import.meta.url);
   await mkdir(artifacts, { recursive: true });
-  const wasm = await readFile(new URL('../../vendor/rapier-f64/rapier_wasm3d_bg.wasm', import.meta.url));
-  const raw = /** @type {typeof RawRapier} */ (await vite.ssrLoadModule('/vendor/rapier-f64/rapier_wasm3d.js'));
-  // biome-ignore lint/style/useNamingConvention: wasm-bindgen API
-  await raw.default({ module_or_path: wasm });
-  const api = /** @type {RapierApi} */ (await vite.ssrLoadModule('/vendor/rapier-f64/rapier.js'));
+  const { api, wasm } = await nodeRapier(vite);
   const { runDriving, driving, traceBits } = /** @type {typeof Driving} */ (
     await vite.ssrLoadModule('/src/feasibility/driving.ts')
   );
   const baseline = runDriving(api);
   const bits = traceBits(baseline);
   assert.deepEqual(traceBits(runDriving(api)), bits, 'Node repeat agrees at every field');
-  const { runContactReplay } = /** @type {typeof ContactReplay} */ (
-    await vite.ssrLoadModule('/src/debug/driveSpike/contactReplay.ts')
-  );
-  const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
-  const replays = runContactReplay(api);
-  inspectReplays(replays);
-  /** @param {ReturnType<typeof runContactReplay>} other */
-  const replayDivergences = (other) =>
-    Object.entries(replays).flatMap(([cell, expected]) => {
-      const divergence = firstDivergence(expected.trace, other[cell]?.trace ?? []);
-      return divergence ? [{ cell, ...divergence }] : [];
-    });
-  assert.deepEqual(replayDivergences(runContactReplay(api)), [], 'Node repeat of the contact replays agrees');
   const collisionFindings = inspect(baseline, driving);
   const identity = {
     wasmSha256: createHash('sha256').update(wasm).digest('hex'),
@@ -161,35 +175,23 @@ export async function runDrivingProbes(vite, engines, selected) {
   );
   await writeFile(new URL('summary.json', artifacts), JSON.stringify({ summary, collisionFindings }, null, 2));
   const port = listeningPort(vite);
-  for (const engine of (selected.length > 0 ? selected : Object.keys(engines)).filter((name) => name !== 'node')) {
-    const launch = Object.hasOwn(engines, engine) ? engines[engine] : undefined;
-    assert(launch, `Unknown engine: ${engine}`);
+  for (const [engine, launch] of browserLaunches(engines, selected)) {
     const browser = await launch();
     try {
       const page = await browser.newPage();
       await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
-      /** @type {{ suite: DrivingSuite; bits: ReturnType<typeof Driving.traceBits>; replays: ReturnType<typeof ContactReplay.runContactReplay> }} */
+      /** @type {{ suite: DrivingSuite; bits: ReturnType<typeof Driving.traceBits> }} */
       const result = JSON.parse(
         await page.evaluate(
-          async ({ rawUrl, apiUrl, drivingUrl, replayUrl }) => {
+          async ({ rawUrl, apiUrl, drivingUrl }) => {
             const browserRaw = await import(rawUrl);
             await browserRaw.default();
             const browserApi = await import(apiUrl);
             const module = await import(drivingUrl);
             const suite = module.runDriving(browserApi);
-            const replay = await import(replayUrl);
-            return JSON.stringify({
-              suite,
-              bits: module.traceBits(suite),
-              replays: replay.runContactReplay(browserApi),
-            });
+            return JSON.stringify({ suite, bits: module.traceBits(suite) });
           },
-          {
-            rawUrl: '/vendor/rapier-f64/rapier_wasm3d.js',
-            apiUrl: '/vendor/rapier-f64/rapier.js',
-            drivingUrl: '/src/feasibility/driving.ts',
-            replayUrl: '/src/debug/driveSpike/contactReplay.ts',
-          },
+          { ...RAPIER_URLS, drivingUrl: '/src/feasibility/driving.ts' },
         ),
       );
       await writeFile(
@@ -198,9 +200,6 @@ export async function runDrivingProbes(vite, engines, selected) {
       );
       assert.deepEqual(result.bits, bits, `${engine}: all trajectory fields agree bit-for-bit with Node`);
       process.stdout.write(`${engine} ${browser.version()}: driving trajectories agree bit-for-bit\n`);
-      const divergences = replayDivergences(result.replays);
-      assert.deepEqual(divergences, [], `${engine}: every contact model's replay agrees bit-for-bit with Node`);
-      process.stdout.write(`${engine}: contact model replays agree bit-for-bit\n`);
       if (engine === 'chromium') {
         await page.goto(`http://127.0.0.1:${port}/src/feasibility/driving.html`);
         await page.waitForFunction(() => document.querySelector('#state')?.textContent?.includes('"tick": 0'));
@@ -225,4 +224,65 @@ export async function runDrivingProbes(vite, engines, selected) {
   }
   process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
   process.stdout.write(`${JSON.stringify({ collisionFindings })}\n`);
+}
+
+/**
+ * Replays the drive spike's scenarios under one contact model in Node twice and in each selected browser, and checks
+ * that every replay agrees bit for bit and does what its scenario is there to trace.
+ * @param {ViteDevServer} vite
+ * @param {Readonly<Record<string, () => Promise<Browser>>>} engines
+ * @param {readonly string[]} selected
+ * @param {ContactModelName} contact
+ */
+export async function runContactReplays(vite, engines, selected, contact) {
+  const artifacts = new URL('../../test-results/vehicle-contact/', import.meta.url);
+  await mkdir(artifacts, { recursive: true });
+  const { api } = await nodeRapier(vite);
+  const { runContactReplay } = /** @type {typeof ContactReplay} */ (
+    await vite.ssrLoadModule('/src/debug/driveSpike/contactReplay.ts')
+  );
+  const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
+  const replays = runContactReplay(api, contact);
+  inspectReplays(replays);
+  /** @param {ReturnType<typeof runContactReplay>} other */
+  const replayDivergences = (other) =>
+    Object.entries(replays).flatMap(([cell, expected]) => {
+      const divergence = firstDivergence(expected.trace, other[cell]?.trace ?? []);
+      return divergence ? [{ cell, ...divergence }] : [];
+    });
+  assert.deepEqual(
+    replayDivergences(runContactReplay(api, contact)),
+    [],
+    `Node repeat of the ${contact} replays agrees`,
+  );
+  const port = listeningPort(vite);
+  for (const [engine, launch] of browserLaunches(engines, selected)) {
+    const browser = await launch();
+    try {
+      const page = await browser.newPage();
+      await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
+      /** @type {ReturnType<typeof ContactReplay.runContactReplay>} */
+      const other = JSON.parse(
+        await page.evaluate(
+          async ({ rawUrl, apiUrl, replayUrl, model }) => {
+            const browserRaw = await import(rawUrl);
+            await browserRaw.default();
+            const browserApi = await import(apiUrl);
+            const replay = await import(replayUrl);
+            return JSON.stringify(replay.runContactReplay(browserApi, model));
+          },
+          { ...RAPIER_URLS, replayUrl: '/src/debug/driveSpike/contactReplay.ts', model: contact },
+        ),
+      );
+      await writeFile(
+        new URL(`${contact}-${engine}.json`, artifacts),
+        JSON.stringify({ version: browser.version(), replays: other }),
+      );
+      const divergences = replayDivergences(other);
+      assert.deepEqual(divergences, [], `${engine}: the ${contact} model's replays agree bit-for-bit with Node`);
+      process.stdout.write(`${engine} ${browser.version()}: ${contact} contact replays agree bit-for-bit\n`);
+    } finally {
+      await browser.close();
+    }
+  }
 }

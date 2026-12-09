@@ -6,10 +6,11 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from './chromium.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
-import { defaultGroups } from './vehicle-feasibility-groups.mjs';
+import { CONTACT_GROUP_PREFIX, defaultGroups } from './vehicle-feasibility-groups.mjs';
 
 /**
  * @import { Browser } from 'playwright'
+ * @import * as ContactModels from '../../src/debug/driveSpike/contactModels.ts'
  * @import * as Runner from '../../src/feasibility/runner.ts'
  * @import * as Trace from '../../src/feasibility/trace.ts'
  * @import * as Fingerprint from '../../tools/simulationFingerprint.ts'
@@ -63,9 +64,26 @@ const engines = {
 try {
   await vite.listen();
   await mkdir(artifactDirectory, { recursive: true });
-  if (selectedGroups.includes('driving')) {
-    const { runDrivingProbes } = await import('./vehicle-driving.mjs');
-    await runDrivingProbes(vite, engines, selected);
+  const contactGroups = selectedGroups.filter((name) => name.startsWith(CONTACT_GROUP_PREFIX));
+  if (selectedGroups.includes('driving') || contactGroups.length > 0) {
+    const { runContactReplays, runDrivingProbes } = await import('./vehicle-driving.mjs');
+    const { CONTACT_MODEL_NAMES } = /** @type {typeof ContactModels} */ (
+      await vite.ssrLoadModule('/src/debug/driveSpike/contactModels.ts')
+    );
+    // A contact model without a group would never be compared across engines.
+    assert.deepEqual(
+      new Set(groupNames.filter((name) => name.startsWith(CONTACT_GROUP_PREFIX))),
+      new Set(CONTACT_MODEL_NAMES.map((model) => `${CONTACT_GROUP_PREFIX}${model}`)),
+      'a contact group for each contact model',
+    );
+    if (selectedGroups.includes('driving')) {
+      await runDrivingProbes(vite, engines, selected);
+    }
+    for (const name of contactGroups) {
+      const model = /** @type {ContactModels.ContactModelName} */ (name.slice(CONTACT_GROUP_PREFIX.length));
+      // biome-ignore lint/performance/noAwaitInLoops: models run serially to avoid competing workloads
+      await runContactReplays(vite, engines, selected, model);
+    }
   }
   if (selectedGroups.includes('f64') || selectedGroups.includes('local-rapier')) {
     const { runLocal } = await import('../../tools/rapier-f64/local.mjs');
