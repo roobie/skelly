@@ -2,6 +2,7 @@
 // the functions the map itself draws with, so a sweep never counts a seed differently from the map; why the sectors,
 // the outlier rules and the worker: `docs/review-map.md`, "Summary across seeds".
 
+import { promisedJoin } from '@skelly/engine/world';
 import {
   COMPASS_POINTS,
   type CompassPoint,
@@ -365,12 +366,11 @@ const readersOf = (records: readonly SweepRecord[]): KeyReader[] => {
 };
 
 /**
- * A built seed's roads left unjoined. A named ask or the through road off the network is a failure of the site's
- * design, which promises the home and every large site a road; a fill's cell off it is an outlier, since its tracks
- * reach only some small destinations and one that finds no way is no broken promise.
+ * A built seed's roads left unjoined: a promised join off the network is a failure of the site's design, any other an
+ * outlier; see `packages/engine/src/core/composeLayout.ts`, `promisedJoin`.
  */
 const roadOutliers = ({ seed, unjoined }: SweepRecord): SweepOutlier[] => {
-  const named = (fill: boolean) => unjoined.filter(({ kind }) => (kind === 'fill') === fill);
+  const named = (promised: boolean) => unjoined.filter(({ kind }) => promisedJoin(kind) === promised);
   const outlier = (reason: 'disconnected' | 'road', roads: SweepRecord['unjoined']): SweepOutlier[] =>
     roads.length > 0
       ? [
@@ -381,7 +381,7 @@ const roadOutliers = ({ seed, unjoined }: SweepRecord): SweepOutlier[] => {
           },
         ]
       : [];
-  return [...outlier('disconnected', named(false)), ...outlier('road', named(true))];
+  return [...outlier('disconnected', named(true)), ...outlier('road', named(false))];
 };
 
 /**

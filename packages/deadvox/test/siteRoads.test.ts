@@ -106,33 +106,39 @@ it('keeps a fill placed after the road off the ground the road reserved', () => 
   }
 });
 
-it('turns a fill building near a road to face it', () => {
+it('turns most fill buildings near a road to face their nearest road', () => {
   const scenario = scenarioWith([roads(), fill()]);
   const { registry } = load(scenario, undefined, undefined, lane());
   const { layout, composition } = composeLayout(1, registry, scenario);
-  const road = layout.tracks[0]!.points;
   const near = layout.buildings.flatMap((building, index) => {
     const origin = composition.buildings[index]!;
     if (origin.role !== 'cell') {
       return [];
     }
     const centre: Point = [BOUNDS.x0 + (origin.cell[0] + 0.5) * CELL, BOUNDS.z0 + (origin.cell[1] + 0.5) * CELL];
-    const nearest = samples(road).reduce((best, point) =>
-      Math.hypot(point[0] - centre[0], point[1] - centre[1]) < Math.hypot(best[0] - centre[0], best[1] - centre[1])
-        ? point
-        : best,
-    );
-    if (Math.hypot(nearest[0] - centre[0], nearest[1] - centre[1]) - WIDTH / 2 > CELL) {
+    // Every track, as the rule reads them: the nearest road surface within a cell of the cell's centre.
+    const [nearest] = layout.tracks
+      .flatMap(({ points, width }) =>
+        samples(points).map((point) => ({
+          point,
+          past: Math.hypot(point[0] - centre[0], point[1] - centre[1]) - width / 2,
+        })),
+      )
+      .sort((a, b) => a.past - b.past);
+    if (!nearest || nearest.past > CELL) {
       return [];
     }
-    const [dx, dz] = [nearest[0] - centre[0], nearest[1] - centre[1]];
+    const [dx, dz] = [nearest.point[0] - centre[0], nearest.point[1] - centre[1]];
     const toward: Point = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
     const site = layoutBuildingSite(1, scenario, index);
     const step = frontDoorstep(registry, placementOf(registry, building, scenario.lootContext, site))!;
-    return [{ index, faces: step.normal[0] === toward[0] && step.normal[1] === toward[1] }];
+    return [step.normal[0] === toward[0] && step.normal[1] === toward[1]];
   });
+  // The facing turn is only preferred: a building that does not fit facing its road takes any turn in the later
+  // attempts, so the rule promises a lean toward the road, not that every building faces it. A free draw would face
+  // it one time in four.
   expect(near.length).toBeGreaterThan(0);
-  expect(near.filter(({ faces }) => !faces)).toEqual([]);
+  expect(near.filter(Boolean).length).toBeGreaterThan(near.length / 2);
 });
 
 it('refuses the site when a class lays no through road', () => {

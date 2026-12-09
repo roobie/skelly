@@ -20,10 +20,12 @@ Judge these by eye and by driving:
   destinations they reach feels right;
 - whether the roads climb as roads do, along the slopes rather than straight up them, and whether the shelves cut
   across a slope read as road cuttings;
+- whether the 4x4 drives the paved road's rises as slopes, without hard steps, and whether a grass verge's slope
+  spilling onto the paving's edge looks acceptable;
 - whether the roads read on the regional map as they do on the ground.
 
-Tests prove each road keeps its class's grade, is levelled across, and stays clear of buildings, water and the
-compounds' plans. Open the map with `map.html?site=holdout&seed=N` to see the roads over the land; reload with another
+Tests prove each road keeps its class's grade and the bounds, ends on the surface of the road it joins, is levelled
+across, eases its rises along its length, and stays clear of buildings, water and the compounds' plans. Open the map with `map.html?site=holdout&seed=N` to see the roads over the land; reload with another
 seed to see them laid again. The site map sweep counts a seed that left the home or a large site off the network, and
 names a seed whose tracks missed a small destination.
 

@@ -27,6 +27,7 @@ export {
   type BuildingOrigin,
   ComposedSiteRefusal,
   type FillRowId,
+  promisedJoin,
   type SiteComposition,
 } from './core/composeLayout.ts';
 export { CHUNK, chunkKey, compassBearing, toChunk, toLocal, type Vec3, yawFromBearing } from './core/coords.ts';

@@ -189,6 +189,12 @@ export interface RoadRecord {
 }
 
 /**
+ * Whether the network promises a join's target a road: the through road and a named ask's are part of the site's
+ * design, so one left unjoined is a failure; a fill's cell is one of a share some tracks reach, so it is not.
+ */
+export const promisedJoin = (kind: RoadRecord['joins'][number]['kind']): boolean => kind !== 'fill';
+
+/**
  * How one seed composed its site, as plain data, so a review tool and a seed sweep read the composer's own outcomes
  * rather than re-deriving them. `buildings` runs parallel to the layout's buildings.
  */
