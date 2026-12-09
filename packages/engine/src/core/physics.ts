@@ -421,32 +421,31 @@ const hangs = (body: Body, shape: BodyShape, height: number, slopes: SlopeAt | u
 /**
  * Tries to move along a horizontal axis from a raised position, then settles back down. A shape that would
  * settle hung by higher parts, such as flesh overhanging a fence rail, stays down: a step is a ledge under its
- * base, and higher parts taking it would let it climb what it can't step onto, step by step.
+ * base, and higher parts taking it would let it climb what it can't step onto, step by step. A failed try puts
+ * the body back exactly where it was: undoing the moves by subtraction would leave it a rounding error away.
  */
 const tryStepUp = (ctx: MoveContext, axis: Axis, delta: number): boolean => {
   const { body, stepHeight, bodies, ...terrain } = ctx;
+  const start = body.pos[axis]!;
   const [, startY] = body.pos;
   const [, startFall] = body.vel;
-  body.pos[1] += stepHeight;
-  if (terrainHits(body, terrain)) {
-    body.pos[1] -= stepHeight;
-    return false;
-  }
-  body.pos[axis] += delta;
-  if (overlapsSolid(body, { ...terrain, bodies })) {
-    body.pos[axis] -= delta;
-    body.pos[1] -= stepHeight;
-    return false;
-  }
-  moveAxis(body, 1, -stepHeight, terrain); // lands on terrain, never a body
-  const shape = terrain.shapeOf?.(body) ?? terrain.terrainShapeOf?.(body);
-  if (shape && hangs(body, shape, stepHeight, terrain.slopes)) {
-    body.pos[axis] -= delta;
+  const fail = (): false => {
+    body.pos[axis] = start;
     body.pos[1] = startY;
     body.vel[1] = startFall;
     return false;
+  };
+  body.pos[1] += stepHeight;
+  if (terrainHits(body, terrain)) {
+    return fail();
   }
-  return true;
+  body.pos[axis] += delta;
+  if (overlapsSolid(body, { ...terrain, bodies })) {
+    return fail();
+  }
+  moveAxis(body, 1, -stepHeight, terrain); // lands on terrain, never a body
+  const shape = terrain.shapeOf?.(body) ?? terrain.terrainShapeOf?.(body);
+  return shape && hangs(body, shape, stepHeight, terrain.slopes) ? fail() : true;
 };
 
 /** Horizontal move that climbs terrain ledges up to stepHeight when grounded, never bodies. */
