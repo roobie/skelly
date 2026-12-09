@@ -25,6 +25,7 @@ local destinations = import 'holdout-destinations.libsonnet';
 local perimeter = import 'holdout-perimeter.libsonnet';
 local militaryComplex = import 'holdout-military-complex.libsonnet';
 local researchCampus = import 'holdout-research-campus.libsonnet';
+local roads = import 'holdout-roads.libsonnet';
 // A few small groups walk the land between destinations, so the open ground is not safe by default.
 local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
 // A plant hand: enough mechanics to know the spares and fit any part the plant can fail on.
@@ -50,6 +51,7 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
   perimeter: perimeter,
   militaryComplex: militaryComplex,
   researchCampus: researchCampus,
+  roads: roads,
   // A null director leaves the site with no waves, for looks that must not be cut short.
   scenario(director):: {
     id: 'holdout',
@@ -103,7 +105,9 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
       // cells as the great prizes in them do; see `packages/deadvox/docs/holdout.md`, "Large sites".
       militaryComplex.ask(destinations.beyond(250, 350), destinations.cellMetres),
       researchCampus.ask(destinations.beyond(250, 350), destinations.cellMetres),
+      roads.main('shelter', ['military_complex', 'research_campus']),
       destinations.fill,
+      roads.tracks(destinations.fill.id),
     ],
     guarantee: { plant_spares: 1 },
     population: {
@@ -111,13 +115,18 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
       roaming: [{ id: id, at: id, members: [3, 6] } for id in roamers],
     },
     anchors: [
+      // One arrival where the paved road leaves by each end, so some waves come in by the road. They resolve first, on
+      // the road itself, so the side anchors' wide margins keep off them.
+      { id: exit[0], kind: 'exit', road: 'paved', end: exit[1], minDistance: 100, clearOf: [], spawnMarginMetres: 4, woodlandDensityFloor: 0.1 }
+      for exit in [['road_in', 0], ['road_out', 1]]
+    ] + [
       { id: id, kind: 'open', minDistance: 200, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 }
       for id in roamers
     ] + [
       // One arrival per side. The wide margin keeps two neighbouring sides' anchors from resolving together by a shared
       // corner, so a draw among them picks between distinct approaches.
       { id: edge[0], kind: 'edge', side: edge[1], minDistance: 100, clearOf: ['woodland', 'building'], spawnMarginMetres: 40, woodlandDensityFloor: 0.1 }
-      for edge in [['north_road', 'n'], ['east_road', 'e'], ['south_road', 's'], ['west_road', 'w']]
+      for edge in [['north_side', 'n'], ['east_side', 'e'], ['south_side', 's'], ['west_side', 'w']]
     ],
     hordeCountBudget: 64,
     [if director != null then 'waves']: director,

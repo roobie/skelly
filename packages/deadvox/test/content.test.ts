@@ -2345,6 +2345,25 @@ describe('content references', () => {
     ]);
   });
 
+  it('refuses a recipe that builds a powered type which starts with fuel, so building never makes fuel', () => {
+    const fuelled = [...baseRegistry.furniture.values()].find(({ power }) => (power?.fuelLitres ?? 0) > 0)!.id;
+    const floodlight = base
+      .flatMap(({ data }) => (data as { recipes?: { id: string }[] }).recipes ?? [])
+      .find(({ id }) => id === 'build_floodlight')!;
+    const recipe = { ...floodlight, id: 'fixture_build_fuelled', result: { entity: fuelled, count: 1 } };
+    // The fixture lives in its own file, so its issues are told apart from the rest of the content's.
+    const fixtureSource = 'fuelled-build-fixture.json';
+    const baseline = buildRegistry(base).issues;
+    const { issues } = buildRegistry([...base, { source: fixtureSource, data: { recipes: [recipe] } }]);
+    expect(issues.filter((issue) => issue.source === fixtureSource)).toEqual([
+      expect.objectContaining({
+        path: 'recipes[0].result.entity',
+        message: `builds "${fuelled}", whose type starts with fuel`,
+      }),
+    ]);
+    expect(issues.filter((issue) => issue.source !== fixtureSource)).toEqual(baseline);
+  });
+
   it('checks result, tool-quality and declared workstation references, not ordinary furniture IDs', () => {
     const data = {
       ...recipePack,

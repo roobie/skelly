@@ -24,9 +24,11 @@ class IndexedActorSystem extends ActorSystem {
   }
 }
 
-/** What each horde query finds by scanning the whole store. */
+/** What each horde query finds by scanning the whole store; a downed body takes no part in its horde. */
 const scanned = (system: IndexedActorSystem, hordeId: string) => {
-  const members = [...system.store.entries()].filter(([, actor]) => actor.agent?.hordeId === hordeId);
+  const members = [...system.store.entries()].filter(
+    ([, actor]) => actor.agent?.hordeId === hordeId && !actor.incapacitated,
+  );
   const actors = members.map(([, actor]) => actor);
   return {
     members: members.map(([id]) => id),
@@ -232,3 +234,91 @@ it('leaves a member a cast shot kills out of its horde’s chase on the tick it 
     expect(index, `horde ${hordeId}`).toEqual(scan);
   }
 });
+
+/**
+ * A pair at noon: the player steps into one member's view, so it chases and its call sends the other to investigate.
+ * Fists then destroy the chaser's torso and the player walks far off. `restored` reloads the save at that point.
+ */
+it.each([{ restored: false }, { restored: true }])(
+  'lets a horde hear again once its only chaser lies downed (restored from a save: $restored)',
+  ({ restored }) => {
+    const player: PlayerSense = {
+      pos: [4000, 1, 0],
+      facing: [-1, 0, 0],
+      movement: 'walking',
+      lit: true,
+      lightSeenFrom: 40,
+      eyeHeightMetres: 1.3,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      stance: 'standing',
+    };
+    const options = {
+      player: () => player,
+      isSolid: (_x: number, cellY: number) => cellY === 0,
+      isOpaque: () => false,
+      dayPhase: () => dayPhaseAt(requireDayCycle(registry), 12 * 3600),
+      blockSize: scale.blockSize,
+      physics: physicsFor(scale),
+      tuning: TEST_SENSE_TUNING,
+      actorFigureFiles: stackActorFigureFiles(registry),
+      activeActorRadiusMetres: 20,
+      hurtPlayer: () => undefined,
+    };
+    let system = new IndexedActorSystem(options);
+    system.addHorde('pack', type, [0, 1, 0], 2);
+    let time = 0;
+    const tick = (): void => {
+      time += 0.25;
+      system.tickActive(0.25, time);
+      system.tickBackground(0.25, time);
+    };
+    for (let i = 0; i < 4; i += 1) {
+      tick();
+    }
+    const [[chaserId, chaser], [, other]] = [...system.horde.members('pack')] as [[number, Actor], [number, Actor]];
+    const [fx, , fz] = chaser.facing;
+    player.pos = [chaser.body.pos[0] + fx * 6, 1, chaser.body.pos[2] + fz * 6];
+    tick();
+    expect(chaser.agent!.mode).toBe('chase');
+    expect(other.agent!.mode).not.toBe('chase');
+
+    // Fists strike from the side away from the other member, so it cannot stand in the way.
+    const away = [chaser.body.pos[0] - other.body.pos[0], chaser.body.pos[2] - other.body.pos[2]];
+    const [ax, az] = away.map((axis) => axis / Math.hypot(away[0]!, away[1]!)) as [number, number];
+    const [cx, cy, cz] = chaser.body.pos;
+    const from = (height: number): Vec3 => [cx + ax * 1.5, cy + height, cz + az * 1.5];
+    const toward: Vec3 = [-ax, 0, -az];
+    const torsoLifts = Array.from(
+      { length: 200 },
+      (_, i) => (i * 2 * type.eyeHeightMetres) / scale.blockSize / 200,
+    ).filter((height) => {
+      const aim = system.aimAt(from(height), toward, FISTS_MELEE);
+      return aim?.id === chaserId && aim.region === 'torso' && aim.inReach;
+    });
+    const lift = torsoLifts[Math.floor(torsoLifts.length / 2)]!;
+    const fists = { ...FISTS_MELEE, cooldown: 0 };
+    for (let blows = Math.ceil(chaser.regions.torso! / fists.damage); blows > 0; blows -= 1) {
+      expect(system.swing(from(lift), toward, fists)).toBe(chaserId);
+    }
+    expect(chaser.incapacitated).toBe(true);
+    player.pos = [4000, 1, 0];
+    if (restored) {
+      const saved = JSON.parse(JSON.stringify(system.snapshotState()));
+      system = new IndexedActorSystem(options);
+      system.restoreState(saved, (id) => registry.actors.get(id));
+      expect(system.store.get(chaserId)?.incapacitated).toBe(true);
+    }
+    for (const { id, index, scan } of compared(system)) {
+      expect(index, `horde ${id}`).toEqual(scan);
+    }
+    const hordeMode = () => system.snapshotState().hordes.find(({ id }) => id === 'pack')!.mode;
+    for (let i = 0; i < 8; i += 1) {
+      tick();
+    }
+    expect(hordeMode()).not.toBe('noise');
+    const center = system.horde.hordeCenter('pack')!;
+    player.soundSources = [{ key: 'radio', pos: [center[0] + 10, 1, center[2]], radiusMetres: 40 }];
+    tick();
+    expect(hordeMode()).toBe('noise');
+  },
+);

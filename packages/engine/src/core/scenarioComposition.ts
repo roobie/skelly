@@ -494,6 +494,7 @@ const askSingles = (ask: Ask): { template?: string | undefined; pool?: string | 
     case 'compound':
       return ask.children;
     case 'fill':
+    case 'roads':
       return [];
     default: {
       const unknown: never = ask;
@@ -510,6 +511,8 @@ export const askPools = (ask: Ask): string[] => {
       return askSingles(ask).flatMap(({ pool }) => (pool === undefined ? [] : [pool]));
     case 'fill':
       return [...ask.mix.map(({ pool }) => pool), ask.rest.pool];
+    case 'roads':
+      return [];
     default: {
       const unknown: never = ask;
       throw new Error(`no pools known for ask ${JSON.stringify(unknown)}`);

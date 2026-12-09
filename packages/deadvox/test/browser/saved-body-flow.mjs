@@ -278,24 +278,36 @@ export const savedBodyFlow = async (browser, port, root, createPage) => {
         globalThis.savedBodies.kill(actor.id);
       }
     }, reserves);
-    const purge = await page.evaluate(
-      ({ id, uids, keptUid }) => {
+    await waitForSimulation(
+      page,
+      (id) => {
+        const { session } = globalThis.skellyPlayTest;
+        return { time: session.sim.time, paused: session.sim.paused, reached: !session.inventory.deadBodies.has(id) };
+      },
+      evicted,
+      { seconds: 10, label: 'evicted body rots', record },
+    );
+    const eviction = await page.evaluate(
+      ({ uids, keptUid }) => {
         const { inventory } = globalThis.skellyPlayTest.session;
         return {
-          body: inventory.deadBodies.has(id),
-          kit: uids.some((uid) => inventory.itemByUid(uid) !== undefined),
+          grounded: uids.every((uid) => {
+            const item = inventory.itemByUid(uid);
+            const location = item && inventory.locate(item);
+            return location !== undefined && inventory.placeOf(location)?.kind === 'pile';
+          }),
           taken: inventory.itemByUid(keptUid) !== undefined,
         };
       },
-      { id: evicted, uids: lost, keptUid: coat },
+      { uids: lost, keptUid: coat },
     );
     assert.deepEqual(
-      purge,
-      { body: false, kit: false, taken: true },
-      'budget purge removes one owner and its remaining kit, not taken equipment',
+      eviction,
+      { grounded: true, taken: true },
+      'budget eviction rots one owner and drops its remaining kit on the ground, not taken equipment',
     );
     assert.deepEqual(pageErrors, []);
-    record(JSON.stringify({ reloaded: ids, carried, purge, errors: pageErrors }));
+    record(JSON.stringify({ reloaded: ids, carried, eviction, errors: pageErrors }));
   } catch (error) {
     record(JSON.stringify({ errors: pageErrors, screen: await page.locator('#errors').textContent() }));
     await page.screenshot({ path: resolve(artifacts, 'failure.png') });

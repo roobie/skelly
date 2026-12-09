@@ -19,7 +19,8 @@ overloaded; see `load-bank.jsonnet`.
    lamp stays off, and while the breaker is open the lit lamp's hint says it has no power.
 3. Opened appliance: opening the fridge still searches and opens its contents. Its inventory surface offers its
    switch and shows its supply apart from the switch.
-4. Moved consumer: lift the loose lamp, the one farther from the fridge, and set it down elsewhere. It stays
-   switched on but dark, and its hint says it is not wired in. Set it back where it stood: it lights again.
+4. Moved consumer: lift the loose lamp, the one farther from the fridge, and set it down on the ground off the pad.
+   It stays switched on but dark, and its hint says it is not wired in. Set it back on the pad: it lights again.
 
-This fixture checks consumer control and the load gauge, not placed consumers re-attaching or cable (#2337).
+This fixture checks consumer control and the load gauge. Moved pieces joining another grid, and cable, are checked in
+`mods/skelly.deadvox.scenario.power-cable-look/README.md`, "Power cable look".
