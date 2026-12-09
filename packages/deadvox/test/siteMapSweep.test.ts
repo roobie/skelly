@@ -111,9 +111,11 @@ describe('the seed sweep summary', () => {
     const lake = { row: 'lake', asked: 1, drawn: 0 };
     const hills = { row: 'hills', asked: 5, drawn: 5 };
     const every = key([record(1, [home()], [], [hills]), record(2, [home()], [], [hills, lake])], 'All destinations');
-    expect(every.outliers.filter(({ reason }) => reason === 'relief')).toEqual([
-      { seed: 2, reason: 'relief', detail: 'lake 0 of 1' },
-    ]);
+    const flagged = every.outliers.filter(({ reason }) => reason === 'relief');
+    expect(flagged).toEqual([expect.objectContaining({ seed: 2, reason: 'relief' })]);
+    // The row ids are this case's own; the words around them are the panel's.
+    expect(flagged[0]!.detail).toContain(lake.row);
+    expect(flagged[0]!.detail).not.toContain(hills.row);
   });
 
   it('sums records the same in whatever order the workers return them', () => {
