@@ -372,6 +372,30 @@ const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[])
     : [];
 
 /**
+ * Brakes a factory build that drives goes without: a pedal brake and a handbrake on parts its wheels or tracks rest on,
+ * since a brake holds only what rests on its part (`src/core/vehicleBrakes.ts`, `brakesOf`). A build that drives with
+ * none could not stop, and one with no handbrake could not be left on a slope.
+ */
+const brakeIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  if (!fittings.some(({ drive }) => drive)) {
+    return [];
+  }
+  const placed = fittings.map((fitting) => placeFitting(registry, fitting));
+  const running = placed.filter(({ capabilities }) => capabilities.includes('wheel') || capabilities.includes('track'));
+  const holding = placed.flatMap(({ id, brake }) =>
+    brake && running.some(({ supportedBy }) => supportedBy.includes(id)) ? [brake] : [],
+  );
+  return [
+    ...(holding.length === 0
+      ? [['.fittings', 'a build that drives needs a brake on a part its wheels or tracks rest on'] as const]
+      : []),
+    ...(holding.some(({ handbrakeNewtonMetres }) => handbrakeNewtonMetres !== undefined)
+      ? []
+      : [['.fittings', 'a build that drives needs a handbrake on a part its wheels or tracks rest on'] as const]),
+  ];
+};
+
+/**
  * Fuel tanks that do not take what an engine of the same vehicle burns: a petrol tank on a diesel truck could never be
  * filled with the fuel that runs it.
  */
@@ -417,6 +441,7 @@ const blueprintIssues = (
     ...(addons ? placementIssues(registry, fittings, cellMetres) : []),
     ...couplingIssues(registry, fittings),
     ...driveIssues(registry, fittings),
+    ...brakeIssues(registry, fittings),
     ...fuelIssues(registry, fittings),
   ];
 };

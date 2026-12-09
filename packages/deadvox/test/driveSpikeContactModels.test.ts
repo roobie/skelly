@@ -732,14 +732,6 @@ describe('braking', () => {
     });
   });
 
-  it('raycast: finds a brake pedal and a handbrake on the parts of every build that drives', () => {
-    for (const { blueprint, model } of cars.values()) {
-      if (model.drive) {
-        expect(Math.max(...model.brakes.map(({ pedal }) => pedal)), blueprint).toBeGreaterThan(0);
-        expect(Math.max(...model.brakes.map(({ handbrake }) => handbrake)), blueprint).toBeGreaterThan(0);
-      }
-    }
-  });
 });
 
 describe('the raycast model steers about one turn centre', () => {
