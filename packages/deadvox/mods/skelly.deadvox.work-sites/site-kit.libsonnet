@@ -565,8 +565,8 @@ local claim(mark, spawns) =
     },
     // Each storey's slots in an assembly of its own, so the storey's tier range reaches its pieces. The assembly spans
     // the storey's own courses, from the slab or footing under its floor to its ceiling or to the top of a thing that
-    // rises out of it, whichever is higher, so the roof stays a slot of the build that reaches the site's top. `y` is a
-    // course of the site.
+    // rises out of it, whichever is higher, so the roof stays a slot of the build that reaches the site's top. `y` turns
+    // a course of the site into a course of the storey's assembly.
     local storeyBase(i) = floors[i] - 1,
     local storeyTop(i) = std.foldl(std.max, [tall.top for tall in talls if tall.storey == i], floors[i] + heights[i] - 1),
     local storeySlots(i) =
