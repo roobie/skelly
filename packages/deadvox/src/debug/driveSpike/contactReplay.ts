@@ -252,7 +252,8 @@ const lowThenHigh: Drive = (tick) => {
 };
 
 const hatchback = carOn([1.3, -1.3], 2.1, [1874, 2053, 399]);
-const handShifted: CarModel = { ...hatchback, drive: { ...hatchback.drive!, gearbox: MANUAL_GEARBOX } };
+/** A car whose box its driver shifts. A test that needs a build of its own rather than content's starts from it. */
+export const HAND_SHIFTED_CAR: CarModel = { ...hatchback, drive: { ...hatchback.drive!, gearbox: MANUAL_GEARBOX } };
 const threeAxle = carOn([2.2, 0, -2.2], 3, [2900, 3100, 650]);
 const twoRange: CarModel = { ...threeAxle, drive: { ...threeAxle.drive!, lowRange: 2.5 } };
 
@@ -261,7 +262,7 @@ const SCENARIOS: Readonly<Record<string, { readonly car: CarModel; readonly driv
   'four-wheel throttle': { car: hatchback, drive: throttleAndWeave, steps: 360 },
   'four-wheel brake handbrake reverse': { car: hatchback, drive: brakeHandbrakeReverse, steps: 460 },
   'four-wheel gear change': { car: hatchback, drive: throttleThenLift, steps: 420 },
-  'four-wheel hand shift stall restart': { car: handShifted, drive: shiftStallRestart, steps: 540 },
+  'four-wheel hand shift stall restart': { car: HAND_SHIFTED_CAR, drive: shiftStallRestart, steps: 540 },
   'three-axle throttle': { car: threeAxle, drive: throttleAndWeave, steps: 360 },
   'three-axle range change': { car: twoRange, drive: lowThenHigh, steps: 480 },
   'four-wheel solid axles throttle': { car: onAxleParts(hatchback, SOLID_AXLE), drive: throttleAndWeave, steps: 360 },
