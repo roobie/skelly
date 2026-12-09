@@ -9,7 +9,7 @@ import {
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, makeConfig } from '@skelly/engine/session';
-import { Chunk, createWorldSetup, makeScale, SitePower, type Vec3, World } from '@skelly/engine/world';
+import { CHUNK, Chunk, createWorldSetup, makeScale, SitePower, type Vec3, World } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -34,7 +34,8 @@ const kind = (device: PlacedPowerDevice) => base.powerDevices.get(base.furniture
 const loads = house.filter((device) => kind(device) === 'consumer');
 
 // Keep the house's electrical content but put the controls and appliance in reach together: each device takes the
-// nearest free cell around the spawn, clear of the player's own, so the house may gain devices.
+// nearest free cell around the spawn, clear of the player's own, so the house may gain devices. Lamps stand loose, so
+// the player can move one off its wiring.
 const around = Array.from({ length: 81 }, (_, i): [number, number] => [(i % 9) - 4, Math.floor(i / 9) - 4])
   .filter(([x, z]) => Math.abs(x) > 1 || Math.abs(z) > 1)
   .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
@@ -45,7 +46,13 @@ const devices = house.map((device, index): PlacedPowerDevice => {
     type: device.type,
     pos,
     grid: device.grid,
-    entitySpec: { type: device.type, pos, size: [1, 1, 1], facing: 'n', fixed: true },
+    entitySpec: {
+      type: device.type,
+      pos,
+      size: [1, 1, 1],
+      facing: 'n',
+      ...(base.furniture.get(device.type)!.power!.light ? {} : { fixed: true }),
+    },
   };
 });
 const registry = {
@@ -56,8 +63,23 @@ const registry = {
 };
 const fixture = (start = 0, restore?: SaveSnapshot, far = false, pace = 1) => {
   const world = new World();
-  const chunk = new Chunk(0, 0, 0);
-  world.addChunk(chunk);
+  // Generated ground at the floor the session's `isSolid` stands the player on, across the columns around the spawn,
+  // so a piece set down in reach lands on it as it would in a streamed world.
+  const floor = registry.blockIds.get('stone')!;
+  for (const [cx, cz] of [
+    [-1, -1],
+    [-1, 0],
+    [0, -1],
+    [0, 0],
+  ] as const) {
+    const chunk = new Chunk(cx, 0, cz);
+    for (let x = 0; x < CHUNK; x++) {
+      for (let z = 0; z < CHUNK; z++) {
+        chunk.set(x, 0, z, floor);
+      }
+    }
+    world.addChunk(chunk);
+  }
   const session = createSession({
     registry: { ...registry, dayCycle: { ...BASE_DAY_CYCLE, clockRatio: BASE_DAY_CYCLE.clockRatio * pace } },
     actorFigureFiles: stackActorFigureFiles(registry),
@@ -89,13 +111,18 @@ const fixture = (start = 0, restore?: SaveSnapshot, far = false, pace = 1) => {
     }
   }
   session.sim.paused = false;
-  const control = (role: 'generator' | 'switch') => {
-    const device = devices.find((entry) => kind(entry) === role)!;
+  const control = (role: 'generator' | 'switch' | 'consumer') => {
+    const device = devices.find(
+      (entry) =>
+        kind(entry) === role &&
+        (role !== 'consumer' ||
+          (base.furniture.get(entry.type)!.container && !base.furniture.get(entry.type)!.charger)),
+    )!;
     return [...session.entities.records].find((entity) => entity.type === device.type)!;
   };
   const powered = () =>
     devices.filter((device) => kind(device) === 'consumer').map((device) => session.power!.isPowered(device));
-  const command = (role: 'generator' | 'switch', enabled: boolean) => {
+  const command = (role: 'generator' | 'switch' | 'consumer', enabled: boolean) => {
     const payload = { kind: 'power.set' as const, entityUid: control(role).uid, enabled };
     if (!isReplayActionPayload(payload)) {
       throw new Error('Invalid fixture command');
@@ -151,6 +178,71 @@ describe('house supply and player controls', () => {
     const ordinaryLoads = loads.filter((device) => !base.furniture.get(device.type)!.charger);
     expect(ordinaryLoads.length).toBeGreaterThan(0);
     expect(ordinaryLoads.every((device) => grid.isPowered(device))).toBe(true);
+  });
+
+  it('switches one consumer independently and preserves its requested state through a save', async () => {
+    const f = fixture(43_200);
+    const consumer = f.control('consumer');
+    const device = devices.find(({ type }) => type === consumer.type)!;
+    const otherLoads = devices.filter((entry) => kind(entry) === 'consumer' && entry !== device);
+    expect(otherLoads.length).toBeGreaterThan(0);
+    const before = otherLoads.map((entry) => f.session.power!.isPowered(entry));
+    expect(consumer.pockets).toBeDefined();
+    expect(f.session.power!.controlAt(consumer, undefined)).toBeUndefined();
+    expect(f.session.power!.isPowered(device)).toBe(true);
+    expect(f.command('consumer', false)).toBeUndefined();
+    expect(f.session.power!.control(consumer)?.enabled).toBe(false);
+    expect(f.session.power!.isPowered(device)).toBe(false);
+    expect(otherLoads.map((entry) => f.session.power!.isPowered(entry))).toEqual(before);
+    const decoded = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
+    const restored = fixture(43_200, decoded.snapshot);
+    expect(restored.session.power!.control(restored.control('consumer'))?.enabled).toBe(false);
+    expect(restored.session.power!.isPowered(device)).toBe(false);
+    expect(restored.command('consumer', true)).toBeUndefined();
+    expect(restored.session.power!.isPowered(device)).toBe(true);
+  });
+
+  it('draws a moved consumer only where it was wired, keeping its switch on through a save', async () => {
+    const f = fixture(43_200);
+    const lamp = [...f.session.entities.records].find((entity) => base.furniture.get(entity.type)!.power?.light)!;
+    const device = devices.find(({ type, pos }) => type === lamp.type && pos.every((v, axis) => v === lamp.pos[axis]))!;
+    const home: Vec3 = [...device.pos];
+    const [x, z] = around[devices.length]!;
+    expect(f.session.power!.isPowered(device)).toBe(true);
+    expect(f.session.liftFurniture(lamp.uid)).toBeUndefined();
+    expect(f.session.power!.isPowered(device)).toBe(false);
+    expect(f.session.placeFurniture([x, 1, z])).toBeUndefined();
+    expect(f.session.power!.control(lamp)).toEqual({ id: expect.any(String), enabled: true, supply: 'unwired' });
+    expect(f.session.power!.isPowered(device)).toBe(false);
+    const decoded = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
+    const restored = fixture(43_200, decoded.snapshot);
+    const moved = restored.session.entities.byUid(lamp.uid)!;
+    expect(restored.session.power!.control(moved)).toEqual({
+      id: expect.any(String),
+      enabled: true,
+      supply: 'unwired',
+    });
+    expect(restored.session.power!.isPowered(device)).toBe(false);
+    expect(restored.session.liftFurniture(moved.uid)).toBeUndefined();
+    expect(restored.session.placeFurniture(home)).toBeUndefined();
+    expect(restored.session.power!.isPowered(device)).toBe(true);
+  });
+
+  it('reads an idle charger as idle, not shed, while its grid has power to give', () => {
+    const f = fixture(43_200);
+    const charger = [...f.session.entities.records].find((piece) => base.furniture.get(piece.type)!.charger)!;
+    expect(f.session.power!.control(charger)).toEqual({ id: expect.any(String), enabled: true, supply: 'idle' });
+    f.loadCharger();
+    f.session.frame(0.1);
+    expect(f.session.power!.control(charger)?.supply).toBe('powered');
+  });
+
+  it('reads a grid with nothing to give as no load and its consumers as without power', () => {
+    const f = fixture();
+    const generator = f.control('generator');
+    expect(f.command('generator', false)).toBeUndefined();
+    expect(f.session.power!.control(f.control('consumer'))?.supply).toBe('noSupply');
+    expect(f.session.power!.gridLoad(generator)).toBe(0);
   });
 
   it('cuts and restores every active house consumer with the generator at night and empty storage', () => {

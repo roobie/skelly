@@ -68,11 +68,11 @@ type Gate = World['record']['gates'][number];
 
 type Child = World['children'][number];
 
-/** The block cells, in x and z, where a child's blocks stand in a body's courses. */
+/** The block cells, in x and z, where a child's blocks stand in a body's courses over its own levelled floor. */
 const bodyCells = ({ building }: Child): [number, number][] => {
   const { template, origin, turn } = placementOf(registry, building);
   const [sx, sy, sz] = template.size;
-  const groundCourse = scenario.ground * PER_METRE;
+  const groundCourse = building.position[1] * PER_METRE;
   // The template's layers that stand in a body's courses above the ground course.
   const lowest = Math.max(0, groundCourse + 1 - origin[1]);
   const highest = Math.min(sy - 1, groundCourse + BODY_COURSES - origin[1]);

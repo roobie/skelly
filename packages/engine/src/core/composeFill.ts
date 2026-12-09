@@ -4,7 +4,7 @@ import type { Registry } from './content.ts';
 import { drawOnPlacementGrid, PLACEMENT_GRID_METRES } from './placementGrid.ts';
 import { pickWeighted, type Rng } from './random.ts';
 import type { ComposedSiteDef, FillAskDef } from './schema/scenarios.ts';
-import type { MapPoolDef, SiteLayoutDef } from './schema.ts';
+import type { MapPoolDef } from './schema.ts';
 import type { Rect } from './site.ts';
 import { rectsOverlap } from './site.ts';
 
@@ -126,7 +126,11 @@ const poolCapacity = (pool: MapPoolDef): number =>
     0,
   );
 
-type LayoutActor = SiteLayoutDef['actors'][number];
+/** An occupant's actor and the column it stands on, in metres; its height waits for the shaped ground. */
+export interface OccupantSpot {
+  readonly type: string;
+  readonly at: readonly [x: number, z: number];
+}
 
 /** Where a fill row's occupants may stand: within the row's reach of the building's reserved rectangle, in its cell. */
 export const occupantArea = (
@@ -141,16 +145,15 @@ export const occupantArea = (
 });
 
 /**
- * Where occupants stand, at `height` metres: on the placement grid inside `area`, off every rectangle `taken` and apart
- * from each other. One that finds no such spot is left out, and `wanted` keeps how many were drawn, so the shortfall
- * can be reported.
+ * Where occupants stand: on the placement grid inside `area`, off every rectangle `taken` and apart from each other.
+ * One that finds no such spot is left out, and `wanted` keeps how many were drawn, so the shortfall can be reported.
  */
 export const occupantSpawns = (
   rng: Rng,
   occupants: Pick<NonNullable<FillRow['occupants']>, 'actors' | 'count'>,
-  { area, height, taken }: { area: Rect; height: number; taken: readonly Rect[] },
-): { spawns: LayoutActor[]; wanted: number } => {
-  const spawns: LayoutActor[] = [];
+  { area, taken }: { area: Rect; taken: readonly Rect[] },
+): { spawns: OccupantSpot[]; wanted: number } => {
+  const spawns: OccupantSpot[] = [];
   const wanted = rng.int(occupants.count[0], occupants.count[1]);
   for (let n = 0; n < wanted; n++) {
     const { actor } = pickWeighted(occupants.actors, rng)!;
@@ -161,13 +164,11 @@ export const occupantSpawns = (
         break;
       }
       const spot: Rect = { x0: x, z0: z, x1: x + PLACEMENT_GRID_METRES, z1: z + PLACEMENT_GRID_METRES };
-      const crowded = spawns.some(
-        ({ position }) => Math.hypot(position[0] - x, position[2] - z) < OCCUPANT_SPACING_METRES,
-      );
+      const crowded = spawns.some(({ at }) => Math.hypot(at[0] - x, at[1] - z) < OCCUPANT_SPACING_METRES);
       if (crowded || taken.some((other) => rectsOverlap(spot, other))) {
         continue;
       }
-      spawns.push({ type: actor, position: [x, height, z] });
+      spawns.push({ type: actor, at: [x, z] });
       break;
     }
   }
