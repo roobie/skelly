@@ -141,7 +141,7 @@ const arrange = (refusal: unknown, step: string) => {
 const fixture = (
   restore?: SaveSnapshot,
   start?: ReturnType<typeof builderOf>,
-  placed: readonly PlacedPowerDevice[] = devices,
+  placements: readonly PlacedPowerDevice[] = devices,
 ) => {
   const world = new World();
   const chunk = new Chunk(0, 0, 0);
@@ -157,7 +157,7 @@ const fixture = (
   const source = {
     furnitureIn: (cx: number, cz: number) => {
       if (cx === 0 && cz === 0) {
-        return placed.map(({ entitySpec }) => ({ spec: entitySpec!, loot: [] }));
+        return placements.map(({ entitySpec }) => ({ spec: entitySpec!, loot: [] }));
       }
       return cx === 1 && cz === 0
         ? [
@@ -186,7 +186,7 @@ const fixture = (
     ready: () => true,
     isSolid: (_x, y) => y === 0,
     isOpaque: () => false,
-    powerDevices: placed,
+    powerDevices: placements,
     controls: {
       active: () => true,
       intent: () => IDLE,
@@ -239,6 +239,10 @@ const fixture = (
     }
     return built;
   };
+  // The generator is found off, so a fresh fixture switches it on as the player would.
+  if (!restore) {
+    arrange(session.powerControl(piece(generator).uid, true), 'switch the generator on');
+  }
   return {
     session,
     power: power!,
@@ -412,32 +416,29 @@ describe('placed consumers and cable', () => {
     ]);
   });
 
-  it('saves no power record for a furnished or built piece until it differs from what loading derives', async () => {
+  it('finds a furnished generator off and saves no record for it, or for a built piece, until one differs from load', async () => {
     const f = fixture(undefined, builder);
-    // Built in the shed, which has no source, the floodlight asks for power it cannot get, as a city's fridges do.
-    const floodlight = f.build([7, 1, 4]);
-    // Arriving after the build's work, the furnished generator has burnt none of its fuel yet.
     f.arrive(1, 0);
     const furnished = f.session.entities.atOrigin([20, 1, 4])!;
+    expect(kindOf(furnished.type)).toBe('generator');
+    // Built in the shed, which has no source, the floodlight asks for power it cannot get, as a city's fridges do.
+    const floodlight = f.build([7, 1, 4]);
     expect(f.power.control(floodlight)?.supply).toBe('noSupply');
+    // The build's work has run, and the generator found off has burnt nothing.
+    expect(f.power.control(furnished)?.enabled).toBe(false);
     const saved = () => new Set(f.power.snapshot().devices.map(({ id }) => id));
-    const untouched = saved();
+    const [generatorId, floodlightId] = [furnished, floodlight].map((piece) => f.power.control(piece)!.id);
+    expect(saved().has(generatorId!) || saved().has(floodlightId!)).toBe(false);
     const decoded = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
     const restored = fixture(decoded.snapshot);
     expect(restored.power.network.snapshot()).toEqual(f.power.network.snapshot());
-    const [generatorId, floodlightId] = [furnished, floodlight].map((piece) => f.power.control(piece)!.id);
-    expect(untouched.has(generatorId!) || untouched.has(floodlightId!)).toBe(false);
     arrange(f.session.powerControl(floodlight.uid, false), 'switch the floodlight off');
     expect(saved().has(floodlightId!)).toBe(true);
-    expect(saved().has(generatorId!)).toBe(false);
-    // The generator stands on no grid but runs, burning its fuel.
-    f.session.sim.scheduler.advance(60);
-    expect(saved().has(generatorId!)).toBe(true);
   });
 
   it("keeps a consumer's wait for full stores through a save", async () => {
-    const placed = [...devices, shedBattery];
-    const f = fixture(undefined, builder, placed);
+    const placements = [...devices, shedBattery];
+    const f = fixture(undefined, builder, placements);
     // Built on the sourceless shed grid, the floodlight is shed at once and must wait for full stores to restart.
     const floodlight = f.build([7, 1, 4]);
     arrange(f.session.powerControl(floodlight.uid, false), 'switch the floodlight off');
@@ -449,7 +450,7 @@ describe('placed consumers and cable', () => {
     // The shed's store holds some energy but is not full, so the floodlight still waits.
     expect(f.power.control(floodlight)?.supply).toBe('overloaded');
     const decoded = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
-    const restored = fixture(decoded.snapshot, undefined, placed);
+    const restored = fixture(decoded.snapshot, undefined, placements);
     expect(restored.power.control(restored.session.entities.byUid(floodlight.uid)!)?.supply).toBe('overloaded');
     expect(restored.power.network.snapshot()).toEqual(f.power.network.snapshot());
   });
