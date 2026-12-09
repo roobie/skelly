@@ -8,7 +8,7 @@ import type { ModelLibrary } from '@skelly/presentation/internal/render/models.t
 import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
 import { vehicleModel } from '@skelly/presentation/internal/render/workshopVehicle.ts';
 import { Group, type Object3D, Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
 import { registry as base, scale } from './snapshotTestSupport.ts';
 
@@ -154,6 +154,25 @@ describe('stowed kit', () => {
 
     expect(posedOf(near.id).kit).toEqual([]);
     expect(posedOf(far.id).kit).toHaveLength(1);
+  });
+
+  it('reads kit again once per inventory change, keeping a build whose kit is unchanged', () => {
+    const { inventory, id, rendered, fitting } = drawn();
+    const [{ item }] = fitting(near.id).item.pockets![0]! as [{ item: Parameters<Inventory['move']>[0] }];
+    expect(inventory.move(item, { kind: 'hand', side: 'right' }).ok).toBe(true);
+    rendered.sync(inventory, 0);
+    const group = rendered.groupFor(id);
+
+    // The inventory changes elsewhere: the kit is read again and found unchanged, then left alone until the next change.
+    expect(inventory.move(item, { kind: 'hand', side: 'left' }).ok).toBe(true);
+    rendered.sync(inventory, 0);
+    expect(rendered.groupFor(id)).toBe(group);
+    const signed = vi.spyOn(JSON, 'stringify');
+    rendered.sync(inventory, 0);
+    const reads = signed.mock.calls.length;
+    signed.mockRestore();
+
+    expect(reads).toBe(0);
   });
 
   it("seats a far twin's kit at the reflected slot point, turned half a turn about the vertical, never reflected", () => {

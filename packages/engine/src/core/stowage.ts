@@ -3,6 +3,7 @@
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
+import { cross } from './spatial.ts';
 import { applyPose, type RigidPose } from './vehiclePose.ts';
 
 /** The seats of an item type's model. */
@@ -28,14 +29,12 @@ interface PortFrame {
   readonly up: Readonly<Vec3>;
 }
 
-const cross = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-
 /** A port's axes: x along its normal, y along its up, z = normal × up. */
-const axesOf = ({ normal, up }: PortFrame): readonly [Vec3, Vec3, Vec3] => [[...normal], [...up], cross(normal, up)];
+const axesOf = ({ normal, up }: PortFrame): readonly [Vec3, Vec3, Vec3] => [
+  [...normal],
+  [...up],
+  cross([...normal], [...up]),
+];
 
 /** A far-side twin's slot: its point reflected across x, its axes turned half a turn about y. */
 const farSlot = ({ position, normal, up }: PortFrame): PortFrame => {

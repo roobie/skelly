@@ -4,7 +4,7 @@ import { BLOCK_SIZE, type BlockEntity, rotationOf } from '@skelly/engine/world';
 import { BoxGeometry, Group, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Vector3 } from 'three';
 import { applyItemStateLook } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
-import { posedHolder } from './vehicles.ts';
+import { kitSite } from './vehicles.ts';
 
 /** A furniture def's vehicle: its content blueprint and the fittings the wreck is without. */
 export type VehicleLook = NonNullable<FurnitureDef['vehicle']>;
@@ -67,33 +67,20 @@ const contentPart = (fitting: VehicleFittingDef, content: ContentVehicleView): G
 
 /**
  * One kept fitting's factory load-out, each item's model seated at its slot as a parked build draws it (`vehicles.ts`,
- * `VehicleMeshes`): at the site unmirrored, since kit is never reflected. Nothing until a model loads.
+ * `kitSite`). Nothing until a model loads.
  */
-const contentKit = (fitting: VehicleFittingDef, content: ContentVehicleView): Group | undefined => {
-  const seated = Object.entries(fitting.stowed ?? {}).flatMap(([slot, type]) => {
-    const model = content.registry.items.get(type)?.model;
-    const item = model === undefined ? undefined : content.models.part(model);
-    if (!item) {
-      return [];
-    }
-    item.traverse((object: Object3D) => {
-      object.castShadow = true;
-      object.receiveShadow = true;
-    });
-    const holder = posedHolder(
-      seatedPose(content.registry, { owner: fitting.part, slot, item: type, mirror: fitting.mirror === true }),
-    );
-    holder.add(item);
-    return [holder];
-  });
-  if (seated.length === 0) {
-    return undefined;
-  }
-  const site = new Group();
-  site.position.set(fitting.at[0], fitting.at[1], fitting.at[2]);
-  site.add(...seated);
-  return site;
-};
+const contentKit = (fitting: VehicleFittingDef, content: ContentVehicleView): Group | undefined =>
+  kitSite(
+    { position: fitting.at, yaw: 0 },
+    Object.entries(fitting.stowed ?? {}).flatMap(([slot, type]) => {
+      const itemModel = content.registry.items.get(type)?.model;
+      const model = itemModel === undefined ? undefined : content.models.part(itemModel);
+      const mirror = fitting.mirror === true;
+      return model
+        ? [{ pose: seatedPose(content.registry, { owner: fitting.part, slot, item: type, mirror }), model }]
+        : [];
+    }),
+  );
 
 /**
  * A blueprint's fitted part models and their load-outs, cached per blueprint and `removed` set, in the piece's pose. The parts' own
@@ -119,10 +106,11 @@ const contentDisplay = (look: VehicleLook, content: ContentVehicleView): Group =
     const kept = (content.registry.vehicleBlueprints.get(look.blueprint)?.fittings ?? []).filter(
       ({ id }) => !look.removed.includes(id),
     );
-    for (const holder of kept.flatMap((fitting) => [contentPart(fitting, content), contentKit(fitting, content)])) {
-      if (holder) {
-        centre.add(holder);
-      }
+    for (const fitting of kept) {
+      // Kit waits for its part, as a parked build's does, so it never hangs on a part not yet drawn.
+      const part = contentPart(fitting, content);
+      const kit = part && contentKit(fitting, content);
+      centre.add(...[part, kit].filter((holder) => holder !== undefined));
     }
     centre.rotation.y = Math.PI;
     group.add(centre);

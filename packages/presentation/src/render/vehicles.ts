@@ -109,10 +109,36 @@ const setPose = (posed: Group, { rotation: r, translation: t }: PartPose): void 
 };
 
 /** A part's pose as a three.js parent of its placed model, or a stowed item's as the parent of its model. */
-export const posedHolder = (pose: PartPose): Group => {
+const posedHolder = (pose: PartPose): Group => {
   const posed = new Group();
   setPose(posed, pose);
   return posed;
+};
+
+/**
+ * A part's stowed kit at the part's site, each model held at its seated pose (`seatedPose`). The site is never
+ * mirrored, even for a far twin's part, since kit is never reflected; the pose already stands it at the reflected slot.
+ */
+export const kitSite = (
+  site: { readonly position: Readonly<Vec3>; readonly yaw: number },
+  kit: readonly { readonly pose: PartPose; readonly model: Object3D }[],
+): Group | undefined => {
+  if (kit.length === 0) {
+    return undefined;
+  }
+  const group = new Group();
+  group.position.set(...site.position);
+  group.rotation.y = site.yaw;
+  for (const { pose, model } of kit) {
+    model.traverse((object) => {
+      object.castShadow = true;
+      object.receiveShadow = true;
+    });
+    const holder = posedHolder(pose);
+    holder.add(model);
+    group.add(holder);
+  }
+  return group;
 };
 
 /** A fitting's stowed kit and how each item looks. */
@@ -358,36 +384,24 @@ export class VehicleMeshes {
   }
 
   /**
-   * A part's stowed kit, each item's own look seated at its slot (`seatedPose`). It stands at the part's site
-   * unmirrored, since kit is never reflected, inside the part's posing group, so it swings and is carried with the
-   * part. Kit behind a shut closure is drawn too: the closure hides it, and leaving it out would redraw the build at
-   * every opening.
+   * A part's stowed kit, each item's own look, inside the part's posing group so it swings and is carried with the
+   * part. Kit behind a shut closure is drawn too. A swing starts with a rebuild, and kit is in view for the whole of
+   * it, so leaving out kit behind a shut closure would take a second rebuild as each shutting swing ends; the cost is
+   * the draws the closure hides.
    */
   private kitHolder(part: VehiclePartProjection, kit: readonly Kit[]): Group | undefined {
-    const seated = kit.flatMap(({ slot, item, look }) => {
-      const model = this.models.partLook(look);
-      if (!model) {
-        return [];
-      }
-      model.traverse((object) => {
-        object.castShadow = true;
-        object.receiveShadow = true;
-      });
-      applyItemStateLook(model, look, this.registry);
-      const holder = posedHolder(
-        seatedPose(this.registry, { owner: part.item.type, slot, item: item.type, mirror: part.transform.mirror }),
-      );
-      holder.add(model);
-      return [holder];
-    });
-    if (seated.length === 0) {
-      return undefined;
-    }
-    const site = new Group();
-    site.position.set(...part.transform.position);
-    site.rotation.y = part.transform.yaw;
-    site.add(...seated);
-    return site;
+    return kitSite(
+      part.transform,
+      kit.flatMap(({ slot, item, look }) => {
+        const model = this.models.partLook(look);
+        if (!model) {
+          return [];
+        }
+        applyItemStateLook(model, look, this.registry);
+        const { mirror } = part.transform;
+        return [{ pose: seatedPose(this.registry, { owner: part.item.type, slot, item: item.type, mirror }), model }];
+      }),
+    );
   }
 
   private openingOf(type: string) {

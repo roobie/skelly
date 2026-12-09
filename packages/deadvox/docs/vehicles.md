@@ -143,13 +143,14 @@ because items keep no bounds yet. The factory load-out is the game's own, since 
 stops the spawn, as required furniture stock does.
 
 Kit in a slot is drawn with its own look, its seat mated to the slot as ports mate
-(`packages/skelly-assets/docs/decisions/0017-stowage-slots.md`), inside its part's posing group, so a part that swings or is carried takes its kit with it. A far twin's kit stands at the
-reflected slot turned half a turn, never reflected, because an item is a real thing rather than a mirrored part. Where
-kit sits is the engine's, so whatever later places or reaches kit by its slot reads the same pose
-(`packages/engine/src/core/stowage.ts`, `seatedPose` and `stowedKit`). Kit behind a shut closure is drawn too, at
-the cost of draws it hides: drawing it only while open would rebuild the vehicle at every opening. A vehicle prop draws its
-blueprint's load-out the same way, or a prop of a stowing vehicle would stand with its slots empty
-(`packages/presentation/src/render/workshopVehicle.ts`, `contentDisplay`). See `test/stowedKit.test.ts`.
+(`packages/skelly-assets/docs/decisions/0017-stowage-slots.md`), inside its part's posing group, so a part that swings
+or is carried takes its kit with it. A far twin's kit stands at the reflected slot turned half a turn, never reflected,
+because an item is a real thing rather than a mirrored part. Where kit sits is the engine's, so whatever later places or
+reaches kit by its slot reads the same pose (`packages/engine/src/core/stowage.ts`, `seatedPose` and `stowedKit`). Kit
+behind a shut closure is drawn too. A swing starts with a rebuild and kit is in view for the whole of it, so leaving out
+kit behind a shut closure would take a second rebuild as each shutting swing ends; the cost is the draws the closure
+hides. A vehicle prop draws its blueprint's load-out the same way, or a prop of a stowing vehicle would stand with its
+slots empty (`packages/presentation/src/render/workshopVehicle.ts`, `contentDisplay`). See `test/stowedKit.test.ts`.
 
 A fitted container is opened from the inventory's surroundings like a bag in a pile, because what is in reach is one
 list however it got there (`packages/engine/src/core/reach.ts`, `vehicleContainers`). A site `behind` a closure keeps

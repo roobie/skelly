@@ -125,25 +125,41 @@ it('fills a parked vehicle only in a fitted vessel, with a liquid it takes and n
   expect(fill('fixture_missing_fitting', tank.liquid, 1)).toHaveLength(1);
 });
 
-it('stands a parked vehicle open only at fitted parts that open, and registers them open', () => {
+/** A blueprint with a fitted part that opens and one that does not, from the parked-vehicle sources. */
+const openingFittings = () => {
   const { registry: subset } = buildRegistry(vehicleSources);
+  const opening = (part: string) => subset.items.get(part)?.vehicle?.opening !== undefined;
   const [blueprint, opens, fixed] = [...subset.vehicleBlueprints.values()].flatMap(({ id, fittings }) => {
-    const opening = (part: string) => subset.items.get(part)?.vehicle?.opening !== undefined;
     const door = fittings.find(({ part }) => opening(part));
     const other = fittings.find(({ part }) => !opening(part));
     return door && other ? [[id, door.id, other.id] as const] : [];
   })[0]!;
+  return { subset, blueprint, opens, fixed };
+};
+const openParked = (blueprint: string, open: string[]) => ({
+  blueprint,
+  placementKey: 'fixture.opened',
+  position: [1, 0.5, 1] as Vec3,
+  facing: 'e' as const,
+  open,
+});
+
+it('stands a parked vehicle open only at fitted parts that open', () => {
+  const { blueprint, opens, fixed } = openingFittings();
   const data = validationLayout('fixture_opened');
   const standOpen = (open: string[]) => {
-    data.vehicles = [{ blueprint, placementKey: 'fixture.opened', position: [1, 0.5, 1], facing: 'e', open }];
+    data.vehicles = [openParked(blueprint, open)];
     return admitParked(data).issues.filter(({ path }) => path.includes('.open['));
   };
   expect(standOpen([opens])).toEqual([]);
   expect(standOpen([fixed])).toHaveLength(1);
   expect(standOpen(['fixture_missing_fitting'])).toHaveLength(1);
+});
 
+it('registers a parked vehicle with the parts its layout stands open open, and no others', () => {
+  const { subset, blueprint, opens } = openingFittings();
   const inventory = new Inventory(subset);
-  registerLayoutVehicles(inventory, [{ ...data.vehicles![0]!, open: [opens] }], 0.5);
+  registerLayoutVehicles(inventory, [openParked(blueprint, [opens])], 0.5);
   const vehicle = inventory.vehicles.get(inventory.vehicles.idForPlacementKey('fixture.opened')!);
   expect(vehicle!.fittings.filter(({ open }) => open).map(({ id }) => id)).toEqual([opens]);
 });
