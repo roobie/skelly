@@ -67,7 +67,7 @@ const contentPart = (fitting: VehicleFittingDef, content: ContentVehicleView): G
 
 /**
  * One kept fitting's factory load-out, each item's model seated at its slot as a parked build draws it (`vehicles.ts`,
- * `kitSite`). Nothing until a model loads.
+ * `kitSite`). An item draws once its model loads; `contentDisplay` asks only once the fitting's part has drawn.
  */
 const contentKit = (fitting: VehicleFittingDef, content: ContentVehicleView): Group | undefined =>
   kitSite(
@@ -110,7 +110,12 @@ const contentDisplay = (look: VehicleLook, content: ContentVehicleView): Group =
       // Kit waits for its part, as a parked build's does, so it never hangs on a part not yet drawn.
       const part = contentPart(fitting, content);
       const kit = part && contentKit(fitting, content);
-      centre.add(...[part, kit].filter((holder) => holder !== undefined));
+      if (part) {
+        centre.add(part);
+      }
+      if (kit) {
+        centre.add(kit);
+      }
     }
     centre.rotation.y = Math.PI;
     group.add(centre);
