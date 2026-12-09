@@ -9,7 +9,7 @@ import {
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, makeConfig } from '@skelly/engine/session';
-import { CHUNK, Chunk, createWorldSetup, makeScale, SitePower, type Vec3, World } from '@skelly/engine/world';
+import { CHUNK, Chunk, createWorldSetup, makeScale, SitePower, toChunk, type Vec3, World } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -61,17 +61,28 @@ const registry = {
     [...base.furniture].map(([id, def]) => [id, { ...def, size: [1, 1, 1] as Vec3, shape: undefined }]),
   ),
 };
+// The pieces arrive with their columns, as a streamed site's do, so a destroyed piece reads gone rather than not yet
+// streamed in.
+const inColumn = (cx: number, cz: number) =>
+  devices.filter(({ pos }) => toChunk(pos[0]) === cx && toChunk(pos[2]) === cz);
+const source = {
+  furnitureIn: (cx: number, cz: number) => inColumn(cx, cz).map(({ entitySpec }) => ({ spec: entitySpec!, loot: [] })),
+  lootPointsIn: () => [],
+  supplySourcesIn: () => [],
+  actorsIn: () => [],
+};
+const columns = [
+  [-1, -1],
+  [-1, 0],
+  [0, -1],
+  [0, 0],
+] as const;
 const fixture = (start = 0, restore?: SaveSnapshot, far = false, pace = 1) => {
   const world = new World();
   // Generated ground at the floor the session's `isSolid` stands the player on, across the columns around the spawn,
   // so a piece set down in reach lands on it as it would in a streamed world.
   const floor = registry.blockIds.get('stone')!;
-  for (const [cx, cz] of [
-    [-1, -1],
-    [-1, 0],
-    [0, -1],
-    [0, 0],
-  ] as const) {
+  for (const [cx, cz] of columns) {
     const chunk = new Chunk(cx, 0, cz);
     for (let x = 0; x < CHUNK; x++) {
       for (let z = 0; z < CHUNK; z++) {
@@ -106,8 +117,8 @@ const fixture = (start = 0, restore?: SaveSnapshot, far = false, pace = 1) => {
     onRead: () => undefined,
   });
   if (!restore) {
-    for (const device of devices) {
-      session.inventory.furnishSpawn({ spec: device.entitySpec!, loot: [] });
+    for (const [cx, cz] of columns) {
+      session.onColumn(cx, cz, source);
     }
   }
   session.sim.paused = false;
