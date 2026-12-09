@@ -614,8 +614,11 @@ describe('a parked car on a slope', () => {
     it(`raycast: stays where its handbrake holds it with the slope ${direction} it, however long it stands`, () => {
       const handbrakeNewtons = car.model.brakes.reduce((sum, { handbrake }) => sum + handbrake, 0) / RADIUS_METRES;
       const slopePullNewtons = car.model.massKg * GRAVITY * Math.sin(Math.atan(1 / TERRACE_RUN));
-      // A handbrake that cannot hold the grade lets the car roll, which is no creep to bound.
-      expect(handbrakeNewtons, 'the handbrake outholds the slope').toBeGreaterThan(slopePullNewtons);
+      // A handbrake that cannot hold the grade lets the car roll, which is no creep to bound. Across the slope the
+      // tyres' side grip holds the car, not the handbrake.
+      if (direction === 'along') {
+        expect(handbrakeNewtons, 'the handbrake outholds the slope').toBeGreaterThan(slopePullNewtons);
+      }
       const spike = park({ car, contact: 'raycast', ground, surface: 'ramps' });
       spike.driveInput = PARKED_INPUT;
       for (let tick = 0; tick < settleSeconds / STEP_SECONDS; tick++) {
