@@ -15,7 +15,7 @@ read_if:
   - you change terrain strikes, block material breakability, block damage persistence, authored supply publication or destructive furniture admission
   - you change shared item-instance presentation, fuel visibility or material wear
   - you change salvage, non-destructive disassembly, intact part recovery or physical settling after vehicle removal
-  - you change how vehicle reach or the interaction pick finds the builds near it, or when a build's parts are projected again
+  - you change how vehicle reach or the interaction pick finds the builds near it, or when a build's parts or blocked cells are projected again
   - you author recipes or item take-apart yields
   - you change liquid recovery destinations or spill consent
   - you change recipe knowledge ownership, skill entitlement or explicit acquisition
@@ -3128,7 +3128,7 @@ rejoin them, and gain a field where it stops, once it parks. See `packages/engin
 `packages/presentation/src/render/skyAnchor.ts`, `addSkyCellAnchors`,
 `packages/presentation/src/render/skyAnchor.ts`, `OwnGeometry`,
 `packages/presentation/src/render/skylight.ts`, `RESIDENT_FIELDS`,
-`packages/engine/src/core/vehicleProjection.ts`, `VehicleOccupancy.boxes`, and
+`packages/engine/src/core/vehicleOccupancy.ts`, `VehicleOccupancy.boxes`, and
 `packages/engine/src/game/layoutVehicles.ts`, `layoutVehicleSkyBoxes`.
 
 Rules that ask whether a place is lit enough, such as reading a page or a sign, take the
@@ -4045,11 +4045,15 @@ vehicle hide its own parts; see `packages/engine/src/core/reach.ts`, `vehicleInR
 `packages/engine/src/core/interactionPick.ts`, `pickInteractionTarget`.
 Reach and the pick are bounded, so they measure only the builds whose bounds meet the box
 around their limit, and the cost of walking with the inventory open does not grow with the
-vehicles the land places. The shared projection that reach, the pick and the session read
-projects a build's parts again only when that build changes, as the vehicle collection's
-journal says; vehicle occupancy still projects every standing build on any revision until
-#2432. See `packages/engine/src/core/vehicleParts.ts`, `VehicleParts`, and
-`packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.geometryChangesSince`.
+vehicles the land places. Nothing derived from the vehicles redoes a build that did not
+change: the collection's journal names each build that changed, including one that came to
+stand, and the shared part projection and every occupancy channel redo only those builds,
+so a door on one car does not re-project or re-rasterize the others. The collection records
+only which build changed; whether that changes what a reader derives is the reader's to
+decide, so the occupancy keeps its own revision, which a moving build's step leaves alone.
+See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.changesSince`;
+`packages/engine/src/core/vehicleParts.ts`, `VehicleParts`; and
+`packages/engine/src/core/vehicleOccupancy.ts`, `VehicleOccupancy`.
 
 **Names.** A site is something a part provides, so the providing part names it: its item lists the
 sites it provides, each one name or a complete name per position, and a placement saves which provider,
@@ -4125,7 +4129,7 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
    Part-level changes should not require rebuilding unrelated vehicles.
 10. **Obstruction follows the build.** Render, collision and picking derive from the
     same fittings and poses, so removed parts cannot leave invisible walls or
-    selectable empty air. `packages/engine/src/core/vehicleProjection.ts`, `VehicleOccupancy`, makes
+    selectable empty air. `packages/engine/src/core/vehicleOccupancy.ts`, `VehicleOccupancy`, makes
     parked body blockers from occupied exported boxes; `packages/engine/src/core/solidBricks.ts`,
     `worldBricks`, uses the same projection for accelerated physics and navigation.
     This exterior cell approximation leaves clear exported space unfilled rather than

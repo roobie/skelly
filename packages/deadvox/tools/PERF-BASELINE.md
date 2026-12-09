@@ -131,10 +131,11 @@ invalidate it before observers run. It must not retain an obstruction answer acr
 vehicle changes. See `packages/engine/src/core/world.ts`, `World.getChunk`;
 `packages/engine/src/core/simulationTerrain.ts`, `SimulationTerrain.getBlock`;
 `packages/engine/src/core/blockEntities.ts`, `BlockEntities.isSolid`; and
-`packages/engine/src/core/vehicleProjection.ts`, `VehicleOccupancy`. Keep independent world-coordinate
+`packages/engine/src/core/vehicleOccupancy.ts`, `VehicleOccupancy`. Keep independent world-coordinate
 axes rather than packing an unbounded position into an inexact integer: a cheaper key must never
-turn distant cells into the same obstruction. Preserve blocker traversal order as well as occupancy,
-so changing the lookup index cannot change downstream accumulation order.
+turn distant cells into the same obstruction. Blocker traversal order follows from the occupied
+cells alone, never from the lookup index or the order builds changed in, so neither a new index
+nor an incremental update can change downstream accumulation order.
 
 A broad-phase grid is not justified for actor separation: retaining the pair scan keeps the work
 quadratic, while non-touching pairs are already cheap to reject with a box overlap test. The costly
