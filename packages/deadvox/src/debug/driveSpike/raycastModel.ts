@@ -97,7 +97,7 @@ interface BandPush {
 /**
  * What one tyre has to work with: the slide across it that it answers and the most sideways impulse that may stop
  * that, the speed along it that wins back a standing tyre's creep and the push its strained tread adds along it, the
- * force pressing it down, how many wheels share the ground, and for a wheel of a band on the ground what its band left
+ * force pressing it down, how many wheels share the ground, and for a wheel on the ground of a band what its band left
  * it to push.
  */
 interface TyreGrab {
@@ -153,7 +153,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   const idle = idleFor(car);
   const sideDamping = SIDE_SLIP_SHARE / car.wheels.length;
   const trackSides = car.wheels.map(({ trackSide }) => trackSide);
-  /** The wheels each track's band runs under, which turn as one while the band is on the ground. */
+  /** The wheels each track's band runs under, which turn as one, on the ground or in the air. */
   const bands = [...new Set(trackSides.flatMap((side) => (side === undefined ? [] : [side])))].map((side) =>
     trackSides.flatMap((own, index) => (own === side ? [index] : [])),
   );
@@ -428,9 +428,9 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   };
 
   /**
-   * One band on the ground through the step, on its wheels' `grounds`: the speed its surface ends at, the speed every
-   * tyre's push was worked out from, and each wheel on the ground's push (`packages/engine/src/core/vehicleWheel.ts`,
-   * `bandStep`). A sprocket drives and brakes the band, not a wheel, so the band takes its wheels' torques together and
+   * One band through the step, on the ground under those of its wheels `grounds` has one for, or in the air: the speed
+   * its surface ends at, the speed every tyre's push was worked out from, and each wheel on the ground's push
+   * (`packages/engine/src/core/vehicleWheel.ts`, `bandStep`). A sprocket drives and brakes the band, not a wheel, so the band takes its wheels' torques together and
    * passes them to the ground through every contact at one speed, each as far as its own grip lets it.
    */
   const stepBand = (
@@ -586,7 +586,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
    * Turns one wheel by the drive and pushes the car along and across its contact by how the tyre slips there. The
    * along push and the wheel's spin are stepped by `wheelStep`, which keeps the push within the slip it would take out
    * in the step, shared among the `grounded` wheels; the push across is held to the sideways slip alone. A wheel of a
-   * band on the ground has been turned with its band, which gives it its push (`turnBands`).
+   * band has been turned with its band, which gives it its push (`turnBands`).
    */
   const grip = (frame: BodyFrame, input: DriveInput, contact: WheelContact, load: TyreGrab) => {
     const { index, point } = contact;

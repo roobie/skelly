@@ -1,7 +1,8 @@
 /**
  * The spin of wheels that turn as one, a track's band or a lone wheel, through one step: the drive turns them, their
- * tyres push the car and are pushed back by it, and the brakes and rolling resistance hold them back. Rapier-free, with the speeds and masses a contact model measures passed
- * in, so its invariants are testable without a physics engine (`packages/deadvox/docs/decisions/0015-handling-on-parts.md`).
+ * tyres push the car and are pushed back by it, and the brakes and rolling resistance hold them back. Rapier-free, with
+ * the speeds and masses a contact model measures passed in, so its invariants are testable without a physics engine
+ * (`packages/deadvox/docs/decisions/0015-handling-on-parts.md`).
  */
 
 export interface WheelSpin {
