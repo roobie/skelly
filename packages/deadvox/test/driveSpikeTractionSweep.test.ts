@@ -1,7 +1,8 @@
 // Every driven build's drive on the bench against what its parts say it should do (`tractionOf`), in every range and
 // gear its driver can hold: the launch on the level and the steepest grade. The raycast model is held to the bands;
 // the arcade model's launch is reported beside it. Every build's rollover on the tilt table is held to its stance
-// (`stanceOf`) beside them. See `docs/vehicle-feasibility.md`, "Traction probe" and "Rollover probe".
+// (`stanceOf`) beside them. See `docs/vehicle-feasibility.md`, "Traction probe", and
+// `docs/vehicle-feasibility.md`, "Rollover probe".
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import { decimalText, percentText } from '@skelly/engine/text';
