@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import process from 'node:process';
+import { serialize } from 'node:v8';
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
 import { percentile } from '@skelly/engine/math';
 import {
@@ -61,6 +63,57 @@ const STAND_SECONDS = 3;
 const MODES = ['disc', 'look ahead'] as const;
 type Mode = (typeof MODES)[number];
 
+const digestOf = (bytes: NodeJS.ArrayBufferView | string): string => createHash('sha1').update(bytes).digest('hex');
+
+interface Built {
+  readonly mesh: MeshData;
+  readonly ms: number;
+}
+
+/** Builds the mesh a mesher is asked for, with how long the build took. */
+type BuildMesh = (init: MesherInit, request: ReceivedMeshRequest) => Built;
+
+/**
+ * Builds each distinct mesh once, keeping it by a digest of all the build reads with how long it took. Each row streams
+ * the same ground from a fresh world, so nearly every request repeats one an earlier row built; replying with that mesh
+ * and its measured time leaves the simulated clock as a rebuild would, while the case pays for each distinct mesh once.
+ * It also charges every mode and speed the same time for the same mesh, so build-time noise does not tell rows apart.
+ */
+const buildingOnce = (): BuildMesh => {
+  const byInput = new Map<string, Built>();
+  const initDigests = new WeakMap<MesherInit, string>();
+  // A mesher keeps the blocks a request sent and never changes them, so each array is digested once.
+  const blockDigests = new WeakMap<Uint16Array, string>();
+  const remembered = <K extends object>(digests: WeakMap<K, string>, value: K, bytes: () => NodeJS.ArrayBufferView) => {
+    let digest = digests.get(value);
+    if (digest === undefined) {
+      digest = digestOf(bytes());
+      digests.set(value, digest);
+    }
+    return digest;
+  };
+  const inputOf = (init: MesherInit, { key, slopes, neighbourhood }: ReceivedMeshRequest): string => {
+    const chunks = neighbourhood.chunks.map((blocks) =>
+      typeof blocks === 'number' ? blocks : remembered(blockDigests, blocks, () => blocks),
+    );
+    const { onFloor, playerWork } = neighbourhood;
+    const initDigest = remembered(initDigests, init, () => serialize(init));
+    return digestOf(JSON.stringify([initDigest, key, slopes ?? false, onFloor, playerWork ?? [], chunks]));
+  };
+  return (init, request) => {
+    const input = inputOf(init, request);
+    let built = byInput.get(input);
+    if (!built) {
+      const started = performance.now();
+      const mesh = buildRequestedMesh(init, request);
+      built = { mesh, ms: performance.now() - started };
+      byInput.set(input, built);
+    }
+    // A worker's reply is the receiver's own copy.
+    return { mesh: structuredClone(built.mesh), ms: built.ms };
+  };
+};
+
 interface Job {
   readonly request: ReceivedMeshRequest;
 }
@@ -74,10 +127,12 @@ class TimedMesher implements MesherPort {
   private freeSeconds = 0;
   private running: { key: string; version: number; mesh: MeshData; ms: number; doneSeconds: number } | undefined;
   private readonly clock: { readonly seconds: number };
+  private readonly build: BuildMesh;
   posted = 0;
 
-  constructor(clock: { readonly seconds: number }) {
+  constructor(clock: { readonly seconds: number }, build: BuildMesh) {
     this.clock = clock;
+    this.build = build;
   }
 
   listen(handlers: MesherHandlers): void {
@@ -103,9 +158,7 @@ class TimedMesher implements MesherPort {
         if (!job) {
           return workerMs;
         }
-        const started = performance.now();
-        const mesh = buildRequestedMesh(this.init!, job.request);
-        const ms = performance.now() - started;
+        const { mesh, ms } = this.build(this.init!, job.request);
         const doneSeconds = Math.max(this.freeSeconds, this.clock.seconds) + ms / 1000;
         this.freeSeconds = doneSeconds;
         this.running = { key: job.request.key, version: job.request.version, mesh, ms, doneSeconds };
@@ -147,7 +200,14 @@ const cameraOf = (car: Point, heading: number): Point => ({
   z: car.z - CAMERA_BEHIND_METRES * Math.cos(heading),
 });
 
-const rigOf = (radiusM: number | undefined): Rig => {
+/** One view radius and meshing mode, with how the case builds meshes. */
+interface Setting {
+  readonly build: BuildMesh;
+  readonly radiusM: number | undefined;
+  readonly mode: Mode;
+}
+
+const rigOf = ({ build, radiusM }: Setting): Rig => {
   const query = new URLSearchParams({ 'start-mod': spikeManifest.id });
   const linked = withReusedBuilds(() =>
     selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
@@ -162,7 +222,7 @@ const rigOf = (radiusM: number | undefined): Rig => {
   const source: MesherSource = {
     count: MESHERS,
     create: () => {
-      const mesher = new TimedMesher(clock);
+      const mesher = new TimedMesher(clock, build);
       meshers.push(mesher);
       return mesher;
     },
@@ -252,16 +312,18 @@ interface DriveRow {
 }
 
 /** The car at rest on the straight's start, with streaming settled around its camera. */
-const parked = (radiusM: number | undefined, mode: Mode): Rig => {
-  const rig = rigOf(radiusM);
+const parked = (setting: Setting): Rig => {
+  const rig = rigOf(setting);
+  const { mode } = setting;
   settle(rig, cameraOf({ x: STRAIGHT_FROM_X, z: STRAIGHT_Z }, HEADING_EAST), () =>
     streamedOf(rig, mode, HEADING_EAST, 0),
   );
   return rig;
 };
 
-const drive = (radiusM: number | undefined, mode: Mode, speed: number): DriveRow => {
-  const rig = parked(radiusM, mode);
+const drive = (setting: Setting, speed: number): DriveRow => {
+  const rig = parked(setting);
+  const { mode } = setting;
   const { config } = rig.setup;
   const startPosted = postedOf(rig);
   const frames: Frame[] = [];
@@ -296,12 +358,9 @@ const drive = (radiusM: number | undefined, mode: Mode, speed: number): DriveRow
 };
 
 /** Chunks meshed again after each heading turn of `TURN_DEGREES` in turn, standing still once streaming settled. */
-const remeshOnTurns = (
-  radiusM: number | undefined,
-  mode: Mode,
-  speed: number,
-): { readonly radiusM: number; readonly remeshed: number[] } => {
-  const rig = rigOf(radiusM);
+const remeshOnTurns = (setting: Setting, speed: number): { readonly radiusM: number; readonly remeshed: number[] } => {
+  const rig = rigOf(setting);
+  const { mode } = setting;
   const at = { x: 300, z: STRAIGHT_Z };
   let heading = HEADING_EAST;
   settle(rig, at, () => streamedOf(rig, mode, heading, speed));
@@ -327,8 +386,9 @@ interface AfterTurn {
  * Drives the straight for `LEAD_SECONDS`, then turns the heading by `degrees` at once and drives on along it for
  * `AFTER_TURN_SECONDS`, noting what the screen shows undrawn ahead, beside and behind.
  */
-const afterTurn = (radiusM: number | undefined, mode: Mode, speed: number, degrees: number): AfterTurn => {
-  const rig = parked(radiusM, mode);
+const afterTurn = (setting: Setting, speed: number, degrees: number): AfterTurn => {
+  const rig = parked(setting);
+  const { mode } = setting;
   let car = { x: STRAIGHT_FROM_X, z: STRAIGHT_Z };
   let heading = HEADING_EAST;
   const step = () => {
@@ -386,8 +446,9 @@ interface StopRow {
  * Drives the straight at `STOP_FROM_SPEED` for `LEAD_SECONDS`, then brakes at `BRAKING` to a halt and stands for
  * `STAND_SECONDS`, noting what the stop meshes and what the screen shows undrawn ahead, beside and behind meanwhile.
  */
-const stop = (radiusM: number | undefined, mode: Mode): StopRow => {
-  const rig = parked(radiusM, mode);
+const stop = (setting: Setting): StopRow => {
+  const rig = parked(setting);
+  const { mode } = setting;
   let carX = STRAIGHT_FROM_X;
   let speed = STOP_FROM_SPEED;
   const step = () => {
@@ -441,20 +502,21 @@ const shareText = (share: number): string => percentText(100 * share);
 
 sweepGroup('the drive spike look-ahead meshing on the fixture straight', () => {
   it('reports streaming cost, reach and void after turns and a stop for each mode at each speed', () => {
+    const build = buildingOnce();
     const rows = VIEW_RADII_M.flatMap((radiusM) =>
-      SPEEDS.flatMap((speed) => MODES.map((mode) => drive(radiusM, mode, speed))),
+      SPEEDS.flatMap((speed) => MODES.map((mode) => drive({ build, radiusM, mode }, speed))),
     );
     const turnRows: TurnRow[] = VIEW_RADII_M.flatMap((radiusM) =>
       SPEEDS.flatMap((speed) =>
         MODES.map((mode) => ({
-          ...remeshOnTurns(radiusM, mode, speed),
+          ...remeshOnTurns({ build, radiusM, mode }, speed),
           speed,
           mode,
-          after: TURN_DEGREES.map((degrees) => afterTurn(radiusM, mode, speed, degrees)),
+          after: TURN_DEGREES.map((degrees) => afterTurn({ build, radiusM, mode }, speed, degrees)),
         })),
       ),
     );
-    const stopRows = VIEW_RADII_M.flatMap((radiusM) => MODES.map((mode) => stop(radiusM, mode)));
+    const stopRows = VIEW_RADII_M.flatMap((radiusM) => MODES.map((mode) => stop({ build, radiusM, mode })));
     const turnHeads = TURN_DEGREES.map((degrees) => `After ${degrees} deg: void-ahead frames, worst beside, behind`);
     const lines = [
       '| View radius m | m/s | Mode | Chunks meshed/s | Worker mesh ms/frame mean, worst | Main ms/frame median, worst | Generated ahead m least, median | Drawn ahead m least, median | Frames with void ahead, worst share |',
