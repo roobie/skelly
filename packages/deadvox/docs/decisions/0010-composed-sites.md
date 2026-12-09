@@ -1,6 +1,7 @@
 ---
 read_if:
   - you add a composed-site ask, anchor, landscape cover or population mechanism
+  - you change how a composed site draws its relief or water, or levels a building on it
   - you change how a fill ask claims cells, draws buildings, skips a crowded cell or stands occupants
   - you change what happens when a place ask cannot be placed
   - you add or change a link that joins two asks with a road
@@ -147,6 +148,54 @@ one. Most buildings carry no spawn markers, and a destination's danger should fo
 placed it, not wait for every building to be authored with markers; markers stay the way to put
 occupants inside. See `packages/engine/src/core/composeFill.ts`, `occupantSpawns`.
 
+## Relief
+
+A composed site's relief is drawn per seed into the layout's terrain, before the first ask, from content that names
+the landform kinds, their counts, sizes and rises, the steepest grade they may make together, and the water they hold.
+Drawing into the layout keeps one terrain consumer, and drawing first places every ask on known ground, so retuning
+where asks go moves no hill. A fixed-spot ask is the exception: its spot, building and vehicles set the calm ground the
+landforms keep off. Each row draws from a seeded stream named by its id, so adding or reordering rows redraws no other
+row. See `packages/engine/src/core/composeRelief.ts`, `composeRelief`, and
+`packages/engine/src/core/schema/scenarios.ts`, `ReliefSchema`.
+
+The landforms are the layout's primitives, a valley among them: a channel along a polyline, a ridge turned over, which
+authored layouts can use too. Rises take the highest where they overlap, as do valleys and basins each among their own,
+and the three then add, so crossing valleys do not dig twice while a pond still hollows a valley floor. See
+`packages/engine/src/core/authoredTerrain.mjs`, `profileHeight`.
+
+A landform is placed only where it stays inside the bounds' calm edge band, off the calm ground around every fixed-spot
+ask in any turn it may take, and within the grade, which bounds the steepest of each kind it meets and adds them. A
+landform that finds no such place is left out and counted in the composition's record, because relief shapes the land
+and no ask, count or guarantee depends on it, while a refused site would lose a whole seed to scenery. The edge band
+keeps edge arrivals level and stops the blend to natural ground making a wall; the calm ground keeps a fixed spot level
+on every seed. A cell anchor names its height, which ground drawn per seed cannot be held to, so a site with a relief
+refuses one.
+
+A body of water is a basin with an outline that holds it, cut where the land already lies lowest among its tries. Its
+level stays below the lowest point of its rim by the ground's noise and its freeboard, so no edge of it stands as a
+wall, and above its deepest bed by its least depth past the noise, so it always holds water. It reserves its outline,
+grown by its shore and by the reach of a lot's blend, so no ask, anchor or occupant stands in it and no lot's floor
+reaches its rim.
+
+Each building and its parked vehicles stand on one floor levelled from the land, and a candidate is refused like any
+crowded candidate when its cut or fill exceeds the foundation tolerance, or when the ground its lot shapes, blending
+into the slope and into the lots beside it, would rise more than a block between neighbouring columns. A road
+transition's lot passes the same test. The levelling bounds only the footprint, and its blend into a slope can be far
+steeper than the slope, so walkability is part of the test rather than left to the grade. Noise keeps off a lot's whole
+reach, so the test reads the ground that is built. Validation and the composer share the test, so a composed building
+never fails the validation of the layout it is composed into. See `packages/engine/src/core/authoredLayout.ts`,
+`levelledFloor`, `foundationFits` and `walkableAround`. Anchors, occupants, roaming groups and an overlook start are
+placed by their column alone, and take their height from the ground the site will build, which flattens exactly at each
+spawn's column. See `packages/engine/src/core/composeLayout.ts`, `settleOnGround`.
+
+A start may stand on the open crest nearest any water, facing it, instead of at its ask's door, so a look fixture opens
+on the relief. A seed whose relief left out its water or every open crest still opens, on the highest open crest or
+ground, so a look never refuses a seed. See `packages/engine/src/core/composeRelief.ts`, `overlookStand`.
+
+The ground buckets landforms and lots by the rectangle each reaches into chunk columns, so a column reads those whose
+rectangle covers it rather than every landform and lot of the site. See
+`packages/engine/src/core/authoredTerrain.mjs`, `groundIndex`.
+
 ## Refused asks
 
 A place ask that no attempt could stand refuses the whole site, because a place ask is the start, a
@@ -244,7 +293,7 @@ any compiled release over the budget, guarding the bound the session relies on. 
 Resolve landscape cover before dependent anchors, using the same density evaluator as
 vegetation; units supply exclusions rather than their own tree pass. Spawn admission
 must agree with the generated land. See `packages/engine/src/core/composeLayout.ts`,
-`resolveAnchors`, and `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`.
+`settleOnGround`, and `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`.
 
 Nesting and route diagnostics need their own mechanisms; these constraints keep their
 extension points open without pretending they are implemented.

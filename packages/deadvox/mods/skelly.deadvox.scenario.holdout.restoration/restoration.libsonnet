@@ -6,6 +6,8 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
   scenario: site.scenario(null) + {
     id: 'holdout_restoration',
     bounds: { x0: -120, z0: -120, x1: 120, z1: 120 },
+    // Holdout's landforms are sized to its land, so a look that shrinks its bounds hides the relief.
+    relief:: null,
     start: { ask: 'power_plant' },
     asks: [
       { kind: 'place', id: 'power_plant', template: site.plant.plant.id },

@@ -8,10 +8,11 @@ import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import {
   LOT_APRON_M,
   LOT_BLEND_M,
+  LOT_REACH_M,
   layoutHeight,
+  lotBlendDistance,
   polylineDistance,
   profileHeight,
-  rectDistance,
 } from '@skelly/engine/internal/core/authoredTerrain.mjs';
 import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
 import { couldFit } from '@skelly/engine/internal/core/items.ts';
@@ -360,23 +361,23 @@ const expectAuthoredSiteHeight = (terrain: AuthoredTerrainCase, x: number, z: nu
   expect(
     terrainFor(terrain.site, terrain.site.registry, scale, terrain.site.seed).surface!.height(x, z, terrain.natural),
   ).toBe(authoredSiteHeight(terrain, x, z));
-const expectBuildingApronsUnnoised = (terrain: AuthoredTerrainCase): void => {
+const expectLotReachUnnoised = (terrain: AuthoredTerrainCase): void => {
   let checked = 0;
   for (const building of terrain.sourceLayout.buildings) {
     const bounds = buildingBounds(building, registry.templates.get(building.template)!.size);
     for (
-      let x = Math.floor((bounds.x0 - LOT_APRON_M) / scale.blockSize);
-      x < Math.ceil((bounds.x1 + LOT_APRON_M) / scale.blockSize);
+      let x = Math.floor((bounds.x0 - LOT_REACH_M) / scale.blockSize);
+      x < Math.ceil((bounds.x1 + LOT_REACH_M) / scale.blockSize);
       x++
     ) {
       for (
-        let z = Math.floor((bounds.z0 - LOT_APRON_M) / scale.blockSize);
-        z < Math.ceil((bounds.z1 + LOT_APRON_M) / scale.blockSize);
+        let z = Math.floor((bounds.z0 - LOT_REACH_M) / scale.blockSize);
+        z < Math.ceil((bounds.z1 + LOT_REACH_M) / scale.blockSize);
         z++
       ) {
         const centreX = (x + 0.5) * scale.blockSize;
         const centreZ = (z + 0.5) * scale.blockSize;
-        if (rectDistance(bounds, centreX, centreZ, scale.blockSize) <= LOT_APRON_M) {
+        if (lotBlendDistance(bounds, centreX, centreZ) < LOT_BLEND_M) {
           expectAuthoredSiteHeight(terrain, x, z);
           checked += 1;
         }
@@ -1099,7 +1100,7 @@ describe('authored layout acceptance', () => {
   });
 });
 
-it('fades authored terrain noise around structures, tracks and spawn while varying open ground', () => {
+it("keeps noise off each lot's reach, tracks and spawns while varying open ground", () => {
   const ridge = registry.layouts.get('hunting_cabins')!;
   const site = new AuthoredSite(73, registry, scale, ridge);
   const terrain: AuthoredTerrainCase = {
@@ -1110,7 +1111,7 @@ it('fades authored terrain noise around structures, tracks and spawn while varyi
     ),
     natural: ridge.ground / scale.blockSize,
   };
-  expectBuildingApronsUnnoised(terrain);
+  expectLotReachUnnoised(terrain);
   expectTracksUnnoised(terrain);
   expectSpawnMarginsUnnoised(terrain);
   expect(openGroundHasNoise(terrain)).toBe(true);
