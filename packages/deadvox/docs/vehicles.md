@@ -154,7 +154,7 @@ slots empty (`packages/presentation/src/render/workshopVehicle.ts`, `contentDisp
 
 Kit in a slot weighs where it is seated, with everything it holds at its own mass centre, in the build's mass, centre
 of mass and inertia, because a loaded locker or a stowed spare is real weight out on the body
-(`packages/engine/src/core/stowage.ts`, `stowedMasses`). A stowable item must have model parts, since they are what
+(`packages/engine/src/core/stowage.ts`, `stowedBodies`). A stowable item must have model parts, since they are what
 place its mass in the slot. Mass is read from a build as it stands, so it follows kit stowed or taken out
 (`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`); a blueprint claims none, because its load-out is
 filled when it spawns. A car being driven reads its mass once, when it is taken, until #2391 moves driving out of the

@@ -1284,7 +1284,8 @@ const checkItemMass = (item: ItemDef, registry: Registry, report: Report): void 
         : 'an atom needs an authored item weight',
     );
   }
-  // Stowed, an item weighs where its seat puts its parts (`stowage.ts`, `stowedMasses`); an atom's mass has no place.
+  // Stowed, an item weighs and blocks where its seat puts its parts (`stowage.ts`, `stowedBodies`); an atom has none
+  // to place.
   if (!hasParts && model?.stowage?.seats !== undefined) {
     report('items', item.id, '.model', 'a stowable item needs a model with parts, which place its mass in a slot');
   }

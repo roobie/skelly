@@ -1,6 +1,6 @@
 import { buildRegistry } from '@skelly/engine/content';
 import { massCentre, modelBodyParts } from '@skelly/engine/internal/core/modelMass.ts';
-import { stowedMasses } from '@skelly/engine/internal/core/stowage.ts';
+import { stowedBodies } from '@skelly/engine/internal/core/stowage.ts';
 import { assembledVehicle, type MassBody } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { weightOf } from '@skelly/engine/inventory';
@@ -64,7 +64,7 @@ describe('stowed kit mass', () => {
     const at: Vec3 = [0.5, 1.25, -2];
     for (const fittingId of [near.id, far.id]) {
       const { mirror } = fitting(fittingId);
-      const [mass] = stowedMasses(registry, { ...fitting(fittingId), at });
+      const [mass] = stowedBodies(registry, { ...fitting(fittingId), at });
       const seated = seatedPose(registry, {
         owner: 'fixture_rack',
         slot: slot.id,

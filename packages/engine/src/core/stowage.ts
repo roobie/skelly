@@ -95,25 +95,34 @@ export const stowedKit = (registry: Registry, owner: Item): { readonly slot: str
     return slot !== undefined && item ? [{ slot, item }] : [];
   });
 
+/** One item seated in a slot of a fitting, as a body in the vehicle frame. */
+export interface StowedBody extends MassBody {
+  readonly slot: string;
+  readonly item: Item;
+}
+
 /**
- * What a fitting holds in its stowage slots, each item as a mass seated in its slot, in the vehicle frame: the item and
- * everything it holds, at its body's mass centre and spread over its body's boxes, since its contents have no place of
- * their own. Kit is seated as its part stands at rest, as the part's own mass is placed. Content gives every stowable
- * item a body (`content.ts`, `checkItemMass`), so one without throws.
+ * What a fitting holds in its stowage slots, each item as a body seated in its slot, in the vehicle frame: its body's
+ * boxes, which it blocks and is picked by, and the item and everything it holds as a mass at its body's mass centre and
+ * spread over those boxes, since its contents have no place of their own. Kit is seated as its part stands at rest, as
+ * the part's own body is placed. Content gives every stowable item a body (`content.ts`, `checkItemMass`), so one
+ * without throws.
  */
-export const stowedMasses = (
+export const stowedBodies = (
   registry: Registry,
   { at, mirror, item: owner }: Pick<VehicleFitting<Item>, 'at' | 'mirror' | 'item'>,
-): MassBody[] =>
+): StowedBody[] =>
   stowedKit(registry, owner).map(({ slot, item }) => {
     const model = registry.models.get(registry.items.get(item.type)?.model ?? '');
     if (model?.parts === undefined) {
-      throw new Error(`Stowed "${item.type}" has no model parts to place its mass by`);
+      throw new Error(`Stowed "${item.type}" has no model parts to place it by`);
     }
     const seated = seatedPose(registry, { owner: owner.type, slot, item: item.type, mirror: mirror === true });
     const pose = { ...seated, translation: seated.translation.map((value, axis) => value + at[axis]!) as Vec3 };
     const body = Object.values(modelBodyParts(model));
     return {
+      slot,
+      item,
       massKg: weightOf(registry, item) / 1000,
       centreOfMass: applyPose(pose, massCentre(body)),
       collision: body.flatMap(({ collision }) => (collision ?? []).map((box) => poseBox(pose, box))),

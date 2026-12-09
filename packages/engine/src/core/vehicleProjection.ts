@@ -3,7 +3,7 @@ import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
 import type { Rect } from './site.ts';
-import { stowedMasses } from './stowage.ts';
+import { stowedBodies } from './stowage.ts';
 import {
   type AssembledVehicle,
   assembledVehicle,
@@ -165,7 +165,7 @@ export const assembledBuild = (registry: Registry, vehicle: VehicleInstance): As
   assembledVehicle(
     vehicle.blueprint ?? vehicle.placementKey,
     placedFittings(registry, vehicle),
-    vehicle.fittings.flatMap((fitting) => stowedMasses(registry, fitting)),
+    vehicle.fittings.flatMap((fitting) => stowedBodies(registry, fitting)),
   );
 
 const rigVehicle = (
