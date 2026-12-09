@@ -1554,13 +1554,17 @@ const hillRow = (radius: number, rise: number) => ({
 /** A hill steep enough that no child levels on its flanks. */
 const STEEP_HILL = hillRow(19, 8);
 
-/** A yard alone on a small site of cells of the given size, under the given hill when there is one. */
-const hillYard = (bounds: Rect, hill?: ReturnType<typeof hillRow>, cellMetres = YARD_CELL): ComposedSiteDef =>
+/** A yard, patched as given, alone on a small site, under the given hill when there is one. */
+const hillYard = (
+  bounds: Rect,
+  hill?: ReturnType<typeof hillRow>,
+  yard: Record<string, unknown> = {},
+): ComposedSiteDef =>
   parse(ComposedSiteSchema, {
     ...scenarioFixture(),
     bounds,
     start: { ask: 'yard' },
-    asks: [yardAsk({ cellMetres })],
+    asks: [yardAsk(yard)],
     guarantee: {},
     ...(hill && {
       relief: { maxGrade: 0.9, edgeMetres: 0, aroundFixedMetres: 0, attempts: 64, forms: [hill], water: [] },
@@ -1568,24 +1572,32 @@ const hillYard = (bounds: Rect, hill?: ReturnType<typeof hillRow>, cellMetres = 
   });
 
 it("levels each of a compound's children on its own lot on a relief, as validation of its layout requires", () => {
-  // The site is one cell and the hill's reach fills it but for a metre, so on every seed the hill's top stands within
-  // half a metre of the centre of the cell the plan is centred in. Every child then stands on its flank, so a child
-  // levelled on the site's ground fails validation whatever the turn.
-  const scenario = hillYard({ x0: 0, z0: 0, x1: 40, z1: 40 }, hillRow(19.5, 3), 40);
+  // The site is one cell and the hill's reach fills it but for a metre, so the hill's top stands within half a metre of
+  // the centre of the cell the plan is centred in. The hut stands by the plan's centre, on the top, and the gate at the
+  // plan's end, down the flank: every child stands past the foundation tolerance off the site's ground, and the two
+  // stand further apart than one floor can level, so only a floor of each child's own validates.
+  const cell = 60;
+  const yard = { cellMetres: cell, size: [32, 8], children: [yardGate, { ...yardHut, at: [15, 2] }] };
+  const scenario = hillYard({ x0: 0, z0: 0, x1: cell, z1: cell }, hillRow(cell / 2 - 0.5, 6), yard);
   const { registry, issues } = load(scenario);
   expect(issues).toEqual([]);
-  for (const seed of [1, 2, 3, 4]) {
+  // Each seed draws its own turn of the plan and its own offset of the hill's top, so the property holds across them.
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
     const { layout, composition } = composeLayout(seed, registry, scenario);
     expect(authoredLayoutIssues(layout, registry), `seed ${seed}`).toEqual([]);
-    const children = layout.buildings.filter((_building, index) => composition.buildings[index]?.role === 'compound');
-    expect(children, `seed ${seed}`).toHaveLength(yardAsk().children.length);
-    for (const child of children) {
-      const { x0, z0, x1, z1 } = buildingFootprint(registry, child);
-      const land = profileHeight(layout, (x0 + x1) / 2, (z0 + z1) / 2);
-      expect(land - scenario.ground, `seed ${seed}: the hill lifts ${child.template}`).toBeGreaterThan(
-        FOUNDATION_TOLERANCE,
-      );
+    const lands = layout.buildings
+      .filter((_building, index) => composition.buildings[index]?.role === 'compound')
+      .map((child) => {
+        const { x0, z0, x1, z1 } = buildingFootprint(registry, child);
+        return profileHeight(layout, (x0 + x1) / 2, (z0 + z1) / 2);
+      });
+    expect(lands, `seed ${seed}`).toHaveLength(yard.children.length);
+    for (const land of lands) {
+      expect(land - scenario.ground, `seed ${seed}: the hill lifts every child`).toBeGreaterThan(FOUNDATION_TOLERANCE);
     }
+    expect(Math.max(...lands) - Math.min(...lands), `seed ${seed}: no one floor levels both`).toBeGreaterThan(
+      2 * FOUNDATION_TOLERANCE,
+    );
   }
 });
 
