@@ -307,10 +307,10 @@ export interface DriveReading {
 }
 
 /** Revolutions per minute for one radian a second. */
-const REVS_PER_RADIAN = 30 / Math.PI;
+export const REVS_PER_RADIAN = 30 / Math.PI;
 
 /** The torque curve's value at `revs`, held to its ends. */
-const curveAt = (curve: VehicleEngine['torqueCurve'], revs: number): number => {
+export const curveAt = (curve: VehicleEngine['torqueCurve'], revs: number): number => {
   const next = curve.findIndex(([speed]) => speed >= revs);
   if (next <= 0) {
     return curve[Math.max(0, next)]![1];
@@ -318,6 +318,10 @@ const curveAt = (curve: VehicleEngine['torqueCurve'], revs: number): number => {
   const [[lowRevs, low], [highRevs, high]] = [curve[next - 1]!, curve[next]!];
   return low + ((high - low) * (revs - lowRevs)) / (highRevs - lowRevs);
 };
+
+/** Where the engine pulls hardest: the revs of its torque curve's peak. */
+export const peakRevsOf = ({ torqueCurve }: VehicleEngine): number =>
+  torqueCurve.reduce((peak, point) => (point[1] > peak[1] ? point : peak))[0];
 
 type ManualGearbox = Extract<VehicleGearbox, { shift: 'manual' }>;
 type AutomaticGearbox = Extract<VehicleGearbox, { shift: 'automatic' }>;
@@ -379,7 +383,7 @@ export class Powertrain {
    */
   constructor(plan: DrivePlan, legOf: readonly (number | undefined)[], timestepSeconds: number) {
     this.plan = plan;
-    this.launchRevs = plan.engine.torqueCurve.reduce((peak, point) => (point[1] > peak[1] ? point : peak))[0];
+    this.launchRevs = peakRevsOf(plan.engine);
     this.legOf = legOf;
     this.wheelsOnLeg = plan.legs.map((_, leg) => legOf.filter((own) => own === leg).length);
     this.stepSimSeconds = timestepSeconds;
