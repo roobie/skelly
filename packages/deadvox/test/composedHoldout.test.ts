@@ -125,9 +125,7 @@ sweepGroup('the composed Holdout site', () => {
     const [x, , z] = composed(seed).layout.player.position;
     expect(paperMapAt(x, z)).toEqual(mapRow!.paperMap);
     const sheet = paperMapBounds(mapRow!.paperMap!);
-    expect(Math.min(x - sheet.x0, sheet.x1 - x, z - sheet.z0, sheet.z1 - z)).toBeGreaterThanOrEqual(
-      EDGE_MARGIN_METRES,
-    );
+    expect(Math.min(x - sheet.x0, sheet.x1 - x, z - sheet.z0, sheet.z1 - z)).toBeGreaterThanOrEqual(EDGE_MARGIN_METRES);
   });
 
   // The plant is the home (`packages/deadvox/docs/holdout.md`, "Home compound"), so the start's one placement holds a
