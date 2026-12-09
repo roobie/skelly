@@ -11,6 +11,7 @@ read_if:
   - you're changing where building materials come from, or what the scenario guarantees
   - you're changing Holdout's home compound, or what shares the plant's grid
   - you're changing the destination classes, their counts, occupants or the destinations-look fixture
+  - you're designing or changing a large site, such as the military complex or the research campus, or its look fixture
   - you're changing Holdout's relief, its water or the overlook-look fixture
   - you're selecting Holdout phase questions or designing modular plant repair
   - you're changing the plant's housing slots, part-gated modules, housing ruin or part service, or their fixture starts
@@ -54,9 +55,8 @@ construction and industry buildings from the shared work-sites pack, each stocke
 its trade used, so where to go depends on what the player lacks; see
 `docs/building-pathway.md`, "Worked example: work sites". A site keeps its tier and the tiers
 beneath it wherever it stands, so a prize far out holds the trade's best stock and not the
-land's ordinary one. The land has one armoury and one closed laboratory in every run: they are
-its two great prizes, and a run without either would have no far goal. Every other site,
-small posts included, is drawn by weight under a cap, so no run is all of one trade.
+land's ordinary one. The land's two great prizes stand in its large sites, under "Large sites". Every
+other site, small posts included, is drawn by weight under a cap, so no run is all of one trade.
 
 The trades' small posts are a class of their own beside the homes, with the homes' crowd less
 its farmers, who belong to the farms. No class brings workers: the busy and intense classes
@@ -96,6 +96,62 @@ Keep the same landmark kinds across runs while varying their placement, contents
 approaches. Familiar functions reward learning; changed routes and circumstances keep
 that knowledge from becoming a memorised itinerary. The unique power plant remains a
 landmark rather than a random substitute for another kind of home resource.
+
+## Large sites
+
+A large site is one compound that takes a whole fill cell: a perimeter round a couple of big
+buildings and some small ones, on one authored plan. It keeps cell containment: it takes a cell
+nothing else reaches into and stays inside it, so it never consumes a neighbour, and the fill builds
+nothing else there. Its cell is the fill's, one cell size authored once for both; see
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `cellMetres`. Its buildings are
+the trades' own work sites, so their loot and spawn markers are those sites' own, and its yard stands
+occupants of its own. Each building is its own layout building on its own levelled lot, by the rule
+under "Relief"; how the site finds land that takes them all is
+`docs/decisions/0010-composed-sites.md`, "Compound asks".
+
+The land has one armoury and one closed laboratory in every run: they are its two great prizes, and a
+run without either would have no far goal. Each stands in a large site, the armoury in the military
+complex and the laboratory in the research campus, behind a barrier of its own, rather than alone in a
+cell, so the prize sits behind the site's occupants. A large site is asked for once, so a run has
+exactly one of each, and the fill's pools hold neither. Both large sites lean to the far cells, as the
+prizes in them do, and the military complex, asked first, takes its cell first; see
+`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
+
+Every large site's plan starts from references, real places and games alike, taken as patterns and
+never as a copy of one base or one level: references make a site plausible, and its play comes from
+choosing which patterns to keep. Each plan gives a sight line to its prize, cover on the way, and more
+than one way in. Its fences, walls and gates come from one kit, so every site closes the same way; see
+`mods/skelly.deadvox.scenario.holdout/holdout-perimeter.libsonnet`, `ring`. The other large sites
+follow #2350. `test/holdoutCompounds.test.ts` proves of every large site that it takes one whole cell,
+that its perimeter and every inner barrier are shut but for their openings, and that every building's
+entrance is reachable through each gate alone; and of the run that each great prize stands exactly
+once, in its large site.
+
+The military complex is the army's camp behind a chain-link fence. Its plan follows how garrison
+compounds are laid out: a living half by the main gate, with a guardhouse beside the road in and
+barracks round an open square; a working half at the back, with the motor pool's shed, its vehicle
+park and fuel point, and the depot; the arms behind a fence of their own in the corner farthest from
+the barracks; and a vehicle gate of its own into the motor pool. The sight line from the main gate
+crosses open ground to the armoury's inner fence, so the prize is seen before it is reached. The parked
+vehicles give cover on the way in from the motor-pool gate. See
+`mods/skelly.deadvox.scenario.holdout/holdout-military-complex.libsonnet`. To review it by eye, use
+`mods/skelly.deadvox.scenario.holdout.military-complex-look/README.md`, "Holdout military complex look".
+
+The research campus is an institute's grounds behind a chain-link fence, quieter and stranger than the
+complex: few occupants, mostly its own staff, and what the laboratories let out. Its plan follows
+research stations and containment laboratories: zones of rising hazard from the gate inwards, with the
+lodge and staff houses by the gate, the open laboratories round a green and the closed laboratory at
+the back; a service gate of its own into a utility yard with the generator, workshop and stores; and
+specimen pens set apart in a far corner. The closed laboratory stands behind a concrete wall, the
+second barrier, that hides it from the grounds but for its gate, which stands on the axis from the main
+gate, so the laboratory's steel door is seen down the length of the campus before it is reached. A
+service door in the wall from the utility yard is the other way to the prize: the separate route for
+supplies and waste that containment laboratories keep apart from the staff's. Each building carries
+its own work site's loot; the pens hold no loot, only what was kept in them. The holding pen at their
+far end cages an amalgam on purpose, too big for its gateway: a horror seen through the mesh rather
+than a fight, so the campus stays stranger than the complex and quieter. See
+`mods/skelly.deadvox.scenario.holdout/holdout-research-campus.libsonnet`. To review it by eye, use
+`mods/skelly.deadvox.scenario.holdout.research-campus-look/README.md`, "Holdout research campus look".
 
 ## Site placement and the start
 

@@ -3,7 +3,7 @@ import { BindingRegistry } from '@skelly/engine/input';
 import type { ClockSettings } from '@skelly/engine/internal/core/clock.ts';
 import { restoreItem, snapshotItem } from '@skelly/engine/internal/core/items.ts';
 import { CraftCommands, craftActionHooks, HandlingQueue, Inventory } from '@skelly/engine/inventory';
-import { bindReach, Character, Simulation } from '@skelly/engine/sim';
+import { bindReach, Character, Simulation, standingChestMetres } from '@skelly/engine/sim';
 import { InventoryScreen } from '@skelly/presentation/internal/ui/inventoryScreen.ts';
 import { INPUT_BINDINGS } from '../../src/product/controls.ts';
 import { buildFixtureRegistry } from '../economyFixtures.ts';
@@ -26,7 +26,13 @@ export const mountRecoveryProbe = (base: Registry, clock: ClockSettings) => {
   const character = new Character(registry);
   const inventory = new Inventory(registry, undefined, undefined, character);
   const feet: [number, number, number] = [0, 0, 0];
-  const reach = bindReach({ inventory, position: feet, blockSize: 0.5, clock });
+  const reach = bindReach({
+    inventory,
+    position: feet,
+    blockSize: 0.5,
+    chestHeightMetres: standingChestMetres(registry),
+    clock,
+  });
   const sim = new Simulation({
     seed: 1,
     registry,

@@ -931,9 +931,12 @@ export class Inventory {
     {
       wear = {},
       liquids = {},
+      open = [],
     }: {
       readonly wear?: Readonly<Record<string, number>>;
       readonly liquids?: Readonly<Record<string, LiquidAmount>>;
+      /** Fittings whose parts stand open. */
+      readonly open?: readonly string[];
     } = {},
   ): number {
     const existing = this.vehicles.idForPlacementKey(spec.placementKey);
@@ -966,7 +969,7 @@ export class Inventory {
             item.liquidContents = { kind: 'filled', ...held };
           }
           this.stowLoadOut(item, fitting.stowed ?? {});
-          return { ...copyVehiclePlacement(fitting), item };
+          return { ...copyVehiclePlacement(fitting), ...(open.includes(fitting.id) && { open: true as const }), item };
         }),
     };
     const vehicleId = this.vehicles.add(this.registry, vehicle);

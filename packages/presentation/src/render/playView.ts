@@ -795,7 +795,7 @@ export const createPlayView = (
       const sky = skyInWeather(skyAt(hour, dayCycle), weather, dayCycle.weather);
       piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]), pileGround);
       leverProps.launchLit((uid) => itemThrows.drawn(uid) ?? piles.drawnModel(uid));
-      vehicles.sync(inventory.vehicles, time);
+      vehicles.sync(inventory, time);
       fallDrops.read([...pieceFalls.read(), ...terrainFalls.read()]);
       fallDrops.update(dt);
       piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]), pileGround);

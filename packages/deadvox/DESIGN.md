@@ -221,8 +221,8 @@ current settings here. See `BLOCK_SIZE` in `packages/engine/src/core/scale.ts`.
 The player's own movement, load and aim tuning belongs in one content home,
 not split between sensory tuning and code, so mods can retune the player without
 changing mechanisms. See `packages/mods/skelly.body/player.jsonnet`, `player`;
-`packages/engine/src/core/schema/player.ts`, `PlayerSchema`; `packages/engine/src/game/player.ts`, `playerTuning`,
-`movementPace` and `steer`; and `packages/engine/src/core/aim.ts`, `AimController`.
+`packages/engine/src/core/schema/player.ts`, `PlayerSchema`; `packages/engine/src/core/playerTuning.ts`, `playerTuning`;
+`packages/engine/src/game/player.ts`, `movementPace` and `steer`; and `packages/engine/src/core/aim.ts`, `AimController`.
 Saved look offsets must obey the geometric ceiling shared by all valid player
 tuning, not a shared pack's chosen tuning: impossible offsets can overflow on
 advancement even when the saved numbers are finite. See `packages/engine/src/core/aim.ts`,
@@ -259,8 +259,19 @@ class contributes to the same fading range, rather than snapping on arrival;
 perception applies the resolved contributions once. Pose caps and sighted torso
 roll use the same body-progress reader so surviving aim cannot snap at arrival. See `packages/engine/src/game/stance.ts`,
 `StanceController.value`, and `packages/engine/src/core/schema/senses.ts`,
-`SenseSchema`. The camera and the spit's chest target follow the eye height,
-so each stance moves them without stance-specific code.
+`SenseSchema`. The camera follows the posed eye. A stance's own eye has one
+source, the figure's stance pose: the eye the figure holds settled in it,
+looking level with no lean or sights. The posed eye adds only look, lean and
+sights to that pose, so retuning a pose moves everything placed from the
+stance's eye with it, and no second number can fall behind. The chest, where
+every reach and the player's noise start and the spit aims, stands at a fixed
+fraction of that settled eye and fades through a switch like the other stance
+numbers. Look, lean and sights never move the chest: a player looking down at
+loot on a counter must not lose it. Only the stance moving changes it, so it is
+resolved then, and reach never poses the figure. A knocked-out body, dropped
+prone, sees from the settled prone eye, since it holds no look of its own. See
+`packages/engine/src/core/playerLookPose.ts`, `settledEyeMetres`, and
+`packages/engine/src/core/reach.ts`, `stanceChests`.
 
 Lying prone, the drawn body rests on the ground: a floating body reads wrong,
 so hip drop puts the legs on it, and the lower eye and shot origin that follow
@@ -1868,7 +1879,10 @@ Everything lootable, from furniture to ground piles and downed bodies, is within
 reach only along a clear line from the chest. A solid block or a closed door in
 the way stops the arm; other furniture does not. Reach is a physical arm, so a
 wall that stops the player's body also stops looting, while a table in front of a
-shelf does not. See `packages/engine/src/core/reach.ts`, `clearLine`.
+shelf does not. The chest lowers with the stance, so a prone player reaches under a
+low overhang but not over low cover, as a body lying there would; how far reach
+extends stays inventory tuning, while the chest is the body's. See
+`packages/engine/src/core/reach.ts`, `clearLine` and `reachOrigin`.
 
 Show a name, stack count, condition, and pocket handling time at a glance;
 inspection exposes exact weight, condition, qualities, and times. Grid labels
@@ -2840,7 +2854,11 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   the shot event selects the sample, not another radius. Near hearing ends at the
   scaled base radius, while the far tier follows the listener's hearing model.
   A real suppressor is quieter than an improvised one, and wear makes either
-  louder. Keep suppression local to shots so other noises retain their range. See
+  louder. Keep suppression local to shots so other noises retain their range.
+  The player's own sounds start at the chest the stance holds, so a lying
+  player's noise starts low and low cover between it and a listener muffles it
+  as a wall would; a fixed origin would let a prone player be heard as though
+  standing. See
   `packages/skelly-assets/tools/packages/gun-authoring-tool/src/gun/attachments.ts`, `suppressors`;
   `packages/engine/src/core/firearmAttachments.ts`, `firearmAttachmentResponse` and
   `wearFirearmAttachments`; `packages/engine/src/core/agentPerception.ts`, `hearVocalNoise`;
@@ -3116,8 +3134,9 @@ anchor, so the pass is cheap and its anchors stay exactly those of testing every
 build is drawn anew only when what it is drawn from changes, its own part models arriving
 included: the model library loads its models after the world appears, and redrawing every
 build on each of those loads held the frame rate to a crawl. For the same reason a build that
-stands unchanged is not even projected each frame; see
-`packages/presentation/src/render/vehicles.ts`, `DrawnFrom`. Each layout-parked vehicle gets
+stands unchanged is not even projected each frame. Kit stowed in its slots changes without its
+build changing, so a build is checked against its kit again only when the inventory has changed;
+see `packages/presentation/src/render/vehicles.ts`, `DrawnFrom`. Each layout-parked vehicle gets
 its own field because open sky outside every field would otherwise leave a car on open
 ground unshaded; layout vehicles keep their origin in play, so their fields can be fixed
 when the world is set up. Only a few field volumes are resident at once, so a street of

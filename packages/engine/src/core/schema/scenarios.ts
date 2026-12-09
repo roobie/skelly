@@ -261,19 +261,66 @@ const PlaceAskSchema = strictObject({
   vehicles: optional(array(strictObject({ ...ParkedVehicleFields, at: tuple([CellCoordinate, CellCoordinate]) }))),
 });
 
-/** Who stands around a filled cell's building: a seeded count of a weighted actor mix, set on open ground near it. */
-const OccupantsSchema = strictObject({
+/** Who stands somewhere, and how many: the draw a fill row's building and a compound's yard share. */
+const OccupantDraw = {
   actors: pipe(
     array(strictObject({ actor: Id, weight: NonnegativeFinite })),
     check((rows) => rows.some(({ weight }) => weight > 0), 'needs a positive weight'),
   ),
-  /** Fewest and most occupants one building gets. */
+  /** Fewest and most occupants one building, or one compound's yard, gets. */
   count: pipe(
     tuple([Count, Count]),
     check(([fewest, most]) => fewest <= most, 'fewest must not exceed most'),
   ),
+};
+
+/** Who stands around a filled cell's building: a seeded count of a weighted actor mix, set on open ground near it. */
+const OccupantsSchema = strictObject({
+  ...OccupantDraw,
   /** Metres beyond the building's reserved rectangle within which they stand, on the placement grid they stand on. */
   withinMetres: pipe(OnPlacementGrid, minValue(1)),
+});
+
+/** One building of a compound, at a literal spot on the compound's plan as the plan stands unturned. */
+const CompoundChildSchema = strictObject({
+  id: Id,
+  /** A literal template or a curated map assembly, by id, as a layout building names its building. */
+  template: optional(Id),
+  /** A map pool the child draws its one building from. */
+  pool: optional(Id),
+  /** A map style an assembly hands down to its pieces. A pool row carries its own. */
+  style: optional(Id),
+  /** Metres [x, z] of the footprint's minimum corner on the unturned plan, in the child's own turn. */
+  at: tuple([OnPlacementGrid, OnPlacementGrid]),
+  rotation: picklist([0, 90, 180, 270]),
+  /**
+   * What the child is to the compound: a building to walk into; a stretch of its perimeter, which closes the plan but
+   * is no destination; or a gate, a stretch of perimeter whose road ports on the plan's edge are the compound's ways
+   * in. A gate is an assembly, since only an assembly carries ports.
+   */
+  part: optional(picklist(['building', 'perimeter', 'gate']), 'building'),
+});
+
+/**
+ * Several buildings on one authored plan that takes a whole cell of a grid over the bounds: the plan's children stand
+ * at their literal spots, turned with the plan, each as a layout building of its own. See
+ * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Compound asks".
+ */
+const CompoundAskSchema = strictObject({
+  kind: literal('compound'),
+  id: Id,
+  /** The cell edge of the grid whose one cell the compound takes, aligned to the bounds' minimum corner. */
+  cellMetres: pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
+  /** Metres [x, z] the plan spans unturned; the compound stands centred in its cell. */
+  size: tuple([
+    pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
+    pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
+  ]),
+  /** Weights the choice of cell by each cell centre's distance from a placed ask; without it every free cell is as likely. */
+  distance: optional(DistanceCurveSchema),
+  children: pipe(array(CompoundChildSchema), nonEmpty('needs a child')),
+  /** Who stands in its open ground, anywhere on the plan between its children. */
+  occupants: optional(strictObject(OccupantDraw)),
 });
 
 const FillRowFields = {
@@ -521,10 +568,22 @@ export const ComposedSiteSchema = strictObject({
   asks: array(
     // A variant option must be a plain object schema, so the place ask's checks pipe the variant.
     pipe(
-      variant('kind', [PlaceAskSchema, FillAskSchema]),
+      variant('kind', [PlaceAskSchema, CompoundAskSchema, FillAskSchema]),
       check(
         (ask) => ask.kind !== 'place' || (ask.template === undefined) !== (ask.pool === undefined),
         'needs exactly one of template or pool',
+      ),
+      check(
+        (ask) =>
+          ask.kind !== 'compound' ||
+          ask.children.every(({ template, pool }) => (template === undefined) !== (pool === undefined)),
+        'each child needs exactly one of template or pool',
+      ),
+      check(
+        (ask) =>
+          ask.kind !== 'compound' ||
+          ask.children.every(({ template, style }) => style === undefined || template !== undefined),
+        "a child's style needs a template",
       ),
       check(
         (ask) => ask.kind !== 'place' || ask.style === undefined || ask.template !== undefined,
@@ -571,3 +630,4 @@ export const ScenarioSchema = variant('kind', [CityScenarioSchema, ComposedSiteS
 export type ComposedSiteDef = InferOutput<typeof ComposedSiteSchema>;
 export type PlaceAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'place' }>;
 export type FillAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'fill' }>;
+export type CompoundAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'compound' }>;
