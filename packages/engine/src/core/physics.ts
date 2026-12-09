@@ -456,11 +456,15 @@ const moveHorizontal = (ctx: MoveContext, axis: Axis, delta: number): void => {
   if (!(moveAxis(body, axis, delta, ctx) && grounded) || stepHeight <= 0) {
     return;
   }
-  // Blocked: retry the whole move from a raised position.
+  // Blocked: retry the whole move from a raised position. A failed try leaves the body as it was before the
+  // blocked move, so that move's outcome stands.
+  const blocked = body.pos[axis]!;
+  const stopped = body.vel[axis]!;
   body.pos[axis] = start;
   body.vel[axis] = speed;
   if (!tryStepUp(ctx, axis, delta)) {
-    moveAxis(body, axis, delta, ctx);
+    body.pos[axis] = blocked;
+    body.vel[axis] = stopped;
   }
 };
 
