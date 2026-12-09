@@ -52,7 +52,7 @@ const memo = (compose: (ask: CompoundAskDef, seed: number) => Composed): Land =>
 /** The seed's whole Holdout land, composed once for every compound walked in it. */
 const wholeLand = memo((_ask, seed) => composeLayout(seed, registry, scenario));
 
-/** Cells along each side of a plan's land: one free ring round any cell, so a gate can open onto land as in the game. */
+/** Cells along each side of a plan's land: enough that some cell and turn give the plan a gate opening onto land. */
 const PLAN_LAND_CELLS = 3;
 
 /**
