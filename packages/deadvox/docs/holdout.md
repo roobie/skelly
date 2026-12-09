@@ -127,16 +127,23 @@ than one way in. Its fences, walls and gates come from one kit, so every site cl
 follow #2350. `test/holdoutCompounds.test.ts` proves of every large site that it takes one whole cell,
 that its perimeter and every inner barrier are shut but for their openings, and that every building's
 entrance is reachable through each gate alone; and of the run that each great prize stands exactly
-once, in its large site. It walks each plan alone on one cell; the whole-cell check needs the whole
+once, in its large site, and ranks a tier above any other building there, so the prize stays the
+find worth the crossing. It walks each plan alone on one cell; the whole-cell check needs the whole
 land composed, so it runs only under the sweep gate (`AGENTS.md`, "Tests").
 
 The military complex is the army's camp behind a chain-link fence. Its plan follows how garrison
-compounds are laid out: a living half by the main gate, with a guardhouse beside the road in and
-barracks round an open square; a working half at the back, with the motor pool's shed, its vehicle
+compounds are laid out: a living half by the main gate, with a guardhouse beside the road in,
+barracks round an open square and the command post at its head; a working half at the back, with the motor pool's shed, its vehicle
 park and fuel point, and the depot; the arms behind a fence of their own in the corner farthest from
 the barracks; and a vehicle gate of its own into the motor pool. The sight line from the main gate
 crosses open ground to the armoury's inner fence, so the prize is seen before it is reached. The parked
-vehicles give cover on the way in from the motor-pool gate. See
+vehicles give cover on the way in from the motor-pool gate. The command post is a blockhouse over a
+bunker of two levels: the operations room, with lamps on a generator of its own that is found off,
+and the strongroom below it.
+Its tiers rise going down, by the rule in `docs/building-pathway.md`, "Loot tiers by storey", so the
+strongroom is the complex's second find; the first is the armoury's magazine, the cellar under its
+ready store. The magazine ranks a tier above every other building of the complex, but the deepest tier stays empty
+until #1128 accepts its first item, so until then it rolls the same stock as the store over it. See
 `mods/skelly.deadvox.scenario.holdout/holdout-military-complex.libsonnet`. To review it by eye, use
 `mods/skelly.deadvox.scenario.holdout.military-complex-look/README.md`, "Holdout military complex look".
 
