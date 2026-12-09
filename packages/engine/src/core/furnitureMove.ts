@@ -724,6 +724,10 @@ export interface RuinPlan {
 const jobInputs = (piece: BlockEntity): Placed[] =>
   (piece.work?.work?.components ?? []).map((item) => ({ item, x: 0, y: 0, rotated: false }));
 
+/** The cables paid out from a ruined piece fall with it, whole, wherever their far ends were connected. */
+const laidCables = (piece: BlockEntity): Placed[] =>
+  (piece.cables ?? []).map(({ item }) => ({ item, x: 0, y: 0, rotated: false }));
+
 /**
  * The parts a ruined housing holds fall with it, in slot order. A fitted or changed part is its real item; an untouched
  * slot's baseline part is a stand-in until the ruin is admitted, so a refused ruin materialises none.
@@ -761,7 +765,12 @@ export const planRuin = (
   const standIns = new Set<Placed>();
   const loose = [
     ...destroyed.map((piece) => ({
-      contents: [...(piece.pockets?.flat() ?? []), ...housedParts(inventory, piece, standIns), ...jobInputs(piece)],
+      contents: [
+        ...(piece.pockets?.flat() ?? []),
+        ...housedParts(inventory, piece, standIns),
+        ...jobInputs(piece),
+        ...laidCables(piece),
+      ],
       yields: inventory.entities.defOf(piece).ruin?.debris ?? [],
       cells: footprint(piece.pos, piece.size),
     })),

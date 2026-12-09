@@ -218,6 +218,15 @@ local disassembly(timeGameMinutes, yields) = { timeGameMinutes: timeGameMinutes,
         "wearPerDamage": 0.0015,
         "protects": { "blunt": 0.6, "cut": 0.6, "pierce": 0.5, "acid": 0.3 }
       }
+    },
+    {
+      "id": "baseball_cap",
+      "name": "Baseball cap",
+      "model": "baseball_cap",
+      "category": "clothing",
+      "size": [2, 1],
+      "figureModels": [{ "model": "baseball_cap", "frame": "head", "pivot": [0, 0, 0], "at": [0, 0.1, 0], "turn": [0, 0, 0] }],
+      "wearable": { "slot": "head", "encumbrance": 0 }
     }
   ]
 }

@@ -62,7 +62,16 @@ const registry = {
     [...base.furniture].map(([id, def]) => [id, { ...def, size: [1, 1, 1] as Vec3, shape: undefined }]),
   ),
 };
-/** The columns around the spawn, which hold every device. */
+// The pieces arrive with their columns, as a streamed site's do, so a destroyed piece reads gone rather than not yet
+// streamed in.
+const inColumn = (cx: number, cz: number) =>
+  devices.filter(({ pos }) => toChunk(pos[0]) === cx && toChunk(pos[2]) === cz);
+const source = {
+  furnitureIn: (cx: number, cz: number) => inColumn(cx, cz).map(({ entitySpec }) => ({ spec: entitySpec!, loot: [] })),
+  lootPointsIn: () => [],
+  supplySourcesIn: () => [],
+  actorsIn: () => [],
+};
 const columns = [
   [-1, -1],
   [-1, 0],
@@ -113,16 +122,6 @@ const fixture = (
     notice: () => undefined,
     onRead: () => undefined,
   });
-  // The pieces arrive with their columns, as in play, so a piece gone from an arrived column reads as gone.
-  const source = {
-    furnitureIn: (cx: number, cz: number) =>
-      devices
-        .filter(({ pos: [x, , z] }) => toChunk(x) === cx && toChunk(z) === cz)
-        .map(({ entitySpec }) => ({ spec: { ...entitySpec! }, loot: [] })),
-    lootPointsIn: () => [],
-    supplySourcesIn: () => [],
-    actorsIn: () => [],
-  };
   if (!restore) {
     for (const [cx, cz] of columns) {
       session.onColumn(cx, cz, source);
@@ -198,6 +197,7 @@ describe('house supply and player controls', () => {
       inventory: new Inventory(base),
       clock: BASE_CLOCK,
       cycle: BASE_DAY_CYCLE,
+      blockSize: 0.5,
     });
     const ordinaryLoads = loads.filter((device) => !base.furniture.get(device.type)!.charger);
     expect(ordinaryLoads.length).toBeGreaterThan(0);
@@ -235,7 +235,7 @@ describe('house supply and player controls', () => {
     expect(restored.session.power!.isPowered(device)).toBe(true);
   });
 
-  it('draws a moved consumer only where it was wired, keeping its switch on through a save', async () => {
+  it('reads a consumer moved out of every building as not wired in, keeping its switch on through a save', async () => {
     const f = fixture(43_200);
     const lamp = [...f.session.entities.records].find((entity) => base.furniture.get(entity.type)!.power?.light)!;
     const device = devices.find(({ type, pos }) => type === lamp.type && pos.every((v, axis) => v === lamp.pos[axis]))!;
@@ -261,22 +261,29 @@ describe('house supply and player controls', () => {
     expect(restored.session.power!.isPowered(device)).toBe(true);
   });
 
-  it('runs and hums a moved generator only where it was wired, though its switch is turned on away from there', () => {
+  it('hums a running generator where it stands, wired in or not, and powers the house only from its wiring', () => {
     const f = fixture(0);
     const generator = f.control('generator');
-    const device = devices.find(({ type }) => type === generator.type)!;
-    const home: Vec3 = [...device.pos];
+    const home: Vec3 = [...devices.find(({ type }) => type === generator.type)!.pos];
     const [x, z] = around[devices.length]!;
-    const running = () => [f.powered().some(Boolean), f.session.power!.sounds().length > 0];
-    expect(running()).toEqual([true, true]);
+    const hum = () => f.session.power!.sounds().map(({ pos: [hx, , hz] }) => [Math.floor(hx), Math.floor(hz)]);
+    expect(hum()).toEqual([[home[0], home[2]]]);
+    expect(f.powered().some(Boolean)).toBe(true);
     expect(f.session.liftFurniture(generator.uid)).toBeUndefined();
+    expect(hum()).toEqual([]);
+    expect(f.powered().some(Boolean)).toBe(false);
+    // Out of every building it still runs, on its kept switch, so it hums there but feeds nothing.
     expect(f.session.placeFurniture([x, 1, z])).toBeUndefined();
-    expect(f.command('generator', true)).toBeUndefined();
     expect(f.session.power!.control(generator)?.enabled).toBe(true);
-    expect(running()).toEqual([false, false]);
+    expect(hum()).toEqual([[x, z]]);
+    expect(f.powered().some(Boolean)).toBe(false);
+    expect(f.command('generator', false)).toBeUndefined();
+    expect(hum()).toEqual([]);
+    expect(f.command('generator', true)).toBeUndefined();
     expect(f.session.liftFurniture(generator.uid)).toBeUndefined();
     expect(f.session.placeFurniture(home)).toBeUndefined();
-    expect(running()).toEqual([true, true]);
+    expect(hum()).toEqual([[home[0], home[2]]]);
+    expect(f.powered().some(Boolean)).toBe(true);
   });
 
   it('reads an idle charger as idle, not shed, while its grid has power to give', () => {

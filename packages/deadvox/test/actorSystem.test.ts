@@ -2390,6 +2390,7 @@ describe('shambler scenarios', () => {
       devices: [running!, stopped!],
       clock: BASE_CLOCK,
       cycle: DAY_CYCLE,
+      blockSize: BLOCK_SIZE,
     });
     const id = ({ type: piece, pos }: PlacedPowerDevice) => power.placedControl({ type: piece, pos })!.id;
 

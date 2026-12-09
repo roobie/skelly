@@ -5,17 +5,19 @@ import { claimed } from './capabilities.ts';
 import type { ClockSettings } from './clock.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
+import { coreMessage } from './coreText.ts';
 import type { DayCycle } from './dayPhase.ts';
 import type { FurniturePart } from './furniturePick.ts';
 import { type HousingSlotView, requirementFailures } from './housing.ts';
-import type { Inventory } from './inventory.ts';
-import { type ConditionBand, conditionBand } from './items.ts';
-import { rotatedPoint, rotatedSize, rotationOf } from './orientation.ts';
+import type { Inventory, Target } from './inventory.ts';
+import { type ConditionBand, conditionBand, type Item } from './items.ts';
+import { takeBackTarget } from './options.ts';
+import { type Rotation, rotatedPoint, rotatedSize, rotationOf } from './orientation.ts';
 import { POWER_SWITCH_PART } from './plantInstruments.ts';
-import { PowerNetwork, type PowerState } from './power.ts';
-import { exactUnits, POWER_UNITS } from './powerContent.ts';
+import { type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
+import { exactUnits, POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import type { SoundId } from './soundEvents.ts';
-import { type Placement, placedPieces } from './templates.ts';
+import { type Placement, placedPieces, placementBounds } from './templates.ts';
 import type { SimTimestamp } from './time.ts';
 
 export interface PlacedPowerDevice {
@@ -23,12 +25,22 @@ export interface PlacedPowerDevice {
   readonly pos: Vec3;
   /** The grid the device is wired into; devices of different grids never share power. */
   readonly grid: string;
+  /**
+   * The box of the placement whose wiring the device belongs to, in blocks. A powered piece moved into it joins
+   * `grid`; a device without one wires no building beyond itself.
+   */
+  readonly site?: Box;
   readonly entitySpec?: EntitySpec;
 }
 
+interface Box {
+  readonly min: Vec3;
+  readonly max: Vec3;
+}
+
 /**
- * What a save keeps of site power. Authored links are part of the layout, as its pieces are, so they are derived on
- * load and never saved.
+ * What a save keeps of site power. Links follow from where the pieces stand and which cables connect them, both saved
+ * with the pieces, so they are derived on load and never saved.
  */
 export type SavedSitePower = Omit<PowerState, 'links'>;
 
@@ -50,21 +62,85 @@ export interface PoweredSound extends ContinuousSound {
   readonly sound: SoundId;
 }
 
-interface FixedLamp {
+/**
+ * A powered piece the network knows: one a placement authored, which keeps its identity before its column streams in,
+ * or one built in play, known by its uid.
+ */
+interface Member {
   readonly id: string;
-  readonly device: PlacedPowerDevice;
-  readonly light: PoweredLight;
+  /** Furniture id. */
+  readonly type: string;
+  readonly authored?: PlacedPowerDevice;
+  readonly uid?: number;
+}
+
+/** A lamp of a fixture or an instrument panel; where it shines from follows the piece wherever it stands. */
+interface Lamp {
+  readonly id: string;
+  readonly member: Member;
+  /** The emitter's cell in the piece's own frame. */
+  readonly offset: Readonly<Vec3>;
+  readonly shine: Omit<PoweredLight, 'pos' | 'body' | 'reachSource'>;
   readonly lit: () => boolean;
 }
+
+interface PlacedLamp {
+  readonly lamp: Lamp;
+  readonly light: PoweredLight;
+}
+
+interface Hum {
+  readonly id: string;
+  readonly member: Member;
+  readonly radiusMetres: number;
+  readonly sound: SoundId;
+}
+
+/** Where a piece stands and how it is turned. */
+interface Placed {
+  readonly pos: Vec3;
+  readonly rotation: Rotation;
+}
+
+/** A grid's wired area: a placement box, joined by a piece moved into it. */
+interface Region extends Box {
+  readonly grid: string;
+  readonly volume: number;
+}
+
+/** A cable as one of its two pieces sees it (`src/core/blockEntities.ts`, `LaidCable`). */
+export interface CableView {
+  readonly item: Item;
+  /** The piece it was paid out from, which holds it. */
+  readonly host: BlockEntity;
+  /** Whether its other end was connected; the piece there may since be gone. */
+  readonly connected: boolean;
+  /** The piece its other end is connected at, while that piece is in the world. */
+  readonly other?: BlockEntity | undefined;
+  /** Whether it carries power now: both pieces stand within its length of each other. */
+  readonly live: boolean;
+}
+
+/** What the player does with a cable at a powered piece; each works at a piece the player reaches. */
+export type CableOperation =
+  | { readonly operation: 'payOut'; readonly entityUid: number; readonly itemUid: number }
+  | { readonly operation: 'connect'; readonly entityUid: number }
+  | { readonly operation: 'takeUp'; readonly entityUid: number; readonly itemUid: number };
 
 const identity = ({ type, pos }: Pick<PlacedPowerDevice, 'type' | 'pos'>): string => `${type}:${pos.join(',')}`;
 
 /** The one place a fixture's light position is worked out, so the renderer and the rules cannot disagree on it. */
-const emitterOf = (device: PlacedPowerDevice, size: Readonly<Vec3>, [x, y, z]: Readonly<Vec3> = [0, 0, 0]): Vec3 => {
+const emitterOf = ({ pos, rotation }: Placed, size: Readonly<Vec3>, [x, y, z]: Readonly<Vec3>): Vec3 => {
   const local: Vec3 = [x + 0.5, y + 0.5, z + 0.5];
-  const turned = rotatedPoint(local, size, rotationOf(device.entitySpec ?? { facing: 'n' }));
-  return turned.map((value, axis) => value + device.pos[axis]!) as Vec3;
+  return rotatedPoint(local, size, rotation).map((value, axis) => value + pos[axis]!) as Vec3;
 };
+
+/** The gap between two boxes at their closest points, in blocks; 0 when they touch or overlap. */
+const gapBetween = (a: Box, b: Box): number =>
+  Math.hypot(...[0, 1, 2].map((axis) => Math.max(0, a.min[axis]! - b.max[axis]!, b.min[axis]! - a.max[axis]!)));
+
+const contains = ({ min, max }: Box, cell: Readonly<Vec3>): boolean =>
+  cell.every((value, axis) => value >= min[axis]! && value < max[axis]!);
 
 /** An unkeyed placement's grid; it cannot match an authored key, which is an id. */
 const placementGrid = (placement: Placement, index: number): string => placement.grid ?? `#${index}`;
@@ -78,44 +154,70 @@ export const placedPowerDevices = (registry: Registry, placements: readonly Plac
         type: furniture,
         pos,
         grid: placementGrid(placement, index),
+        site: placementBounds(placement),
         entitySpec: { type: furniture, pos, size, facing, ...(fixed ? { fixed } : {}) },
       })),
   );
 
+/** A piece in a grid's wiring; an absent one is a placement's own switch that no longer stands in its grid. */
+interface Wired {
+  readonly id: string;
+  readonly kind: PowerDeviceDef['kind'];
+  readonly grid: string;
+  readonly present: boolean;
+}
+
 /**
- * Fixed wiring, per grid: every source joins the grid's first source, switches follow it in series, and every consumer
- * hangs off the last switch. A grid without a source wires nothing.
+ * A building's wiring, per grid: every source joins the grid's first source, switches follow it in series, and every
+ * consumer hangs off the last switch. A grid without a source is still wired, from its first switch or else its first
+ * consumer, so a cable into any of its pieces feeds the rest. A placement's own switch that no longer stands in its
+ * grid, lifted, moved out or ruined, reads as open: what it fed stays cut off from what fed it.
  */
-const authoredWires = (
-  registry: Registry,
-  devices: readonly { readonly id: string; readonly type: string; readonly grid: string }[],
-): [string, string][] => {
-  const grids = new Map<string, (typeof devices)[number][]>();
-  for (const device of devices) {
-    grids.set(device.grid, [...(grids.get(device.grid) ?? []), device]);
+const buildingWires = (pieces: readonly Wired[]): PowerLink[] => {
+  const wires: PowerLink[] = [];
+  for (const members of groupedBy(pieces, ({ grid }) => grid).values()) {
+    chainGrid(members, wires);
   }
-  return [...grids.values()].flatMap((grid) => {
-    const kind = (device: (typeof grid)[number]) => registry.powerDevices.get(device.type)!.kind;
-    const [source, ...others] = grid.filter((device) => !['consumer', 'switch'].includes(kind(device)));
-    if (!source) {
-      return [];
+  return wires;
+};
+
+const groupedBy = <Value, Key>(values: Iterable<Value>, keyOf: (value: Value) => Key): Map<Key, Value[]> => {
+  const groups = new Map<Key, Value[]>();
+  for (const value of values) {
+    const key = keyOf(value);
+    let group = groups.get(key);
+    if (!group) {
+      group = [];
+      groups.set(key, group);
     }
-    const wires = others.map((device): [string, string] => [source.id, device.id]);
-    let bus = source.id;
-    for (const control of grid.filter((device) => kind(device) === 'switch')) {
-      wires.push([bus, control.id]);
-      bus = control.id;
+    group.push(value);
+  }
+  return groups;
+};
+
+const chainGrid = (grid: readonly Wired[], wires: PowerLink[]): void => {
+  const sources = grid.filter(({ kind, present }) => present && kind !== 'consumer' && kind !== 'switch');
+  const consumers = grid.filter(({ kind, present }) => present && kind === 'consumer');
+  let bus = sources[0]?.id;
+  for (const source of sources.slice(1)) {
+    wires.push({ from: bus!, to: source.id });
+  }
+  for (const control of grid.filter(({ kind }) => kind === 'switch')) {
+    if (control.present && bus !== undefined) {
+      wires.push({ from: bus, to: control.id });
     }
-    wires.push(
-      ...grid.filter((device) => kind(device) === 'consumer').map((device): [string, string] => [bus, device.id]),
-    );
-    return wires;
-  });
+    bus = control.present ? control.id : undefined;
+  }
+  bus ??= consumers[0]?.id;
+  for (const consumer of consumers.filter(({ id }) => id !== bus)) {
+    wires.push({ from: bus!, to: consumer.id });
+  }
 };
 
 /**
- * What a consumer receives, or why it receives nothing: switched off, moved off its wiring, on but asking for nothing
- * (a charger without a job), shed by a grid whose sources cannot carry its load, or a grid with nothing to give.
+ * What a consumer receives, or why it receives nothing: switched off, standing where no wiring or live cable reaches it,
+ * on but asking for nothing (a charger without a job), shed by a grid whose sources cannot carry its load, or a grid
+ * with nothing to give.
  */
 export type ConsumerSupply = 'powered' | 'off' | 'unwired' | 'idle' | 'overloaded' | 'noSupply';
 
@@ -137,50 +239,48 @@ export const hasSwitch = (registry: Registry, furniture: string): boolean => {
   return kind !== undefined && kind !== 'solar' && kind !== 'battery';
 };
 
-/**
- * Whether a piece takes part only while it stands where it was wired: a consumer that is not a charger, or a source
- * without required parts. A charger follows its endpoint and a module its housing; nothing derives a battery's or a
- * switch's availability.
- */
-const takesPartWhereWired = (registry: Registry, furniture: string): boolean => {
-  const def = registry.furniture.get(furniture)!;
-  const { kind } = registry.powerDevices.get(def.power!.device)!;
-  if (kind === 'consumer') {
-    return !def.charger;
-  }
-  return ['generator', 'solar', 'inexhaustible'].includes(kind) && !def.power!.requires;
-};
-
 /** A grid with no production and no stored energy has nothing to give, so nothing it asks for is drawn. */
 const nothingToGive = ({ production, stored }: ReturnType<PowerNetwork['load']>): boolean =>
   production === 0 && !stored;
 
-/** Authored building wiring does not depend on which columns have streamed in. */
+/**
+ * Site power wires each powered piece by where it stands: a piece standing as placed, or not yet streamed in, keeps its
+ * placement's grid; one set down elsewhere, or built in play, joins the grid whose placement box it stands in; and a
+ * connected cable joins its two pieces while both stand within its length. The links are derived after every change to
+ * a powered piece and never saved (`packages/deadvox/docs/electricity.md`, "Wiring").
+ */
 export class SitePower {
   private readonly registry: Registry;
   readonly network: PowerNetwork;
   readonly chargers: BatteryChargers | undefined;
   private readonly chargerEndpoints = new Map<string, ChargerEndpoint>();
-  private readonly lamps: FixedLamp[] = [];
-  private readonly runLamps: FixedLamp[] = [];
-  /** Every lamp by its emitter's place, lit or not. */
-  private readonly lampsByPlace = new Map<string, FixedLamp[]>();
-  private readonly hums: PoweredSound[] = [];
+  /** Every powered piece the network knows, by device id: the authored ones first, in placement order. */
+  private readonly members = new Map<string, Member>();
+  /** The id of each piece built in play, by its uid. */
+  private readonly built = new Map<number, string>();
+  private readonly regions: readonly Region[];
+  private readonly lamps = new Map<string, Lamp[]>();
+  private readonly hums = new Map<string, Hum>();
+  /** Every lamp where it shines from now, by its emitter's place, lit or not; rebuilt with the links. */
+  private placedLamps = new Map<string, PlacedLamp[]>();
+  private placedHums: PoweredSound[] = [];
+  /** The devices some wiring or live cable reaches; rebuilt with the links. */
+  private wired = new Set<string>();
+  /** Every laid cable, and those at each piece by its uid; rebuilt with the links, so a frame reads them for free. */
+  private cables: readonly CableView[] = [];
+  private cablesByPiece = new Map<number, CableView[]>();
   private readonly inventory: Inventory | undefined;
   private readonly arrived: ((origin: Readonly<Vec3>) => boolean) | undefined;
-  /** Each source with required parts, by device id; its housing is the piece standing at the device's origin. */
-  private readonly modules = new Map<string, PlacedPowerDevice>();
-  /**
-   * Each wired consumer that is not a charger, and each source without required parts, by device id; it draws or
-   * produces only while it stands as placed.
-   */
-  private readonly standing = new Map<string, PlacedPowerDevice>();
+  private readonly blockSize: number;
+  /** Each source with required parts, by device id; its housing is the member's piece. */
+  private readonly modules = new Set<string>();
 
   constructor({
     registry,
     devices,
     clock,
     cycle,
+    blockSize,
     saved,
     inventory,
     arrived,
@@ -189,6 +289,8 @@ export class SitePower {
     devices: readonly PlacedPowerDevice[];
     clock: ClockSettings;
     cycle: DayCycle;
+    /** Metres per block, which measure a cable's span. */
+    blockSize: number;
     saved?: SavedSitePower;
     inventory?: Inventory;
     /** Whether the column a piece's origin belongs to has been furnished; modules need it. */
@@ -197,64 +299,42 @@ export class SitePower {
     this.registry = registry;
     this.inventory = inventory;
     this.arrived = arrived;
-    const states = devices.map((device) => {
-      const def = registry.furniture.get(device.type)!;
-      const spec = def.power!;
-      const id = identity(device);
-      if (spec.requires) {
-        this.bindModule(device);
+    this.blockSize = blockSize;
+    const regions = new Map<string, Region>();
+    for (const { grid, site } of devices) {
+      if (site) {
+        const volume = site.max.reduce((product, value, axis) => product * (value - site.min[axis]!), 1);
+        regions.set(`${grid}|${site.min.join()}|${site.max.join()}`, { grid, ...site, volume });
       }
-      if (takesPartWhereWired(registry, device.type) && this.inventory && this.arrived) {
-        this.standing.set(id, device);
-      }
-      if (spec.instruments) {
-        const { position, color, intensity, radius } = spec.instruments.run;
-        const size = rotatedSize(def.size, rotationOf(device.entitySpec ?? { facing: 'n' }));
-        const body = { min: device.pos, max: device.pos.map((value, axis) => value + size[axis]!) as Vec3 };
-        const offset = position.map((value, axis) => value + spec.instruments!.offset[axis]!) as Vec3;
-        const light = { pos: emitterOf(device, def.size, offset), body, color, intensity, radius };
-        this.runLamps.push({ id, device, light, lit: () => this.network.isProducing(id) });
-      }
-      if (spec.light) {
-        const { offset, ...shine } = spec.light;
-        const size = rotatedSize(def.size, rotationOf(device.entitySpec ?? { facing: 'n' }));
-        const body = { min: device.pos, max: device.pos.map((value, axis) => value + size[axis]!) as Vec3 };
-        const light = { pos: emitterOf(device, def.size, offset), body, ...shine };
-        this.lamps.push({ id, device, light, lit: () => this.network.isPowered(id) });
-      }
-      const source = registry.powerDevices.get(spec.device)!;
-      if ('hum' in source && source.hum) {
-        const [width, , depth] = rotatedSize(def.size, rotationOf(device.entitySpec ?? { facing: 'n' }));
-        const [x, y, z] = device.pos;
-        const pos: Vec3 = [x + width / 2, y, z + depth / 2];
-        this.hums.push({ key: id, pos, radiusMetres: source.hum.radiusMetres, sound: source.hum.sound });
-      }
-      return {
-        id,
-        type: spec.device,
-        enabled: spec.enabled,
-        fuelUnits: exactUnits(spec.fuelLitres, POWER_UNITS.amount),
-        storedMicrojoules: 0,
-        powered: false,
-        restartBlocked: false,
-      };
-    });
-    for (const lamp of [...this.lamps, ...this.runLamps]) {
-      const place = lamp.light.pos.join();
-      this.lampsByPlace.set(place, [...(this.lampsByPlace.get(place) ?? []), lamp]);
     }
-    const links = authoredWires(
-      registry,
-      states.map(({ id, type }, index) => ({ id, type, grid: devices[index]!.grid })),
-    ).map(([from, to], index) => ({ from, to, itemUid: index + 1 }));
-    // A consumer removed before the save is missing from its devices, and its wire goes with it.
+    this.regions = [...regions.values()];
+    for (const device of devices) {
+      this.enrol({ id: identity(device), type: device.type, authored: device });
+    }
+    for (const entity of this.tracking()?.inventory.entities.records ?? []) {
+      if (this.registry.furniture.get(entity.type)?.power && !this.members.has(this.authoredId(entity))) {
+        this.enrol(this.builtMember(entity));
+      }
+    }
+    const members = [...this.members.values()];
+    const links = this.relink();
     const kept = new Set(saved?.devices.map(({ id }) => id));
+    // A piece's record is left out of the save while loading derives it; see `SitePower.snapshot`.
     const state: PowerState = saved
-      ? { ...saved, links: links.filter(({ from, to }) => kept.has(from) && kept.has(to)) }
-      : { atGameMilliseconds: 0, devices: states, links };
-    const endpoints = devices
-      .filter((device) => registry.furniture.get(device.type)!.charger)
-      .flatMap((device) => this.bindCharger(device, inventory, state, saved !== undefined));
+      ? {
+          ...saved,
+          devices: [
+            ...saved.devices,
+            ...members
+              .filter(({ id, uid }) => uid !== undefined && !kept.has(id))
+              .map((member) => this.initialState(member)),
+          ],
+          links,
+        }
+      : { atGameMilliseconds: 0, devices: members.map((member) => this.initialState(member)), links };
+    const endpoints = members
+      .filter(({ type }) => registry.furniture.get(type)!.charger)
+      .map((member) => this.bindCharger(member));
     const environment = {
       registry,
       clock,
@@ -268,59 +348,121 @@ export class SitePower {
     this.network.rebalance();
   }
 
-  private bindCharger(
-    device: PlacedPowerDevice,
-    inventory: Inventory | undefined,
-    state: PowerState,
-    restoring: boolean,
-  ): ChargerEndpoint[] {
-    if (!inventory) {
+  private authoredId(entity: Pick<BlockEntity, 'type' | 'origin'>): string {
+    return identity({ type: entity.type, pos: entity.origin });
+  }
+
+  /** A piece built in play: no authored device has its origin, so it is known by its uid, which no later piece takes. */
+  private builtMember(entity: BlockEntity): Member {
+    return { id: `${entity.type}#${entity.uid}`, type: entity.type, uid: entity.uid };
+  }
+
+  /** Records a member with its lamps and hum. A module's housing is furnished by its column, whole and once. */
+  private enrol(member: Member): void {
+    const spec = this.registry.furniture.get(member.type)!.power!;
+    const { id } = member;
+    this.members.set(id, member);
+    if (member.uid !== undefined) {
+      this.built.set(member.uid, id);
+    }
+    if (spec.requires) {
+      if (!(this.inventory && this.arrived)) {
+        throw new Error('Placed sources with required parts need inventory ownership and column arrival');
+      }
+      this.modules.add(id);
+    }
+    const lamps: Lamp[] = [];
+    if (spec.instruments) {
+      const { position, color, intensity, radius } = spec.instruments.run;
+      const offset = position.map((value, axis) => value + spec.instruments!.offset[axis]!) as Vec3;
+      lamps.push({ id, member, offset, shine: { color, intensity, radius }, lit: () => this.network.isProducing(id) });
+    }
+    if (spec.light) {
+      const { offset, ...shine } = spec.light;
+      lamps.push({ id, member, offset: offset ?? [0, 0, 0], shine, lit: () => this.network.isPowered(id) });
+    }
+    if (lamps.length > 0) {
+      this.lamps.set(id, lamps);
+    }
+    const source = this.registry.powerDevices.get(spec.device)!;
+    if ('hum' in source && source.hum) {
+      this.hums.set(id, { id, member, radiusMetres: source.hum.radiusMetres, sound: source.hum.sound });
+    }
+  }
+
+  private dismiss(member: Member): void {
+    this.members.delete(member.id);
+    this.built.delete(member.uid!);
+    this.modules.delete(member.id);
+    this.lamps.delete(member.id);
+    this.hums.delete(member.id);
+    if (this.chargerEndpoints.delete(member.id)) {
+      this.chargers!.unbind(member.id);
+    }
+  }
+
+  /** Every piece starts with its type's content fuel, found or built (`src/core/schema/furniture.ts`, `fuelLitres`). */
+  private initialState({ id, type }: Member): PowerDeviceState {
+    const spec = this.registry.furniture.get(type)!.power!;
+    return {
+      id,
+      type: spec.device,
+      enabled: spec.enabled,
+      fuelUnits: exactUnits(spec.fuelLitres, POWER_UNITS.amount),
+      storedMicrojoules: 0,
+      powered: false,
+      restartBlocked: false,
+    };
+  }
+
+  /** A charger's endpoint is its member's piece now, wherever it stands. */
+  private bindCharger(member: Member): ChargerEndpoint {
+    if (!this.inventory) {
       throw new Error('Placed chargers require inventory ownership');
     }
-    const id = identity(device);
-    if (!state.devices.some((entry) => entry.id === id)) {
-      return [];
-    }
-    if (!device.entitySpec) {
-      throw new Error('Placed charger requires authored geometry');
-    }
-    let uid: number | undefined;
-    const resolve = (): number | undefined => {
-      if (uid !== undefined) {
-        return uid;
-      }
-      const entity = inventory.entities.atOrigin(device.pos);
-      if (!entity) {
-        if (restoring && (!this.arrived || this.arrived(device.pos))) {
-          throw new Error('Placed charger endpoint has no standing entity');
-        }
-        return undefined;
-      }
-      if (entity.type !== device.type || entity.carried) {
-        throw new Error('Placed charger endpoint has no standing entity');
-      }
-      ({ uid } = entity);
-      return uid;
-    };
+    const piece = () => this.entityOf(member);
     const endpoint: ChargerEndpoint = {
-      consumerId: id,
-      get entityUid() {
-        return resolve();
+      consumerId: member.id,
+      get entityUid(): number | undefined {
+        return piece()?.uid;
       },
     };
-    this.chargerEndpoints.set(id, endpoint);
-    return [endpoint];
+    this.chargerEndpoints.set(member.id, endpoint);
+    return endpoint;
+  }
+
+  /** Pieces are tracked where an inventory owns them and columns stream in; else every device stands as placed. */
+  private tracking(): { inventory: Inventory; arrived: (origin: Readonly<Vec3>) => boolean } | undefined {
+    const { inventory, arrived } = this;
+    return inventory && arrived ? { inventory, arrived } : undefined;
+  }
+
+  /** The device id of a powered piece: its authored device's, else its own as a piece built in play. */
+  private idOf(entity: BlockEntity): string | undefined {
+    const authored = this.authoredId(entity);
+    if (this.members.has(authored)) {
+      return authored;
+    }
+    return this.built.get(entity.uid);
+  }
+
+  private memberOf(entity: BlockEntity): Member | undefined {
+    const id = this.idOf(entity);
+    return id === undefined ? undefined : this.members.get(id);
   }
 
   /**
-   * Records a module without adding its housing: its column's arrival furnishes the piece, whole and once
-   * (`src/core/columnSupply.ts`, `createColumnSupply`).
+   * A member's piece, carried or standing; undefined before its column arrives and once it is gone. An authored
+   * member's piece is whichever piece of its type claims its origin, so a piece of another type built where a ruined
+   * one stood never revives it.
    */
-  private bindModule(device: PlacedPowerDevice): void {
-    if (!(this.inventory && this.arrived)) {
-      throw new Error('Placed sources with required parts need inventory ownership and column arrival');
+  private entityOf(member: Member): BlockEntity | undefined {
+    const entities = this.inventory?.entities;
+    if (member.authored) {
+      const entity = entities?.atOrigin(member.authored.pos);
+      return entity?.type === member.type ? entity : undefined;
     }
-    this.modules.set(identity(device), device);
+    return entities?.byUid(member.uid!);
   }
 
   private standsAsPlaced(device: PlacedPowerDevice, entity: BlockEntity): boolean {
@@ -333,79 +475,248 @@ export class SitePower {
     );
   }
 
-  /** Whether a placed piece stands as placed and unruined: a ruined piece still standing because its drops have no room. */
-  private serviceable(device: PlacedPowerDevice, entity: BlockEntity): boolean {
-    const ruined = (entity.damage ?? 0) >= this.inventory!.entities.defOf(entity).breach.durability;
-    return this.standsAsPlaced(device, entity) && !ruined;
+  /**
+   * Where a member's piece stands now: an authored one as placed before its column arrives or without piece tracking,
+   * where its piece stands after; undefined while it is carried or gone.
+   */
+  private placed(member: Member): Placed | undefined {
+    const tracking = this.tracking();
+    const entity = this.entityOf(member);
+    if (!entity) {
+      const { authored } = member;
+      return authored && !tracking?.arrived(authored.pos)
+        ? { pos: authored.pos, rotation: rotationOf(authored.entitySpec ?? { facing: 'n' }) }
+        : undefined;
+    }
+    return tracking!.inventory.entities.stands(entity) ? { pos: entity.pos, rotation: rotationOf(entity) } : undefined;
+  }
+
+  private boxOf(type: string, { pos, rotation }: Placed): Box {
+    const size = rotatedSize(this.registry.furniture.get(type)!.size, rotation);
+    return { min: pos, max: pos.map((value, axis) => value + size[axis]!) as Vec3 };
   }
 
   /**
-   * Whether a source's parts let it produce now: its housing stands where and as it was placed, unruined, holds no
-   * service job, and fails no requirement. A housing that fell, slid or was set down elsewhere keeps its origin
-   * index, so its current position is what shows it moved. A ruined housing still standing because its drops have no
-   * room is failed. Before its column arrives, its piece is still the untouched baseline it will arrive as, so a
-   * plant beyond the streamed columns produces by those parts; after, a missing piece is gone. Derived on every
-   * balance and never saved, so reload cannot disagree with the parts. A wired consumer or a source without parts
-   * draws or produces only while it stands where and as its wiring was placed, unruined, by the same rule without
-   * parts, so moving it cannot carry supply, or a generator's hum, with it, and its switch keeps the player's intent.
+   * The grid a member's piece is wired into where it stands: its placement's while it stands as placed or has not
+   * streamed in; else that of the smallest placement box holding the cell under its footprint's centre, so a piece
+   * set down in a building on a larger site joins the building; none while it is carried, gone or outside them all.
+   */
+  private gridOf(member: Member): string | undefined {
+    const placed = this.placed(member);
+    if (!placed) {
+      return undefined;
+    }
+    const { authored } = member;
+    const entity = this.entityOf(member);
+    if (authored && (!entity || this.standsAsPlaced(authored, entity))) {
+      return authored.grid;
+    }
+    const { min, max } = this.boxOf(member.type, placed);
+    const cell = [Math.floor((min[0] + max[0]) / 2), min[1], Math.floor((min[2] + max[2]) / 2)] as Vec3;
+    let best: Region | undefined;
+    for (const region of this.regions) {
+      if (contains(region, cell) && (!best || region.volume < best.volume)) {
+        best = region;
+      }
+    }
+    return best?.grid;
+  }
+
+  /** The metres a cable spans between two pieces at the closest points of their boxes. */
+  private spanMetres(a: BlockEntity, b: BlockEntity): number | undefined {
+    const [first, second] = [a, b].map((entity) => {
+      const member = this.memberOf(entity);
+      const placed = member && this.placed(member);
+      return placed && this.boxOf(member.type, placed);
+    });
+    return first && second ? gapBetween(first, second) * this.blockSize : undefined;
+  }
+
+  private reaches(item: Item, a: BlockEntity, b: BlockEntity): boolean {
+    const span = this.spanMetres(a, b);
+    return span !== undefined && span <= this.registry.items.get(item.type)!.cable!.lengthMetres;
+  }
+
+  /** Every cable paid out from a powered piece, with the pieces at its ends. */
+  private laidCables(): CableView[] {
+    const entities = this.inventory?.entities;
+    const views: CableView[] = [];
+    for (const member of entities ? this.members.values() : []) {
+      const host = this.entityOf(member);
+      for (const { item, to } of host?.cables ?? []) {
+        const other = to === undefined ? undefined : entities!.byUid(to);
+        const live = other !== undefined && this.reaches(item, host!, other);
+        views.push({ item, host: host!, connected: to !== undefined, other, live });
+      }
+    }
+    return views;
+  }
+
+  /**
+   * Derives the links from where the pieces stand and the live cables between them, and places the lamps, hums and
+   * cables that follow the pieces. Every change to a powered piece rebuilds them, so a moved piece never carries its
+   * old wiring.
+   */
+  private relink(): PowerLink[] {
+    const pieces = this.wiredPieces();
+    const cableLinks = this.indexCables();
+    this.wired = new Set(pieces.filter(({ present }) => present).map(({ id }) => id));
+    for (const { from, to } of cableLinks) {
+      this.wired.add(from).add(to);
+    }
+    this.placeLamps();
+    this.placedHums = [...this.hums.values()].flatMap(({ id, member, radiusMetres, sound }) => {
+      const placed = this.placed(member);
+      if (!placed) {
+        return [];
+      }
+      const { min, max } = this.boxOf(member.type, placed);
+      return [{ key: id, pos: [(min[0] + max[0]) / 2, min[1], (min[2] + max[2]) / 2] as Vec3, radiusMetres, sound }];
+    });
+    return [...buildingWires(pieces), ...cableLinks];
+  }
+
+  /** Each member in the grid it stands in, and each placement's own switch that no longer stands in its grid. */
+  private wiredPieces(): Wired[] {
+    const pieces: Wired[] = [];
+    for (const member of this.members.values()) {
+      const { kind } = this.registry.powerDevices.get(this.registry.furniture.get(member.type)!.power!.device)!;
+      const grid = this.gridOf(member);
+      if (grid !== undefined) {
+        pieces.push({ id: member.id, kind, grid, present: true });
+      }
+      if (kind === 'switch' && member.authored && grid !== member.authored.grid) {
+        pieces.push({ id: member.id, kind, grid: member.authored.grid, present: false });
+      }
+    }
+    return pieces;
+  }
+
+  /** Lays out the cables by the pieces at their ends, and returns the live ones' links. */
+  private indexCables(): PowerLink[] {
+    this.cables = this.laidCables();
+    const ends = this.cables.flatMap((cable) =>
+      [cable.host, ...(cable.other ? [cable.other] : [])].map((piece) => ({ uid: piece.uid, cable })),
+    );
+    this.cablesByPiece = new Map(
+      [...groupedBy(ends, ({ uid }) => uid)].map(([uid, atPiece]) => [uid, atPiece.map(({ cable }) => cable)]),
+    );
+    return this.cables
+      .filter(({ live }) => live)
+      .map(({ host, other }) => ({ from: this.idOf(host)!, to: this.idOf(other!)! }));
+  }
+
+  private placeLamps(): void {
+    this.placedLamps = groupedBy(
+      [...this.lamps.values()].flat().flatMap((lamp) => {
+        const placed = this.placed(lamp.member);
+        if (!placed) {
+          return [];
+        }
+        const { size } = this.registry.furniture.get(lamp.member.type)!;
+        const body = this.boxOf(lamp.member.type, placed);
+        return [{ lamp, light: { pos: emitterOf(placed, size, lamp.offset), body, ...lamp.shine } }];
+      }),
+      ({ light }) => light.pos.join(),
+    );
+  }
+
+  /**
+   * Whether a device can take part now. Every piece must stand unruined, or, authored, not have streamed in yet: a
+   * carried, gone or ruined piece neither produces, stores nor draws, even a ruined one still standing because its
+   * drops have no room. A source with required parts produces only while its housing also holds no service job and
+   * fails no requirement; an authored housing must also stand where and as it was placed. A housing that fell, slid or
+   * was set down elsewhere keeps its origin index, so its current position is what shows it moved. Before its column
+   * arrives, an authored piece is still the untouched baseline it will arrive as, so a plant beyond the streamed
+   * columns produces by those parts; after, a missing piece is gone. Derived on every balance and never saved, so
+   * reload cannot disagree with the parts.
    */
   private available(id: string): boolean {
-    const piece = this.standing.get(id);
-    if (piece) {
-      const entity = this.inventory!.entities.atOrigin(piece.pos);
-      return entity ? this.serviceable(piece, entity) : !this.arrived!(piece.pos);
-    }
-    const device = this.modules.get(id);
-    if (!device) {
+    const member = this.members.get(id);
+    const tracking = this.tracking();
+    if (!(member && tracking)) {
       return true;
     }
-    const { entities } = this.inventory!;
-    const entity = entities.atOrigin(device.pos);
+    const { entities } = tracking.inventory;
+    const { authored } = member;
+    const entity = this.entityOf(member);
+    const unarrived = authored !== undefined && !tracking.arrived(authored.pos);
+    const ruined = entity !== undefined && (entity.damage ?? 0) >= entities.defOf(entity).breach.durability;
+    if (!this.modules.has(id)) {
+      return entity ? entities.stands(entity) && !ruined : unarrived;
+    }
     let view: readonly HousingSlotView[];
     if (entity) {
-      if (!this.serviceable(device, entity) || entity.work) {
+      const stands = authored ? this.standsAsPlaced(authored, entity) : entities.stands(entity);
+      if (!stands || entity.work || ruined) {
         return false;
       }
       view = entities.housingView(entity);
-    } else if (this.arrived!(device.pos)) {
-      return false;
+    } else if (unarrived) {
+      view = entities.housingView({ type: authored!.type, origin: authored!.pos });
     } else {
-      view = entities.housingView({ type: device.type, origin: device.pos });
+      return false;
     }
-    const { requires } = this.registry.furniture.get(device.type)!.power!;
+    const { requires } = this.registry.furniture.get(member.type)!.power!;
     return requirementFailures(view, requires!).length === 0;
   }
 
   /**
-   * Runs a change to a module housing's parts or job, or to where a standing piece stands, at `at`: settles the earlier
-   * interval under the state it had and rebalances under the new one, so a repair cannot supply the past, a service
-   * window produces nothing, and a piece carried off its wiring stops drawing or producing from the move's own
-   * timestamp.
+   * Runs a change to a powered piece at `at`: its arrival or building, where it stands, its parts, its job, its cables
+   * or its end. It settles the earlier interval under the wiring it had and rewires under the new one, so a repair
+   * cannot supply the past, a service window produces nothing, a piece carried off its wiring stops from the move's own
+   * timestamp, and a piece built in play joins the network from the instant it stands.
    */
   aroundChange(at: SimTimestamp, entity: BlockEntity, change: () => void): void {
-    const id = identity({ type: entity.type, pos: entity.origin });
-    if (!(this.modules.has(id) || this.standing.has(id))) {
+    const powered =
+      this.idOf(entity) !== undefined || (this.tracking() && this.registry.furniture.get(entity.type)?.power);
+    if (!powered) {
       change();
       return;
     }
     this.network.advance(at);
     change();
-    this.network.advance(at);
+    const devices = this.rejoin(entity);
+    this.network.rewire(at, this.relink(), devices);
+  }
+
+  /** Enrols a piece built in play once it is in the world and dismisses one once it is gone. */
+  private rejoin(entity: BlockEntity): { join?: PowerDeviceState[]; leave?: string[] } {
+    const live = this.inventory!.entities.byUid(entity.uid) === entity;
+    const id = this.idOf(entity);
+    if (id === undefined && live) {
+      const member = this.builtMember(entity);
+      this.enrol(member);
+      if (this.registry.furniture.get(entity.type)!.charger) {
+        this.chargers!.bind(this.bindCharger(member));
+      }
+      return { join: [this.initialState(member)] };
+    }
+    const member = id === undefined ? undefined : this.members.get(id)!;
+    if (member?.uid !== undefined && !live) {
+      this.dismiss(member);
+      return { leave: [member.id] };
+    }
+    return {};
   }
 
   /** A standing piece's on/off control, if its type has one (`hasSwitch`). */
   control(entity: BlockEntity): PowerControl | undefined {
-    return entity.carried ? undefined : this.placedControl({ type: entity.type, pos: entity.origin });
+    const id = entity.carried ? undefined : this.idOf(entity);
+    return id === undefined ? undefined : this.controlOf(id, entity.type);
   }
 
   /** The control of the piece placed at `pos`, whether or not its column has arrived; a start switches by it. */
   placedControl(piece: Pick<PlacedPowerDevice, 'type' | 'pos'>): PowerControl | undefined {
-    const id = identity(piece);
+    return this.controlOf(identity(piece), piece.type);
+  }
+
+  private controlOf(id: string, type: string): PowerControl | undefined {
     const enabled = this.network.enabled(id);
-    if (enabled === undefined || !hasSwitch(this.registry, piece.type)) {
+    if (enabled === undefined || !hasSwitch(this.registry, type)) {
       return undefined;
     }
-    const { kind } = this.registry.powerDevices.get(this.registry.furniture.get(piece.type)!.power!.device)!;
+    const { kind } = this.registry.powerDevices.get(this.registry.furniture.get(type)!.power!.device)!;
     return kind === 'consumer' ? { id, enabled, supply: this.supply(id, enabled) } : { id, enabled };
   }
 
@@ -416,7 +727,7 @@ export class SitePower {
     if (!enabled) {
       return 'off';
     }
-    if (!this.available(id)) {
+    if (!(this.wired.has(id) && this.available(id))) {
       return 'unwired';
     }
     if (!this.network.requests(id)) {
@@ -431,8 +742,8 @@ export class SitePower {
    * with nothing to give reads 0, as its consumers read no power: nothing is drawn.
    */
   gridLoad(entity: BlockEntity): number | undefined {
-    const id = identity({ type: entity.type, pos: entity.origin });
-    if (this.network.enabled(id) === undefined) {
+    const id = this.idOf(entity);
+    if (id === undefined || this.network.enabled(id) === undefined) {
       return undefined;
     }
     const load = this.network.load(id);
@@ -467,9 +778,9 @@ export class SitePower {
         readonly load: number;
       }
     | undefined {
-    const id = identity({ type: entity.type, pos: entity.origin });
-    const enabled = this.network.enabled(id);
-    if (enabled === undefined) {
+    const id = this.idOf(entity);
+    const enabled = id === undefined ? undefined : this.network.enabled(id);
+    if (id === undefined || enabled === undefined) {
       return undefined;
     }
     const requires = this.registry.furniture.get(entity.type)?.power?.requires ?? [];
@@ -487,40 +798,140 @@ export class SitePower {
   }
 
   chargerId(entity: BlockEntity): string | undefined {
-    const endpoint = this.chargerEndpoints.get(identity({ type: entity.type, pos: entity.origin }));
+    const id = this.idOf(entity);
+    const endpoint = id === undefined ? undefined : this.chargerEndpoints.get(id);
     return endpoint?.entityUid === entity.uid ? endpoint.consumerId : undefined;
   }
 
   /**
-   * Runs before a piece moves, falls or is destroyed. A module or other standing piece is left alone: it keeps its
-   * switch intent, which stays apart from its derived availability, and the move itself runs through `aroundChange`
-   * (`src/core/blockEntities.ts`, `BlockEntities.aroundPartsChange`), which settles under where it stood and rebalances
-   * at once, so `available` fails a piece that is carried, gone or standing anywhere but its placement from the move's
-   * own timestamp. A battery or switch has no derived availability, so it is switched off instead.
+   * Runs before a piece moves, falls or is destroyed: a charger stops its job. Every piece keeps its switch intent,
+   * which stays apart from its derived wiring and availability, and the move itself runs through `aroundChange`
+   * (`src/core/blockEntities.ts`, `BlockEntities.aroundPartsChange`), which settles under where it stood and rewires
+   * at once.
    */
   beforeRemove(at: SimTimestamp, entity: BlockEntity): void {
     const id = this.chargerId(entity);
     if (id !== undefined) {
       this.chargers!.beforeRemove(at, id);
-      this.chargerEndpoints.delete(id);
-      return;
     }
-    const deviceId = identity({ type: entity.type, pos: entity.origin });
-    if (this.modules.has(deviceId) || this.standing.has(deviceId)) {
-      return;
+  }
+
+  /** The cables at a piece: those paid out from it and those connected at it. */
+  cablesAt(entity: BlockEntity): readonly CableView[] {
+    return this.cablesByPiece.get(entity.uid) ?? [];
+  }
+
+  /** The cable being paid out, whose free end is with the player; one at a time. */
+  payingOut(): CableView | undefined {
+    return this.cables.find(({ connected }) => !connected);
+  }
+
+  /** Why a piece can't be one end of a cable: it is not in the world, or takes no power. */
+  private endRefusal(entity: BlockEntity): string | undefined {
+    if (!this.inventory?.entities.stands(entity)) {
+      return coreMessage(this.registry, 'gone');
     }
-    if (this.network.enabled(deviceId) !== undefined) {
-      this.network.setEnabled(at, deviceId, false);
+    return this.idOf(entity) === undefined ? coreMessage(this.registry, 'notPowered') : undefined;
+  }
+
+  /** Why a cable can't be paid out from this piece now, before reach, which is its caller's. */
+  payOutRefusal(entity: BlockEntity): string | undefined {
+    return this.endRefusal(entity) ?? (this.payingOut() ? coreMessage(this.registry, 'cablePaidOut') : undefined);
+  }
+
+  /** Plugs a loose cable into a standing powered piece, its free end with the player. */
+  payOutCable(entity: BlockEntity, item: Item): string | undefined {
+    if (!this.registry.items.get(item.type)?.cable) {
+      return coreMessage(this.registry, 'cantUse', { item: this.registry.items.get(item.type)!.name.toLowerCase() });
     }
+    return this.payOutRefusal(entity) ?? this.inventory!.plugCable(entity, item);
+  }
+
+  /** Why the cable being paid out can't be connected at this piece: none is, it starts here, or it won't reach. */
+  connectRefusal(entity: BlockEntity): string | undefined {
+    const refusal = this.endRefusal(entity);
+    if (refusal) {
+      return refusal;
+    }
+    const cable = this.payingOut();
+    if (!cable) {
+      return coreMessage(this.registry, 'noCablePaidOut');
+    }
+    if (cable.host === entity) {
+      return coreMessage(this.registry, 'cableStartsHere');
+    }
+    return this.reaches(cable.item, cable.host, entity) ? undefined : coreMessage(this.registry, 'cableTooShort');
+  }
+
+  /** Connects the cable being paid out at a second standing powered piece within its length. */
+  connectCable(entity: BlockEntity): string | undefined {
+    const refusal = this.connectRefusal(entity);
+    if (refusal) {
+      return refusal;
+    }
+    const { host, item } = this.payingOut()!;
+    this.inventory!.entities.connectCable(host, item.uid, entity.uid);
+    return undefined;
+  }
+
+  /**
+   * A cable at this piece and where it would go on the player, or why it cannot be taken up here. At the far end the
+   * cable must still stretch from its host to the piece the player reaches, so it is never pulled in from beyond its
+   * length.
+   */
+  private takeUp(entity: BlockEntity, uid: number): { host: BlockEntity; output: Target } | { refusal: string } {
+    const cable = this.cablesAt(entity).find(({ item }) => item.uid === uid);
+    if (!cable) {
+      return { refusal: coreMessage(this.registry, 'gone') };
+    }
+    if (cable.host !== entity && !this.reaches(cable.item, cable.host, entity)) {
+      return { refusal: coreMessage(this.registry, 'cableTooShort') };
+    }
+    const output = takeBackTarget(this.inventory!, cable.item);
+    return output ? { host: cable.host, output } : { refusal: coreMessage(this.registry, 'noRoomOnMe') };
+  }
+
+  /** Why a cable cannot be taken up at this end, asked before the player tries. */
+  takeUpRefusal(entity: BlockEntity, uid: number): string | undefined {
+    const taken = this.takeUp(entity, uid);
+    return 'refusal' in taken ? taken.refusal : undefined;
+  }
+
+  /** Takes a cable up at either of its ends onto the player; it comes back as the same item. */
+  takeUpCable(entity: BlockEntity, uid: number): string | undefined {
+    const taken = this.takeUp(entity, uid);
+    return 'refusal' in taken ? taken.refusal : this.inventory!.unplugCable(taken.host, uid, taken.output);
   }
 
   advance(at: SimTimestamp): void {
     this.network.advance(at);
   }
 
+  /**
+   * What a save keeps of site power. A piece without an authored device keeps a record only once it differs from what
+   * loading derives for it, so exploring a city's furnished pieces adds nothing to the save until the player changes
+   * one (`packages/deadvox/docs/electricity.md`, "Links and state").
+   */
   snapshot(): SavedSitePower {
-    const { links: _, ...saved } = this.network.snapshot();
-    return saved;
+    const { links: _, devices, ...saved } = this.network.snapshot();
+    return { ...saved, devices: devices.filter((state) => !this.derivedOnLoad(state)) };
+  }
+
+  /**
+   * Whether loading derives a piece's state without its record: the state its type starts in, which load's balance may
+   * only change by blocking a consumer it cannot serve. That block is reproduced only where no store on the grid holds
+   * energy, since a store with energy would restart an unblocked consumer at once (`src/core/power.ts`,
+   * `PowerNetwork.storageAllowed`); a blocked consumer on such a grid keeps its record.
+   */
+  private derivedOnLoad(state: PowerDeviceState): boolean {
+    const member = this.members.get(state.id);
+    if (member?.uid === undefined) {
+      return false;
+    }
+    const reblocked = state.restartBlocked && this.network.requests(state.id) && !this.network.load(state.id).stored;
+    const loaded: PowerDeviceState = { ...this.initialState(member), ...(reblocked ? { restartBlocked: true } : {}) };
+    const fields = new Set([...Object.keys(state), ...Object.keys(loaded)] as (keyof PowerDeviceState)[]);
+    return [...fields].every((field) => state[field] === loaded[field]);
   }
 
   isPowered(device: PlacedPowerDevice): boolean {
@@ -528,34 +939,30 @@ export class SitePower {
   }
 
   lights(): PoweredLight[] {
-    return [...this.lamps, ...this.runLamps].filter(({ lit }) => lit()).map(({ light }) => light);
+    return [...this.placedLamps.values()].flat().flatMap(({ lamp, light }) => (lamp.lit() ? [light] : []));
   }
 
   /**
-   * Whether a fixed lamp shines from a place, with or without a lure's reach, and the body of one that stands there as
-   * placed. A lamp whose column has not arrived is `unknown` unless it shines. A lamp that is gone leaves no body, so a
-   * wall built in its place still blocks sight.
+   * Whether a fixed lamp shines from a place, with or without a lure's reach, and the body of one that stands there.
+   * A lamp whose column has not arrived is `unknown` unless it shines. A lamp that is carried or gone shines from no
+   * place, so a wall built where it stood still blocks sight.
    */
   lampPlace(pos: Readonly<Vec3>): LightPlace {
-    const lamps = this.lampsByPlace.get(pos.join()) ?? [];
-    if (lamps.some(({ lit }) => lit())) {
+    const lamps = this.placedLamps.get(pos.join()) ?? [];
+    if (lamps.some(({ lamp }) => lamp.lit())) {
       return { kind: 'lit' };
     }
-    if (lamps.some(({ device }) => !this.arrived?.(device.pos))) {
+    if (lamps.some(({ lamp: { member } }) => member.authored && !this.arrived?.(member.authored.pos))) {
       return { kind: 'unknown' };
     }
-    const standing = lamps.find(({ device }) => {
-      const entity = this.inventory?.entities.atOrigin(device.pos);
-      return entity !== undefined && this.standsAsPlaced(device, entity);
-    });
-    return { kind: 'dark', body: standing?.light.body };
+    return { kind: 'dark', body: lamps[0]?.light.body };
   }
 
   /**
-   * One hum per source that produces now, so a switched-off, dry, moved, serviced or failed source is silent at that
-   * boundary. Only sources with a hum are listed, so the cost follows them, not the site's pieces.
+   * One hum per source that produces now, where its piece stands, so a switched-off, dry, carried, ruined, serviced or
+   * failed source is silent at that boundary.
    */
   sounds(): PoweredSound[] {
-    return this.hums.filter(({ key }) => this.network.isProducing(key));
+    return this.placedHums.filter(({ key }) => this.network.isProducing(key));
   }
 }
