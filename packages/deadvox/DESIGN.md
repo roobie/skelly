@@ -4045,10 +4045,11 @@ vehicle hide its own parts; see `packages/engine/src/core/reach.ts`, `vehicleInR
 `packages/engine/src/core/interactionPick.ts`, `pickInteractionTarget`.
 Reach and the pick are bounded, so they measure only the builds whose bounds meet the box
 around their limit, and the cost of walking with the inventory open does not grow with the
-vehicles the land places. Nothing derived from the vehicles redoes a build that did not
-change: the collection's journal names each build that changed, including one that came to
-stand, and the shared part projection and every occupancy channel redo only those builds,
-so a door on one car does not re-project or re-rasterize the others. The collection records
+vehicles the land places. The collection's journal names each build that changed, including
+one that came to stand, and the shared part projection, every occupancy channel's cells and
+the brick layer redo only those builds, so a door on one car does not re-project or
+re-rasterize the others; the readers of the occupancy's box list still diff the whole list
+on each change until #2447. The collection records
 only which build changed; whether that changes what a reader derives is the reader's to
 decide, so the occupancy keeps its own revision, which a moving build's step leaves alone.
 See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.changesSince`;
