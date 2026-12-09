@@ -102,7 +102,7 @@ function inspectReplays(replays) {
     }
     // Low when asked at speed, so the ask at rest was taken; still low when next asked at rest, so the one at speed
     // was refused; high at the end. The range at the first ask is left out: a model that holds a standing car still
-    // reads none before the car first drives.
+    // reads none before its first powertrain step.
     if (cell.startsWith('three-axle range change')) {
       assert.deepEqual(
         rangesWhenAsked.slice(1),

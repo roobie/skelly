@@ -280,7 +280,7 @@ export interface ContactReplay {
   readonly gears: readonly number[];
   /**
    * The range the car was in each time its driver asked for the other, and last the one it ended in. An entry is
-   * undefined while the model has read no range: the arcade model reads none before the car first drives.
+   * undefined while the model has read no range: the arcade model reads none before its first powertrain step.
    */
   readonly rangesWhenAsked: readonly (DriveRange | undefined)[];
   /** Whether the car's engine stalled on the way. */
