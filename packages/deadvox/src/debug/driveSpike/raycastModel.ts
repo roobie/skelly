@@ -311,17 +311,15 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   };
 
   /**
-   * Pushes the car up off the ground by the wheel's spring and its anti-roll bar's stiffness, as `press` per unit of the
-   * car's mass, and by its damper, and returns the force, which bounds its grip. The damper reads the body's motion after
-   * the wheels suspended before it, as the controller's does.
+   * The push of the wheel's spring and its anti-roll bar's stiffness, as `press` per unit of the car's mass, and of its
+   * damper, which bounds its grip. The damper reads the body's motion before any spring has pushed, so the order the
+   * wheels are listed in decides nothing.
    */
   const suspend = (frame: BodyFrame, contact: WheelContact, press: number): number => {
     const share = shares[contact.index]!;
     const damping = 2 * RAYCAST_TUNING.dampingRatio * omega * share;
     const perMass = press * slantOf(frame, contact).slant - damping * extendingAt(frame, contact);
-    const force = clamp(perMass * car.massKg, 0, peakOf(contact.index));
-    pushOff(contact, force);
-    return force;
+    return clamp(perMass * car.massKg, 0, peakOf(contact.index));
   };
 
   /** Pushes the car off one wheel's ground along its normal by `force`, which pulls when negative. */
@@ -416,9 +414,10 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   };
 
   /**
-   * Turns one wheel by the drive and pushes the car along and across its contact by how the tyre slips there. The
-   * along push and the wheel's spin are stepped by `wheelStep`, which keeps the push within the slip it would take out
-   * in the step, shared among the `grounded` wheels; the push across is held to the sideways slip alone.
+   * Turns one wheel by the drive and returns its push on the car along and across its contact by how the tyre slips
+   * there, read from the body's motion before any tyre has pushed, so the order the wheels are listed in decides
+   * nothing. The along push and the wheel's spin are stepped by `wheelStep`, which keeps the push within the slip it
+   * would take out in the step, shared among the `grounded` wheels; the push across is held to the sideways slip alone.
    */
   const grip = (frame: BodyFrame, input: DriveInput, contact: WheelContact, load: TyreGrab) => {
     const { index, point } = contact;
@@ -435,8 +434,10 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       sideCap,
     );
     const { impulse } = spinWheel(index, ground, applied);
-    body.applyImpulseAtPoint(forward.clone().multiplyScalar(impulse), point, false);
-    body.applyImpulseAtPoint(axle.multiplyScalar(sliding), point, false);
+    return () => {
+      body.applyImpulseAtPoint(forward.clone().multiplyScalar(impulse), point, false);
+      body.applyImpulseAtPoint(axle.multiplyScalar(sliding), point, false);
+    };
   };
 
   /**
@@ -496,6 +497,9 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
         compressing[contact.index] = -extendingAt(frame, contact);
       }
       const pressings = contacts.map((contact) => suspend(frame, contact, hung[contact.index]!.press));
+      contacts.forEach((contact, at) => {
+        pushOff(contact, pressings[at]!);
+      });
       const forces = car.wheels.map(() => 0);
       contacts.forEach(({ index }, at) => {
         forces[index] = pressings[at]!;
@@ -544,11 +548,14 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       });
       torques = reading ? dealt(reading.torques) : [];
       spinFreeWheels(input, isGrounded, demand.throttle);
-      contacts.forEach((contact, at) => {
+      const pushes = contacts.map((contact, at) => {
         touching[contact.index] = true;
         loads[contact.index] = pressings[at]!;
-        grip(frame, input, contact, grabs[at]!);
+        return grip(frame, input, contact, grabs[at]!);
       });
+      for (const push of pushes) {
+        push();
+      }
       contacts.forEach((contact, at) => {
         slips[contact.index] = slipLeft(frame, contact, slides[at]!.across);
       });
