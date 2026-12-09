@@ -1,15 +1,16 @@
 // A roads ask on a small composed site: its through road, its joins, the ground it reserves and the anchors at its
 // exits. Why a site routes its roads: `docs/decisions/0010-composed-sites.md`, "Road networks".
-import { buildingFootprint } from '@skelly/engine/internal/core/authoredPlacement.ts';
+import { buildingFootprint, layoutBuildingSite, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import {
   ComposedSiteRefusal,
   composedSiteIssues,
   composeLayout,
   gateOnLand,
 } from '@skelly/engine/internal/core/composeLayout.ts';
+import { frontDoorstep } from '@skelly/engine/internal/core/lotApproach.ts';
 import type { Rect } from '@skelly/engine/internal/core/site.ts';
 import { describe, expect, it } from 'vitest';
-import { BOUNDS, fill, hall, load, pool, scenarioWith } from './fixtures/fillSite.ts';
+import { BOUNDS, CELL, fill, hall, load, pool, scenarioWith } from './fixtures/fillSite.ts';
 
 type Point = readonly [number, number];
 
@@ -103,6 +104,35 @@ it('keeps a fill placed after the road off the ground the road reserved', () => 
   for (const rect of filled) {
     expect(along.some((point) => strictlyIn(rect, point))).toBe(false);
   }
+});
+
+it('turns a fill building near a road to face it', () => {
+  const scenario = scenarioWith([roads(), fill()]);
+  const { registry } = load(scenario, undefined, undefined, lane());
+  const { layout, composition } = composeLayout(1, registry, scenario);
+  const road = layout.tracks[0]!.points;
+  const near = layout.buildings.flatMap((building, index) => {
+    const origin = composition.buildings[index]!;
+    if (origin.role !== 'cell') {
+      return [];
+    }
+    const centre: Point = [BOUNDS.x0 + (origin.cell[0] + 0.5) * CELL, BOUNDS.z0 + (origin.cell[1] + 0.5) * CELL];
+    const nearest = samples(road).reduce((best, point) =>
+      Math.hypot(point[0] - centre[0], point[1] - centre[1]) < Math.hypot(best[0] - centre[0], best[1] - centre[1])
+        ? point
+        : best,
+    );
+    if (Math.hypot(nearest[0] - centre[0], nearest[1] - centre[1]) - WIDTH / 2 > CELL) {
+      return [];
+    }
+    const [dx, dz] = [nearest[0] - centre[0], nearest[1] - centre[1]];
+    const toward: Point = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
+    const site = layoutBuildingSite(1, scenario, index);
+    const step = frontDoorstep(registry, placementOf(registry, building, scenario.lootContext, site))!;
+    return [{ index, faces: step.normal[0] === toward[0] && step.normal[1] === toward[1] }];
+  });
+  expect(near.length).toBeGreaterThan(0);
+  expect(near.filter(({ faces }) => !faces)).toEqual([]);
 });
 
 it('refuses the site when a class lays no through road', () => {

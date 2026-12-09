@@ -73,6 +73,7 @@ import {
   portsMate,
   type Turn as QuarterTurn,
   turned,
+  turnToward,
 } from './templates.ts';
 import { parkedOutline, turnedFacing } from './vehicleProjection.ts';
 import { composeWaves, wavesIssues } from './waveDirector.ts';
@@ -1351,7 +1352,11 @@ const askCandidate = (
   rng: Rng,
   ask: Ask,
   scenario: ComposedSiteDef,
-  { placements, span }: { placements: ReadonlyMap<string, LayoutBuilding>; span: (turn: Turn) => Rect },
+  {
+    placements,
+    span,
+    prefer,
+  }: { placements: ReadonlyMap<string, LayoutBuilding>; span: (turn: Turn) => Rect; prefer: Turn | undefined },
 ): Pick<LayoutBuilding, 'position' | 'rotation'> => {
   const snapped = (east: number, south: number): Pick<LayoutBuilding, 'position' | 'rotation'> => ({
     position: [snapToPlacementGrid(east), scenario.ground, snapToPlacementGrid(south)],
@@ -1377,8 +1382,10 @@ const askCandidate = (
     ];
   };
   const fitting = TURNS.filter((turn) => corners(turn).every(([low, high]) => placementGridBetween(low, high)));
-  // With no turn that fits, any turn is tried, and the attempt is refused with the overhang it names.
-  const rotation = fitting.length > 0 ? fitting[rng.int(0, fitting.length - 1)]! : randomTurn(rng);
+  // With no turn that fits, any turn is tried, and the attempt is refused with the overhang it names. The draw is made
+  // even when a preferred turn fits, so a preference never shifts the stream the rest of the attempt draws from.
+  const drawn = fitting.length > 0 ? fitting[rng.int(0, fitting.length - 1)]! : randomTurn(rng);
+  const rotation = prefer !== undefined && fitting.includes(prefer) ? prefer : drawn;
   const [[x0, x1], [z0, z1]] = corners(rotation);
   return { position: [cornerOnGrid(rng, x0, x1), scenario.ground, cornerOnGrid(rng, z0, z1)], rotation };
 };
@@ -1900,15 +1907,22 @@ const placeChosen = (
   state: PlacementState,
   ask: Ask,
   chosen: AskBuilding,
-  origin: BuildingOrigin,
+  { origin, facing }: { origin: BuildingOrigin; facing?: Facing },
 ): { reserved: SiteReservation } | { refusal: PlacementRefusal } => {
   const { seed, registry, scenario, buildings, origins, reservations, placements, indices, tracks, vehicles } = state;
   const rng = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}`);
   const span = (rotation: Turn): Rect => buildingFootprint(registry, { ...chosen, position: [0, 0, 0], rotation });
   const { attempts } = scenario.placement;
+  // A building with access fronts north unless it says otherwise, as its doorstep reads it.
+  const access = buildingSource(registry, chosen)?.definition.access;
+  const front = access ? (access.front ?? 'n') : undefined;
+  const facingTurn = facing && front ? ((turnToward(front, facing) * 90) as Turn) : undefined;
   let refusal: PlacementRefusal | undefined;
   for (let attempt = 0; attempt < attempts; attempt++) {
-    const candidate = { ...chosen, ...askCandidate(rng, ask, scenario, { placements, span }) };
+    // The first half of the attempts keep to the preferred turn, so a building that does not fit facing its road
+    // still stands in another turn rather than leaving its cell empty.
+    const prefer = attempt < attempts / 2 ? facingTurn : undefined;
+    const candidate = { ...chosen, ...askCandidate(rng, ask, scenario, { placements, span, prefer }) };
     const accepted = tryAttempt(state, ask, candidate);
     if ('failure' in accepted) {
       refusal = keptRefusal(refusal, accepted.failure, () => buildingFootprint(registry, candidate));
@@ -1941,15 +1955,51 @@ const placeChosen = (
  * rectangle's. */
 const placeAsk = (state: PlacementState, ask: Ask): RefusedAsk | undefined => {
   const { seed, registry, scenario } = state;
-  const placed = placeChosen(
-    state,
-    ask,
-    askBuilding(seed, registry, scenario, ask),
-    ask.pool === undefined ? { role: 'ask', ask: ask.id } : { role: 'ask', ask: ask.id, pool: ask.pool },
-  );
+  const placed = placeChosen(state, ask, askBuilding(seed, registry, scenario, ask), {
+    origin: ask.pool === undefined ? { role: 'ask', ask: ask.id } : { role: 'ask', ask: ask.id, pool: ask.pool },
+  });
   return 'refusal' in placed
     ? { ask: ask.id, ...(ask.within ? { within: ask.within } : {}), ...placed.refusal }
     : undefined;
+};
+
+/**
+ * The side of a fill cell its nearest road lies on, when a track laid before the fill passes within a cell's width of
+ * the cell's centre: the cell's building then prefers a turn whose front faces it, so the approach can draw its
+ * driveway. None when no road is that near.
+ */
+const roadSide = (
+  tracks: readonly SiteLayoutDef['tracks'][number][],
+  { rect }: FillCell,
+  reach: number,
+): { facing?: Facing } => {
+  const centre: RoadPoint = [(rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2];
+  let nearest: { distance: number; at: RoadPoint } | undefined;
+  for (const { points, width } of tracks) {
+    for (let i = 1; i < points.length; i++) {
+      const at = closestOnSegment(centre, points[i - 1]!, points[i]!);
+      const distance = Math.hypot(at[0] - centre[0], at[1] - centre[1]) - width / 2;
+      if (distance <= reach && (!nearest || distance < nearest.distance)) {
+        nearest = { distance, at };
+      }
+    }
+  }
+  if (!nearest) {
+    return {};
+  }
+  const [dx, dz] = [nearest.at[0] - centre[0], nearest.at[1] - centre[1]];
+  if (Math.abs(dx) > Math.abs(dz)) {
+    return { facing: dx > 0 ? 'e' : 'w' };
+  }
+  return { facing: dz > 0 ? 's' : 'n' };
+};
+
+/** The point of a segment nearest a point. */
+const closestOnSegment = ([x, z]: RoadPoint, [ax, az]: RoadPoint, [bx, bz]: RoadPoint): RoadPoint => {
+  const [dx, dz] = [bx - ax, bz - az];
+  const length2 = dx * dx + dz * dz;
+  const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / length2));
+  return [ax + t * dx, az + t * dz];
 };
 
 const centreDistance = ({ rect }: FillCell, from: LayoutBuilding): number =>
@@ -1997,7 +2047,10 @@ const placeFill = (state: PlacementState, ask: FillAskDef, occupied: OccupantSpo
         state,
         { kind: 'place', id, template: ref.id, style: ref.style, supplies: [], within: cell.rect },
         drawn,
-        { role: 'cell', ask: ask.id, fillRow, pool: row.pool, cell: [cell.column, cell.row] },
+        {
+          origin: { role: 'cell', ask: ask.id, fillRow, pool: row.pool, cell: [cell.column, cell.row] },
+          ...roadSide(state.tracks, cell, ask.cellMetres),
+        },
       );
       if ('refusal' in placed) {
         record(cell, { outcome: 'crowded', fillRow, ...drawn, refusal: placed.refusal });
