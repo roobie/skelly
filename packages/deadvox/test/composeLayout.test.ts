@@ -21,6 +21,7 @@ import {
 } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import type { ContentFile, SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
 import { type Rect, rectsOverlap } from '@skelly/engine/internal/core/site.ts';
+import { footprintsTouch, rectFootprint, spawnFootprint } from '@skelly/engine/internal/core/spawnClearance.ts';
 import { STAIR_BODY_HALF_WIDTH, STAIR_BODY_HEIGHT } from '@skelly/engine/internal/core/stairFlight.ts';
 import { templateBodySpace } from '@skelly/engine/internal/core/templateSpatial.ts';
 import type { Placement, Turn } from '@skelly/engine/internal/core/templates.ts';
@@ -1574,10 +1575,10 @@ it("stands a compound's occupants a placement apron off each of its children, so
       .filter((_building, index) => composition.buildings[index]?.role === 'compound')
       .map((building) => buildingFootprint(registry, building))
       .map(({ x0, z0, x1, z1 }) => ({ x0: x0 - apron, z0: z0 - apron, x1: x1 + apron, z1: z1 + apron }));
-    for (const { position } of layout.actors) {
-      const spot: Rect = { x0: position[0], z0: position[2], x1: position[0] + 0.5, z1: position[2] + 0.5 };
+    for (const { type, position } of layout.actors) {
+      const body = spawnFootprint(registry.actors.get(type)!, 1, position[0], position[2]);
       expect(
-        kept.some((rect) => rectsOverlap(rect, spot)),
+        kept.some((rect) => footprintsTouch(body, rectFootprint(rect))),
         `seed ${seed} occupant at ${position}`,
       ).toBe(false);
       stood += 1;
