@@ -61,7 +61,7 @@ export interface GearTraction {
   readonly launchLimit: Exclude<TractionLimit, 'clutch'>;
   /** The road speed at which the gripping wheels turn the engine at its redline, in metres a second. */
   readonly redlineSpeed: number;
-  /** The steepest grade it pulls away up from rest, as rise over run. */
+  /** The steepest grade it pulls away up from rest, and up every gentler one, as rise over run. */
   readonly startGrade: number;
   /** The steepest grade it keeps climbing once it is rolling, as rise over run. */
   readonly holdGrade: number;
@@ -77,13 +77,21 @@ const STEEPEST_SEARCHED = 16;
 /** How far below the ungripped acceleration a gripped one must fall to count as grip-bound, in metres a second squared. */
 const GRIP_BOUND = 1e-6;
 
-/** The largest value in `[low, high]` that `holds` accepts, for one that accepts everything below what it accepts. */
-const largestHeld = (low: number, high: number, holds: (value: number) => boolean): number => {
+/**
+ * Where `holds` stops accepting values in `[low, high]`, for one that accepts everything below what it accepts: the
+ * largest value it accepts, or `low` where it accepts none, and the least past that it refuses, or none where it
+ * accepts `high`.
+ */
+const edgeOf = (
+  low: number,
+  high: number,
+  holds: (value: number) => boolean,
+): { readonly held: number; readonly failed: number | undefined } => {
   if (!holds(low)) {
-    return low;
+    return { held: low, failed: low };
   }
   if (holds(high)) {
-    return high;
+    return { held: high, failed: undefined };
   }
   let [held, failed] = [low, high];
   for (let halving = 0; halving < SEARCH_HALVINGS; halving++) {
@@ -94,8 +102,12 @@ const largestHeld = (low: number, high: number, holds: (value: number) => boolea
       failed = middle;
     }
   }
-  return held;
+  return { held, failed };
 };
+
+/** The largest value in `[low, high]` that `holds` accepts, for one that accepts everything below what it accepts. */
+const largestHeld = (low: number, high: number, holds: (value: number) => boolean): number =>
+  edgeOf(low, high, holds).held;
 
 const sumOf = (indices: readonly number[], of: readonly number[]): number =>
   indices.reduce((total, index) => total + of[index]!, 0);
@@ -338,21 +350,31 @@ const gearOf = (bench: Bench, range: DriveRange, rangeRatio: number, gear: numbe
   const speedAt = (revs: number): number => revs / (REVS_PER_RADIAN * ratio * outputPerSpeed);
   const idleSpeed = speedAt(engine.idleRevs);
   /**
-   * Whether the build pulls away from rest up grade `rise`. A manual box's clutch must bring the driven wheels to the
-   * speed that turns the engine at idle before it has slipped too long, by the build's speed or by spinning its tyres.
-   */
-  const pullsAway = (rise: number): boolean => {
-    const acceleration = accelerationOn(rise, atPeak, true);
-    return acceleration >= 0 && (!manual || spinUpOn(rise, atPeak, acceleration) * gearbox.slipSimSeconds >= idleSpeed);
-  };
-  const startGrade = largestHeld(0, STEEPEST_SEARCHED, pullsAway);
-  /**
    * Whether the build keeps climbing grade `rise` at the engine's peak torque. A manual box whose engine the grade lugs
    * down to idle slips its clutch at the peak again until the wheels turn the engine there; it spends its slip only
    * for the moment the wheels turn the engine below idle, and gains it back while they do not.
    */
   const keepsClimbing = (rise: number): boolean => accelerationOn(rise, atPeak, true) >= 0;
   const holdGrade = largestHeld(0, STEEPEST_SEARCHED, keepsClimbing);
+  /**
+   * The steepest grade a manual box whose clutch may slip for `slipSeconds` pulls away up, and up every gentler one.
+   * The clutch must bring the driven wheels to the speed that turns the engine at idle before then. The build's speed
+   * alone does so up to some grade and on none steeper. Past that grade only spinning tyres pull it away, and they may
+   * spin on steeper grades and not on those just past it, as the weight leans off the driven axle: on the grades
+   * between, the clutch slips too long, so the build pulls away up none of them. The spare torque that spins the tyres
+   * is taken to change one way along the grades, as the weight leans from one axle to the other.
+   */
+  const clutchGrade = (slipSeconds: number): number => {
+    const inTime = (speedUp: number): boolean => speedUp * slipSeconds >= idleSpeed;
+    const rolls = (rise: number): boolean => inTime(accelerationOn(rise, atPeak, true));
+    const spins = (rise: number): boolean => inTime(spinUpOn(rise, atPeak, accelerationOn(rise, atPeak, true)));
+    const { held, failed } = edgeOf(0, holdGrade, rolls);
+    if (failed === undefined) {
+      return holdGrade;
+    }
+    return spins(failed) ? largestHeld(failed, holdGrade, spins) : held;
+  };
+  const startGrade = gearbox.shift === 'manual' ? clutchGrade(gearbox.slipSimSeconds) : holdGrade;
   const gradeability = Math.min(startGrade, holdGrade);
   const clutchBound = manual && startGrade < holdGrade;
   // A climb at its limit pulls with the engine's peak torque, through a slipping clutch while it pulls away or slows.

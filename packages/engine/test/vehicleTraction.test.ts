@@ -140,6 +140,21 @@ describe('tractionOf', () => {
     expect(top.startGrade).toBeGreaterThan(0);
   });
 
+  it('pulls a manual box away up no grade past gentler ones where its clutch slips too long', () => {
+    const slow: VehicleGearbox = { ...MANUAL, slipSimSeconds: simSeconds(1.2) };
+    const second = (friction: number) =>
+      tractionOf(car([FRONT, REAR], { gearbox: slow, tyres: Array(4).fill(onFriction(friction)) }), WORLD)[1]!;
+    const [spinning, gripping] = [second(0.5), second(TYRE.longitudinal.friction)];
+    // Tyres this slippery spin from the steepest grade the build's speed alone reaches idle speed in time, and pull it
+    // away up every grade it climbs.
+    expect(spinning.startGrade).toBe(spinning.holdGrade);
+    // Slightly grippier tyres spin past that grade only where the weight leans far enough back; up the grades between,
+    // the clutch slips too long, as it does under tyres that never spin.
+    const between = second(0.55);
+    expect(gripping.startGrade).toBeLessThan(gripping.holdGrade);
+    expect(between.startGrade).toBe(gripping.startGrade);
+  });
+
   it('keeps a manual box climbing any grade its peak torque holds, its clutch slipping again when the engine lugs', () => {
     const grippy = { tyres: [TYRE, TYRE, onFriction(2), onFriction(2)] };
     const manual = first(car([REAR], grippy));
