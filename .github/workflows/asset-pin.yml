@@ -1,8 +1,8 @@
 name: asset pin
 
 # A pin bump's reviewer sees every bundled mob whose body the new release changed, and whether it was re-rolled or
-# rebuilt; see `tools/skelly-assets/reroll-report.mjs`, `mobChanges`. The pin bump also gets the validate and
-# simulation digest evidence `docs/git-workflow.md`, "Shared asset pin bumps" asks for before it merges. A change to
+# rebuilt; see `tools/skelly-assets/reroll-report.mjs`, `mobChanges`. The pin bump also gets the validate,
+# content:check and simulation digest evidence `docs/git-workflow.md`, "Shared asset pin bumps" asks for before it merges. A change to
 # this workflow, the pinned-downloads action or the seed helper triggers it too, so that change's own pull request
 # proves it.
 on:
@@ -103,6 +103,26 @@ jobs:
           echo "$status" > "$RUNNER_TEMP/pin-evidence/head-validate.status"
           echo "validate at the head exited $status"
           exit "$status"
+      # content:check reports what is stale on stderr, so both streams are kept. As with validate, a failure at the
+      # base is main's and only reported, while a failure at the head is the bump's own and fails the job.
+      - name: Check the base's generated content
+        if: ${{ !cancelled() && steps.base-setup.outcome == 'success' }}
+        working-directory: ${{ runner.temp }}/pin-base
+        timeout-minutes: 10
+        run: |
+          status=0
+          npm run --silent content:check > "$RUNNER_TEMP/pin-evidence/base-content-check.txt" 2>&1 || status=$?
+          echo "$status" > "$RUNNER_TEMP/pin-evidence/base-content-check.status"
+          echo "content:check at the base exited $status"
+      - name: Check the head's generated content
+        if: ${{ !cancelled() && steps.head-setup.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          status=0
+          npm run --silent content:check > "$RUNNER_TEMP/pin-evidence/head-content-check.txt" 2>&1 || status=$?
+          echo "$status" > "$RUNNER_TEMP/pin-evidence/head-content-check.status"
+          echo "content:check at the head exited $status"
+          exit "$status"
       - name: Digest the base
         if: ${{ !cancelled() && steps.base-setup.outcome == 'success' }}
         working-directory: ${{ runner.temp }}/pin-base/packages/deadvox
@@ -118,17 +138,40 @@ jobs:
         timeout-minutes: 1
         env:
           BASE_SHA: ${{ steps.base.outputs.sha }}
-        # The summary holds at most 1 MiB, so the validate diff is capped; the full outputs are the run's artifact.
+        # The summary holds at most 1 MiB, so each output diff is capped; the full outputs are the run's artifact.
         run: |
           evidence="$RUNNER_TEMP/pin-evidence"
           mkdir -p "$evidence"
           field() { jq -r ".$2 // \"(none)\"" "$evidence/$1" 2>/dev/null || echo '(none)'; }
+          output_diff() {
+            echo "<details><summary><code>$1</code> output, base to head (capped; full outputs in the run artifact)</summary>"
+            echo
+            echo '~~~diff'
+            if [ -f "$evidence/base-$2.txt" ] && [ -f "$evidence/head-$2.txt" ]; then
+              if cmp -s "$evidence/base-$2.txt" "$evidence/head-$2.txt"; then
+                echo '(no difference)'
+              else
+                diff -u --label base --label head "$evidence/base-$2.txt" "$evidence/head-$2.txt" \
+                  > "$evidence/$2.diff" || true
+                head -c 200000 "$evidence/$2.diff"
+                echo
+                if [ "$(wc -c < "$evidence/$2.diff")" -gt 200000 ]; then
+                  echo '(truncated; full output in the artifact)'
+                fi
+              fi
+            else
+              echo "(a $1 output is missing)"
+            fi
+            echo '~~~'
+            echo '</details>'
+          }
           {
             echo "### Pin bump evidence, base ${BASE_SHA:-(unknown)} to head"
             echo
             echo '| | Base | Head |'
             echo '| --- | --- | --- |'
             echo "| \`validate\` exit status | $(field base-validate.status '') | $(field head-validate.status '') |"
+            echo "| \`content:check\` exit status | $(field base-content-check.status '') | $(field head-content-check.status '') |"
             for name in flat raw; do
               echo "| \`digest:simulation\` $name | \`$(field base-digest.json "$name")\` | \`$(field head-digest.json "$name")\` |"
             done
@@ -145,26 +188,9 @@ jobs:
               echo '~~~'
             fi
             echo
-            echo '<details><summary><code>validate</code> output, base to head (capped; full outputs in the run artifact)</summary>'
+            output_diff validate validate
             echo
-            echo '~~~diff'
-            if [ -f "$evidence/base-validate.txt" ] && [ -f "$evidence/head-validate.txt" ]; then
-              if cmp -s "$evidence/base-validate.txt" "$evidence/head-validate.txt"; then
-                echo '(no difference)'
-              else
-                diff -u --label base --label head "$evidence/base-validate.txt" "$evidence/head-validate.txt" \
-                  > "$evidence/validate.diff" || true
-                head -c 200000 "$evidence/validate.diff"
-                echo
-                if [ "$(wc -c < "$evidence/validate.diff")" -gt 200000 ]; then
-                  echo '(truncated; full output in the artifact)'
-                fi
-              fi
-            else
-              echo '(a validate output is missing)'
-            fi
-            echo '~~~'
-            echo '</details>'
+            output_diff content:check content-check
           } >> "$GITHUB_STEP_SUMMARY"
           if [ -s "$evidence/base-digest.json" ] && [ -s "$evidence/head-digest.json" ] \
             && ! cmp -s "$evidence/base-digest.json" "$evidence/head-digest.json"; then
