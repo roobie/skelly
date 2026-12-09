@@ -1291,7 +1291,7 @@
             }
           ],
           "rest": {
-            "emptyShare": 0.29999999999999999,
+            "emptyShare": 0.10000000000000001,
             "occupants": {
               "actors": [
                 {

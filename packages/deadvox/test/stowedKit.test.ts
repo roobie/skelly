@@ -1,6 +1,5 @@
-import { buildRegistry } from '@skelly/engine/content';
 import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { Inventory } from '@skelly/engine/inventory';
+import type { Inventory } from '@skelly/engine/inventory';
 import { seatedPose } from '@skelly/engine/vehicles';
 import { BLOCK_SIZE, type BlockEntity, type Vec3 } from '@skelly/engine/world';
 import type { ItemLook } from '@skelly/presentation/internal/render/itemLook.ts';
@@ -9,65 +8,8 @@ import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts'
 import { vehicleModel } from '@skelly/presentation/internal/render/workshopVehicle.ts';
 import { Group, type Object3D, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { baseContentSources } from './baseContentFiles.ts';
-import { registry as base, scale } from './snapshotTestSupport.ts';
-
-// A test-owned rack: a shipped part that opens, and its far twin, given one stowage slot, with an item that seats
-// there stowed in both. Shipped content is only found by what it does, so the case holds whatever the vehicles are.
-const seatsOf = (type: string) => base.models.get(base.items.get(type)?.model ?? '')?.stowage?.seats ?? [];
-const kitType = [...base.items.values()].find(({ id, container }) => !container && seatsOf(id).length > 0)!.id;
-const kitModel = base.items.get(kitType)!.model!;
-const seat = seatsOf(kitType)[0]!;
-const [shipped, near, far] = [...base.vehicleBlueprints.values()].flatMap((blueprint) =>
-  blueprint.fittings.flatMap((fitting) => {
-    const twin = blueprint.fittings.find((other) => other.part === fitting.part && other.mirror && !fitting.mirror);
-    const opens = base.models.get(
-      base.items.get(fitting.part)?.vehicle?.opening ? base.items.get(fitting.part)!.model! : '',
-    )?.motion;
-    return twin && opens ? [[blueprint, fitting, twin] as const] : [];
-  }),
-)[0]!;
-const rackModel = base.models.get(base.items.get(near.part)!.model!)!;
-// The slot faces along the vehicle, so its far twin is turned, not reflected, and the two can be told apart.
-const slot = {
-  id: 'fixture_hook',
-  accepts: [seat.standard],
-  envelope: { min: [0, -1, -1], max: [1, 1, 1] },
-  frame: { position: [0.25, 0.5, 0.75] as Vec3, normal: [0, 0, 1] as Vec3, up: [0, 1, 0] as Vec3 },
-};
-const stowedRack = { part: 'fixture_rack', stowed: { [slot.id]: kitType } };
-const { registry, issues } = buildRegistry([
-  ...baseContentSources(),
-  {
-    source: 'stowed-kit-fixture.json',
-    data: {
-      models: [{ ...rackModel, id: 'fixture_rack_model', stowage: { slots: [slot] } }],
-      items: [
-        {
-          ...base.items.get(near.part)!,
-          id: 'fixture_rack',
-          name: 'Fixture rack',
-          model: 'fixture_rack_model',
-          container: { pockets: [{ name: 'Fixture hook', layout: 'pile', slot: slot.id, handlingSimSeconds: 1 }] },
-        },
-      ],
-      vehicleBlueprints: [
-        {
-          ...shipped,
-          id: 'fixture_kit',
-          // Only the rack stows anything, so every drawn kit item is the rack's.
-          fittings: shipped.fittings.map(({ stowed: _shipped, ...fitting }) =>
-            fitting.id === near.id || fitting.id === far.id ? { ...fitting, ...stowedRack } : fitting,
-          ),
-        },
-      ],
-    },
-  },
-]);
-const fixtureIssues = issues.filter(({ source }) => source === 'stowed-kit-fixture.json');
-if (fixtureIssues.length > 0) {
-  throw new Error(`The stowed kit fixture does not build: ${JSON.stringify(fixtureIssues)}`);
-}
+import { scale } from './snapshotTestSupport.ts';
+import { far, kitModel, kitType, near, parkedFixture, registry, seat, slot, stowedRack } from './stowedKitSupport.ts';
 
 /** Model copies as empty groups named for their model, so the drawing is read without any file loaded. */
 const named = (name: string): Group => Object.assign(new Group(), { name });
@@ -102,15 +44,8 @@ const objectsNamed = (root: Object3D, name: string): Object3D[] => {
 
 /** The fixture parked, drawn, and a way to find what its rack fitting draws. */
 const drawn = () => {
-  const inventory = new Inventory(registry);
-  const id = inventory.registerVehicle({
-    placementKey: 'fixture.kit',
-    blueprint: 'fixture_kit',
-    origin: [3, 7, -2],
-    facing: 'e',
-  });
+  const { inventory, id, fitting } = parkedFixture();
   const rendered = new VehicleMeshes(registry, models, scale.blockSize);
-  const fitting = (fittingId: string) => inventory.vehicles.get(id)!.fittings.find((each) => each.id === fittingId)!;
   /** The rack model and the kit drawn in a fitting's posing group, matrices current. */
   const posedOf = (fittingId: string) => {
     const group = rendered.groupFor(id)!;

@@ -1,20 +1,21 @@
 import { inPolygon } from './authoredLayout.ts';
 import { polylineDistance, rectDistance } from './authoredTerrain.mjs';
-import { type AuthoredGroundData, createAuthoredGround } from './authoredTerrainEvaluator.ts';
+import type { createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { simplexNoise2 } from './random.ts';
 import type { SiteLayoutDef } from './schema.ts';
 import type { siteGenerationOf } from './sitePalette.ts';
 import { densityFieldAt } from './vegetation.ts';
 
 export interface BaselineCoverData {
-  readonly ground: AuthoredGroundData;
+  /** The site's evaluated ground, whose inputs and track index the cover reads. */
+  readonly ground: ReturnType<typeof createAuthoredGround>;
   readonly regions: SiteLayoutDef['woodlands'];
   readonly vegetation: ReturnType<typeof siteGenerationOf>['vegetation'];
 }
 
 export function createBaselineCover(data: BaselineCoverData) {
-  const { ground: inputs, regions, vegetation } = data;
-  const ground = createAuthoredGround(inputs);
+  const { ground, regions, vegetation } = data;
+  const inputs = ground.data;
   const profiles = regions.map((region) => {
     const definition = vegetation.regionProfiles[region.profile];
     if (!(Object.hasOwn(vegetation.regionProfiles, region.profile) && definition)) {
@@ -49,7 +50,7 @@ export function createBaselineCover(data: BaselineCoverData) {
       z >= inputs.layout.bounds.z1 ||
       ground.sandy(Math.floor(x / s), Math.floor(z / s)) ||
       inputs.protectedOutlines.some((rect) => rectDistance(rect, x, z, s) <= margin) ||
-      inputs.tracks.some((track) => polylineDistance([x, z], track.points) <= track.width / 2 + margin) ||
+      ground.nearTrack(x, z, margin) ||
       inputs.spawnPoints.some(([sx, sz]) => Math.hypot(x - sx, z - sz) <= margin) ||
       (inputs.catalogue && rectDistance(inputs.catalogue.rect, x, z, s) <= margin)
     ) {

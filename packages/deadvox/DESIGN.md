@@ -13,7 +13,7 @@ read_if:
   - you change content-owned sound selections or weapon audio presentation
   - you change the selected physics build for driving or parked collision
   - you change terrain strikes, block material breakability, block damage persistence, authored supply publication or destructive furniture admission
-  - you change how a site files its furniture, spawn anchors or supply footprints by column
+  - you change how a site files its furniture, spawn anchors, supply footprints or track segments by column
   - you change shared item-instance presentation, fuel visibility or material wear
   - you change salvage, non-destructive disassembly, intact part recovery or physical settling after vehicle removal
   - you author recipes or item take-apart yields
@@ -184,6 +184,8 @@ Terrain goes on screen a whole column at a time and never beyond a column that i
 Terrain range should not extend farther diagonally than along an axis. Retention prevents repeated streaming work when the player crosses a column border. See `packages/engine/src/game/streamer.ts`, `Streamer`, and `packages/mods/skelly.graphics/graphics.jsonnet`, `streamHysteresisM`. Fog goes by horizontal distance, not view depth, so turning in place does not change what is drawn. See `packages/presentation/src/render/distanceFog.ts`, `withDistanceFog`.
 
 A column's arrival must not cost more as its site grows, so a site files its placement furniture, spawn anchors and supply footprints by column once, when it is built. A piece arrives with the column its origin lies in, while its footprint is filed under every column it reaches, so a supply check on a neighbouring column still finds its source. Each column keeps the site's placement and piece order, because that order fixes the identities its supply takes in saves and replays. See `packages/engine/src/core/columnIndex.ts`, `ColumnIndex`, and `packages/engine/src/core/placementColumns.ts`, `PlacementColumns`.
+
+For the same reason a generated column does not test every track's whole polyline: a site's ground files each track segment under every column its width and road shoulder reach, so a map-long road costs a column only the segments near it. A track query answers exactly as a walk over every track would, the first track in layout order included, so the index changes no terrain. The ground builds it once and shares it with the cover, and it stays out of the terrain data posted to workers, which remains plain data. See `packages/engine/src/core/trackIndex.ts`, `TrackSegments`, and `packages/engine/src/core/authoredTerrainEvaluator.ts`, `createAuthoredGround`.
 
 The default view radius is content, and the fog reaches full strength at its edge along a curve that content shapes. A shorter radius pulls the fog in until it reads as a grey wall that hides the sky, so the default favours a readable horizon over the cheaper view, and the acceptance below applies at that default. See `packages/mods/skelly.graphics/graphics.jsonnet`, `viewRadiusM` and `fogCurveExponent`, and `packages/engine/src/game/config.ts`, `defaultViewRadiusM`. A start row may name a smaller radius for a cheap, quick-loading test start; see `packages/engine/src/core/schema/starts.ts`, `StartSchema`.
 
@@ -4113,8 +4115,9 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
 5. **Behaviour comes from the build:** mass, centre of mass, noise and handling, then
    fuel use, protection and storage. Vehicles make noise, and driving is fast and loud.
    Engine noise is the source, with the chassis/hull damping it; how part noise combines
-   is in `docs/vehicles.md`, "Noise comes from the build". Mass and centre of mass come
-   from the fitted parts' exports; see `packages/engine/src/core/vehicleBlueprint.ts`, `assembledVehicle`.
+   is in `docs/vehicles.md`, "Noise comes from the build". Mass, centre of mass and inertia
+   come from the fitted parts' exports and the kit stowed in them; see
+   `packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`.
 6. **Parts are items.** Intact removal is disassembly, not salvage, under
    `DESIGN.md`, "Crafting". Disassembly and refitting retain condition, appearance,
    resources and contents: changing connection or location must not mint a second
