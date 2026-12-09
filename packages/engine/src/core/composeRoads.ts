@@ -102,8 +102,8 @@ const popNode = ({ nodes, costs }: NodeHeap): number => {
 };
 
 /**
- * A roads ask's grid over its land, with every height it reads kept: a node's, and a point a twelfth of a step apart
- * on the lattice the steps' pieces fall on.
+ * A roads ask's grid over its land, with every height it reads kept: a node's, and a point a sixth of a step apart on
+ * the lattice the steps' pieces fall on.
  */
 export class RoadGrid {
   readonly land: RoadLand;
@@ -130,6 +130,26 @@ export class RoadGrid {
   get count(): number {
     return this.columns * this.rows;
   }
+
+  /**
+   * The search's working arrays, shared by every search over the grid rather than allocated per road: a node's cost
+   * and predecessor hold only where `reached` carries this search's number, and it is expanded once `done` does.
+   */
+  searchSpace(): { cost: Float64Array; from: Int32Array; reached: Uint32Array; done: Uint32Array; search: number } {
+    this.space ??= {
+      cost: new Float64Array(this.count),
+      from: new Int32Array(this.count),
+      reached: new Uint32Array(this.count),
+      done: new Uint32Array(this.count),
+      search: 0,
+    };
+    this.space.search += 1;
+    return this.space;
+  }
+
+  private space:
+    | { cost: Float64Array; from: Int32Array; reached: Uint32Array; done: Uint32Array; search: number }
+    | undefined;
 
   point(node: number): RoadPoint {
     const { bounds, gridMetres } = this.land;
@@ -489,27 +509,29 @@ const searchRoute = (
   { start, goal, guess }: { start: number; goal: (node: number) => boolean; guess: (node: number) => number },
 ): number[] | undefined => {
   const { grid } = passage;
-  const cost = new Float64Array(grid.count).fill(Number.POSITIVE_INFINITY);
-  const from = new Int32Array(grid.count).fill(-1);
-  const done = new Uint8Array(grid.count);
+  const { cost, from, reached, done, search } = grid.searchSpace();
+  const costOf = (node: number): number => (reached[node] === search ? cost[node]! : Number.POSITIVE_INFINITY);
   const heap: NodeHeap = { nodes: [], costs: [] };
   cost[start] = 0;
+  from[start] = -1;
+  reached[start] = search;
   pushNode(heap, start, guess(start));
   while (heap.nodes.length > 0) {
     const node = popNode(heap);
-    if (done[node]) {
+    if (done[node] === search) {
       continue;
     }
-    done[node] = 1;
+    done[node] = search;
     if (goal(node)) {
       return pathTo(from, node);
     }
     for (let step = 0; step < STEPS.length; step++) {
       const added = stepCost(passage, node, step);
       const next = node + STEPS[step]![1] * grid.columns + STEPS[step]![0];
-      if (added !== undefined && cost[node]! + added < cost[next]!) {
+      if (added !== undefined && cost[node]! + added < costOf(next)) {
         cost[next] = cost[node]! + added;
         from[next] = node;
+        reached[next] = search;
         pushNode(heap, next, cost[next]! + guess(next));
       }
     }
