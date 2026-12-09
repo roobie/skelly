@@ -1,11 +1,13 @@
 import { settleCell } from '@skelly/engine/internal/core/itemThrow.ts';
-import { type BrickOut, brickHas } from '@skelly/engine/internal/core/solidBricks.ts';
+import { type BrickOut, brickHas, type SolidBricks } from '@skelly/engine/internal/core/solidBricks.ts';
 import { spawnOverlappingSolidBlock } from '@skelly/engine/internal/core/spawnClearance.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
+import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { createSession, IDLE } from '@skelly/engine/session';
-import { projectVehicleParts } from '@skelly/engine/vehicles';
+import { projectVehicleParts, VehicleInstances, type VehiclePartProjection } from '@skelly/engine/vehicles';
 import {
   BlockEntities,
   bodyOverlapsTerrain,
@@ -15,7 +17,7 @@ import {
   worldBricks,
   worldSolid,
 } from '@skelly/engine/world';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
@@ -314,4 +316,183 @@ it('leaves a player body clear in an empty cell of vehicle space beside a solid 
   expect(found, 'an empty cell in vehicle space with room for a player beside a part').toBeDefined();
   expect(solid(...found!.part)).toBe(true);
   expect(bodyOverlapsTerrain(bodyAt(found!.step), solid)).toBe(true);
+});
+
+/** Two builds sharing cells and bricks, the one each trigger acts on and its neighbour, and one far off. */
+const sharedFixture = () => {
+  const inventory = new Inventory(registry);
+  const { vehicles } = inventory;
+  const register = (placementKey: string, origin: Vec3) =>
+    inventory.registerVehicle({ blueprint: 'hatchback', placementKey, origin, facing: 'n' });
+  const near = register('occupancy.near', [0, 0, 0]);
+  const beside = register('occupancy.beside', [2, 0, 1]);
+  const far = register('occupancy.far', [400, 0, 0]);
+  const opening = vehicles
+    .get(near)!
+    .fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.opening !== undefined)!;
+  return { inventory, vehicles, register, near, beside, far, opening };
+};
+type SharedFixture = ReturnType<typeof sharedFixture>;
+
+const CHANNELS = [undefined, 'sight', 'light'] as const;
+type Channel = (typeof CHANNELS)[number];
+const moved = (z: number) => ({ ...IDENTITY_POSE, translation: [0, 0, z] as Vec3 });
+
+const shareOn = (part: VehiclePartProjection, channel: Channel): number =>
+  channel ? Number(registry.items.get(part.item.type)?.vehicle?.obstruction[channel] ?? 0) : 1;
+
+/** Each cell every standing build blocks on a channel, rasterized afresh: its owners and the share each stops. */
+const freshCells = (vehicles: VehicleInstances, channel: Channel) => {
+  const cells = new Map<string, Map<number, number>>();
+  const standing = [...vehicles.records].flatMap(([id]) => (vehicles.stands(id) ? [id] : []));
+  for (const part of standing.flatMap((id) => projectBuild(registry, vehicles, scale.blockSize, id))) {
+    const share = shareOn(part, channel);
+    for (const key of share > 0 ? part.boxes.flatMap(cellsOf).map((cell) => cell.join(',')) : []) {
+      const owners = cells.get(key) ?? new Map<number, number>();
+      owners.set(part.vehicleId, Math.max(owners.get(part.vehicleId) ?? 0, share));
+      cells.set(key, owners);
+    }
+  }
+  return cells;
+};
+
+/** The same builds standing as they do now, in a collection no occupancy has seen. */
+const freshCopy = (vehicles: VehicleInstances): VehicleInstances => {
+  const copy = new VehicleInstances();
+  copy.restoreState(registry, vehicles.snapshotState());
+  copy.carryAs(vehicles);
+  return copy;
+};
+
+/**
+ * The occupancy's cells with their shares, which build blocks each, and its runs, beside what a fresh rasterization
+ * finds.
+ */
+const againstFresh = (vehicles: VehicleInstances, channel: Channel, ids: readonly number[]) => {
+  const occupancy = VehicleOccupancy.of(registry, vehicles, scale.blockSize, channel);
+  const fresh = freshCells(vehicles, channel);
+  const owned = (blocks: (id: number, cell: Vec3, owners: Map<number, number>) => boolean) =>
+    [...fresh].flatMap(([key, owners]) =>
+      ids.flatMap((id) => (blocks(id, key.split(',').map(Number) as Vec3, owners) ? [`${id} at ${key}`] : [])),
+    );
+  return {
+    actual: {
+      cells: new Map(
+        occupancy.boxes().flatMap(({ min, max, shade }) =>
+          cellsOf({
+            min: min.map((value) => value * scale.blockSize) as Vec3,
+            max: max.map((value) => value * scale.blockSize) as Vec3,
+          }).map((cell) => [cell.join(','), shade] as const),
+        ),
+      ),
+      owners: owned((id, cell) => occupancy.isSolidFor(id, ...cell)),
+      runs: occupancy.boxes(),
+    },
+    expected: {
+      cells: new Map([...fresh].map(([key, owners]) => [key, Math.max(...owners.values())])),
+      owners: owned((id, _cell, owners) => owners.has(id)),
+      runs: VehicleOccupancy.of(registry, freshCopy(vehicles), scale.blockSize, channel).boxes(),
+    },
+  };
+};
+
+/** Each brick holding a cell in `keys`, as `bricks` reads it and as bricks built afresh do. */
+const bricksAgainstFresh = (bricks: SolidBricks, vehicles: VehicleInstances, keys: readonly string[]) => {
+  const fresh = worldBricks(new World(), registry, undefined, {
+    vehicles: freshCopy(vehicles),
+    blockSize: scale.blockSize,
+  });
+  const brickKeys = [
+    ...new Set(
+      keys.map((key) =>
+        key
+          .split(',')
+          .map((value) => Number(value) >> 2)
+          .join(','),
+      ),
+    ),
+  ];
+  const read = (source: SolidBricks) =>
+    new Map(
+      brickKeys.map((key) => {
+        const out: BrickOut = { lo: 0, hi: 0 };
+        source.brick(...(key.split(',').map(Number) as Vec3), out);
+        return [key, out];
+      }),
+    );
+  return { actual: read(bricks), expected: read(fresh) };
+};
+
+it.each<{ trigger: string; setup?: (f: SharedFixture) => void; act: (f: SharedFixture) => number }>([
+  {
+    trigger: 'a part swings open',
+    act: ({ vehicles, near, opening }) => {
+      vehicles.setOpen(registry, near, opening.id, true);
+      return near;
+    },
+  },
+  {
+    trigger: 'a build drives off',
+    act: ({ vehicles, near }) => {
+      vehicles.carry(near, { pose: moved(20), moving: true });
+      return near;
+    },
+  },
+  {
+    trigger: 'a stopped build comes to stand',
+    setup: ({ vehicles, near }) => vehicles.carry(near, { pose: moved(20), moving: false }),
+    act: ({ vehicles, near }) => {
+      vehicles.settle(() => true);
+      return near;
+    },
+  },
+  { trigger: 'a build is added', act: ({ register }) => register('occupancy.added', [1, 0, -1]) },
+  {
+    trigger: 'a build is retired',
+    act: ({ vehicles, near }) => {
+      vehicles.end(near);
+      return near;
+    },
+  },
+])('rasterizes only the build $trigger changes, and matches a fresh rasterization', ({ setup, act }) => {
+  const f = sharedFixture();
+  expect(
+    [...freshCells(f.vehicles, undefined).values()].some((owners) => owners.has(f.beside) && owners.size > 1),
+    'the neighbour shares cells',
+  ).toBe(true);
+  setup?.(f);
+  const bricks = worldBricks(new World(), registry, undefined, { vehicles: f.vehicles, blockSize: scale.blockSize });
+  const occupancies = CHANNELS.map((channel) => VehicleOccupancy.of(registry, f.vehicles, scale.blockSize, channel));
+  for (const occupancy of occupancies) {
+    occupancy.boxes();
+  }
+  const before = occupancies.map((occupancy) => occupancy.version);
+  const brick: BrickOut = { lo: 0, hi: 0 };
+  bricks.brick(0, 0, 0, brick);
+  const blocked = freshCells(f.vehicles, undefined);
+
+  const touched = act(f);
+  const get = vi.spyOn(f.vehicles, 'get');
+  const after = occupancies.map((occupancy) => occupancy.version);
+  bricks.brick(0, 0, 0, brick);
+  const askedFor = get.mock.calls.map(([id]) => id);
+  get.mockRestore();
+
+  expect(askedFor, 'the touched build is rasterized again').toContain(touched);
+  expect(askedFor, 'the far build is not rasterized again').not.toContain(f.far);
+  expect(askedFor, 'the build sharing cells is not rasterized again').not.toContain(f.beside);
+  expect(
+    after.every((version, at) => version > before[at]!),
+    'every channel moves on',
+  ).toBe(true);
+  const ids = [...new Set([f.near, f.beside, f.far, ...[...f.vehicles.records].map(([id]) => id)])];
+  for (const channel of CHANNELS) {
+    const { actual, expected } = againstFresh(f.vehicles, channel, ids);
+    expect(actual, `${channel ?? 'body'} as a fresh rasterization finds it`).toEqual(expected);
+  }
+  const { actual, expected } = bricksAgainstFresh(bricks, f.vehicles, [
+    ...blocked.keys(),
+    ...freshCells(f.vehicles, undefined).keys(),
+  ]);
+  expect(actual, 'bricks as built afresh').toEqual(expected);
 });
