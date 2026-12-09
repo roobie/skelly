@@ -219,7 +219,9 @@ or gate by a stub; each laid road reserves its surface as a track, so what is pl
 Under a track the ground is levelled across the road to the profile at its centreline and blends back to the land's
 own over the shoulder, so a road on a hillside is a cut shelf, not a tilted strip; a lot's and a spawn's ground keep
 their profile, as they keep off noise. See `packages/engine/src/core/authoredTerrainEvaluator.ts`,
-`createAuthoredGround`.
+`createAuthoredGround`. Along its length a road still climbs in one-block rises, so a routed class's surface must ease
+them into slopes, and validation reports one whose surface sets no ramp length; why paving eases where other asphalt
+does not: `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
 
 The main classes come before the fill and the tracks after it. A fill building within a cell's width of a road laid
 before it prefers, for the first half of its attempts, a turn whose front faces the road, so the approach draws its

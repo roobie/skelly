@@ -1068,7 +1068,7 @@
   "roadProfiles": [
     {
       "id": "holdout_paved_road",
-      "surface": "asphalt",
+      "surface": "laid_asphalt",
       "widthMetres": 6
     },
     {

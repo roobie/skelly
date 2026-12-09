@@ -2,7 +2,7 @@
 // large site's gates; and tracks out to some of the small destinations. Why a road network, and why each class climbs
 // as it does: `packages/deadvox/docs/holdout.md`, "Roads".
 local profiles = {
-  paved: { id: 'holdout_paved_road', widthMetres: 6, surface: 'asphalt' },
+  paved: { id: 'holdout_paved_road', widthMetres: 6, surface: 'laid_asphalt' },
   dirt: { id: 'holdout_dirt_road', widthMetres: 4, surface: 'dirt' },
   track: { id: 'holdout_track', widthMetres: 2.5, surface: 'dirt' },
 };

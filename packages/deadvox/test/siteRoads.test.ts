@@ -10,13 +10,13 @@ import {
 import { frontDoorstep } from '@skelly/engine/internal/core/lotApproach.ts';
 import type { Rect } from '@skelly/engine/internal/core/site.ts';
 import { describe, expect, it } from 'vitest';
-import { BOUNDS, CELL, fill, hall, load, pool, scenarioWith } from './fixtures/fillSite.ts';
+import { BOUNDS, CELL, fill, hall, load, PAVING, pool, scenarioWith } from './fixtures/fillSite.ts';
 
 type Point = readonly [number, number];
 
 const LANE = 'fixture_lane';
 const WIDTH = 4;
-const lane = (widthMetres = WIDTH) => [{ id: LANE, surface: 'fixture_solid', widthMetres }];
+const lane = (widthMetres = WIDTH, surface = PAVING) => [{ id: LANE, surface, widthMetres }];
 
 const main = (joins: unknown[] = [{ kind: 'ask', ask: 'home' }]) => ({
   id: 'main',
@@ -181,6 +181,16 @@ describe('a roads ask names only what it can reach', () => {
     const scenario = scenarioWith(asks, anchors.length > 0 ? { anchors } : {});
     const { registry } = load(scenario, undefined, undefined, lane());
     expect(composedSiteIssues(registry, scenario).map(([at]) => at)).toContainEqual(expect.stringContaining(path));
+  });
+
+  it('reports a profile whose surface keeps its rises square, which would leave a stair along the road', () => {
+    const scenario = scenarioWith([roads()]);
+    const { registry } = load(scenario, undefined, undefined, lane(WIDTH, 'fixture_solid'));
+    const profileIssues = composedSiteIssues(registry, scenario).filter(([at]) => at === '.asks[1].roads[0].profile');
+    expect(profileIssues).toHaveLength(1);
+    // The paving's own profile names the same lane and passes, so only its surface differs here.
+    const paved = load(scenario, undefined, undefined, lane()).registry;
+    expect(composedSiteIssues(paved, scenario).filter(([at]) => at === '.asks[1].roads[0].profile')).toEqual([]);
   });
 });
 

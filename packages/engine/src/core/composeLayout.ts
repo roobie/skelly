@@ -762,6 +762,16 @@ const roadJoinIssue = (
  * place ask before it whose building has a front, a compound before it with a gate onto the class's profile, or a
  * fill before it.
  */
+/**
+ * Whether a surface eases its one-block rises into slopes. A routed road climbs the land's rises along its length, so
+ * a surface that keeps them square would leave a car a stair of hard risers; see
+ * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Road networks".
+ */
+const easesAlong = (registry: Registry, surface: string): boolean => {
+  const id = registry.blockIds.get(surface);
+  return id !== undefined && (registry.blocks[id]?.rampLength ?? 0) > 0;
+};
+
 const roadsIssues = (
   context: Pick<LinkContext, 'registry' | 'compile'>,
   { scenario, index, path }: { scenario: ComposedSiteDef; index: number; path: string },
@@ -778,8 +788,14 @@ const roadsIssues = (
       issues.push([`${rowPath}.id`, `duplicate road class "${row.id}"`]);
     }
     rowIds.push(row.id);
-    if (!context.registry.roadProfiles.has(row.profile)) {
+    const profile = context.registry.roadProfiles.get(row.profile);
+    if (!profile) {
       issues.push([`${rowPath}.profile`, `no road profile "${row.profile}"`]);
+    } else if (!easesAlong(context.registry, profile.surface)) {
+      issues.push([
+        `${rowPath}.profile`,
+        `road profile "${row.profile}" surface "${profile.surface}" sets no ramp length`,
+      ]);
     }
     if (row.joins.filter(({ kind }) => kind === 'through').length > 1) {
       issues.push([`${rowPath}.joins`, `road class "${row.id}" lays at most one through road`]);
