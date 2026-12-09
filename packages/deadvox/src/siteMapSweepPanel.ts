@@ -29,6 +29,7 @@ export interface SweepShown {
 const OUTLIER_ORDER: readonly SweepOutlier['reason'][] = [
   'refused',
   'error',
+  'disconnected',
   'crowded',
   'short',
   'near',
@@ -193,14 +194,18 @@ export const sweepPanel = (host: SweepHost) => {
 
   const headingText = (summary: SweepSummary, { state, total, message }: SweepProgress, range: SweepRange) => {
     const span = `Seeds ${range.from}..${range.to}`;
-    const counts = `${summary.built} built, ${summary.refused.length} refused, ${summary.errored.length} errored`;
+    const { built, refused, errored, disconnected, buildMs } = summary;
+    const counts = `${built} built, ${refused.length} refused, ${errored.length} errored, ${disconnected.length} disconnected`;
+    const timing = buildMs
+      ? ` · build median ${Math.round(buildMs.median)} ms, slowest ${Math.round(buildMs.max)} ms`
+      : '';
     const status = {
       running: `sweeping, ${summary.seeds} of ${total}`,
       done: `${total} swept`,
       stopped: `stopped at ${summary.seeds} of ${total}`,
       failed: `failed: ${message ?? ''}`,
     }[state];
-    return `${span} · ${status} · ${counts}`;
+    return `${span} · ${status} · ${counts}${timing}`;
   };
 
   function render() {
