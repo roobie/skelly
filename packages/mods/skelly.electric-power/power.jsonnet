@@ -5,6 +5,7 @@
     { id: 'house_fridge', kind: 'consumer', priority: 1, demandWatts: 100 },
     { id: 'lab_generator', kind: 'generator', priority: 0, outputWatts: 20000, burnLitresPerGameHour: 1 },
     { id: 'lab_light', kind: 'consumer', priority: 1, demandWatts: 10 },
+    { id: 'floodlight', kind: 'consumer', priority: 1, demandWatts: 500 },
     { id: 'lab_machine', kind: 'consumer', priority: 2, demandWatts: 100 },
     { id: 'fuel_generator', kind: 'generator', priority: 0, outputWatts: 1000, burnLitresPerGameHour: 1 },
     {

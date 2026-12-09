@@ -307,6 +307,23 @@ export class SunExposureCache {
   }
 }
 
+/**
+ * Where the sky is tested for a light: its emitter, raised to the top of a fixture's own body, because a fixture never
+ * shades its own light, just as its body never stops the sense ray to it (`illumination.ts`, `reaches`).
+ */
+export const lightSkyPoint = (
+  {
+    pos,
+    heightMetres,
+    body,
+  }: {
+    readonly pos: Readonly<Vec3>;
+    readonly heightMetres: number;
+    readonly body?: { readonly max: Readonly<Vec3> } | undefined;
+  },
+  blockSize: number,
+): Vec3 => [pos[0], Math.max(pos[1] + heightMetres / blockSize, body?.max[1] ?? Number.NEGATIVE_INFINITY), pos[2]];
+
 /** Shared gate for carried player signatures and independent light lures. */
 export const lightSenseRangeScale = (exposure: LightExposure, sunlit: boolean, tuning: SenseDef['light']): number => {
   if (exposure === 'carried') {
