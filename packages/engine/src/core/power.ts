@@ -244,7 +244,7 @@ export class PowerNetwork {
     for (const entry of saved.devices) {
       this.addDevice(entry);
     }
-    this.links = this.validateLinks(saved.links);
+    this.links = this.orderedLinks(saved.links);
     this.graph = new PowerGraph(this.wiring(this.links));
     const day = dayPhaseAt(cycle, 0);
     const boundaries = new Map<number, DayPhase>();
@@ -267,20 +267,19 @@ export class PowerNetwork {
     this.devices.set(entry.id, { ...entry, spec });
   }
 
-  private validateLinks(
+  private orderedLinks(
     links: readonly PowerLink[],
     exists: (id: string) => boolean = (id) => this.devices.has(id),
   ): PowerLink[] {
-    const unique = new Map<string, PowerLink>();
-    for (const link of links) {
-      if (!(exists(link.from) && exists(link.to))) {
-        throw new Error('Invalid power link endpoint');
-      }
-      unique.set(JSON.stringify([link.from, link.to]), { ...link });
-    }
-    // A cable may join two pieces their building already wires; one link carries both, kept in identity order so the
-    // state does not depend on the order wiring was derived in.
-    return [...unique.values()].sort((a, b) => compareId(a.from, b.from) || compareId(a.to, b.to));
+    // Identity order, so the state does not depend on the order wiring was derived in.
+    return links
+      .map((link) => {
+        if (!(exists(link.from) && exists(link.to))) {
+          throw new Error('Invalid power link endpoint');
+        }
+        return { ...link };
+      })
+      .sort((a, b) => compareId(a.from, b.from) || compareId(a.to, b.to));
   }
 
   private wiring(links: readonly PowerLink[]) {
@@ -392,7 +391,7 @@ export class PowerNetwork {
     ) {
       throw new Error('Unknown power device or duplicate identity');
     }
-    const next = this.validateLinks(
+    const next = this.orderedLinks(
       links.map((link) => parse(LinkSchema, link)),
       (id) => (this.devices.has(id) && !leave.has(id)) || join.some((entry) => entry.id === id),
     );
