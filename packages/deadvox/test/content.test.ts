@@ -23,7 +23,7 @@ import {
   type TemplateDef,
 } from '@skelly/engine/internal/core/schema.ts';
 import { ordinarySpawnWeights } from '@skelly/engine/internal/core/settlementSpawns.ts';
-import { furnitureOf, lootPointsOf } from '@skelly/engine/internal/core/site.ts';
+import { furnitureSpawns, lootPointsOf, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '@skelly/engine/internal/core/skillLevels.ts';
 import { templateSpawnClearanceIssues } from '@skelly/engine/internal/core/templateSpatial.ts';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
@@ -1405,10 +1405,9 @@ describe('content', () => {
       origin: [0, 0, 0],
       turn: 0,
     };
-    const spawned = furnitureOf(
+    const spawned = furnitureSpawns(
       { seed: 1, registry },
-      placement,
-      [0, 0],
+      placedFurniture(placement),
       lootPointsOf(registry, 'fixture', placement, [0, 0]),
     ).find((piece) => piece.spec.type === 'review_pedestal')!;
     expect(spawned.loot.map((item) => item.type)).toEqual(['review_only_item']);

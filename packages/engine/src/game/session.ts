@@ -2262,10 +2262,7 @@ export const createSession = (options: SessionOptions) => {
       changesSince: (mark) => entities.standingChangesSince(mark),
     },
     watchChunks: (changed) => world.watchChunks(changed),
-    vehicleObstruction: {
-      version: () => inventory.vehicles.version,
-      boxes: () => vehicleOccupancy.boxes(),
-    },
+    vehicleObstruction: vehicleOccupancy,
     blockSize: s,
     physics,
     tuning: senseTuning,
