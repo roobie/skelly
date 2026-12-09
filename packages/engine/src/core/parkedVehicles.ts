@@ -2,7 +2,7 @@ import type { Registry } from './content.ts';
 import { vesselAccepts } from './liquids.ts';
 import type { LayoutVehicle } from './schema.ts';
 
-type ParkedVehicle = Pick<LayoutVehicle, 'blueprint' | 'placementKey' | 'wear' | 'liquids'>;
+type ParkedVehicle = Pick<LayoutVehicle, 'blueprint' | 'placementKey' | 'wear' | 'liquids' | 'open'>;
 
 /** Why a parked vehicle's fitted vessel cannot hold what its placement fills it with, if it cannot. */
 const liquidIssue = (
@@ -23,7 +23,10 @@ const liquidIssue = (
   return volumeMicrolitres > vessel.capacityMicrolitres ? `more than "${part}" holds` : undefined;
 };
 
-/** What is wrong with one parked vehicle's own state: a blueprint content lacks, a fitting it lacks or a fill it refuses. */
+/**
+ * What is wrong with one parked vehicle's own state: a blueprint content lacks, a fitting it lacks, a fill it refuses or
+ * a part stood open that does not open.
+ */
 const vehicleIssues = (registry: Registry, vehicle: ParkedVehicle): [path: string, message: string][] => {
   const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
   if (!blueprint) {
@@ -39,6 +42,13 @@ const vehicleIssues = (registry: Registry, vehicle: ParkedVehicle): [path: strin
       const part = partOf(fittingId);
       const issue = part === undefined ? missing(fittingId) : liquidIssue(registry, part, amount);
       return issue ? [[`.liquids.${fittingId}`, issue]] : [];
+    }),
+    ...(vehicle.open ?? []).flatMap((fittingId, index): [string, string][] => {
+      const part = partOf(fittingId);
+      if (part === undefined) {
+        return [[`.open[${index}]`, missing(fittingId)]];
+      }
+      return registry.items.get(part)?.vehicle?.opening ? [] : [[`.open[${index}]`, `"${part}" does not open`]];
     }),
   ];
 };

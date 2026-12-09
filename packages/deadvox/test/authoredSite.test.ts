@@ -27,7 +27,8 @@ import { compileTemplate, placedBlockAt, placedSpawns } from '@skelly/engine/int
 // biome-ignore lint/performance/noNamespaceImport: spyOn must observe the real placement entry point.
 import * as vegetation from '@skelly/engine/internal/core/vegetation.ts';
 import { parkedOutline } from '@skelly/engine/internal/core/vehicleProjection.ts';
-import { claimedId, ItemFactory } from '@skelly/engine/inventory';
+import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
+import { claimedId, Inventory, ItemFactory } from '@skelly/engine/inventory';
 import { buildingBounds, defaultFoundation, lotOf, standingHeight } from '@skelly/engine/terrain';
 import {
   CHUNK,
@@ -122,6 +123,29 @@ it('fills a parked vehicle only in a fitted vessel, with a liquid it takes and n
   expect(fill(tank.fitting.id, refused, 1)).toHaveLength(1);
   expect(fill(dry.id, tank.liquid, 1)).toHaveLength(1);
   expect(fill('fixture_missing_fitting', tank.liquid, 1)).toHaveLength(1);
+});
+
+it('stands a parked vehicle open only at fitted parts that open, and registers them open', () => {
+  const { registry: subset } = buildRegistry(vehicleSources);
+  const [blueprint, opens, fixed] = [...subset.vehicleBlueprints.values()].flatMap(({ id, fittings }) => {
+    const opening = (part: string) => subset.items.get(part)?.vehicle?.opening !== undefined;
+    const door = fittings.find(({ part }) => opening(part));
+    const other = fittings.find(({ part }) => !opening(part));
+    return door && other ? [[id, door.id, other.id] as const] : [];
+  })[0]!;
+  const data = validationLayout('fixture_opened');
+  const standOpen = (open: string[]) => {
+    data.vehicles = [{ blueprint, placementKey: 'fixture.opened', position: [1, 0.5, 1], facing: 'e', open }];
+    return admitParked(data).issues.filter(({ path }) => path.includes('.open['));
+  };
+  expect(standOpen([opens])).toEqual([]);
+  expect(standOpen([fixed])).toHaveLength(1);
+  expect(standOpen(['fixture_missing_fitting'])).toHaveLength(1);
+
+  const inventory = new Inventory(subset);
+  registerLayoutVehicles(inventory, [{ ...data.vehicles![0]!, open: [opens] }], 0.5);
+  const vehicle = inventory.vehicles.get(inventory.vehicles.idForPlacementKey('fixture.opened')!);
+  expect(vehicle!.fittings.filter(({ open }) => open).map(({ id }) => id)).toEqual([opens]);
 });
 
 it('levels the ground under a parked vehicle to the floor its wheels stand on', () => {
