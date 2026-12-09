@@ -48,7 +48,7 @@ export function createBaselineCover(data: BaselineCoverData) {
       z < inputs.layout.bounds.z0 ||
       z >= inputs.layout.bounds.z1 ||
       ground.sandy(Math.floor(x / s), Math.floor(z / s)) ||
-      inputs.protectedBuildings.some((rect) => rectDistance(rect, x, z, s) <= margin) ||
+      inputs.protectedOutlines.some((rect) => rectDistance(rect, x, z, s) <= margin) ||
       inputs.tracks.some((track) => polylineDistance([x, z], track.points) <= track.width / 2 + margin) ||
       inputs.spawnPoints.some(([sx, sz]) => Math.hypot(x - sx, z - sz) <= margin) ||
       (inputs.catalogue && rectDistance(inputs.catalogue.rect, x, z, s) <= margin)

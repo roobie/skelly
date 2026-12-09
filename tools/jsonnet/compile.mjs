@@ -23,6 +23,7 @@ import {
   jsonnetDependencies,
   REPOSITORY_ROOT,
   runProcess,
+  SOURCE_ROOTS,
 } from './index.mjs';
 
 const BIOME_EXECUTABLE = resolve(REPOSITORY_ROOT, 'node_modules/@biomejs/biome/bin/biome');
@@ -45,20 +46,9 @@ const PIPELINE_FILES = [
 // Asset submodule Jsonnet imports by the submodule's own root. Content reaches such imports only in branches it never
 // evaluates, so the compile does not need them, but the static closure listing fails on them unless it can open them.
 const DEPENDENCY_FALLBACK_PATHS = ['packages/skelly-assets'];
-const SOURCE_ROOTS = [
-  'packages/deadvox/maps',
-  'packages/deadvox/mods',
-  'packages/mods',
-  'packages/deadvox/src/config',
-  'packages/deadvox/src/feasibility',
-  'packages/deadvox/test/fixtures/mods',
-  'packages/deadvox/test/fixtures/content',
-  'packages/deadvox/test/fixtures/packs',
-  'site',
-];
 
 /** @typedef {{ source: string, output: string }} SourceFile */
-/** @typedef {{ target: string, reused: boolean }} OutputResult */
+/** @typedef {import('./index.mjs').ContentOutput} OutputResult */
 /** @typedef {ReturnType<typeof createCacheContext>} CacheContext */
 /**
  * One output's last compile. `closure` is the source and its import closure, repository-relative, as the compiler
@@ -490,7 +480,8 @@ function cachedOutputIsCurrent(entry, key, target) {
 }
 
 /**
- * Writes each output whose cache key or on-disk bytes differ from its last compile and leaves the rest untouched.
+ * Compiles each output whose cache key or on-disk bytes differ from its last compile, and writes it only when its bytes
+ * changed; the rest stay untouched.
  * The key is computed before compiling, so a file edited during the compile only makes the next run recompile.
  * @param {SourceFile[]} files
  * @param {{ repositoryRoot?: string, cacheDirectory?: string }} [options]
@@ -506,22 +497,30 @@ export async function compileOutputs(
     const entryPath = cacheEntryPath(file.output, context);
     const entry = readCacheEntry(entryPath);
     const key = await cacheKey(file, entry, context);
+    const inputs = key === null ? null : [...key.closure, ...(key.absent ?? [])];
     if (key !== null && cachedOutputIsCurrent(entry, key.key, target)) {
-      return { target, reused: true };
+      return { target, reused: true, inputs };
     }
     const text = await evaluateJsonnetFile(file.source, repositoryRoot);
-    return { target, reused: false, compile: { output: file.output, text, entryPath, key } };
+    return { target, reused: false, inputs, compile: { output: file.output, text, entryPath, key } };
   });
   const pending = planned.flatMap(({ compile }) => (compile ? [compile] : []));
+  /** @type {Set<string>} */
+  const rewritten = new Set();
   for (const { output, formatted, entryPath, key } of await formatDocuments(pending)) {
-    writeAtomically(resolve(repositoryRoot, output), formatted);
+    const target = resolve(repositoryRoot, output);
+    // Equal bytes are left alone, so a file watcher sees only outputs whose content changed.
+    if (!(existsSync(target) && readFileSync(target, 'utf8') === formatted)) {
+      writeAtomically(target, formatted);
+      rewritten.add(target);
+    }
     if (key !== null) {
       /** @type {CacheEntry} */
-      const written = { ...key, output: sha256(formatted) };
-      writeAtomically(entryPath, JSON.stringify(written));
+      const entry = { ...key, output: sha256(formatted) };
+      writeAtomically(entryPath, JSON.stringify(entry));
     }
   }
-  return planned.map(({ target, reused }) => ({ target, reused }));
+  return planned.map(({ target, reused, inputs }) => ({ target, reused, written: rewritten.has(target), inputs }));
 }
 
 /**
@@ -543,24 +542,48 @@ async function checkOutputs(files) {
       stale.map(({ source }) => `Generated output is stale for ${source}; run npm run content:compile`).join('\n'),
     );
   }
-  return results.map(({ target }) => ({ target, reused: false }));
+  return results.map(({ target }) => ({ target, reused: false, written: false, inputs: null }));
 }
 
-/** @param {SourceFile[]} currentFiles */
-function removeOrphanedOutputs(currentFiles) {
-  if (!existsSync(OUTPUT_MANIFEST)) {
-    return;
-  }
-  const previous = /** @type {{ files?: SourceFile[] }} */ (JSON.parse(readFileSync(OUTPUT_MANIFEST, 'utf8')));
+/**
+ * Deletes the outputs of sources gone since the last compile and returns their absolute paths. An output is deleted
+ * only while its source is still absent and its bytes are the ones this cache recorded writing, so a file another
+ * writer put there, such as a checkout or merge landing outputs before their sources, is never taken for an orphan.
+ * @param {SourceFile[]} previousFiles
+ * @param {SourceFile[]} currentFiles
+ * @param {{ repositoryRoot?: string, cacheDirectory?: string }} [options]
+ * @returns {string[]}
+ */
+export function removeOrphanedOutputs(
+  previousFiles,
+  currentFiles,
+  { repositoryRoot = REPOSITORY_ROOT, cacheDirectory = CACHE_DIRECTORY } = {},
+) {
+  const context = createCacheContext(repositoryRoot, cacheDirectory);
   const currentOutputs = new Set(currentFiles.map(({ output }) => output));
-  for (const { output } of previous.files ?? []) {
-    if (!currentOutputs.has(output)) {
-      const orphan = resolve(REPOSITORY_ROOT, output);
-      if (existsSync(orphan)) {
-        unlinkSync(orphan);
-      }
+  /** @type {string[]} */
+  const removed = [];
+  for (const { source, output } of previousFiles) {
+    const orphan = resolve(repositoryRoot, output);
+    if (currentOutputs.has(output) || existsSync(resolve(repositoryRoot, source)) || !existsSync(orphan)) {
+      continue;
+    }
+    const entryPath = cacheEntryPath(output, context);
+    if (readCacheEntry(entryPath)?.output === sha256(readFileSync(orphan))) {
+      unlinkSync(orphan);
+      rmSync(entryPath, { force: true });
+      removed.push(orphan);
     }
   }
+  return removed;
+}
+
+/** @returns {SourceFile[]} */
+function previousManifestFiles() {
+  if (!existsSync(OUTPUT_MANIFEST)) {
+    return [];
+  }
+  return /** @type {{ files?: SourceFile[] }} */ (JSON.parse(readFileSync(OUTPUT_MANIFEST, 'utf8'))).files ?? [];
 }
 
 /**
@@ -575,39 +598,81 @@ export function selectWithin(files, within) {
   return inside;
 }
 
+/** The source set and its outputs as the source roots hold them now. */
+function currentManifest() {
+  const sources = SOURCE_ROOTS.flatMap((root) => jsonnetFiles(resolve(REPOSITORY_ROOT, root))).sort();
+  return createManifest(sources);
+}
+
 /**
  * The check never reads the cache: it recompiles every source, so CI compares outputs against a cold compile.
  * @param {{ check?: boolean, within?: string[] }} [options]
+ * @returns {Promise<import('./index.mjs').ContentCompileReport>}
  */
 export async function compileJsonnetSources({ check = false, within } = {}) {
-  const sources = SOURCE_ROOTS.flatMap((root) => jsonnetFiles(resolve(REPOSITORY_ROOT, root))).sort();
-  const manifest = createManifest(sources);
+  const manifest = currentManifest();
   if (within) {
     if (check) {
       throw new Error('A partial Jsonnet compile cannot be checked; the manifest covers the full source set');
     }
-    return compileOutputs(selectWithin(manifest.files, within));
+    return { outputs: await compileOutputs(selectWithin(manifest.files, within)), removed: [], settled: true };
   }
   if (check) {
     checkManifest(manifestText(manifest));
-    return checkOutputs(manifest.files);
+    return { outputs: await checkOutputs(manifest.files), removed: [], settled: true };
   }
   const outputs = await compileOutputs(manifest.files);
-  removeOrphanedOutputs(manifest.files);
+  // Sources that came or went during the compile, as a checkout does, leave the manifest and orphans for the next run.
+  if (manifestText(currentManifest()) !== manifestText(manifest)) {
+    return { outputs, removed: [], settled: false };
+  }
+  const removed = removeOrphanedOutputs(previousManifestFiles(), manifest.files);
   writeAtomically(OUTPUT_MANIFEST, manifestText(manifest));
-  return outputs;
+  return { outputs, removed, settled: true };
+}
+
+/**
+ * The inputs the cache recorded for every current output at its last compile, without compiling; `unknown` counts the
+ * outputs it has no record for.
+ * @returns {import('./index.mjs').RecordedContentInputs}
+ */
+export function recordedInputs() {
+  const context = createCacheContext(REPOSITORY_ROOT, CACHE_DIRECTORY);
+  /** @type {Set<string>} */
+  const inputs = new Set();
+  let unknown = 0;
+  for (const { output } of currentManifest().files) {
+    const entry = readCacheEntry(cacheEntryPath(output, context));
+    if (entry === null) {
+      unknown += 1;
+    } else {
+      for (const path of [...entry.closure, ...(entry.absent ?? [])]) {
+        inputs.add(path);
+      }
+    }
+  }
+  return { inputs: [...inputs].sort(), unknown };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   try {
-    const check = process.argv.slice(2).includes('--check');
-    const outputs = await compileJsonnetSources({ check });
-    const reused = outputs.filter((output) => output.reused).length;
-    process.stdout.write(
-      check
-        ? `Checked ${outputs.length} Jsonnet source(s).\n`
-        : `Compiled ${outputs.length} Jsonnet source(s), ${reused} unchanged since the last compile.\n`,
-    );
+    const flags = new Set(process.argv.slice(2));
+    if (flags.has('--recorded-inputs')) {
+      process.stdout.write(`${JSON.stringify(recordedInputs())}\n`);
+    } else {
+      const check = flags.has('--check');
+      const report = await compileJsonnetSources({ check });
+      const reused = report.outputs.filter((output) => output.reused).length;
+      if (flags.has('--report')) {
+        process.stdout.write(`${JSON.stringify(report)}\n`);
+      } else if (check) {
+        process.stdout.write(`Checked ${report.outputs.length} Jsonnet source(s).\n`);
+      } else {
+        process.stdout.write(
+          `Compiled ${report.outputs.length} Jsonnet source(s), ${reused} unchanged since the last compile.\n`,
+        );
+      }
+    }
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;

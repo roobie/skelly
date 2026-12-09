@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { launcherModCatalogue } from '@skelly/engine/modCatalogue';
@@ -11,9 +11,10 @@ import { TEST_POOL } from '../../testPool.ts';
 import { pagesAnalyticsPlugin } from '../../tools/pages-analytics/index.ts';
 import { PRODUCT_ENTRY_PACK, selectAvailableProductPacks } from './src/product/packSelection.ts';
 import { bundleStampPlugin, UNSTAMPED_BUNDLE_DEFINES } from './tools/bundleStampPlugin.ts';
+import { contentRecompilePlugin, isPackManifest } from './tools/contentRecompilePlugin.ts';
 import { declaredAssetGlobsPlugin } from './tools/declaredAssetGlobsPlugin.ts';
 import { packageStylesheetsPlugin } from './tools/packageStylesheetsPlugin.ts';
-import { bundledPackDefines, readAvailablePacks } from './tools/readBundledPacks.ts';
+import { bundledPackDefines, PACK_ROOT_BASE, readAvailablePacks } from './tools/readBundledPacks.ts';
 import {
   fingerprintAfterHotChange,
   fingerprintSimulationSources,
@@ -22,7 +23,11 @@ import {
 } from './tools/simulationFingerprint.ts';
 
 const packageRoot = fileURLToPath(new URL('.', import.meta.url));
-const packs = selectAvailableProductPacks(readAvailablePacks(packageRoot));
+const availablePacks = readAvailablePacks(packageRoot);
+const packs = selectAvailableProductPacks(availablePacks);
+const packRoots = availablePacks.map(({ source }) => `${resolve(packageRoot, PACK_ROOT_BASE, source)}${sep}`);
+/** Loading this config reads every file of every pack, for the pack defines and the save identity they carry. */
+const readAtLoad = (target: string) => isPackManifest(target) || packRoots.some((root) => target.startsWith(root));
 const packDefines = await bundledPackDefines(packs, PRODUCT_ENTRY_PACK);
 const filesUnder = (directory: string, prefix: string): { name: string; path: string }[] =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -227,6 +232,9 @@ export default defineConfig({
     bundleStampPlugin(packageRoot),
     bundledModListPlugin(),
     declaredAssetGlobsPlugin(packageRoot, packs),
+    // A compile started under Vitest would rewrite tracked outputs beneath the running tests.
+    // biome-ignore lint/style/noProcessEnv: Vitest's documented runner marker.
+    ...(process.env.VITEST === 'true' ? [] : [contentRecompilePlugin(readAtLoad)]),
     // biome-ignore lint/style/noProcessEnv: HTTPS is an opt-in local development server mode.
     ...(process.env.SKELLY_HTTPS === '1' ? [basicSsl()] : []),
   ],

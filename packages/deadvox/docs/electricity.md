@@ -5,6 +5,8 @@ read_if:
   - you're checking the reasons for electricity priorities, storage losses or restart behaviour
   - you're designing better solar panels and panel damage
   - you're wiring authored building devices into session power or changing player power controls
+  - you're changing consumer switches, what a consumer shows of its supply, or the plant load gauge
+  - you're deciding which buildings share a power grid, or giving layout buildings a grid key
   - you're gating a source on its housing parts or service job
   - you're changing charger endpoint binding or powered furniture arrival
 ---
@@ -88,18 +90,52 @@ splitting a span at a tick cannot change the result. See `packages/engine/src/co
 
 ## Authored building wiring
 
-An authored facility is one electrical grid because its floors belong to one place,
-not separate power puzzles. Build from finished placements rather than streamed
-entities so a remote floor draws power before the player visits it. See
-`packages/engine/src/core/sitePower.ts`, `placedPowerDevices` and `SitePower`, and
-`packages/engine/src/game/worldSetup.ts`, `createWorldSetup`.
+Each placement is its own electrical grid, so a source powers only the facility it
+stands in: a plant cannot feed fridges in shops far across the map, and a breaker
+cuts only its own building. A facility's floors belong to one place, not separate
+power puzzles, so a placement is one grid however many storeys it has. A facility
+built from several placements, such as a house whose sources stand in a shed, joins
+them by giving each layout building, and the showroom's slots, the same grid key. A
+composed site's ask places one building, so a facility it composes is one assembly
+rather than asks sharing a key: an assembly is already the unit that places several
+buildings as one, and a second way to join them would be a second owner of the same
+rule. See `docs/holdout.md`, "Home compound".
+Carrying power between grids is cable's job, which #2337 adds. See
+`packages/engine/src/core/sitePower.ts`, `placedPowerDevices` and `authoredWires`, and
+`packages/engine/src/core/schema/layouts.ts`, `LayoutBuilding` and `ShowroomSchema`.
+
+Build from finished placements rather than streamed entities so a remote floor draws
+power before the player visits it. See `packages/engine/src/core/sitePower.ts`,
+`SitePower`, and `packages/engine/src/game/worldSetup.ts`, `createWorldSetup`.
 
 Generator control and a main breaker serve different purposes: stopping a generator
 saves fuel without disabling independent solar and storage; opening the breaker
-isolates consumers even while those sources remain available. Keep storage on the
+isolates its grid's consumers even while those sources remain available. Keep storage on the
 supply side so disconnecting the house does not prevent charging. Switches interrupt
 connectivity rather than disabling consumers, preserving each appliance's own state.
 See `packages/engine/src/core/power.ts`, `PowerNetwork.setEnabled`, and `packages/engine/src/core/sitePower.ts`, `SitePower`.
+
+Generators, modules, switches and consumers have an on/off control at their piece, so what runs against the grid's
+capacity is the player's choice. Solar panels and batteries have none. A consumer's switch is the player's intent: a breaker opening, a shed load, a save or moving the piece
+leaves it as set, so restoring supply does not undo a deliberate choice. Containers keep their ordinary open/search
+use; their switch belongs on the opened inventory surface so power control cannot make their contents inaccessible.
+A switched-on consumer that draws nothing says why, as its hint or on that surface, because a shed or disconnected
+appliance must not look switched off. The reason comes from the same request the balance admits by, so an appliance
+on but asking for nothing, such as a charger without a job, reads idle rather than shed. A charger's own panel already
+owns its status, so its surface shows the switch alone and reads one status. See `packages/engine/src/core/sitePower.ts`, `SitePower.control` and
+`ConsumerSupply`, and `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`.
+
+A wired consumer draws only while it stands where its wiring was placed, derived like a module's parts and never
+saved, so carrying it off cannot carry supply with it. Joining the grid it is set down in, and cable between grids,
+are #2337's. See `packages/engine/src/core/sitePower.ts`, `SitePower.available`.
+
+The plant panel's load gauge shows what the grid's switched-on consumers ask against what its sources produce now.
+It counts shed consumers too, so a load beyond production reads as overload, and shedding does not look like a fault.
+Storage is left out of the scale because it runs down: a load it carries still reads as overload. A grid with no
+production and no stored energy reads no load, because nothing is drawn; its consumers read no power, and gauge and
+consumers state one answer. See
+`packages/engine/src/core/power.ts`, `PowerNetwork.load`, and `packages/engine/src/core/sitePower.ts`,
+`SitePower.gridLoad`.
 
 Player controls use ordinary reach and use-admission checks, not debug privileges,
 because cutting supply is an ordinary appliance interaction. Explicit enabled-state
@@ -128,8 +164,15 @@ service window cannot produce. See `packages/engine/src/core/sitePower.ts`,
 
 Authored fixed wiring uses stable local link identities, not player inventory cables;
 routing and refuelling remain separate interactions to design. Session time drives
-fuel and blackouts, and the world snapshot keeps the network so Continue cannot
-replenish it. See `packages/engine/src/core/saveState.ts`, `snapshotSession`.
+fuel and blackouts, and the world snapshot keeps the devices' state so Continue cannot
+replenish it.
+
+Authored wiring is part of the layout, as its pieces are, so a save does not keep it:
+every load derives the links from the placements and balances at once, so service is
+right before the first tick. A save keeps only links the layout cannot give, and
+there are none until player cable (#2337). See `packages/engine/src/core/sitePower.ts`,
+`SitePower.snapshot` and `SavedSitePower`, and `packages/engine/src/core/saveState.ts`,
+`snapshotSession`.
 
 ## Links and state
 

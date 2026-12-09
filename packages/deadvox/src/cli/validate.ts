@@ -8,6 +8,8 @@ import {
   actorFigureFileIssues,
   assetFileIssues,
   authoringIssues,
+  type BuildingFits,
+  buildingFits,
   buildRegistry,
   CONTENT_SECTION_KEYS,
   CONTENT_SECTIONS,
@@ -179,10 +181,15 @@ interface SelectionCheck {
   readonly write: (line: string) => void;
   /** Starts whose reports an earlier check wrote. */
   readonly described: ReadonlySet<string>;
+  /** Building fits the run's other selections computed, reused where this one reads alike. */
+  readonly fits: BuildingFits;
 }
 
 /** Every CLI rule over one pack selection and the named fragments. */
-const checkSelection = (root: string, { packs, fragments, write, described }: SelectionCheck): SelectionReport => {
+const checkSelection = (
+  root: string,
+  { packs, fragments, write, described, fits }: SelectionCheck,
+): SelectionReport => {
   const admitted = admitPacks(packs.map((pack) => ({ ...pack, source: join('src/product', pack.source) })));
   const base = admitted.sources.map(({ source }) => source);
   const isManifest = (f: string) => basename(f) === 'manifest.json';
@@ -247,7 +254,7 @@ const checkSelection = (root: string, { packs, fragments, write, described }: Se
   issues.push(...playableStartIssues(registry, admitted.packs, write, described));
   issues.push(
     ...requiredContentIssues(registry),
-    ...authoringIssues(registry),
+    ...authoringIssues(registry, { fits }),
     ...controlIssues(registry, origins, new Set(base)),
   );
   const catalogue = read(CATALOGUE);
@@ -331,15 +338,18 @@ export const validate = (
     return 1;
   }
   const listDefaults = named.length === 0 || named.some(isDefault);
+  // Every opt-in loads the defaults, so their building fits are walked once and reused wherever an opt-in reads alike.
+  const fits = buildingFits();
   const base = checkSelection(root, {
     packs: defaults!.packs,
     fragments,
     write: listDefaults ? write : () => undefined,
     described: new Set(),
+    fits,
   });
   const status = reportDefaults(base, listDefaults, write);
   const chosen = optIns.filter(({ optIn }) => named.includes(optIn!));
-  return checkOptIns(root, chosen, base, { fragments, write }) > 0 ? 1 : status;
+  return checkOptIns(root, chosen, base, { fragments, write, fits }) > 0 ? 1 : status;
 };
 
 /** Lists the defaults' issues, or only notes their count when just opt-ins were named; returns the defaults' status. */
@@ -364,12 +374,12 @@ const checkOptIns = (
   root: string,
   optIns: readonly PackSelection[],
   defaults: SelectionReport,
-  { fragments, write }: Pick<SelectionCheck, 'fragments' | 'write'>,
+  { fragments, write, fits }: Pick<SelectionCheck, 'fragments' | 'write' | 'fits'>,
 ): number => {
   const known = new Set(defaults.failures);
   let added = 0;
   for (const { optIn, packs } of optIns) {
-    const report = checkSelection(root, { packs, fragments, write, described: defaults.starts });
+    const report = checkSelection(root, { packs, fragments, write, described: defaults.starts, fits });
     const own = report.failures.filter((line) => !known.has(line));
     for (const line of own) {
       write(line);

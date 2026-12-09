@@ -267,6 +267,10 @@ space and drive-out routes clear rather than making the parked vehicle occupy ev
 bay. Bays and parked placements share a content owner so moving a bay moves what stands
 in it. See `mods/skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet`, `bays`.
 
+The drivable six-wheel cargo truck stands in the open beside the garage, since it is too long for a bay, so every
+test-house start can drive one without a fixture. See
+`mods/skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet`, `layouts`.
+
 The vehicle finishes site is a separate fixture, so judging paint, glass and sky reflection
 does not crowd the garage. Its opt-in start mod gives the site a start of its own because
 a start mod must hold exactly one start row, which the amalgam look's mod already uses; open it with

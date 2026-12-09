@@ -2,12 +2,17 @@
 read_if:
   - you're designing or implementing Holdout's world, encounters or progression
   - you're changing Holdout's power plant, wave attention or high-ground threats
+  - you're changing group-level light sensing or source habituation
   - you're authoring Holdout PoIs or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
+  - you're changing the start's parked 4x4, its fuel or its wear
+  - you're changing where building materials come from, or what the scenario guarantees
+  - you're changing Holdout's home compound, or what shares the plant's grid
+  - you're changing the destination classes, their counts, occupants or the destinations-look fixture
   - you're selecting Holdout phase questions or designing modular plant repair
   - you're changing a P1 mechanism (housing slots, part-gated modules, ruin, part service) or its fixture start
   - you're authoring part condition gates, seeded failures or plant service jobs
-  - you're building or authoring plant instruments, such as the RUN lamp, module dial, slot fault flags or fault labels
+  - you're building or authoring plant instruments, such as the RUN lamp, module dial, load gauge, slot fault flags or fault labels
 ---
 
 # Holdout
@@ -22,19 +27,50 @@ the composition architecture belongs to `docs/decisions/0010-composed-sites.md`,
 
 ## A landscape of destinations
 
-The map is a 1 × 1 km square. Destinations are asks placed by distance preference from
-the shelter; see `packages/engine/src/core/composeLayout.ts`, `askCandidate`. One self-contained point of
-interest wholly inside each 100 m × 100 m cell is a later ambition: cell containment would
-give every part of the map a distinct destination without letting a large compound consume
-neighbouring destinations. [Site placement and the start](#site-placement-and-the-start) owns what containment
-means.
+The map is a 1 × 1 km square with one self-contained point of interest wholly inside
+most 100 m × 100 m cells. Cell containment gives every part of the map a distinct
+destination without letting a large compound consume its neighbours; an empty map leaves
+exploring nothing to find and waves nothing to interrupt. A fill ask places them after
+the home and the plant's stores; see
+`packages/deadvox/docs/decisions/0010-composed-sites.md`, "Fill asks", and
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`.
+[Site placement and the start](#site-placement-and-the-start) owns what containment means. To review the
+filled land by eye, use
+`mods/skelly.deadvox.scenario.holdout.destinations-look/README.md`, "Holdout destinations look".
+
+Destinations come in classes of rising worth, and most are small: a few great prizes,
+more good finds, many ordinary sites, and the rest small finds or open ground; see
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `fill`. A few great
+prizes among many small ones gives a trip a reason and a choice; an even spread would
+make every direction the same. The valuable classes lean away from home so the
+first days' trips are short and the best finds are far. Size, danger and loot usually
+rise together but are separate content values, so a quiet rich site or a crowded poor
+one stays possible.
+
+The valuable classes are chiefly the trades' work sites: military, medical, laboratory,
+construction and industry buildings from the shared work-sites pack, each stocked with what
+its trade used, so where to go depends on what the player lacks; see
+`docs/building-pathway.md`, "Worked example: work sites". A site keeps its tier and the tiers
+beneath it wherever it stands, so a prize far out holds the trade's best stock and not the
+land's ordinary one. The land has one armoury and one closed laboratory in every run: they are
+its two great prizes, and a run without either would have no far goal. Every other site,
+small posts included, is drawn by weight under a cap, so no run is all of one trade.
+
+The trades' small posts are a class of their own beside the homes, with the homes' crowd less
+its farmers, who belong to the farms. No class brings workers: the busy and intense classes
+ring military, medical and industrial prizes alike, and a site's trade shows in its own spawn
+markers, so a class-wide worker crowd would put labourers around an armoury. See
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
+
 A PoI can be a lone shack in the woods with a rusty knife or a large construction
 site with abundant materials and enemies. Small discoveries matter alongside ambitious
 raids; not every destination needs to be a building complex.
 
-Use a broadly even mix of quiet, moderate and intense sites. Contrast gives exploration
-both relief and danger rather than making every supply run the same encounter.
-PoIs admit their own occupants according to that mix. Local encounters do not replace
+Danger follows the same shape: each class stands its own occupants around its buildings,
+so most sites are quiet and the few great prizes are intense. The contrast gives
+exploration both relief and danger rather than making every supply run the same
+encounter. A few small groups roam the open ground between
+destinations, so a trip is never only a walk. Local encounters do not replace
 waves: the player can choose which PoIs to approach, but waves arrive regardless.
 
 Keep the same landmark kinds across runs while varying their placement, contents and
@@ -44,14 +80,21 @@ landmark rather than a random substitute for another kind of home resource.
 
 ## Site placement and the start
 
-The shelter is the hub of the site and takes a fixed spot in the middle of the map, for two reasons: every other ask
-is placed by distance from it, so its spot decides whether the rest fits, and the start must sit mid-sheet so its kit
-map covers the land around it. The shelter's spot is the centre of one of the four middle cells, not the centre of
-the bounds: a cell grid aligned to the bounds puts that centre on four cell corners, so no cell could hold the
-shelter whole. Both reasons hold half a cell's diagonal from the centre, a player cannot see the offset, and the
-map's size is a rough size rather than a hard number. Map size and cell size are content. See
-`packages/engine/src/core/schema/scenarios.ts`, `PlaceAskSchema`, for a fixed spot, and
-`packages/deadvox/test/holdoutStart.test.ts` for the property that the start lies on its kit sheet.
+The home is the hub of the site and takes a fixed spot in the middle of the map, for two reasons: the
+plant's stores and the valuable destination classes are placed by distance from it, so its spot decides whether they
+fit; and the start must sit mid-sheet so its kit map covers the land around it. The home's corner stands at the
+centre of the bounds. A cell grid aligned to the bounds puts that centre on four cell corners, and a placement's
+position is its building's corner, so the home lies within one of the four middle cells rather than across them. Map
+size and cell size are content. See `packages/engine/src/core/schema/scenarios.ts`,
+`PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/holdoutStart.test.ts` for the property that the start
+lies on its kit sheet.
+
+The start offers a worn 4x4 parked beside the shelter on a few litres of fuel. It is a resource made to fail: it
+carries the player out and back a few times rather than becoming the run's transport. Its fuel runs out once engines
+burn fuel (#2299), and its worn parts give out once condition and collisions act on driving (#2301); until both land
+it drives as a new vehicle would. See
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `worn4x4`, and
+`packages/deadvox/test/composedHoldout.test.ts` for the property that it starts short of fuel and worn.
 
 A destination's envelope has one owner. A road transition docked at a gate belongs to that gate's destination, so it
 lies inside the destination's envelope and not in the road between destinations. See
@@ -94,6 +137,20 @@ the plot's entrance rather than preserving the old house's entrance. Visual revi
 uses `mods/skelly.deadvox.scenario.holdout.condition-look/README.md`, "Shelter condition look",
 so judging the breach and condition does not require a supply trip or surviving a wave.
 
+## Home compound
+
+The plant is the home: the shelter plot and the plant's hall stand together as one home compound, which the start ask
+places as one building. A home apart from its most valuable installation would split what the player defends between
+two places a trip apart, and the waves the plant draws would come to a spot the player does not live in. One building
+is also one grid, so the plant powers the home's equipment with no cable, and nothing beyond the compound draws on it;
+see `docs/electricity.md`, "Authored building wiring", for the grid rule and what carries power between grids.
+
+The compound is its own assembly of the shared breached plot and the plant's hall, not a Holdout fork of the plot, so
+the plot stays the shared building the condition look compares with its intact twin. The hall stands beside the
+plot with its door by the yard path. The hall is its own assembly too, so a look can place the plant without the
+home. See `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet` and
+`mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `plant`.
+
 ## Supplies and progression
 
 A rich site supplies most essentials in its speciality, not everything the player could
@@ -101,6 +158,13 @@ want. Construction sites offer building materials such as brick and planks; adva
 defences require military or laboratory access. Separating bulk essentials from advanced
 specialities keeps excursions worthwhile as the home improves. Automated defences are
 part of that ambition, not a reason to turn every supply site into a universal stockroom.
+
+No supply but the plant's spares is guaranteed. Construction sites are drawn like any other
+destination, so a run may have no building materials near home or no construction site at
+all, and the rest comes from salvage and loot. A run short of planks is variation to play
+around, and a guaranteed pile would make every run's first days the same. The plant's
+stores are guaranteed because restoring the plant needs a reachable spare; see
+`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
 
 The unique thermal electric power plant is the home anchor. It starts broken but is
 repairable, making restoration part of progression. Its fixed resource gives the player
@@ -122,9 +186,11 @@ The cross-kind rule and phased adoption belong to
 inspection from making every component permanent save data.
 
 Each output module is a separate source with content-authored required slots and
-capacity, on one bus. A single-module plant uses the same mechanism; later progression
-adds modules through content rather than a second repair system. Reuse
-`packages/engine/src/core/sitePower.ts`, `SitePower`, for the shared bus. Do not average
+capacity, and every module of the plant supplies the home compound's one grid. A
+single-module plant uses the same mechanism; later progression adds modules through
+content rather than a second repair system. Reuse
+`packages/engine/src/core/sitePower.ts`, `SitePower`, which wires each placement's
+grid; see `holdout.md`, "Home compound". Do not average
 part conditions into output: a pristine casing must not compensate for a ruined
 controller. Modules convert energy from the shared heat source. Whether that source
 caps their combined output remains open; any such ceiling belongs in content. Temperature will become part of the plant's simulation, so no mechanism may assume it never will: the heat source stays a quantity a later phase can model, not a constant built into code.
@@ -216,54 +282,72 @@ output never varies, so deriving loudness from it would compute one constant fro
 another; authoring it on the module is the honest model with one value. See
 `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
 
-Only hearing gives a wave a plant target. A heard target is kept through silence until
-the group arrives, and hearing the same source near again refines it; at a waypoint
-with nothing new, the group strays around it as below. This fits the horde's existing target and
-mode. A wave does not take a plant target from a hearing owner kept from before its
-release, because no such owner exists, and a separate uncertainty state is not needed.
-Far hearing does not point at the plant: it sets a waypoint a fixed distance along a noisy bearing,
-so a far wave walks that stretch and must hear the plant again to close in. A quiet
-plant therefore loses distant waves and a running one pulls them in step by step, which
-is how going quiet matters without an extra rule.
+Sound and light both give a wave a target. Every light the player is not carrying
+draws a group: a powered fixture, a dropped flare or glowstick. What feeds
+a light is not an attraction rule, because the group sees only that something is lit.
+A carried light already exposes the player to a member's sight, so it does not also draw
+the group. A light draws only when a member sees it, by the same light sense individual
+zombies use, so walls and covered windows stop it and sunlight masks it; the group's
+centre is not an eye and may stand inside a wall. See
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.seenLight`; and
+`packages/engine/src/core/agentPerception.ts`, `visibleLightTarget`.
 
-A wave keeps its target unless a surer sound arrives: a near sound replaces a far
-target, and another far sound does not divert it. So a far gunshot on a supply run does
-not pull a wave already committed to the plant. Surer means the near or far tier, so the
-rule needs no loudness strength the tiers do not produce. A group following nothing
-picks among what it hears by the same rule. See
+A target is kept through silence or darkness until the group arrives, and noticing the
+same source again refines it; at a waypoint with nothing new, the group strays around it
+as below. Switching a light off or stopping a module therefore stops fresh attention,
+not a group already on its way. Far hearing does not point at the plant: it sets a
+waypoint a fixed distance along a noisy bearing, so a far wave walks that stretch and
+must hear the plant again to close in. A quiet plant therefore loses distant waves and a
+running one pulls them in step by step, which is how going quiet matters without an
+extra rule. A seen light is exact, so it counts as heard near. A released wave is not
+drawn by a light: it was sent to where the player is, and the player's lamps stand there,
+so a lamp would turn the hunt into a search that ends calm at the player's wall.
+
+A wave keeps its target unless a surer source arrives: a near sound or a seen light
+replaces a far target, and a source no surer does not divert it. So a far gunshot on a
+supply run does not pull a wave already committed to the plant, and a flare does not
+pull one already closing on a near hum. Surer means the near or far tier, so the rule
+needs no loudness or brightness strength the tiers do not produce. When a sound heard
+near and a seen light come at the same moment, the sound wins by plain precedence: both
+are exact, and the commitment, not the choice, keeps the group from switching later. A
+group drawn by light attends to a place, so it bashes what is in its way intermittently,
+by the bashing rule in `packages/deadvox/DESIGN.md`, "Senses and AI". See
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes`; and
 `packages/engine/src/core/agentPerception.ts`, `surerHearing`.
 
-A group arrives at a sound only when it is within its arrival radius and can get no
+A group arrives at a source only when it is within its arrival radius and can get no
 closer: it reached the source, or it gained no ground for the stall time. So a source
-heard from inside the radius still draws the group in, and an unreachable source still
-ends the commitment. A member bashing its way through counts as ground gained, because
+noticed from inside the radius still draws the group in, and a source it cannot reach
+ends the commitment once the group is within the radius. A group stopped beyond the
+radius stays committed until #2339 is resolved. A member bashing its way through counts as ground gained, because
 bashing is attacking and the pause between blows is no sign the way is shut. A group at
 something it cannot break gives up after a while instead of bashing forever, while one
 breaking through stays committed: blows that do no harm count only for a capped time,
 and a harmful blow or real ground gained renews it. A bash is loud too: its noise draws
 groups like any one-off noise the player makes. See
-`packages/engine/src/core/agentHorde.ts`, `arrivedAtSound`; and
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.arrivedAtSource`; and
 `packages/engine/src/game/session.ts`, `playNoisyWorldSound`.
 
-A group that arrives at a source it heard near gets used to it: that source no longer
-draws it, so a constant hum stops pulling the group rather than holding it in place, and
-the group strays around where its last attention was until another sound or a sighting
-draws it. Only a real source is got used to. The player's one-off noise never is, and a
-far waypoint ends the commitment without getting used to anything, because far hearing
-never found the source, so the wave walks on by hearing again. Getting used to a source
-fades once it has been silent for the cool-off, so a restarted source catches attention
-again.
+A group that arrives at a located source, a sound heard near or a light seen, gets used
+to it: that source no longer draws it, so a constant hum or a lamp left on stops
+pulling the group rather than holding it in place, and the group strays around where its
+last attention was until another source or a sighting draws it. Only a real source is
+got used to. The player's one-off noise never is, and a far waypoint ends the commitment
+without getting used to anything, because far hearing never found the source, so the
+wave walks on by hearing again. Getting used to a source fades once it has been silent
+or dark for the cool-off, so a restarted source catches attention again. A light is
+known by where it stands, so a flare thrown somewhere new is a new source. See
+`packages/engine/src/core/agentHorde.ts`, `forgetAbsent` and `lightKey`.
 
 A group has no home: its home is where its last attention was, and by night it roams. A
-member's sighting is attention too: it ends any sound the group followed, without getting
+member's sighting is attention too: it ends any source the group followed, without getting
 used to it, and once sight is lost the group strays where it last saw its prey, not back
-at the sound. With several members in sight, the latest sighting counts. The arrival
+at the source. With several members in sight, the latest sighting counts. The arrival
 radius, stall time, resisted-blow cap, cool-off and how far the group strays are content;
 see `packages/engine/src/core/schema/actors.ts`, `ActorSchema`. One radius is code,
 `packages/engine/src/core/agentHorde.ts`, `HORDE_ARRIVAL_METRES`: a wander or release point
 is a place to walk to, so it counts as reached that close, and a group that close to a
-followed sound has arrived without waiting out the stall time.
+followed source has arrived without waiting out the stall time.
 
 Do not confuse this target contract with arrival placement. See
 `packages/engine/src/core/eventRules.ts`, `advanceEventRules`, for event execution, and
@@ -380,7 +464,7 @@ its switch intent stays as it was; see `packages/engine/src/core/sitePower.ts`,
 
 World-mounted instruments make plant state discoverable without a temporary plant screen.
 Each housing needs its own reading because a fault in one module is not a fault in every
-source on the pooled bus. The period industrial look makes the housing read as maintainable
+source on the pooled grid. The period industrial look makes the housing read as maintainable
 machinery; its enamel, brass, ivory and incandescent treatment belongs in
 `packages/mods/skelly.electric-power/plant-instruments.libsonnet`, `panel` and `run`.
 
@@ -432,8 +516,9 @@ comparison fallback into a claimed content value. Text belongs in
 Service review must not repeat condition words already seen on the selected card; its
 accessible blip follows `INTERFACE.md`, "Condition".
 
-A bus load-versus-production instrument remains separate polish, not an upgrade that replaces
-the module's condition dial. Visual acceptance uses the isolated starts in
+The module panel's load gauge reads its grid, not the module, so it stands on its own plate beside the
+condition dial rather than replacing it; its reasons are in `docs/electricity.md`, "Authored building wiring".
+Visual acceptance uses the isolated starts in
 `mods/skelly.deadvox.scenario.test-house.plant-instruments-look/README.md`, "Plant-instrument look",
 so BR judges mounting and readability without completing the restoration loop.
 

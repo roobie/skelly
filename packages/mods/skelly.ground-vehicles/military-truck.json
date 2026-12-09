@@ -14,6 +14,7 @@
         },
         "engine": {
           "brakingNm": 180,
+          "fuel": "diesel",
           "idleRevs": 700,
           "redlineRevs": 3000,
           "startSimSeconds": 1.2,
@@ -475,6 +476,13 @@
           "sound": true
         }
       },
+      "vessel": {
+        "accepts": ["diesel"],
+        "capacityMicrolitres": 250000000,
+        "initialContents": {
+          "kind": "empty"
+        }
+      },
       "workInProgress": false
     },
     {
@@ -723,6 +731,32 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "tandem_bogie",
+      "model": "prop_shaft_short",
+      "name": "Tandem bogie",
+      "size": [8, 1],
+      "vehicle": {
+        "capabilities": ["structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "suspension": {
+          "articulationMetres": 0.5,
+          "kind": "bogie",
+          "pivot": [0, 0, 0]
         }
       },
       "workInProgress": false
@@ -2872,6 +2906,419 @@
       ],
       "id": "military_cargo_truck",
       "name": "Military cargo truck"
+    },
+    {
+      "fittings": [
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "chassis",
+          "part": "military_truck_chassis",
+          "supportedBy": []
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "cab",
+          "part": "military_truck_cab",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "windscreen",
+          "part": "military_truck_windscreen",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "dashboard",
+          "part": "military_truck_dashboard",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "bonnet",
+          "part": "military_truck_bonnet",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "grille",
+          "part": "military_truck_grille",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "front_bumper",
+          "part": "military_truck_front_bumper",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "rear_bumper",
+          "part": "military_truck_rear_bumper",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0.0020000000000000018, 2.2000000000000002],
+          "drive": {
+            "from": "front_shaft"
+          },
+          "finish": "paint-olive",
+          "id": "front_axle",
+          "part": "military_truck_front_axle",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0.0020000000000000018, -1.3799999999999999],
+          "drive": {
+            "from": "prop_shaft"
+          },
+          "finish": "paint-olive",
+          "id": "rear_axle_0",
+          "part": "military_truck_axle",
+          "supportedBy": ["bogie"]
+        },
+        {
+          "at": [0, 0.0020000000000000018, -2.5499999999999998],
+          "drive": {
+            "from": "inter_axle_shaft"
+          },
+          "finish": "paint-olive",
+          "id": "rear_axle_1",
+          "part": "military_truck_axle",
+          "supportedBy": ["bogie"]
+        },
+        {
+          "at": [0, 1.02, 2.5],
+          "finish": "paint-olive",
+          "id": "engine",
+          "part": "engine_v8_diesel",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0.94000000000000006, 1.5249999999999999],
+          "drive": {
+            "from": "engine"
+          },
+          "finish": "paint-olive",
+          "id": "gearbox",
+          "part": "gearbox_heavy",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.42000000000000004, 0.099999999999999978],
+          "drive": {
+            "from": "gearbox"
+          },
+          "finish": "paint-olive",
+          "id": "transfer_case",
+          "part": "military_truck_transfer_case",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0.59999999999999998, 1.1899999999999999],
+          "drive": {
+            "from": "transfer_case",
+            "output": "front"
+          },
+          "finish": "paint-olive",
+          "id": "front_shaft",
+          "part": "military_truck_front_shaft",
+          "supportedBy": ["transfer_case", "front_axle"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "winch",
+          "part": "military_truck_winch",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0.88, -0.16500000000000004],
+          "drive": {
+            "from": "transfer_case",
+            "output": "rear"
+          },
+          "finish": "paint-olive",
+          "id": "prop_shaft",
+          "part": "prop_shaft_long",
+          "supportedBy": ["transfer_case", "rear_axle_0"]
+        },
+        {
+          "at": [0, 0.66200000000000003, -1.9649999999999999],
+          "drive": {
+            "from": "rear_axle_0",
+            "output": "through"
+          },
+          "finish": "paint-olive",
+          "id": "inter_axle_shaft",
+          "part": "prop_shaft_short",
+          "supportedBy": ["rear_axle_0", "rear_axle_1"]
+        },
+        {
+          "at": [0, 0.97999999999999998, 3.0600000000000001],
+          "finish": "paint-olive",
+          "id": "radiator",
+          "part": "radiator_truck",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [-0.76000000000000001, 0.55000000000000004, -0.080000000000000002],
+          "finish": "paint-olive",
+          "id": "fuel_tank",
+          "part": "military_truck_fuel_tank",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [-1.02, 1.05, 0.33999999999999997],
+          "finish": "paint-olive",
+          "id": "exhaust",
+          "part": "exhaust_side_high",
+          "supportedBy": ["engine", "chassis"]
+        },
+        {
+          "at": [0.52000000000000002, 2.0499999999999998, 1.3],
+          "finish": "paint-olive",
+          "id": "steering_wheel",
+          "part": "steering_wheel",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 1.5, 1.2000000000000002],
+          "finish": "paint-olive",
+          "id": "gear_lever",
+          "part": "gear_lever",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0.95999999999999996, -0.074999999999999734],
+          "finish": "paint-olive",
+          "id": "battery_tray",
+          "part": "truck_battery_tray",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0.98999999999999999, -0.074999999999999734],
+          "finish": "paint-olive",
+          "id": "battery",
+          "part": "car_battery",
+          "supportedBy": ["battery_tray"]
+        },
+        {
+          "at": [-0.95999999999999996, 0.52200000000000002, 2.2000000000000002],
+          "finish": "paint-olive",
+          "id": "front_wheel_near",
+          "part": "military_truck_wheel",
+          "spin": true,
+          "supportedBy": ["front_axle"]
+        },
+        {
+          "at": [0.95999999999999996, 0.52200000000000002, 2.2000000000000002],
+          "finish": "paint-olive",
+          "id": "front_wheel_far",
+          "mirror": true,
+          "part": "military_truck_wheel",
+          "spin": true,
+          "supportedBy": ["front_axle"]
+        },
+        {
+          "at": [-0.95999999999999996, 0.52200000000000002, -1.3799999999999999],
+          "finish": "paint-olive",
+          "id": "middle_wheel_near",
+          "part": "military_truck_wheel",
+          "spin": true,
+          "supportedBy": ["rear_axle_0"]
+        },
+        {
+          "at": [0.95999999999999996, 0.52200000000000002, -1.3799999999999999],
+          "finish": "paint-olive",
+          "id": "middle_wheel_far",
+          "mirror": true,
+          "part": "military_truck_wheel",
+          "spin": true,
+          "supportedBy": ["rear_axle_0"]
+        },
+        {
+          "at": [-0.95999999999999996, 0.52200000000000002, -2.5499999999999998],
+          "finish": "paint-olive",
+          "id": "rear_wheel_near",
+          "part": "military_truck_wheel",
+          "spin": true,
+          "supportedBy": ["rear_axle_1"]
+        },
+        {
+          "at": [0.95999999999999996, 0.52200000000000002, -2.5499999999999998],
+          "finish": "paint-olive",
+          "id": "rear_wheel_far",
+          "mirror": true,
+          "part": "military_truck_wheel",
+          "spin": true,
+          "supportedBy": ["rear_axle_1"]
+        },
+        {
+          "at": [-0.52000000000000002, 1.22, 0.87],
+          "finish": "paint-olive",
+          "id": "seat_near",
+          "part": "front_seat",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0.52000000000000002, 1.22, 0.87],
+          "finish": "paint-olive",
+          "id": "seat_far",
+          "mirror": true,
+          "part": "front_seat",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "door_near",
+          "part": "military_truck_door",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "door_far",
+          "mirror": true,
+          "part": "military_truck_door",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "wing_near",
+          "part": "military_truck_wing",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "wing_far",
+          "mirror": true,
+          "part": "military_truck_wing",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "rear_mudguard_near",
+          "part": "military_truck_rear_mudguard",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "rear_mudguard_far",
+          "mirror": true,
+          "part": "military_truck_rear_mudguard",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [-1.02, 1.9199999999999999, 1.46],
+          "finish": "paint-olive",
+          "id": "mirror_near",
+          "part": "door_mirror_large",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [1.02, 1.9199999999999999, 1.46],
+          "finish": "paint-olive",
+          "id": "mirror_far",
+          "mirror": true,
+          "part": "door_mirror_large",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [-0.38, 1.4550000000000001, 3.27],
+          "finish": "paint-olive",
+          "id": "headlamp_near",
+          "part": "headlamp_military",
+          "supportedBy": ["grille"]
+        },
+        {
+          "at": [0.38, 1.4550000000000001, 3.27],
+          "finish": "paint-olive",
+          "id": "headlamp_far",
+          "mirror": true,
+          "part": "headlamp_military",
+          "supportedBy": ["grille"]
+        },
+        {
+          "at": [-0.99999999999999989, 1.52, 2.7000000000000002],
+          "finish": "paint-olive",
+          "id": "side_lamp_near",
+          "part": "marker_lamp",
+          "supportedBy": ["wing_near"]
+        },
+        {
+          "at": [0.99999999999999989, 1.52, 2.7000000000000002],
+          "finish": "paint-olive",
+          "id": "side_lamp_far",
+          "mirror": true,
+          "part": "marker_lamp",
+          "supportedBy": ["wing_far"]
+        },
+        {
+          "at": [-0.82999999999999996, 0.71999999999999997, -3.4099999999999997],
+          "finish": "paint-olive",
+          "id": "tail_lamp_near",
+          "part": "tail_lamp_small",
+          "supportedBy": ["rear_bumper"]
+        },
+        {
+          "at": [0.82999999999999996, 0.71999999999999997, -3.4099999999999997],
+          "finish": "paint-olive",
+          "id": "tail_lamp_far",
+          "mirror": true,
+          "part": "tail_lamp_small",
+          "supportedBy": ["rear_bumper"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "bed_floor",
+          "part": "military_cargo_truck_bed_floor",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "bed",
+          "part": "military_cargo_truck_bed",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "tailgate",
+          "part": "military_cargo_truck_tailgate",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "tilt",
+          "part": "military_cargo_truck_tilt",
+          "supportedBy": ["bed"]
+        },
+        {
+          "at": [0, 0.52200000000000002, -1.9649999999999999],
+          "id": "bogie",
+          "part": "tandem_bogie",
+          "supportedBy": ["chassis"]
+        }
+      ],
+      "id": "military_cargo_truck_bogie",
+      "name": "Military cargo truck, tandem bogie"
     }
   ]
 }

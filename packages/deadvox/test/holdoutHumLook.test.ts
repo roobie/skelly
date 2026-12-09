@@ -45,14 +45,16 @@ it('starts the hum look with its module humming and releases its first wave wher
   expect(hum).toBeDefined();
   const [wave] = eventRules;
   for (const effect of wave!.effects) {
-    const hearing = soundTier({
-      def: registry.actors.get(effect.actor)!,
-      from: effect.at,
-      source: hum!,
-      blockSize: BLOCK_SIZE,
-      isSolid: () => true,
-      tuning: playerSenseTuning(registry),
-    });
-    expect(hearing).toBeDefined();
+    for (const member of effect.members) {
+      const hearing = soundTier({
+        def: registry.actors.get(member.actor)!,
+        from: effect.at,
+        source: hum!,
+        blockSize: BLOCK_SIZE,
+        isSolid: () => true,
+        tuning: playerSenseTuning(registry),
+      });
+      expect(hearing).toBeDefined();
+    }
   }
 });

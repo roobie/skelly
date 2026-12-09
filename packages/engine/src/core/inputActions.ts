@@ -85,9 +85,12 @@ export const debugSpawnActorType = (id: string): string | undefined =>
 /** The debug row spawning one actor type. Actor types are content, so these rows are never in `INPUT_ACTIONS`. */
 export const debugSpawnActorRow = (typeId: string, name: string): Action =>
   debugRow(`${DEBUG_SPAWN_ACTOR_PREFIX}${typeId}`, `Spawn ${name}`);
-/** Modal navigation of the review-map page, like the spawn menu's: no debug gate held, never reaches the game. */
-const mapRow = (id: string, description: string): Action =>
-  row(id, description, ['review-map'], 'press', { repeat: true });
+/**
+ * Modal navigation of the review-map page, like the spawn menu's: no debug gate held, never reaches the game. A held
+ * key repeats unless `repeat` is false, as for a seed step, where each press builds a new world and history entry.
+ */
+const mapRow = (id: string, description: string, repeat = true): Action =>
+  row(id, description, ['review-map'], 'press', repeat ? { repeat } : {});
 /** How many forward gears the driving keys reach; a box with fewer leaves the rest unused. */
 export const DRIVE_GEAR_KEYS = 6;
 export const INVENTORY_TAB_BINDINGS = [
@@ -138,7 +141,20 @@ export const INPUT_ACTIONS: readonly Action[] = [
   row('noclip.ascend', 'Ascend while flying', ['noclip'], 'held-state'),
   row('noclip.descend', 'Descend while flying', ['noclip'], 'held-state'),
   // Driving is debug-only by its context, so its keys need no gate.
-  row('debug.drive-throttle', 'Drive: accelerate', ['debug-driving'], 'held-state'),
+  row(
+    'debug.drive-throttle',
+    'Drive: hold to open the throttle to its setting; double-press and hold for full throttle',
+    ['debug-driving'],
+    'held-state',
+    {
+      commands: [
+        { id: 'debug.drive-throttle', kind: 'held-state' },
+        { id: 'debug.drive-throttle-full', kind: 'double-press' },
+      ],
+    },
+  ),
+  row('debug.drive-throttle-up', 'Drive: raise the throttle setting', ['debug-driving'], 'held-state'),
+  row('debug.drive-throttle-down', 'Drive: lower the throttle setting', ['debug-driving']),
   row('debug.drive-brake', 'Drive: brake', ['debug-driving'], 'held-state'),
   row('debug.drive-steer-left', 'Drive: steer left', ['debug-driving'], 'held-state'),
   row('debug.drive-steer-right', 'Drive: steer right', ['debug-driving'], 'held-state'),
@@ -269,6 +285,8 @@ export const INPUT_ACTIONS: readonly Action[] = [
   mapRow('debug.map-slice-down', 'Review map: cut lower'),
   mapRow('debug.map-slice-up', 'Review map: cut higher'),
   mapRow('debug.map-slice-surface', 'Review map: back to the surface'),
+  mapRow('debug.map-seed-previous', 'Review map: previous seed', false),
+  mapRow('debug.map-seed-next', 'Review map: next seed', false),
   debugRow('debug.freeze-game', 'Freeze game'),
   debugRow('debug.tone-cycle', 'Tone mapping'),
   debugRow('debug.exposure-decrease', 'Exposure −'),

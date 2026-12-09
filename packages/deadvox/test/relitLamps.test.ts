@@ -49,6 +49,7 @@ const FLOOR = base.blockIds.get('concrete')!;
 const device = (type: string, pos: Vec3): PlacedPowerDevice => ({
   type,
   pos,
+  grid: 'fixture',
   entitySpec: { type, pos, size: [...base.furniture.get(type)!.size], facing: 'n', fixed: true },
 });
 const lureLamp = device('electric_lamp', LAMP);

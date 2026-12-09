@@ -269,14 +269,16 @@ it('round-trips charger references and bounded battery energy through the save w
   inventory.canReach = () => true;
   expect(owner.start(at(0), 'charger', cell).ok).toBe(true);
   const captured = capture(runtime);
-  const snapshot = { ...captured, world: { ...captured.world, power: owner.network.snapshot() } };
+  // A save keeps no links: site power derives them from the layout.
+  const { links, ...power } = owner.network.snapshot();
+  const snapshot = { ...captured, world: { ...captured.world, power } };
   const bytes = await encodeSave(snapshot, { generation: 1, version: formatVersion, worldOptions: formatWorldOptions });
   const decoded = await decodeSave(bytes, { version: formatVersion, contentLookup });
   const restored = Inventory.restoreState(base, decoded.snapshot.character.inventory);
   const restoredOwner = new BatteryChargers(
     restored,
     { ...environment, registry: base },
-    decoded.snapshot.world.power!,
+    { ...decoded.snapshot.world.power!, links },
     endpoints,
   );
   expect(restored.entities.byUid(entity.uid)!.charging).toEqual(entity.charging);

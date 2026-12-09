@@ -15,6 +15,7 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
       },
     ],
     guarantee: { plant_spares: 1 },
+    population+: { roaming: [] },
     // Hidden, so the look has no waves.
     anchors:: [],
     eventRules:: [],

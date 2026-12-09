@@ -69,10 +69,10 @@ const fixtureRegistry = {
   ]),
 };
 const loads: PlacedPowerDevice[] = [0, 8, 16].flatMap((y) => [
-  { type: lamp, pos: [0, y, 0] },
-  { type: machine, pos: [4, y, 0] },
+  { type: lamp, pos: [0, y, 0], grid: 'fixture' },
+  { type: machine, pos: [4, y, 0], grid: 'fixture' },
 ]);
-const devices: PlacedPowerDevice[] = [{ type: generator, pos: [8, 16, 0] }, ...loads];
+const devices: PlacedPowerDevice[] = [{ type: generator, pos: [8, 16, 0], grid: 'fixture' }, ...loads];
 const options = { registry: fixtureRegistry, powerDevices: devices };
 
 describe('authored facility power', () => {
@@ -112,6 +112,73 @@ describe('authored facility power', () => {
     }
   });
 
+  describe('grids', () => {
+    const kindOf = (type: string) => registry.powerDevices.get(registry.furniture.get(type)!.power!.device)!.kind;
+    const lab = compileAssembly(registry, registry.mapAssemblies.get('gauntlet_lab')!, { seed: 1, siteId: 'fixture' });
+    // The lab, and beside it a copy stripped of its sources, so only another placement could power its consumers.
+    const unsupplied = {
+      ...lab,
+      pieces: lab.pieces.filter(
+        ({ furniture: type }) => !registry.furniture.get(type)!.power || ['consumer', 'switch'].includes(kindOf(type)),
+      ),
+    };
+    const besideX = lab.size[0] * 2;
+    const site = (grid?: string) => {
+      const keyed = grid ? { grid } : {};
+      const placed = placedPowerDevices(registry, [
+        { template: lab, origin: [0, 0, 0], turn: 0, ...keyed },
+        { template: unsupplied, origin: [besideX, 0, 0], turn: 0, ...keyed },
+      ]);
+      const consumers = (beside: boolean) =>
+        placed.filter(
+          ({ type, pos }) =>
+            pos[0] >= besideX === beside &&
+            registry.furniture.get(type)!.power!.enabled &&
+            !registry.furniture.get(type)!.charger &&
+            kindOf(type) === 'consumer',
+        );
+      const power = new SitePower({
+        registry,
+        inventory: new Inventory(registry),
+        devices: placed,
+        clock: BASE_CLOCK,
+        cycle: BASE_DAY_CYCLE,
+      });
+      return { power, placed, supplied: consumers(false), beside: consumers(true) };
+    };
+
+    const separate = site();
+    const joined = site('lab');
+
+    it('powers nothing in another placement from a source in one', () => {
+      const { power, supplied, beside } = separate;
+      expect(supplied.length).toBeGreaterThan(0);
+      expect(beside.length).toBeGreaterThan(0);
+      expect(supplied.every((device) => power.isPowered(device))).toBe(true);
+      expect(beside.some((device) => power.isPowered(device))).toBe(false);
+    });
+
+    it('shares power between placements that name one grid key', () => {
+      const { power, beside } = joined;
+      expect(beside.length).toBeGreaterThan(0);
+      expect(beside.every((device) => power.isPowered(device))).toBe(true);
+    });
+
+    it("loads a save wired by the layout's grids, with its power flags right before any tick", () => {
+      // Saved while the placements were separate grids, loaded where they share one.
+      const loaded = new SitePower({
+        registry,
+        inventory: new Inventory(registry),
+        devices: joined.placed,
+        clock: BASE_CLOCK,
+        cycle: BASE_DAY_CYCLE,
+        saved: separate.power.snapshot(),
+      });
+      expect(joined.beside.length).toBeGreaterThan(0);
+      expect(joined.beside.every((device) => loaded.isPowered(device))).toBe(true);
+    });
+  });
+
   it('powers every floor without streaming, burns fuel on sim time, and blacks out rendered lights', () => {
     const runtime = createRuntime(undefined, false, undefined, options);
     const power = runtime.session.power!;
@@ -139,7 +206,7 @@ describe('authored facility power', () => {
   });
 
   describe('light emitter', () => {
-    const lit = (light: { offset?: Vec3 }, size: Vec3, device: Omit<PlacedPowerDevice, 'type'>) => {
+    const lit = (light: { offset?: Vec3 }, size: Vec3, device: Omit<PlacedPowerDevice, 'type' | 'grid'>) => {
       const shining = {
         ...furniture,
         id: lamp,
@@ -157,8 +224,8 @@ describe('authored facility power', () => {
         registry: stack,
         inventory,
         devices: [
-          { type: generator, pos: [8, 16, 0] },
-          { type: lamp, ...device },
+          { type: generator, pos: [8, 16, 0], grid: 'fixture' },
+          { type: lamp, grid: 'fixture', ...device },
         ],
         clock: BASE_CLOCK,
         cycle: BASE_DAY_CYCLE,
@@ -363,7 +430,7 @@ const plantRegistry = baseRegistryWith(
 const plantLookup = (...query: SaveContentQuery): boolean => lookupSaveContent(plantRegistry, ...query);
 const placed = (type: string, x: number): PlacedPowerDevice => {
   const pos: Vec3 = [x, 1, 0];
-  return { type, pos, entitySpec: { type, pos, size: [1, 1, 1], facing: 'n' } };
+  return { type, pos, grid: 'fixture', entitySpec: { type, pos, size: [1, 1, 1], facing: 'n' } };
 };
 const [first, second, store, big, small] = [
   placed(MODULE, 1),
@@ -372,14 +439,15 @@ const [first, second, store, big, small] = [
   placed(BIG, 7),
   placed(SMALL, 9),
 ] as const;
-/** Delivers the module housings the way their column's arrival does, through the furnishing owner. */
-const arriveModules = (inventory: Inventory, placedDevices: readonly PlacedPowerDevice[], wear?: number) =>
-  placedDevices
-    .filter(({ type }) => plantRegistry.furniture.get(type)!.power!.requires)
-    .map((device) =>
-      inventory.furnishSpawn({ spec: device.entitySpec!, loot: [], ...(wear === undefined ? {} : { wear }) }),
-    );
-/** A plant whose module columns have arrived, unless `arrival` is false; then `arrive` delivers them later. */
+/**
+ * Delivers every placed piece the way its column's arrival does, through the furnishing owner: an arrived column
+ * holds all its pieces, so a wired load is never missing where it was placed.
+ */
+const arrivePieces = (inventory: Inventory, placedDevices: readonly PlacedPowerDevice[], wear?: number) =>
+  placedDevices.map((device) =>
+    inventory.furnishSpawn({ spec: device.entitySpec!, loot: [], ...(wear === undefined ? {} : { wear }) }),
+  );
+/** A plant whose columns have arrived, unless `arrival` is false; then `arrive` delivers them later. */
 const plant = (placedDevices: readonly PlacedPowerDevice[], arrival = true) => {
   const inventory = new Inventory(plantRegistry, undefined, new BlockEntities(plantRegistry, SEED));
   let arrived = false;
@@ -392,7 +460,7 @@ const plant = (placedDevices: readonly PlacedPowerDevice[], arrival = true) => {
     arrived: () => arrived,
   });
   const arrive = (wear?: number) => {
-    const pieces = arriveModules(inventory, placedDevices, wear);
+    const pieces = arrivePieces(inventory, placedDevices, wear);
     arrived = true;
     return pieces;
   };
@@ -487,6 +555,7 @@ describe('part-gated module sources', () => {
       producing: false,
       band: undefined,
       failures: [{ slot: 'core', cause: 'absent' }],
+      load: 0,
     });
     fitCore(inventory, first, 'core');
     const parts = inventory.entities.housingView(entity);
@@ -499,6 +568,7 @@ describe('part-gated module sources', () => {
       producing: true,
       band: conditionBand(plantRegistry, Math.min(...conditions)),
       failures: [],
+      load: 0,
     });
     expect(inventory.snapshotState()).toEqual(before);
     expect(power.network.snapshot()).toEqual(powerBefore);
@@ -515,7 +585,7 @@ describe('part-gated module sources', () => {
       }),
     };
     const inventory = new Inventory(instrumentRegistry, undefined, new BlockEntities(instrumentRegistry, SEED));
-    arriveModules(inventory, [first]);
+    arrivePieces(inventory, [first]);
     fitCore(inventory, first, 'core');
     const power = new SitePower({
       registry: instrumentRegistry,
@@ -537,10 +607,17 @@ describe('part-gated module sources', () => {
       producing: true,
       band: conditionBand(instrumentRegistry, required.condition),
       failures: [],
+      load: 0,
     });
     const control = power.control(entity)!;
     power.network.setEnabled(simTimestamp(0), control.id, false);
-    expect(power.instruments(entity)).toEqual({ enabled: false, producing: false, band: undefined, failures: [] });
+    expect(power.instruments(entity)).toEqual({
+      enabled: false,
+      producing: false,
+      band: undefined,
+      failures: [],
+      load: 0,
+    });
   });
 
   it('projects no slot fault for a ruined shell retaining healthy required parts', () => {
@@ -551,7 +628,13 @@ describe('part-gated module sources', () => {
     const { durability } = inventory.entities.defOf(entity).breach;
     expect(inventory.entities.bash(entity, { strength: durability, kind: 'blunt' })).toBe('ruined');
     expect(inventory.entities.stands(entity)).toBe(true);
-    expect(power.instruments(entity)).toEqual({ enabled: true, producing: false, band: undefined, failures: [] });
+    expect(power.instruments(entity)).toEqual({
+      enabled: true,
+      producing: false,
+      band: undefined,
+      failures: [],
+      load: 0,
+    });
   });
 
   it('fails a requirement for an absent, incompatible or worn part by one gate, at ruin when no minimum is authored', () => {
@@ -614,7 +697,7 @@ describe('part-gated module sources', () => {
     const [arrived] = arrive(0.5);
     expect(arrived).toBeDefined();
     expect(inventory.entities.conditionOf(arrived!)).toBeLessThan(1);
-    expect(arriveModules(inventory, [ready])).toEqual([undefined]);
+    expect(arrivePieces(inventory, [ready])).toEqual([undefined]);
     power.advance(simTimestamp(20));
     expect(stored(power)).toBe(energy(WATTS, 0, 20));
   });
@@ -733,7 +816,7 @@ describe('part-gated module sources', () => {
   it('continues a repaired plant the same across a reload taken at the repair', async () => {
     const plantOptions = { registry: plantRegistry, powerDevices: [first, store] };
     const runtime = createRuntime(undefined, false, undefined, plantOptions);
-    arriveModules(runtime.inventory, plantOptions.powerDevices);
+    arrivePieces(runtime.inventory, plantOptions.powerDevices);
     advance(runtime, 30);
     const power = runtime.session.power!;
     expect(power.network.snapshot().atGameMilliseconds).toBeLessThan(gameMs(runtime.sim.time));

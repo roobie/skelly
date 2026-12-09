@@ -274,6 +274,8 @@ export const FigureSchema = strictObject({
   proneAdsPose: StancePoseSchema,
   /** How a dead body lies. It rests on its lowest point, so it has no hip drop. */
   corpsePose: omit(StancePoseSchema, ['hipDropMetres']),
+  /** How a body sits in a seat. The seat says where its hips rest, so it has no hip drop. */
+  seatedPose: omit(StancePoseSchema, ['hipDropMetres']),
 });
 
 /** Every model a drawn figure part is made of: its own and those hung on it. */

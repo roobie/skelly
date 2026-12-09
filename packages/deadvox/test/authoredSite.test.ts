@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import type { Registry } from '@skelly/engine/content';
 import { authoredLayoutIssues, inPolygon } from '@skelly/engine/internal/core/authoredLayout.ts';
+import { parkedLots } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import {
   LOT_APRON_M,
@@ -12,17 +13,20 @@ import {
   profileHeight,
   rectDistance,
 } from '@skelly/engine/internal/core/authoredTerrain.mjs';
+import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
 import { couldFit } from '@skelly/engine/internal/core/items.ts';
 import { lootTypeIssue, militaryLootItems } from '@skelly/engine/internal/core/loot.ts';
 import { layoutApproaches } from '@skelly/engine/internal/core/lotApproach.ts';
+import { SiteLayoutSchema } from '@skelly/engine/internal/core/schema/layouts.ts';
 import type { SiteLayoutDef, TemplateDef } from '@skelly/engine/internal/core/schema.ts';
-import { rectsOverlap } from '@skelly/engine/internal/core/site.ts';
+import { grow, rectsOverlap } from '@skelly/engine/internal/core/site.ts';
 import { siteGenerationOf } from '@skelly/engine/internal/core/sitePalette.ts';
 import { actorBodyDimensions } from '@skelly/engine/internal/core/spawnClearance.ts';
 import { templateSpawnClearanceIssues } from '@skelly/engine/internal/core/templateSpatial.ts';
 import { compileTemplate, placedBlockAt, placedSpawns } from '@skelly/engine/internal/core/templates.ts';
 // biome-ignore lint/performance/noNamespaceImport: spyOn must observe the real placement entry point.
 import * as vegetation from '@skelly/engine/internal/core/vegetation.ts';
+import { parkedOutline } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { claimedId, ItemFactory } from '@skelly/engine/inventory';
 import { buildingBounds, defaultFoundation, lotOf, standingHeight } from '@skelly/engine/terrain';
 import {
@@ -37,10 +41,14 @@ import {
   type Vec3,
   World,
 } from '@skelly/engine/world';
+import { parse } from 'valibot';
 import { describe, expect, it, vi } from 'vitest';
 import { baseContentSources, doorTrailLookSources } from './baseContentFiles.ts';
+import { baseRegistry } from './baseRegistry.ts';
+import { vehicleLockerStart } from './browser/vehicle-locker-flow.mjs';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
 import { fixtureActorFigures } from './fixtures/actorFigures.ts';
+import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
 import { terrainFor } from './fixtures/terrain.ts';
 import { sweepGroup } from './sweeps.ts';
 
@@ -65,22 +73,16 @@ const validationLayout = (id: string): SiteLayoutDef => ({
   woodlands: [],
   tracks: [],
 });
+const vehicleSources = parkedVehicleSources();
+const admitParked = (data: SiteLayoutDef) =>
+  buildRegistry([...vehicleSources, { source: 'fixture-parking.json', data: { layouts: [data] } }]);
+
 it('admits layout-selected vehicles and rejects missing blueprints or duplicate placement keys', () => {
   const data = validationLayout('fixture_parking');
-  // The tyre voices name the footstep sounds of the ground they roll on, so the subset holds those sounds too.
-  const vehicleSources = base.filter(({ source }) =>
-    [
-      'vehicles.json',
-      'ground-vehicles-sounds.json',
-      'inventory.json',
-      'sounds-impact.json',
-      'natural-sounds.json',
-    ].includes(source),
-  );
   // A blueprint these sources hold: the base's others may need packs this subset leaves out.
   const blueprint = buildRegistry(vehicleSources).registry.vehicleBlueprints.keys().next().value!;
-  data.vehicles = [{ blueprint, placementKey: 'fixture.parked', position: [1, 0.5, 1], facing: 'e' }];
-  const admit = () => buildRegistry([...vehicleSources, { source: 'fixture-parking.json', data: { layouts: [data] } }]);
+  data.vehicles = [{ blueprint, placementKey: 'fixture.parked', position: [5, 0.5, 2], facing: 'n' }];
+  const admit = () => admitParked(data);
   expect(admit().issues).toEqual([]);
   data.vehicles[0]!.blueprint = 'fixture_missing_blueprint';
   expect(admit().issues.some(({ path, message }) => path.includes('vehicles') && message.includes('blueprint'))).toBe(
@@ -89,6 +91,143 @@ it('admits layout-selected vehicles and rejects missing blueprints or duplicate 
   data.vehicles[0]!.blueprint = blueprint;
   data.vehicles.push(structuredClone(data.vehicles[0]!));
   expect(admit().issues.some(({ message }) => message.includes('duplicate vehicle placement key'))).toBe(true);
+});
+
+it('fills a parked vehicle only in a fitted vessel, with a liquid it takes and no more than it holds', () => {
+  const { registry: subset } = buildRegistry(vehicleSources);
+  const [blueprint, tank] = [...subset.vehicleBlueprints.values()].flatMap(({ id, fittings }) =>
+    fittings.flatMap((fitting) => {
+      const vessel = subset.items.get(fitting.part)?.vessel;
+      return vessel && vessel.accepts !== 'any' ? [[id, { fitting, vessel, liquid: vessel.accepts[0]! }] as const] : [];
+    }),
+  )[0]!;
+  const dry = subset.vehicleBlueprints.get(blueprint)!.fittings.find(({ part }) => !subset.items.get(part)?.vessel)!;
+  const refused = [...subset.liquids.keys()].find((liquid) => !tank.vessel.accepts.includes(liquid))!;
+  const data = validationLayout('fixture_fuelled');
+  const fill = (fittingId: string, liquid: string, volumeMicrolitres: number) => {
+    data.vehicles = [
+      {
+        blueprint,
+        placementKey: 'fixture.fuelled',
+        position: [1, 0.5, 1],
+        facing: 'e',
+        liquids: { [fittingId]: { liquid, volumeMicrolitres } },
+      },
+    ];
+    return admitParked(data).issues.filter(({ path }) => path.includes('.liquids.'));
+  };
+  const capacity = tank.vessel.capacityMicrolitres;
+  expect(fill(tank.fitting.id, tank.liquid, capacity)).toEqual([]);
+  expect(fill(tank.fitting.id, tank.liquid, capacity + 1)).toHaveLength(1);
+  expect(fill(tank.fitting.id, refused, 1)).toHaveLength(1);
+  expect(fill(dry.id, tank.liquid, 1)).toHaveLength(1);
+  expect(fill('fixture_missing_fitting', tank.liquid, 1)).toHaveLength(1);
+});
+
+it('levels the ground under a parked vehicle to the floor its wheels stand on', () => {
+  const data = validationLayout('fixture_raised_parking');
+  const blueprint = registry.vehicleBlueprints.keys().next().value!;
+  // A metre above the site's ground, so only the vehicle's own lot can raise the ground to meet it.
+  const vehicle = { blueprint, placementKey: 'fixture.raised', position: [5, 1.5, 2] as Vec3, facing: 'n' as const };
+  data.vehicles = [vehicle];
+  // The player stands on the vehicle's level apron, which the lot raises with it.
+  data.player.position = [5, 1.5, 5];
+  // The whole base, since the site's terrain needs its generation tuning and palette.
+  const { registry: parking, issues } = load(data);
+  expect(issues).toEqual([]);
+  const spy = vi.spyOn(vegetation, 'vegetationPlacements');
+  const site = new AuthoredSite(1, parking, makeScale(0.5), parking.layouts.get(data.id)!);
+  // Trees keep off the vehicle's level apron, so it can drive away.
+  const apron = grow(parkedOutline(parking, vehicle), LOT_APRON_M);
+  const { reserved } = spy.mock.calls.at(-1)![0];
+  spy.mockRestore();
+  expect(reserved).toContainEqual({ x0: apron.x0 * 2, x1: apron.x1 * 2, z0: apron.z0 * 2, z1: apron.z1 * 2 });
+  if (site.terrain.kind !== 'authored') {
+    throw new Error('An authored site consumes authored terrain');
+  }
+  const ground = createAuthoredGround(site.terrain.ground);
+  const outline = parkedOutline(parking, vehicle);
+  for (let x = Math.ceil(outline.x0 * 2); x < Math.floor(outline.x1 * 2); x++) {
+    for (let z = Math.ceil(outline.z0 * 2); z < Math.floor(outline.z1 * 2); z++) {
+      expect((ground.height(x, z, data.ground * 2) + 1) / 2).toBe(vehicle.position[1]);
+    }
+  }
+});
+
+it('refuses a parked vehicle outside the bounds, on a spawn or another vehicle, in a building, off its foundation or its floor', () => {
+  const blueprint = registry.vehicleBlueprints.keys().next().value!;
+  const parkedAt = (position: Vec3) => ({
+    blueprint,
+    placementKey: `fixture.${position.join('_')}`,
+    position,
+    facing: 'n' as const,
+  });
+  // Validation reads the layout it is given, so every case shares the file's registry.
+  const vehicleIssues = (data: SiteLayoutDef) =>
+    authoredLayoutIssues(data, registry).filter(([path]) => path.startsWith('.vehicles'));
+  const clear = validationLayout('fixture_clear_parking');
+  clear.vehicles = [parkedAt([5, 0.5, 2])];
+  expect(vehicleIssues(clear)).toEqual([]);
+  const onSpawn = structuredClone(clear);
+  onSpawn.player.position = [5, 0.5, 2];
+  expect(vehicleIssues(onSpawn)).toContainEqual(['.vehicles[0]', 'stands on the player spawn']);
+  const pair = structuredClone(clear);
+  pair.vehicles!.push({ ...parkedAt([5, 0.5, 2.5]), placementKey: 'fixture.second' });
+  expect(vehicleIssues(pair)).toContainEqual(['.vehicles[1]', 'overlaps vehicles[0]']);
+  const outside = structuredClone(clear);
+  outside.vehicles = [parkedAt([0.5, 0.5, 2])];
+  expect(vehicleIssues(outside)).toContainEqual(['.vehicles[0].position', 'outside site bounds']);
+  const raised = structuredClone(clear);
+  raised.vehicles = [parkedAt([5, 3, 2])];
+  expect(vehicleIssues(raised)).toContainEqual(['.vehicles[0].position', 'foundation cut or fill exceeds 1 m']);
+  const between = structuredClone(clear);
+  between.vehicles = [parkedAt([5, 0.75, 2])];
+  expect(vehicleIssues(between)).toContainEqual(['.vehicles[0].position', 'vehicle must stand on a supported surface']);
+  // In the lone house's first building, at its floor, the vehicle cuts its walls or furniture.
+  const housed = structuredClone(layout);
+  const footprintOf = buildingBounds(housed.buildings[0]!, registry.templates.get(housed.buildings[0]!.template)!.size);
+  housed.vehicles = [
+    parkedAt([
+      (footprintOf.x0 + footprintOf.x1) / 2,
+      housed.buildings[0]!.position[1] + 0.5,
+      (footprintOf.z0 + footprintOf.z1) / 2,
+    ]),
+  ];
+  expect(vehicleIssues(housed).map(([, message]) => message)).toContainEqual(
+    expect.stringContaining('collision overlaps solid cell'),
+  );
+  // Nosed in across the building's east edge, its floor must be the building's lot's.
+  const floor = housed.buildings[0]!.position[1] + 0.5;
+  const nosedIn = (y: number) => {
+    const data = structuredClone(housed);
+    data.vehicles = [parkedAt([footprintOf.x1, y, (footprintOf.z0 + footprintOf.z1) / 2])];
+    return vehicleIssues(data);
+  };
+  const straddles = ['.vehicles[0].position', 'straddles the edge of buildings[0] off the level of its lot'];
+  expect(nosedIn(floor)).not.toContainEqual(straddles);
+  expect(nosedIn(floor + 0.5)).toContainEqual(straddles);
+});
+
+it('gives a vehicle nosed into a building a lot, and one wholly inside none', () => {
+  const blueprint = registry.vehicleBlueprints.keys().next().value!;
+  const building = { x0: 0, z0: 0, x1: 20, z1: 20 };
+  const at = (x: number) => ({
+    blueprint,
+    placementKey: `fixture.${x}`,
+    position: [x, 0.5, 10] as Vec3,
+    facing: 'n' as const,
+  });
+  expect(parkedLots(registry, [at(10)], [building])).toEqual([]);
+  expect(parkedLots(registry, [at(20)], [building])).toEqual([
+    { rect: parkedOutline(registry, at(20)), floor: 0, key: 'vehicle:fixture.20' },
+  ]);
+});
+
+// The stage boots this site and waits on play, so a site its parked vehicle makes invalid fails only as a timeout.
+it("lets the vehicle locker stage's site, its fire engine parked beside the player, pass layout validation", () => {
+  const site = parse(SiteLayoutSchema, vehicleLockerStart.layouts[0]);
+  expect(site.vehicles?.length).toBeGreaterThan(0);
+  expect(authoredLayoutIssues(site, baseRegistry())).toEqual([]);
 });
 
 it('refuses unsupported parking bays', () => {
@@ -583,6 +722,19 @@ describe('authored layout acceptance', () => {
         );
       }
     }
+  });
+  it("gives a horde its authored size in place of the settlement horde's", () => {
+    const size = 3;
+    // Outside the settlement horde's size, so only the authored size can produce it.
+    expect(size < HORDE_MEMBERS[0] || size > HORDE_MEMBERS[1]).toBe(true);
+    const sized: SiteLayoutDef = {
+      ...validationLayout('horde_size_fixture'),
+      bounds: { x0: 0, z0: 0, x1: 40, z1: 40 },
+      hordes: [{ id: 'small', position: [5, 0.5, 5], members: [size, size] }],
+    };
+    const site = new AuthoredSite(1, registry, scale, sized);
+    const [horde] = site.hordesIn(toChunk(5 / scale.blockSize), toChunk(5 / scale.blockSize));
+    expect(horde?.members).toBe(size);
   });
   it('maps a clockwise east bearing to an east-facing authored spawn', () => {
     const east = new AuthoredSite(1, registry, scale, {

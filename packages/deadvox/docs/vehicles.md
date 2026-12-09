@@ -7,6 +7,8 @@ read_if:
   - you build or save a vehicle with no blueprint
   - you change the crane truck, its lifting rule or the troop carrier's crew space or stowage
   - you pick a real vehicle as the reference for a new one
+  - you change what a fuel tank holds, or fill a parked vehicle's tank
+  - you park a vehicle in a layout or change the ground a parked vehicle stands on
 ---
 
 # Content vehicles
@@ -166,8 +168,10 @@ A body panel is larger than a floor pile, so panels stay capped at the pile's si
 `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `pileSize`. The cap costs nothing until a carrying design
 gives oversized parts their own carry class.
 
-The only seated check is entry, because whether the player fits a seat waits on a seated pose; without one, any fit
-test would measure the standing figure. See `test/vehicleExport.test.ts`.
+The only seated check is entry. Whether the player fits a seat is not checked, because the figure's one seated pose
+(`packages/mods/skelly.body/figures-player.jsonnet`, `seatedPose`) is authored for a driver's seat, and a fit test of
+every seat against it would fail benches and crew seats for the pose, not for their room. See
+`test/vehicleExport.test.ts`.
 
 ## The crane truck from content
 
@@ -207,6 +211,37 @@ Cosmetic wear seeded from the vehicle's and the fitting's identity is repeatable
 one blueprint without storing anything. Wear changes only finishes, never shape, so it implies no functional damage, and
 the part keeps its look through disassembly and refitting. A worn fitting can no longer share its part type's mesh, so
 wear detail stays bounded by mesh cost.
+
+### Fuel tanks hold liquid
+
+A part with the fuel capability is a liquid vessel, and only such a part is one, so a placement that fills a vehicle can
+fill only its tanks; see `packages/engine/src/core/content.ts`, `checkFuelTank`. A tank holds what real vehicles of its
+class hold, so a scenario's few litres or full tank reads as it would in a real vehicle. The voxel tank models are
+smaller than real tanks, so their volume is not the measure; see
+`packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `fuelTank`. A tank leaves the factory empty, and a parked
+vehicle's placement says what it holds (`packages/engine/src/core/schema/layouts.ts`, `ParkedVehicleFields`), as it
+says which parts stand worn.
+
+Each engine names the liquid it burns, petrol or diesel as the real engine does, and each tank takes only its engine's
+fuel, so a diesel truck cannot be filled from a petrol can. Validation refuses a blueprint whose tank does not take what
+its engine burns, and an engine whose fuel no pack registers, so a misspelt fuel is caught at the engine; see
+`packages/engine/src/core/vehicleBlueprint.ts`, `fuelIssues` and `engineFuelIssues`. Engines burn nothing until
+consumption lands (#2299), so a fill changes no driving.
+
+### Parked vehicles hold level ground
+
+A parked vehicle holds a lot of its own, as a building does: its outline at the floor its wheels stand on, blended into
+the landscape around it, so it rests where its placement parks it rather than above or in the ground. A vehicle wholly on
+a building, as in a garage, stands on the building's floor and holds no lot; one nosed in at a door holds its lot as on
+open ground, so its tail rests on level ground too. Terrain noise keeps off its outline, and trees keep off its whole
+level apron, so it can drive away. See `packages/engine/src/core/authoredPlacement.ts`, `parkedLots`, and
+`packages/engine/src/core/authoredSite.ts`, `AuthoredSite`.
+
+Validation refuses a parked vehicle outside the site's bounds, cutting a building's solid cells, standing on a spawn or
+another vehicle, off a supported floor, or on a lot levelled further than a building's foundation may be, so a vehicle
+sunk in a wall or parked on a spawn is caught before anyone plays it. A parked vehicle stands rigid where it is placed,
+so one nosed into a building must stand level with that building's lot, or one end would float or sink. See
+`packages/engine/src/core/authoredLayout.ts`, `vehicleClearanceIssues`.
 
 ### Moving parts carry what rests on them
 

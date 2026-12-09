@@ -589,6 +589,14 @@
           "start": "Start",
           "stop": "Stop"
         },
+        "consumerSupply": {
+          "idle": "Idle",
+          "noSupply": "No power",
+          "off": "Off",
+          "overloaded": "Overloaded",
+          "powered": "Powered",
+          "unwired": "Not wired in"
+        },
         "crafting": {
           "all": "All",
           "allKnown": "All known recipes",

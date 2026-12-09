@@ -14,5 +14,6 @@ export {
   type SnapshotMeasurementOptions,
   type SnapshotTimerQuantum,
 } from './presentation/playtestTools.ts';
+export type { FigureSeat } from './render/playerFigure.ts';
 export type { DetachedView } from './render/playView.ts';
 export type { VehicleCarry } from './render/vehicles.ts';

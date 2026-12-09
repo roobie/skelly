@@ -4321,6 +4321,7 @@
         },
         "engine": {
           "brakingNm": 30,
+          "fuel": "gasoline",
           "idleRevs": 850,
           "redlineRevs": 6000,
           "startSimSeconds": 0.80000000000000004,
@@ -4499,6 +4500,13 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 45000000,
+        "initialContents": {
+          "kind": "empty"
         }
       },
       "workInProgress": false
@@ -4750,6 +4758,7 @@
         },
         "engine": {
           "brakingNm": 110,
+          "fuel": "diesel",
           "idleRevs": 700,
           "redlineRevs": 2900,
           "startSimSeconds": 1.2,
@@ -4939,6 +4948,13 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["diesel"],
+        "capacityMicrolitres": 300000000,
+        "initialContents": {
+          "kind": "empty"
         }
       },
       "workInProgress": false
@@ -5862,6 +5878,7 @@
         },
         "engine": {
           "brakingNm": 40,
+          "fuel": "gasoline",
           "idleRevs": 800,
           "redlineRevs": 6500,
           "startSimSeconds": 0.80000000000000004,
@@ -5988,6 +6005,7 @@
         },
         "engine": {
           "brakingNm": 75,
+          "fuel": "gasoline",
           "idleRevs": 750,
           "redlineRevs": 6200,
           "startSimSeconds": 0.80000000000000004,
@@ -6182,6 +6200,41 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 65000000,
+        "initialContents": {
+          "kind": "empty"
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "light_tactical_vehicle_fuel_tank",
+      "model": "fuel_tank_car",
+      "name": "Tactical vehicle fuel tank",
+      "size": [6, 3],
+      "vehicle": {
+        "capabilities": ["fuel"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["diesel"],
+        "capacityMicrolitres": 95000000,
+        "initialContents": {
+          "kind": "empty"
         }
       },
       "workInProgress": false
@@ -7521,6 +7574,7 @@
         },
         "engine": {
           "brakingNm": 90,
+          "fuel": "diesel",
           "idleRevs": 750,
           "redlineRevs": 3600,
           "startSimSeconds": 1.2,
@@ -8201,6 +8255,7 @@
         },
         "engine": {
           "brakingNm": 300,
+          "fuel": "diesel",
           "idleRevs": 700,
           "redlineRevs": 2600,
           "startSimSeconds": 1.2,
@@ -8506,6 +8561,13 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["diesel"],
+        "capacityMicrolitres": 260000000,
+        "initialContents": {
+          "kind": "empty"
         }
       },
       "workInProgress": false
@@ -9031,6 +9093,7 @@
         },
         "engine": {
           "brakingNm": 70,
+          "fuel": "gasoline",
           "idleRevs": 700,
           "redlineRevs": 5200,
           "startSimSeconds": 0.80000000000000004,
@@ -9266,6 +9329,13 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 75000000,
+        "initialContents": {
+          "kind": "empty"
         }
       },
       "workInProgress": false
@@ -9504,6 +9574,7 @@
         },
         "engine": {
           "brakingNm": 40,
+          "fuel": "gasoline",
           "idleRevs": 800,
           "redlineRevs": 6500,
           "startSimSeconds": 0.80000000000000004,
@@ -9696,6 +9767,13 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 60000000,
+        "initialContents": {
+          "kind": "empty"
         }
       },
       "workInProgress": false
@@ -10266,6 +10344,7 @@
         },
         "engine": {
           "brakingNm": 160,
+          "fuel": "diesel",
           "idleRevs": 700,
           "redlineRevs": 3200,
           "startSimSeconds": 1.2,
@@ -10698,6 +10777,13 @@
           "sound": true
         }
       },
+      "vessel": {
+        "accepts": ["diesel"],
+        "capacityMicrolitres": 300000000,
+        "initialContents": {
+          "kind": "empty"
+        }
+      },
       "workInProgress": false
     },
     {
@@ -10757,6 +10843,7 @@
         },
         "engine": {
           "brakingNm": 220,
+          "fuel": "diesel",
           "idleRevs": 650,
           "redlineRevs": 2800,
           "startSimSeconds": 1.2,
@@ -10898,6 +10985,13 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["diesel"],
+        "capacityMicrolitres": 300000000,
+        "initialContents": {
+          "kind": "empty"
         }
       },
       "workInProgress": false
@@ -29717,7 +29811,7 @@
           "at": [0, 0.35999999999999999, -2.27],
           "finish": "paint-fde",
           "id": "fuel_tank",
-          "part": "fuel_tank_car",
+          "part": "light_tactical_vehicle_fuel_tank",
           "supportedBy": ["frame"]
         },
         {

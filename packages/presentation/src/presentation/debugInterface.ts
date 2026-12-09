@@ -18,6 +18,7 @@ import type { CapsuleShadows } from '../render/capsuleShadows.ts';
 import type { DrawSubmission } from '../render/drawCounters.ts';
 import type { FrameSummary } from '../render/frameTimes.ts';
 import type { ActorRenderer } from '../render/mobActors.ts';
+import type { FigureSeat } from '../render/playerFigure.ts';
 import type { DetachedView } from '../render/playView.ts';
 import type { VehicleMeshes } from '../render/vehicles.ts';
 import type { VehicleVoiceFeed } from './audio.ts';
@@ -200,6 +201,8 @@ export interface DebugRuntime {
    * debug-driving context; undefined otherwise.
    */
   readonly detachedView: DetachedView | undefined;
+  /** The seat a debug tool draws the avatar in while it carries the avatar about; undefined otherwise. */
+  readonly avatarSeat: FigureSeat | undefined;
   /** Turns the detached view by raw pointer movement in pixels, as its tool's own free look. */
   lookDetached: (movementX: number, movementY: number) => void;
   readonly perceptionLabels: boolean;
@@ -208,6 +211,8 @@ export interface DebugRuntime {
   readonly spawnOpen: boolean;
   readonly revealActors: boolean;
   handleAction: (action: string) => boolean;
+  /** Takes a key's release for a tool that acts on it; false for any other action. */
+  handleRelease: (action: string) => boolean;
   closeMenus: () => void;
   target: (eye: Vec3, dir: Vec3, active: boolean) => string;
   click: (button: number, eye: Vec3, dir: Vec3) => void;

@@ -1,7 +1,8 @@
 import type { Registry } from '@skelly/engine/content';
-import { type PlacedFitting, placedFittings, type VehicleInstance } from '@skelly/engine/vehicles';
+import type { VehicleInstance } from '@skelly/engine/vehicles';
 import { Euler, Matrix4, Quaternion, Spherical, Vector3 } from 'three';
 import { DriveLook } from './driveLook.ts';
+import { driverHipsOf, FACING_FORWARD } from './driverSeat.ts';
 import { forwardOf, type Placement } from './poseTrail.ts';
 
 type Vec3 = readonly [number, number, number];
@@ -12,6 +13,8 @@ export interface CameraPose {
   readonly yaw: number;
   readonly pitch: number;
   readonly roll: number;
+  /** The camera stands at the driver's own eyes, so the view must not show the driver's head around it. */
+  readonly ownEyes?: true;
 }
 
 /** A seated adult's eyes stand this far above the hips. */
@@ -34,30 +37,11 @@ const CHASE_HIGHEST_POLAR = 0.15;
 const CHASE_LOWEST_POLAR = Math.PI / 2;
 
 const UP = new Vector3(0, 1, 0);
-/** The vehicle frame faces +z and the camera looks down its own −z, so a seated eye turns half a turn about up. */
-const FACING_FORWARD = new Quaternion().setFromAxisAngle(UP, Math.PI);
 
-const distance = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-
-/**
- * The driver's eye in the vehicle frame: above the hips of the seat nearest a steering control, as the steering wheel
- * makes a seat the driver's. A build with none seats its driver in the frontmost seat.
- */
+/** The driver's eye in the vehicle frame, above where the driver's hips rest; undefined for a build with no seat. */
 export const driverEyeOf = (registry: Registry, vehicle: VehicleInstance): Vec3 | undefined => {
-  const placed = placedFittings(registry, vehicle);
-  const controls = placed.filter(({ capabilities }) => capabilities.includes('steering_control'));
-  const reach = (candidate: PlacedFitting): number =>
-    controls.length > 0
-      ? Math.min(...controls.map(({ centreOfMass }) => distance(candidate.centreOfMass, centreOfMass)))
-      : -candidate.centreOfMass[2];
-  const seat = placed
-    .filter(({ capabilities }) => capabilities.includes('seat'))
-    .reduce<PlacedFitting | undefined>((best, next) => (best && reach(best) <= reach(next) ? best : next), undefined);
-  if (!seat) {
-    return undefined;
-  }
-  const [x, y, z] = seat.datums.hips ?? seat.centreOfMass;
-  return [x, y + SEATED_EYE_METRES, z];
+  const hips = driverHipsOf(registry, vehicle);
+  return hips && [hips[0], hips[1] + SEATED_EYE_METRES, hips[2]];
 };
 
 /** The look that turns a camera by `rotation`, in the order the game's camera applies it. */
@@ -94,7 +78,11 @@ const SEAT_VIEW: DriveView = {
     }
     const turn = new Quaternion().setFromEuler(new Euler(look.pitch, look.yaw, 0, 'YXZ'));
     const rotation = car.rotation.clone().multiply(FACING_FORWARD).multiply(turn);
-    return { position: new Vector3(...eye).applyQuaternion(car.rotation).add(car.position), ...lookOf(rotation) };
+    return {
+      position: new Vector3(...eye).applyQuaternion(car.rotation).add(car.position),
+      ...lookOf(rotation),
+      ownEyes: true,
+    };
   },
 };
 
@@ -163,6 +151,12 @@ export class DriveCamera {
   cycle(): void {
     this.at = (this.at + 1) % DRIVE_CAMERA_MODES.length;
     this.views[this.mode].snap?.();
+  }
+
+  /** Moves to the view named `mode`, as cycling to it would. */
+  show(mode: DriveCameraMode): void {
+    this.at = DRIVE_CAMERA_MODES.indexOf(mode);
+    this.views[mode].snap?.();
   }
 
   /** Puts every view straight in place and the look straight ahead, as when the car is put down somewhere new. */
