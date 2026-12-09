@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { profileHeight } from '../src/core/authoredTerrain.mjs';
-import { composeRelief } from '../src/core/composeRelief.ts';
+import { composeRelief, overlookStand, type Relief } from '../src/core/composeRelief.ts';
 import type { ReliefDef } from '../src/core/schema/scenarios.ts';
 
 // A relief crowded enough that its rows overlap often and each row's steepest draw, added to the others', breaks the
@@ -47,13 +47,14 @@ const relief: ReliefDef = {
 const bounds = { x0: 0, z0: 0, x1: 500, z1: 500 };
 const ground = 20;
 const SEEDS = [1, 2, 3];
+const calm = { x0: 230, z0: 230, x1: 270, z1: 270 };
 const draw = (seed: number) =>
   composeRelief(relief, {
     seed,
     id: 'fixture',
     bounds,
     ground,
-    calm: [{ x0: 230, z0: 230, x1: 270, z1: 270 }],
+    calm: [calm],
     noiseMetres: 0.5,
     blockMetres: 0.5,
   });
@@ -117,11 +118,78 @@ describe('a drawn relief', () => {
     expect(wrong).toEqual([]);
   });
 
+  it.each(SEEDS)('leaves the calm edge band and the calm ground at the base height (seed %s)', (seed) => {
+    const layout = { ground, terrain: draw(seed).terrain };
+    const inBand = (x: number, z: number) =>
+      Math.min(x - bounds.x0, bounds.x1 - x, z - bounds.z0, bounds.z1 - z) < relief.edgeMetres;
+    const inCalm = (x: number, z: number) => x >= calm.x0 && x <= calm.x1 && z >= calm.z0 && z <= calm.z1;
+    const moved: string[] = [];
+    let checked = 0;
+    for (let x = bounds.x0; x <= bounds.x1; x += 2) {
+      for (let z = bounds.z0; z <= bounds.z1; z += 2) {
+        if (inBand(x, z) || inCalm(x, z)) {
+          checked += 1;
+          if (profileHeight(layout, x, z) !== ground) {
+            moved.push(`${x},${z}`);
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+    expect(moved).toEqual([]);
+  });
+
   it.each(SEEDS)('records each row, drawing no more than it asked and exactly what it records (seed %s)', (seed) => {
     const { terrain, water, rows } = draw(seed);
     expect(rows.map(({ row }) => row)).toEqual(['ridges', 'valleys', 'hills', 'ponds']);
     expect(rows.every(({ asked, drawn }) => drawn <= asked)).toBe(true);
     expect(rows.reduce((sum, { drawn }) => sum + drawn, 0)).toBe(terrain.length);
     expect(rows.at(-1)!.drawn).toBe(water.length);
+  });
+});
+
+describe('an overlook', () => {
+  // One hill whose top is reserved, and a pond in the low ground off it: no crest is open, so the stand falls back.
+  const hill = {
+    kind: 'hill' as const,
+    centre: [100, 100] as [number, number],
+    radii: [60, 60] as [number, number],
+    rise: 10,
+  };
+  const pond: Relief['water'][number] = {
+    row: 'ponds',
+    water: {
+      level: ground,
+      shore: 2,
+      polygon: [
+        [200, 180],
+        [220, 180],
+        [220, 200],
+        [200, 200],
+      ],
+    },
+    reserved: { x0: 195, z0: 175, x1: 225, z1: 205 },
+  };
+  const land = { x0: 0, z0: 0, x1: 260, z1: 260 };
+  const profile = (x: number, z: number) => profileHeight({ ground, terrain: [hill] }, x, z);
+  const top = { x0: 90, z0: 90, x1: 110, z1: 110 };
+
+  it('stands on the highest open ground when every crest is reserved, facing the water', () => {
+    const stand = overlookStand({ terrain: [hill], water: [pond], rows: [] }, [top, pond.reserved], { land, profile });
+    expect(stand).toBeDefined();
+    const [x, z] = stand!.at;
+    expect(x >= top.x0 && x < top.x1 && z >= top.z0 && z < top.z1).toBe(false);
+    // Every open point of a coarse grid over the land stands no higher.
+    for (let gx = land.x0; gx <= land.x1; gx += 20) {
+      for (let gz = land.z0; gz <= land.z1; gz += 20) {
+        const open = !(gx >= top.x0 && gx < top.x1 && gz >= top.z0 && gz < top.z1);
+        if (open) {
+          expect(profile(gx, gz)).toBeLessThanOrEqual(profile(x, z));
+        }
+      }
+    }
+    // A bearing is clockwise from north, towards negative z; the pond lies south-east of the hill.
+    expect(stand!.bearing).toBeGreaterThan(90);
+    expect(stand!.bearing).toBeLessThan(180);
   });
 });

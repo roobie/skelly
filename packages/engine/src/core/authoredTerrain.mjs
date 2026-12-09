@@ -16,7 +16,10 @@
 
 export const LOT_APRON_M = 2;
 export const LOT_BLEND_M = 4;
-/** How far past its rectangle a lot shapes the ground. */
+/**
+ * How far past its rectangle a lot shapes the ground along an axis. The apron is square-cornered and the blend rounds
+ * it, so diagonally off a corner the reach is longer; `lotBlendDistance` measures it exactly.
+ */
 export const LOT_REACH_M = LOT_APRON_M + LOT_BLEND_M;
 const SITE_BLEND_M = 16;
 /** @param {number} t */
@@ -31,6 +34,18 @@ export const rectDistance = (r, x, z, cellSize = 0.5) => {
   const half = cellSize / 2;
   return Math.hypot(Math.max(r.x0 + half - x, 0, x - (r.x1 - half)), Math.max(r.z0 + half - z, 0, z - (r.z1 - half)));
 };
+/**
+ * How far a point lies past a lot's apron: the lot holds its floor at zero and shapes the ground below `LOT_BLEND_M`.
+ * @param {Rect} r
+ * @param {number} x
+ * @param {number} z
+ */
+export const lotBlendDistance = (r, x, z) =>
+  rectDistance(
+    { x0: r.x0 - LOT_APRON_M, x1: r.x1 + LOT_APRON_M, z0: r.z0 - LOT_APRON_M, z1: r.z1 + LOT_APRON_M },
+    x,
+    z,
+  );
 /** @param {readonly Point[]} points */
 export const hasSegment = (points) =>
   points.some((point, i) => {
@@ -164,18 +179,13 @@ export const lotHeight = (profile, lots, [x, z]) => {
   let pull = 0;
   let pulled = 0;
   for (const lot of lots) {
-    const r = lot.rect;
-    const apron = rectDistance(
-      { x0: r.x0 - LOT_APRON_M, x1: r.x1 + LOT_APRON_M, z0: r.z0 - LOT_APRON_M, z1: r.z1 + LOT_APRON_M },
-      x,
-      z,
-    );
+    const apron = lotBlendDistance(lot.rect, x, z);
     if (apron >= LOT_BLEND_M) {
       continue;
     }
     const weight = 1 - smoothstep(apron / LOT_BLEND_M);
     if (weight >= 1) {
-      const distance = rectDistance(r, x, z);
+      const distance = rectDistance(lot.rect, x, z);
       if (!holding || distance < nearest || (distance === nearest && lot.key < holding.key)) {
         holding = lot;
         nearest = distance;

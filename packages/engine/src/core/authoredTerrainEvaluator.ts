@@ -1,10 +1,11 @@
 import { inPolygon, type LayoutPoint } from './authoredLayout.ts';
 import {
   groundIndex,
+  LOT_BLEND_M,
   LOT_REACH_M,
+  lotBlendDistance,
   polylineDistance,
   polylineDistanceAt,
-  rectDistance,
   smoothstep,
 } from './authoredTerrain.mjs';
 import type { Chunk } from './chunk.ts';
@@ -148,7 +149,7 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   const buildingWeight = (buildings: readonly Rect[], xm: number, zm: number): number => {
     let weight = 1;
     for (const rect of buildings) {
-      const distance = Math.max(0, rectDistance(rect, xm, zm, s) - LOT_REACH_M);
+      const distance = Math.max(0, lotBlendDistance(rect, xm, zm) - LOT_BLEND_M);
       const candidate =
         topography.buildingMarginMetres === 0
           ? Number(distance > 0)

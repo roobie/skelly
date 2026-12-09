@@ -101,7 +101,7 @@ type FormRow = ReliefDef['forms'][number];
 
 /**
  * What is wrong with a relief's rows: a row whose steepest draw alone breaks the grade could never be placed, and one
- * wider than the land inside the calm edge could never fit. Two rows of one id would share a stream, and a shore under
+ * wider than the land inside the calm edge, or a line longer than it holds at any turn, could never fit. Two rows of one id would share a stream, and a shore under
  * a block draws no sand round the water, leaving its bed to read as a hole in the grass.
  */
 export const reliefIssues = (
@@ -134,24 +134,36 @@ export const reliefIssues = (
     ...relief.forms.map((row, index) => {
       const path = `.relief.forms[${index}]`;
       if (row.kind === 'hill') {
-        return { path, amount: row.riseMetres[1], width: row.radiusMetres[0], reach: row.radiusMetres[0] * 2 };
+        return {
+          path,
+          amount: row.riseMetres[1],
+          width: row.radiusMetres[0],
+          reach: row.radiusMetres[0] * 2,
+          long: false,
+        };
       }
       const amount = row.kind === 'ridge' ? row.riseMetres[1] : row.depthMetres[1];
-      return { path, amount, width: row.widthMetres[0], reach: row.widthMetres[0] * 2 };
+      const [width] = row.widthMetres;
+      // The straight draw is the shortest; laid along the diagonal the land leaves past its width on both sides.
+      const along = Math.hypot(Math.max(0, land.x1 - land.x0 - width * 2), Math.max(0, land.z1 - land.z0 - width * 2));
+      return { path, amount, width, reach: width * 2, long: row.lengthMetres[0] > along };
     }),
     ...relief.water.map((row, index) => ({
       path: `.relief.water[${index}]`,
       amount: row.depthMetres[1],
       width: row.radiusMetres[0],
       reach: (row.radiusMetres[0] + row.shoreMetres + LOT_REACH_M) * 2,
+      long: false,
     })),
   ];
-  for (const { path, amount, width, reach } of rows) {
+  for (const { path, amount, width, reach, long } of rows) {
     if ((FALLOFF_STEEPNESS * amount) / width > relief.maxGrade) {
       issues.push([path, `its steepest draw is steeper than maxGrade ${relief.maxGrade}`]);
     }
     if (reach > span) {
       issues.push([path, 'its smallest draw is wider than the land inside the calm edge']);
+    } else if (long) {
+      issues.push([path, 'its shortest draw is longer than the land inside the calm edge holds']);
     }
   }
   return issues;
@@ -428,9 +440,10 @@ const landPoints = (land: Rect): Point[] => {
 };
 
 /**
- * Where an overlook start stands, clear of every reserved rectangle: the open crest point nearest any body of water,
- * facing it. Without water it stands on the highest open crest point, facing the land's middle; when every crest is
- * reserved it takes the highest open point of the land instead. None only when the reservations cover the land.
+ * Where an overlook start stands, clear of every reserved rectangle: the open crest point nearest any body of water.
+ * Without water, or with every crest reserved, it takes the highest open crest point, or the highest open point of the
+ * land, so the look still opens over the land. It faces the nearest water, or the land's middle without any. None only
+ * when the reservations cover the land.
  */
 export const overlookStand = (
   relief: Relief,
@@ -438,27 +451,32 @@ export const overlookStand = (
   { land, profile }: { land: Rect; profile: (x: number, z: number) => number },
 ): { at: Point; bearing: number } | undefined => {
   const crests = crestPoints(relief.terrain).filter((at) => !reservedAt(reserved, at));
-  const open = crests.length > 0 ? crests : landPoints(land).filter((at) => !reservedAt(reserved, at));
   const centres = relief.water.map(({ water }): Point => {
     const rect = outlineRect(water.polygon);
     return [(rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2];
   });
-  let best: { at: Point; towards: Point; score: number } | undefined;
-  for (const at of open) {
-    const scored =
-      centres.length > 0
-        ? centres.map((towards) => ({ towards, score: Math.hypot(towards[0] - at[0], towards[1] - at[1]) }))
-        : [{ towards: [(land.x0 + land.x1) / 2, (land.z0 + land.z1) / 2] as Point, score: -profile(at[0], at[1]) }];
-    for (const { towards, score } of scored) {
-      if (!best || score < best.score) {
-        best = { at, towards, score };
-      }
-    }
-  }
-  if (!best) {
+  const distance = (from: Point, to: Point) => Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const nearestWater = (at: Point): { towards: Point; distance: number } | undefined =>
+    centres.reduce<{ towards: Point; distance: number } | undefined>((nearest, towards) => {
+      const away = distance(at, towards);
+      return !nearest || away < nearest.distance ? { towards, distance: away } : nearest;
+    }, undefined);
+  const highest = (points: readonly Point[]): Point | undefined =>
+    points.reduce<Point | undefined>(
+      (top, at) => (!top || profile(at[0], at[1]) > profile(top[0], top[1]) ? at : top),
+      undefined,
+    );
+  const stand =
+    centres.length > 0 && crests.length > 0
+      ? crests.reduce((nearest, point) =>
+          nearestWater(point)!.distance < nearestWater(nearest)!.distance ? point : nearest,
+        )
+      : highest(crests.length > 0 ? crests : landPoints(land).filter((point) => !reservedAt(reserved, point)));
+  if (!stand) {
     return undefined;
   }
+  const facing = nearestWater(stand)?.towards ?? ([(land.x0 + land.x1) / 2, (land.z0 + land.z1) / 2] as Point);
   // A bearing is clockwise from north, which is towards negative z.
-  const bearing = (Math.atan2(best.towards[0] - best.at[0], -(best.towards[1] - best.at[1])) * 180) / Math.PI;
-  return { at: best.at, bearing: (bearing + 360) % 360 };
+  const bearing = (Math.atan2(facing[0] - stand[0], -(facing[1] - stand[1])) * 180) / Math.PI;
+  return { at: stand, bearing: (bearing + 360) % 360 };
 };

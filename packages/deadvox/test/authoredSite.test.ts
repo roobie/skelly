@@ -10,9 +10,9 @@ import {
   LOT_BLEND_M,
   LOT_REACH_M,
   layoutHeight,
+  lotBlendDistance,
   polylineDistance,
   profileHeight,
-  rectDistance,
 } from '@skelly/engine/internal/core/authoredTerrain.mjs';
 import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
 import { couldFit } from '@skelly/engine/internal/core/items.ts';
@@ -377,7 +377,7 @@ const expectLotReachUnnoised = (terrain: AuthoredTerrainCase): void => {
       ) {
         const centreX = (x + 0.5) * scale.blockSize;
         const centreZ = (z + 0.5) * scale.blockSize;
-        if (rectDistance(bounds, centreX, centreZ, scale.blockSize) <= LOT_REACH_M) {
+        if (lotBlendDistance(bounds, centreX, centreZ) < LOT_BLEND_M) {
           expectAuthoredSiteHeight(terrain, x, z);
           checked += 1;
         }

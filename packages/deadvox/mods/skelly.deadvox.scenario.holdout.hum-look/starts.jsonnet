@@ -21,7 +21,7 @@ local half = std.floor(reach / (2 * std.sqrt(2)) * 2) / 2;
   scenarios: [holdout + {
     id: 'holdout_hum',
     bounds: { x0: -half, z0: -half, x1: half, z1: half },
-    // A square sized to the hum holds no landform inside Holdout's calm edge, and the look tests hearing, not land.
+    // Holdout's landforms are sized to its land, so a look that shrinks its bounds hides the relief.
     relief:: null,
     start: { ask: 'power_plant' },
     asks: [{ kind: 'place', id: 'power_plant', template: site.plant.plant.id }],

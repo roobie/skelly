@@ -6,7 +6,7 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
   scenario: site.scenario(site.waveDay) + {
     id: 'holdout_restoration',
     bounds: { x0: -120, z0: -120, x1: 120, z1: 120 },
-    // Hidden: the plant here has no fixed spot and so no calm ground, and the look checks restoration, not land.
+    // Holdout's landforms are sized to its land, so a look that shrinks its bounds hides the relief.
     relief:: null,
     start: { ask: 'power_plant' },
     asks: [
