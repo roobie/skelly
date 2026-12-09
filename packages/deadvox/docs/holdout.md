@@ -128,7 +128,8 @@ follow #2350. `test/holdoutCompounds.test.ts` proves of every large site that it
 that its perimeter and every inner barrier are shut but for their openings, and that every building's
 entrance is reachable through each gate alone; and of the run that each great prize stands exactly
 once, in its large site, and ranks a tier above any other building there, so the prize stays the
-find worth the crossing. It walks each plan alone on one cell; the whole-cell check needs the whole
+find worth the crossing. It walks each plan alone, in one cell of a small empty land so that its gates
+open onto land as in play; the whole-cell check needs the whole
 land composed, so it runs only under the sweep gate (`AGENTS.md`, "Tests").
 
 The military complex is the army's camp behind a chain-link fence. Its plan follows how garrison

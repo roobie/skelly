@@ -170,6 +170,12 @@
               "template": "military_barrack_block_build"
             },
             {
+              "at": [42, 34],
+              "id": "command_post",
+              "rotation": 180,
+              "template": "military_command_post"
+            },
+            {
               "at": [5, 5],
               "id": "vehicle_shed",
               "rotation": 90,
@@ -720,9 +726,15 @@
               "template": "industry_goods_shed_build"
             },
             {
-              "at": [5, 12],
-              "id": "specimen_pens",
+              "at": [2, 4],
+              "id": "holding_pen",
               "rotation": 0,
+              "template": "campus_holding_pen"
+            },
+            {
+              "at": [10, 33],
+              "id": "specimen_pens",
+              "rotation": 90,
               "template": "campus_specimen_pens"
             },
             {
