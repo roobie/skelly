@@ -372,6 +372,34 @@ describe('house supply and player controls', () => {
     expect(f.session.power!.sounds()).toEqual([]);
   });
 
+  it('cuts what a ruined breaker still standing fed, keeping its switch closed', () => {
+    const f = fixture();
+    const breaker = f.control('switch');
+    expect(f.powered().some(Boolean)).toBe(true);
+    expect(f.session.entities.ruin(breaker)).toBe('ruined');
+    expect(f.session.entities.byUid(breaker.uid)).toBe(breaker);
+    expect(f.powered().some(Boolean)).toBe(false);
+    expect(f.session.power!.control(breaker)?.enabled).toBe(true);
+  });
+
+  it('neither charges nor reports stored energy from a ruined battery still standing', () => {
+    const f = fixture(43_200);
+    const batteryDevice = devices.find((device) => kind(device) === 'battery')!;
+    const battery = [...f.session.entities.records].find((entity) => entity.type === batteryDevice.type)!;
+    const stored = () =>
+      f.session.power!.network.snapshot().devices.find((device) => device.type === batteryDevice.type)!
+        .storedMicrojoules;
+    f.session.frame(1);
+    expect(stored()).toBeGreaterThan(0);
+    expect(f.session.entities.ruin(battery)).toBe('ruined');
+    expect(f.session.entities.byUid(battery.uid)).toBe(battery);
+    const left = stored();
+    f.session.frame(1);
+    expect(stored()).toBe(left);
+    const { id } = f.session.power!.network.snapshot().devices.find((device) => device.type === batteryDevice.type)!;
+    expect(f.session.power!.network.load(id).stored).toBe(false);
+  });
+
   // Each row commands the opposite of the piece's found state, so an accepted command would change power.
   it.each([
     ['generator', true],

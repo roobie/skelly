@@ -8,7 +8,7 @@ import type { Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
 import type { DayCycle } from './dayPhase.ts';
 import type { FurniturePart } from './furniturePick.ts';
-import { type HousingSlotView, requirementFailures } from './housing.ts';
+import { requirementFailures } from './housing.ts';
 import type { Inventory, Target } from './inventory.ts';
 import { type ConditionBand, conditionBand, type Item } from './items.ts';
 import { takeBackTarget } from './options.ts';
@@ -170,7 +170,7 @@ interface Wired {
 /**
  * A building's wiring, per grid: every source joins the grid's first source, switches follow it in series, and every
  * consumer hangs off the last switch. A grid without a source is still wired, from its first switch or else its first
- * consumer, so a cable into any of its pieces feeds the rest. A placement's own switch that no longer stands in its
+ * consumer, so a cable into any of its pieces feeds the rest. A placement's own switch that does not stand intact in its
  * grid, lifted, moved out or ruined, reads as open: what it fed stays cut off from what fed it.
  */
 const buildingWires = (pieces: readonly Wired[]): PowerLink[] => {
@@ -555,11 +555,13 @@ export class SitePower {
   /**
    * Derives the links from where the pieces stand and the live cables between them, and places the lamps, hums and
    * cables that follow the pieces. Every change to a powered piece rebuilds them, so a moved piece never carries its
-   * old wiring.
+   * old wiring. A piece that is not `intact` is wired to nothing, while its switch keeps the player's setting.
    */
   private relink(): PowerLink[] {
     const pieces = this.wiredPieces();
-    const cableLinks = this.indexCables();
+    const cableLinks = this.indexCables().filter(({ from, to }) =>
+      [from, to].every((id) => this.intact(this.members.get(id)!)),
+    );
     this.wired = new Set(pieces.filter(({ present }) => present).map(({ id }) => id));
     for (const { from, to } of cableLinks) {
       this.wired.add(from).add(to);
@@ -576,12 +578,15 @@ export class SitePower {
     return [...buildingWires(pieces), ...cableLinks];
   }
 
-  /** Each member in the grid it stands in, and each placement's own switch that no longer stands in its grid. */
+  /**
+   * Each `intact` member in the grid it stands in, and each placement's own switch that does not stand intact in its
+   * grid.
+   */
   private wiredPieces(): Wired[] {
     const pieces: Wired[] = [];
     for (const member of this.members.values()) {
       const { kind } = this.registry.powerDevices.get(this.registry.furniture.get(member.type)!.power!.device)!;
-      const grid = this.gridOf(member);
+      const grid = this.intact(member) ? this.gridOf(member) : undefined;
       if (grid !== undefined) {
         pieces.push({ id: member.id, kind, grid, present: true });
       }
@@ -622,41 +627,49 @@ export class SitePower {
   }
 
   /**
-   * Whether a device can take part now. Every piece must stand unruined, or, authored, not have streamed in yet: a
-   * carried, gone or ruined piece neither produces, stores nor draws, even a ruined one still standing because its
-   * drops have no room. A source with required parts produces only while its housing also holds no service job and
-   * fails no requirement; an authored housing must also stand where and as it was placed. A housing that fell, slid or
-   * was set down elsewhere keeps its origin index, so its current position is what shows it moved. Before its column
-   * arrives, an authored piece is still the untouched baseline it will arrive as, so a plant beyond the streamed
-   * columns produces by those parts; after, a missing piece is gone. Derived on every balance and never saved, so
-   * reload cannot disagree with the parts.
+   * Whether a member's piece is there to take part: standing unruined, or, authored, not streamed in yet. A carried,
+   * gone or ruined piece is wired to nothing and neither produces, stores nor draws, even a ruined one still standing
+   * because its drops have no room. Before its column arrives, an authored piece is still the untouched baseline it will
+   * arrive as; after, a missing piece is gone. Every change to it runs through `aroundChange`, which rewires.
    */
-  private available(id: string): boolean {
-    const member = this.members.get(id);
+  private intact(member: Member): boolean {
     const tracking = this.tracking();
-    if (!(member && tracking)) {
+    if (!tracking) {
       return true;
     }
     const { entities } = tracking.inventory;
-    const { authored } = member;
     const entity = this.entityOf(member);
-    const unarrived = authored !== undefined && !tracking.arrived(authored.pos);
-    const ruined = entity !== undefined && (entity.damage ?? 0) >= entities.defOf(entity).breach.durability;
-    if (!this.modules.has(id)) {
-      return entity ? entities.stands(entity) && !ruined : unarrived;
+    if (!entity) {
+      return member.authored !== undefined && !tracking.arrived(member.authored.pos);
     }
-    let view: readonly HousingSlotView[];
-    if (entity) {
-      const stands = authored ? this.standsAsPlaced(authored, entity) : entities.stands(entity);
-      if (!stands || entity.work || ruined) {
-        return false;
-      }
-      view = entities.housingView(entity);
-    } else if (unarrived) {
-      view = entities.housingView({ type: authored!.type, origin: authored!.pos });
-    } else {
+    return entities.stands(entity) && (entity.damage ?? 0) < entities.defOf(entity).breach.durability;
+  }
+
+  /**
+   * Whether a device can take part now: its piece is `intact`, and a source with required parts also has a housing
+   * that holds no service job and fails no requirement; an authored housing must also stand where and as it was placed.
+   * A housing that fell, slid or was set down elsewhere keeps its origin index, so its current position is what shows it
+   * moved. A housing not streamed in yet produces by its baseline parts, so a plant beyond the streamed columns runs.
+   * Derived on every balance and never saved, so reload cannot disagree with the parts.
+   */
+  private available(id: string): boolean {
+    const member = this.members.get(id);
+    if (!(member && this.tracking())) {
+      return true;
+    }
+    if (!this.intact(member)) {
       return false;
     }
+    if (!this.modules.has(id)) {
+      return true;
+    }
+    const { entities } = this.tracking()!.inventory;
+    const { authored } = member;
+    const entity = this.entityOf(member);
+    if (entity && ((authored && !this.standsAsPlaced(authored, entity)) || entity.work)) {
+      return false;
+    }
+    const view = entities.housingView(entity ?? { type: authored!.type, origin: authored!.pos });
     const { requires } = this.registry.furniture.get(member.type)!.power!;
     return requirementFailures(view, requires!).length === 0;
   }
