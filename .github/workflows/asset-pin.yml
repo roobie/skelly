@@ -145,7 +145,7 @@ jobs:
               echo '~~~'
             fi
             echo
-            echo '<details><summary><code>validate</code> output, base to head (capped; full outputs in the run's artifact)</summary>'
+            echo '<details><summary><code>validate</code> output, base to head (capped; full outputs in the run artifact)</summary>'
             echo
             echo '~~~diff'
             if [ -f "$evidence/base-validate.txt" ] && [ -f "$evidence/head-validate.txt" ]; then
