@@ -609,35 +609,8 @@ const assemblyFitIssues = (
 };
 
 /**
- * A briefed assembly is a whole building on its own plot, so no slot of another assembly may place one, by its own
- * choices or through its pool. A scenario that names a building once, such as a great prize, then knows no assembly
- * it draws holds another copy inside.
- */
-const briefedSlotIssues = (registry: Registry, assembly: MapAssemblyDef): BriefIssue[] =>
-  assembly.slots.flatMap((slot, index) => {
-    const rows = slot.choices ?? (slot.pool === undefined ? undefined : registry.mapPools.get(slot.pool)?.choices);
-    return (rows ?? []).flatMap(({ ref }, row): BriefIssue[] => {
-      const brief = ref.kind === 'assembly' ? registry.mapAssemblies.get(ref.id)?.brief : undefined;
-      if (brief === undefined) {
-        return [];
-      }
-      const [path, by] = slot.choices
-        ? [`.slots[${index}].choices[${row}].ref`, 'chooses']
-        : [`.slots[${index}].pool`, `draws, through pool "${slot.pool}",`];
-      return [
-        {
-          section: 'mapAssemblies',
-          id: assembly.id,
-          path,
-          message: `slot "${slot.id}" ${by} assembly "${ref.id}", which answers brief "${brief}" as a whole building`,
-        },
-      ];
-    });
-  });
-
-/**
  * A setting's standards and a brief's setting, tags, settlement kinds, styles and services resolve, an assembly's brief
- * exists, an assembly fits the brief it names, and no slot places a briefed assembly. A service resolves when some furniture serves it. With `fits`, an
+ * exists, and an assembly fits the brief it names. A service resolves when some furniture serves it. With `fits`, an
  * assembly's placed rules in a style are reused from an earlier registry that read alike; see `registryReads.ts`,
  * `RegistryReadMemo`.
  */
@@ -697,7 +670,6 @@ export const buildingBriefIssues = (registry: Registry, fits?: RegistryReadMemo<
     }
   }
   for (const assembly of registry.mapAssemblies.values()) {
-    issues.push(...briefedSlotIssues(registry, assembly));
     if (assembly.brief === undefined) {
       continue;
     }

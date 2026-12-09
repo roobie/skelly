@@ -114,7 +114,11 @@ The land has one armoury and one closed laboratory in every run: they are its tw
 run without either would have no far goal. Each stands in a large site, the armoury in the military
 complex and the laboratory in the research campus, behind a barrier of its own, rather than alone in a
 cell, so the prize sits behind the site's occupants. A large site is asked for once, so a run has
-exactly one of each, and the fill's pools hold neither. Both large sites lean to the far cells, as the
+exactly one of each, and nothing else Holdout places holds either: no pool its asks draw from, and no
+slot of a building it places, however deeply nested. The guarantee covers only what Holdout can place,
+because a prize is an ordinary briefed building: another scenario may draw armouries from a pool of
+its own, and briefed buildings nest by design, as a rural plot holds its house; see
+`docs/building-pathway.md`, "Worked example: rural plot". Both large sites lean to the far cells, as the
 prizes in them do, and the military complex, asked first, takes its cell first; see
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
 
@@ -126,7 +130,8 @@ than one way in. Its fences, walls and gates come from one kit, so every site cl
 follow #2350. `test/holdoutCompounds.test.ts` proves of every large site that it takes one whole cell,
 that its perimeter and every inner barrier are shut but for their openings, and that every building's
 entrance is reachable through each gate alone; and of the run that each great prize stands exactly
-once, in its large site.
+once, in its large site, walking what Holdout can place from its asks' pools and named buildings down
+through every slot; see `test/holdoutCompounds.test.ts`, `unnamedPlacements`.
 
 The military complex is the army's camp behind a chain-link fence. Its plan follows how garrison
 compounds are laid out: a living half by the main gate, with a guardhouse beside the road in and

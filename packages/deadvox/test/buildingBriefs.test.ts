@@ -41,11 +41,7 @@ const briefIssues = (data: Record<string, unknown>, setting: Record<string, unkn
     },
   ]);
   return [...issues, ...authoringIssues(registry)].filter(
-    ({ path }) =>
-      path.startsWith('buildingBriefs') ||
-      path.startsWith('worldSettings') ||
-      path.endsWith('.brief') ||
-      path.includes('.slots['),
+    ({ path }) => path.startsWith('buildingBriefs') || path.startsWith('worldSettings') || path.endsWith('.brief'),
   );
 };
 
@@ -123,57 +119,6 @@ describe('building briefs', () => {
         path: 'buildingBriefs[0].program.room.serves[0]',
         message: 'no furniture serves "fixture_service"',
       },
-    ]);
-  });
-
-  it('reports a slot that places a briefed assembly, by its own choices or through its pool', () => {
-    const assembly = (id: string, overrides: Record<string, unknown> = {}) => ({
-      id,
-      lootContext: fixtureLootContext(),
-      size: [1, 1, 1],
-      slots: [],
-      joins: [],
-      anchors: {},
-      ports: [],
-      ...overrides,
-    });
-    const slot = (id: string, source: Record<string, unknown>) => ({
-      id,
-      at: [0, 0, 0],
-      size: [1, 1, 1],
-      turn: 0,
-      ...source,
-    });
-    const issues = briefIssues({
-      buildingBriefs: [brief('fixture_brief')],
-      mapPools: [
-        {
-          id: 'fixture_pool',
-          choices: [
-            { ref: { kind: 'assembly', id: 'fixture_part' }, weight: 1 },
-            { ref: { kind: 'assembly', id: 'fixture_answer' }, weight: 1 },
-          ],
-        },
-      ],
-      mapAssemblies: [
-        assembly('fixture_answer', { brief: 'fixture_brief' }),
-        assembly('fixture_part'),
-        assembly('fixture_outer', {
-          slots: [
-            slot('chosen', {
-              choices: [
-                { ref: { kind: 'assembly', id: 'fixture_part' }, weight: 1 },
-                { ref: { kind: 'assembly', id: 'fixture_answer' }, weight: 1 },
-              ],
-            }),
-            slot('drawn', { pool: 'fixture_pool' }),
-          ],
-        }),
-      ],
-    });
-    expect(issues.filter(({ path }) => path.startsWith('mapAssemblies[2].slots')).map(({ path }) => path)).toEqual([
-      'mapAssemblies[2].slots[0].choices[1].ref',
-      'mapAssemblies[2].slots[1].pool',
     ]);
   });
 });

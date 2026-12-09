@@ -4,9 +4,10 @@
 // `docs/holdout.md`, "Large sites".
 import { buildingFootprint, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
-import { askPools } from '@skelly/engine/internal/core/scenarioComposition.ts';
-import type { CompoundAskDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
-import { turned } from '@skelly/engine/internal/core/templates.ts';
+import { askPools, askTemplates } from '@skelly/engine/internal/core/scenarioComposition.ts';
+import type { ComposedSiteDef, CompoundAskDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
+import type { MapAssemblyDef, MapPoolDef } from '@skelly/engine/internal/core/schema.ts';
+import { kitSlotChoices, turned } from '@skelly/engine/internal/core/templates.ts';
 import { describe, expect, it } from 'vitest';
 import { startupContent } from './baseRegistry.ts';
 
@@ -361,6 +362,51 @@ describe.each(compounds.flatMap((ask) => PARITIES.map((parity) => [ask.id, parit
   },
 );
 
+type Registry = typeof registry;
+
+/**
+ * Every way `asks` can place one of `prizes` other than by naming it: a row of a pool an ask draws from, or a slot of
+ * any building they place, followed down through nested assemblies, each with the path that reaches it.
+ */
+const unnamedPlacements = (
+  content: Registry,
+  asks: readonly ComposedSiteDef['asks'][number][],
+  prizes: ReadonlySet<string>,
+): string[] => {
+  const found: string[] = [];
+  const walked = new Set<string>();
+  const walkSlots = (id: string, via: string) => {
+    if (walked.has(id)) {
+      return;
+    }
+    walked.add(id);
+    for (const slot of content.mapAssemblies.get(id)?.slots ?? []) {
+      for (const { ref } of kitSlotChoices(content, slot)) {
+        if (ref.kind === 'assembly') {
+          reach(ref.id, `${via} > ${id} slot ${slot.id}`);
+        }
+      }
+    }
+  };
+  const reach = (id: string, via: string) => {
+    if (prizes.has(id)) {
+      found.push(`${via}: ${id}`);
+    }
+    walkSlots(id, via);
+  };
+  for (const ask of asks) {
+    for (const template of askTemplates(ask)) {
+      walkSlots(template, `ask ${ask.id}`);
+    }
+    for (const pool of askPools(ask)) {
+      for (const { ref } of content.mapPools.get(pool)?.choices ?? []) {
+        reach(ref.id, `ask ${ask.id} pool ${pool}`);
+      }
+    }
+  }
+  return found;
+};
+
 /** The land's great prizes, each by the brief its buildings answer. */
 const PRIZES = [
   { prize: 'the closed laboratory', brief: 'research_block' },
@@ -373,16 +419,10 @@ describe.each(PRIZES)('$prize', ({ brief }) => {
     [...registry.mapAssemblies.values()].filter((assembly) => assembly.brief === brief).map(({ id }) => id),
   );
 
-  it('is in no map pool Holdout draws from, so no draw ever adds one', () => {
+  it('stands in no pool Holdout draws from and no slot of what it places, so nothing but its ask adds one', () => {
     expect(prizes.size, 'some assembly answers the prize').toBeGreaterThan(0);
-    const pools = new Set(scenario.asks.flatMap(askPools));
-    expect(pools.size, 'Holdout draws from some pool').toBeGreaterThan(0);
-    const drawn = [...pools].flatMap((id) =>
-      (registry.mapPools.get(id)?.choices ?? [])
-        .filter(({ ref }) => prizes.has(ref.id))
-        .map(({ ref }) => `${id}: ${ref.id}`),
-    );
-    expect(drawn).toEqual([]);
+    expect(scenario.asks.flatMap(askPools).length, 'Holdout draws from some pool').toBeGreaterThan(0);
+    expect(unnamedPlacements(registry, scenario.asks, prizes)).toEqual([]);
   });
 
   it('is named by exactly one ask, as a child of a large site, so every run holds one', () => {
@@ -397,4 +437,39 @@ describe.each(PRIZES)('$prize', ({ brief }) => {
     });
     expect(named, 'the asks that name the prize').toEqual([expect.objectContaining({ kind: 'compound' })]);
   });
+});
+
+it('finds a prize a drawn building holds through nested slots, by choice and by slot pool', () => {
+  const prize = [...registry.mapAssemblies.values()].find((assembly) => assembly.brief === PRIZES[0].brief)!;
+  const shell = [...registry.mapAssemblies.values()].find((assembly) => assembly.brief === undefined)!;
+  const slot = { id: 'nested', at: [0, 0, 0] as [number, number, number], size: shell.size, turn: 0 as const };
+  const assemblies: MapAssemblyDef[] = [
+    {
+      ...shell,
+      id: 'fixture_outer',
+      slots: [{ ...slot, choices: [{ ref: { kind: 'assembly', id: 'fixture_inner' }, weight: 1 }] }],
+    },
+    { ...shell, id: 'fixture_inner', slots: [{ ...slot, pool: 'fixture_slot_pool' }] },
+  ];
+  const pool = (id: string, ref: string): MapPoolDef => ({
+    id,
+    choices: [{ ref: { kind: 'assembly', id: ref }, weight: 1 }],
+  });
+  const content: Registry = {
+    ...registry,
+    mapAssemblies: new Map([
+      ...registry.mapAssemblies,
+      ...assemblies.map((assembly) => [assembly.id, assembly] as const),
+    ]),
+    mapPools: new Map([
+      ...registry.mapPools,
+      ...[pool('fixture_ask_pool', 'fixture_outer'), pool('fixture_slot_pool', prize.id)].map(
+        (row) => [row.id, row] as const,
+      ),
+    ]),
+  };
+  const ask = { kind: 'place' as const, id: 'fixture_ask', pool: 'fixture_ask_pool', supplies: [] };
+  expect(unnamedPlacements(content, [ask], new Set([prize.id]))).toEqual([
+    `ask fixture_ask pool fixture_ask_pool > fixture_outer slot nested > fixture_inner slot nested: ${prize.id}`,
+  ]);
 });

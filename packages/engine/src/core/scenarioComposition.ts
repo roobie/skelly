@@ -517,9 +517,13 @@ export const askPools = (ask: Ask): string[] => {
   }
 };
 
+/** The templates and map assemblies a composed site's ask names outright: its own, or each of its compound children's. */
+export const askTemplates = (ask: Ask): string[] =>
+  askSingles(ask).flatMap(({ template }) => (template === undefined ? [] : [template]));
+
 /** Every building a composed site's ask may place: each template it names, and each row of every pool it can draw from. */
 const askSources = (registry: Registry, ask: Ask): string[] => [
-  ...askSingles(ask).flatMap(({ template }) => (template === undefined ? [] : [template])),
+  ...askTemplates(ask),
   ...poolSources(registry, askPools(ask)),
 ];
 
