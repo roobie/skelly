@@ -11,6 +11,7 @@ local doll = import 'doll.libsonnet';
     bodyMassKg: body.bodyMassKg,
     // The simulation sees from where the drawn figure's eyes stand.
     eye: doll.standingHeight('eye_left'),
+    chestEyeFraction: 0.62,
     walk: 1.8,
     jog: 4.3,
     sprint: 6.5,

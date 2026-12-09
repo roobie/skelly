@@ -13,20 +13,35 @@ import type { Inventory, Location, Pile } from './inventory.ts';
 import type { Item } from './items.ts';
 import { itemRoots, walkItemTree } from './itemTree.ts';
 import type { Body } from './physics.ts';
+import type { PlayerStance } from './playerStance.ts';
 import { raycast, type SolidAt } from './raycast.ts';
-import type { InventoryTuningDef, SenseDef } from './schema.ts';
+import type { InventoryTuningDef, PlayerDef } from './schema.ts';
 import { shutAway } from './vehicleInstances.ts';
 
 /** The reach distances, in metres; required core content guarantees the row. */
 export const reachTuning = (registry: Registry): InventoryTuningDef => claimed(registry.inventory, 'player')!;
 
-/** The chest stands at a fixed fraction of the eye height, so every stance moves it with the eye. */
-export const chestHeightMetres = (eyeHeightMetres: number, senses: Pick<SenseDef, 'chestEyeFraction'>): number =>
-  eyeHeightMetres * senses.chestEyeFraction;
+/** The body content that places the chest: the standing eye, each lowered stance's eye drop and the chest fraction. */
+export type ChestAnatomy = Pick<PlayerDef, 'eye' | 'chestEyeFraction' | 'crouch' | 'prone'>;
 
-/** A standing body's chest above its feet: the chest rule at the standing figure's eye. */
-export const standingChestMetres = (registry: Registry): number =>
-  chestHeightMetres(claimed(registry.player, 'player')!.eye, claimed(registry.senses, 'player')!);
+/**
+ * The chest a stance holds above the feet: a fixed fraction of that stance's eye height, all body content. Only the
+ * stance places it; look, lean and sights move the posed eye but never the chest (`packages/deadvox/DESIGN.md`,
+ * "Crouching and lying prone").
+ */
+export const stanceChestMetres = (anatomy: ChestAnatomy, stance: PlayerStance): number => {
+  const drop = stance === 'standing' ? 0 : anatomy[stance === 'crouching' ? 'crouch' : 'prone'].eyeDropMetres;
+  return (anatomy.eye - drop) * anatomy.chestEyeFraction;
+};
+
+/** A standing body's chest above its feet, for a reacher with no body of its own. */
+export const standingChestMetres = (registry: Registry): number => {
+  const anatomy = claimed(registry.player, 'player');
+  if (!anatomy) {
+    throw new Error('Missing player tuning');
+  }
+  return stanceChestMetres(anatomy, 'standing');
+};
 
 export interface ReachPlayer {
   readonly inventory: Inventory;
@@ -34,7 +49,7 @@ export interface ReachPlayer {
   readonly position: Vec3;
   readonly blockSize: number;
   /**
-   * The chest above the feet, in metres, where every reach starts. A getter may follow the live body through its
+   * The chest above the feet, in metres, where every reach starts (`stanceChestMetres`). A session's follows its
    * stance and any stance change; a reacher with no body stands (`standingChestMetres`).
    */
   readonly chestHeightMetres: number;
@@ -292,13 +307,10 @@ const snapshots = new WeakMap<ReachPlayer, Cached>();
  * and scalar state (Inventory.version). Options are derived afresh from it;
  * commands must revalidate against the live policy, not authorize from this view.
  */
-export const reach = (live: ReachPlayer): ReachSnapshot => {
-  // One reading of the live body serves the whole snapshot: a session's chest poses its figure, and the sorts below
-  // would otherwise pose it again for every comparison.
-  const player: ReachPlayer = { ...live };
+export const reach = (player: ReachPlayer): ReachSnapshot => {
   const { inventory, position, blockSize } = player;
   const origin = reachOrigin(player);
-  const previous = snapshots.get(live);
+  const previous = snapshots.get(player);
   if (
     previous &&
     previous.inventoryVersion === inventory.version &&
@@ -367,7 +379,7 @@ export const reach = (live: ReachPlayer): ReachSnapshot => {
     );
   const snapshot: ReachSnapshot = {
     deadBodies,
-    player: live,
+    player,
     origin,
     feet: [Math.floor(position[0]), Math.floor(position[1] + 0.01), Math.floor(position[2])],
     entries,
@@ -376,7 +388,7 @@ export const reach = (live: ReachPlayer): ReachSnapshot => {
     vehicleContainers,
     workstations,
   };
-  snapshots.set(live, {
+  snapshots.set(player, {
     inventoryVersion: inventory.version,
     entityVersion: inventory.entities.version,
     vehicleVersion: inventory.vehicles.version,

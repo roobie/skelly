@@ -1,11 +1,13 @@
 import { requireDayCycle } from '@skelly/engine/content';
 import type { AcidSpitRelease } from '@skelly/engine/internal/core/actorSystem.ts';
+import { stanceChestMetres } from '@skelly/engine/internal/core/reach.ts';
 import { acidSpitWindupProgress } from '@skelly/engine/pose';
 import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { PLAYER, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
@@ -31,6 +33,7 @@ const sensed = (pos: Vec3, movement: PlayerSense['movement'] = 'still'): PlayerS
   lit: false,
   lightSeenFrom: 40,
   eyeHeightMetres: 1.3,
+  chestHeightMetres: FIXTURE_CHEST_METRES,
   stance: 'standing',
 });
 
@@ -146,11 +149,14 @@ describe('acid spit', () => {
   });
 
   it('lets low cover that clears a standing chest block a crouched one, so a crouched player draws no spit', () => {
+    const stanceOf = (crouching: boolean) => (crouching ? ('crouching' as const) : ('standing' as const));
     const eyeMetres = (crouching: boolean) => PLAYER.eye - (crouching ? PLAYER.crouch.eyeDropMetres : 0);
+    const chestMetres = (crouching: boolean) => stanceChestMetres(PLAYER, stanceOf(crouching));
     const stanceAt = (feet: Vec3, crouching: boolean) => () => ({
       ...sensed(feet),
-      stance: crouching ? ('crouching' as const) : ('standing' as const),
+      stance: stanceOf(crouching),
       eyeHeightMetres: eyeMetres(crouching),
+      chestHeightMetres: chestMetres(crouching),
     });
 
     // Whole-block cover must pass over the crouched eye, so sight holds and the wind-up starts, and over the
@@ -162,24 +168,22 @@ describe('acid spit', () => {
       frames(open.system, WIND_FRAMES + 5);
       const [{ origin }] = open.releases as [AcidSpitRelease];
       const eye: Vec3 = [watcher.body.pos[0], watcher.body.pos[1] + ACID.eyeHeightMetres / BLOCK_SIZE, 0];
-      const heightAt = (from: Vec3, x: number, crouching: boolean, fraction: number) => {
-        const target = feet[1] + (eyeMetres(crouching) * fraction) / BLOCK_SIZE;
+      const heightAt = (from: Vec3, x: number, metres: number) => {
+        const target = feet[1] + metres / BLOCK_SIZE;
         return from[1] + ((target - from[1]) * (x - from[0])) / (feet[0] - from[0]);
       };
-      const chest = TEST_SENSE_TUNING.chestEyeFraction;
       // Lines fall toward the player, so a column's near edge is its lowest point and its far edge its highest.
       const columns = [...new Array(Math.max(0, Math.floor(origin[0]) - 1)).keys()].map((index) => {
         const x = index + 1;
-        return { level: feet, column: x, top: Math.floor(heightAt(origin, x + 0.5, true, chest)) };
+        return { level: feet, column: x, top: Math.floor(heightAt(origin, x + 0.5, chestMetres(true))) };
       });
       return columns.find(({ column: x, top: block }) => {
-        const clears = (from: Vec3, crouching: boolean, fraction: number) =>
-          heightAt(from, x, crouching, fraction) >= block + 1;
+        const clears = (from: Vec3, metres: number) => heightAt(from, x, metres) >= block + 1;
         return (
           block >= 1 &&
-          heightAt(origin, x + 1, true, chest) < block + 1 &&
-          clears(origin, false, chest) &&
-          clears(eye, true, 1)
+          heightAt(origin, x + 1, chestMetres(true)) < block + 1 &&
+          clears(origin, chestMetres(false)) &&
+          clears(eye, eyeMetres(true))
         );
       });
     };

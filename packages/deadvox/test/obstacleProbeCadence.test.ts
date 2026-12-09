@@ -7,6 +7,7 @@ import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
 import { bashStrikeFixture } from './fixtures/bodyStrike.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -69,6 +70,7 @@ const chaseHeldUp = (
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   });
   const system = new ActorSystem({
@@ -260,6 +262,7 @@ const closingRoute = (interval: number, owner: ClosureOwner) => {
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   });
   const system = new ActorSystem({
@@ -340,6 +343,7 @@ it('keeps a chaser brushing a passable piece on one probe per interval through c
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   });
   const type = {
@@ -410,6 +414,7 @@ it('coalesces chunk changes per chunk while actors are frozen and ends a nearby 
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   });
   const type = {

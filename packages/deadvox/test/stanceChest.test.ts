@@ -1,5 +1,5 @@
-import { chestHeightMetres, pileDistance, reachTuning } from '@skelly/engine/internal/core/reach.ts';
-import { playerSenseTuning } from '@skelly/engine/internal/game/player.ts';
+import { pileDistance, reachTuning, stanceChestMetres } from '@skelly/engine/internal/core/reach.ts';
+import { playerTuning } from '@skelly/engine/internal/game/player.ts';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
@@ -8,10 +8,10 @@ import { baseRegistryWith } from './baseRegistry.ts';
 
 const registry = baseRegistryWith([
   {
-    source: 'stance-reach-fixture',
+    source: 'stance-chest-fixture',
     data: {
       items: [
-        { id: 'stance_reach_token', name: 'Token', category: 'tool', workInProgress: false, weight: 1, size: [1, 1] },
+        { id: 'stance_chest_token', name: 'Token', category: 'tool', workInProgress: false, weight: 1, size: [1, 1] },
       ],
     },
   },
@@ -23,10 +23,12 @@ const OBSTRUCTION_X = 2;
 const PILE: Vec3 = [OBSTRUCTION_X + 1, 1, 0];
 const FLOOR = 6;
 const SETTLE_FRAMES = 240;
+/** Look pitches from far down to far up, in radians, as the mouse can hold them. */
+const PITCHES = [-1.4, -1.2, -0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9, 1.2, 1.4];
 
 type Obstruction = (x: number, y: number, z: number) => boolean;
 
-const reachSession = (obstruction: Obstruction) => {
+const chestSession = (obstruction: Obstruction, pilePos: Vec3 = PILE) => {
   const world = new World();
   const stone = registry.blockIds.get('stone')!;
   for (let x = -FLOOR; x <= FLOOR; x++) {
@@ -40,6 +42,7 @@ const reachSession = (obstruction: Obstruction) => {
     }
   }
   let toggle: 'prone' | undefined;
+  let pitch = 0;
   const isSolid = (x: number, y: number, z: number) => registry.blocks[world.getBlock(x, y, z)]?.solid === true;
   const session = createSession({
     registry,
@@ -61,7 +64,7 @@ const reachSession = (obstruction: Obstruction) => {
         return pressed;
       },
       yaw: () => 0,
-      pitch: () => 0,
+      pitch: () => pitch,
       walking: () => false,
       descending: () => false,
     },
@@ -69,45 +72,46 @@ const reachSession = (obstruction: Obstruction) => {
     notice: () => undefined,
     onRead: () => undefined,
   });
-  const token = session.inventory.create('stance_reach_token');
-  if (!session.inventory.add(token, { kind: 'pile', pos: [...PILE] })) {
+  const token = session.inventory.create('stance_chest_token');
+  if (!session.inventory.add(token, { kind: 'pile', pos: [...pilePos] })) {
     throw new Error('Fixture token did not land in its pile');
   }
-  const pile = session.inventory.pileAt(PILE)!;
+  const pile = session.inventory.pileAt(pilePos)!;
   const settle = () => {
     for (let frame = 0; frame < SETTLE_FRAMES; frame++) {
       session.frame(1 / 60);
     }
   };
   settle();
+  const reading = () => ({
+    chest: session.chest()[1],
+    reaches: session.inventory.canReach(pilePos),
+    listed: session.reach().piles.includes(pile),
+  });
   /** One reading per frame from the press until the body lies still. */
   const lieDown = () => {
     toggle = 'prone';
-    const frames: { chest: number; moving: boolean; reaches: boolean; listed: boolean }[] = [];
+    const frames: (ReturnType<typeof reading> & { moving: boolean })[] = [];
     for (let frame = 0; frame < SETTLE_FRAMES; frame++) {
       session.frame(1 / 60);
-      frames.push({
-        chest: session.chest()[1],
-        moving: session.stanceTransition !== null,
-        reaches: session.inventory.canReach(PILE),
-        listed: session.reach().piles.includes(pile),
-      });
+      frames.push({ ...reading(), moving: session.stanceTransition !== null });
     }
     if (session.stance !== 'prone') {
       throw new Error(`The fixture body did not lie down: it is ${session.stance}`);
     }
     return frames;
   };
-  const reading = () => ({
-    chest: session.chest()[1],
-    reaches: session.inventory.canReach(PILE),
-    listed: session.reach().piles.includes(pile),
-  });
-  /** Where the body's content puts the chest: the chest rule at the posed eye, read apart from reach. */
+  /** One reading per look pitch, each after a frame held at it. */
+  const lookThrough = () =>
+    PITCHES.map((next) => {
+      pitch = next;
+      session.frame(1 / 60);
+      return { pitch: next, eyeMetres: session.playerEyeHeightMetres, ...reading() };
+    });
+  /** Where the body's content puts the settled stance's chest, read apart from the session's reach. */
   const bodyChest = () =>
-    session.body.pos[1] +
-    chestHeightMetres(session.playerEyeHeightMetres, playerSenseTuning(registry)) / scale.blockSize;
-  return { session, lieDown, reading, bodyChest };
+    session.body.pos[1] + stanceChestMetres(playerTuning(registry), session.stance) / scale.blockSize;
+  return { session, lieDown, lookThrough, reading, bodyChest };
 };
 
 /**
@@ -115,7 +119,7 @@ const reachSession = (obstruction: Obstruction) => {
  * obstruction, so the test never pins an anatomy number.
  */
 const chests = (() => {
-  const open = reachSession(() => false);
+  const open = chestSession(() => false);
   const standing = open.bodyChest();
   open.lieDown();
   const prone = open.bodyChest();
@@ -133,7 +137,7 @@ const chests = (() => {
 
 describe('reach starts at the stance-aware chest', () => {
   it('reaches over low cover standing, loses it partway down, and cannot lying behind it', () => {
-    const cover = reachSession((x, y) => x === OBSTRUCTION_X && y < chests.top);
+    const cover = chestSession((x, y) => x === OBSTRUCTION_X && y < chests.top);
     expect(cover.reading(), 'standing, the arm passes over the cover').toMatchObject({ reaches: true, listed: true });
     const frames = cover.lieDown();
     const lost = frames.findIndex((frame) => !frame.reaches);
@@ -148,7 +152,7 @@ describe('reach starts at the stance-aware chest', () => {
   });
 
   it('refuses a low opening standing and reaches through it lying', () => {
-    const opening = reachSession((x, y) => (x === OBSTRUCTION_X || x === PILE[0]) && y >= chests.top);
+    const opening = chestSession((x, y) => (x === OBSTRUCTION_X || x === PILE[0]) && y >= chests.top);
     expect(opening.reading(), 'standing, the overhang is in the way').toMatchObject({ reaches: false, listed: false });
     const frames = opening.lieDown();
     const gained = frames.findIndex((frame) => frame.reaches);
@@ -160,5 +164,50 @@ describe('reach starts at the stance-aware chest', () => {
       listed: true,
     });
     opening.session.dispose();
+  });
+
+  it('keeps loot on a counter in reach whatever the look pitch', () => {
+    // A counter whose front lip stands just under the standing chest, with the loot on it behind the lip: the arm
+    // passes over the lip only from a chest above it. Lowering the chest with the posed eye as the look pitches would
+    // drop it under the lip, which the open sweep checks first, or the case proves nothing.
+    const lip = Math.floor(chests.standing);
+    const loot: Vec3 = [PILE[0], lip - 1, PILE[2]];
+    const posedChest = (eyeMetres: number) =>
+      FEET[1] + (eyeMetres * playerTuning(registry).chestEyeFraction) / scale.blockSize;
+    const open = chestSession(() => false);
+    const lowest = Math.min(...open.lookThrough().map(({ eyeMetres }) => posedChest(eyeMetres)));
+    open.session.dispose();
+    if (!(FEET[1] + 1 < lip && lowest < lip)) {
+      throw new Error(`No pitch takes the posed eye's chest ${lowest} under the counter's lip ${lip}`);
+    }
+
+    const counter = chestSession((x, y) => (x === OBSTRUCTION_X && y < lip) || (x === loot[0] && y < loot[1]), loot);
+    const readings = counter.lookThrough();
+    expect(readings.every(({ chest }) => chest === counter.bodyChest())).toBe(true);
+    expect(readings.filter(({ reaches, listed }) => !(reaches && listed)).map(({ pitch }) => pitch)).toEqual([]);
+    counter.session.dispose();
+  });
+});
+
+describe('the player sounds from the stance-aware chest', () => {
+  it('starts its noise from the chest the stance holds, lower lying than standing', () => {
+    const open = chestSession(() => false);
+    const noisy = [...registry.sounds.values()].find((sound) => sound.noise.enabled);
+    if (!noisy) {
+      throw new Error('The base content holds no sound that makes noise');
+    }
+    const noiseHeight = () => {
+      if (!open.session.playPlayerSound(noisy.id)) {
+        throw new Error(`The fixture sound ${noisy.id} was not admitted`);
+      }
+      return open.session.playerAudio.vocalNoise!.pos[1];
+    };
+    const standing = noiseHeight();
+    expect(standing).toBe(open.bodyChest());
+    open.lieDown();
+    const prone = noiseHeight();
+    expect(prone).toBe(open.bodyChest());
+    expect(prone).toBeLessThan(standing);
+    open.session.dispose();
   });
 });

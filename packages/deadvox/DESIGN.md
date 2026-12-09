@@ -256,9 +256,13 @@ class contributes to the same fading range, rather than snapping on arrival;
 perception applies the resolved contributions once. Pose caps and sighted torso
 roll use the same body-progress reader so surviving aim cannot snap at arrival. See `packages/engine/src/game/stance.ts`,
 `StanceController.value`, and `packages/engine/src/core/schema/senses.ts`,
-`SenseSchema`. The camera follows the eye height, and the chest, where the spit
-aims and every reach starts, stands at a fixed fraction of it, so each stance
-moves them without stance-specific code.
+`SenseSchema`. The camera follows the posed eye. The chest, where every reach
+and the player's noise start and the spit aims, stands at a fixed fraction of
+the stance's eye height, both body content, and fades through a switch like the
+other stance numbers. Look, lean and sights move the posed eye but never the
+chest: a player looking down at loot on a counter must not lose it. Only the
+stance moving changes it, so it is resolved then, and reach never poses the
+figure. See `packages/engine/src/core/reach.ts`, `stanceChestMetres`.
 
 Lying prone, the drawn body rests on the ground: a floating body reads wrong,
 so hip drop puts the legs on it, and the lower eye and shot origin that follow
@@ -1866,7 +1870,7 @@ Everything lootable, from furniture to ground piles and downed bodies, is within
 reach only along a clear line from the chest. A solid block or a closed door in
 the way stops the arm; other furniture does not. Reach is a physical arm, so a
 wall that stops the player's body also stops looting, while a table in front of a
-shelf does not. The chest lowers with the body, so a prone player reaches under a
+shelf does not. The chest lowers with the stance, so a prone player reaches under a
 low overhang but not over low cover, as a body lying there would; how far reach
 extends stays inventory tuning, while the chest is the body's. See
 `packages/engine/src/core/reach.ts`, `clearLine` and `reachOrigin`.
@@ -2843,7 +2847,11 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   the shot event selects the sample, not another radius. Near hearing ends at the
   scaled base radius, while the far tier follows the listener's hearing model.
   A real suppressor is quieter than an improvised one, and wear makes either
-  louder. Keep suppression local to shots so other noises retain their range. See
+  louder. Keep suppression local to shots so other noises retain their range.
+  The player's own sounds start at the chest the stance holds, so a lying
+  player's noise starts low and low cover between it and a listener muffles it
+  as a wall would; a fixed origin would let a prone player be heard as though
+  standing. See
   `packages/skelly-assets/tools/packages/gun-authoring-tool/src/gun/attachments.ts`, `suppressors`;
   `packages/engine/src/core/firearmAttachments.ts`, `firearmAttachmentResponse` and
   `wearFirearmAttachments`; `packages/engine/src/core/agentPerception.ts`, `hearVocalNoise`;

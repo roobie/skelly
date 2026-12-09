@@ -14,6 +14,7 @@ export const PLAYER: PlayerDef = {
   height: playerContent.player[0]!.height,
   bodyMassKg: playerContent.player[0]!.bodyMassKg,
   eye: playerContent.player[0]!.eye,
+  chestEyeFraction: playerContent.player[0]!.chestEyeFraction,
   walk: simRate(1.8),
   jog: simRate(4.3),
   sprint: simRate(6.5),

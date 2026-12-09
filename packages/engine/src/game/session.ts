@@ -152,11 +152,11 @@ import { Rng } from '../core/random.ts';
 import { faceCell, type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import {
   bindReach,
-  chestHeightMetres,
   pileDistance as distanceToPile,
   furnitureDistance,
   reachOrigin,
   reachTuning,
+  stanceChestMetres,
   vehicleDistance,
 } from '../core/reach.ts';
 import type { ReadRequest } from '../core/readable.ts';
@@ -937,6 +937,8 @@ export const createSession = (options: SessionOptions) => {
   const senseTuning = playerSenseTuning(registry);
   let playerStance: PlayerStance = restoredPlayer?.stance ?? 'standing';
   let body: Body = restoredPlayer?.body ?? createPlayerBody(scale, options.spawn, Player);
+  /** The chest the stance holds, resolved whenever the stance moves so every reach and noise reads it for free. */
+  let playerChestMetres = stanceChestMetres(Player, playerStance);
   const createStanceController = (settled: PlayerStance, restoredTransition: StanceTransitionState | null = null) =>
     new StanceController(
       settled,
@@ -958,8 +960,9 @@ export const createSession = (options: SessionOptions) => {
           const shape = physics.shapeOf?.(candidate) ?? physics.terrainShapeOf?.(candidate);
           return !(shape?.overlapsTerrain(candidate.pos) ?? bodyOverlapsTerrain(candidate, physicalSolid));
         },
-        apply: (height) => {
+        apply: (height, at) => {
           body.height = height;
+          playerChestMetres = at((stance) => stanceChestMetres(Player, stance));
         },
         blocked: (to) =>
           (options.refusal ?? options.notice)(to === 'standing' ? text.play.noRoomToStand : text.play.noRoomToCrouch),
@@ -1102,7 +1105,7 @@ export const createSession = (options: SessionOptions) => {
       return sim.clock;
     },
     get chestHeightMetres() {
-      return chestHeightMetres(playerEyeHeightMetres(), senseTuning);
+      return playerChestMetres;
     },
     obstacles: {
       isSolid: (x: number, y: number, z: number) => physicalSolid(x, y, z),
@@ -1807,6 +1810,7 @@ export const createSession = (options: SessionOptions) => {
       lit: carriedLight !== undefined,
       lightSeenFrom: carriedLight?.seenFrom ?? 40,
       eyeHeightMetres,
+      chestHeightMetres: playerChestMetres,
       sunlit: isSunExposedAt(playerLightHeight, hour),
       lightSources,
       lightPlace: lightPlaceQuery(lightSources),

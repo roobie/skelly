@@ -618,8 +618,8 @@ export const templateGroundLootIssues = (registry: Registry, template: CompiledT
   }
   const space = new TemplateSpace(registry, template);
   const inventory = new Inventory(registry);
-  if (!(reachTuning(registry) && claimed(registry.player, 'player') && claimed(registry.senses, 'player'))) {
-    return [['.groundLoot', 'ground loot needs player inventory reach tuning and the player body and senses']];
+  if (!(reachTuning(registry) && claimed(registry.player, 'player'))) {
+    return [['.groundLoot', 'ground loot needs player inventory reach tuning and the player body']];
   }
   const issues: SpatialIssue[] = [];
   const poses = Object.values(template.anchors ?? {})
