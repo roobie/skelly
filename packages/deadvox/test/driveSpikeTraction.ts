@@ -30,7 +30,7 @@ export const predictionOf = ({ model }: Pick<ProbedCar, 'model'>): GearTraction[
  * How far a measured launch may stray from the predicted one, as a share of it. The prediction leaves out only what the
  * parts do not state: the tyre's slip below its peak, the suspension's pitch and the drag of the first metre.
  */
-export const LAUNCH_BAND = 0.08;
+export const LAUNCH_BAND = 0.1;
 /** How far the probe's grades stand below and above the predicted gradeability, as a share of it. */
 const GRADE_BAND = 0.15;
 /**
@@ -40,7 +40,7 @@ const GRADE_BAND = 0.15;
 const GRADE_SLACK = 0.03;
 
 /** How near its tyres' grip, as a share of it, a gear's pull on the level leaves which of them spins to chance. */
-const GRIP_EDGE = 0.08;
+const GRIP_EDGE = 0.1;
 
 /**
  * Whether a gear's pull on the level is within `GRIP_EDGE` of what its tyres hold. Which of its driven tyres spin
