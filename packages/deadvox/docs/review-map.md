@@ -6,6 +6,7 @@ read_if:
   - you're iterating on a site's layout or seeds, or change how the map picks its content, site or seed
   - you change how the map follows content edits or its game link
   - you change how the map labels or colours a composed site's destinations
+  - you change how the map draws a compound's outline, perimeter or gates
   - you change the map's destination list, hover card or what the card says about loot and occupants
   - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
   - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
@@ -33,7 +34,8 @@ area-samples the same baseline cover as the paper-terrain sampler, not satellite
 pixels, so scattered young trees do not become map symbols. This preview is development
 evidence, not carried-paper completion (#1483). See
 `packages/presentation/src/render/paperMapRender.ts`, `createGroundCoverSampler`, and
-`packages/presentation/src/render/siteMap.ts`, `siteMapPixels`.
+`packages/presentation/src/render/siteMap.ts`, `siteMapPixels`. The topographic view shows standing water in its block
+colour over the height tint, so a site's ponds read where its relief holds them.
 
 ## Destinations
 
@@ -51,12 +53,17 @@ without a code change. See `src/siteMapInspect.ts`, `valueClasses`, and
 `src/siteMapOverlay.ts`, `destinationLegend`.
 
 The destination list and the hover card are how a review walks a seed: each building but
-a road's transitions, grouped by the ask that placed it and, within a fill, by value class
+a road's transitions and a compound's perimeter, grouped by the ask that placed it and, within a fill, by value class
 under the legend's swatch and order, with its distance and compass point from the
 player's start. An authored layout or a city has no composition record, so its buildings
 go by their index in the site. Bearings follow the game's compass, north at −z, so a card
 reads the same as the player's heading. See `src/siteMapInspect.ts`, `destinations` and
 `bearingBetween`.
+
+A compound's perimeter is drawn, not listed: its outline dashed, its fence pieces in the outline's
+colour and its gates as white bars across their openings, because a review of a large site needs to
+see where its fence lets the player in, and a list of fence panels would bury its buildings. See
+`src/siteMapOverlay.ts`, `drawCompounds`.
 
 The card's loot context and points come from the built site through the accessors its
 own constructor stocks the game with, and its marker spawns from the actors the site
@@ -132,8 +139,10 @@ below that; nor does a share of fewer than four built seeds say what most seeds 
 seed is flagged for a gap below that. Both sides count, because a valuable class leans away
 from home and so a prize near the start is the outlier. The half rule scales by itself: a
 rare prize seldom fills half the seeds in any sector, so it flags no gaps, while an
-ordinary class flags every seed with a hole. Each flagged seed links to its map, keeping
-the sweep, so Back returns to the summary.
+ordinary class flags every seed with a hole. The row of every destination also flags a
+seed whose relief left out a form or body of water, naming the rows short, because a left
+out form is no failure of any ask but changes the land a review is judging. Each flagged
+seed links to its map, keeping the sweep, so Back returns to the summary.
 
 A place ask's Placed column shows a dash: a place ask that misses refuses its seed, so it
 is placed on every built seed and only its Refused count varies. The row of every

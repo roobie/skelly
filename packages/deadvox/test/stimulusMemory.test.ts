@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -22,6 +23,7 @@ const player = (pos: Vec3): PlayerSense => ({
   lit: false,
   lightSeenFrom: 40,
   eyeHeightMetres: 1.3,
+  chestHeightMetres: FIXTURE_CHEST_METRES,
   stance: 'standing',
 });
 const senses = (playerFn: () => PlayerSense, isSolid: SolidAt = FLOOR, hour = 12) => ({

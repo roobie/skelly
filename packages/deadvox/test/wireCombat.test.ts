@@ -13,6 +13,7 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
 import { bodyStrikeClass, withMeleeClasses } from './fixtures/bodyStrike.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
@@ -63,6 +64,7 @@ const fixture = (reachMetres = 2.1, moves?: NonNullable<ActorDef['attack']>['mov
       lit: false,
       lightSeenFrom: 40,
       eyeHeightMetres: 1.3,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
     }),
     dayPhase: () => dayStateAtHour(12),
     blockSize: 0.5,
@@ -206,6 +208,7 @@ it('admits the fused-mass tentacle thrust only when its reach clears the wire th
         lit: false,
         lightSeenFrom: 40,
         eyeHeightMetres: 1.3,
+        chestHeightMetres: FIXTURE_CHEST_METRES,
       }),
       dayPhase: () => dayStateAtHour(12),
       blockSize: 0.5,

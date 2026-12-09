@@ -13,6 +13,7 @@ import {
   type GuidanceObservation as TutorialObservation,
 } from '@skelly/presentation/internal/presentation/guidedSteps.ts';
 import { logPracticeWarnings, stagePracticeLink, tutorialUrl } from '@skelly/presentation/tutorialUrl';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
 const observation = (): TutorialObservation => ({
@@ -99,7 +100,13 @@ describe('practice objectives', () => {
     const inventory = new Inventory(BUNDLED_CONTENT.registry);
     const queue = new HandlingQueue(inventory);
     const survival = new Survival(new Simulation({ seed: 1 }), inventory, queue, {
-      reach: bindReach({ inventory, position: state.position, blockSize: 1, clock: BASE_CLOCK }),
+      reach: bindReach({
+        chestHeightMetres: FIXTURE_CHEST_METRES,
+        inventory,
+        position: state.position,
+        blockSize: 1,
+        clock: BASE_CLOCK,
+      }),
       feet: () => ({ kind: 'pile', pos: state.position }),
       notice: vi.fn(),
       readingLight: () => undefined,
@@ -184,7 +191,13 @@ describe('practice objectives', () => {
     const inventory = new Inventory(registry);
     const queue = new HandlingQueue(inventory);
     const survival = new Survival(new Simulation({ seed: 1 }), inventory, queue, {
-      reach: bindReach({ inventory, position: state.position, blockSize: 1, clock: BASE_CLOCK }),
+      reach: bindReach({
+        chestHeightMetres: FIXTURE_CHEST_METRES,
+        inventory,
+        position: state.position,
+        blockSize: 1,
+        clock: BASE_CLOCK,
+      }),
       feet: () => ({ kind: 'pile', pos: state.position }),
       notice: vi.fn(),
       readingLight: () => undefined,

@@ -63,6 +63,9 @@ const requiredSource = (registry: Registry, building: LayoutBuilding): BuildingS
   return source;
 };
 
+/** The key of the lot a parked vehicle holds. */
+export const parkedLotKey = (vehicle: Pick<LayoutVehicle, 'placementKey'>): string => `vehicle:${vehicle.placementKey}`;
+
 /**
  * The level ground parked vehicles hold, as buildings hold their lots: each outline at the floor its wheels stand on, so
  * it rests on the ground wherever the layout parks it. A vehicle wholly on a building, as in a garage, stands on the
@@ -81,7 +84,7 @@ export const parkedLots = (
     const rect = parkedOutline(registry, vehicle);
     return footprints.some((footprint) => rectContains(footprint, rect))
       ? []
-      : [{ rect, floor: vehicle.position[1] - TEMPLATE_BLOCK_SIZE, key: `vehicle:${vehicle.placementKey}` }];
+      : [{ rect, floor: vehicle.position[1] - TEMPLATE_BLOCK_SIZE, key: parkedLotKey(vehicle) }];
   });
 
 /** The building's footprint in metres; every alternative of an assembly keeps its envelope. */

@@ -13,6 +13,7 @@ read_if:
   - you change content-owned sound selections or weapon audio presentation
   - you change the selected physics build for driving or parked collision
   - you change terrain strikes, block material breakability, block damage persistence, authored supply publication or destructive furniture admission
+  - you change how a site files its furniture, spawn anchors or supply footprints by column
   - you change shared item-instance presentation, fuel visibility or material wear
   - you change salvage, non-destructive disassembly, intact part recovery or physical settling after vehicle removal
   - you author recipes or item take-apart yields
@@ -182,6 +183,8 @@ Terrain goes on screen a whole column at a time and never beyond a column that i
 
 Terrain range should not extend farther diagonally than along an axis. Retention prevents repeated streaming work when the player crosses a column border. See `packages/engine/src/game/streamer.ts`, `Streamer`, and `packages/mods/skelly.graphics/graphics.jsonnet`, `streamHysteresisM`. Fog goes by horizontal distance, not view depth, so turning in place does not change what is drawn. See `packages/presentation/src/render/distanceFog.ts`, `withDistanceFog`.
 
+A column's arrival must not cost more as its site grows, so a site files its placement furniture, spawn anchors and supply footprints by column once, when it is built. A piece arrives with the column its origin lies in, while its footprint is filed under every column it reaches, so a supply check on a neighbouring column still finds its source. Each column keeps the site's placement and piece order, because that order fixes the identities its supply takes in saves and replays. See `packages/engine/src/core/columnIndex.ts`, `ColumnIndex`, and `packages/engine/src/core/placementColumns.ts`, `PlacementColumns`.
+
 The default view radius is content, and the fog reaches full strength at its edge along a curve that content shapes. A shorter radius pulls the fog in until it reads as a grey wall that hides the sky, so the default favours a readable horizon over the cheaper view, and the acceptance below applies at that default. See `packages/mods/skelly.graphics/graphics.jsonnet`, `viewRadiusM` and `fogCurveExponent`, and `packages/engine/src/game/config.ts`, `defaultViewRadiusM`. A start row may name a smaller radius for a cheap, quick-loading test start; see `packages/engine/src/core/schema/starts.ts`, `StartSchema`.
 
 Performance acceptance targets 60 fps on a portable reference-laptop class:
@@ -218,8 +221,8 @@ current settings here. See `BLOCK_SIZE` in `packages/engine/src/core/scale.ts`.
 The player's own movement, load and aim tuning belongs in one content home,
 not split between sensory tuning and code, so mods can retune the player without
 changing mechanisms. See `packages/mods/skelly.body/player.jsonnet`, `player`;
-`packages/engine/src/core/schema/player.ts`, `PlayerSchema`; `packages/engine/src/game/player.ts`, `playerTuning`,
-`movementPace` and `steer`; and `packages/engine/src/core/aim.ts`, `AimController`.
+`packages/engine/src/core/schema/player.ts`, `PlayerSchema`; `packages/engine/src/core/playerTuning.ts`, `playerTuning`;
+`packages/engine/src/game/player.ts`, `movementPace` and `steer`; and `packages/engine/src/core/aim.ts`, `AimController`.
 Saved look offsets must obey the geometric ceiling shared by all valid player
 tuning, not a shared pack's chosen tuning: impossible offsets can overflow on
 advancement even when the saved numbers are finite. See `packages/engine/src/core/aim.ts`,
@@ -256,8 +259,19 @@ class contributes to the same fading range, rather than snapping on arrival;
 perception applies the resolved contributions once. Pose caps and sighted torso
 roll use the same body-progress reader so surviving aim cannot snap at arrival. See `packages/engine/src/game/stance.ts`,
 `StanceController.value`, and `packages/engine/src/core/schema/senses.ts`,
-`SenseSchema`. The camera and the spit's chest target follow the eye height,
-so each stance moves them without stance-specific code.
+`SenseSchema`. The camera follows the posed eye. A stance's own eye has one
+source, the figure's stance pose: the eye the figure holds settled in it,
+looking level with no lean or sights. The posed eye adds only look, lean and
+sights to that pose, so retuning a pose moves everything placed from the
+stance's eye with it, and no second number can fall behind. The chest, where
+every reach and the player's noise start and the spit aims, stands at a fixed
+fraction of that settled eye and fades through a switch like the other stance
+numbers. Look, lean and sights never move the chest: a player looking down at
+loot on a counter must not lose it. Only the stance moving changes it, so it is
+resolved then, and reach never poses the figure. A knocked-out body, dropped
+prone, sees from the settled prone eye, since it holds no look of its own. See
+`packages/engine/src/core/playerLookPose.ts`, `settledEyeMetres`, and
+`packages/engine/src/core/reach.ts`, `stanceChests`.
 
 Lying prone, the drawn body rests on the ground: a floating body reads wrong,
 so hip drop puts the legs on it, and the lower eye and shot origin that follow
@@ -1865,7 +1879,10 @@ Everything lootable, from furniture to ground piles and downed bodies, is within
 reach only along a clear line from the chest. A solid block or a closed door in
 the way stops the arm; other furniture does not. Reach is a physical arm, so a
 wall that stops the player's body also stops looting, while a table in front of a
-shelf does not. See `packages/engine/src/core/reach.ts`, `clearLine`.
+shelf does not. The chest lowers with the stance, so a prone player reaches under a
+low overhang but not over low cover, as a body lying there would; how far reach
+extends stays inventory tuning, while the chest is the body's. See
+`packages/engine/src/core/reach.ts`, `clearLine` and `reachOrigin`.
 
 Show a name, stack count, condition, and pocket handling time at a glance;
 inspection exposes exact weight, condition, qualities, and times. Grid labels
@@ -2472,10 +2489,8 @@ rests on the ground rather than its soles. See `packages/engine/src/core/wornFig
 Head gear can sit in front of the eyes, so the player should see what they look
 through. Worn visors and NVG are physical worn geometry, so they share world
 depth and clipping and read the same in every view. The camera-effect visor
-remains until the framework refactor (#1532); the earlier world-geometry attempt
-lives at PR #1369's old head `5836ac87b` and can supply ideas but is too old to
-reuse. Optical strength belongs to content rather than a HUD setting because it
-describes the worn item. See `packages/presentation/src/render/hands.ts`, `HeldItems`, and
+remains until the framework refactor (#1532). Optical strength belongs to content
+rather than a HUD setting because it describes the worn item. See `packages/presentation/src/render/hands.ts`, `HeldItems`, and
 [Character](#character).
 
 **Worn coverage.** Vests take their own outer slot over the torso so a vest and
@@ -2839,7 +2854,11 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   the shot event selects the sample, not another radius. Near hearing ends at the
   scaled base radius, while the far tier follows the listener's hearing model.
   A real suppressor is quieter than an improvised one, and wear makes either
-  louder. Keep suppression local to shots so other noises retain their range. See
+  louder. Keep suppression local to shots so other noises retain their range.
+  The player's own sounds start at the chest the stance holds, so a lying
+  player's noise starts low and low cover between it and a listener muffles it
+  as a wall would; a fixed origin would let a prone player be heard as though
+  standing. See
   `packages/skelly-assets/tools/packages/gun-authoring-tool/src/gun/attachments.ts`, `suppressors`;
   `packages/engine/src/core/firearmAttachments.ts`, `firearmAttachmentResponse` and
   `wearFirearmAttachments`; `packages/engine/src/core/agentPerception.ts`, `hearVocalNoise`;
@@ -3115,8 +3134,9 @@ anchor, so the pass is cheap and its anchors stay exactly those of testing every
 build is drawn anew only when what it is drawn from changes, its own part models arriving
 included: the model library loads its models after the world appears, and redrawing every
 build on each of those loads held the frame rate to a crawl. For the same reason a build that
-stands unchanged is not even projected each frame; see
-`packages/presentation/src/render/vehicles.ts`, `DrawnFrom`. Each layout-parked vehicle gets
+stands unchanged is not even projected each frame. Kit stowed in its slots changes without its
+build changing, so a build is checked against its kit again only when the inventory has changed;
+see `packages/presentation/src/render/vehicles.ts`, `DrawnFrom`. Each layout-parked vehicle gets
 its own field because open sky outside every field would otherwise leave a car on open
 ground unshaded; layout vehicles keep their origin in play, so their fields can be fixed
 when the world is set up. Only a few field volumes are resident at once, so a street of
@@ -3217,8 +3237,8 @@ stales the reach grids around both the bounds it left and the bounds it took, as
 Otherwise a fixture would keep drawing an obstruction that the reading-light rules no longer see. Any vehicle change
 restarts every lamp's sight rays: they read the vehicles' sight channel, whose changes the light boxes do not show,
 and the vehicles publish one revision for every channel. Rays restart within the per-frame sight budget, so a
-restart costs latency, not a frame. Every cache over the vehicle light occluders reads their changes through one
-cursor, so none keeps its own diff that could drift from the others.
+restart costs latency, not a frame. Every reader of vehicle occluder changes, the light caches and the actor
+obstruction sync alike, reads them through one cursor type, so none keeps its own diff that could drift from the others.
 See `packages/engine/src/core/collision.ts`, `worldLightBlocking` and `withLightVehicles`;
 `packages/engine/src/core/lampReach.ts`, `LampReachCache`; `packages/engine/src/core/occluderBounds.ts`,
 `OccluderBoundsView`; `packages/engine/src/core/illumination.ts`, `reaches`;
@@ -3770,6 +3790,7 @@ crouch rules. See `packages/engine/src/core/agentPerception.ts`, `hearingTier`, 
 - **Attention and attacks:** Sight and hearing remain the authorities for choosing targets, so interest chaining must not replace visible prey. Far-hearing direction stays uncertain: a grounded listener projects it onto known terrain rather than learning the source's height. See `packages/engine/src/core/agentPerception.ts`, `seesPlayer` and `farBearingTarget`; and `packages/engine/src/core/actorMotion.ts`, `withinAttackReach`.
 - **Background steps:** Background zombies beeline in big, cheap steps. Each type's content caps how far one step moves it, because that cap, not the chase speed, sets how fast a fast type closes in while unseen. The background tick rate stays in code: it is the scheduler's cadence, saved with its phase, so it is engine timing rather than tuning. See `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickBackground`.
 - **Distant attention and noise persistence:** Solar preference must not replace an active noise target. Distance alone must not make an unseen zombie pursue the player. See `packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes`; and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickBackground`.
+- **Horde membership:** A horde query walks only its own members, because scanning the whole store for each member makes calm hordes quadratic, and waves and crowds multiply both factors. Membership changes only where actors enter and leave the store, so the actor lifecycle owner keeps it, and no rebuild has to rediscover what that owner already knows. A chase is recorded the moment it starts: a summary refreshed once per update would let calm members wander off a sighting their group made that update. Members keep store order, so sums and the first member's tuning, and with them saves and replays, match a full scan. See `packages/engine/src/core/agentHorde.ts`, `AgentHorde.join`; `packages/engine/src/core/actorSystem.ts`, `ActorSystem.die`; and `packages/engine/src/core/agent.ts`, `AgentController.setMode`.
 - **Stimulus memory:** An individual's unreachable stimuli must not hold attention forever, and loading must not restart the wait. The choice between real time and game time remains open for BR's decision. A horde keeps a heard target until it reaches it instead (`docs/holdout.md`, "Waves and attention"). See `packages/engine/src/core/schema/actors.ts`, `ActorSchema`; and `packages/engine/src/core/agent.ts`, `AgentController.forgetIndividualStimulus`.
 - **Background cadence persistence:** Save/load resumes the background scheduler's actor phase so a mid-cycle save does not reorder attention and movement updates. See `zombie-background` in `packages/engine/src/game/session.ts`.
 
@@ -3884,7 +3905,10 @@ must not trigger them. Probe waits are independent of blow timing: changing prob
 cost must not alter urgency. Nearby obstruction changes invalidate a cached probe
 so a closing route cannot delay the first blow, while contact changes alone do not
 invalidate it. Collision owners report their changes; losing that history requires
-invalidating the waits rather than trusting stale geometry. See
+invalidating the waits rather than trusting stale geometry. Vehicles that already stand
+when the actor system is built are no change: otherwise every wait a loaded save holds
+beside a parked vehicle would end on the first tick. See
+`packages/engine/src/core/occluderBounds.ts`, `OccluderBoundsView.record`;
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `wander`;
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`;
 `packages/engine/src/core/actorSystem.ts`, `ActorSystem.syncObstructionChanges`; and
@@ -4408,12 +4432,11 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   `MobActorMeshes.syncActor`, `test/runnerRenderContinuity.test.ts`,
   `runEngagement`, and `test/mobActors.test.ts`, `MobActorMeshes`.
 - **Far zombie bodies draw at full detail:** a coarser mesh for distant bodies
-  cut submitted geometry but showed no repeatable whole-frame GPU saving, at two
-  crowd sizes under fixed and adaptive render scale (closed branch
-  `deadvox/far-actor-lod`). Any later coarse path keeps the full skeleton, parts
-  and joint contacts, so severing and stump gore work at any distance, and
-  crawlers keep full detail. Revisit when a frame profile shows far-body cost
-  (#1273).
+  cut submitted geometry but showed no repeatable whole-frame GPU saving, measured
+  at two crowd sizes under fixed and adaptive render scale. Any later coarse path
+  keeps the full skeleton, parts and joint contacts, so severing and stump gore
+  work at any distance, and crawlers keep full detail. Revisit when a frame
+  profile shows far-body cost (#1273).
 - **Sun shadows:** Favor a stable edge near the player over sharp shadows far
   beyond them. The remaining jaggedness is accepted; do not pursue further
   refinement without a new decision. See `packages/presentation/src/render/shadows.ts`,

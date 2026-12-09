@@ -1,10 +1,12 @@
 export type { VehicleTyre } from './core/schema.ts';
+export { seatedPose, stowedKit } from './core/stowage.ts';
 export { assembledVehicle, type PlacedFitting, rollingRadius } from './core/vehicleBlueprint.ts';
 export {
   couplingsOf,
   type DriveDemand,
   type DriveLeg,
   type DrivePlan,
+  type DriveRange,
   type DriveReading,
   drivePlanOf,
   NEUTRAL_GEAR,

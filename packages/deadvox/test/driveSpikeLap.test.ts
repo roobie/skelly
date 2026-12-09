@@ -43,6 +43,8 @@ const stallRestartLap = ({ model, blueprint }: ParkedCar): DriveInput[] => {
       steer: 0.3 * Math.sin(index / 17),
       handbrake: false,
       ...(shift === undefined ? {} : { shift }),
+      // A change of range is one step's ask, so the lap must keep it; whether the car has a range to take is its build's.
+      ...(index === startedBy ? { changeRange: true } : {}),
       starter: index >= stalledBy && index < startedBy,
     };
   });

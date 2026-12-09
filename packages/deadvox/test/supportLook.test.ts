@@ -1,6 +1,6 @@
+import { playerTuning } from '@skelly/engine/internal/core/playerTuning.ts';
 import { rubbleBlockIds } from '@skelly/engine/internal/core/rubble.ts';
 import { meleeProfileForWeapon, meleeWeaponFromContent } from '@skelly/engine/internal/game/melee.ts';
-import { playerTuning } from '@skelly/engine/internal/game/player.ts';
 import { bundledModIdsFromUrl, selectBundledMods } from '@skelly/engine/packs';
 import { configFromUrl, createSession, IDLE } from '@skelly/engine/session';
 import { bodyOverlapsBlock, CHUNK, createWorldSetup, raycast, toChunk, type Vec3 } from '@skelly/engine/world';
