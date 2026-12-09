@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import { countText, decimalText } from '@skelly/engine/text';
+import type { DriveRange } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, Cuboid, rapierWasmUrl, World } from '../src/core/rapier.ts';
@@ -25,7 +26,9 @@ import {
   GROUND_BLOCK,
   type ParkedCar,
   parkedCars,
+  rangesOf,
   SOIL,
+  settleInLow,
   sourceOf,
 } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
@@ -88,7 +91,23 @@ const penetrationProbe = (spike: SpikeWorld, model: CarModel) => {
   };
 };
 
-const approach = ({ model, placement }: ParkedCar, surface: SurfaceKind, contact: keyof typeof CONTACT_MODELS) => {
+/** The models that drive a car through its powertrain, and so through its ranges; the jointed one has none. */
+const POWERTRAIN_MODELS = ['arcade', 'raycast'] as const;
+type PowertrainModel = (typeof POWERTRAIN_MODELS)[number];
+
+/** The contact models that can drive a car in `range`. */
+const modelsIn = (range: DriveRange): readonly (keyof typeof CONTACT_MODELS)[] =>
+  range === 'low' ? POWERTRAIN_MODELS : CONTACT_MODEL_NAMES;
+
+/** The range the car's drive is in, which is the high one for a car with only the one. */
+const drivenRangeOf = (spike: SpikeWorld): DriveRange => spike.driveReading()?.range ?? 'high';
+
+const approach = (
+  { model, placement }: ParkedCar,
+  surface: SurfaceKind,
+  contact: keyof typeof CONTACT_MODELS,
+  range: DriveRange,
+) => {
   const spike = new SpikeWorld({ api, source: sourceOf(ground), surface });
   const stepZ = STEP_AT_BLOCK * BLOCK;
   spike.addCar(
@@ -97,6 +116,9 @@ const approach = ({ model, placement }: ParkedCar, surface: SurfaceKind, contact
     LIFT_METRES,
     CONTACT_MODELS[contact],
   );
+  if (range === 'low') {
+    settleInLow(spike);
+  }
   spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
   const probe = penetrationProbe(spike, model);
   let tunnelled = false;
@@ -105,6 +127,7 @@ const approach = ({ model, placement }: ParkedCar, surface: SurfaceKind, contact
     tunnelled ||= probe.sunk();
   }
   const pose = spike.carPose()!;
+  const drivenIn = drivenRangeOf(spike);
   spike.dispose();
   probe.free();
   const climbed = pose.position.z > stepZ && pose.position.y > placement.position[1] + CLIMBED_METRES;
@@ -112,6 +135,7 @@ const approach = ({ model, placement }: ParkedCar, surface: SurfaceKind, contact
   return {
     verdict,
     pose,
+    drivenIn,
     line: `${verdict} (${(pose.position.z - stepZ).toFixed(2)} m past the step, ${(pose.position.y - placement.position[1]).toFixed(2)} m up, speed ${pose.speed.toFixed(2)})`,
   };
 };
@@ -272,16 +296,18 @@ const hillEnd = (over: boolean, noseIn: number): string => (over ? 'over' : `sto
 
 const throttleFor = (speed: number, target: number): number => Math.min(1, Math.max(0.05, target - speed + 0.4));
 
+interface HillRun {
+  readonly surface: SurfaceKind;
+  readonly contact: PowertrainModel;
+  readonly speed: number;
+  readonly range: DriveRange;
+}
+
 /**
  * Drives the car over the hill at a held speed and reads, while it is on the hill, how long it flew, whether it turned
  * over, and for each axle how often it carried nothing and the most of the car's weight it took.
  */
-const crossHill = (
-  { model, placement }: ParkedCar,
-  surface: SurfaceKind,
-  contact: 'arcade' | 'raycast',
-  speed: number,
-) => {
+const crossHill = ({ model, placement }: ParkedCar, { surface, contact, speed, range }: HillRun) => {
   const spike = new SpikeWorld({ api, source: sourceOf(hill), surface });
   spike.addCar(
     model,
@@ -294,7 +320,11 @@ const crossHill = (
   const nose = Math.max(...model.hullBoxes.map(({ max }) => max[2]));
   const tail = Math.min(...model.hullBoxes.map(({ min }) => min[2]));
   const [from, to] = [HILL_FROM_BLOCK * BLOCK, HILL_TO_BLOCK * BLOCK];
+  // Read where the car is set down, before a low-range run settles it, so both ranges climb from the same height.
   const startHeight = spike.carPose()!.position.y;
+  if (range === 'low') {
+    settleInLow(spike);
+  }
   const unloaded = axles.map(() => 0);
   const peak = axles.map(() => 0);
   const ride = new RideLog();
@@ -322,11 +352,13 @@ const crossHill = (
     });
   }
   const pose = spike.carPose()!;
+  const drivenIn = drivenRangeOf(spike);
   spike.dispose();
   const verdict = lowestUp < 0 ? 'overturned' : hillEnd(pose.position.z + tail >= to, pose.position.z + nose - from);
   const share = (count: number) => `${Math.round((100 * count) / Math.max(1, onHill))}%`;
   return {
     pose,
+    drivenIn,
     line:
       `${verdict} | ${highest.toFixed(2)} m | ${(ride.longestAirSteps * STEP_SECONDS).toFixed(2)} s, ${ride.launches} | ${fewestTouching} of ${model.wheels.length} | ` +
       `${ride.steepestPitchDegrees.toFixed(0)}° |${unloaded.map(share).join(' / ')} | ${peak.map((value) => value.toFixed(2)).join(' / ')}`,
@@ -346,20 +378,23 @@ sweepGroup('hill crest probe', () => {
     expect(cars.length, 'a two-axle build and a build on more axles').toBeGreaterThan(1);
     const report = [
       `Hill: ${HILL_RISE_BLOCKS} rises of ${BLOCK} m every ${HILL_RUN_CELLS * BLOCK} m, ${HILL_TOP_CELLS * BLOCK} m of top, down the same`,
-      '| Car | Model | Surface | m/s | End | Highest | Longest air, launches | Fewest wheels down | Steepest pitch | Steps each axle hung, front first | Peak axle load share, front first |',
-      '|---|---|---|---|---|---|---|---|---|---|---|',
+      '| Car | Range | Model | Surface | m/s | End | Highest | Longest air, launches | Fewest wheels down | Steepest pitch | Steps each axle hung, front first | Peak axle load share, front first |',
+      '|---|---|---|---|---|---|---|---|---|---|---|---|',
     ];
-    for (const car of cars) {
-      for (const contact of ['arcade', 'raycast'] as const) {
-        for (const surface of HILL_SURFACES) {
-          for (const speed of HILL_SPEEDS) {
-            const { pose, line } = crossHill(car, surface, contact, speed);
-            const cell = `${car.blueprint} | ${contact} | ${surface} | ${speed}`;
-            report.push(`| ${cell} | ${line} |`);
-            expect(Number.isFinite(pose.position.x + pose.position.y + pose.position.z), cell).toBe(true);
-          }
-        }
-      }
+    const runs = cars.flatMap((car) =>
+      rangesOf(car).flatMap((range) =>
+        POWERTRAIN_MODELS.flatMap((contact) =>
+          HILL_SURFACES.flatMap((surface) => HILL_SPEEDS.map((speed) => ({ car, range, contact, surface, speed }))),
+        ),
+      ),
+    );
+    for (const { car, ...run } of runs) {
+      const { range, contact, surface, speed } = run;
+      const { pose, drivenIn, line } = crossHill(car, run);
+      const cell = `${car.blueprint} | ${range} | ${contact} | ${surface} | ${speed}`;
+      report.push(`| ${cell} | ${line} |`);
+      expect(Number.isFinite(pose.position.x + pose.position.y + pose.position.z), cell).toBe(true);
+      expect(drivenIn, cell).toBe(range);
     }
     process.stdout.write(`${report.join('\n')}\n`);
   });
@@ -373,15 +408,17 @@ sweepGroup('one-block step probe', () => {
     for (const car of wheeled) {
       const radii = [...new Set(car.model.wheels.map(({ rollingRadiusMetres }) => rollingRadiusMetres.toFixed(2)))];
       report.push(`${car.blueprint} (wheel radius ${radii.join('/')} m, step ${BLOCK} m)`);
-      for (const contact of CONTACT_MODEL_NAMES) {
-        for (const surface of SURFACES) {
-          const { pose, line } = approach(car, surface, contact);
-          report.push(`  ${contact} on ${surface}: ${line}`);
-          expect(
-            Number.isFinite(pose.position.x + pose.position.y + pose.position.z),
-            `${car.blueprint} ${contact} ${surface}`,
-          ).toBe(true);
-        }
+      const runs = rangesOf(car).flatMap((range) =>
+        modelsIn(range).flatMap((contact) => SURFACES.map((surface) => ({ range, contact, surface }))),
+      );
+      for (const { range, contact, surface } of runs) {
+        const { pose, drivenIn, line } = approach(car, surface, contact, range);
+        const cell = `${contact} on ${surface}${range === 'low' ? ' in low range' : ''}`;
+        report.push(`  ${cell}: ${line}`);
+        expect(Number.isFinite(pose.position.x + pose.position.y + pose.position.z), `${car.blueprint} ${cell}`).toBe(
+          true,
+        );
+        expect(drivenIn, `${car.blueprint} ${cell}`).toBe(range);
       }
     }
     process.stdout.write(`${report.join('\n')}\n`);

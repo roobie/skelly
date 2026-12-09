@@ -1,4 +1,4 @@
-import type { DriveDemand } from '@skelly/engine/vehicles';
+import type { DriveDemand, DriveReading, Powertrain } from '@skelly/engine/vehicles';
 import { MathUtils } from 'three';
 import type { CarModel, WheelFitting } from './carModel.ts';
 import { type DriveInput, isIdle } from './driveInput.ts';
@@ -45,6 +45,33 @@ export const driveRequest = (
     weights: efforts.map((effort) => (pedal > 0 ? (effort / pedal) * direction : 0)),
   };
 };
+
+/**
+ * Gives the powertrain what the driver asks of it on this step alone: a gear, and the other range. A model calls it on
+ * every step, before anything a held or sleeping body skips, because the ask is not repeated. `speeds` gives each
+ * wheel's speed as the powertrain's step takes it, and is asked only when there is something to pass on.
+ */
+export const passCommands = (
+  powertrain: Powertrain | undefined,
+  { shift, changeRange }: DriveInput,
+  speeds: () => readonly number[],
+): void => {
+  if (shift !== undefined) {
+    powertrain?.shift(shift, speeds());
+  }
+  if (changeRange) {
+    powertrain?.changeRange(speeds());
+  }
+};
+
+/**
+ * A model's last reading with the gear and the range the drive is in now: a model does not step the powertrain of a
+ * build it holds still or lets sleep, which is when a driver changes range.
+ */
+export const readingNow = (
+  powertrain: Powertrain | undefined,
+  last: DriveReading | undefined,
+): DriveReading | undefined => (powertrain && last ? { ...last, ...powertrain.selected } : last);
 
 /** Whether the build steers by driving a track on each side at its own speed. */
 export const steersByTracks = ({ wheels }: Wheels): boolean =>
