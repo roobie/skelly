@@ -1,37 +1,24 @@
+import type { FurnitureDef } from '@skelly/engine/content';
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { exactUnits, POWER_UNITS } from '@skelly/engine/internal/core/powerContent.ts';
 import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
 import { claimed } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
-import { createSession, IDLE, makeConfig } from '@skelly/engine/session';
+import { createSession, IDLE } from '@skelly/engine/session';
 import { fillText } from '@skelly/engine/text';
-import { type BlockEntity, Chunk, createWorldSetup, makeScale, type Vec3, World } from '@skelly/engine/world';
+import { type BlockEntity, Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { cablePanels } from '@skelly/presentation/internal/ui/cablePanel.ts';
-import { ChunkMeshes } from '@skelly/presentation/render';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { BASE_DAY_CYCLE } from './dayPhaseFixture.ts';
-import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { bluntBlowLanding } from './pieceBlows.ts';
 import { contentLookup, encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
-vi.mock('@skelly/engine/internal/game/streamer.ts', () => {
-  class Streamer {}
-  // biome-ignore lint/style/useNamingConvention: the mocked module exports this class name.
-  return { Streamer };
-});
-
-const content = startupContent();
-const base = content.registry;
-const config = { ...makeConfig(7, 16, content), site: 'testHouse' };
-const house = createWorldSetup(config, new ChunkMeshes(config.scale.blockSize, base), quietMesherSource()).powerDevices;
+const base = startupContent().registry;
 const kindOf = (type: string) => base.powerDevices.get(base.furniture.get(type)!.power!.device)!.kind;
-const generatorType = house.find(({ type }) => kindOf(type) === 'generator')!.type;
-const lampType = house.find(({ type }) => base.furniture.get(type)!.power!.light)!.type;
-const breakerType = house.find(({ type }) => kindOf(type) === 'switch')!.type;
 /** The piece a placement recipe builds. */
 const builtType = (recipe: string) => {
   const { result } = base.recipes.get(recipe) ?? registry.recipes.get(recipe)!;
@@ -41,6 +28,16 @@ const builtType = (recipe: string) => {
   return result.entity;
 };
 const FLOODLIGHT = 'build_floodlight';
+/** The first admitted powered furniture type whose definition passes `test`. */
+const poweredType = (test: (id: string, power: NonNullable<FurnitureDef['power']>) => boolean) =>
+  [...base.furniture.values()].find(({ id, power }) => power && test(id, power))!.id;
+// The generator carries fuel, so switching it on powers its building. The lamps are found switched on, and are not the
+// piece the floodlight recipe builds, so a built floodlight stays apart from them.
+const generatorType = poweredType((id, { fuelLitres }) => kindOf(id) === 'generator' && fuelLitres > 0);
+const lampType = poweredType(
+  (id, { light, enabled }) => light !== undefined && enabled && id !== builtType(FLOODLIGHT),
+);
+const breakerType = poweredType((id) => kindOf(id) === 'switch');
 /** The floodlight's recipe building a breaker, so a ruined breaker can be rebuilt where it stood. */
 const BREAKER_BUILD = 'fixture_build_breaker';
 const CABLE = [...base.items.values()].find((def) => def.cable)!.id;
@@ -75,9 +72,7 @@ const [generator, plantLamp, shedLamp, breaker, farLamp, porchLight] = devices a
   PlacedPowerDevice,
   PlacedPowerDevice,
 ];
-const batteryType = [...base.furniture.keys()].find(
-  (type) => base.furniture.get(type)!.power && kindOf(type) === 'battery',
-)!;
+const batteryType = poweredType((id) => kindOf(id) === 'battery');
 /** The shed's own store, for cases whose shed holds energy. */
 const shedBattery = device(batteryType, [8, 1, 6], 'shed', shed);
 const cableText = claimed(base.ui, 'interface')!.screenText.cable;
