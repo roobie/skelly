@@ -1816,6 +1816,8 @@ const placeFill = (state: PlacementState, ask: FillAskDef, occupied: OccupantSpo
         occupantSpawns(Rng.stream(seed, `site:${scenario.id}:ask:${id}:occupants`), row.occupants, {
           area: occupantArea(row.occupants, placed.reserved, cell.rect),
           taken: reservations,
+          standing: occupied,
+          actors: registry.actors,
         });
       occupied.push(...(occupants?.spawns ?? []));
       record(cell, {
@@ -1963,7 +1965,7 @@ const placeCompound = (
   ask: CompoundAskDef,
   occupied: OccupantSpot[],
 ): RefusedAsk | undefined => {
-  const { seed, scenario, buildings, origins, reservations, compounds } = state;
+  const { seed, registry, scenario, buildings, origins, reservations, compounds } = state;
   const rng = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}`);
   const drawnTurn = rng.int(0, TURNS.length - 1);
   const cells = compoundCells(state, ask, rng);
@@ -2006,7 +2008,14 @@ const placeCompound = (
         const stream = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:occupants`);
         // Off each child by the placement apron, as a fill's occupants keep off reservations, so no body grazes a wall.
         const taken = children.map((placed) => grow(placed.rect, scenario.placement.apronMetres));
-        occupied.push(...occupantSpawns(stream, ask.occupants, { area: rect, taken }).spawns);
+        occupied.push(
+          ...occupantSpawns(stream, ask.occupants, {
+            area: rect,
+            taken,
+            standing: occupied,
+            actors: registry.actors,
+          }).spawns,
+        );
       }
       return undefined;
     }

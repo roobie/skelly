@@ -1,7 +1,15 @@
 // A fill ask's contract: `docs/decisions/0010-composed-sites.md`, "Fill asks".
-import { fillCells } from '@skelly/engine/internal/core/composeFill.ts';
+import { fillCells, occupantSpawns } from '@skelly/engine/internal/core/composeFill.ts';
 import { composeLayout, type SiteReservation } from '@skelly/engine/internal/core/composeLayout.ts';
+import { Rng } from '@skelly/engine/internal/core/random.ts';
 import type { FillAskDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
+import {
+  footprintsTouch,
+  rectFootprint,
+  type SpawnBody,
+  type SpawnFootprint,
+  spawnFootprint,
+} from '@skelly/engine/internal/core/spawnClearance.ts';
 import { expect, it } from 'vitest';
 import {
   BARN,
@@ -99,13 +107,55 @@ it('stands occupants near their building, inside its cell and off every reservat
   expect(layout.actors.length).toBeLessThanOrEqual(4 * cells.length);
   for (const { type, position } of layout.actors) {
     expect(type).toBe(OCCUPANT);
-    const spot = { x0: position[0], z0: position[2], x1: position[0] + 0.5, z1: position[2] + 0.5 };
-    const owner = cells.find((reserved) => inside(spot, cellOf(reserved)))!;
+    const column = { x0: position[0], z0: position[2], x1: position[0], z1: position[2] };
+    const owner = cells.find((reserved) => inside(column, cellOf(reserved)))!;
     expect(owner, `occupant at ${position} stands in a filled cell`).toBeDefined();
     const reach = { x0: owner.x0 - 6, z0: owner.z0 - 6, x1: owner.x1 + 6, z1: owner.z1 + 6 };
-    expect(inside(spot, reach), `occupant at ${position} within reach of ${owner.ask}`).toBe(true);
-    expect(reservations.some((reserved) => overlap(spot as SiteReservation, reserved))).toBe(false);
+    expect(inside(column, reach), `occupant at ${position} within reach of ${owner.ask}`).toBe(true);
+    const body = spawnFootprint(registry.actors.get(type)!, 1, position[0], position[2]);
+    expect(reservations.some((reserved) => footprintsTouch(body, rectFootprint(reserved)))).toBe(false);
   }
+});
+
+/** Every pair of bodies, by index, that could touch. */
+const touchingPairs = (bodies: readonly SpawnFootprint[]) =>
+  bodies.flatMap((one, i) => bodies.flatMap((other, j) => (j > i && footprintsTouch(one, other) ? [[i, j]] : [])));
+
+it('keeps occupants of neighbouring cells apart by their bodies', () => {
+  // Small cells crowded with occupants that may stand anywhere in their cell, so bodies meet across cell edges.
+  const cellMetres = 8;
+  const bounds = { x0: -48, z0: -64, x1: 0, z1: -16 };
+  const occupants = { actors: [{ actor: OCCUPANT, weight: 1 }], count: [40, 40], withinMetres: cellMetres };
+  const scenario = scenarioWith(
+    [fill({ cellMetres, rest: { pool: 'huts', occupants, emptyShare: 0 } } as Partial<FillAskDef>)],
+    { bounds },
+  );
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const { layout } = composeLayout(11, registry, scenario);
+  const cellOfActor = ({ position }: (typeof layout.actors)[number]) =>
+    `${Math.floor((position[0] - bounds.x0) / cellMetres)},${Math.floor((position[2] - bounds.z0) / cellMetres)}`;
+  expect(new Set(layout.actors.map(cellOfActor)).size, 'occupants stand in several cells').toBeGreaterThan(1);
+  const bodies = layout.actors.map(({ type, position }) =>
+    spawnFootprint(registry.actors.get(type)!, 1, position[0], position[2]),
+  );
+  expect(touchingPairs(bodies)).toEqual([]);
+});
+
+it("keeps a large occupant's whole body off the others, however wide it is", () => {
+  // A fused mass two metres across, drawn along a line with room for its body only at the two ends.
+  const mass: SpawnBody = {
+    id: 'fixture_mass',
+    model: 'fused-mass',
+    spawnEnvelope: { halfWidthMetres: 1, halfDepthMetres: 1, heightMetres: 2 },
+  };
+  const { spawns } = occupantSpawns(
+    Rng.stream(11, 'large-occupant'),
+    { actors: [{ actor: mass.id, weight: 1 }], count: [6, 6] },
+    { area: { x0: 0, z0: 0, x1: 3.5, z1: 0.5 }, taken: [], standing: [], actors: new Map([[mass.id, mass]]) },
+  );
+  expect(spawns.length, 'some mass stands').toBeGreaterThan(0);
+  expect(touchingPairs(spawns.map(({ at }) => spawnFootprint(mass, 1, ...at)))).toEqual([]);
 });
 
 // A building that fills its cell with its apron, with no room to spare along its longest side: one grid spot fits.

@@ -142,6 +142,14 @@ one. Most buildings carry no spawn markers, and a destination's danger should fo
 placed it, not wait for every building to be authored with markers; markers stay the way to put
 occupants inside. See `packages/engine/src/core/composeFill.ts`, `occupantSpawns`.
 
+Occupants are spawned bodies like a release's members, so they keep apart by the same check on
+each actor's real footprint, a fused mass's included, rather than a spacing of their own: whether two
+spawned actors start inside each other must not depend on which mechanism placed them. Each body is
+checked against every occupant already placed, whichever cell or compound stood it, because a cell's
+occupants may stand at its edge beside the next cell's. Each mechanism keeps its own way of choosing
+spots. See `packages/engine/src/core/spawnClearance.ts`, `footprintsTouch`, and
+`packages/engine/src/core/hordeSpread.ts`, `hordeSpread`.
+
 ## Compound asks
 
 A compound ask stands several buildings on one authored plan that takes one whole cell of a grid over
