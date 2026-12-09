@@ -1,7 +1,7 @@
 import { inPolygon, type LayoutPoint } from './authoredLayout.ts';
 import { groundIndex, LOT_BLEND_M, LOT_REACH_M, lotBlendDistance, smoothstep } from './authoredTerrain.mjs';
 import type { Chunk } from './chunk.ts';
-import { ColumnIndex } from './columnIndex.ts';
+import { ColumnIndex, metreColumns } from './columnIndex.ts';
 import { CHUNK, toChunk } from './coords.ts';
 import { simplexNoise2 } from './random.ts';
 import type { ContentFile, SiteLayoutDef } from './schema.ts';
@@ -49,12 +49,11 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   const { blockSize: s, seed, topography, protectedOutlines, layout, spawnPoints, lots, catalogue, tracks } = data;
   const shaped = groundIndex(layout, lots, CHUNK * s);
   const columnSpanMetres = CHUNK * s;
-  const columnsOf = (centre: Rect, reach: number): Rect => ({
-    x0: Math.floor((centre.x0 - reach) / columnSpanMetres),
-    z0: Math.floor((centre.z0 - reach) / columnSpanMetres),
-    x1: Math.floor((centre.x1 + reach) / columnSpanMetres) + 1,
-    z1: Math.floor((centre.z1 + reach) / columnSpanMetres) + 1,
-  });
+  const columnsOf = (centre: Rect, reach: number): Rect =>
+    metreColumns(
+      { x0: centre.x0 - reach, z0: centre.z0 - reach, x1: centre.x1 + reach, z1: centre.z1 + reach },
+      columnSpanMetres,
+    );
   // Noise keeps off a lot's whole reach and fades in past it, so the ground a lot shapes is built exactly as levelled
   // and the shared walk test reads the built step; see `authoredLayout.ts`, `walkableAround`.
   const buildingReach = topography.buildingMarginMetres + LOT_REACH_M + s;
