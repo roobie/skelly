@@ -356,6 +356,54 @@ const FillAskSchema = strictObject({
   }),
 });
 
+/** A share of a whole, from none to all. */
+const Share = pipe(NonnegativeFinite, maxValue(1));
+
+/**
+ * What one road class joins to the network: two exits on opposite sides of the bounds, drawn per seed, with a road
+ * through between them; a placed ask, at its building's front or, for a compound, at each gate of the class's profile;
+ * or a seeded share of a fill ask's placed buildings, at their fronts.
+ */
+const RoadJoinSchema = variant('kind', [
+  strictObject({
+    kind: literal('through'),
+    /** Where along its side each exit stands, as shares of the side from its west or north end, least to most. */
+    along: pipe(
+      tuple([Share, Share]),
+      check(([least, most]) => least <= most, 'needs its least no more than its most'),
+    ),
+  }),
+  strictObject({ kind: literal('ask'), ask: Id }),
+  strictObject({ kind: literal('fill'), ask: Id, share: Share }),
+]);
+
+/**
+ * A road network: each class routes its roads over the land to the network laid so far, in order. See
+ * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Road networks".
+ */
+const RoadsAskSchema = strictObject({
+  kind: literal('roads'),
+  id: Id,
+  /** The router's grid: metres between the points a route is searched over. */
+  gridMetres: pipe(OnPlacementGrid, minValue(1)),
+  roads: pipe(
+    array(
+      strictObject({
+        id: Id,
+        /** The road profile its roads are laid with, which fixes their width and surface. */
+        profile: Id,
+        /** The steepest rise per metre along a road of the class. */
+        maxGrade: pipe(
+          Positive,
+          check((grade) => grade < 1, 'must stay below 1'),
+        ),
+        joins: pipe(array(RoadJoinSchema), nonEmpty('needs a join')),
+      }),
+    ),
+    nonEmpty('needs a road class'),
+  ),
+});
+
 const AnchorFields = {
   id: Id,
   minDistance: NonnegativeFinite,
@@ -374,6 +422,8 @@ const AnchorSchema = variant('kind', [
   /** A seeded point anywhere on the land. */
   strictObject({ ...AnchorFields, kind: literal('open') }),
   strictObject({ ...AnchorFields, kind: literal('cell'), at: CellPosition }),
+  /** Where a through road of the network leaves the bounds: its first or second exit. */
+  strictObject({ ...AnchorFields, kind: literal('exit'), road: Id, end: picklist([0, 1]) }),
 ]);
 
 const AnchoredEventRuleSchema = strictObject({
@@ -568,7 +618,7 @@ export const ComposedSiteSchema = strictObject({
   asks: array(
     // A variant option must be a plain object schema, so the place ask's checks pipe the variant.
     pipe(
-      variant('kind', [PlaceAskSchema, CompoundAskSchema, FillAskSchema]),
+      variant('kind', [PlaceAskSchema, CompoundAskSchema, FillAskSchema, RoadsAskSchema]),
       check(
         (ask) => ask.kind !== 'place' || (ask.template === undefined) !== (ask.pool === undefined),
         'needs exactly one of template or pool',
@@ -631,3 +681,4 @@ export type ComposedSiteDef = InferOutput<typeof ComposedSiteSchema>;
 export type PlaceAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'place' }>;
 export type FillAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'fill' }>;
 export type CompoundAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'compound' }>;
+export type RoadsAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'roads' }>;
