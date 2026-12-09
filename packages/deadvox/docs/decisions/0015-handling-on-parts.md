@@ -68,9 +68,9 @@ A part that divides the drive says whether it couples its outputs
 (`packages/engine/src/core/schema/items.ts`, `coupled`), because a division by fixed torque
 shares alone leaves every shaft free to turn at its own speed: a wheel that lifts or slips
 races, the engine's revs follow it to the redline, and the limiter there passes only the
-torque that holds the racing wheel, which leaves the wheels that grip as little. A transfer case with no differential has no such freedom, so it is the
-case that says so, and a lockable differential is the same datum on another part. The
-coupling passes torque between the outputs and adds none
+torque that holds the racing wheel, which leaves the wheels that grip as little. A transfer
+case with no differential has no such freedom, so it is the case that says so, and a
+lockable differential is the same datum on another part. The coupling passes torque between the outputs and adds none
 (`packages/engine/src/core/vehicleDriveline.ts`, `couplingsOf`), so the engine's torque at
 the wheels and a lifted wheel's bound stay what the open driveline gives. It asks the
 contact model how each wheel answers to torque instead of assuming a free wheel, because

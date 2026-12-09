@@ -231,7 +231,8 @@ export const createArcadeModel = ({
   /**
    * The change in speed along the nose from the engine, as far as a drop ahead allows: the wheels' torques at the
    * speed the wheels roll at, held to what the tyres could grip. The engine's own braking is among them. The wheels
-   * roll at the speed the body ends the step at, after the `resisting` change from the tyres and the brakes.
+   * answer to the drive by rolling at the speed its pull and the `resisting` change from the tyres and the brakes leave
+   * the body with; the air's drag has already been taken this step.
    */
   const driving = (input: DriveInput, along: number, edge: Edges, resisting: number): number => {
     const { demand, weights } = driveRequest(car, input, astern());
