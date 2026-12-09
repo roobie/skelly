@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you change saved-body placement, ground-derived reload alignment or simulation-time rot
+  - you change saved-body placement, ground-derived reload alignment, simulation-time rot or body budget eviction
   - you change death, new-character admission, shared scenario history or reentry grants
   - you change explosive fuse ownership, burial or detonation locations
   - you change shared item-source refusal or carried-item guidance
@@ -714,11 +714,13 @@ without room goes with it, just as other actor drops do. See
 `packages/engine/src/core/inventory.ts`, `Inventory.rotDeadBodies`, and
 `packages/engine/src/game/session.ts`, `placeActorDrop`.
 
-A picture budget must never leave invisible searchable kit. Saved-body lifetime
-therefore belongs to the content-sized owner budget: eviction purges body and all
-its kit together; drawing only reads surviving records. Content also decides whether
-an empty body remains. Authored origin claims survive eviction so revisiting a site
-cannot regenerate its body or kit. See `packages/engine/src/core/inventory.ts`,
+A picture budget must never leave invisible searchable kit, and it must not be a
+second way for kit to leave the world: a route can rely on an item a body holds.
+Saved-body lifetime therefore belongs to the content-sized owner budget, and over it
+the oldest bodies rot at once, so rot alone decides where their kit lands; drawing
+only reads surviving records. Content also decides whether an empty body remains.
+Authored origin claims survive eviction so revisiting a site cannot regenerate its
+body or kit. See `packages/engine/src/core/inventory.ts`,
 `Inventory.enforceBodyBudget` and `Inventory.purgeEmptyDeadBodies`.
 
 ### Ladders and hatches
@@ -3574,8 +3576,8 @@ outfits must not become a military-economy loophole. See
 Incapacitation retains live ownership. Lethal damage and finishing move every worn
 and carried tree onto the saved body, preserving item identity, condition and contents
 while emptying the source. Search is explicit and persists through reload; taking a
-piece removes that same tree from its body owner. A body budget evicts kit with the
-record, never leaving an invisible search target. See
+piece removes that same tree from its body owner. A body over the budget rots at once,
+so its kit drops to the ground and never stays as an invisible search target. See
 `packages/engine/src/core/deadBody.ts`, `deadActor`,
 `packages/engine/src/core/inventory.ts`, `Inventory.retireActor`, and
 `packages/engine/src/game/session.ts`, `searchDeadBody`.

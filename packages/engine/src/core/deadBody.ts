@@ -11,7 +11,8 @@ import { validateWornState } from './wornState.ts';
 export type DeadBodyLook = { actor: string; figureSeed: number } | { figure: string; type: string };
 export interface DeadBody {
   readonly id: number;
-  readonly rotAtSimTimestamp: number;
+  /** The body budget brings it forward; see `Inventory.enforceBodyBudget`. */
+  rotAtSimTimestamp: number;
   readonly look: DeadBodyLook;
   readonly body: Body;
   readonly facing: Vec3;
