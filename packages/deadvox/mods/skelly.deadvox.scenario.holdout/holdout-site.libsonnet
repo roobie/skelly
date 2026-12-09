@@ -62,12 +62,22 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
     ground: 21,
     lootContext: context,
     settlementKind: 'rural',
-    woodlands: [
-      { polygon: [[-480, -450], [-80, -440], [40, -220], [-90, 80], [-440, 180]], profile: 'woodland' },
-      { polygon: [[160, -360], [470, -420], [480, 320], [240, 400], [100, 120]], profile: 'woodland' },
-      { polygon: [[-340, -260], [-40, -260], [-40, -40], [-340, -40]], profile: 'meadow' },
-      { polygon: [[200, 40], [400, 40], [400, 220], [200, 220]], profile: 'meadow' },
-    ],
+    // Land cover follows the relief below, so it differs per seed; see `packages/deadvox/docs/holdout.md`, "Land cover".
+    // The bands are sized to the relief's rises, cuts and grades. The calm ground round the home and along the edge
+    // lies flat at the site's ground, so it falls to the last rule: open land.
+    cover: {
+      slopeStepMetres: 4,
+      breakup: { wavelengthMetres: 60, heightMetres: 1.5, slope: 0.02, waterMetres: 4 },
+      rules: [
+        { id: 'shore', when: { waterMetres: { below: 12 } }, classes: ['wetland'] },
+        { id: 'crests', when: { heightMetres: { atLeast: 9 } }, classes: ['rock'] },
+        { id: 'cliffs', when: { slope: { atLeast: 0.2 } }, classes: ['rock'] },
+        { id: 'upland', when: { heightMetres: { atLeast: 4 }, slope: { atLeast: 0.1 } }, classes: ['forest'] },
+        { id: 'shoulders', when: { heightMetres: { atLeast: 4 } }, classes: ['scrub', 'heath'], splitWavelengthMetres: 70 },
+        { id: 'slopes', when: { slope: { atLeast: 0.04 } }, classes: ['mixed_woodland'] },
+        { id: 'floors', classes: ['pasture', 'fallow'], splitWavelengthMetres: 90 },
+      ],
+    },
     // Rolling hills cut by a valley or two, with a ridge line or two, ponds and a small lake in the hollows; see
     // `packages/deadvox/docs/holdout.md`, "Relief". A look that shrinks these bounds hides it, since its landforms are
     // sized to this land.

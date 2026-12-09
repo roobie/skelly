@@ -20,9 +20,19 @@
         octaves: 4,
       },
       vegetation: {
+        // The classes after `woodland` and `meadow` are those Holdout's cover rules name; see
+        // `packages/deadvox/docs/holdout.md`, "Land cover".
         regionProfiles: {
           woodland: { density: 0.95, edge: { wavelengthMetres: 20, variationMetres: 6 }, treeMix: ['broadleaf', 'broadleaf', 'conifer', 'young'] },
           meadow: { density: 0, treeMix: ['young'] },
+          forest: { density: 1, treeMix: ['conifer', 'conifer', 'conifer', 'broadleaf'] },
+          mixed_woodland: { density: 0.7, treeMix: ['broadleaf', 'broadleaf', 'broadleaf', 'conifer', 'young'] },
+          scrub: { density: 0.3, treeMix: ['young', 'young', 'broadleaf'] },
+          heath: { density: 0.08, treeMix: ['young', 'conifer'] },
+          wetland: { density: 0.12, treeMix: ['young', 'broadleaf'] },
+          rock: { density: 0.05, treeMix: ['conifer', 'young'] },
+          pasture: { density: 0, treeMix: ['young'] },
+          fallow: { density: 0.06, treeMix: ['young'] },
         },
         crownMarginMetres: 6,
         openDensity: 0.035,

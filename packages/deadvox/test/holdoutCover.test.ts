@@ -1,0 +1,153 @@
+import { inPolygon } from '@skelly/engine/internal/core/authoredLayout.ts';
+import { buildingFootprint } from '@skelly/engine/internal/core/authoredPlacement.ts';
+import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
+import { polylineDistance, profileHeight } from '@skelly/engine/internal/core/authoredTerrain.mjs';
+import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
+import { createBaselineCover } from '@skelly/engine/internal/core/baselineCover.ts';
+import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
+import type { ComposedSiteDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
+import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
+import { layoutGround, layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
+import { siteGenerationOf } from '@skelly/engine/internal/core/sitePalette.ts';
+import { makeScale } from '@skelly/engine/world';
+import { expect, it } from 'vitest';
+import { startupContent } from './baseRegistry.ts';
+import { sweepGroup } from './sweeps.ts';
+
+// Holdout's land cover, read from each seed's relief: these hold for every seed, so they sweep a few. See
+// `packages/deadvox/docs/holdout.md`, "Land cover".
+const SEEDS = [3, 11, 29, 73, 101, 257];
+const STEP_METRES = 8;
+
+type Cover = NonNullable<SiteLayoutDef['cover']>;
+type Rule = Cover['rules'][number];
+
+const holdout = () => {
+  const { registry } = startupContent();
+  const scenario = registry.scenarios.get('holdout');
+  if (scenario?.kind !== 'composedSite' || !scenario.cover || !scenario.relief) {
+    throw new Error('Holdout needs a composed scenario with cover rules and a relief');
+  }
+  return {
+    registry,
+    scenario: scenario as ComposedSiteDef & { cover: Cover; relief: NonNullable<ComposedSiteDef['relief']> },
+  };
+};
+
+const composed = (seed: number) => {
+  const { registry, scenario } = holdout();
+  const { layout } = composeLayout(seed, registry, scenario);
+  const ground = createAuthoredGround(layoutGround(registry, seed, layout, layoutPieces(registry, seed, layout)));
+  const { vegetation } = siteGenerationOf(registry);
+  const cover = createBaselineCover({ ground, regions: layout.woodlands, rules: layout.cover, vegetation });
+  return { registry, scenario, layout, cover, vegetation };
+};
+
+const grid = ({ bounds }: SiteLayoutDef): [number, number][] => {
+  const points: [number, number][] = [];
+  for (let x = bounds.x0 + STEP_METRES / 2; x < bounds.x1; x += STEP_METRES) {
+    for (let z = bounds.z0 + STEP_METRES / 2; z < bounds.z1; z += STEP_METRES) {
+      points.push([x, z]);
+    }
+  }
+  return points;
+};
+
+/** The relief inputs at a point, read from the layout itself rather than through the cover. */
+const reliefAt = (layout: SiteLayoutDef, { slopeStepMetres: step }: Cover, x: number, z: number) => {
+  const at = (px: number, pz: number) => profileHeight(layout, px, pz);
+  const water = (layout.water ?? []).map(({ polygon }) =>
+    inPolygon([x, z], polygon) ? 0 : polylineDistance([x, z], [...polygon, polygon[0]!]),
+  );
+  return {
+    heightMetres: at(x, z) - layout.ground,
+    slope: Math.hypot(at(x + step, z) - at(x - step, z), at(x, z + step) - at(x, z - step)) / (2 * step),
+    waterMetres: Math.min(Number.POSITIVE_INFINITY, ...water),
+  };
+};
+
+/** Whether every band of a rule holds with each input moved by up to `slack` times the breakup's amount for it. */
+const holds = (rule: Rule, inputs: ReturnType<typeof reliefAt>, { breakup }: Cover, slack: number): boolean =>
+  (['heightMetres', 'slope', 'waterMetres'] as const).every((key) => {
+    const band = rule.when?.[key];
+    const give = slack * breakup[key];
+    return (
+      band === undefined ||
+      ((band.atLeast === undefined || inputs[key] >= band.atLeast - give) &&
+        (band.below === undefined || inputs[key] < band.below + give))
+    );
+  });
+
+sweepGroup('Holdout land cover', () => {
+  it.each(SEEDS)(
+    'gives each point a class of the first rule that holds there, within the breakup (seed %s)',
+    (seed) => {
+      const { layout, cover } = composed(seed);
+      const rules = layout.cover!;
+      const astray: string[] = [];
+      for (const [x, z] of grid(layout)) {
+        const inputs = reliefAt(layout, rules, x, z);
+        const id = cover.classAt(x, z)!;
+        // Some rule naming the class holds at the most generous reading, and no rule before it holds at the strictest.
+        const fits = rules.rules.some(
+          (rule, index) =>
+            rule.classes.includes(id) &&
+            holds(rule, inputs, rules, 1) &&
+            rules.rules.slice(0, index).every((earlier) => !holds(earlier, inputs, rules, -1)),
+        );
+        if (!fits) {
+          astray.push(`${x},${z}: ${id} at ${JSON.stringify(inputs)}`);
+        }
+      }
+      expect(astray.slice(0, 20)).toEqual([]);
+    },
+  );
+
+  it('grows every class its rules name on some seed, and a different land on each seed', () => {
+    const { scenario } = holdout();
+    const named = new Set(scenario.cover.rules.flatMap(({ classes }) => classes));
+    const seen = new Set<string>();
+    const maps = SEEDS.map((seed) => {
+      const { layout, cover } = composed(seed);
+      const map = grid(layout).map(([x, z]) => cover.classAt(x, z)!);
+      for (const id of map) {
+        seen.add(id);
+      }
+      return map.join();
+    });
+    expect(seen).toEqual(named);
+    expect(new Set(maps).size).toBe(SEEDS.length);
+  });
+
+  it.each(SEEDS)('keeps the calm ground round the home and along the edge open land (seed %s)', (seed) => {
+    const { registry, scenario, layout, cover } = composed(seed);
+    // Open land is what an arrival that keeps clear of woodland accepts.
+    const floor = Math.min(
+      ...scenario.anchors.filter(({ clearOf }) => clearOf.includes('woodland')).map((a) => a.woodlandDensityFloor),
+    );
+    const { bounds } = layout;
+    const band = scenario.relief.edgeMetres;
+    const home = buildingFootprint(registry, layout.buildings[0]!);
+    const around = scenario.relief.aroundFixedMetres;
+    const calm = grid(layout).filter(
+      ([x, z]) =>
+        Math.min(x - bounds.x0, bounds.x1 - x, z - bounds.z0, bounds.z1 - z) < band ||
+        (x >= home.x0 - around && x < home.x1 + around && z >= home.z0 - around && z < home.z1 + around),
+    );
+    expect(calm.length).toBeGreaterThan(0);
+    expect(calm.filter(([x, z]) => cover.densityAt(x, z) >= floor).map(([x, z]) => `${x},${z}`)).toEqual([]);
+  });
+
+  it.each(SEEDS)('stands every tree in a cell whose class grows trees (seed %s)', (seed) => {
+    const { registry, layout, cover, vegetation } = composed(seed);
+    const scale = makeScale(0.5);
+    const { trees } = new AuthoredSite(seed, registry, scale, layout);
+    const cell = vegetation.treeCellMetres;
+    const centre = (blocks: number) => (Math.floor((blocks * scale.blockSize) / cell) + 0.5) * cell;
+    const bare = trees
+      .map(({ origin: [x, , z] }) => [centre(x), centre(z)] as const)
+      .filter(([x, z]) => vegetation.regionProfiles[cover.classAt(x, z)!]!.density === 0);
+    expect(trees.length).toBeGreaterThan(0);
+    expect(bare).toEqual([]);
+  });
+});
