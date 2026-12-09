@@ -222,14 +222,17 @@ const HAND_SHIFTS: readonly (readonly [fromTick: number, shift: number | undefin
   [90, 2, { throttle: 1 }],
   [150, 3, { throttle: 1 }],
   [210, undefined, { brake: 1 }],
-  [300, TOP_GEAR, { throttle: 1 }],
+  [300, TOP_GEAR, { throttle: 1, brake: 1 }],
   [390, undefined, { starter: true }],
   [450, 1, { throttle: 1 }],
 ];
 
 /**
- * Up through the gears by hand, to a stop, then away in top gear until the engine stalls, a restart and away in first:
- * the shift, the open drive after it, the slipping clutch, the stall and the starter each shape the trace.
+ * Up through the gears by hand, to a stop, then the clutch let out in top gear against the brake until the engine
+ * stalls, a restart and away in first: the shift, the open drive after it, the slipping clutch, the stall and the
+ * starter each shape the trace. The brake holds the car for the stall because the car comes to rest wherever its stop
+ * ends, and one resting across a kerb with a wheel unloaded spins that wheel through its open differential and keeps
+ * the engine running.
  */
 const shiftStallRestart: Drive = (tick) => {
   const [fromTick, shift, held] = HAND_SHIFTS.findLast(([from]) => from <= tick)!;
