@@ -1366,6 +1366,7 @@ const cornerOnGrid = (rng: Rng, low: number, high: number): number =>
   drawOnPlacementGrid(rng, low, high) ?? snapToPlacementGrid(low);
 
 /**
+ * @internal Exported so a test can prove the preferred turn on geometry it controls.
  * One try at where an ask's building stands: its fixed spot, else around the ask it keeps its distance from, else
  * anywhere in the rectangle it owns or the bounds. In a rectangle the turn is drawn from those whose footprint with its
  * apron fits, and the corner only where it fits, so a building that fits with little slack is not left to chance.

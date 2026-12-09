@@ -1,15 +1,16 @@
 // A roads ask on a small composed site: its through road, its joins, the ground it reserves and the anchors at its
 // exits. Why a site routes its roads: `docs/decisions/0010-composed-sites.md`, "Road networks".
-import { buildingFootprint } from '@skelly/engine/internal/core/authoredPlacement.ts';
+import { buildingFootprint, layoutBuildingSite, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import {
   ComposedSiteRefusal,
   composedSiteIssues,
   composeLayout,
   gateOnLand,
 } from '@skelly/engine/internal/core/composeLayout.ts';
+import { frontDoorstep } from '@skelly/engine/internal/core/lotApproach.ts';
 import type { Rect } from '@skelly/engine/internal/core/site.ts';
 import { describe, expect, it } from 'vitest';
-import { BOUNDS, fill, hall, load, PAVING, pool, scenarioWith } from './fixtures/fillSite.ts';
+import { BOUNDS, CELL, fill, hall, load, PAVING, pool, scenarioWith } from './fixtures/fillSite.ts';
 
 type Point = readonly [number, number];
 
@@ -171,5 +172,39 @@ describe('a compound gate', () => {
   });
   it('opens off the land when it faces the bounds edge it stands by', () => {
     expect(gateOnLand(bounds, WIDTH, { at: [50, 2], side: 'n' })).toBe(false);
+  });
+});
+
+// A straight road through the middle of flat land, on the line between two columns or rows of fill cells, so the cells
+// beside it lie on its two opposite sides, each holding a hut that fits in every turn. A hut beside the road fronts
+// it: on each side the front faces the other way, so no turn the draw would give anyway passes on both.
+describe('a fill building beside a road laid before it', () => {
+  const scenario = scenarioWith([roads([{ ...main([]), joins: [{ kind: 'through', along: [0.5, 0.5] }] }]), fill()]);
+  const { registry } = load(scenario, undefined, undefined, lane());
+  const { layout, composition } = composeLayout(1, registry, scenario);
+  const [[ax, az], [bx, bz]] = [layout.tracks[0]!.points[0]!, layout.tracks[0]!.points.at(-1)!];
+  /** The road runs along z at x = 0, or along x at z = 0; the unit step from a cell's centre toward it. */
+  const towardRoad = ([x, z]: Point): Point => (ax === bx ? [-Math.sign(x), 0] : [0, -Math.sign(z)]);
+  const beside = layout.buildings.flatMap((building, index) => {
+    const origin = composition.buildings[index]!;
+    if (origin.role !== 'cell') {
+      return [];
+    }
+    const centre: Point = [BOUNDS.x0 + (origin.cell[0] + 0.5) * CELL, BOUNDS.z0 + (origin.cell[1] + 0.5) * CELL];
+    if (Math.abs(ax === bx ? centre[0] : centre[1]) > CELL) {
+      return [];
+    }
+    const site = layoutBuildingSite(1, scenario, index);
+    const step = frontDoorstep(registry, placementOf(registry, building, scenario.lootContext, site))!;
+    return [{ toward: towardRoad(centre), normal: [step.normal[0], step.normal[1]] as Point }];
+  });
+
+  it('lays the road straight through the middle', () => {
+    expect(ax === bx ? [ax, bx] : [az, bz]).toEqual([0, 0]);
+  });
+
+  it('fronts the road on both of its sides', () => {
+    expect(new Set(beside.map(({ toward }) => toward.join())).size).toBe(2);
+    expect(beside.filter(({ toward, normal }) => toward.join() !== normal.join())).toEqual([]);
   });
 });
