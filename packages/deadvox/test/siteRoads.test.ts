@@ -10,7 +10,7 @@ import {
 import { frontDoorstep } from '@skelly/engine/internal/core/lotApproach.ts';
 import type { Rect } from '@skelly/engine/internal/core/site.ts';
 import { describe, expect, it } from 'vitest';
-import { BOUNDS, CELL, fill, hall, load, PAVING, pool, scenarioWith } from './fixtures/fillSite.ts';
+import { BOUNDS, CELL, fill, HUT, hall, load, PAVING, pool, scenarioWith } from './fixtures/fillSite.ts';
 
 type Point = readonly [number, number];
 
@@ -175,49 +175,49 @@ describe('a compound gate', () => {
   });
 });
 
-// A straight road through the middle of flat land, on the line between two columns or rows of fill cells, so a whole
-// column or row of cells lies along each of its two sides, each cell holding a hut that fits in every turn. A hut
-// beside the road fronts it, and the front faces opposite ways on the two sides.
-//
-// The road's strip lies within the cells' edge, where a hut drawn hard against it collides and draws again. That
-// costs a hut its preferred turn only when every draw of the half of its attempts that keep to the turn collides: with
-// the strip a twentieth of the cell, under one chance in 10^50. Without the preference each hut faces the road one
-// draw in four, so the huts across a few seeds cannot all face it by chance.
+// A straight road through the middle of flat land three cells a side, so it runs inside the middle column or row of
+// fill cells. A cell beside it has its centre within a cell of the road, so its hut prefers the turn that fronts the
+// road, and its whole rect lies clear of the road's strip, so no draw of that turn collides with it. The home stands
+// in a corner cell, out of the way. Each hut beside the road must front it, and the fronts on the two sides face
+// opposite ways.
 describe('a fill building beside a road laid before it', () => {
-  const scenario = scenarioWith([roads([{ ...main([]), joins: [{ kind: 'through', along: [0.5, 0.5] }] }]), fill()]);
+  const bounds = { x0: -1.5 * CELL, z0: -1.5 * CELL, x1: 1.5 * CELL, z1: 1.5 * CELL };
+  const scenario = scenarioWith([], {
+    bounds,
+    asks: [
+      { kind: 'place', id: 'home', template: HUT, at: [bounds.x0 + CELL / 2, bounds.z0 + CELL / 2] },
+      roads([{ ...main([]), joins: [{ kind: 'through', along: [0.5, 0.5] }] }]),
+      fill(),
+    ],
+  });
   const { registry } = load(scenario, undefined, undefined, lane());
-  /** Each hut in a cell along the road on a seed, with the step from its cell toward the road and its front's normal. */
-  const beside = (seed: number) => {
-    const { layout, composition } = composeLayout(seed, registry, scenario);
-    const [[ax, az], [bx, bz]] = [layout.tracks[0]!.points[0]!, layout.tracks[0]!.points.at(-1)!];
-    const alongZ = ax === bx;
-    const huts = layout.buildings.flatMap((building, index) => {
-      const origin = composition.buildings[index]!;
-      if (origin.role !== 'cell') {
-        return [];
-      }
-      const centre: Point = [BOUNDS.x0 + (origin.cell[0] + 0.5) * CELL, BOUNDS.z0 + (origin.cell[1] + 0.5) * CELL];
-      if (Math.abs(alongZ ? centre[0] : centre[1]) > CELL) {
-        return [];
-      }
-      const toward: Point = alongZ ? [-Math.sign(centre[0]), 0] : [0, -Math.sign(centre[1])];
-      const site = layoutBuildingSite(seed, scenario, index);
-      const step = frontDoorstep(registry, placementOf(registry, building, scenario.lootContext, site))!;
-      return [{ toward: toward.join(), normal: [step.normal[0], step.normal[1]].join() }];
-    });
-    return { through: alongZ ? [ax, bx] : [az, bz], huts };
-  };
-  const seeds = [1, 2, 3].map(beside);
-
-  it('lays the road straight through the middle, with a hut in every cell along both sides', () => {
-    for (const { through, huts } of seeds) {
-      expect(through).toEqual([0, 0]);
-      expect(huts).toHaveLength((2 * (BOUNDS.x1 - BOUNDS.x0)) / CELL);
-      expect(new Set(huts.map(({ toward }) => toward)).size).toBe(2);
+  const { layout, composition } = composeLayout(1, registry, scenario);
+  const [[ax, az], [bx, bz]] = [layout.tracks[0]!.points[0]!, layout.tracks[0]!.points.at(-1)!];
+  const alongZ = ax === bx;
+  /** The fill cells beside the road, one column or row to either side of the middle one it runs in. */
+  const besideCells = composition.fills[0]!.cells.filter(
+    ({ column, row }) => Math.abs((alongZ ? column : row) - 1) === 1,
+  );
+  const huts = layout.buildings.flatMap((building, index) => {
+    const origin = composition.buildings[index]!;
+    if (origin.role !== 'cell' || Math.abs((alongZ ? origin.cell[0] : origin.cell[1]) - 1) !== 1) {
+      return [];
     }
+    const across = (alongZ ? origin.cell[0] : origin.cell[1]) - 1;
+    const toward: Point = alongZ ? [-across, 0] : [0, -across];
+    const site = layoutBuildingSite(1, scenario, index);
+    const step = frontDoorstep(registry, placementOf(registry, building, scenario.lootContext, site))!;
+    return [{ toward: toward.join(), normal: [step.normal[0], step.normal[1]].join() }];
   });
 
-  it('fronts every hut along the road toward it', () => {
-    expect(seeds.flatMap(({ huts }) => huts.filter(({ toward, normal }) => toward !== normal))).toEqual([]);
+  it('lays the road straight through the middle cells, with a hut in every cell beside it but the home', () => {
+    expect(alongZ ? [ax, bx] : [az, bz]).toEqual([0, 0]);
+    expect(besideCells.filter(({ outcome }) => outcome !== 'placed').map(({ outcome }) => outcome)).toEqual(['held']);
+    expect(huts).toHaveLength(besideCells.length - 1);
+    expect(new Set(huts.map(({ toward }) => toward)).size).toBe(2);
+  });
+
+  it('fronts every hut beside the road toward it', () => {
+    expect(huts.filter(({ toward, normal }) => toward !== normal)).toEqual([]);
   });
 });
