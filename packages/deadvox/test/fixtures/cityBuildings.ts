@@ -1,7 +1,7 @@
 import type { Registry } from '@skelly/engine/content';
 import type { CityGrid, CityPlan } from '@skelly/engine/internal/core/cityPlan.ts';
 import { admittedCandidates, lootSpawnPoint } from '@skelly/engine/internal/core/loot.ts';
-import { bindReach, type ReachPlayer } from '@skelly/engine/internal/core/reach.ts';
+import { bindReach, type ReachPlayer, standingChestMetres } from '@skelly/engine/internal/core/reach.ts';
 import type { MapAssemblyDef } from '@skelly/engine/internal/core/schema.ts';
 import { lootSourcesOf } from '@skelly/engine/internal/core/site.ts';
 import {
@@ -65,6 +65,7 @@ export const templateFurnitureReachable = (
   let position!: ReachPlayer['position'];
   const player: ReachPlayer = {
     inventory,
+    chestHeightMetres: standingChestMetres(registry),
     get position() {
       return position;
     },

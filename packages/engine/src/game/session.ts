@@ -152,8 +152,10 @@ import { Rng } from '../core/random.ts';
 import { faceCell, type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import {
   bindReach,
+  chestHeightMetres,
   pileDistance as distanceToPile,
   furnitureDistance,
+  reachOrigin,
   reachTuning,
   vehicleDistance,
 } from '../core/reach.ts';
@@ -1099,6 +1101,9 @@ export const createSession = (options: SessionOptions) => {
     get clock() {
       return sim.clock;
     },
+    get chestHeightMetres() {
+      return chestHeightMetres(playerEyeHeightMetres(), senseTuning);
+    },
     obstacles: {
       isSolid: (x: number, y: number, z: number) => physicalSolid(x, y, z),
       isSolidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) =>
@@ -1152,11 +1157,7 @@ export const createSession = (options: SessionOptions) => {
     return undefined;
   };
   const pileDistance = (pos: Vec3) => distanceToPile(body.pos, pos, s);
-  const chest = (): Vec3 => [
-    body.pos[0],
-    body.pos[1] + reachTuning(inventory.registry).chestHeightMetres / s,
-    body.pos[2],
-  ];
+  const chest = (): Vec3 => reachOrigin(reachPlayer);
   const entityDistance = (entity: BlockEntity) => furnitureDistance(reachPlayer, entity);
 
   const bodyTuning = playerBodyTuning(registry, options.scenario?.body);

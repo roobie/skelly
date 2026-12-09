@@ -121,6 +121,7 @@ import { proneSearchBody } from './proneBody.ts';
 import { slopeRiseAt } from './rampSurface.ts';
 import { Rng } from './random.ts';
 import { type RayAt, raycast, type SolidAt } from './raycast.ts';
+import { chestHeightMetres } from './reach.ts';
 import type { ActorBody } from './schema/actors.ts';
 import type { MeleeCharge, SenseDef } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
@@ -524,7 +525,7 @@ const spitOrigin = (actor: Actor, id: EntityId, scene: ActorPoseScene): Vec3 =>
 
 /** The chest follows the stance through the eye height, so crouching behind low cover lowers the spit's target. */
 const spitChest = (player: PlayerSense, tuning: SenseDef, blockSize: number): Vec3 => {
-  const metres = player.eyeHeightMetres * tuning.chestEyeFraction;
+  const metres = chestHeightMetres(player.eyeHeightMetres, tuning);
   return [player.pos[0], player.pos[1] + metres / blockSize, player.pos[2]];
 };
 

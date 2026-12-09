@@ -256,8 +256,9 @@ class contributes to the same fading range, rather than snapping on arrival;
 perception applies the resolved contributions once. Pose caps and sighted torso
 roll use the same body-progress reader so surviving aim cannot snap at arrival. See `packages/engine/src/game/stance.ts`,
 `StanceController.value`, and `packages/engine/src/core/schema/senses.ts`,
-`SenseSchema`. The camera and the spit's chest target follow the eye height,
-so each stance moves them without stance-specific code.
+`SenseSchema`. The camera follows the eye height, and the chest, where the spit
+aims and every reach starts, stands at a fixed fraction of it, so each stance
+moves them without stance-specific code.
 
 Lying prone, the drawn body rests on the ground: a floating body reads wrong,
 so hip drop puts the legs on it, and the lower eye and shot origin that follow
@@ -1865,7 +1866,10 @@ Everything lootable, from furniture to ground piles and downed bodies, is within
 reach only along a clear line from the chest. A solid block or a closed door in
 the way stops the arm; other furniture does not. Reach is a physical arm, so a
 wall that stops the player's body also stops looting, while a table in front of a
-shelf does not. See `packages/engine/src/core/reach.ts`, `clearLine`.
+shelf does not. The chest lowers with the body, so a prone player reaches under a
+low overhang but not over low cover, as a body lying there would; how far reach
+extends stays inventory tuning, while the chest is the body's. See
+`packages/engine/src/core/reach.ts`, `clearLine` and `reachOrigin`.
 
 Show a name, stack count, condition, and pocket handling time at a glance;
 inspection exposes exact weight, condition, qualities, and times. Grid labels

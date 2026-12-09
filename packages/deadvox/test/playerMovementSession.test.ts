@@ -1681,10 +1681,12 @@ describe('clearing a downed shambler', () => {
       // Still running as it is about to end, with the body beyond reach.
       (session: Session, actor: Actor) => {
         expect(session.queue.busy).toBe(true);
+        const { blockSize } = makeScale(0.5);
         const player = {
           inventory: session.inventory,
           position: session.body.pos,
-          blockSize: makeScale(0.5).blockSize,
+          blockSize,
+          chestHeightMetres: (session.chest()[1] - session.body.pos[1]) * blockSize,
           clock: session.sim.clock,
         };
         expect(bodyDistance(player, session.inventory.downedBodyProxy(actor))).toBeGreaterThan(

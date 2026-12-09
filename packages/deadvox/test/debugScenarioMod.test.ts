@@ -44,6 +44,7 @@ import { bundledPackInputs } from '../src/product/content.ts';
 import { productModIntake } from '../src/product/mods.ts';
 import { readAvailablePacks, readBundledPacks } from '../tools/readBundledPacks.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { content as baseContent, makeConfig } from './fixtures/startupContent.ts';
 import { sweepGroup } from './sweeps.ts';
 
@@ -102,7 +103,13 @@ const lookAim = async (id: string) => {
     throw new Error('The aim starts inside a solid cell');
   }
   const inventory = new Inventory(registry);
-  bindReach({ inventory, position: feet, blockSize, clock: { ratio: requireDayCycle(registry).clockRatio, start: 0 } });
+  bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: feet,
+    blockSize,
+    clock: { ratio: requireDayCycle(registry).clockRatio, start: 0 },
+  });
   return {
     registry,
     site,

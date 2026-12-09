@@ -210,7 +210,7 @@ import { visibleGridName } from '/@stage/@skelly/engine/internal/core/inventoryG
 import { productContent } from '/src/product/content.ts';
 const BUNDLED_CONTENT = productContent.buildBundledContent();
 import { requireDayCycle } from '/@stage/@skelly/engine/internal/core/content.ts';
-import { bindReach } from '/@stage/@skelly/engine/internal/core/reach.ts';
+import { bindReach, standingChestMetres } from '/@stage/@skelly/engine/internal/core/reach.ts';
 import { InventoryScreen } from '/@stage/@skelly/presentation/internal/ui/inventoryScreen.ts';
 import { inputBindings } from '/src/product/input.ts';
 import { mountMenuPointer } from '/@stage/@skelly/presentation/internal/ui/menuPointer.ts';
@@ -301,7 +301,7 @@ let capToken;
 const queue = new HandlingQueue(inventory);
 const screen = new InventoryScreen(document.querySelector('#inventory'), inventory, () => queue, {
   bindings: inputBindings,
-  reach: bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: { ratio: requireDayCycle(BUNDLED_CONTENT.registry).clockRatio, start: 0 } }),
+  reach: bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, chestHeightMetres: standingChestMetres(BUNDLED_CONTENT.registry), clock: { ratio: requireDayCycle(BUNDLED_CONTENT.registry).clockRatio, start: 0 } }),
   feet: () => [0, 0, 0], nearby: () => [...inventory.piles.values()], distance: () => 0,
   containers: () => [...inventory.entities.all], entityDistance: () => 0, vehicleDistance: () => 0, dispatch: (payload) => { dispatches.push(payload); }, searching: () => false,
   notice: () => {}, describe: () => Array.from({ length: 40 }, (_, i) => 'Detail line ' + i), workOptions: () => [],

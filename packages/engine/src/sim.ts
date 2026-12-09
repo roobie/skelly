@@ -104,6 +104,7 @@ export {
   type ReachPlayer,
   type ReachSnapshot,
   reachTuning,
+  standingChestMetres,
   vehicleDistance,
 } from './core/reach.ts';
 export { ScenarioCitySite } from './core/scenarioCity.ts';

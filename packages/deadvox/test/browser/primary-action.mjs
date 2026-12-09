@@ -589,7 +589,7 @@ const verifyCleanLookReplay = async (browserInstance, port, renderOverride) => {
           { buildFixtureRegistry },
           { Inventory },
           { Character },
-          { bindReach },
+          { bindReach, standingChestMetres },
           { craftRows, craftingText },
           { renderCrafting },
           { volumeText },
@@ -630,6 +630,7 @@ const verifyCleanLookReplay = async (browserInstance, port, renderOverride) => {
           inventory,
           position: [0, 0, 0],
           blockSize: 0.5,
+          chestHeightMetres: standingChestMetres(registry),
           clock: globalThis.primaryActionTest.session.sim.clock,
         })();
         const root = document.createElement('section');

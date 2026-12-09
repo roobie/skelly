@@ -37,6 +37,10 @@ const fixtureData = (): ContentFile => ({
   blocks: [floor],
   blockMaterials: [fixtureBlockMaterial(floor.id)],
   inventory: [...base.inventory.values()],
+  // Ground loot is checked for a standing body's reach, which starts at its chest.
+  player: [...base.player.values()],
+  senses: [...base.senses.values()],
+  soundFamilies: [...base.soundFamilies.values()],
   items: [
     {
       id: 'fixture_allowed',
