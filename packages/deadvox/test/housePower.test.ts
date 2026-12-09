@@ -324,10 +324,14 @@ describe('house supply and player controls', () => {
     expect(f.powered().every((powered) => !powered)).toBe(true);
   });
 
-  it.each(['generator', 'switch'] as const)('refuses the %s action out of reach without changing power', (role) => {
+  // Each row commands the opposite of the piece's found state, so an accepted command would change power.
+  it.each([
+    ['generator', true],
+    ['switch', false],
+  ] as const)('refuses the %s action out of reach without changing power', (role, enabled) => {
     const f = fixture(0, undefined, { far: true });
     const before = f.session.power!.network.snapshot();
-    expect(f.command(role, false)).toBeTypeOf('string');
+    expect(f.command(role, enabled)).toBeTypeOf('string');
     expect(f.session.power!.network.snapshot()).toEqual(before);
   });
 

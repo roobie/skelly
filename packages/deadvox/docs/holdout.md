@@ -448,6 +448,9 @@ running from arrival would draw attention and burn fuel before the player chose 
 running switches it on itself. The gauntlet lab is the authored exception: its generator runs from arrival on a small
 fuel reserve, because its temporary lights are the scenario's design; see `DESIGN.md`, "Gauntlet", and
 `mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab.libsonnet`, `gauntlet_lab_generator`.
+The Holdout plant's turbo-generator is found with its switch on and still fits the rule: the plant starts broken, so
+it produces nothing and makes no noise until the player repairs it, and that repair is the player's choice; see
+`holdout.md`, "Supplies and progression", and `packages/mods/skelly.electric-power/thermal-plant.jsonnet`, `turbo_generator`.
 
 Sound and light both give a wave a target. Every light the player is not carrying
 draws a group: a powered fixture, a dropped flare or glowstick. What feeds
