@@ -160,10 +160,10 @@ A landform is placed only where it stays inside the bounds' calm edge band, off 
 ask in any turn it may take, and within the grade, which bounds the steepest of each kind it meets and adds them. A
 landform that finds no such place is left out and counted in the composition's record, because relief shapes the land
 and no ask, count or guarantee depends on it, while a refused site would lose a whole seed to scenery. A row whose
-smallest draw could not be placed even on empty land is different: it is an authoring mistake that would leave its
-scenery missing on every seed, so validation refuses it. Validation reads the same room the drawing places a form in,
-a hill's reach or a body's outline with its shore and the reach of a lot's blend, so it admits no row the drawing can
-never place. See `packages/engine/src/core/composeRelief.ts`, `roundClaim` and `reliefIssues`. The edge band
+smallest draw has no room even on empty land is different: it is an authoring mistake that would leave its scenery
+missing on every seed, so validation refuses it. Validation reads the same room the drawing places a form in, so it
+admits no hill or water row that has no room. See `packages/engine/src/core/composeRelief.ts`, `roundClaim` and
+`reliefIssues`. The edge band
 keeps edge arrivals level and stops the blend to natural ground making a wall; the calm ground keeps a fixed spot level
 on every seed. A cell anchor names its height, which ground drawn per seed cannot be held to, so a site with a relief
 refuses one.

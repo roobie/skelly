@@ -127,8 +127,8 @@ const outlineRect = (polygon: readonly Point[]): Rect =>
 /**
  * The ground a hill or body of water of these radii claims round its centre, all of which stays inside the calm edge:
  * a hill's reach; a body's outline, whose corners stand past its rim, grown by its shore and by the reach of a lot's
- * blend, so no lot's floor reaches the rim. Drawing and validation both read it, so validation admits no row whose
- * smallest draw the drawing could never place.
+ * blend, so no lot's floor reaches the rim. Drawing and validation both read it, so validation admits no hill or water
+ * row that has no room.
  */
 const roundClaim = (row: HillRow | WaterRow, centre: Point, radii: Point): Rect =>
   'shoreMetres' in row
@@ -140,6 +140,9 @@ const centreRoom = (land: Rect, row: HillRow | WaterRow, radii: Point): Rect => 
   const claim = roundClaim(row, [0, 0], radii);
   return { x0: land.x0 - claim.x0, z0: land.z0 - claim.z0, x1: land.x1 - claim.x1, z1: land.z1 - claim.z1 };
 };
+
+/** Where a ridge's or valley's middle may stand: anywhere its width stays inside the land. */
+const lineRoom = (land: Rect, width: number): Rect => inset(land, width);
 
 /** Whether the row's smallest draw, at its least aspect, has room on empty land in either turn. */
 const roundFits = (land: Rect, row: HillRow | WaterRow): boolean =>
@@ -189,8 +192,7 @@ export const reliefIssues = (
       const [width] = row.widthMetres;
       // The straight draw is the shortest; laid along the diagonal the land leaves past its width on both sides.
       const along = Math.hypot(Math.max(0, land.x1 - land.x0 - width * 2), Math.max(0, land.z1 - land.z0 - width * 2));
-      // A line's middle is drawn where its width stays inside the calm edge.
-      const misfit = hasRoom(inset(land, width))
+      const misfit = hasRoom(lineRoom(land, width))
         ? row.lengthMetres[0] > along && 'its shortest draw is longer than the land inside the calm edge holds'
         : wide;
       return { path, amount, width, misfit };
@@ -225,7 +227,7 @@ const formCandidate = (rng: Rng, row: FormRow, land: Rect): Feature | undefined 
   const amount = drawn(rng, row.kind === 'ridge' ? row.riseMetres : row.depthMetres);
   const angle = rng.next() * Math.PI;
   const bend = rng.range(-row.bendMetres, row.bendMetres);
-  const centre = pointIn(rng, inset(land, width));
+  const centre = pointIn(rng, lineRoom(land, width));
   if (!centre) {
     return undefined;
   }
