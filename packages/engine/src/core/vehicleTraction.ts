@@ -13,7 +13,6 @@
  */
 import type { VehicleTyre } from './schema.ts';
 import { curveAt, type DrivePlan, type DriveRange, peakRevsOf, REVS_PER_RADIAN } from './vehicleDriveline.ts';
-import { SLIP_SPEED_FLOOR } from './vehicleTyres.ts';
 import { type RestingWheel, standingAtRest, staticLoadShares } from './vehicleWeight.ts';
 
 type Vec3 = readonly [number, number, number];
@@ -60,6 +59,8 @@ export interface GearTraction {
   /** The acceleration from rest on the level at full throttle, in metres a second squared. */
   readonly launchAcceleration: number;
   readonly launchLimit: Exclude<TractionLimit, 'clutch'>;
+  /** The road speed at which the gripping wheels turn the engine at its redline, in metres a second. */
+  readonly redlineSpeed: number;
   /** The steepest grade it pulls away up from rest, as rise over run. */
   readonly startGrade: number;
   /** The steepest grade it keeps climbing once its clutch has closed, as rise over run. */
@@ -142,11 +143,10 @@ interface Bench {
    */
   readonly accelerationOn: (rise: number, torques: readonly number[], gripped: boolean) => number;
   /**
-   * The share of the ground's speed by which the driven tyres' surface runs ahead of it on grade `rise` with `torques`
-   * at `acceleration`: each tyre slips in proportion to the share of its grip it uses, up to its peak slip
-   * (`vehicleTyres.ts`, `tyreForce`).
+   * How fast the gearbox's output speeds up, as road speed, on grade `rise` with `torques` on the wheels while the build
+   * speeds up by `acceleration`: a tyre the torque spins past its grip turns faster than the ground goes by.
    */
-  readonly slipAt: (rise: number, torques: readonly number[], acceleration: number) => number;
+  readonly spinUpOn: (rise: number, torques: readonly number[], acceleration: number) => number;
 }
 
 /** The weight a build's wheels carry: by the lever rule among the wheels that stand, leaned back by pull and grade. */
@@ -185,23 +185,26 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
   const rates = wheels.map(({ rollingRadiusMetres }) => 1 / rollingRadiusMetres);
   const driven = legs.flatMap((leg, index) => (onLeg[index]!.length > 0 ? [{ ...leg, on: onLeg[index]! }] : []));
   const loadsAt = loadsOf(build, gravity);
+  const outputPerSpeed =
+    driven.reduce((sum, { share, finalDrive, on }) => sum + (share * finalDrive * sumOf(on, rates)) / on.length, 0) /
+    driven.reduce((sum, { share }) => sum + share, 0);
   const wheelTorques: Bench['wheelTorques'] = (ratio, torque) =>
     wheels.map(({ leg }) =>
       leg === undefined ? 0 : (legs[leg]!.share * legs[leg]!.finalDrive * ratio * torque) / onLeg[leg]!.length,
     );
-  const drivenWheels = driven.flatMap(({ on }) => on);
   /** What each wheel asks of the ground with `torques` at `acceleration`, net of spinning itself up. */
   const askedOf = (torques: readonly number[], acceleration: number): number[] =>
     // A solid disc takes half its mass's worth of the acceleration.
     wheels.map(({ massKg: wheelKg }, index) => torques[index]! * rates[index]! - (wheelKg / 2) * acceleration);
+  const gripOn = (rise: number, acceleration: number): number[] => {
+    const loads = loadsAt(rise, acceleration);
+    return wheels.map(({ tyre }, index) => tyre.longitudinal.friction * loads[index]!);
+  };
   const accelerationOn: Bench['accelerationOn'] = (rise, torques, gripped) => {
     const held = (massKg * gravity * (rise + rollingResistance)) / Math.sqrt(1 + rise * rise);
     const pushOf = (acceleration: number): number => {
-      const loads = loadsAt(rise, acceleration);
       const asked = askedOf(torques, acceleration);
-      const grip = wheels.map(({ tyre }, index) =>
-        gripped ? tyre.longitudinal.friction * loads[index]! : Number.POSITIVE_INFINITY,
-      );
+      const grip = gripped ? gripOn(rise, acceleration) : wheels.map(() => Number.POSITIVE_INFINITY);
       return (
         lone.reduce((total, index) => total + Math.min(asked[index]!, grip[index]!), 0) +
         groups.reduce((total, group) => total + Math.min(sumOf(group, asked), sumOf(group, grip)), 0)
@@ -214,14 +217,31 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
       (acceleration) => pushOf(acceleration) - held >= massKg * acceleration,
     );
   };
-  const slipAt: Bench['slipAt'] = (rise, torques, acceleration) => {
-    const loads = loadsAt(rise, acceleration);
+  const spinUpOn: Bench['spinUpOn'] = (rise, torques, acceleration) => {
     const asked = askedOf(torques, acceleration);
-    const slips = drivenWheels.map((index) => {
-      const { friction, peakSlip } = wheels[index]!.tyre.longitudinal;
-      return peakSlip * Math.min(1, Math.max(0, asked[index]! / (friction * loads[index]!)));
-    });
-    return slips.reduce((sum, slip) => sum + slip, 0) / slips.length;
+    const grip = gripOn(rise, acceleration);
+    // A solid disc's rim speeds up by what its tyre does not pass to the ground over half its mass; a coupled group
+    // spins as one.
+    const surface = wheels.map(({ massKg: wheelKg }, index) =>
+      grouped.has(index) ? acceleration : acceleration + Math.max(0, asked[index]! - grip[index]!) / (wheelKg / 2),
+    );
+    for (const group of groups) {
+      const spare = Math.max(0, sumOf(group, asked) - sumOf(group, grip));
+      const halfMass = group.reduce((total, index) => total + wheels[index]!.massKg / 2, 0);
+      for (const index of group) {
+        surface[index] = acceleration + spare / halfMass;
+      }
+    }
+    return (
+      driven.reduce(
+        (sum, { share, finalDrive, on }) =>
+          sum +
+          (share * finalDrive * on.reduce((total, index) => total + surface[index]! * rates[index]!, 0)) / on.length,
+        0,
+      ) /
+      driven.reduce((sum, { share }) => sum + share, 0) /
+      outputPerSpeed
+    );
   };
   return {
     build,
@@ -231,13 +251,11 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
       peakTorque,
       ...between.map(([, torque]) => torque),
     ),
-    outputPerSpeed:
-      driven.reduce((sum, { share, finalDrive, on }) => sum + (share * finalDrive * sumOf(on, rates)) / on.length, 0) /
-      driven.reduce((sum, { share }) => sum + share, 0),
+    outputPerSpeed,
     loadsAt,
     wheelTorques,
     accelerationOn,
-    slipAt,
+    spinUpOn,
   };
 };
 
@@ -245,12 +263,8 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
 const gripBound = ({ accelerationOn }: Bench, rise: number, torques: readonly number[]): boolean =>
   accelerationOn(rise, torques, true) < accelerationOn(rise, torques, false) - GRIP_BOUND;
 
-/** The steepest grade on which the build still makes headway with `torques` on its wheels. */
-const steepestAt = ({ accelerationOn }: Bench, torques: readonly number[]): number =>
-  largestHeld(0, STEEPEST_SEARCHED, (rise) => accelerationOn(rise, torques, true) >= 0);
-
 const gearOf = (bench: Bench, range: DriveRange, rangeRatio: number, gear: number): GearTraction => {
-  const { build, peakTorque, closedTorque, outputPerSpeed, loadsAt, wheelTorques, accelerationOn, slipAt } = bench;
+  const { build, peakTorque, closedTorque, outputPerSpeed, loadsAt, wheelTorques, accelerationOn, spinUpOn } = bench;
   const { wheels, drive } = build;
   const { engine, gearbox } = drive;
   const ratio = gearbox.ratios[gear - 1]! * rangeRatio;
@@ -258,26 +272,32 @@ const gearOf = (bench: Bench, range: DriveRange, rangeRatio: number, gear: numbe
   const atPeak = wheelTorques(ratio, peakTorque);
   const launchAcceleration = accelerationOn(0, atPeak, true);
   const launchLoads = loadsAt(0, launchAcceleration);
-  const idleSpeed = engine.idleRevs / (REVS_PER_RADIAN * ratio * outputPerSpeed);
+  const speedAt = (revs: number): number => revs / (REVS_PER_RADIAN * ratio * outputPerSpeed);
+  const idleSpeed = speedAt(engine.idleRevs);
   /**
-   * Whether the build pulls away from rest up grade `rise`. A manual box's clutch must have the driven wheels turning
-   * the engine at idle before it has slipped too long: tyres the engine spins get there at once, and gripping tyres
-   * when the build has reached that speed less the share their surface runs ahead.
+   * Whether the build pulls away from rest up grade `rise`. A manual box's clutch must bring the driven wheels to the
+   * speed that turns the engine at idle before it has slipped too long, by the build's speed or by spinning its tyres.
    */
   const pullsAway = (rise: number): boolean => {
     const acceleration = accelerationOn(rise, atPeak, true);
-    if (!manual || gripBound(bench, rise, atPeak)) {
-      return acceleration >= 0;
-    }
-    const speed = idleSpeed - slipAt(rise, atPeak, acceleration) * Math.max(idleSpeed, SLIP_SPEED_FLOOR);
-    return acceleration >= 0 && acceleration * gearbox.slipSimSeconds >= speed;
+    return acceleration >= 0 && (!manual || spinUpOn(rise, atPeak, acceleration) * gearbox.slipSimSeconds >= idleSpeed);
   };
   const startGrade = largestHeld(0, STEEPEST_SEARCHED, pullsAway);
   const closed = wheelTorques(ratio, manual ? closedTorque : peakTorque);
-  const holdGrade = steepestAt(bench, closed);
+  /**
+   * Whether the build keeps climbing grade `rise`. A manual box that cannot hold the grade with its clutch closed slows
+   * below idle speed, where its clutch slips at the engine's peak torque again; it gains as much slip back as it spends
+   * while the closed clutch loses speed no faster than the slipping one gains it.
+   */
+  const keepsClimbing = (rise: number): boolean =>
+    manual
+      ? accelerationOn(rise, atPeak, true) + Math.min(0, accelerationOn(rise, closed, true)) >= 0
+      : accelerationOn(rise, atPeak, true) >= 0;
+  const holdGrade = largestHeld(0, STEEPEST_SEARCHED, keepsClimbing);
   const gradeability = Math.min(startGrade, holdGrade);
   const clutchBound = manual && startGrade < holdGrade;
-  const climbLimit = gripBound(bench, gradeability, clutchBound ? atPeak : closed) ? 'grip' : 'torque';
+  // A climb at its limit pulls with the engine's peak torque, through a slipping clutch while it pulls away or slows.
+  const climbLimit = gripBound(bench, gradeability, atPeak) ? 'grip' : 'torque';
   return {
     range,
     gear,
@@ -288,6 +308,7 @@ const gearOf = (bench: Bench, range: DriveRange, rangeRatio: number, gear: numbe
     ),
     launchAcceleration,
     launchLimit: gripBound(bench, 0, atPeak) ? 'grip' : 'torque',
+    redlineSpeed: speedAt(engine.redlineRevs),
     startGrade,
     holdGrade,
     gradeability,
