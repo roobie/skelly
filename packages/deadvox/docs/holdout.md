@@ -550,7 +550,9 @@ Each producing module makes its own authored loudness, a synthesized hum, whatev
 output, so the plant's noise follows the modules the player runs: more modules, more
 sources, and a module that stops producing falls silent at once. A running module's
 output never varies, so deriving loudness from it would compute one constant from
-another; authoring it on the module is the honest model with one value. See
+another; authoring it on the module is the honest model with one value. A running fuel
+generator hums the same way, so power away from the plant costs noise too; see
+`docs/electricity.md`, "Wiring", and
 `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
 
 A found generator starts off. Restoring power costs noise, so the noise is always the player's choice: a generator

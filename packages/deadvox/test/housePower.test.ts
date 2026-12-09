@@ -35,8 +35,8 @@ const kind = (device: PlacedPowerDevice) => base.powerDevices.get(base.furniture
 const loads = house.filter((device) => kind(device) === 'consumer');
 
 // Keep the house's electrical content but put the controls and appliance in reach together: each device takes the
-// nearest free cell around the spawn, clear of the player's own, so the house may gain devices. Lamps stand loose, so
-// the player can move one off its wiring.
+// nearest free cell around the spawn, clear of the player's own, so the house may gain devices. Lamps and the generator
+// stand loose, so the player can move one off its wiring.
 const around = Array.from({ length: 81 }, (_, i): [number, number] => [(i % 9) - 4, Math.floor(i / 9) - 4])
   .filter(([x, z]) => Math.abs(x) > 1 || Math.abs(z) > 1)
   .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
@@ -52,7 +52,7 @@ const devices = house.map((device, index): PlacedPowerDevice => {
       pos,
       size: [1, 1, 1],
       facing: 'n',
-      ...(base.furniture.get(device.type)!.power!.light ? {} : { fixed: true }),
+      ...(base.furniture.get(device.type)!.power!.light || kind(device) === 'generator' ? {} : { fixed: true }),
     },
   };
 });
@@ -261,6 +261,31 @@ describe('house supply and player controls', () => {
     expect(restored.session.power!.isPowered(device)).toBe(true);
   });
 
+  it('hums a running generator where it stands, wired in or not, and powers the house only from its wiring', () => {
+    const f = fixture(0);
+    const generator = f.control('generator');
+    const home: Vec3 = [...devices.find(({ type }) => type === generator.type)!.pos];
+    const [x, z] = around[devices.length]!;
+    const hum = () => f.session.power!.sounds().map(({ pos: [hx, , hz] }) => [Math.floor(hx), Math.floor(hz)]);
+    expect(hum()).toEqual([[home[0], home[2]]]);
+    expect(f.powered().some(Boolean)).toBe(true);
+    expect(f.session.liftFurniture(generator.uid)).toBeUndefined();
+    expect(hum()).toEqual([]);
+    expect(f.powered().some(Boolean)).toBe(false);
+    // Out of every building it still runs, on its kept switch, so it hums there but feeds nothing.
+    expect(f.session.placeFurniture([x, 1, z])).toBeUndefined();
+    expect(f.session.power!.control(generator)?.enabled).toBe(true);
+    expect(hum()).toEqual([[x, z]]);
+    expect(f.powered().some(Boolean)).toBe(false);
+    expect(f.command('generator', false)).toBeUndefined();
+    expect(hum()).toEqual([]);
+    expect(f.command('generator', true)).toBeUndefined();
+    expect(f.session.liftFurniture(generator.uid)).toBeUndefined();
+    expect(f.session.placeFurniture(home)).toBeUndefined();
+    expect(hum()).toEqual([[home[0], home[2]]]);
+    expect(f.powered().some(Boolean)).toBe(true);
+  });
+
   it('reads an idle charger as idle, not shed, while its grid has power to give', () => {
     const f = fixture(43_200);
     const charger = [...f.session.entities.records].find((piece) => base.furniture.get(piece.type)!.charger)!;
@@ -334,6 +359,45 @@ describe('house supply and player controls', () => {
     expect(f.session.bashFurniture(generator, bluntBlowLanding(registry, generator.type, durability))).toBe('ruined');
     expect(f.session.entities.byUid(generator.uid)).toBeUndefined();
     expect(f.powered().every((powered) => !powered)).toBe(true);
+  });
+
+  it('runs and hums nothing from a ruined generator still standing because its drops have no room', () => {
+    const f = fixture();
+    const generator = f.control('generator');
+    expect(f.session.power!.sounds()).not.toEqual([]);
+    // What a refused ruin leaves: the piece at full damage, still standing where it was wired.
+    expect(f.session.entities.ruin(generator)).toBe('ruined');
+    expect(f.session.entities.byUid(generator.uid)).toBe(generator);
+    expect(f.powered().every((powered) => !powered)).toBe(true);
+    expect(f.session.power!.sounds()).toEqual([]);
+  });
+
+  it('cuts what a ruined breaker still standing fed, keeping its switch closed', () => {
+    const f = fixture();
+    const breaker = f.control('switch');
+    expect(f.powered().some(Boolean)).toBe(true);
+    expect(f.session.entities.ruin(breaker)).toBe('ruined');
+    expect(f.session.entities.byUid(breaker.uid)).toBe(breaker);
+    expect(f.powered().some(Boolean)).toBe(false);
+    expect(f.session.power!.control(breaker)?.enabled).toBe(true);
+  });
+
+  it('neither charges nor reports stored energy from a ruined battery still standing', () => {
+    const f = fixture(43_200);
+    const batteryDevice = devices.find((device) => kind(device) === 'battery')!;
+    const battery = [...f.session.entities.records].find((entity) => entity.type === batteryDevice.type)!;
+    const stored = () =>
+      f.session.power!.network.snapshot().devices.find((device) => device.type === batteryDevice.type)!
+        .storedMicrojoules;
+    f.session.frame(1);
+    expect(stored()).toBeGreaterThan(0);
+    expect(f.session.entities.ruin(battery)).toBe('ruined');
+    expect(f.session.entities.byUid(battery.uid)).toBe(battery);
+    const left = stored();
+    f.session.frame(1);
+    expect(stored()).toBe(left);
+    const { id } = f.session.power!.network.snapshot().devices.find((device) => device.type === batteryDevice.type)!;
+    expect(f.session.power!.network.load(id).stored).toBe(false);
   });
 
   // Each row commands the opposite of the piece's found state, so an accepted command would change power.
