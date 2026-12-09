@@ -3169,7 +3169,7 @@
       "joins": [],
       "lootContext": {
         "lowerTiers": true,
-        "tier": "Tier1",
+        "tier": "Tier2",
         "usage": ["Military"]
       },
       "ports": [],
@@ -16886,7 +16886,7 @@
       ],
       "lootContext": {
         "lowerTiers": true,
-        "tier": "Tier1",
+        "tier": "Tier2",
         "usage": ["Military"]
       },
       "ownership": {
@@ -17190,7 +17190,7 @@
       ],
       "lootContext": {
         "lowerTiers": true,
-        "tier": "Tier1",
+        "tier": "Tier2",
         "usage": ["Military"]
       },
       "ownership": {

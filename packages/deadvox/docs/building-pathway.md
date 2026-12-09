@@ -838,13 +838,12 @@ district, and an item listed only at lower tiers still turns up in a prize; see
 **Loot tiers by storey.** Going down into a building should pay: the deeper a player goes,
 past more stair heads, the more the building owes them. So a storey may name a tier of its
 own, and a storey below never ranks under the storey over it. A cellar, a bunker's lower level
-or a laboratory's deepest floor holds the building's best stock, and a roof post holds its
-least. Each storey is an assembly that hands its range down, since the innermost range wins
-over the site's, so the rule needs no engine change. One library builds every storey's range,
-the work-site kit's and the gauntlet laboratory's alike, so the rule has one owner; see
-`tools/jsonnet/lib/storey-loot.libsonnet`. It leaves the tier ladder to the engine,
-`packages/engine/src/core/loot.ts`, `LOOT_TIERS`, and `test/storeyLoot.test.ts` proves the
-order against it for every building whose storeys hand ranges down.
+or a laboratory's deepest floor holds the building's best stock. Each storey is an assembly that hands its range down, since the innermost range wins
+over the site's. One library builds every storey's range, the work-site kit's and the gauntlet
+laboratory's alike; see `tools/jsonnet/lib/storey-loot.libsonnet`. It leaves the tier ladder to
+the engine, `packages/engine/src/core/loot.ts`, `LOOT_TIERS`, and `test/storeyLoot.test.ts`
+holds the order against that ladder for every building that hands a range down anywhere
+inside it.
 
 **Size, danger and stock are separate.** A site's tier sets its stock and its plan sets its
 size. Its spawn markers are who was inside it, part of the building as its stock is. Who stands

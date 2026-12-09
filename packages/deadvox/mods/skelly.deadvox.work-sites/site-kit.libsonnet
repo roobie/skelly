@@ -9,7 +9,7 @@
 // course over the storey below. A storey gives its plan, its clear `height` (5 when left out), its rooms' standing
 // points, optionally a legend of its own, `stair: { climb: 'n' | 's' | 'e' | 'w' }` when a flight rises from it, and
 // optionally a loot `tier` of its own, the site's when left out. Each storey is an assembly that hands its tier range
-// to its pieces, by `tools/jsonnet/lib/storey-loot.libsonnet` and its rule that a tier never falls with depth.
+// to its pieces, built by `tools/jsonnet/lib/storey-loot.libsonnet`; a storey's tier never falls with depth.
 // A site names the `styles` it is built in. With one, the site is one assembly in it; with more, its pieces are built
 // as `<id>_build` in the first, and the assembly `<id>` wraps that build in any of them, each as likely.
 //

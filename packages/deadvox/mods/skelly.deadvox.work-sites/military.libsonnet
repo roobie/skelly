@@ -348,10 +348,10 @@ local pallets = t.stocked('site_pallet_stack', 3, 'site_military_stores');
       entrance: [17, 6],
     }),
     // A blockhouse at the head of the parade square over a bunker of two levels. The duty room's stair goes down to the
-    // operations room, its slab carried on two columns and lit off the generator in its plant room, and a second stair
-    // goes from there to the strongroom, cut into the solid concrete that carries the operations room's floor; the signals
-    // room's stair goes up to the hut on the sandbagged roof. The tiers rise level by level going down, so the strongroom
-    // is the run's second find after the armoury's magazine.
+    // operations room, its slab carried on two columns, with the generator and its fuel in the plant room beside it, and
+    // a second stair goes from there to the strongroom, cut into the solid concrete that carries the operations room's
+    // floor; the signals room's stair goes up to the hut on the sandbagged roof. The strongroom ranks a tier above the
+    // floors over it, so it is the run's second find after the armoury's magazine.
     kit.site(site('military_command_post', 'command_post', 'Tier2', ['work_site_block']) {
       cellars: 2,
       storeys: [
@@ -442,7 +442,6 @@ local pallets = t.stocked('site_pallet_stack', 3, 'site_military_stores');
         },
         {
           id: 'roof',
-          tier: 'Tier1',
           rooms: { roof_post: [21, 18] },
           plan: [
             ',,,,,,,,,,,,,,,,,,,,,,,,',

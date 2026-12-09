@@ -11,16 +11,23 @@ const { registry } = startupContent();
 
 const ranged = (assembly: MapAssemblyDef | undefined): boolean => assembly?.lootContext.lowerTiers === true;
 
-/** The assemblies that hand a tier range down and stand in no other such assembly: whole buildings, not storeys. */
-const roots = (() => {
-  const nested = new Set(
-    [...registry.mapAssemblies.values()]
-      .filter(ranged)
-      .flatMap(({ slots }) => slots.flatMap((slot) => kitSlotChoices(registry, slot).map(({ ref }) => ref)))
-      .filter(({ kind }) => kind === 'assembly')
-      .map(({ id }) => id),
+/** The assemblies an assembly's slots may build. */
+const nestedIn = (assembly: MapAssemblyDef): string[] =>
+  assembly.slots.flatMap((slot) =>
+    kitSlotChoices(registry, slot).flatMap(({ ref }) => (ref.kind === 'assembly' ? [ref.id] : [])),
   );
-  return [...registry.mapAssemblies.values()].filter((assembly) => ranged(assembly) && !nested.has(assembly.id));
+
+/** Whether a tier range is handed down anywhere in the assembly, itself included. */
+const handsDown = (assembly: MapAssemblyDef): boolean =>
+  ranged(assembly) || nestedIn(assembly).some((id) => handsDown(registry.mapAssemblies.get(id)!));
+
+/**
+ * Whole buildings: the assemblies nested in no other, such as a site or the gauntlet lab, whose levels are ranged
+ * inside an unranged whole, that hand a tier range down somewhere inside.
+ */
+const roots = (() => {
+  const nested = new Set([...registry.mapAssemblies.values()].flatMap(nestedIn));
+  return [...registry.mapAssemblies.values()].filter((assembly) => !nested.has(assembly.id) && handsDown(assembly));
 })();
 
 /** Each loot source a tier range reaches, by its height and the rank of the tier it rolls up to, lowest first. */

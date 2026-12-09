@@ -1,6 +1,6 @@
 // Holdout's large sites as a seed composes them: each compound takes one whole fill cell, is shut with its gates
 // closed, closes each barrier inside it but at its openings, and has every building reachable through each gate
-// alone; and each great prize stands once in every run, in its large site, and rolls a higher tier than the site's
+// alone; and each great prize stands once in every run, in its large site, and ranks a tier above the site's
 // other buildings. Why a large site is a compound: `docs/holdout.md`, "Large sites".
 import { buildingFootprint, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
@@ -387,7 +387,7 @@ const childTemplates = ({ template, pool }: CompoundAskDef['children'][number]):
 };
 
 /**
- * The rank of the highest tier any container or ground loot point of the template rolls, placed as Holdout places it:
+ * The highest tier rank of any container or ground loot point of the template, placed as Holdout places it:
  * in the land's tier, but where a range the template hands down reaches the point
  * (`packages/engine/src/core/authoredPlacement.ts`, `placementOf`).
  */
@@ -427,7 +427,7 @@ describe.each(PRIZES)('$prize', ({ brief }) => {
     expect(named, 'the asks that name the prize').toEqual([expect.objectContaining({ kind: 'compound' })]);
   });
 
-  it('rolls a higher tier than any other building of its large site, so it stays the find worth the crossing', () => {
+  it('ranks a tier above any other building of its large site, so it stays the find worth the crossing', () => {
     const site = compounds.find(({ children }) => children.some(({ template }) => prizes.has(template ?? '')))!;
     const ranks = site.children.map((child) => ({
       id: child.id,
