@@ -115,7 +115,11 @@ The land has one armoury and one closed laboratory in every run: they are its tw
 run without either would have no far goal. Each stands in a large site, the armoury in the military
 complex and the laboratory in the research campus, behind a barrier of its own, rather than alone in a
 cell, so the prize sits behind the site's occupants. A large site is asked for once, so a run has
-exactly one of each, and the fill's pools hold neither. Both large sites lean to the far cells, as the
+exactly one of each, and nothing else Holdout places holds either: no pool its asks draw from, and no
+slot of a building it places, however deeply nested. The guarantee covers only what Holdout can place,
+because a prize is an ordinary briefed building: another scenario may draw armouries from a pool of
+its own, and briefed buildings nest by design, as a rural plot holds its house; see
+`docs/building-pathway.md`, "Worked example: rural plot". Both large sites lean to the far cells, as the
 prizes in them do, and the military complex, asked first, takes its cell first; see
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
 
@@ -128,9 +132,11 @@ follow #2350. `test/holdoutCompounds.test.ts` proves of every large site that it
 that its perimeter and every inner barrier are shut but for their openings, and that every building's
 entrance is reachable through each gate alone; and of the run that each great prize stands exactly
 once, in its large site, and ranks a tier above any other building there, so the prize stays the
-find worth the crossing. It walks each plan alone, in one cell of a small empty land so that its gates
-open onto land as in play; the whole-cell check needs the whole
-land composed, so it runs only under the sweep gate (`AGENTS.md`, "Tests").
+find worth the crossing. The once-only check walks what Holdout can place from its asks' pools and
+named buildings down through every slot; see `test/holdoutCompounds.test.ts`, `unnamedPlacements`. The
+test walks each plan alone, in one cell of a small empty land so that its gates open onto land as in
+play; the whole-cell check needs the whole land composed, so it runs only under the sweep gate
+(`AGENTS.md`, "Tests").
 
 The military complex is the army's camp behind a chain-link fence. Its plan follows how garrison
 compounds are laid out: a living half by the main gate, with a guardhouse beside the road in,
