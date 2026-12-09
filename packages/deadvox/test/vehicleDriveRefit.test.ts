@@ -62,78 +62,164 @@ describe('refitting a drive part', () => {
 });
 
 /**
- * Content with a four-wheel-drive hatchback whose gearbox is a serviceable part that divides the drive: its front
- * struts take the `front` output. A plain gearbox of the same mount has no outputs to give them.
+ * Content with a four-wheel-drive hatchback. Its gearbox is a serviceable part that divides the drive: the front
+ * struts take its `front` output, and a serviceable shaft its `rear` one, which drives the rear axle. A plain gearbox of
+ * the same mount has no outputs to give, and a shaft with a low range would gear down the rear axle alone.
  */
 const SPLIT_BOX = 'fixture_split_gearbox';
 const PLAIN_BOX = 'fixture_plain_gearbox';
+const SHAFT = 'fixture_rear_shaft';
+const LOW_SHAFT = 'fixture_low_rear_shaft';
 const fourWheelRegistry = (): Registry => {
-  const Mount = 'fixture_gearbox';
-  const gearbox = registry.items.get('hatchback_gearbox')!;
+  const service = (mount: string) => ({ mount, durationSimSeconds: simSeconds(1), qualities: {} });
+  const serviced = (base: string, id: string, mount: string, data: object = {}) => {
+    const item = registry.items.get(base)!;
+    return { ...item, id, vehicle: { ...item.vehicle!, mount, ...data } };
+  };
+  const rearAxle = registry.items.get('hatchback_rear_axle')!;
+  const shaft = serviced('prop_shaft_short', SHAFT, 'fixture_shaft');
   const factory = registry.vehicleBlueprints.get('hatchback')!;
   return {
     ...registry,
     items: new Map(registry.items)
-      .set(SPLIT_BOX, {
-        ...gearbox,
-        id: SPLIT_BOX,
-        vehicle: { ...gearbox.vehicle!, mount: Mount, split: { front: 0.5, rear: 0.5 } },
+      .set(SPLIT_BOX, serviced('hatchback_gearbox', SPLIT_BOX, 'fixture_gearbox', { split: { front: 0.5, rear: 0.5 } }))
+      .set(PLAIN_BOX, serviced('hatchback_gearbox', PLAIN_BOX, 'fixture_gearbox'))
+      .set(SHAFT, shaft)
+      .set(LOW_SHAFT, {
+        ...shaft,
+        id: LOW_SHAFT,
+        vehicle: { ...shaft.vehicle, capabilities: [...shaft.vehicle.capabilities, 'transmission'], lowRange: 2 },
       })
-      .set(PLAIN_BOX, { ...gearbox, id: PLAIN_BOX, vehicle: { ...gearbox.vehicle!, mount: Mount } }),
+      .set(rearAxle.id, { ...rearAxle, vehicle: { ...rearAxle.vehicle!, finalDrive: 4 } }),
     vehicleBlueprints: new Map(registry.vehicleBlueprints).set('fixture_4wd', {
       ...factory,
       id: 'fixture_4wd',
-      fittings: factory.fittings.map((fitting) => {
-        if (fitting.id === 'gearbox') {
-          // A root, so its site needs no part to provide it.
-          const service = { mount: Mount, durationSimSeconds: simSeconds(1), qualities: {} };
-          return { ...fitting, part: SPLIT_BOX, supportedBy: [], service };
-        }
-        return fitting.drive?.from === 'gearbox'
-          ? { ...fitting, drive: { from: 'gearbox', output: 'front' } }
-          : fitting;
-      }),
+      fittings: [
+        ...factory.fittings.map((fitting) => {
+          if (fitting.id === 'gearbox') {
+            // Roots, so their sites need no part to provide them.
+            return { ...fitting, part: SPLIT_BOX, supportedBy: [], service: service('fixture_gearbox') };
+          }
+          if (fitting.id === 'rear_axle') {
+            return { ...fitting, drive: { from: 'rear_shaft' } };
+          }
+          return fitting.drive?.from === 'gearbox'
+            ? { ...fitting, drive: { from: 'gearbox', output: 'front' } }
+            : fitting;
+        }),
+        {
+          id: 'rear_shaft',
+          part: SHAFT,
+          at: [0, 0.24, -0.38],
+          supportedBy: [],
+          service: service('fixture_shaft'),
+          drive: { from: 'gearbox', output: 'rear' },
+        },
+      ],
     }),
   };
 };
 
-describe('swapping a part that divides the drive', () => {
-  it('cuts the drive when the part is taken off and refuses a part that lacks the outputs its site feeds', () => {
-    const content = fourWheelRegistry();
-    const { inventory } = createRuntime(undefined, false, undefined, { registry: content });
-    const id = inventory.registerVehicle({
+const fourWheelBuild = (content: Registry, snapshot?: Parameters<typeof createRuntime>[0]) => {
+  const runtime = createRuntime(snapshot, false, undefined, { registry: content });
+  const { inventory } = runtime;
+  const id =
+    inventory.vehicles.idForPlacementKey('swap.4wd') ??
+    inventory.registerVehicle({
       placementKey: 'swap.4wd',
       blueprint: 'fixture_4wd',
       origin: [0, GROUND_BLOCK + 1, 0],
       facing: 'n',
     });
-    const driven = drivenWheels(content, inventory, id);
+  const placement = (site: string) =>
+    copyVehicleWorkPlacement(inventory.vehicles.get(id)!.sites.find((entry) => entry.id === site)!);
+  const transfer = (kind: 'install' | 'remove', site: string, itemUid: number) =>
+    inventory.vehicleTransfer({
+      kind,
+      vehicleId: id,
+      fittingId: site,
+      itemUid,
+      placement: placement(site),
+      ...(kind === 'remove' ? { output: pile } : {}),
+    });
+  const fittedAt = (site: string) => inventory.vehicles.get(id)!.fittings.find((fitting) => fitting.id === site);
+  const looseIn = (type: string) => {
+    const item = inventory.create(type);
+    if (!inventory.add(item, pile)) {
+      throw new Error(`Could not lay out fixture ${type}`);
+    }
+    return item;
+  };
+  /** What becomes of fitting `item` at `site`: the answers before a service job and to the transfer, and after. */
+  const fitInto = (site: string, item: ReturnType<typeof looseIn>) => ({
+    beforeWork: inventory.vehiclePlacementRefusal(id, { ...placement(site), id: site }, item.uid),
+    transfer: transfer('install', site, item.uid),
+    fitted: fittedAt(site) !== undefined,
+    left: inventory.locate(item)?.kind,
+  });
+  return {
+    runtime,
+    driven: () => drivenWheels(content, inventory, id),
+    transfer,
+    fittedAt,
+    looseIn,
+    fitInto,
+    refused: {
+      beforeWork: coreMessage(content, 'partDoesNotFit'),
+      transfer: coreMessage(content, 'partDoesNotFit'),
+      fitted: false,
+      left: 'pile',
+    },
+  };
+};
+
+describe('swapping a drive part', () => {
+  it('cuts the drive when a dividing part is taken off and refuses one that lacks the outputs its site feeds', () => {
+    const build = fourWheelBuild(fourWheelRegistry());
+    const driven = build.driven();
     expect(driven).toBeGreaterThan(0);
-    const box = inventory.vehicles.get(id)!.fittings.find((fitting) => fitting.id === 'gearbox')!;
-    const placement = copyVehicleWorkPlacement(box);
-    const transfer = (kind: 'install' | 'remove', itemUid: number) =>
-      inventory.vehicleTransfer({
-        kind,
-        vehicleId: id,
-        fittingId: box.id,
-        itemUid,
-        placement,
-        ...(kind === 'remove' ? { output: pile } : {}),
-      });
+    const box = build.fittedAt('gearbox')!.item;
 
-    expect(transfer('remove', box.item.uid)).toBeUndefined();
-    expect(drivenWheels(content, inventory, id)).toBe(0);
+    expect(build.transfer('remove', 'gearbox', box.uid)).toBeUndefined();
+    expect(build.driven()).toBe(0);
+    expect(build.fitInto('gearbox', build.looseIn(PLAIN_BOX))).toEqual(build.refused);
 
-    const plain = inventory.create(PLAIN_BOX);
-    expect(inventory.add(plain, pile)).toBe(true);
-    const doesNotFit = coreMessage(content, 'partDoesNotFit');
-    expect(inventory.vehiclePlacementRefusal(id, { ...placement, id: box.id }, plain.uid)).toBe(doesNotFit);
-    expect(transfer('install', plain.uid)).toBe(doesNotFit);
-    expect(inventory.vehicles.get(id)!.fittings.some((fitting) => fitting.id === box.id)).toBe(false);
-    expect(inventory.locate(plain)).toMatchObject({ kind: 'pile' });
+    expect(build.transfer('install', 'gearbox', box.uid)).toBeUndefined();
+    expect(build.driven()).toBe(driven);
+  });
 
-    expect(transfer('install', box.item.uid)).toBeUndefined();
-    expect(drivenWheels(content, inventory, id)).toBe(driven);
+  it('refuses a part with a low range that only some of the driven axles take their drive through', () => {
+    const build = fourWheelBuild(fourWheelRegistry());
+    const driven = build.driven();
+    const shaft = build.fittedAt('rear_shaft')!.item;
+
+    expect(build.transfer('remove', 'rear_shaft', shaft.uid)).toBeUndefined();
+    expect(build.driven()).toBeLessThan(driven);
+    expect(build.fitInto('rear_shaft', build.looseIn(LOW_SHAFT))).toEqual(build.refused);
+
+    expect(build.transfer('install', 'rear_shaft', shaft.uid)).toBeUndefined();
+    expect(build.driven()).toBe(driven);
+  });
+
+  it('keeps a cut drive through a save, and drives again once the part is refitted after it', () => {
+    const content = fourWheelRegistry();
+    const build = fourWheelBuild(content);
+    const driven = build.driven();
+    const box = build.fittedAt('gearbox')!.item;
+    expect(build.transfer('remove', 'gearbox', box.uid)).toBeUndefined();
+
+    const resumed = fourWheelBuild(content, capture(build.runtime));
+    expect(resumed.driven()).toBe(0);
+    expect(resumed.transfer('install', 'gearbox', box.uid)).toBeUndefined();
+    expect(resumed.driven()).toBe(driven);
+  });
+
+  it('refuses a save whose part has a low range only some driven axles go through', () => {
+    const content = fourWheelRegistry();
+    const saved = structuredClone(capture(fourWheelBuild(content).runtime));
+    const { vehicle } = saved.world.vehicles.instances[0]!;
+    vehicle.fittings.find((fitting) => fitting.id === 'rear_shaft')!.item.type = LOW_SHAFT;
+    expect(() => fourWheelBuild(content, saved)).toThrow('Invalid vehicle drive');
   });
 });
 
