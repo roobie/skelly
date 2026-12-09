@@ -29,16 +29,17 @@ import {
   CityUndergroundSchema,
   FixedLootOverride,
   LayoutRect,
+  ParkedVehicleFields,
   PerimeterCrossingSchema,
   SiteLayoutSchema,
 } from './layouts.ts';
-import { Count, Id, PositiveGameHours } from './primitives.ts';
+import { Count, GameHours, Id, NonNegative, Positive, PositiveGameHours } from './primitives.ts';
 import { AftermathOddsSchema, CellCoordinate, CellPosition } from './templates.ts';
 
+/** One release: every member kind arrives at once, each as its own horde. See `packages/deadvox/DESIGN.md`, "Scenario events". */
 const HordeEffectSchema = strictObject({
   kind: literal('releaseHorde'),
-  actor: Id,
-  count: pipe(Count, minValue(1)),
+  members: pipe(array(strictObject({ actor: Id, count: pipe(Count, minValue(1)) })), nonEmpty('needs a member')),
   at: CellPosition,
 });
 
@@ -160,7 +161,7 @@ const CityScenarioSchema = strictObject({
     lower: CellPosition,
   }),
   eventRules: optional(array(EventRuleSchema), []),
-  /** Safety ceiling the scenario pack can afford for one released horde. */
+  /** Safety ceiling the scenario pack can afford for one release, the sum of its members. */
   hordeCountBudget: optional(pipe(Count, minValue(1))),
   /** The ordinary buildings' street pressure; authored markers are separate from it. */
   population: strictObject({
@@ -227,6 +228,16 @@ const OnPlacementGrid = pipe(
   check(onPlacementGrid, `must be a multiple of ${PLACEMENT_GRID_METRES} m, the placement grid`),
 );
 
+const DistanceCurveSchema = strictObject({
+  from: Id,
+  curve: pipe(
+    array(tuple([NonnegativeFinite, NonnegativeFinite])),
+    minLength(2),
+    check((rows) => rows.every((row, i) => i === 0 || row[0] > rows[i - 1]![0]), 'distances must increase'),
+    check((rows) => rows.some((row) => row[1] > 0), 'needs a positive weight'),
+  ),
+});
+
 const PlaceAskSchema = strictObject({
   kind: literal('place'),
   id: Id,
@@ -238,23 +249,64 @@ const PlaceAskSchema = strictObject({
   style: optional(Id),
   supplies: optional(array(Id), []),
   settlementKind: optional(Id),
-  distance: optional(
-    strictObject({
-      from: Id,
-      curve: pipe(
-        array(tuple([NonnegativeFinite, NonnegativeFinite])),
-        minLength(2),
-        check((rows) => rows.every((row, i) => i === 0 || row[0] > rows[i - 1]![0]), 'distances must increase'),
-        check((rows) => rows.some((row) => row[1] > 0), 'needs a positive weight'),
-      ),
-    }),
-  ),
+  distance: optional(DistanceCurveSchema),
   /** Fixed metres [x, z] for the building's footprint's minimum corner in the turn it takes, in place of a random
    * spot. Excludes `distance`. */
   at: optional(tuple([OnPlacementGrid, OnPlacementGrid])),
   /** Metres the ask owns: its footprint with the apron, and the road transitions docked at its gates, stand wholly
    * inside in the turn they take, so a large compound cannot spill into a neighbour's area. */
   within: optional(LayoutRect),
+  /** Vehicles parked beside the building, on its lot's floor: each at template cells [x, z] and a facing as the template
+   * stands unturned, so the building's turn carries both. Needs a template. */
+  vehicles: optional(array(strictObject({ ...ParkedVehicleFields, at: tuple([CellCoordinate, CellCoordinate]) }))),
+});
+
+/** Who stands around a filled cell's building: a seeded count of a weighted actor mix, set on open ground near it. */
+const OccupantsSchema = strictObject({
+  actors: pipe(
+    array(strictObject({ actor: Id, weight: NonnegativeFinite })),
+    check((rows) => rows.some(({ weight }) => weight > 0), 'needs a positive weight'),
+  ),
+  /** Fewest and most occupants one building gets. */
+  count: pipe(
+    tuple([Count, Count]),
+    check(([fewest, most]) => fewest <= most, 'fewest must not exceed most'),
+  ),
+  /** Metres beyond the building's reserved rectangle within which they stand, on the placement grid they stand on. */
+  withinMetres: pipe(OnPlacementGrid, minValue(1)),
+});
+
+const FillRowFields = {
+  /** The map pool each of the row's cells draws its building from, under the pool rows' `atLeast` and `atMost`. */
+  pool: Id,
+  occupants: optional(OccupantsSchema),
+};
+
+/**
+ * One building in each free cell of a grid over the bounds: the `mix` rows claim their counts of cells first, in
+ * order, and `rest` takes every cell left. See `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Fill asks".
+ */
+const FillAskSchema = strictObject({
+  kind: literal('fill'),
+  id: Id,
+  /** The grid's cell edge, aligned to the bounds' minimum corner. */
+  cellMetres: pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
+  mix: optional(
+    array(
+      strictObject({
+        ...FillRowFields,
+        count: pipe(Count, minValue(1)),
+        /** Weights the row's choice of cells by each cell centre's distance from a placed ask; without it every free cell is as likely. */
+        distance: optional(DistanceCurveSchema),
+      }),
+    ),
+    [],
+  ),
+  rest: strictObject({
+    ...FillRowFields,
+    /** The share of the cells left that stay empty. */
+    emptyShare: optional(pipe(NonnegativeFinite, maxValue(1)), 0),
+  }),
 });
 
 const AnchorFields = {
@@ -267,6 +319,8 @@ const AnchorFields = {
 
 const AnchorSchema = variant('kind', [
   strictObject({ ...AnchorFields, kind: literal('edge') }),
+  /** A seeded point anywhere on the land. */
+  strictObject({ ...AnchorFields, kind: literal('open') }),
   strictObject({ ...AnchorFields, kind: literal('cell'), at: CellPosition }),
 ]);
 
@@ -282,6 +336,66 @@ const AnchoredEventRuleSchema = strictObject({
     nonEmpty(),
   ),
 });
+
+/**
+ * A wave director: the compiler expands it per seed into ordinary event rules, before the session. See
+ * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Wave director".
+ */
+const WavesSchema = strictObject({
+  /** Anchors a wave may arrive at, one drawn per wave. */
+  edges: pipe(array(Id), nonEmpty('needs an edge anchor')),
+  /** Waves are composed for the slots that start before it, so the schedule stays finite. */
+  horizonGameHours: PositiveGameHours,
+  /** At most one wave arrives in a slot. */
+  slotGameHours: PositiveGameHours,
+  /** Piecewise linear over the time since the run started; it holds its end knots beyond them. */
+  threat: pipe(
+    array(strictObject({ atGameHours: GameHours, threat: NonNegative })),
+    nonEmpty('needs a threat knot'),
+    check(
+      (knots) => knots.every((knot, index) => index === 0 || knots[index - 1]!.atGameHours < knot.atGameHours),
+      'needs its knots in rising time',
+    ),
+  ),
+  /** Authored order is precedence: an earlier beat takes a slot two beats land in. */
+  beats: pipe(
+    array(
+      strictObject({
+        id: Id,
+        firstSlot: Count,
+        /** Slots to the beat's next wave, drawn by weight. */
+        gaps: pipe(array(strictObject({ slots: pipe(Count, minValue(1)), weight: Positive })), nonEmpty('needs a gap')),
+        /** The share of the threat a wave of this beat spends, drawn between the two. */
+        share: pipe(
+          tuple([pipe(NonNegative, maxValue(1)), pipe(Positive, maxValue(1))]),
+          check(([least, most]) => least <= most, 'needs its least share no more than its most'),
+        ),
+        /** When in its slot a wave arrives. */
+        within: pipe(
+          strictObject({ fromGameHours: GameHours, toGameHours: GameHours }),
+          check(({ fromGameHours, toGameHours }) => fromGameHours <= toGameHours, 'needs from no later than to'),
+        ),
+        /** A due wave waits for one of these phases; without them it arrives in any phase. */
+        phases: optional(pipe(array(picklist(DAY_PHASES)), nonEmpty())),
+      }),
+    ),
+    nonEmpty('needs a beat'),
+  ),
+  /** The kinds a wave may spend its threat on, priced in this scenario. */
+  roster: pipe(
+    array(
+      strictObject({
+        actor: Id,
+        cost: Positive,
+        unlockGameHours: GameHours,
+        most: optional(pipe(Count, minValue(1))),
+      }),
+    ),
+    nonEmpty('needs a roster row'),
+  ),
+});
+
+export type WavesDef = InferOutput<typeof WavesSchema>;
 
 /** One authored connection: which placed gates the road joins, and the transition piece that mates them. */
 const SiteLinkSchema = strictObject({
@@ -316,24 +430,53 @@ export const ComposedSiteSchema = strictObject({
   asks: array(
     // A variant option must be a plain object schema, so the place ask's checks pipe the variant.
     pipe(
-      variant('kind', [PlaceAskSchema]),
+      variant('kind', [PlaceAskSchema, FillAskSchema]),
       check(
-        (ask) => (ask.template === undefined) !== (ask.pool === undefined),
+        (ask) => ask.kind !== 'place' || (ask.template === undefined) !== (ask.pool === undefined),
         'needs exactly one of template or pool',
       ),
-      check((ask) => ask.style === undefined || ask.template !== undefined, 'style needs a template'),
-      check((ask) => ask.at === undefined || ask.distance === undefined, 'needs at or distance, not both'),
+      check(
+        (ask) => ask.kind !== 'place' || ask.style === undefined || ask.template !== undefined,
+        'style needs a template',
+      ),
+      check(
+        (ask) => ask.kind !== 'place' || ask.at === undefined || ask.distance === undefined,
+        'needs at or distance, not both',
+      ),
+      check(
+        (ask) => ask.kind !== 'place' || ask.vehicles === undefined || ask.template !== undefined,
+        'vehicles need a template',
+      ),
     ),
   ),
   /** Authored connection graph: an edge counts only once its gates, transitions and track actually fit. */
   links: optional(array(SiteLinkSchema), []),
   guarantee: record(Id, Count),
   anchors: optional(array(AnchorSchema), []),
-  population: strictObject({ authoredMarkers: vBoolean() }),
+  population: strictObject({
+    authoredMarkers: vBoolean(),
+    /** Groups that wander the land between its buildings, each starting at an anchor. */
+    roaming: optional(
+      array(
+        strictObject({
+          id: Id,
+          at: Id,
+          members: pipe(
+            tuple([pipe(Count, minValue(1)), pipe(Count, minValue(1))]),
+            check(([fewest, most]) => fewest <= most, 'needs its fewest members no more than its most'),
+          ),
+        }),
+      ),
+      [],
+    ),
+  }),
   eventRules: optional(array(AnchoredEventRuleSchema), []),
-  /** Safety ceiling the scenario pack can afford for one released horde. */
+  waves: optional(WavesSchema),
+  /** Safety ceiling the scenario pack can afford for one release, the sum of its members. */
   hordeCountBudget: optional(pipe(Count, minValue(1))),
 });
 
 export const ScenarioSchema = variant('kind', [CityScenarioSchema, ComposedSiteSchema]);
 export type ComposedSiteDef = InferOutput<typeof ComposedSiteSchema>;
+export type PlaceAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'place' }>;
+export type FillAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'fill' }>;

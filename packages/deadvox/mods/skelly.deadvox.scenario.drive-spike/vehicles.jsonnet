@@ -13,10 +13,6 @@
 // rests on a strut of its own. The beams stay as crossmembers that carry the struts and keep the axle's anti-roll bar,
 // so the twin's mass, silhouette and bars are the 4x4's, plus the two rear struts' own weight, and the pair differs only
 // in what couples an axle's wheels.
-//
-// The bogie twin of the cargo truck hangs its two rear axles from a tandem bogie, whose walking beams share the load
-// between them about a trunnion midway between the axles, where the truck's own axles each hang on their own springs.
-// The bogie is a prop shaft's model laid along the truck between the axles, so the twin weighs one shaft more.
 local groundVehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.jsonnet';
 local militaryTruck = import 'packages/mods/skelly.ground-vehicles/military-truck.jsonnet';
 local blueprintOf(id) = [blueprint for blueprint in groundVehicles.vehicleBlueprints + militaryTruck.vehicleBlueprints if blueprint.id == id][0];
@@ -101,32 +97,8 @@ local independent = classic4x4 + {
   ] + [rearStrutFor('near'), rearStrutFor('far')],
 };
 
-// A cargo truck whose rear axles rest on a tandem bogie instead of the chassis.
-local bogie = itemOf('prop_shaft_short') + {
-  id: 'tandem_bogie',
-  name: 'Tandem bogie',
-  vehicle+: {
-    capabilities: ['structure'],
-    suspension: { kind: 'bogie', articulationMetres: 0.5, pivot: [0, 0, 0] },
-  },
-};
 local cargoTruck = blueprintOf('military_cargo_truck');
-local truckFittingOf(id) = [fitting for fitting in cargoTruck.fittings if fitting.id == id][0];
-local tandem = ['rear_axle_0', 'rear_axle_1'];
-local bogieTruck = cargoTruck + {
-  id: 'military_cargo_truck_bogie',
-  name: 'Military cargo truck, tandem bogie',
-  fittings: [
-    if std.member(tandem, fitting.id) then fitting + { supportedBy: ['bogie'] } else fitting
-    for fitting in cargoTruck.fittings
-  ] + [{
-    id: 'bogie',
-    part: 'tandem_bogie',
-    // The trunnion stands at the wheels' hub height, midway between the two axles.
-    at: [0, truckFittingOf('middle_wheel_near').at[1], (truckFittingOf(tandem[0]).at[2] + truckFittingOf(tandem[1]).at[2]) / 2],
-    supportedBy: ['chassis'],
-  }],
-};
+local bogieTruck = blueprintOf('military_cargo_truck_bogie');
 
 local ballastFront = carrying('hatchback_ballast_front', 'Hatchback, ballast forward', [0, 0.3, 1]);
 local ballastAft = carrying('hatchback_ballast_aft', 'Hatchback, ballast aft', [0, 0.5, -1.5]);
@@ -140,12 +112,11 @@ local portalLoad = { at: [0, 0.95, -1.99], columns: 3, rows: 1, on: 'bed_floor' 
 local bedLoad = { at: [0, 1.5, -0.2], columns: 4, rows: 4, on: 'bed_floor' };
 local hullLoad = { at: [0, 1.05, -0.7], columns: 3, rows: 3, on: 'belly' };
 (import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
-  items: [ballast, crossmember, twinFrontStrut, rearStrut, bogie],
+  items: [ballast, crossmember, twinFrontStrut, rearStrut],
   vehicleBlueprints: [
     ballastFront,
     ballastAft,
     independent,
-    bogieTruck,
     loaded(ballastFront, hatchbackRoofLoad),
     loaded(ballastAft, hatchbackRoofLoad),
     loaded(classic4x4, roofLoad),

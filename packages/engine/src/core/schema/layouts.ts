@@ -26,6 +26,7 @@ import { hasSegment } from '../authoredTerrain.mjs';
 import { LootContextSchema, LootTierSchema, UsageSchema } from '../loot.ts';
 import { AttemptPolicySchema } from './attemptPolicy.ts';
 import { GuidanceSchema } from './guidance.ts';
+import { LiquidAmountSchema } from './items.ts';
 import { Count, Fraction, GameTimeOfDay, Id, Name } from './primitives.ts';
 import {
   AftermathOddsSchema,
@@ -106,6 +107,11 @@ const LayoutBuilding = strictObject({
   rotation: picklist([0, 90, 180, 270], 'rotation must be a quarter turn'),
   storeys: optional(pipe(Count, minValue(1), maxValue(8))),
   fixedLoot: optional(array(FixedLootOverride)),
+  /**
+   * Buildings of one facility share a power grid by naming the same key; see `packages/deadvox/docs/electricity.md`,
+   * "Authored building wiring".
+   */
+  grid: optional(Id),
   /** The lot stands in water on purpose, so the flooded-lot check skips it. */
   overWater: optional(vBoolean()),
 });
@@ -124,6 +130,17 @@ const PositiveHalfMetres = pipe(HalfMetres, minValue(0.5));
  * so the piece is never ruined.
  */
 const FixtureWear = pipe(number(), minValue(0, 'must be 0 or more'), maxValue(1 - Number.EPSILON, 'must be below 1'));
+
+/** A parked vehicle but for where it stands, and how it stands apart from the factory, each by fitting id. */
+export const ParkedVehicleFields = {
+  blueprint: Id,
+  placementKey: pipe(string(), nonEmpty()),
+  facing: picklist(['n', 'e', 's', 'w']),
+  /** Fitted parts that stand worn, in place of their factory condition. */
+  wear: optional(record(Id, FixtureWear)),
+  /** Fitted vessels that stand filled, such as a fuel tank, in place of their factory contents. */
+  liquids: optional(record(Id, LiquidAmountSchema)),
+};
 
 /** Authored feature slots and an optional floor that shows every loaded catalogue row. */
 const ShowroomSchema = strictObject({
@@ -150,6 +167,8 @@ const ShowroomSchema = strictObject({
   ),
   /** How far in front of a prop a focus spawn stands. */
   focusDistance: PositiveHalfMetres,
+  /** The slots join the power grid of the buildings that name this key, as a building does. */
+  grid: optional(Id),
   catalogue: optional(
     strictObject({
       /** The floor's north-west corner, feet height; rows run east and each next row lies further south. */
@@ -174,6 +193,8 @@ export const SiteLayoutSchema = strictObject({
   lootContext: LootContextSchema,
   /** Fixture and showcase layouts are not world sources; unmarked authored layouts contribute building containers and fixed loot. */
   demo: optional(vBoolean()),
+  /** Whether the buildings' own spawn markers spawn; absent spawns them. */
+  authoredMarkers: optional(vBoolean()),
   /** The render-only weathering profile for this site; absent layouts use the default profile. */
   weatheringProfile: optional(Id),
   /** Odds for the slots every building on this site draws. */
@@ -185,18 +206,7 @@ export const SiteLayoutSchema = strictObject({
   startTimeGameTimeOfDay: optional(GameTimeOfDay),
   terrain: array(TerrainPrimitive),
   buildings: array(LayoutBuilding),
-  vehicles: optional(
-    array(
-      strictObject({
-        blueprint: Id,
-        placementKey: pipe(string(), nonEmpty()),
-        position: MetrePosition,
-        facing: picklist(['n', 'e', 's', 'w']),
-        /** Fitted parts that stand worn, by fitting id, in place of their factory condition. */
-        wear: optional(record(Id, FixtureWear)),
-      }),
-    ),
-  ),
+  vehicles: optional(array(strictObject({ ...ParkedVehicleFields, position: MetrePosition }))),
   /** Vehicle parking bays: a vehicle's origin and facing, whether or not one is parked there. */
   bays: optional(array(strictObject({ position: MetrePosition, facing: picklist(['n', 'e', 's', 'w']) }))),
   showroom: optional(ShowroomSchema),
@@ -215,7 +225,17 @@ export const SiteLayoutSchema = strictObject({
       window: optional(SpawnWindowSchema),
     }),
   ),
-  hordes: optional(array(strictObject({ id: Id, position: MetrePosition, releaseTarget: optional(MetrePosition) }))),
+  hordes: optional(
+    array(
+      strictObject({
+        id: Id,
+        position: MetrePosition,
+        releaseTarget: optional(MetrePosition),
+        /** Fewest and most members; a horde without it takes the settlement horde's size. */
+        members: optional(tuple([pipe(Count, minValue(1)), pipe(Count, minValue(1))])),
+      }),
+    ),
+  ),
   woodlands: array(strictObject({ polygon: pipe(array(LayoutPoint), minLength(3)), profile: Id })),
   /** Standing water: wherever a column inside the polygon has its bed below the level, water fills up to it. */
   water: optional(

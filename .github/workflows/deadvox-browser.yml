@@ -242,8 +242,8 @@ jobs:
         run: node test/browser/stairs.mjs lighting-atlas
       - name: Main first-mesh reference browser contract
         if: ${{ inputs.shard == 'main-reference' }}
-        # Boots main's startup beside the branch and waits for delivered geometry, not pixels.
-        timeout-minutes: 5
+        # Checks out and sets up main's whole tree, boots it and waits for delivered geometry, not pixels.
+        timeout-minutes: 12
         run: node test/browser/main-first-mesh.mjs
       - name: Vehicle locker loot browser contract (Chromium)
         # Off the stages shard's critical path, and run even when the reference above fails, so its evidence stands.

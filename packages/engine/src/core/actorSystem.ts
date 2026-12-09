@@ -97,6 +97,7 @@ import { advanceActorFootsteps, initialActorFootstepClock } from './footsteps.ts
 import { carveAround, centralCell, fleshHit, type MissingFlesh, missingFlesh } from './fusedMassCarving.ts';
 import { FUSED_MASS_FIGURE_SEED, type FusedMassFigure } from './fusedMassFigure.ts';
 import { FusedMassShape } from './fusedMassShape.ts';
+import { type HordeKind, hordeSpread } from './hordeSpread.ts';
 import { HUMANOID_REGION_NAMES } from './humanoidRegionNames.ts';
 import { restoreItem } from './items.ts';
 import { copySpentLights, lightSpotOf } from './lightMemory.ts';
@@ -996,7 +997,7 @@ export class ActorSystem {
           mode: horde.mode,
           roamTimer: horde.roamTimer,
           riledUntilSimSeconds: horde.riledUntilSimSeconds,
-          ...(horde.heard === undefined ? {} : { heard: { ...horde.heard } }),
+          ...(horde.followed === undefined ? {} : { followed: { ...horde.followed } }),
           ...(horde.approach === undefined ? {} : { approach: { ...horde.approach } }),
           habituated: horde.habituated.map((habituation) => ({ ...habituation })),
           lastNoiseId: horde.lastNoiseId,
@@ -1348,6 +1349,36 @@ export class ActorSystem {
   }
 
   addHorde(id: string, type: ActorDef, center: Vec3, count: number): void {
+    this.assertHordeFree(id, type, count, center);
+    this.placeHorde(id, type, center, hordeSpread([{ type, count }], this.options.blockSize)[0]!);
+  }
+
+  /** A horde sent from `center` to `target`, which also becomes its last attention. */
+  releaseHorde(id: string, type: ActorDef, { center, count, target }: { center: Vec3; count: number; target: Vec3 }) {
+    this.addHorde(id, type, center, count);
+    this.sendHorde(id, target);
+  }
+
+  /**
+   * One release of several kinds: each kind is its own horde, `<id>:<index>` in the given order, all spread on one
+   * spiral from `center` and sent to `target`. A horde has one type, whose tuning drives it, so kinds keep their own
+   * pace. See `packages/deadvox/DESIGN.md`, "Scenario events".
+   */
+  releaseHordes(id: string, kinds: readonly HordeKind[], { center, target }: { center: Vec3; target: Vec3 }): void {
+    if (kinds.length === 0) {
+      throw new Error(`Horde release ${id} has no members`);
+    }
+    kinds.forEach(({ type, count }, index) => {
+      this.assertHordeFree(`${id}:${index}`, type, count, center);
+    });
+    const offsets = hordeSpread(kinds, this.options.blockSize);
+    kinds.forEach(({ type }, index) => {
+      this.placeHorde(`${id}:${index}`, type, center, offsets[index]!);
+      this.sendHorde(`${id}:${index}`, target);
+    });
+  }
+
+  private assertHordeFree(id: string, type: ActorDef, count: number, center: Vec3): void {
     if (
       !(type.agent && id) ||
       this.agentHorde.hordes.has(id) ||
@@ -1357,6 +1388,9 @@ export class ActorSystem {
     ) {
       throw new Error(`Invalid or duplicate horde ${id}`);
     }
+  }
+
+  private placeHorde(id: string, type: ActorDef, center: Vec3, offsets: readonly Vec3[]): void {
     const state = {
       id,
       type: type.id,
@@ -1369,27 +1403,17 @@ export class ActorSystem {
     };
     const rng = Rng.stream(this.options.seed ?? 0, `horde:${id}`);
     this.agentHorde.hordes.set(id, { state, rng });
-    const { innerMetres, stepMetres } = type.agent.hordeSpacing;
-    for (let index = 0; index < count; index++) {
-      const angle = index * Math.PI * (3 - Math.sqrt(5));
-      const radiusMetres = innerMetres + stepMetres * Math.sqrt(index);
-      const offset: Vec3 = [
-        (Math.cos(angle) * radiusMetres) / this.options.blockSize,
-        0,
-        (Math.sin(angle) * radiusMetres) / this.options.blockSize,
-      ];
+    for (const offset of offsets) {
       const position: Vec3 = [center[0] + offset[0], center[1], center[2] + offset[2]];
       const member = this.store.get(this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]]))!;
       member.agent!.hordeId = id;
-      member.agent!.hordeOffset = offset;
+      member.agent!.hordeOffset = copy(offset);
       member.agent!.home = copy(position);
       member.body.onGround = true;
     }
   }
 
-  /** A horde sent from `center` to `target`, which also becomes its last attention. */
-  releaseHorde(id: string, type: ActorDef, { center, count, target }: { center: Vec3; count: number; target: Vec3 }) {
-    this.addHorde(id, type, center, count);
+  private sendHorde(id: string, target: Vec3): void {
     const horde = this.agentHorde.hordes.get(id)!.state;
     horde.attention = copy(target);
     horde.target = copy(target);

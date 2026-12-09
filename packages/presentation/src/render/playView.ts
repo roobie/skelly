@@ -92,7 +92,7 @@ import { clearOwnCamera } from './ownCamera.ts';
 import { FLAT_GROUND, type PileGround, PileMeshes } from './piles.ts';
 import { PlacementGhost } from './placementGhost.ts';
 import { PlantInstruments } from './plantInstruments.ts';
-import { PlayerMeshes } from './playerFigure.ts';
+import { type FigureSeat, PlayerMeshes } from './playerFigure.ts';
 import type { RagdollConfig } from './ragdoll.ts';
 import { PLAYER_SELF_MASK_LAYER } from './shadowFlags.ts';
 import { ShadowPrograms } from './shadowPrograms.ts';
@@ -123,6 +123,11 @@ export interface DetachedView {
   readonly pitch: number;
   readonly roll?: number;
   /**
+   * The view looks out of the avatar's own eyes, so it leaves out what the avatar hides from its own view; any other
+   * detached view shows the avatar whole.
+   */
+  readonly ownEyes?: boolean;
+  /**
    * The columns around the view that are meshed, when a debug tool shapes them; the disc of the view radius otherwise.
    * The same object keeps what was streamed, so a tool hands over a new one only when the shape changes.
    */
@@ -149,6 +154,8 @@ export interface PlayCameraFrame {
   readonly lean?: LeanFrame | undefined;
   /** The ground the lying avatar rests along; see `PlayerFigurePose`, `lie`. */
   readonly lie?: GroundLie | undefined;
+  /** The seat carrying the avatar; see `PlayerFigurePose`, `seat`. */
+  readonly seat?: FigureSeat | undefined;
   readonly eye: Vec3;
   /** Where the body lets a held item's lead point sit, in blocks; see `PlayerFigurePose`, `clearHeldPoint`. */
   readonly clearHeldPoint?: (point: Vec3) => Vec3;
@@ -181,6 +188,10 @@ const leanCameraRoll = (frame: PlayCameraFrame, feedbackRoll: number): number =>
   }
   return (frame.lean?.rollRadians ?? 0) + (frame.ads ? 0 : feedbackRoll);
 };
+
+/** A detached view says whether it looks out of the avatar's eyes; the player's own view does unless it is third person. */
+const looksFromOwnEyes = (detachedView: DetachedView | undefined, thirdPerson: boolean): boolean =>
+  detachedView ? detachedView.ownEyes === true : !thirdPerson;
 
 const damageOpacity = (detached: boolean, vignette: number, sightImpaired: boolean): string =>
   detached ? '0' : String(Math.max(vignette, sightImpaired ? 0.2 : 0));
@@ -603,6 +614,8 @@ export const createPlayView = (
   let thirdPerson = false;
   /** A detached view leaves the player's own view (arms, held item, vignettes) with the avatar. */
   let detached = false;
+  /** The camera stands at the avatar's eyes, so it leaves out what the avatar hides from its own view. */
+  let fromOwnEyes = true;
   let meleeRecoilStrength = 0;
   let meleeRecoilTime = 0;
   let meleeRecoilDuration = 0;
@@ -846,6 +859,7 @@ export const createPlayView = (
       const moving = travel > 0.001 && !paused;
       const gaitPhase = stridePhase * Math.PI * 2;
       detached = detachedView !== undefined;
+      fromOwnEyes = looksFromOwnEyes(detachedView, thirdPerson);
       playerMeshes.sync({
         body,
         yaw,
@@ -859,6 +873,7 @@ export const createPlayView = (
         ads: frame.ads,
         lean: frame.lean,
         lie: frame.lie,
+        seat: frame.seat,
         dt,
         inventory,
         eye,
@@ -950,7 +965,7 @@ export const createPlayView = (
       }
       const start = performance.now();
       const ownView = !(thirdPerson || detached);
-      if (ownView) {
+      if (fromOwnEyes) {
         camera.layers.disable(PLAYER_SELF_MASK_LAYER);
       } else {
         camera.layers.enable(PLAYER_SELF_MASK_LAYER);

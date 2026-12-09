@@ -11,6 +11,7 @@ import type { Registry } from './content.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { furnitureSurfacePosition } from './furnitureSurface.ts';
 import {
+  type LootContext,
   type LootPointSource,
   type LootSpawnPoint,
   lootPointStream,
@@ -21,7 +22,7 @@ import {
 } from './loot.ts';
 import type { PublicCartographicFeature } from './publicCartography.ts';
 import { Rng } from './random.ts';
-import type { FixedLootItemDef, FixedLootOverrideDef } from './schema.ts';
+import type { FixedLootItemDef, FixedLootOverrideDef, LayoutVehicle } from './schema.ts';
 import type { StageMark } from './stageMarks.ts';
 import { type Placement, placedGroundLoot, placedPieces } from './templates.ts';
 import type { SiteTerrainPlan } from './terrainPlan.ts';
@@ -36,6 +37,8 @@ export interface Rect {
 }
 
 export const rectsOverlap = (a: Rect, b: Rect): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
+export const rectContains = (outer: Rect, inner: Rect): boolean =>
+  inner.x0 >= outer.x0 && inner.z0 >= outer.z0 && inner.x1 <= outer.x1 && inner.z1 <= outer.z1;
 
 /** Blocks from a column to a rectangle; 0 inside. */
 export const rectDistance = (r: Rect, x: number, z: number): number => cellDistance(r, x + 0.5, z + 0.5, 1);
@@ -98,6 +101,9 @@ export interface Site {
   readonly publicCartography?: readonly PublicCartographicFeature[];
   /** Where the player starts: feet in metres, and a yaw. */
   readonly spawn: { pos: Vec3; yaw: number };
+  /** The vehicles parked at the start, in metres; absent on a site with no layout to park them, empty on one that parks
+   * none. */
+  readonly vehicles?: readonly LayoutVehicle[];
   /** A start facing a showroom prop of this furniture type; undefined when the site shows none. */
   focus?: (furniture: string) => { pos: Vec3; yaw: number } | undefined;
   /** Descriptions include empty containers and do not roll or materialize supply. */
@@ -159,13 +165,17 @@ const pointSupply = (table: string | undefined, items: readonly FixedLootItemDef
   return table === undefined ? { kind: 'empty' } : { kind: 'table', table };
 };
 
+/** The loot context a placement's points start from: the one its site handed down, else its template's own. */
+export const placementLootContext = (placement: Placement): LootContext =>
+  placement.lootContext ?? placement.template.lootContext;
+
 export const lootSourcesOf = (
   registry: Registry,
   site: string,
   placement: Placement,
   fixedLoot: readonly FixedLootOverrideDef[] = [],
 ): LootPointSource[] => {
-  const context = placement.lootContext ?? placement.template.lootContext;
+  const context = placementLootContext(placement);
   const building = JSON.stringify([placement.origin, placement.turn]);
   const placed = placedPieces(placement);
   const furniture = placement.template.pieces.flatMap((piece, i) => {

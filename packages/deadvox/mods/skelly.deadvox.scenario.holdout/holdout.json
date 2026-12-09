@@ -2,6 +2,105 @@
   "mapAssemblies": [
     {
       "access": {
+        "entrance": [6, 1, 7],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {},
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "holdout_power_plant",
+      "joins": [],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Industrial"]
+      },
+      "ports": [],
+      "size": [12, 7, 9],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "holdout_power_plant_hall",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "hall",
+          "size": [12, 7, 9],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
+        "entrance": [11, 1, 5],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {},
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "holdout_home",
+      "joins": [],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "ports": [],
+      "size": [36, 11, 34],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "rural_plot_privy_breached",
+                "kind": "assembly"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "plot",
+          "size": [22, 11, 34],
+          "turn": 0
+        },
+        {
+          "at": [24, 0, 18],
+          "choices": [
+            {
+              "ref": {
+                "id": "holdout_power_plant",
+                "kind": "assembly"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "plant",
+          "size": [12, 7, 9],
+          "turn": 2
+        }
+      ]
+    },
+    {
+      "access": {
         "entrance": [6, 1, 4],
         "ground": "ground",
         "stairs": [],
@@ -92,6 +191,215 @@
     }
   ],
   "mapPieces": [
+    {
+      "anchors": {},
+      "id": "holdout_power_plant_hall",
+      "layers": [
+        [
+          "############",
+          "#kkkkkkkkkk#",
+          "#kkkkkkkkkk#",
+          "#kkkkkkkkkk#",
+          "#kkkkkkkkkk#",
+          "#kkkkkkkkkk#",
+          "#kkkkkkkkkk#",
+          "#kkkkkkkkkk#",
+          "############"
+        ],
+        [
+          "############",
+          "#........E.#",
+          "#..........#",
+          "#...TTTT...#",
+          "#...TTTT...#",
+          "#....__....#",
+          "#....__....#",
+          "#....__....#",
+          "#####DD#####"
+        ],
+        [
+          "############",
+          "#........E.#",
+          "#..........#",
+          "#...TTTT...#",
+          "#...TTTT...#",
+          "#....__....#",
+          "#....__....#",
+          "#....__....#",
+          "#####DD#####"
+        ],
+        [
+          "############",
+          "#........E.#",
+          "#..........#",
+          "#...TTTT...#",
+          "#...TTTT...#",
+          "#....__....#",
+          "#....__....#",
+          "#....__....#",
+          "#####DD#####"
+        ],
+        [
+          "############",
+          "#..........#",
+          "#..........#",
+          "#..........#",
+          "#..........#",
+          "#....__....#",
+          "#....__....#",
+          "#....__....#",
+          "#####DD#####"
+        ],
+        [
+          "JJJJJJJJJJJJ",
+          "J..........J",
+          "BBBBBBBBBBBB",
+          "J..........J",
+          "J..........J",
+          "J..........J",
+          "BBBBBBBBBBBB",
+          "J..........J",
+          "JJJJJJJJJJJJ"
+        ],
+        [
+          "JJJJJJJJJJJJ",
+          "JJJJJJJJJJJJ",
+          "JJJJJJJJJJJJ",
+          "JJJJJJJJJJJJ",
+          "JJJJJJJJJJJJ",
+          "JJJJJJJJJJJJ",
+          "JJJJJJJJJJJJ",
+          "JJJJJJJJJJJJ",
+          "JJJJJJJJJJJJ"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSS",
+            "SAAAAAAAASAS",
+            "SAAAAAAAAAAS",
+            "SAAASSSSAAAS",
+            "SAAASSSSAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
+            "SSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSS",
+            "SAAAAAAAASAS",
+            "SAAAAAAAAAAS",
+            "SAAASSSSAAAS",
+            "SAAASSSSAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
+            "SSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSS",
+            "SAAAAAAAASAS",
+            "SAAAAAAAAAAS",
+            "SAAASSSSAAAS",
+            "SAAASSSSAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
+            "SSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSS",
+            "SAAAAAAAAAAS",
+            "SAAAAAAAAAAS",
+            "SAAAAAAAAAAS",
+            "SAAAAAAAAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
+            "SAAAARRAAAAS",
+            "SSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSS",
+            "SAAAAAAAAAAS",
+            "SSSSSSSSSSSS",
+            "SAAAAAAAAAAS",
+            "SAAAAAAAAAAS",
+            "SAAAAAAAAAAS",
+            "SSSSSSSSSSSS",
+            "SAAAAAAAAAAS",
+            "SSSSSSSSSSSS"
+          ],
+          [
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS"
+          ]
+        ]
+      },
+      "palette": {
+        "#": {
+          "material": "walls",
+          "role": "shell"
+        },
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "B": {
+          "material": "beams",
+          "role": "support"
+        },
+        "D": {
+          "furniture": "wood_door"
+        },
+        "E": {
+          "fixed": true,
+          "furniture": "electric_lamp"
+        },
+        "J": {
+          "material": "joists",
+          "role": "support"
+        },
+        "T": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "turbo_generator"
+        },
+        "_": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "k": {
+          "material": "footing",
+          "role": "support"
+        }
+      },
+      "ports": [],
+      "size": [12, 7, 9],
+      "style": "holdout_plant"
+    },
     {
       "anchors": {},
       "id": "holdout_plant_stores_racking",
@@ -277,9 +585,324 @@
       "style": "works_brick"
     }
   ],
+  "mapPools": [
+    {
+      "choices": [
+        {
+          "atLeast": 1,
+          "atMost": 1,
+          "ref": {
+            "id": "military_armoury",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "atLeast": 1,
+          "atMost": 1,
+          "ref": {
+            "id": "laboratory_research_block",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "military_supply_depot",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "medical_health_centre",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "industry_freight_warehouse",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "industry_metalworks",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "industry_fuel_depot",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "construction_contractors_depot",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "workshop_hall",
+            "kind": "template"
+          },
+          "weight": 1
+        }
+      ],
+      "id": "holdout_very_high_value"
+    },
+    {
+      "choices": [
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "military_barrack_block",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "medical_clinic",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "laboratory_field_station",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "industry_machine_shop",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "industry_scrap_yard",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "industry_sawmill",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "industry_fuel_store",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "construction_materials_store",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "construction_building_site",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "village_shop",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "workshop_parts_store",
+            "kind": "template"
+          },
+          "weight": 1
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "workshop_yard",
+            "kind": "template"
+          },
+          "weight": 1
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "workshop_office",
+            "kind": "template"
+          },
+          "weight": 1
+        }
+      ],
+      "id": "holdout_high_value"
+    },
+    {
+      "choices": [
+        {
+          "atMost": 3,
+          "ref": {
+            "id": "construction_site_office",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 3,
+          "ref": {
+            "id": "military_checkpoint",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 3,
+          "ref": {
+            "id": "medical_aid_post",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 3,
+          "ref": {
+            "id": "industry_goods_shed",
+            "kind": "assembly"
+          },
+          "weight": 2
+        }
+      ],
+      "id": "holdout_small_works"
+    },
+    {
+      "choices": [
+        {
+          "ref": {
+            "id": "rural_woodshed",
+            "kind": "assembly",
+            "style": "rural_outbuilding"
+          },
+          "weight": 2
+        },
+        {
+          "ref": {
+            "id": "rural_garage",
+            "kind": "assembly",
+            "style": "rural_outbuilding"
+          },
+          "weight": 2
+        },
+        {
+          "ref": {
+            "id": "outhouse",
+            "kind": "assembly",
+            "style": "rural_outbuilding"
+          },
+          "weight": 1
+        }
+      ],
+      "id": "holdout_small_finds"
+    }
+  ],
+  "mapStyles": [
+    {
+      "bindings": {
+        "beams": {
+          "block": "steel_beam_x",
+          "role": "support"
+        },
+        "footing": {
+          "block": "concrete",
+          "role": "support"
+        },
+        "joists": {
+          "block": "steel_joist",
+          "role": "support"
+        },
+        "opening": {
+          "block": "air",
+          "role": "opening"
+        },
+        "walls": {
+          "block": "brick",
+          "role": "shell"
+        }
+      },
+      "id": "holdout_plant"
+    }
+  ],
   "scenarios": [
     {
       "anchors": [
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_1",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_2",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_3",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_4",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
         {
           "clearOf": ["woodland", "building"],
           "id": "north_road",
@@ -302,51 +925,42 @@
           "at": [256, 256],
           "id": "shelter",
           "kind": "place",
-          "template": "rural_plot_privy_breached"
-        },
-        {
-          "distance": {
-            "curve": [[0, 8], [80, 8], [180, 1], [260, 0]],
-            "from": "shelter"
-          },
-          "id": "starter_stockpile",
-          "kind": "place",
-          "supplies": ["building_materials"],
-          "template": "holdout_starter_stockpile"
-        },
-        {
-          "distance": {
-            "curve": [[0, 1], [100, 3], [300, 2], [450, 0]],
-            "from": "shelter"
-          },
-          "id": "board_stockpile",
-          "kind": "place",
-          "supplies": ["building_materials"],
-          "template": "holdout_board_stockpile"
-        },
-        {
-          "distance": {
-            "curve": [[0, 1], [100, 3], [300, 2], [450, 0]],
-            "from": "shelter"
-          },
-          "id": "sheet_stockpile",
-          "kind": "place",
-          "supplies": ["building_materials"],
-          "template": "holdout_sheet_stockpile"
-        },
-        {
-          "distance": {
-            "curve": [[0, 0], [60, 1], [150, 3], [250, 1], [350, 0]],
-            "from": "shelter"
-          },
-          "id": "power_plant",
-          "kind": "place",
-          "template": "holdout_power_plant"
+          "template": "holdout_home",
+          "vehicles": [
+            {
+              "at": [-3.5, 9],
+              "blueprint": "classic_4x4",
+              "facing": "e",
+              "liquids": {
+                "fuel_tank": {
+                  "liquid": "gasoline",
+                  "volumeMicrolitres": 4000000
+                }
+              },
+              "placementKey": "holdout.worn-4x4",
+              "wear": {
+                "battery": 0.69999999999999996,
+                "drive_belt": 0.80000000000000004,
+                "engine": 0.84999999999999998,
+                "front_axle": 0.69999999999999996,
+                "front_strut_far": 0.75,
+                "front_strut_near": 0.75,
+                "front_wheel_far": 0.65000000000000002,
+                "front_wheel_near": 0.69999999999999996,
+                "fuel_pump": 0.75,
+                "gearbox": 0.80000000000000004,
+                "radiator": 0.80000000000000004,
+                "rear_axle": 0.69999999999999996,
+                "rear_wheel_far": 0.80000000000000004,
+                "rear_wheel_near": 0.69999999999999996
+              }
+            }
+          ]
         },
         {
           "distance": {
             "curve": [[0, 0], [20, 2], [80, 2], [150, 0]],
-            "from": "power_plant"
+            "from": "shelter"
           },
           "id": "plant_stores",
           "kind": "place",
@@ -354,13 +968,137 @@
           "template": "holdout_plant_stores"
         },
         {
-          "distance": {
-            "curve": [[0, 1], [100, 3], [300, 2], [450, 0]],
-            "from": "shelter"
-          },
-          "id": "rural_plot",
-          "kind": "place",
-          "pool": "rural_plots"
+          "cellMetres": 100,
+          "id": "land",
+          "kind": "fill",
+          "mix": [
+            {
+              "count": 5,
+              "distance": {
+                "curve": [[250, 0], [350, 1], [800, 1]],
+                "from": "shelter"
+              },
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 4
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 2
+                  },
+                  {
+                    "actor": "acid_zombie",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "brute_shambler",
+                    "weight": 1
+                  }
+                ],
+                "count": [6, 12],
+                "withinMetres": 8
+              },
+              "pool": "holdout_very_high_value"
+            },
+            {
+              "count": 10,
+              "distance": {
+                "curve": [[150, 0], [250, 1], [800, 1]],
+                "from": "shelter"
+              },
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 3
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 2
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "acid_zombie",
+                    "weight": 1
+                  }
+                ],
+                "count": [3, 7],
+                "withinMetres": 8
+              },
+              "pool": "holdout_high_value"
+            },
+            {
+              "count": 9,
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 4
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 1
+                  }
+                ],
+                "count": [1, 4],
+                "withinMetres": 8
+              },
+              "pool": "holdout_small_works"
+            },
+            {
+              "count": 16,
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 4
+                  },
+                  {
+                    "actor": "farmer_shambler",
+                    "weight": 2
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 1
+                  }
+                ],
+                "count": [1, 4],
+                "withinMetres": 8
+              },
+              "pool": "rural_plots"
+            }
+          ],
+          "rest": {
+            "emptyShare": 0.29999999999999999,
+            "occupants": {
+              "actors": [
+                {
+                  "actor": "shambler",
+                  "weight": 4
+                },
+                {
+                  "actor": "crawler",
+                  "weight": 1
+                }
+              ],
+              "count": [0, 2],
+              "withinMetres": 8
+            },
+            "pool": "holdout_small_finds"
+          }
         }
       ],
       "body": "player",
@@ -376,10 +1114,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 8,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 8
+                }
+              ]
             }
           ],
           "id": "holding_wave_1",
@@ -391,10 +1133,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 12,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 12
+                }
+              ]
             }
           ],
           "id": "holding_wave_2",
@@ -406,10 +1152,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_3",
@@ -421,10 +1171,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_4",
@@ -436,10 +1190,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_5",
@@ -451,10 +1209,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_6",
@@ -466,10 +1228,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_7",
@@ -481,10 +1247,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_8",
@@ -496,10 +1266,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_9",
@@ -511,10 +1285,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_10",
@@ -526,10 +1304,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_11",
@@ -541,10 +1323,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_12",
@@ -556,10 +1342,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_13",
@@ -571,10 +1361,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_14",
@@ -586,10 +1380,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_15",
@@ -601,10 +1399,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_16",
@@ -616,10 +1418,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_17",
@@ -631,10 +1437,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_18",
@@ -646,10 +1456,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_19",
@@ -661,10 +1475,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_20",
@@ -676,10 +1494,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_21",
@@ -691,10 +1513,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_22",
@@ -706,10 +1532,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_23",
@@ -721,10 +1551,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_24",
@@ -736,10 +1570,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_25",
@@ -751,10 +1589,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_26",
@@ -766,10 +1608,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_27",
@@ -781,10 +1627,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_28",
@@ -796,10 +1646,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_29",
@@ -811,10 +1665,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_30",
@@ -826,10 +1684,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_31",
@@ -841,10 +1703,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_32",
@@ -856,10 +1722,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_33",
@@ -871,10 +1741,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_34",
@@ -886,10 +1760,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_35",
@@ -901,10 +1779,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_36",
@@ -916,10 +1798,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_37",
@@ -931,10 +1817,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_38",
@@ -946,10 +1836,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_39",
@@ -961,10 +1855,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_40",
@@ -976,10 +1874,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_41",
@@ -991,10 +1893,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_42",
@@ -1006,10 +1912,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_43",
@@ -1021,10 +1931,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_44",
@@ -1036,10 +1950,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_45",
@@ -1051,10 +1969,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_46",
@@ -1066,10 +1988,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_47",
@@ -1081,10 +2007,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_48",
@@ -1096,10 +2026,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_49",
@@ -1111,10 +2045,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_50",
@@ -1126,7 +2064,6 @@
       ],
       "ground": 21,
       "guarantee": {
-        "building_materials": 3,
         "plant_spares": 1
       },
       "hordeCountBudget": 64,
@@ -1142,7 +2079,29 @@
         "attempts": 1000
       },
       "population": {
-        "authoredMarkers": false
+        "authoredMarkers": true,
+        "roaming": [
+          {
+            "at": "roamers_1",
+            "id": "roamers_1",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_2",
+            "id": "roamers_2",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_3",
+            "id": "roamers_3",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_4",
+            "id": "roamers_4",
+            "members": [3, 6]
+          }
+        ]
       },
       "settlementKind": "rural",
       "start": {
@@ -1399,347 +2358,6 @@
       "startTimeGameTimeOfDay": "10:00",
       "storeys": 1,
       "wounds": []
-    }
-  ],
-  "templates": [
-    {
-      "id": "holdout_starter_stockpile",
-      "layers": [
-        [
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG"
-        ],
-        [
-          "..........",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb.......",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ],
-        [
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "palette": {
-        ".": "air",
-        "G": {
-          "ground": true
-        },
-        "b": {
-          "furniture": "board_stack",
-          "items": [
-            {
-              "count": 24,
-              "item": "wooden_plank"
-            }
-          ]
-        },
-        "c": {
-          "furniture": "crate",
-          "loot": "building_materials"
-        },
-        "s": {
-          "furniture": "sheet_metal_stack",
-          "items": [
-            {
-              "count": 12,
-              "item": "sheet_metal"
-            }
-          ]
-        }
-      },
-      "size": [10, 3, 10]
-    },
-    {
-      "id": "holdout_board_stockpile",
-      "layers": [
-        [
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG"
-        ],
-        [
-          "..........",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb.......",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ],
-        [
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "palette": {
-        ".": "air",
-        "G": {
-          "ground": true
-        },
-        "b": {
-          "furniture": "board_stack",
-          "items": [
-            {
-              "count": 32,
-              "item": "wooden_plank"
-            }
-          ]
-        },
-        "c": {
-          "furniture": "crate",
-          "loot": "building_materials"
-        },
-        "s": {
-          "furniture": "sheet_metal_stack",
-          "items": [
-            {
-              "count": 20,
-              "item": "sheet_metal_small"
-            }
-          ]
-        }
-      },
-      "size": [10, 3, 10]
-    },
-    {
-      "id": "holdout_sheet_stockpile",
-      "layers": [
-        [
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG"
-        ],
-        [
-          "..........",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb.......",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ],
-        [
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "palette": {
-        ".": "air",
-        "G": {
-          "ground": true
-        },
-        "b": {
-          "furniture": "board_stack",
-          "items": [
-            {
-              "count": 20,
-              "item": "wooden_plank"
-            }
-          ]
-        },
-        "c": {
-          "furniture": "crate",
-          "loot": "building_materials"
-        },
-        "s": {
-          "furniture": "sheet_metal_stack",
-          "items": [
-            {
-              "count": 20,
-              "item": "sheet_metal"
-            }
-          ]
-        }
-      },
-      "size": [10, 3, 10]
-    },
-    {
-      "access": {
-        "entrance": [6, 1, 7],
-        "ground": "ground",
-        "stairs": [],
-        "storeys": [
-          {
-            "floor": 1,
-            "id": "ground"
-          }
-        ]
-      },
-      "id": "holdout_power_plant",
-      "layers": [
-        [
-          "############",
-          "#kkkkkkkkkk#",
-          "#kkkkkkkkkk#",
-          "#kkkkkkkkkk#",
-          "#kkkkkkkkkk#",
-          "#kkkkkkkkkk#",
-          "#kkkkkkkkkk#",
-          "#kkkkkkkkkk#",
-          "############"
-        ],
-        [
-          "############",
-          "#........E.#",
-          "#..........#",
-          "#...TTTT...#",
-          "#...TTTT...#",
-          "#..........#",
-          "#..........#",
-          "#..........#",
-          "#####DD#####"
-        ],
-        [
-          "############",
-          "#........E.#",
-          "#..........#",
-          "#...TTTT...#",
-          "#...TTTT...#",
-          "#..........#",
-          "#..........#",
-          "#..........#",
-          "#####DD#####"
-        ],
-        [
-          "############",
-          "#........E.#",
-          "#..........#",
-          "#...TTTT...#",
-          "#...TTTT...#",
-          "#..........#",
-          "#..........#",
-          "#..........#",
-          "#####DD#####"
-        ],
-        [
-          "############",
-          "#..........#",
-          "#..........#",
-          "#..........#",
-          "#..........#",
-          "#..........#",
-          "#..........#",
-          "#..........#",
-          "#####DD#####"
-        ],
-        [
-          "JJJJJJJJJJJJ",
-          "J..........J",
-          "BBBBBBBBBBBB",
-          "J..........J",
-          "J..........J",
-          "J..........J",
-          "BBBBBBBBBBBB",
-          "J..........J",
-          "JJJJJJJJJJJJ"
-        ],
-        [
-          "JJJJJJJJJJJJ",
-          "JJJJJJJJJJJJ",
-          "JJJJJJJJJJJJ",
-          "JJJJJJJJJJJJ",
-          "JJJJJJJJJJJJ",
-          "JJJJJJJJJJJJ",
-          "JJJJJJJJJJJJ",
-          "JJJJJJJJJJJJ",
-          "JJJJJJJJJJJJ"
-        ]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": ["Industrial"]
-      },
-      "palette": {
-        "#": "brick",
-        ".": "air",
-        "B": "steel_beam_x",
-        "D": {
-          "furniture": "wood_door"
-        },
-        "E": {
-          "fixed": true,
-          "furniture": "electric_lamp"
-        },
-        "J": "steel_joist",
-        "T": {
-          "facing": "s",
-          "fixed": true,
-          "furniture": "turbo_generator"
-        },
-        "k": "concrete"
-      },
-      "size": [12, 7, 9]
     }
   ]
 }

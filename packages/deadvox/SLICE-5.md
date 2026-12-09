@@ -429,21 +429,18 @@ The base-building playtest, the third playtest round, is scoped in #1332.
   Untouched damage stays derived so exploration does not create permanent damage records;
   see `docs/content.md`, "Template condition". Visual review uses
   `mods/skelly.deadvox.scenario.holdout.condition-look/README.md`, "Shelter condition look".
-- **Supplies:** the site offers all three sources: rubble and take-apart of what
-  stands there, authored stockpiles at a distance, and loot tables. Salvage alone
-  starves the loop into dismantling the shelter to fix it, and loot alone makes
-  supply random; distant stockpiles give excursions a deliberate target. Building
-  tools and fasteners are found by looting POIs, not carried at start, so obtaining
-  the means to build gives excursions a purpose. See
-  `mods/skelly.deadvox.loot/loot.jsonnet`, `building_tools` and `building_materials`.
+- **Supplies:** the site offers up to three sources: rubble and take-apart of what
+  stands there, whatever construction sites the land draws, and loot tables. Salvage
+  alone starves the loop into dismantling the shelter to fix it, and loot alone makes
+  supply random; a construction site, where a run has one, gives excursions a
+  deliberate target. Construction sites are drawn like any other destination, so no
+  run is sure of building materials near home or at all; why is in `docs/holdout.md`, "Supplies and progression". Building tools and fasteners are found
+  by looting POIs, not carried at start, so obtaining the means to build gives
+  excursions a purpose. See `mods/skelly.deadvox.loot/loot.jsonnet`, `building_tools`
+  and `building_materials`.
 - **Supply sites:** #1332 adds independently authored asks for supply affordances,
-  rather than a fixed ring of POIs. Redundant sources keep imperfect seeds playable;
-  guarantee only source counts, not routes or distances. See
-  `packages/engine/src/core/composeLayout.ts`, `guaranteeIssues`.
-- **Stockpile distance:** #1332 gives the starter pile a strong near-start weight
-  and bulk supplies broader distance weights. Distances are preferences, not bands
-  or per-seed certificates, so a distant starter pile is variation rather than a
-  placement failure. See `packages/engine/src/core/composeLayout.ts`, `composeLayout`.
+  rather than a fixed ring of POIs. A guarantee counts only sources, not routes or
+  distances. See `packages/engine/src/core/composeLayout.ts`, `guaranteeIssues`.
 - **Bulk stock:** ready-to-use material stock is held in containers and taken out,
   not taken apart: the material is already usable. Take-apart turns assembled or
   built furniture back into its components. Boxed small goods are carried and

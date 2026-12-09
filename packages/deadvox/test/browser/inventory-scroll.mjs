@@ -2784,6 +2784,18 @@ try {
     await page.evaluate(() => globalThis.chargerFlow.advance(3));
     assert.equal(await page.evaluate(() => globalThis.chargerFlow.inspect().jobs), 0);
     await chargerButton('charger.start').click();
+    const applianceSwitch = page.locator('[data-power-control] button');
+    await applianceSwitch.click();
+    const switchedOff = await page.evaluate(() => globalThis.chargerFlow.inspect());
+    assert.equal(switchedOff.enabled, false, 'the opened appliance offers its own switch');
+    assert.equal(switchedOff.supply, 'off', 'switching off removes supply');
+    assert.equal(switchedOff.active, true, 'switching off preserves the charging job');
+    await applianceSwitch.click();
+    assert.equal(
+      await page.evaluate(() => globalThis.chargerFlow.inspect().enabled),
+      true,
+      'the switch refreshes without advancing simulation time',
+    );
     const started = await page.evaluate(() => {
       const flow = globalThis.chargerFlow;
       flow.advance(0.5);

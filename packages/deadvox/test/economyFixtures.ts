@@ -135,18 +135,8 @@ const fixtureEntry = (entry: unknown, section: string): unknown => {
   if (section === 'furniture') {
     return { breach: fixtureBreach(), material: FIXTURE_MATERIAL, massKg: 1, ...entry };
   }
-  const { buildings } = entry;
-  return {
-    lootContext: fixtureLootContext(),
-    ...entry,
-    ...(Array.isArray(buildings)
-      ? {
-          buildings: buildings.map((building: unknown) =>
-            object(building) ? { lootContext: fixtureLootContext(), ...building } : building,
-          ),
-        }
-      : {}),
-  };
+  // A building's own context is optional and overrides its template's, so only the layout's required one is filled.
+  return { lootContext: fixtureLootContext(), ...entry };
 };
 
 /** The fixture material file, then `sources` with the metadata content requires filled in. */

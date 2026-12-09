@@ -187,6 +187,12 @@ interface FigureHeldItems {
   hands: Readonly<Partial<Record<HandSide, Item>>>;
 }
 
+/** A seat that carries a figure: where the figure's hips rest in world metres, and how the figure is turned from facing −z. */
+export interface FigureSeat {
+  readonly hipsMetres: Readonly<Vec3>;
+  readonly rotation: readonly [x: number, y: number, z: number, w: number];
+}
+
 export interface PlayerFigurePose {
   body: Body;
   yaw: number;
@@ -217,6 +223,11 @@ export interface PlayerFigurePose {
    * the sights and the horizon do not cant with the ground.
    */
   lie?: GroundLie | undefined;
+  /**
+   * The seat carrying the figure: it is drawn in its row's seated pose with its hips on the seat, turned as the seat
+   * is, wherever its body stands and whatever its stance. Omitted, the figure is drawn on its body.
+   */
+  seat?: FigureSeat | undefined;
   /** Where the body lets a held item's lead point sit, in blocks; without it a held item is drawn where its pose puts it. */
   clearHeldPoint?: ((point: Vec3) => Vec3) | undefined;
 }
@@ -234,6 +245,18 @@ const STANDING_POSE: StancePose = {
 };
 const STANCE_POSE_KEYS = Object.keys(STANDING_POSE) as (keyof StancePose)[];
 const RADIANS = Math.PI / 180;
+const UP = new Vector3(0, 1, 0);
+
+/** A seated body rests on its seat, so it neither walks, lies, leans nor aims, and faces where the seat does. */
+const asSeated = (pose: PlayerFigurePose): PlayerFigurePose => ({
+  ...pose,
+  stance: 'standing',
+  moving: false,
+  pitch: 0,
+  lie: undefined,
+  lean: undefined,
+  ads: undefined,
+});
 const ARM_SIDE: Partial<Record<FigurePartName, HandSide>> = { rightArm: 'right', leftArm: 'left' };
 const isArm = (name: string): boolean => name === 'leftArm' || name === 'rightArm';
 const isLeg = (name: string): boolean => name === 'leftLeg' || name === 'rightLeg';
@@ -412,6 +435,10 @@ export class PlayerMeshes {
   private readonly shownPose: StancePose = { ...STANDING_POSE };
   /** Set by `holdPose`: the drawn pose stays put whatever stance a sync names. */
   private fixedPose = false;
+  /** The synced figure sits on a seat, which carries the whole figure from where its body stands. */
+  private seated = false;
+  private readonly seatTurn = new Quaternion();
+  private readonly seatHips = new Vector3();
   /** The ground the synced body lies along, with the turn that lays it there and the point it turns about. */
   private lie: GroundLie | undefined;
   private readonly lieTurn = new Quaternion();
@@ -479,15 +506,17 @@ export class PlayerMeshes {
     this.fixedPose = true;
   }
 
-  sync(pose: PlayerFigurePose): void {
+  /** Whether the drawn pose is an authored one held as it is, which no look, lean or stance blend moves. */
+  private get rigidPose(): boolean {
+    return this.fixedPose || this.seated;
+  }
+
+  sync(given: PlayerFigurePose): void {
+    const pose = given.seat ? asSeated(given) : given;
     const { headYaw = 0, headPitch = 0, pitch = 0 } = pose;
-    if (!this.fixedPose) {
-      if (pose.stancePose) {
-        Object.assign(this.shownPose, pose.stancePose);
-      } else {
-        this.blendStance(pose.stance, pose.dt, pose.ads !== undefined);
-      }
-    }
+    const wasSeated = this.seated;
+    this.seated = pose.seat !== undefined;
+    this.settleShownPose(pose);
     this.lie = pose.lie;
     if (pose.lie) {
       this.lieTurn.fromArray(lieRotation(pose.lie));
@@ -507,6 +536,7 @@ export class PlayerMeshes {
     this.placement.bodyPosition = pose.body.pos;
     this.placement.soleLiftMetres = pose.soleLiftMetres ?? this.soleLiftFor(worn, pose.stance);
     this.placement.yaw = pose.yaw;
+    this.carryToSeat(pose, wasSeated);
     this.syncModels();
     this.worn.sync(worn);
     this.lastPose = pose;
@@ -517,7 +547,7 @@ export class PlayerMeshes {
     // Models face +z, so turning about +x swings a shin back and tips a toe or the face down; a forearm bends forward
     // the other way. A stance leaves the wrist alone.
     const turns: Readonly<Record<PivotedKind, readonly number[]>> = {
-      body: this.fixedPose
+      body: this.rigidPose
         ? [0, 0, -headUpDegrees]
         : [-this.lookPose.spineTurn / RADIANS, -this.lookPose.neckTurn / RADIANS, -this.lookPose.headTurn / RADIANS],
       leg: [kneeBendDegrees, -ankleDegrees],
@@ -527,7 +557,7 @@ export class PlayerMeshes {
       turns[pivotedKind(part.name)].forEach((degrees, index) => {
         pivots[index]!.rotation.x = degrees * RADIANS;
       });
-      if (part.name === 'body' && !this.fixedPose) {
+      if (part.name === 'body' && !this.rigidPose) {
         const look = this.lookPose;
         [look.spineRotation, look.neckRotation, look.headRotation].forEach((turn, index) => {
           pivots[index]!.quaternion.set(-turn[0], turn[1], -turn[2], turn[3]);
@@ -604,7 +634,7 @@ export class PlayerMeshes {
     const shoulderOf = (side: HandSide): Vector3 => {
       const joint = this.layout.joints[side === 'right' ? 'rightShoulder' : 'leftShoulder'];
       this.posePoint(joint, 'body', pose);
-      return this.heldFrame.worldToLocal(this.dummy.position.clone());
+      return this.heldFrame.worldToLocal(this.group.localToWorld(this.dummy.position.clone()));
     };
     const holdingSide = hands.left ? 'left' : 'right';
     const leading = pose.inventory ? dominantSide(pose.inventory.character) : holdingSide;
@@ -691,8 +721,44 @@ export class PlayerMeshes {
     });
   }
 
+  /** Settles the pose this sync draws: the seated one on a seat, else the stance's unless a pose is held. */
+  private settleShownPose(pose: PlayerFigurePose): void {
+    if (this.seated) {
+      Object.assign(this.shownPose, this.figure.seatedPose, { hipDropMetres: 0 });
+    } else if (!this.fixedPose && pose.stancePose) {
+      Object.assign(this.shownPose, pose.stancePose);
+    } else if (!this.fixedPose) {
+      this.blendStance(pose.stance, pose.dt, pose.ads !== undefined);
+    }
+  }
+
+  /**
+   * Carries the whole figure, drawn where its body stands, so its hips rest on its seat and it turns as the seat does.
+   * The group's placement is the seat's while the figure sits and is cleared once when it leaves; otherwise it is left
+   * to whoever owns the group.
+   */
+  private carryToSeat(pose: PlayerFigurePose, wasSeated: boolean): void {
+    const { seat } = pose;
+    if (seat) {
+      this.posePoint([0, this.layout.hipHeight, 0], 'body', pose, true);
+      this.group.quaternion.fromArray(seat.rotation).multiply(this.seatTurn.setFromAxisAngle(UP, pose.yaw).invert());
+      this.group.position
+        .copy(this.dummy.position)
+        .negate()
+        .applyQuaternion(this.group.quaternion)
+        .add(this.seatHips.fromArray(seat.hipsMetres));
+    } else if (wasSeated) {
+      this.group.position.set(0, 0, 0);
+      this.group.quaternion.identity();
+    } else {
+      return;
+    }
+    this.group.updateWorldMatrix(false, false);
+  }
+
   private positionHeldFrame(pose: PlayerFigurePose): void {
-    if (pose.eye) {
+    // A seated figure holds things at its seated eye, not at the eye of the body it left standing.
+    if (pose.eye && !this.seated) {
       this.heldFrame.position.set(...(pose.eye.map((value) => value * this.placement.blockSize) as Vec3));
     } else {
       setPlayerFigurePosition(this.heldFrame.position, this.placement, this.lookPose!.eye);
@@ -841,7 +907,7 @@ export class PlayerMeshes {
       return;
     }
     this.posePoint(this.layout.joints[side === 'right' ? 'rightShoulder' : 'leftShoulder'], 'body', this.lastPose);
-    out.copy(this.dummy.position);
+    this.group.localToWorld(out.copy(this.dummy.position));
   }
 
   /** The model fitted to `slot` of a held item, for browser stages that check how a fitted optic draws. */
@@ -945,7 +1011,7 @@ export class PlayerMeshes {
     const localY = pivotY + (at[1] - pivotY) * Math.cos(stride) - (at[2] - pivotZ) * Math.sin(stride);
     const localZ = pivotZ + (at[1] - pivotY) * Math.sin(stride) + (at[2] - pivotZ) * Math.cos(stride);
     // The stance swings the legs and the upper body about the hip, then lowers the hip.
-    if (!(isLeg(name) || bodyRoot || this.fixedPose)) {
+    if (!(isLeg(name) || bodyRoot || this.rigidPose)) {
       const point = playerPosePoint(this.lookPose!, [at[0], localY, localZ], 'torso');
       point[1] += stepOffset;
       setPlayerFigurePosition(this.dummy.position, this.placement, point);
@@ -958,13 +1024,13 @@ export class PlayerMeshes {
       this.dummy.rotateX(stride);
       return;
     }
-    const upperSwing = this.fixedPose ? -torsoForwardDegrees * RADIANS : this.lookPose!.hipTurn;
+    const upperSwing = this.rigidPose ? -torsoForwardDegrees * RADIANS : this.lookPose!.hipTurn;
     const swing = isLeg(name) ? legsForwardDegrees * RADIANS : upperSwing;
     const aboveHip = localY - hip;
     this.localPosition[0] = at[0];
     this.localPosition[1] = stepOffset + hip - hipDropMetres + aboveHip * Math.cos(swing) - localZ * Math.sin(swing);
     this.localPosition[2] = aboveHip * Math.sin(swing) + localZ * Math.cos(swing);
-    const lateral = bodyRoot && !this.fixedPose ? this.lookPose!.lateralLean : undefined;
+    const lateral = bodyRoot && !this.rigidPose ? this.lookPose!.lateralLean : undefined;
     if (lateral) {
       this.localPosition[1] -= stepOffset;
       const leaned = playerLeanPoint(this.lookPose!, this.localPosition);

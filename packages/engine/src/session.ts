@@ -9,10 +9,11 @@ export {
   type DeveloperState,
   defaultViewRadiusM,
   type GameConfig,
+  isReviewSite,
   makeConfig,
+  randomSeed,
   type SiteName,
   savingEnabledFromUrl,
-  siteFromUrl,
   startConfigFromUrl,
 } from './game/config.ts';
 export type { DebugNoclipStep } from './game/debugNoclipStep.ts';
@@ -31,6 +32,7 @@ export {
   type StartRefusal,
   type StartSelection,
   selectStart,
+  siteDefaultStart,
   startForSite,
   startRefusal,
 } from './game/startSelection.ts';

@@ -94,7 +94,7 @@ describe('stimulus memory', () => {
     expect(actor.agent!.stimulusAt).toBeDefined();
     expect(actor.agent!.lastPerceived).toBeDefined();
     expect(actor.agent!.investigationTier).toBeDefined();
-    expect(system.snapshotState().hordes[0]).toMatchObject({ mode: 'noise', heard: { tier: 'near' } });
+    expect(system.snapshotState().hordes[0]).toMatchObject({ mode: 'noise', followed: { tier: 'near' } });
     const stimulusAt = actor.agent!.stimulusAt!;
     const deadline = stimulusAt + type.agent.stimulusMemorySimSeconds;
     while (time < deadline + dt) {

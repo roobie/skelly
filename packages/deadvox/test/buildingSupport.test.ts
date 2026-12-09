@@ -216,10 +216,6 @@ const droppedCells = (registry: Registry, id: string, style: string | undefined)
 };
 
 const ADMISSION_CANDIDATES = [
-  'holdout_power_plant',
-  'holdout_starter_stockpile',
-  'holdout_board_stockpile',
-  'holdout_sheet_stockpile',
   'shed',
   'small_house',
   'bungalow',
@@ -233,7 +229,7 @@ const ADMISSION_CANDIDATES = [
   'workshop_yard',
 ] as const;
 
-/** The legacy templates restrict themselves to cities; the Holdout and workshop templates have no such restriction. */
+/** The legacy templates restrict themselves to cities; the workshop templates have no such restriction. */
 const cityOnlyCandidates = new Set([
   'shed',
   'small_house',
@@ -273,13 +269,64 @@ const admissionEvidence = (): {
   return { declared, rural, failing, unexpectedDrops };
 };
 
+/** Every building a Holdout ask can place, with the style it is placed in: its own, or a row of a pool it draws from. */
+const holdoutPlaced = (): { registry: Registry; placed: { id: string; style: string | undefined }[] } => {
+  const { registry } = withReusedBuilds(() => selectBundledMods(productModIntake, [])).content;
+  const holdout = registry.scenarios.get('holdout');
+  if (holdout?.kind !== 'composedSite') {
+    throw new Error('Holdout is a composed site');
+  }
+  const pools = (ids: readonly string[]) =>
+    ids.flatMap((id) => registry.mapPools.get(id)!.choices.map(({ ref }) => ({ id: ref.id, style: ref.style })));
+  const placed = holdout.asks.flatMap((ask) => {
+    if (ask.kind === 'fill') {
+      return pools([...ask.mix.map(({ pool }) => pool), ask.rest.pool]);
+    }
+    return ask.template === undefined ? pools([ask.pool!]) : [{ id: ask.template, style: ask.style }];
+  });
+  return { registry, placed };
+};
+
+/** Every literal template a Holdout ask can place. */
+const holdoutLiterals = (): string[] => {
+  const { registry, placed } = holdoutPlaced();
+  return placed.map(({ id }) => id).filter((id) => registry.templates.has(id));
+};
+
 it('reports support and rural eligibility for every Holdout admission candidate', () => {
   const admission = admissionEvidence();
+  const candidates: readonly string[] = ADMISSION_CANDIDATES;
+  const placed = holdoutLiterals();
+  expect(placed.length, 'Holdout places some literal template').toBeGreaterThan(0);
+  expect(
+    placed.filter((id) => !candidates.includes(id)),
+    'literal templates Holdout places without admission evidence',
+  ).toEqual([]);
   for (const id of ADMISSION_CANDIDATES) {
     expect(admission.declared.has(id), `admission candidate ${id} is declared`).toBe(true);
     expect(admission.rural.get(id), `${id} eligibility`).toBe(!cityOnlyCandidates.has(id));
   }
   expect(admission.unexpectedDrops, 'unsupported cells by admission template').toEqual({});
+});
+
+// A building Holdout composes for itself, such as the home compound, answers no brief, so no briefed proof covers it.
+it('holds every unbriefed assembly Holdout places, intact on natural ground, under the support rule', () => {
+  const { registry, placed } = holdoutPlaced();
+  const unbriefed = placed.filter(({ id }) => {
+    const assembly = registry.mapAssemblies.get(id);
+    return assembly !== undefined && assembly.brief === undefined;
+  });
+  expect(unbriefed.length, 'Holdout places some unbriefed assembly').toBeGreaterThan(0);
+  const dropped = Object.fromEntries(
+    unbriefed.map(({ id, style }) => [
+      style === undefined ? id : `${id} in style ${style}`,
+      unsupported(registry, id, style),
+    ]),
+  );
+  expect(
+    Object.fromEntries(Object.entries(dropped).filter(([, cells]) => cells.length > 0)),
+    'unsupported cells by unbriefed Holdout assembly',
+  ).toEqual({});
 });
 
 it('holds every building that answers a brief, intact on natural ground, under the support rule', () => {

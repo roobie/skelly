@@ -51,7 +51,8 @@ export const vehicleLockerStart = {
         {
           blueprint: 'fire_engine',
           placementKey: 'fixture.vehicle-locker.fire-engine',
-          position: [0, ground, 0],
+          // Its wheels stand on the ground, as the player does.
+          position: [0, ground + 0.5, 0],
           facing: 's',
         },
       ],

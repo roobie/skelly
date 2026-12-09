@@ -912,6 +912,8 @@ const VehicleEngineSchema = pipe(
     brakingNm: NonNegative,
     /** How long the starter must be held to start a stalled engine, in simulation seconds. */
     startSimSeconds: PositiveSimSeconds,
+    /** The liquid the engine burns, which every fuel tank of a vehicle it powers must take. */
+    fuel: Id,
   }),
   check(({ idleRevs, redlineRevs }) => idleRevs < redlineRevs, 'idle must be below the redline'),
   check(

@@ -48,6 +48,7 @@ export type {
   KitAnchor,
   KitPort,
   KitRef,
+  LayoutVehicle,
   LookDefaultsDef,
   LootEntry,
   MapAssemblyDef,

@@ -1,11 +1,15 @@
 ---
 read_if:
   - you add a composed-site ask, anchor, landscape cover or population mechanism
+  - you change how a fill ask claims cells, draws buildings, skips a crowded cell or stands occupants
+  - you change what happens when a place ask cannot be placed
   - you add or change a link that joins two asks with a road
   - you decide whether a world feature belongs in the city planner or authored layout
   - you change supply guarantees or the boundary between wave content and runtime events
   - you change Holdout's starting building or decide whether it should force a base location
   - you change the relationship between Holdout PoI occupants and waves
+  - you park a vehicle at a composed ask
+  - you change how a wave director composes waves, or what a run saves of them
 ---
 
 # 0010 Composed sites compile content asks into the authored layout
@@ -26,18 +30,20 @@ future ask kind rather than committing to parallel site systems. See
 > output format and the city generator becomes one ask kind. B would keep two systems forever.
 
 Incremental composition tolerates imperfect seeds because redundant affordances are
-cheaper to retune than per-seed correctness certificates. Source count is the hard supply
-rule; distance curves express preferences. Do not introduce distance bands or route
-certificates as admission gates. See `packages/engine/src/core/composeLayout.ts`,
+cheaper to retune than per-seed correctness certificates. Where a scenario guarantees a
+supply, its source count is the hard rule; distance curves express preferences. A scenario
+may leave a supply unguaranteed, as Holdout leaves building materials; see
+`packages/deadvox/docs/holdout.md`, "Supplies and progression". Do not introduce distance
+bands or route certificates as admission gates. See `packages/engine/src/core/composeLayout.ts`,
 `guaranteeIssues` and `composedSiteIssues`.
 
 > The engine just samples the curve and never knows what a band means.
 
-> What stays a hard guarantee is the count (each material class has at least 2 sources), not where they are.
-
-Anchors and wave clocks belong to content so mods choose placement kinds and pacing.
-The compiler resolves arrivals before the session, keeping event execution independent
-of world generation. Actor types own strength rather than wave-specific overrides.
+Anchors and wave pacing belong to content so mods choose placement kinds and pacing.
+Content either authors its waves as rows or names a wave director, which the compiler
+expands per seed (see "Wave director"). Either way the compiler resolves arrivals before
+the session, keeping event execution independent of world generation. Actor types own
+strength rather than wave-specific overrides.
 See `packages/engine/src/core/schema/scenarios.ts`, `ComposedSiteSchema`;
 `packages/deadvox/mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`; and
 `packages/engine/src/core/eventRules.ts`, `advanceEventRules`.
@@ -73,6 +79,13 @@ and paper maps treat the whole road as one surface. See
 `packages/engine/src/core/composeLayout.ts`, `planLink`, `fromExitFits` and
 `linkDiagnostic`; and `packages/engine/src/core/templates.ts`, `portsMate`.
 
+An ask with a template may park vehicles beside its building. A vehicle names its spot in the building's cells and
+its facing as the building stands unturned, so the building's turn carries both and the vehicle keeps its place
+however the seed turns the building. Its outline joins the ask's reservation, so no later ask or anchor lands on it, and
+every road keeps off it, the roads of its own ask included, which its reservation does not bar. A spot on the building is refused at load, and so is a vehicle on a pool ask, whose rows need not share one plan.
+See `packages/engine/src/core/composeLayout.ts`, `parkedBeside` and `askVehiclesIssues`; and
+`packages/deadvox/docs/vehicles.md`, "Parked vehicles hold level ground".
+
 Composed population does not inherit city street pressure: local occupants belong to
 the authored sites, not an unrelated street population. Holdout PoIs admit their own
 occupants, scaled by the quiet, moderate and intense site mix. Waves remain the forcing
@@ -89,6 +102,120 @@ shared damaged rural plot invites improvement without making the player keep it.
 The architecture and condition remain reusable content rather than a scenario-specific
 ruin mechanism; see `packages/deadvox/docs/holdout.md`, "Shelter plot". Placement belongs
 to `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
+
+## Fill asks
+
+A fill ask gives each free cell of a grid one building, because a map needs many destinations and a
+list of single asks cannot coordinate them: each would draw alone, so how many valuable sites a run
+holds would be chance; a cell another ask had taken would refuse the whole site; and value could not
+lean toward the far cells. See `packages/engine/src/core/schema/scenarios.ts`, `FillAskSchema`, and
+`packages/engine/src/core/composeLayout.ts`, `placeFill`.
+
+Its mix rows claim their counts of cells in order and the rest row takes what is left, each row
+drawing from a pool content names. The engine therefore never learns what value or tier means: a
+value tag on buildings would move that meaning into code. A row's pool rows keep their `atLeast` and
+`atMost`, so a row of a few rare sites does not repeat one of them; see
+`packages/engine/src/core/composeFill.ts`, `drawBuildings`.
+
+A fill ask follows every place ask, so the start, the unique landmarks and every guaranteed supply
+keep first claim on the ground. A cell that already holds a placed building is that ask's
+destination and gets no second one.
+
+A cell whose building finds no room stays empty and the site still composes. A supply's source
+count belongs to `guarantee`, and a fill's buildings count towards none, so one crowded cell breaks
+no supply rule; refusing a site over it would bring back the per-seed correctness the decision
+above avoids. Validation refuses
+a pool row that could never stand inside a cell with its apron, and a cell's building is tried only
+at corners where it fits in the turn drawn, so a crowded cell comes of where one seed placed the
+buildings before it, never of a content mistake; see `packages/engine/src/core/composeLayout.ts`, `askCandidate`. Validation therefore counts
+no crowded cells: it composes no seed, and a seed's crowding is not something an author fixes.
+
+A row whose pool's `atMost` caps run out before its cells do is a content mistake, so validation
+refuses a mix row that asks more cells than its pool can give; see
+`packages/engine/src/core/composeFill.ts`, `fillShapeIssues`. Caps count within one row's draw and a
+mix row's count is authored, so that bound needs no seed. The rest row asks a share of whatever cells
+the seed left free, so a capped rest pool can still fall short on one seed and not on another; that
+is the only short row a seed can have, and validation cannot see it without composing seeds.
+
+The composer records what became of every cell and how far each row fell short, because a review of
+one seed must show what is missing rather than leave it silently empty, and the review map's seed
+sweep reads the same counts. See `packages/engine/src/core/composeLayout.ts`, `SiteComposition`, and
+`packages/deadvox/src/siteMapSweep.ts`, `sweepSeed`.
+
+A row may stand occupants around its buildings, as explicit layout actors on open ground near each
+one. Most buildings carry no spawn markers, and a destination's danger should follow the row that
+placed it, not wait for every building to be authored with markers; markers stay the way to put
+occupants inside. See `packages/engine/src/core/composeFill.ts`, `occupantSpawns`.
+
+## Refused asks
+
+A place ask that no attempt could stand refuses the whole site, because a place ask is the start, a
+unique landmark or a guaranteed supply: a run without one breaks the supply rule or the start, and
+quietly building it anyway would hide that. A crowded fill cell is different, as "Fill asks" says,
+and stays a warning.
+
+The refusal carries the ask, the rectangle it owns, its last candidate and its reason, with the
+buildings, tracks and record composed before it, so the review map draws how far the seed got
+instead of showing only a message. The game drops that partial site and still refuses; the map
+alone draws it, over natural ground, since the site's terrain plan is built with the finished site. See
+`packages/engine/src/core/composeLayout.ts`, `ComposedSiteRefusal`, and
+`packages/deadvox/src/siteMapModel.ts`, `buildOrRefusal`.
+
+## Roaming groups
+
+A roaming group starts at an anchor and is a horde of an authored size, so the ground between
+destinations is not safe by default. It reuses the horde, which already strays by day, roams by
+night and follows sound, instead of a second wandering behaviour; and it reuses anchors, which
+already find clear ground at a distance from the start. An open anchor is a seeded point anywhere on
+the land, where an edge anchor is where a wave arrives. See
+`packages/engine/src/core/schema/scenarios.ts`, `ComposedSiteSchema`.
+
+## Wave director
+
+A wave director is content that the compiler expands, per seed, into ordinary event rules
+right after it resolves the anchors. Jsonnet is evaluated once per content, not per seed,
+so a schedule that differs between runs cannot be expanded there, and putting the seed
+into content would make content identity depend on it. The session therefore still
+receives explicit rows and never a wave-index formula, arrivals are resolved before it,
+and the schedule is finite because the director names a horizon. See
+`packages/engine/src/core/waveDirector.ts`, `composeWaves`, and
+`packages/engine/src/core/composeLayout.ts`, `composeLayout`.
+
+Nothing new is saved. The schedule is a definition, rebuilt from the seed and content on
+every load; the run keeps only its history, each rule's members, start anchor and firing,
+as it does for authored rules. Content identity and the simulation fingerprint refuse a
+save whose content or code changed, so a load recomposes the same rules. The run refuses
+a saved rule the recomposition lacks, and a recomposed rule the save never admitted
+cannot fire. See `packages/engine/src/core/scenarioRun.ts`, `ScenarioRun`. A director that ran during play would need its own saved state, a second
+clock beside the rule calendar and draws at firing time, the point most sensitive to
+frame timing.
+
+Time is cut into slots from the run's start, with at most one wave in a slot. Each beat
+walks a chain of weighted gaps across the slots, and an earlier beat takes a slot two
+beats land in, so "a probe most nights and a big wave every few" is two beats of one
+mechanism rather than two mechanisms. A beat may hold a due wave for a day phase; the
+compiler does not know the start's time of day, since two starts on one site would
+otherwise compose different worlds, so the phase condition is what keeps a wave to the
+night.
+
+A wave's size is a threat budget: the threat curve at its due time times a share drawn
+for the beat. It is spent on roster rows drawn uniformly among those unlocked, affordable
+and under their most, and the members never exceed the horde count budget. Costs and
+unlocks are the scenario's prices, not the actor's: a cost on the actor type would be one
+scenario's pacing spread across actor packs, and another scenario may price a kind
+differently.
+
+Each beat's gaps, each wave's arrival time and edge, and each wave's size draw from their
+own seeded streams. Retuning costs or the threat curve then moves no arrival time or edge
+on a seed, so one world can compare two tunings. An edge is drawn per wave from named
+anchors rather than as a fresh point, because only anchor resolution gives an arrival
+cleared, flattened ground.
+
+Validation refuses a director without a horde count budget, an edge that names no anchor,
+an arrival outside its slot, and a roster row that is unknown, cannot join a horde, repeated,
+may exceed the budget, or that no wave could field once it unlocks. The compiler also refuses
+any compiled release over the budget, guarding the bound the session relies on. See
+`packages/engine/src/core/waveDirector.ts`, `wavesIssues`.
 
 ## Growth constraints
 
@@ -110,8 +237,9 @@ must agree with the generated land. See `packages/engine/src/core/composeLayout.
 
 Nesting and route diagnostics need their own mechanisms; these constraints keep their
 extension points open without pretending they are implemented.
-The event count safety bound and player-position horde target remain engine constraints;
-move their tuning to content when adding the corresponding budget and target mechanisms.
+The horde count budget is content and bounds every release, authored or directed, as the
+sum of its members. The player-position horde target remains an engine constraint; move
+it to content when adding a target mechanism.
 
 ## Rejected alternatives
 

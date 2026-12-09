@@ -3594,14 +3594,24 @@ See `packages/engine/src/core/eventRules.ts`, `advanceEventRules`, and `packages
 `EventRuleSchema`.
 
 The first effect releases a horde from an authored world point toward where the
-player stood when it fired. It reuses the horde spawn path, so arrival placement
-is content, not a new placement rule. A released horde keeps its target until it
+player stood when it fired. A release names its members, kinds and counts, and
+each kind arrives as its own horde: a horde's one type drives its tuning and its
+pace, so a fast kind runs ahead of a slow one rather than the whole wave moving
+at its slowest member's speed. The kinds share one spiral around the release
+point, the largest bodies placed first, and a point is skipped while a member
+there could touch one already placed, judged as the bodies collide: boxes for
+bodies that never turn, and a fused mass's reach whichever way it faces. Mixing
+kinds would otherwise put a fused mass over its smaller neighbours, while a
+single kind whose spacing keeps its boxes apart keeps every spiral point. The
+scenario's horde count budget bounds the whole release, the sum of its members,
+because that is what arrives at once. Where a release arrives is content, an
+anchor; the spread only lays its members out around it. A released horde keeps its target until it
 arrives, so a wave sent from far away still comes; that point then becomes its
 home. A sound it hears on the way replaces that target, because hearing is the
 only way a wave learns where the plant is; see
 `docs/holdout.md`, "Waves and attention". Released into unloaded terrain, it waits like any unloaded actor until the abstract tier of
 `EPIC.md`, "4b. The region", moves it. See `packages/engine/src/core/actorSystem.ts`,
-`ActorSystem.releaseHorde`.
+`ActorSystem.releaseHordes`, and `packages/engine/src/core/hordeSpread.ts`, `hordeSpread`.
 
 ### Amalgam body and damage (#308)
 
@@ -3815,8 +3825,8 @@ Calm wandering must not wreck the surroundings merely to reach a formation slot.
 Bashing follows what the zombie attends to. Prey means it bashes on every attack
 cooldown; a place it heard or was sent to means it bashes intermittently, because
 interest without visible prey is less urgent; nothing means it never bashes.
-Members gathering on another member's chase, horde release and lone investigation
-all attend to a place, so they bash intermittently. This is one rule, and each
+Members gathering on another member's chase, horde release, a group drawn by a light
+it sees and lone investigation all attend to a place, so they bash intermittently. This is one rule, and each
 mode's interval is a content field, so changing one needs no mechanism change. See
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`; and
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`.

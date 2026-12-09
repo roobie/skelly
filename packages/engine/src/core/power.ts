@@ -71,11 +71,12 @@ export interface PowerEnvironment {
   readonly cycle: DayCycle;
   readonly clock: ClockSettings;
   /**
-   * Whether an enabled source can produce now, derived by its owner and never saved, so switch intent stays apart
-   * from what the device's parts allow (`packages/engine/src/core/sitePower.ts`, `SitePower`). Absent, every source
-   * can. Its owner settles the network at a change's timestamp before the answer changes.
+   * Whether an enabled source can produce, or an enabled consumer can draw, now: derived by its owner and never saved,
+   * so switch intent stays apart from what the device's parts and placement allow
+   * (`packages/engine/src/core/sitePower.ts`, `SitePower`). Absent, every device can. Its owner settles the network at
+   * a change's timestamp before the answer changes.
    */
-  readonly available?: (sourceId: string) => boolean;
+  readonly available?: (deviceId: string) => boolean;
 }
 
 /** A device definition in integer units: power per game millisecond, stored amounts, parts per million. */
@@ -184,7 +185,7 @@ const validateResources = (entry: PowerDeviceState, spec: Spec): void => {
   }
 };
 
-const production = (device: Device, phase: DayPhase, available: (sourceId: string) => boolean): number => {
+const production = (device: Device, phase: DayPhase, available: (deviceId: string) => boolean): number => {
   const { spec } = device;
   if (!(device.enabled && available(device.id))) {
     return 0;
@@ -220,7 +221,7 @@ export class PowerNetwork {
   private readonly startGameMilliseconds: number;
   private readonly clock: ClockSettings;
   private readonly work: PowerWork | undefined;
-  private readonly available: (sourceId: string) => boolean;
+  private readonly available: (deviceId: string) => boolean;
 
   constructor(environment: PowerEnvironment, state: unknown, work?: PowerWork) {
     this.work = work;
@@ -312,6 +313,32 @@ export class PowerNetwork {
     return production(this.device(id), this.solar().phase, this.available) > 0;
   }
 
+  /** Whether a consumer asks for power now, by the answer the balance admits it by. */
+  requests(id: string): boolean {
+    const device = this.device(id);
+    return device.spec.kind === 'consumer' && this.requesting(device);
+  }
+
+  /**
+   * What the grid a device is wired into asks of its sources and what they produce now, in rate units, so a gauge reads
+   * the same requests and production the balance admits by. Demand counts every requesting consumer, served or shed,
+   * so a load the sources cannot carry shows as more than their output; `stored` is whether any battery holds energy.
+   */
+  load(id: string): { readonly demand: number; readonly production: number; readonly stored: boolean } {
+    this.device(id);
+    const { phase } = this.solar();
+    const component = this.graph.components.find((members) => members.includes(id))!;
+    let demand = 0;
+    let output = 0;
+    let stored = false;
+    for (const device of component.map((member) => this.device(member))) {
+      output += production(device, phase, this.available);
+      demand += device.spec.kind === 'consumer' && this.requesting(device) ? device.spec.demand : 0;
+      stored ||= device.enabled && device.spec.kind === 'battery' && device.storedMicrojoules > 0;
+    }
+    return { demand, production: output, stored };
+  }
+
   tick(): readonly PowerTransition[] {
     return this.run(safe(this.atGameMilliseconds + this.tickGameMilliseconds));
   }
@@ -361,6 +388,11 @@ export class PowerNetwork {
     this.links = next;
     changes.push(...this.advance(at));
     return changes;
+  }
+
+  /** Balances at the settled time without letting any pass, so service follows the wiring from that instant. */
+  rebalance(): readonly PowerTransition[] {
+    return this.run(this.atGameMilliseconds);
   }
 
   advance(to: SimTimestamp): readonly PowerTransition[] {
@@ -418,6 +450,11 @@ export class PowerNetwork {
     return remaining;
   }
 
+  /** Whether a consumer asks for power now: switched on, able to draw where it stands, and not idle. */
+  private requesting(consumer: Device): boolean {
+    return consumer.enabled && this.available(consumer.id) && this.remainingWork(consumer.id) !== 0;
+  }
+
   private admit(
     devices: readonly Device[],
     stores: readonly Store[],
@@ -430,12 +467,12 @@ export class PowerNetwork {
         continue;
       }
       const { demand } = consumer.spec;
-      const active = this.remainingWork(consumer.id) !== 0;
-      const powered = consumer.enabled && active && (demand <= remaining || this.storageAllowed(consumer, stores));
+      const requests = this.requesting(consumer);
+      const powered = requests && (demand <= remaining || this.storageAllowed(consumer, stores));
       if (powered) {
         remaining -= demand;
         consumer.restartBlocked = false;
-      } else if (consumer.enabled && active) {
+      } else if (requests) {
         consumer.restartBlocked = true;
       }
       if (powered !== consumer.powered) {

@@ -162,6 +162,16 @@ clearance, runs in validate alone, which every content change still passes befor
 A check that does both splits: the part the game reads stays in the build. See
 `packages/engine/src/core/content.ts`, `referenceIssues` and `authoringIssues`.
 
+A validate process walks each building's fit in each placed style once, and reuses it for every
+opt-in selection it checks; the stack's opt-ins are split across shard processes, and each walks
+the defaults' fits for itself. Every opt-in loads the defaults, so without reuse the dearest check
+is paid again for each one, and the run grows with the opt-ins times the defaults' buildings. A fit
+in a style is walked again only where the opt-in changed a registry entry the walk read, or added or
+removed one it looked for: the reads are recorded as the walk makes them, so no list of its inputs
+can fall behind the code. See
+`packages/engine/src/core/registryReads.ts`, `RegistryReadMemo`, and
+`packages/engine/src/core/buildingBriefs.ts`, `assemblyFitIssues`.
+
 ## Graphics policy
 
 Graphics policy belongs to shared content so mods can tune quality without changing
@@ -517,8 +527,10 @@ state. See `packages/engine/src/core/schema/scenarios.ts`, `ScenarioSchema`; `pa
   overlapping it with another reservation.
   Anchors are authored rules, not engine-selected arrival kinds; independent anchor and
   wave streams keep arrivals reproducible without coupling them to runtime event timing.
-  Wave expansion belongs in Jsonnet so the clock and escalation remain moddable while
-  the session consumes only resolved cells. Composed population admits template markers
+  Waves stay content, so the clock and escalation remain moddable while the session
+  consumes only resolved cells: either authored rows, or a wave director the compiler
+  expands per seed, because Jsonnet runs once per content and cannot vary a schedule by
+  seed (`packages/deadvox/docs/decisions/0010-composed-sites.md`, "Wave director"). Composed population admits template markers
   explicitly; city street pressure has no meaning without city streets and is not part of
   that contract. See `packages/engine/src/core/composeLayout.ts`, `composeLayout`,
   `composedSiteIssues` and `guaranteeIssues`; `packages/engine/src/core/authoredLayout.ts`,
@@ -605,6 +617,10 @@ An item with no row never spawns randomly, and hand placement still admits it. A
 Separate item admission from table weights and world placement. Exact tier membership and intersecting usage keep a shared supply eligible without making every military-usable item military-only. An explicitly empty row also means no random admission, rather than a wildcard. Police-only items and the strong analgesics narrow the same way, to the Police and Medical usages, because a tag every item carries filters nothing. See `packages/engine/src/core/loot.ts`, `ItemEconomySchema`, `economyEligible`, and `militaryOnlyEconomy`.
 
 A special point must not retag a whole building. Anchor usage and exact-tier choices keep its supply local, and placement overrides let an instance specialize it without copying the template. See `packages/engine/src/core/schema/templates.ts`, `PaletteThingSchema` and `FixedLootOverride`; `packages/engine/src/core/authoredPlacement.ts`, `placementOf`; and `packages/engine/src/core/site.ts`, `lootSourcesOf`. Native content metadata is an explicit authoring choice with unknown-row assertions, not a runtime default; see `tools/jsonnet/lib/economy.libsonnet`, `authorEconomy` and `context`.
+
+An assembly that declares `lowerTiers` hands its tier range to its pieces, and a placement's tier does not replace it, so a building whose stock must not change with the district declares its range. See `packages/engine/src/core/templates.ts`, `compileAssembly`, and `packages/engine/src/core/site.ts`, `lootSourcesOf`.
+
+A stocked table must be able to yield something where it stands, and its weights cannot show that every roll comes up empty. So validate reports a stocked container or ground supply whose table names items, itself or through nested tables, none of which its source context admits. A table of only nothing rows names no item and is empty by design. Validation also judges a piece in its own context, so a piece that only ever stands inside an assembly declares the range it rolls in there. See `packages/engine/src/core/placementLoot.ts`, `pieceItemIssues` and `sourceIssues`, and `packages/engine/src/core/loot.ts`, `refusesEveryItem`.
 
 An item too large to turn up in ordinary loot, such as the engine hoist, is listed non-spawnable, so no loot context admits it. Authored placement and loot admission are separate questions: a loot table or roll refuses such an item, while a scenario or site that places it by hand is admitted, because the author chose it and no dice did. Placement still refuses an unknown item, one fitted with a child outside both rules, and a spawnable item outside its source context. See `tools/jsonnet/lib/economy.libsonnet`, `notSpawnable`, and `packages/engine/src/core/loot.ts`, `lootTypeIssue` and `placedTypeIssue`.
 
