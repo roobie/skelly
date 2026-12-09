@@ -31,7 +31,7 @@ export const predictionOf = ({ model }: Pick<ProbedCar, 'model'>): GearTraction[
  * parts do not state: the tyre's slip below its peak, the suspension's pitch and the drag of the first metre. The
  * pitch weighs most on a build of three axles or more, whose springs share its weight otherwise than the lever rule.
  */
-export const LAUNCH_BAND = 0.1;
+export const LAUNCH_BAND = 0.12;
 /** How far the probe's grades stand below and above the predicted gradeability, as a share of it. */
 const GRADE_BAND = 0.15;
 /**
