@@ -391,7 +391,7 @@ describe('a parked car asleep', () => {
         expect(body!.isSleeping(), `${car.blueprint} still asleep`).toBe(true);
         expect(steered.length, car.blueprint).toBeGreaterThan(0);
         expect(
-          steered.every(({ steerRadians }) => steerRadians !== 0),
+          steered.every(({ steer }) => steer.sin !== 0),
           `${car.blueprint} wheels turned`,
         ).toBe(true);
         spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
@@ -740,7 +740,7 @@ describe('the raycast model steers about one turn centre', () => {
       const spike = park({ car, contact: 'raycast' });
       spike.driveInput = { ...IDLE_INPUT, steer: 1 };
       spike.step();
-      const steers = spike.wheelPoses().map(({ steerRadians }) => steerRadians);
+      const steers = spike.wheelPoses().map(({ steer }) => Math.atan2(steer.sin, steer.cos));
       spike.dispose();
       const steeredAxles = axlesOf(car.model).filter((axle) => car.model.wheels[axle[0]!]!.steered);
       expect(steeredAxles.length, car.blueprint).toBeGreaterThan(0);

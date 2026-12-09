@@ -29,7 +29,7 @@ import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
-import { atan2Of, sinCosOf } from './exactTrig.ts';
+import { sinCosOf } from './exactTrig.ts';
 import { GRAVITY, LEFT, restingLoadShares, UP } from './vehicleFrame.ts';
 import { driveRequest, idleFor } from './wheelDrive.ts';
 
@@ -186,10 +186,9 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     const halfCos = Math.sqrt((1 + cos) / 2);
     return new Quaternion(0, sin / (2 * halfCos), 0, halfCos);
   };
-  /** Each wheel's turn about the vehicle's up axis this step. */
-  let steers = steering(0).map(turnTo);
-  /** The same as an angle, as the wheel is drawn. */
-  const steerAngles = car.wheels.map(() => 0);
+  /** Each wheel's heading this step, as the wheel is drawn, and the same as its turn about the vehicle's up axis. */
+  let headings = steering(0);
+  let steers = headings.map(turnTo);
   /** How far each standing tyre has crept; a wheel off the ground has none. */
   let creeps: readonly TyreCreep[] = car.wheels.map(() => NO_CREEP);
   /** Where each wheel's contact was on the last step, on the body and in the world; none for a wheel off the ground. */
@@ -243,11 +242,8 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
    */
   const steerTo = (steer: number): void => {
     const asked = sinCosOf(-steer * MAX_STEER_RADIANS);
-    const headings = steering(asked.sin / asked.cos);
+    headings = steering(asked.sin / asked.cos);
     steers = headings.map(turnTo);
-    headings.forEach(({ sin, cos }, index) => {
-      steerAngles[index] = atan2Of(sin, cos);
-    });
   };
 
   /** The body's orientation turned by the wheel's steer, in which the wheel's axle is its own right-hand axis. */
@@ -641,7 +637,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     driveReading: () => reading,
     wheelPoses(): readonly WheelPose[] {
       return car.wheels.map((_, index) => ({
-        steerRadians: steerAngles[index]!,
+        steer: headings[index]!,
         spinRadians: spins[index]!,
         suspensionMetres: RAYCAST_TUNING.parkedLengthMetres - lengths[index]!,
         inContact: touching[index]!,
