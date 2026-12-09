@@ -10,6 +10,7 @@ read_if:
   - you're gating a source on its housing parts or service job
   - you're changing charger endpoint binding or powered furniture arrival
   - you're changing whether a found generator starts running
+  - you're changing whether a running generator makes noise, or how far it is heard
 ---
 
 # Electricity
@@ -128,6 +129,14 @@ appliance must not look switched off. The reason comes from the same request the
 on but asking for nothing, such as a charger without a job, reads idle rather than shed. A charger's own panel already
 owns its status, so its surface shows the switch alone and reads one status. See `packages/engine/src/core/sitePower.ts`, `SitePower.control` and
 `ConsumerSupply`, and `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`.
+
+A running fuel generator hums and hordes hear it, so restoring power costs noise as well as fuel: a silent generator
+would give power without the attention the plant's modules draw for theirs. Its loudness is authored on its power
+device as a module's is, and hordes hear it in the same list of world sources, so the two cannot disagree; see
+`docs/holdout.md`, "Waves and attention", and `packages/mods/skelly.electric-power/power.jsonnet`, `fuel_generator`.
+The hum follows production, so a generator switched off, out of fuel or moved off its wiring is silent at that
+boundary. Each tick reads only the sources that have a hum, so the cost follows them rather than the site's pieces;
+see `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
 
 A wired consumer draws only while it stands where its wiring was placed, derived like a module's parts and never
 saved, so carrying it off cannot carry supply with it. Joining the grid it is set down in, and cable between grids,
