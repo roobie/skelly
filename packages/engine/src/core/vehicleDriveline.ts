@@ -369,6 +369,15 @@ export const peakRevsOf = ({ torqueCurve }: VehicleEngine): number =>
 type ManualGearbox = Extract<VehicleGearbox, { shift: 'manual' }>;
 type AutomaticGearbox = Extract<VehicleGearbox, { shift: 'automatic' }>;
 
+/** What an automatic box chooses its gear by on one step, from the wheels on the ground. */
+interface GearChoice {
+  readonly throttle: number;
+  /** The gearbox's output speed from the wheels on the ground, or none while none is. */
+  readonly onGround: number | undefined;
+  /** The share of a gear's whole drive the limiter would pass it. */
+  readonly passedIn: (gear: number) => number;
+}
+
 /** What the engine and the box put on the gearbox's output on one step, before the legs share it out. */
 interface Output {
   readonly revs: number;
@@ -384,7 +393,10 @@ interface Output {
  *
  * An automatic box takes a shift as its selector: reverse, neutral or drive. In drive it shifts to the gear that pulls
  * hardest at the wheels, by the engine's torque curve, and holds the gear it is in while no other pulls much harder.
- * Under the throttle its engine never turns slower than its peak torque, so a car pulls away at full strength, and it
+ * Under the throttle a gear pulls with what the limiter would pass it, so a gear the wheels on the ground would race
+ * past its redline pulls only what holds them there. That shifts it up as the road's speed reaches the redline, and
+ * keeps it from hunting where a tyre spins: the gear below, which would spin it to the redline, still pulls what the
+ * tyre takes, while the gear above pulls less. Under the throttle its engine never turns slower than its peak torque, so a car pulls away at full strength, and it
  * never stalls.
  *
  * A manual box holds the gear the driver asked for behind a clutch that works itself. A shift leaves the drive open
@@ -439,11 +451,6 @@ export class Powertrain {
   private slipLeft: number;
   /** Whether a manual box's clutch is slipping to pull the build away, until the wheels turn the engine at `heldRevs`. */
   private pullingAway = false;
-  /**
-   * Whether the last step's whole drive would have taken the wheels on the ground past the redline, so the limiter
-   * held them there: an automatic box then shifts up, as one does at the redline by the speed of the road.
-   */
-  private redlinedOnGround = false;
   /** How long the starter has been held on a stalled engine, or undefined while the engine runs. */
   private cranked: number | undefined;
 
@@ -549,7 +556,6 @@ export class Powertrain {
     this.gear = gear;
     this.shifting = automatic ? 0 : gearbox.shiftSimSeconds;
     this.pullingAway = false;
-    this.redlinedOnGround = false;
     return true;
   }
 
@@ -589,17 +595,28 @@ export class Powertrain {
     return idleRevs + throttle * (redlineRevs - idleRevs);
   }
 
-  /** The forward gear an automatic box moves to from `gear` at an output `speed`. */
-  private nextGear({ ratios, shiftMargin }: AutomaticGearbox, gear: number, throttle: number, speed: number): number {
+  /**
+   * The forward gear an automatic box moves to from `gear` at an output `speed` of the wheels on the ground. Under the
+   * throttle a gear pulls with the share of its drive the limiter would pass it, `passedIn`.
+   */
+  private nextGear(
+    { ratios, shiftMargin }: AutomaticGearbox,
+    gear: number,
+    speed: number,
+    { throttle, passedIn }: GearChoice,
+  ): number {
     const { idleRevs, redlineRevs } = this.plan.engine;
     const [highest, revsIn] = [ratios.length, (at: number) => speed * ratios[at - 1]! * REVS_PER_RADIAN];
     if (throttle > 0) {
-      const pullIn = (at: number) =>
-        (at === gear && this.redlinedOnGround ? 0 : this.pullAt(revsIn(at))) * ratios[at - 1]!;
-      if (gear < highest && pullIn(gear + 1) > pullIn(gear) * (1 + shiftMargin)) {
+      const pullIn = (at: number) => {
+        const pull = this.pullAt(revsIn(at)) * ratios[at - 1]!;
+        return pull > 0 ? pull * passedIn(at) : 0;
+      };
+      const holding = pullIn(gear);
+      if (gear < highest && pullIn(gear + 1) > holding * (1 + shiftMargin)) {
         return gear + 1;
       }
-      return gear > 1 && pullIn(gear - 1) > pullIn(gear) * (1 + shiftMargin) ? gear - 1 : gear;
+      return gear > 1 && pullIn(gear - 1) > holding * (1 + shiftMargin) ? gear - 1 : gear;
     }
     if (gear < highest && revsIn(gear) > redlineRevs) {
       return gear + 1;
@@ -612,12 +629,17 @@ export class Powertrain {
    * the engine to the redline, where the limiter holds it, but the gear is chosen from the wheels on the ground, as a
    * transmission that detects wheelspin does, and is held while none is.
    */
-  private automatic(gearbox: AutomaticGearbox, throttle: number, output: number, onGround: number | undefined): Output {
-    const { engine } = this.plan;
-    if (this.gear > NEUTRAL_GEAR && onGround !== undefined) {
-      this.gear = this.nextGear(gearbox, this.gear, throttle, Math.abs(onGround));
+  private automatic(gearbox: AutomaticGearbox, output: number, choice: GearChoice): Output {
+    if (this.gear > NEUTRAL_GEAR && choice.onGround !== undefined) {
+      this.gear = this.nextGear(gearbox, this.gear, Math.abs(choice.onGround), choice);
     }
-    const ratio = this.ratioOf(this.gear);
+    return this.automaticIn(this.gear, choice.throttle, output);
+  }
+
+  /** What an automatic box in `gear` puts on its output at an output speed of `output`. */
+  private automaticIn(gear: number, throttle: number, output: number): Output {
+    const { engine } = this.plan;
+    const ratio = this.ratioOf(gear);
     const raw = Math.abs(output) * ratio * REVS_PER_RADIAN;
     const coupled = Math.min(Math.max(raw, engine.idleRevs), engine.redlineRevs);
     // A slipping clutch passes no braking, so it follows the speed the wheels turn the engine at, not the raised one.
@@ -685,7 +707,7 @@ export class Powertrain {
     }
   }
 
-  private outputOf({ throttle, starter }: DriveDemand, output: number, onGround: number | undefined): Output {
+  private outputOf({ throttle, starter }: DriveDemand, output: number, ground: Omit<GearChoice, 'throttle'>): Output {
     const { gearbox } = this.plan;
     if (gearbox.shift === 'manual' && this.cranked !== undefined) {
       this.crank(starter, gearbox);
@@ -698,27 +720,22 @@ export class Powertrain {
     }
     return gearbox.shift === 'manual'
       ? this.manual(gearbox, throttle, output)
-      : this.automatic(gearbox, throttle, output, onGround);
+      : this.automatic(gearbox, output, { throttle, ...ground });
   }
 
   /**
    * The share of a step's drive the redline lets through: all of it where `torquesAt` the whole of it leaves the
    * wheels turning the engine no faster than its redline as `answer` has them end the step, otherwise the most of it
-   * that does, or none. It notes whether the whole drive would take the `grounded` wheels past the redline.
+   * that does, or none. Only the `counted` wheels turn the engine in `gear`.
    */
   private redlineShare(
+    gear: number,
     torquesAt: (share: number) => readonly number[],
     answer: DriveAnswer,
-    grounded: (wheel: number) => boolean,
+    counted?: (wheel: number) => boolean,
   ): number {
     const { redlineRevs } = this.plan.engine;
-    const turningAt = (speeds: readonly number[], counted?: (wheel: number) => boolean) =>
-      this.turningIn(this.gear, this.outputSpeed(speeds, counted) ?? 0);
-    const whole = answer(torquesAt(1));
-    this.redlinedOnGround = turningAt(whole, grounded) > redlineRevs;
-    if (turningAt(whole) <= redlineRevs) {
-      return 1;
-    }
+    const turningAt = (speeds: readonly number[]) => this.turningIn(gear, this.outputSpeed(speeds, counted) ?? 0);
     return shareKept((share) => turningAt(answer(torquesAt(share))) <= redlineRevs, 1);
   }
 
@@ -726,25 +743,32 @@ export class Powertrain {
   step(demand: DriveDemand, { speeds, weights, answer, grounded = () => true }: StepWheels): DriveReading {
     const { legs, engine } = this.plan;
     const output = this.outputSpeed(speeds) ?? 0;
-    const { revs, drive, braking } = this.outputOf(demand, output, this.outputSpeed(speeds, grounded));
-    const along = this.astern ? -drive : drive;
-    // What the share of the step the limiter cuts the fuel for gives instead: the engine's drag at the redline.
-    const overrun = drive > 0 ? -Math.sign(output) * engine.brakingNm * this.ratioOf(this.gear) : 0;
     const { rangeRatio } = this;
-    const torquesAt = (passed: number) =>
-      this.legOf.map((leg, wheel) => {
-        if (leg === undefined) {
-          return 0;
-        }
-        const { share, finalDrive } = legs[leg]!;
-        const geared = passed * (along * weights[wheel]! + braking) + (1 - passed) * overrun;
-        return (share * finalDrive * rangeRatio * geared) / this.wheelsOnLeg[leg]!;
-      });
-    this.redlinedOnGround &&= drive > 0;
-    const through = drive > 0 ? this.redlineShare(torquesAt, answer, grounded) : 1;
+    /**
+     * Each wheel's torque in `gear` when the limiter passes the share `passed` of the engine's `drive` and `braking`.
+     * For the rest of the step it cuts the fuel, and the wheels turn a closed engine at its redline, which drags them.
+     */
+    const torquesIn = (gear: number, { drive, braking }: Output) => {
+      const along = gear === REVERSE_GEAR ? -drive : drive;
+      const overrun = drive > 0 ? -Math.sign(output) * engine.brakingNm * this.ratioOf(gear) : 0;
+      return (passed: number) =>
+        this.legOf.map((leg, wheel) => {
+          if (leg === undefined) {
+            return 0;
+          }
+          const { share, finalDrive } = legs[leg]!;
+          const net = passed * (along * weights[wheel]! + braking) + (1 - passed) * overrun;
+          return (share * finalDrive * rangeRatio * net) / this.wheelsOnLeg[leg]!;
+        });
+    };
+    const passedIn = (gear: number) =>
+      this.redlineShare(gear, torquesIn(gear, this.automaticIn(gear, demand.throttle, output)), answer, grounded);
+    const engaged = this.outputOf(demand, output, { onGround: this.outputSpeed(speeds, grounded), passedIn });
+    const torquesAt = torquesIn(this.gear, engaged);
+    const through = engaged.drive > 0 ? this.redlineShare(this.gear, torquesAt, answer) : 1;
     return {
       ...this.selected,
-      revs: through < 1 ? engine.redlineRevs : revs,
+      revs: through < 1 ? engine.redlineRevs : engaged.revs,
       stalled: this.cranked !== undefined,
       torques: torquesAt(through),
     };

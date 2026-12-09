@@ -721,9 +721,9 @@ describe('the redline', () => {
   it('lets an automatic box shift up once the limiter holds its wheels on the ground at the redline', () => {
     const [powertrain, massKg] = [powertrainOf(2), 1200];
     /** Gripping wheels on a car of `massKg`: the drive's pull speeds the car, and the wheels roll with it. */
-    const rollingWith = (speeds: readonly number[]) => (torques: readonly number[]) => {
+    const rollingWith = (from: readonly number[]) => (torques: readonly number[]) => {
       const pull = torques.reduce((sum, torque) => sum + torque / WHEEL_RADIUS, 0);
-      return speeds.map((speed) => speed + (pull / massKg / WHEEL_RADIUS) * STEP);
+      return from.map((speed) => speed + (pull / massKg / WHEEL_RADIUS) * STEP);
     };
     let speeds = rolling(0);
     let gear = 1;
@@ -733,6 +733,30 @@ describe('the redline', () => {
       ({ gear } = reading);
     }
     expect(gear).toBe(2);
+  });
+
+  it('holds an automatic box at the redline in a gear where the gear above cannot hold the wheels, not hunting', () => {
+    const powertrain = powertrainOf(2);
+    const launching = powertrain.step(THROTTLE, unmoved(rolling(0), ahead())).torques[0]!;
+    const peak = Math.max(...ENGINE.torqueCurve.map(([, torque]) => torque));
+    const firstAtRedline = (launching * ENGINE.torqueCurve.at(-1)![1]) / peak;
+    const secondAtLaunch = (launching * RATIOS.ratios[1]!) / RATIOS.ratios[0]!;
+    // The wheels are held back, by a grade or by tyres that spin, with less torque than first gear puts on them even at
+    // the redline, and more than second puts on them at its strongest.
+    const held = (firstAtRedline + secondAtLaunch) / 2;
+    const gripping = (from: readonly number[]) => (torques: readonly number[]) =>
+      from.map((speed, wheel) => Math.max(0, speed + ((torques[wheel]! - held) * STEP) / LightWheel));
+    let speeds = rolling(0);
+    const gears = new Set<number>();
+    for (let tick = 0; tick < 4 / STEP; tick++) {
+      const reading = powertrain.step(THROTTLE, { speeds, weights: ahead(), answer: gripping(speeds) });
+      speeds = [...gripping(speeds)(reading.torques)];
+      if (tick >= 2 / STEP) {
+        gears.add(reading.gear);
+      }
+    }
+    expect(revsOf(speeds), 'the tyres spin at the redline').toBeCloseTo(ENGINE.redlineRevs, -2);
+    expect([...gears]).toEqual([1]);
   });
 
   it('drags with the closed engine wheels that would end past the redline without drive', () => {
