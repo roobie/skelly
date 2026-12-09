@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Inventory } from '@skelly/engine/inventory';
 import { pickInteractionTarget, vehicleStanding } from '@skelly/engine/sim';
-import { type VehiclePartProjection, VehicleParts } from '@skelly/engine/vehicles';
+import { VehicleOccupancy, type VehiclePartProjection, VehicleParts } from '@skelly/engine/vehicles';
 import { type Body, raycast, type Vec3, World, worldSolid } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
@@ -172,11 +172,12 @@ describe('a build the drive spike took', () => {
     const { vehicles, step, spike } = takenBuild();
     spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
     step();
-    const { version } = vehicles;
+    const body = VehicleOccupancy.of(registry, vehicles, blockSize);
+    const { version } = body;
 
     step();
 
-    expect(vehicles.version).toBe(version);
+    expect(body.version).toBe(version);
     spike.dispose();
   });
 

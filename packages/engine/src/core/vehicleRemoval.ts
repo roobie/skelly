@@ -55,7 +55,7 @@ const attemptRemoval = (context: RemovalContext, request: VehicleTransfer): stri
   } catch {
     return coreMessage(inventory.registry, 'partSupportsOthers');
   }
-  const occupancy = new VehicleOccupancy(inventory.registry, after.vehicles, blockSize);
+  const occupancy = VehicleOccupancy.of(inventory.registry, after.vehicles, blockSize);
   const plan = planVehicleRemovalPiles(
     {
       inventory,

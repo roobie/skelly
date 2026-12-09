@@ -448,10 +448,10 @@ export interface ActorSystemOptions {
    */
   watchChunks?: (changed: (cx: number, cy: number, cz: number) => void) => () => void;
   /**
-   * The vehicle collection's revision and the solid boxes its physical occupancy derives
-   * (`src/core/vehicleProjection.ts`, `VehicleOccupancy`): the revision moves only on a discrete build, pose or
-   * open change, and the boxes that appear or vanish between revisions locate the change, so vehicle obstruction
-   * ends a wait only where it changed (#1957).
+   * The physical vehicle occupancy's revision and the solid boxes it derives (`src/core/vehicleOccupancy.ts`,
+   * `VehicleOccupancy`): the revision moves only when a standing build changes or a build comes to stand or leaves,
+   * never on a moving build's step, and the boxes that appear or vanish between revisions locate the change, so
+   * vehicle obstruction ends a wait only where it changed (#1957).
    */
   vehicleObstruction?: {
     version: () => number;
@@ -1624,7 +1624,7 @@ export class ActorSystem {
     this.changedChunks.clear();
   }
 
-  /** Boxes of vehicle obstruction that appeared or vanished since the collection's revision last moved. */
+  /** Boxes of vehicle obstruction that appeared or vanished since the occupancy's revision last moved. */
   private changedVehicleBoxes(boxes: { min: Vec3; max: Vec3 }[]): void {
     const vehicles = this.options.vehicleObstruction;
     if (!vehicles) {

@@ -106,7 +106,7 @@ describe('parked vehicles', () => {
       far,
     ]);
     const inventory = new Inventory(registry);
-    const light = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize, 'light');
+    const light = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize, 'light');
     sky.setOccluders(light);
     const [blueprint] = [...registry.vehicleBlueprints.keys()];
     const id = inventory.registerVehicle({
@@ -137,7 +137,7 @@ describe('parked vehicles', () => {
       const boxes = layoutVehicleSkyBoxes(registry, vehicles, scale.blockSize);
       const inventory = new Inventory(registry);
       registerLayoutVehicles(inventory, vehicles, scale.blockSize);
-      const cells = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize, 'light').boxes();
+      const cells = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize, 'light').boxes();
       return cells.map((cell) =>
         boxes.some((box) =>
           [0, 1, 2].every((axis) => cell.min[axis]! >= box.min[axis]! && cell.max[axis]! <= box.max[axis]!),

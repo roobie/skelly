@@ -1010,9 +1010,9 @@ export const createSession = (options: SessionOptions) => {
       })
     : new Inventory(registry, undefined, newGameEntities(options), character);
   options.registerVehicles?.(inventory);
-  const vehicleOccupancy = new VehicleOccupancy(registry, inventory.vehicles, s);
-  const vehicleSight = new VehicleOccupancy(registry, inventory.vehicles, s, 'sight');
-  const vehicleLight = new VehicleOccupancy(registry, inventory.vehicles, s, 'light');
+  const vehicleOccupancy = VehicleOccupancy.of(registry, inventory.vehicles, s);
+  const vehicleSight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'sight');
+  const vehicleLight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'light');
   physicalSolid = (x, y, z) => isSolid(x, y, z) || vehicleOccupancy.isSolid(x, y, z);
   // Everything that touches the ground meets its slopes; grid systems stay on its blocks.
   const ground = new RampGround(world, registry.blocks);
@@ -1104,7 +1104,7 @@ export const createSession = (options: SessionOptions) => {
       isSolidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) =>
         isSolid(x, y, z) || vehicleOccupancy.isSolidExcept(vehicleId, x, y, z),
       get version() {
-        return world.version + inventory.vehicles.version;
+        return world.version + vehicleOccupancy.version;
       },
     },
   };
@@ -2242,7 +2242,7 @@ export const createSession = (options: SessionOptions) => {
     },
     watchChunks: (changed) => world.watchChunks(changed),
     vehicleObstruction: {
-      version: () => inventory.vehicles.version,
+      version: () => vehicleOccupancy.version,
       boxes: () => vehicleOccupancy.boxes(),
     },
     blockSize: s,
@@ -3025,7 +3025,7 @@ export const createSession = (options: SessionOptions) => {
         aiming ? aim.frame.pitch : 0,
         loweredPitchRadians,
       ],
-      spaceKey: [...body.pos, world.version, entities.version, inventory.vehicles.version],
+      spaceKey: [...body.pos, world.version, entities.version, vehicleOccupancy.version],
       offset: body.pos,
       amount,
       rollRadians: leanFrame(amount, Player.lean).rollRadians,

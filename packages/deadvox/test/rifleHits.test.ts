@@ -234,7 +234,7 @@ describe('rifle hits', () => {
       magazines: session.magazines,
     });
     expect(session.firearms.fire({ ...shotInput(rifle), yaw, pitch, aimFrame: { yaw, pitch } })).toBe(true);
-    const body = new VehicleOccupancy(registry, session.inventory.vehicles, BLOCK);
+    const body = VehicleOccupancy.of(registry, session.inventory.vehicles, BLOCK);
     expect(traces).toHaveLength(1);
     expect(traces[0]!.hit && body.isSolid(...traces[0]!.hit.block)).toBe(true);
   });

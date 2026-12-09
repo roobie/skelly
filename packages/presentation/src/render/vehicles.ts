@@ -179,7 +179,7 @@ export class VehicleMeshes {
   /** Draws `vehicles` as they stand at sim second `time`, which a part swinging open or shut is timed by. */
   sync(vehicles: VehicleInstances, time: number): void {
     if (this.occupied?.vehicles !== vehicles) {
-      this.occupied = { vehicles, light: new VehicleOccupancy(this.registry, vehicles, this.blockSize, 'light') };
+      this.occupied = { vehicles, light: VehicleOccupancy.of(this.registry, vehicles, this.blockSize, 'light') };
     }
     this.modelsLoaded = this.models.version !== this.modelsSeen;
     this.modelsSeen = this.models.version;

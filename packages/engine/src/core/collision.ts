@@ -29,7 +29,7 @@ const vehicleChannel = (
   registry: Registry,
   { vehicles, blockSize = 1 }: VehicleCollisionOptions,
   channel: VehicleObstructionChannel,
-): VehicleOccupancy | undefined => vehicles && new VehicleOccupancy(registry, vehicles, blockSize, channel);
+): VehicleOccupancy | undefined => vehicles && VehicleOccupancy.of(registry, vehicles, blockSize, channel);
 
 /** Physical blockers, including closed doors/furniture and occupied parked-vehicle cells. */
 export const worldSolid = (
@@ -39,7 +39,7 @@ export const worldSolid = (
   { vehicles, blockSize = 1 }: VehicleCollisionOptions = {},
 ): SolidAt => {
   const terrain = terrainSolid(world, registry);
-  const occupancy = vehicles ? new VehicleOccupancy(registry, vehicles, blockSize) : undefined;
+  const occupancy = vehicles ? VehicleOccupancy.of(registry, vehicles, blockSize) : undefined;
   return (x, y, z) => terrain(x, y, z) || entities.isSolid(x, y, z) || occupancy?.isSolid(x, y, z) === true;
 };
 
@@ -185,7 +185,7 @@ export const worldSoundBlocking = (
 ): SolidAt => {
   const { entities, physical = worldSolid(world, registry, entities) } = options;
   const vehicles = vehicleChannel(registry, options, 'sound');
-  const occupied = options.vehicles && new VehicleOccupancy(registry, options.vehicles, options.blockSize ?? 1);
+  const occupied = options.vehicles && VehicleOccupancy.of(registry, options.vehicles, options.blockSize ?? 1);
   return (x, y, z) => {
     const block = world.getBlock(x, y, z);
     if (block === NOT_LOADED) {
@@ -209,7 +209,7 @@ export const worldMeleeBlocker = (
 ): MeleeBlocker => {
   const { entities, physical = worldSolid(world, registry, entities) } = options;
   const vehicles = vehicleChannel(registry, options, 'combat');
-  const occupied = options.vehicles && new VehicleOccupancy(registry, options.vehicles, options.blockSize ?? 1);
+  const occupied = options.vehicles && VehicleOccupancy.of(registry, options.vehicles, options.blockSize ?? 1);
   return (attack) => (x, y, z) => {
     const block = world.getBlock(x, y, z);
     if (block === NOT_LOADED || entities.isSolid(x, y, z) || vehicles?.isSolid(x, y, z)) {

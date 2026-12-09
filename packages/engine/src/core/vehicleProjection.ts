@@ -259,33 +259,6 @@ export const projectBuild = (
   partsOfRig(registry, vehicleId, rigBuild(registry, vehicles, blockSize, vehicleId));
 
 /**
- * The parts of every build that stands, where it is placed or carried to. These block cells, and they change only
- * with the collection's revision.
- */
-export function* standingParts(
-  registry: Registry,
-  vehicles: VehicleInstances,
-  blockSize: number,
-): IterableIterator<VehiclePartProjection> {
-  for (const [vehicleId] of vehicles.records) {
-    if (vehicles.stands(vehicleId)) {
-      yield* projectBuild(registry, vehicles, blockSize, vehicleId);
-    }
-  }
-}
-
-/** The cells a stored build blocks where it is, or would once it stands there. */
-export const buildCells = (
-  registry: Registry,
-  vehicles: VehicleInstances,
-  blockSize: number,
-  vehicleId: number,
-): readonly Vec3[] =>
-  projectBuild(registry, vehicles, blockSize, vehicleId).flatMap(({ boxes }) =>
-    boxes.flatMap((box) => [...cellsOfBox(box, blockSize)]),
-  );
-
-/**
  * Each fitting's pose in world metres, as `VehiclePartProjection.pose`, with the parts in `held` partway along their
  * motion and the rest as saved, so a part can be drawn swinging while the vehicle itself stands shut or open.
  */
@@ -370,6 +343,7 @@ export const vehiclePartSwing = (
   return swungCells(rig, fittingId, sweepClocks(motion, points, blockSize));
 };
 
+/** The cells of `blockSize` a box in world metres reaches into. */
 export const cellsOfBox = function* ({ min, max }: ModelBox, blockSize: number): IterableIterator<Vec3> {
   for (let y = Math.floor(min[1] / blockSize); y < Math.ceil(max[1] / blockSize); y += 1) {
     for (let z = Math.floor(min[2] / blockSize); z < Math.ceil(max[2] / blockSize); z += 1) {

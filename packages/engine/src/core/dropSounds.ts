@@ -3,7 +3,7 @@ import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type BlockRead, NOT_LOADED } from './terrainRead.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
-import { vehiclePartAt } from './vehicleOccupancy.ts';
+import { VehicleOccupancy } from './vehicleOccupancy.ts';
 
 type Table = Readonly<Record<string, string>>;
 type Report = (section: 'blocks' | 'furnitureMaterials' | 'items', id: string, path: string, message: string) => void;
@@ -67,7 +67,7 @@ const receiverTable = (registry: Registry, position: Vec3, context: DropReceiver
     const piece = context.entities.at(...cell)!;
     return registry.furnitureMaterials.get(context.entities.defOf(piece).material)!.drops;
   }
-  const part = vehiclePartAt(registry, context.vehicles, context.blockSize, cell);
+  const part = VehicleOccupancy.of(registry, context.vehicles, context.blockSize).partAt(...cell);
   return part === undefined ? undefined : registry.items.get(part.item.type)!.vehicle!.drops;
 };
 

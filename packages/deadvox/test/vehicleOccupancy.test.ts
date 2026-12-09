@@ -210,10 +210,10 @@ it('keeps glazing out of sight and light channels while applying its authored so
     throw new Error('Fixture glazing has no independent query cell');
   }
   const [x, y, z] = channelCell;
-  const bodies = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize);
-  const sight = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize, 'sight');
-  const light = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize, 'light');
-  const sound = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize, 'sound');
+  const bodies = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize);
+  const sight = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize, 'sight');
+  const light = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize, 'light');
+  const sound = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize, 'sound');
 
   expect(bodies.isSolid(x, y, z)).toBe(true);
   expect(sight.isSolid(x, y, z)).toBe(false);
@@ -250,7 +250,7 @@ it('invalidates a warmed opaque channel after a fitting disappears', () => {
     throw new Error('Fixture vehicle has no removable opaque part with a cell of its own');
   }
   const { part: opaque, cell } = owned[0]!;
-  const sight = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize, 'sight');
+  const sight = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize, 'sight');
   expect(sight.isSolid(...cell)).toBe(true);
   inventory.vehicles.replace(registry, id, {
     ...vehicle,

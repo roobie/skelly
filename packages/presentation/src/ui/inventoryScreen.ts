@@ -1397,7 +1397,7 @@ export class InventoryScreen {
       )
       .join(',');
     const view = this.hooks.reach();
-    const vehicleContainers = `${this.inv.vehicles.version}:${view.vehicleContainers.map(({ item }) => item.uid).join(',')}`;
+    const vehicleContainers = `${this.inv.vehicles.revision}:${view.vehicleContainers.map(({ item }) => item.uid).join(',')}`;
     const bodyKey = JSON.stringify(this.bodyViewModel());
     const character = this.hooks.character();
     const characterKey = JSON.stringify({ skills: character.skills, practice: character.practice });

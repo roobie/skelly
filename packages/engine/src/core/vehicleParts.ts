@@ -29,8 +29,8 @@ const meets = ({ min, max }: ModelBox, low: Readonly<Vec3>, high: Readonly<Vec3>
 
 /**
  * Every build's occupied part projections where it is. A build is projected again only when the collection's
- * journal names it (`VehicleInstances.geometryChangesSince`), so a door on one car or a drive of another leaves the
- * rest as they were, and each build is filed by its bounds, so a bounded query asks only the builds near it.
+ * journal names it (`VehicleInstances.changesSince`), so a door on one car or a drive of another leaves the rest as
+ * they were, and each build is filed by its bounds, so a bounded query asks only the builds near it.
  */
 export class VehicleParts {
   private static readonly owners = new WeakMap<VehicleInstances, Map<number, VehicleParts>>();
@@ -91,8 +91,8 @@ export class VehicleParts {
   }
 
   private refresh(): void {
-    const { revision: geometry } = this.vehicles;
-    if (this.seen === geometry) {
+    const { revision } = this.vehicles;
+    if (this.seen === revision) {
       return;
     }
     const changed = this.vehicles.changesSince(this.seen);
@@ -103,7 +103,7 @@ export class VehicleParts {
     for (const vehicleId of new Set(changed ?? [...this.vehicles.records].map(([id]) => id))) {
       this.project(vehicleId);
     }
-    this.seen = geometry;
+    this.seen = revision;
   }
 
   private project(vehicleId: number): void {

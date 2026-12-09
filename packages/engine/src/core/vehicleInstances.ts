@@ -337,33 +337,30 @@ export class VehicleInstances {
   private readonly carries = new Map<number, CarriedVehicle>();
   /** The builds that stopped, or were put back where they are placed, and have not come to stand yet. */
   private readonly waiting = new Set<number>();
-  /** Changes with a build or pose replacement, so derived physical projections rebuild. */
-  version = 0;
   /**
-   * Changes with each move of a build that does not stand, which `version` leaves alone: such a build blocks no cell,
-   * so only what follows it live reads this, and a drive does not rebuild every cell projection on every step.
+   * The build each `revision` step changed, so what is derived from the collection redoes only those
+   * (`changesSince`). The store records only which build changed; whether that changes what a reader derives, such as
+   * the cells a build blocks, is the reader's to work out, so each derived cache keeps its own revision.
    */
-  motion = 0;
-  /** The build each `geometry` step changed, so a projection can redo only those (`geometryChangesSince`). */
   private readonly journal = new ChangeJournal<number>();
 
   /**
-   * Goes up when a build's parts may stand elsewhere or differ: added, rebuilt (a part opened or shut among them),
-   * ended, or carried. Coming to stand leaves it, since a build stands where it already is.
+   * Goes up when a build changes: added, rebuilt (a part opened or shut among them), ended, carried, or come to
+   * stand.
    */
   get revision(): number {
     return this.journal.stamp;
   }
 
   /**
-   * The builds whose parts may have changed since `geometry` had the given value, repeats included; undefined when
-   * the journal no longer reaches back that far, so the reader must look at every build.
+   * The builds changed since `revision` had the given value, repeats included; undefined when the journal no longer
+   * reaches back that far, so the reader must look at every build.
    */
-  changesSince(geometry: number): readonly number[] | undefined {
-    return this.journal.since(geometry);
+  changesSince(revision: number): readonly number[] | undefined {
+    return this.journal.since(revision);
   }
 
-  private geometryChanged(id: number): void {
+  private changed(id: number): void {
     this.journal.record(id, this.store.size);
   }
 
@@ -411,7 +408,6 @@ export class VehicleInstances {
     if (sameCarry(this.carries.get(id), carried)) {
       return;
     }
-    const stood = this.stands(id);
     if (carried) {
       this.carries.set(id, carried);
     } else {
@@ -422,12 +418,7 @@ export class VehicleInstances {
     } else {
       this.waiting.add(id);
     }
-    if (stood) {
-      this.version += 1;
-    } else {
-      this.motion += 1;
-    }
-    this.geometryChanged(id);
+    this.changed(id);
   }
 
   /** Stands every stopped build `clear` finds free to block its cells; the rest wait for the next call. */
@@ -435,7 +426,7 @@ export class VehicleInstances {
     for (const id of [...this.waiting]) {
       if (clear(id)) {
         this.waiting.delete(id);
-        this.version += 1;
+        this.changed(id);
       }
     }
   }
@@ -450,7 +441,6 @@ export class VehicleInstances {
     for (const id of other.waiting) {
       this.waiting.add(id);
     }
-    this.version += 1;
     this.journal.restart();
   }
 
@@ -466,8 +456,7 @@ export class VehicleInstances {
     validateBuild(registry, vehicle);
     assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [] });
     const id = this.store.add(vehicle);
-    this.version += 1;
-    this.geometryChanged(id);
+    this.changed(id);
     return id;
   }
 
@@ -485,8 +474,7 @@ export class VehicleInstances {
     if (!this.store.replace(id, vehicle)) {
       throw new Error(`Unknown vehicle ${id}`);
     }
-    this.version += 1;
-    this.geometryChanged(id);
+    this.changed(id);
   }
 
   /** Opens or shuts one fitted part, through the same validation as any rebuild, so only a part that opens can. */
@@ -521,8 +509,7 @@ export class VehicleInstances {
     this.ended.add(vehicle.placementKey);
     this.carries.delete(id);
     this.waiting.delete(id);
-    this.version += 1;
-    this.geometryChanged(id);
+    this.changed(id);
   }
 
   snapshotState(foodAt?: number): Readonly<VehicleInstancesState> {
@@ -563,7 +550,6 @@ export class VehicleInstances {
     for (const id of state.unsettled) {
       this.waiting.add(id);
     }
-    this.version += 1;
     this.journal.restart();
   }
 }

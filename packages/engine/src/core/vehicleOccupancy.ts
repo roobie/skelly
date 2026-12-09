@@ -1,150 +1,190 @@
-import type { ModelBox } from '@skelly/thing-core/schema';
+import { ChangeJournal } from './changeJournal.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { SkyBlocker } from './skylight.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
-import { cellsOfBox, standingParts, type VehiclePartProjection } from './vehicleProjection.ts';
+import { VehicleParts } from './vehicleParts.ts';
+import { cellsOfBox, type VehiclePartProjection } from './vehicleProjection.ts';
 
-export const vehiclePartAt = (
-  registry: Registry,
-  vehicles: VehicleInstances,
-  blockSize: number,
-  cell: Readonly<Vec3>,
-): VehiclePartProjection | undefined => {
-  for (const part of standingParts(registry, vehicles, blockSize)) {
-    if (
-      part.boxes.some(({ min, max }) =>
-        cell.every(
-          (value, axis) => value >= Math.floor(min[axis]! / blockSize) && value < Math.ceil(max[axis]! / blockSize),
-        ),
-      )
-    ) {
-      return part;
-    }
-  }
-  return undefined;
-};
-/** Physical cells derived from the same occupied fitting boxes as rendering and picking. */
-
-export function* vehicleCells(
-  registry: Registry,
-  vehicles: VehicleInstances,
-  blockSize: number,
-): IterableIterator<Vec3> {
-  for (const { boxes } of standingParts(registry, vehicles, blockSize)) {
-    for (const box of boxes) {
-      yield* cellsOfBox(box, blockSize);
-    }
-  }
-}
 /** Derived physical cells from the same occupied fitting boxes as rendering and picking. */
-
 export type VehicleObstructionChannel = 'sight' | 'light' | 'sound' | 'combat';
-interface OccupiedVehicleCell {
+
+/** One cell a build blocks, and the largest share of the channel its parts stop there. */
+interface Claim {
   readonly at: Readonly<Vec3>;
-  readonly owners: Set<number>;
+  readonly strength: number;
+}
+
+interface OccupiedCell {
+  /** Each build blocking the cell, with the share it stops there. */
+  readonly owners: Map<number, number>;
+  /** The largest share any owner stops. */
   strength: number;
 }
-/** A warmed cell query over one channel; its key is the collection revision, never a stale part snapshot. */
 
+/** One column of occupied cells by height, and its blocker runs until a cell in it changes. */
+interface OccupiedColumn {
+  readonly x: number;
+  readonly z: number;
+  readonly cells: Map<number, OccupiedCell>;
+  runs: readonly SkyBlocker[] | undefined;
+}
+
+const NO_CLAIMS: readonly Claim[] = [];
+
+/**
+ * The cells standing builds block on one channel, kept per build. The collection's journal
+ * (`VehicleInstances.changesSince`) names the builds that changed, and only those are rasterized again, from the
+ * shared per-build projection (`VehicleParts`), so a door on one car or a build coming to stand leaves every other
+ * build's cells as they were.
+ */
 export class VehicleOccupancy {
-  /** Each occupied cell's owners, and the largest share of the channel its parts stop there. */
-  private readonly cells = new Map<number, Map<number, Map<number, OccupiedVehicleCell>>>();
-  // Preserve first-claim order for blocker runs independently of the numeric lookup index.
-  private readonly orderedCells: OccupiedVehicleCell[] = [];
-  private seenVersion = -1;
+  private static readonly owners = new WeakMap<
+    VehicleInstances,
+    Map<number, Map<VehicleObstructionChannel | undefined, VehicleOccupancy>>
+  >();
+
+  /** Every standing build's claimed cells; a standing build none of whose parts stop the channel claims none. */
+  private readonly claims = new Map<number, readonly Claim[]>();
+  /** Occupied columns by x, then z. */
+  private readonly columns = new Map<number, Map<number, OccupiedColumn>>();
+  /** The columns in x, then z order, until a column comes or goes. */
+  private ordered: OccupiedColumn[] | undefined;
+  /** The builds whose claims changed, each step of `version`. */
+  private readonly journal = new ChangeJournal<number>();
+  private seen = -1;
   private runs: { version: number; boxes: readonly SkyBlocker[] } = { version: -1, boxes: [] };
 
   private readonly registry: Registry;
   private readonly vehicles: VehicleInstances;
   private readonly blockSize: number;
   private readonly channel: VehicleObstructionChannel | undefined;
+  private readonly parts: VehicleParts;
 
-  constructor(registry: Registry, vehicles: VehicleInstances, blockSize: number, channel?: VehicleObstructionChannel) {
+  private constructor(
+    registry: Registry,
+    vehicles: VehicleInstances,
+    blockSize: number,
+    channel: VehicleObstructionChannel | undefined,
+  ) {
     this.registry = registry;
     this.vehicles = vehicles;
     this.blockSize = blockSize;
     this.channel = channel;
-  }
-
-  /** The vehicle collection's revision, which every answer here follows. */
-  get version(): number {
-    return this.vehicles.version;
-  }
-
-  isSolid(x: number, y: number, z: number): boolean {
-    this.rebuild();
-    return this.cells.get(x)?.get(y)?.has(z) ?? false;
+    this.parts = VehicleParts.of(registry, vehicles, blockSize);
   }
 
   /**
-   * The occupied cells as vertical runs of one strength, one box per unbroken run in a column, in blocks; a run's
-   * shade is the share of the channel its cells stop.
+   * The one occupancy of a collection at a scale on a channel, none for the physical body, so every reader of a
+   * channel shares its cells rather than each rasterizing the builds again.
    */
-  boxes(): readonly SkyBlocker[] {
-    this.rebuild();
-    if (this.runs.version !== this.seenVersion) {
-      const columns = new Map<string, { y: number; strength: number }[]>();
-      for (const {
-        at: [x, y, z],
-        strength,
-      } of this.orderedCells) {
-        const column = `${x},${z}`;
-        const heights = columns.get(column);
-        if (heights) {
-          heights.push({ y, strength });
-        } else {
-          columns.set(column, [{ y, strength }]);
-        }
-      }
-      const boxes: SkyBlocker[] = [];
-      for (const [column, heights] of columns) {
-        const [x, z] = column.split(',').map(Number) as [number, number];
-        heights.sort((a, b) => a.y - b.y);
-        let start = 0;
-        for (let at = 1; at <= heights.length; at++) {
-          const [previous, next] = [heights[at - 1]!, heights[at]];
-          if (next?.y !== previous.y + 1 || next.strength !== previous.strength) {
-            boxes.push({
-              min: [x, heights[start]!.y, z],
-              max: [x + 1, previous.y + 1, z + 1],
-              shade: previous.strength,
-            });
-            start = at;
-          }
-        }
-      }
-      this.runs = { version: this.seenVersion, boxes };
+  static of(
+    registry: Registry,
+    vehicles: VehicleInstances,
+    blockSize: number,
+    channel?: VehicleObstructionChannel,
+  ): VehicleOccupancy {
+    let scales = VehicleOccupancy.owners.get(vehicles);
+    if (!scales) {
+      scales = new Map();
+      VehicleOccupancy.owners.set(vehicles, scales);
     }
-    return this.runs.boxes;
+    let channels = scales.get(blockSize);
+    if (!channels) {
+      channels = new Map();
+      scales.set(blockSize, channels);
+    }
+    let occupancy = channels.get(channel);
+    if (!occupancy) {
+      occupancy = new VehicleOccupancy(registry, vehicles, blockSize, channel);
+      channels.set(channel, occupancy);
+    } else if (occupancy.registry !== registry) {
+      throw new Error('A vehicle collection is projected with one registry');
+    }
+    return occupancy;
+  }
+
+  /**
+   * Goes up when a standing build changes, or a build comes to stand or leaves: what any channel blocks may then
+   * differ, whatever this channel's share. A moving build's step leaves it, since such a build blocks nothing.
+   */
+  get version(): number {
+    this.refresh();
+    return this.journal.stamp;
+  }
+
+  /**
+   * The builds whose cells may have changed since `version` had the given value, repeats included; undefined when
+   * the journal no longer reaches back that far, so the reader must look at every build.
+   */
+  changesSince(version: number): readonly number[] | undefined {
+    this.refresh();
+    return this.journal.since(version);
+  }
+
+  /** The cells build `vehicleId` blocks on this channel; none for a build that does not stand. */
+  cellsOf(vehicleId: number): readonly Readonly<Vec3>[] {
+    this.refresh();
+    return (this.claims.get(vehicleId) ?? NO_CLAIMS).map(({ at }) => at);
+  }
+
+  isSolid(x: number, y: number, z: number): boolean {
+    return this.cellAt(x, y, z) !== undefined;
   }
 
   /** Solid because of some vehicle other than this one, so a car's own body can be ignored without ignoring its neighbours. */
   isSolidExcept(vehicleId: number, x: number, y: number, z: number): boolean {
-    this.rebuild();
-    const owners = this.cells.get(x)?.get(y)?.get(z)?.owners;
-    return owners !== undefined && [...owners].some((owner) => owner !== vehicleId);
+    const owners = this.cellAt(x, y, z)?.owners;
+    return owners !== undefined && [...owners.keys()].some((owner) => owner !== vehicleId);
   }
 
   /** Solid because of this vehicle, whatever else shares the cell. */
   isSolidFor(vehicleId: number, x: number, y: number, z: number): boolean {
-    this.rebuild();
-    return this.cells.get(x)?.get(y)?.get(z)?.owners.has(vehicleId) ?? false;
+    return this.cellAt(x, y, z)?.owners.has(vehicleId) ?? false;
   }
 
-  private rebuild(): void {
-    if (this.seenVersion === this.vehicles.version) {
-      return;
+  /** The part blocking a cell on this channel, of the lowest build id when builds share it. */
+  partAt(x: number, y: number, z: number): VehiclePartProjection | undefined {
+    const owners = this.cellAt(x, y, z)?.owners;
+    if (!owners) {
+      return undefined;
     }
-    this.cells.clear();
-    this.orderedCells.length = 0;
-    for (const part of standingParts(this.registry, this.vehicles, this.blockSize)) {
-      const strength = this.shareOf(part);
-      if (strength > 0) {
-        this.claimCells(part.vehicleId, part.boxes, strength);
+    const cell: Vec3 = [x, y, z];
+    for (const vehicleId of [...owners.keys()].sort((a, b) => a - b)) {
+      const part = this.parts
+        .partsOf(vehicleId)
+        .find(
+          (candidate) =>
+            this.shareOf(candidate) > 0 &&
+            candidate.boxes.some((box) =>
+              cell.every(
+                (value, axis) =>
+                  value >= Math.floor(box.min[axis]! / this.blockSize) &&
+                  value < Math.ceil(box.max[axis]! / this.blockSize),
+              ),
+            ),
+        );
+      if (part) {
+        return part;
       }
     }
-    this.seenVersion = this.vehicles.version;
+    return undefined;
+  }
+
+  /**
+   * The occupied cells as vertical runs of one strength, one box per unbroken run in a column, in blocks; a run's
+   * shade is the share of the channel its cells stop. Columns come in x, then z order and runs bottom up, so the
+   * order follows from the occupied cells alone, never from the order the builds changed in.
+   */
+  boxes(): readonly SkyBlocker[] {
+    const version = this.version;
+    if (this.runs.version !== version) {
+      this.ordered ??= [...this.columns.values()]
+        .flatMap((zs) => [...zs.values()])
+        .sort((a, b) => a.x - b.x || a.z - b.z);
+      this.runs = { version, boxes: this.ordered.flatMap((column) => (column.runs ??= runsOf(column))) };
+    }
+    return this.runs.boxes;
   }
 
   /** How much of the channel a part stops: all of it with no channel, its content share or flag otherwise. */
@@ -152,29 +192,128 @@ export class VehicleOccupancy {
     return this.channel ? Number(this.registry.items.get(part.item.type)?.vehicle?.obstruction[this.channel] ?? 0) : 1;
   }
 
-  private claimCells(vehicleId: number, boxes: readonly ModelBox[], strength: number): void {
-    for (const box of boxes) {
-      for (const [x, y, z] of cellsOfBox(box, this.blockSize)) {
-        let ys = this.cells.get(x);
-        if (!ys) {
-          ys = new Map();
-          this.cells.set(x, ys);
+  private cellAt(x: number, y: number, z: number): OccupiedCell | undefined {
+    this.refresh();
+    return this.columns.get(x)?.get(z)?.cells.get(y);
+  }
+
+  private refresh(): void {
+    const { revision } = this.vehicles;
+    if (this.seen === revision) {
+      return;
+    }
+    const changed = this.vehicles.changesSince(this.seen);
+    if (changed) {
+      for (const vehicleId of new Set(changed)) {
+        const had = this.release(vehicleId);
+        if (this.claim(vehicleId) || had) {
+          this.journal.record(vehicleId, this.claims.size);
         }
-        let zs = ys.get(y);
-        if (!zs) {
-          zs = new Map();
-          ys.set(y, zs);
+      }
+    } else {
+      this.claims.clear();
+      this.columns.clear();
+      this.ordered = undefined;
+      for (const [vehicleId] of this.vehicles.records) {
+        this.claim(vehicleId);
+      }
+      this.journal.restart();
+    }
+    this.seen = revision;
+  }
+
+  /** Gives up the cells a build claimed; whether it had claimed any, standing. */
+  private release(vehicleId: number): boolean {
+    const claims = this.claims.get(vehicleId);
+    if (!claims) {
+      return false;
+    }
+    this.claims.delete(vehicleId);
+    for (const {
+      at: [x, y, z],
+    } of claims) {
+      const zs = this.columns.get(x)!;
+      const column = zs.get(z)!;
+      const cell = column.cells.get(y)!;
+      cell.owners.delete(vehicleId);
+      if (cell.owners.size === 0) {
+        column.cells.delete(y);
+      } else {
+        cell.strength = Math.max(...cell.owners.values());
+      }
+      column.runs = undefined;
+      if (column.cells.size === 0) {
+        zs.delete(z);
+        if (zs.size === 0) {
+          this.columns.delete(x);
         }
-        const cell = zs.get(z);
-        if (cell) {
-          cell.owners.add(vehicleId);
-          cell.strength = Math.max(cell.strength, strength);
-        } else {
-          const claimed: OccupiedVehicleCell = { at: [x, y, z], owners: new Set([vehicleId]), strength };
-          zs.set(z, claimed);
-          this.orderedCells.push(claimed);
+        this.ordered = undefined;
+      }
+    }
+    return true;
+  }
+
+  /** Claims the cells a build blocks where it stands; whether it stands. */
+  private claim(vehicleId: number): boolean {
+    if (!(this.vehicles.get(vehicleId) && this.vehicles.stands(vehicleId))) {
+      return false;
+    }
+    const claimed = new Map<string, Claim>();
+    for (const part of this.parts.partsOf(vehicleId)) {
+      const strength = this.shareOf(part);
+      if (strength <= 0) {
+        continue;
+      }
+      for (const box of part.boxes) {
+        for (const at of cellsOfBox(box, this.blockSize)) {
+          const key = at.join(',');
+          if ((claimed.get(key)?.strength ?? 0) < strength) {
+            claimed.set(key, { at, strength });
+          }
         }
       }
     }
+    const claims = [...claimed.values()];
+    this.claims.set(vehicleId, claims);
+    for (const {
+      at: [x, y, z],
+      strength,
+    } of claims) {
+      let zs = this.columns.get(x);
+      if (!zs) {
+        zs = new Map();
+        this.columns.set(x, zs);
+      }
+      let column = zs.get(z);
+      if (!column) {
+        column = { x, z, cells: new Map(), runs: undefined };
+        zs.set(z, column);
+        this.ordered = undefined;
+      }
+      const cell = column.cells.get(y);
+      if (cell) {
+        cell.owners.set(vehicleId, strength);
+        cell.strength = Math.max(cell.strength, strength);
+      } else {
+        column.cells.set(y, { owners: new Map([[vehicleId, strength]]), strength });
+      }
+      column.runs = undefined;
+    }
+    return true;
   }
 }
+
+/** A column's cells as unbroken runs of one strength, bottom up. */
+const runsOf = ({ x, z, cells }: OccupiedColumn): SkyBlocker[] => {
+  const heights = [...cells].map(([y, { strength }]) => ({ y, strength })).sort((a, b) => a.y - b.y);
+  const runs: SkyBlocker[] = [];
+  let start = 0;
+  for (let at = 1; at <= heights.length; at++) {
+    const [previous, next] = [heights[at - 1]!, heights[at]];
+    if (next?.y !== previous.y + 1 || next.strength !== previous.strength) {
+      runs.push({ min: [x, heights[start]!.y, z], max: [x + 1, previous.y + 1, z + 1], shade: previous.strength });
+      start = at;
+    }
+  }
+  return runs;
+};

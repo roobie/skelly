@@ -140,7 +140,7 @@ it("anchors a real build's surfaces exactly as testing every own box on every ra
     const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
     rendered.sync(vehicles, 0);
     // As the renderer anchors a build: against its own light-blocking cells and boxes.
-    const light = new VehicleOccupancy(registry, vehicles, scale.blockSize, 'light');
+    const light = VehicleOccupancy.of(registry, vehicles, scale.blockSize, 'light');
     const blocked = (x: number, y: number, z: number) => light.isSolidFor(id, x, y, z);
     const own = projectVehicleParts(registry, id, vehicles.get(id)!, scale.blockSize)
       .filter((part) => light.shareOf(part) > 0)

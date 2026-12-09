@@ -60,7 +60,7 @@ describe('production vehicle projection', () => {
       }),
     );
     for (const channel of [undefined, 'sight', 'light'] as const) {
-      const occupancy = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize, channel);
+      const occupancy = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize, channel);
       for (const cell of probes) {
         const expected = parts.some(
           (part) =>
@@ -156,7 +156,7 @@ describe('production vehicle projection', () => {
 
   it('blocks every cell an open part takes up, and gives back exactly what it held shut once it shuts', () => {
     const { inventory } = createRuntime();
-    const occupancy = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize);
+    const occupancy = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize);
     const opens = (type: string) => registry.items.get(type)?.vehicle?.opening !== undefined;
     const blueprints = [...registry.vehicleBlueprints.values()].filter(({ fittings }) =>
       fittings.some(({ part }) => opens(part)),
