@@ -43,7 +43,7 @@ const takenBuild = () => {
     inventory.registerVehicle({ placementKey, blueprint: car.blueprint, origin, facing: 'n' });
   const id = register('carried.driven', [0, GROUND_BLOCK + 1, 0]);
   const parked: ParkedPlacement = parkedPlacementOf(vehicles.get(id)!, blockSize);
-  const parts = new VehicleParts(registry, vehicles, blockSize);
+  const parts = VehicleParts.of(registry, vehicles, blockSize);
   const solid = worldSolid(new World(), registry, inventory.entities, { vehicles, blockSize });
   const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
   spike.addCar(car.model, parked, LIFT_METRES, CONTACT_MODELS.raycast);
@@ -99,7 +99,7 @@ const takenBuild = () => {
         isSolid: () => false,
         isOpaque: () => false,
         hasModel: () => false,
-        vehicleParts: parts.all(),
+        vehicleParts: [...vehicles.records].flatMap(([vehicleId]) => parts.partsOf(vehicleId)),
       })?.kind,
     };
   };

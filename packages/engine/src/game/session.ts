@@ -1108,7 +1108,7 @@ export const createSession = (options: SessionOptions) => {
       },
     },
   };
-  const vehicleParts = new VehicleParts(registry, inventory.vehicles, s);
+  const vehicleParts = VehicleParts.of(registry, inventory.vehicles, s);
   const reach = bindReach(reachPlayer, vehicleParts);
   inventory.landing = (pos) => settleCell(pos, s, scale.minCy * CHUNK, physicalSolid);
   inventory.dropFeet = feet;

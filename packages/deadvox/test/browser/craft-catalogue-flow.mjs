@@ -728,8 +728,8 @@ export const aimVehiclePart = (page, want) =>
       }
       return { name: item.name, color: band.color };
     };
-    const aims = session.vehicleParts
-      .all()
+    const aims = [...session.vehicles.records]
+      .flatMap(([id]) => session.vehicleParts.partsOf(id))
       .filter((part) =>
         'fittingId' in wanted ? part.fittingId === wanted.fittingId : part.item.condition < 1 === wanted.worn,
       )

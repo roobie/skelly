@@ -36,7 +36,7 @@ it('keeps every exterior vehicle pick within the reach its surface and service s
     facing: 'n',
   });
   const vehicle = runtime.inventory.vehicles.get(vehicleId)!;
-  const parts = runtime.session.vehicleParts.all();
+  const parts = runtime.session.vehicleParts.partsOf(vehicleId);
   const boxes = runtime.session.vehicleParts.boxesOf(vehicleId);
   const inside = (point: Vec3) =>
     boxes.some(({ min, max }) => point.every((value, axis) => value * s >= min[axis]! && value * s <= max[axis]!));
