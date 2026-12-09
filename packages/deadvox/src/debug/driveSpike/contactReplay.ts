@@ -25,7 +25,7 @@ import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSu
 const BLOCK_METRES = 0.5;
 const GROUND_BLOCK = 10;
 
-/** Flat ground with a one-block step and then a row of one-block kerbs across the car's path along +x. */
+/** Flat ground with a one-block step and then a row of one-block kerbs across the way along +x, and flat the other way. */
 const groundBlock = (x: number): number => {
   if (x >= 16 && x < 28) {
     return GROUND_BLOCK + 1;
@@ -226,18 +226,17 @@ const HAND_SHIFTS: readonly (readonly [fromTick: number, shift: number | undefin
   [90, 2, { throttle: 1 }],
   [150, 3, { throttle: 1 }],
   [210, undefined, { brake: 1 }],
-  [TOP_GEAR_ASK_TICK, TOP_GEAR, { throttle: 1, brake: 1 }],
+  [TOP_GEAR_ASK_TICK, TOP_GEAR, { throttle: 1 }],
   [STARTER_TICK, undefined, { starter: true }],
   [450, 1, { throttle: 1 }],
 ];
 
 /**
- * Up through the gears by hand, to a stop, then the clutch let out in top gear against the brake until the engine
- * stalls, a restart and away in first: the shift, the open drive after it, the slipping clutch, the stall and the
- * starter each shape the trace. The brake holds the car for the stall because the car comes to rest wherever its stop
- * ends, and one resting across a kerb with a wheel unloaded spins that wheel through its open differential and keeps
- * the engine running. It holds only while `REAR_BRAKE`'s pedal torque exceeds what top gear drives each rear wheel
- * with as the clutch slips, so a change to that brake, the final drive or the torque curve must keep it so.
+ * Up through the gears by hand, to a stop, then away in top gear until the engine stalls, a restart and away in first:
+ * the shift, the open drive after it, the slipping clutch, the stall and the starter each shape the trace. It runs on
+ * the flat, because top gear stalls only a car that stands on its driven wheels: one that stops against the step or
+ * across a kerb with a driven wheel lifted or barely loaded spins that wheel through its open differential and keeps
+ * the engine running, and one stuck against the step stalls before the ask.
  */
 const shiftStallRestart: Drive = (tick) => {
   const [fromTick, shift, held] = HAND_SHIFTS.findLast(([from]) => from <= tick)!;
@@ -248,6 +247,9 @@ const hatchback = carOn([1.3, -1.3], 2.1, [1874, 2053, 399]);
 const handShifted: CarModel = { ...hatchback, drive: { ...hatchback.drive!, gearbox: MANUAL_GEARBOX } };
 const threeAxle = carOn([2.2, 0, -2.2], 3, [2900, 3100, 650]);
 
+const TOWARDS_KERBS = Math.PI / 2;
+const ON_THE_FLAT = -Math.PI / 2;
+
 /** The ticks over which a replay asks a stopped car away in a gear too high to pull it, which must stall its engine. */
 interface LaunchWindow {
   readonly fromTick: number;
@@ -255,6 +257,8 @@ interface LaunchWindow {
 }
 
 interface Scenario {
+  /** The car's turn about up at its start: towards the step and the kerbs, or along the flat. */
+  readonly yaw: number;
   readonly car: CarModel;
   readonly drive: Drive;
   readonly steps: number;
@@ -263,18 +267,30 @@ interface Scenario {
 
 /** The cars and drives replayed, by name. */
 const SCENARIOS: Readonly<Record<string, Scenario>> = {
-  'four-wheel throttle': { car: hatchback, drive: throttleAndWeave, steps: 360 },
-  'four-wheel brake handbrake reverse': { car: hatchback, drive: brakeHandbrakeReverse, steps: 460 },
-  'four-wheel gear change': { car: hatchback, drive: throttleThenLift, steps: 420 },
+  'four-wheel throttle': { yaw: TOWARDS_KERBS, car: hatchback, drive: throttleAndWeave, steps: 360 },
+  'four-wheel brake handbrake reverse': {
+    yaw: TOWARDS_KERBS,
+    car: hatchback,
+    drive: brakeHandbrakeReverse,
+    steps: 460,
+  },
+  'four-wheel gear change': { yaw: TOWARDS_KERBS, car: hatchback, drive: throttleThenLift, steps: 420 },
   'four-wheel hand shift stall restart': {
+    yaw: ON_THE_FLAT,
     car: handShifted,
     drive: shiftStallRestart,
     steps: 540,
     launch: { fromTick: TOP_GEAR_ASK_TICK, untilTick: STARTER_TICK },
   },
-  'three-axle throttle': { car: threeAxle, drive: throttleAndWeave, steps: 360 },
-  'four-wheel solid axles throttle': { car: onAxleParts(hatchback, SOLID_AXLE), drive: throttleAndWeave, steps: 360 },
+  'three-axle throttle': { yaw: TOWARDS_KERBS, car: threeAxle, drive: throttleAndWeave, steps: 360 },
+  'four-wheel solid axles throttle': {
+    yaw: TOWARDS_KERBS,
+    car: onAxleParts(hatchback, SOLID_AXLE),
+    drive: throttleAndWeave,
+    steps: 360,
+  },
   'four-wheel anti-roll bars throttle': {
+    yaw: TOWARDS_KERBS,
     car: onAxleParts(hatchback, ANTI_ROLL_AXLE),
     drive: throttleAndWeave,
     steps: 360,
@@ -317,12 +333,12 @@ const standing = (spike: SpikeWorld, car: CarModel): boolean => {
 
 const replayOf = (
   api: SpikeApi,
-  { car, drive, steps, launch }: Scenario,
+  { yaw, car, drive, steps, launch }: Scenario,
   contact: ContactModelName,
   surface: SurfaceKind,
 ): ContactReplay => {
   const spike = new SpikeWorld({ api, source: ground, surface, handShifted: true });
-  const start = { position: [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0], yaw: Math.PI / 2 } as const;
+  const start = { position: [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0], yaw } as const;
   spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   const trace: Trace[] = [];
   const gears = new Set<number>();
