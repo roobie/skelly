@@ -1,16 +1,17 @@
 import {
+  type BandForces,
+  type BandSpin,
+  bandStep,
   barDamping,
-  beltGain,
   beltHeld,
-  beltRate,
   brakeTorque,
   couplingsOf,
   creepPush,
   creepRecovery,
   type DriveReading,
-  groundedTrackMates,
   hangWheels,
   heldRate,
+  heldSpeed,
   NO_CREEP,
   steeringOf,
   type TyreCreep,
@@ -87,10 +88,18 @@ interface Footing {
   readonly inWorld: Vector3;
 }
 
+/** What a band's step left one of its wheels on the ground: its tyre's push, and the band's speed it pushed from. */
+interface BandPush {
+  readonly index: number;
+  readonly free: number;
+  readonly impulse: number;
+}
+
 /**
  * What one tyre has to work with: the slide across it that it answers and the most sideways impulse that may stop
  * that, the speed along it that wins back a standing tyre's creep and the push its strained tread adds along it, the
- * force pressing it down and how many wheels share the ground.
+ * force pressing it down, how many wheels share the ground, and for a wheel of a band on the ground what its band left
+ * it to push.
  */
 interface TyreGrab {
   readonly across: number;
@@ -99,6 +108,7 @@ interface TyreGrab {
   readonly treadPush: number;
   readonly pressing: number;
   readonly grounded: number;
+  readonly band?: BandPush | undefined;
 }
 
 /** The body's pose for one step, read once. */
@@ -141,11 +151,14 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   // share whatever the others have to grip with.
   let reading: DriveReading | undefined;
   let torques: readonly number[] = [];
-  /** How many times the torque it is given each wheel passes to the ground this step: a track's, through its band. */
-  let gains: readonly number[] = [];
   const idle = idleFor(car);
   const sideDamping = SIDE_SLIP_SHARE / car.wheels.length;
   const trackSides = car.wheels.map(({ trackSide }) => trackSide);
+  /** The wheels each track's band runs under, which turn as one while the band is on the ground. */
+  const bands = [...new Set(trackSides.flatMap((side) => (side === undefined ? [] : [side])))].map((side) =>
+    trackSides.flatMap((own, index) => (own === side ? [index] : [])),
+  );
+  const bandOfWheel = car.wheels.map((_, index) => bands.find((members) => members.includes(index)));
   const radii = car.wheels.map(({ rollingRadiusMetres }) =>
     Math.max(rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres),
   );
@@ -377,47 +390,115 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     return stepped;
   };
 
-  /** The rate the belt of its track holds a wheel off the ground to; none for a wheel of no track or of one in the air. */
-  const beltOf = (index: number, grounded: (index: number) => boolean): number | undefined =>
-    beltRate(
-      radii[index]!,
-      groundedTrackMates(trackSides, index, grounded).map((mate) => spinRates[mate]! * radii[mate]!),
-    );
-
   /**
    * A wheel off the ground has no tyre, so it spins up under its share of the drive, as an open differential lets it. A
-   * wheel in a track is held to the belt, which the track's wheels on the ground run at one speed.
+   * wheel in a track whose band is on the ground turns with the band instead, so only wheels `carried` says the ground
+   * holds neither way are turned here.
    */
-  const spinFreeWheels = (input: DriveInput, grounded: (index: number) => boolean): void => {
+  const spinFreeWheels = (input: DriveInput, carried: (index: number) => boolean): void => {
     car.wheels.forEach((_, index) => {
-      if (grounded(index)) {
-        return;
-      }
-      const belt = beltOf(index, grounded);
-      if (belt === undefined) {
+      if (!carried(index)) {
         spinWheel(index, undefined, wheelTorques(input, index));
-        return;
       }
-      spinRates[index] = belt;
-      spins[index] = spins[index]! + spinRates[index]! * world.timestep;
     });
   };
+
+  /** A band's wheels as one: the speed of their surface, from the momentum they carry over the inertia they have there. */
+  const bandSpin = (members: readonly number[]): BandSpin => {
+    let [momentum, massKg] = [0, 0];
+    for (const index of members) {
+      const radius = radii[index]!;
+      momentum += (wheelInertias[index]! * spinRates[index]!) / radius;
+      massKg += wheelInertias[index]! / (radius * radius);
+    }
+    return { speed: momentum / massKg, massKg };
+  };
+
+  /** What turns a band and holds it back: each of its wheels' torques, `driveOf` giving the drive, over its radius. */
+  const bandForces = (
+    input: DriveInput,
+    members: readonly number[],
+    driveOf: (index: number) => number,
+  ): BandForces => {
+    let [drive, holding] = [0, 0];
+    for (const index of members) {
+      const applied = wheelTorques(input, index, driveOf(index));
+      drive += applied.drive / radii[index]!;
+      holding += applied.held / radii[index]!;
+    }
+    return { drive, held: holding };
+  };
+
+  /**
+   * One band on the ground through the step, on its wheels' `grounds`: the speed its surface ends at, the speed every
+   * tyre's push was worked out from, and each wheel on the ground's push (`packages/engine/src/core/vehicleWheel.ts`,
+   * `bandStep`). A sprocket drives and brakes the band, not a wheel, so the band takes its wheels' torques together and
+   * passes them to the ground through every contact at one speed, each as far as its own grip lets it.
+   */
+  const stepBand = (
+    input: DriveInput,
+    members: readonly number[],
+    grounds: readonly (WheelGround | undefined)[],
+    driveOf: (index: number) => number,
+  ) => {
+    const band = bandSpin(members);
+    const applied = bandForces(input, members, driveOf);
+    const down = members.filter((index) => grounds[index] !== undefined);
+    const { impulses, speed } = bandStep(
+      band,
+      applied,
+      world.timestep,
+      down.map((index) => grounds[index]!),
+    );
+    const free = heldSpeed(band, applied, world.timestep);
+    return { speed, pushes: down.map((index, at): BandPush => ({ index, free, impulse: impulses[at]! })) };
+  };
+
+  /**
+   * Steps every band on the ground and turns its wheels with it, drawn turned: what each of their wheels on the ground
+   * pushes, by wheel.
+   */
+  const turnBands = (
+    input: DriveInput,
+    grounds: readonly (WheelGround | undefined)[],
+    bandsDown: readonly (readonly number[])[],
+  ): Map<number, BandPush> => {
+    const pushed = new Map<number, BandPush>();
+    for (const members of bandsDown) {
+      const { speed, pushes } = stepBand(input, members, grounds, (index) => torques[index] ?? 0);
+      for (const index of members) {
+        spinRates[index] = speed / radii[index]!;
+        spins[index] = spins[index]! + spinRates[index]! * world.timestep;
+      }
+      for (const push of pushes) {
+        pushed.set(push.index, push);
+      }
+    }
+    return pushed;
+  };
+
+  /**
+   * The rate a wheel would turn at this step under `drive`, as a coupling asks it, turning nothing. A wheel of a band on
+   * the ground answers for its band: a band's wheels share one leg, which a coupling drives alike.
+   */
+  const answerUnder =
+    (input: DriveInput, grounds: readonly (WheelGround | undefined)[], bandsDown: readonly (readonly number[])[]) =>
+    (index: number, drive: number): number => {
+      const band = bandOfWheel[index];
+      return band && bandsDown.includes(band)
+        ? stepBand(input, band, grounds, () => drive).speed / radii[index]!
+        : stepWheel(index, grounds[index], wheelTorques(input, index, drive)).rate;
+    };
 
   /**
    * The torque `drive` turns one wheel with, and the torque of its rolling resistance and brakes that holds it back, in
    * newton metres. The brakes hold what their parts state, whatever the build weighs
-   * (`packages/engine/src/core/vehicleBrakes.ts`, `brakesOf`). A sprocket drives and brakes its track's band, which
-   * passes the whole of both to the ground through the wheels it rests on (`packages/engine/src/core/vehicleWheel.ts`,
-   * `beltGain`).
+   * (`packages/engine/src/core/vehicleBrakes.ts`, `brakesOf`).
    */
   const wheelTorques = (input: DriveInput, index: number, drive = torques[index] ?? 0): WheelTorques => {
     // Rolling resistance is a deceleration: a force on the car's whole weight at this wheel's share, held at the rim.
     const rolling = driveline.rollingDecel * shares[index]! * car.massKg * radii[index]!;
-    const gain = gains[index] ?? 1;
-    return {
-      drive: drive * gain,
-      held: rolling + brakeTorque(car.brakes[index]!, input.brake, input.handbrake) * gain,
-    };
+    return { drive, held: rolling + brakeTorque(car.brakes[index]!, input.brake, input.handbrake) };
   };
 
   /** A tyre's directions on the ground: along its axle, flattened onto the surface, and the way it rolls. */
@@ -511,22 +592,22 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   /**
    * Turns one wheel by the drive and pushes the car along and across its contact by how the tyre slips there. The
    * along push and the wheel's spin are stepped by `wheelStep`, which keeps the push within the slip it would take out
-   * in the step, shared among the `grounded` wheels; the push across is held to the sideways slip alone.
+   * in the step, shared among the `grounded` wheels; the push across is held to the sideways slip alone. A wheel of a
+   * band on the ground has been turned with its band, which gives it its push (`turnBands`).
    */
   const grip = (frame: BodyFrame, input: DriveInput, contact: WheelContact, load: TyreGrab) => {
     const { index, point } = contact;
     const { axle, forward } = tyreAxes(frame, contact);
-    const { across, sideCap, pressing } = load;
-    const ground = groundUnder(frame, contact, load);
+    const { across, sideCap, pressing, band } = load;
     const applied = wheelTorques(input, index);
-    const surface = heldRate(wheelOf(index), applied, world.timestep) * radii[index]!;
+    const surface = band?.free ?? heldRate(wheelOf(index), applied, world.timestep) * radii[index]!;
     const along = answeredAlong(frame, contact, load);
     const sliding = clamp(
       tyreForce(car.wheels[index]!.tyre, pressing, { along, across, surface }).across * world.timestep,
       -sideCap,
       sideCap,
     );
-    const { impulse } = spinWheel(index, ground, applied);
+    const impulse = band?.impulse ?? spinWheel(index, groundUnder(frame, contact, load), applied).impulse;
     body.applyImpulseAtPoint(forward.clone().multiplyScalar(impulse), point, false);
     body.applyImpulseAtPoint(axle.multiplyScalar(sliding), point, false);
   };
@@ -609,29 +690,27 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       const isGrounded = (index: number) => contacts.some((contact) => contact.index === index);
       // A wheel the belt holds is on the ground as far as the gearbox is concerned: the belt is.
       const onBelt = (index: number) => beltHeld(trackSides, index, isGrounded);
-      gains = car.wheels.map((_, index) => beltGain(trackSides, radii, index, isGrounded));
       reading = powertrain?.step(demand, spinRates, weights, onBelt);
       torques = reading?.torques ?? [];
       const grabs = contacts.map(
         (_, at): TyreGrab => ({ ...slides[at]!, pressing: pressings[at]!, grounded: contacts.length }),
       );
+      // A band's and a coupled wheel's answer is measured against the velocities of the start of the step, before any
+      // tyre has pushed.
+      const grounds = car.wheels.map((): WheelGround | undefined => undefined);
+      contacts.forEach((contact, at) => {
+        grounds[contact.index] = groundUnder(frame, contact, grabs[at]!);
+      });
+      const bandsDown = bands.filter((members) => members.some(isGrounded));
       if (coupled && reading) {
-        // Every wheel's answer is measured against the velocities of the start of the step, before any tyre has pushed.
-        const grounds = car.wheels.map((): WheelGround | undefined => undefined);
-        contacts.forEach((contact, at) => {
-          grounds[contact.index] = groundUnder(frame, contact, grabs[at]!);
-        });
-        const driven = reading.torques;
-        torques = coupled(driven, (index, drive) => {
-          const belt = grounds[index] ? undefined : beltOf(index, isGrounded);
-          return belt ?? stepWheel(index, grounds[index], wheelTorques(input, index, drive)).rate;
-        });
+        torques = coupled(reading.torques, answerUnder(input, grounds, bandsDown));
       }
-      spinFreeWheels(input, isGrounded);
+      const bandPushes = turnBands(input, grounds, bandsDown);
+      spinFreeWheels(input, onBelt);
       contacts.forEach((contact, at) => {
         touching[contact.index] = true;
         loads[contact.index] = pressings[at]!;
-        grip(frame, input, contact, grabs[at]!);
+        grip(frame, input, contact, { ...grabs[at]!, band: bandPushes.get(contact.index) });
       });
       contacts.forEach((contact, at) => {
         slips[contact.index] = slipLeft(frame, contact, motions[at]!.across);

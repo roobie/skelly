@@ -63,11 +63,14 @@ export {
   tyreSlip,
 } from './core/vehicleTyres.ts';
 export {
-  beltGain,
+  type BandForces,
+  type BandSpin,
+  type BandStepped,
+  bandStep,
   beltHeld,
-  beltRate,
   groundedTrackMates,
   heldRate,
+  heldSpeed,
   type WheelGround,
   type WheelSpin,
   type WheelStepped,

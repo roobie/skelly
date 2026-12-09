@@ -46,15 +46,18 @@ const POWERTRAIN: Pick<DrivePlan, 'engine' | 'gearbox'> = {
 };
 const FINAL_DRIVE = 9;
 
-/** What a fixture's hull gives its model: one box over its running gear, its mass and inertia spread over it. */
-const hullOf = (massKg: number, zs: readonly number[], reachMetres: number) => {
+/**
+ * What a fixture's hull gives its model: one box over its running gear, its mass and inertia spread over it, and its
+ * centre of mass `centreHeightMetres` up.
+ */
+const hullOf = (massKg: number, zs: readonly number[], reachMetres: number, centreHeightMetres: number) => {
   const halfLength = (Math.max(...zs) - Math.min(...zs)) / 2 + reachMetres;
   const middle = (Math.max(...zs) + Math.min(...zs)) / 2;
   const hull = [{ min: [-0.85, 0.35, middle - halfLength], max: [0.85, 1.4, middle + halfLength] }] as const;
   const [width, height, length] = [1.7, 1.05, 2 * halfLength];
   return {
     massKg,
-    centreOfMass: [0, 0.6, middle],
+    centreOfMass: [0, centreHeightMetres, middle],
     inertiaDiagonal: [
       (massKg / 12) * (height * height + length * length),
       (massKg / 12) * (width * width + length * length),
@@ -67,8 +70,11 @@ const hullOf = (massKg: number, zs: readonly number[], reachMetres: number) => {
   } satisfies Partial<CarModel>;
 };
 
-/** The fixture's powertrain driving `legs` legs, each with an equal share of the drive through its own differential. */
-const driveOf = (legs: number): DrivePlan | undefined =>
+/**
+ * The fixture's powertrain driving `legs` legs through `finalDrive`, each with an equal share of the drive through its
+ * own differential.
+ */
+const driveOf = (legs: number, finalDrive: number): DrivePlan | undefined =>
   legs === 0
     ? undefined
     : {
@@ -76,7 +82,7 @@ const driveOf = (legs: number): DrivePlan | undefined =>
         legs: Array.from({ length: legs }, (_, leg) => ({
           fittingId: `leg-${leg}`,
           share: 1 / legs,
-          finalDrive: FINAL_DRIVE,
+          finalDrive,
           carries: new Set<string>(),
         })),
         couplings: [],
@@ -117,9 +123,10 @@ export const fixtureCar = ({
       massKg,
       axles.map(({ z }) => z),
       RADIUS_METRES,
+      0.6,
     ),
     wheels,
-    drive: driveOf(driven.length),
+    drive: driveOf(driven.length, FINAL_DRIVE),
     brakes: wheels.map((_, index) => axles[Math.floor(index / 2)]!.brake),
   };
   return { blueprint: name, model, placement: PLACEMENT };
@@ -136,9 +143,12 @@ const ROAD_WHEEL_ZS = [-1.6, -0.8, 0, 0.8, 1.6] as const;
 const SPROCKET_Z = 2.3;
 const RAISED_METRES = 0.3;
 const SPROCKET_RADIUS_METRES = 0.25;
+/** A high hull and a short final drive, so the brakes and the drive in low gears move much of the weight along it. */
+const TRACKED_CENTRE_HEIGHT_METRES = 1.2;
+const TRACKED_FINAL_DRIVE = 15;
 
 /**
- * A build on two tracks, one each side, each driven by its own sprocket, its mass and inertia spread over the hull,
+ * A build on two tracks, one each side, each driven by its own sprocket, its mass and inertia spread over a high hull,
  * parked on the flat ground of `GROUND_BLOCK`. Each band runs under five road wheels on the ground and rises to a
  * sprocket ahead and an idler behind, smaller and raised clear of it, so the band rests on only some of the wheels it
  * runs under (`packages/deadvox/src/debug/driveSpike/carModel.ts`, `laidTrack`). The sprocket's brakes hold the band as
@@ -179,9 +189,9 @@ export const fixtureTracked = (
     { id: `track-${leg}`, supportedBy: [`sprocket-${leg}`] },
   ]);
   const model: CarModel = {
-    ...hullOf(massKg, [SPROCKET_Z, -SPROCKET_Z], SPROCKET_RADIUS_METRES),
+    ...hullOf(massKg, [SPROCKET_Z, -SPROCKET_Z], SPROCKET_RADIUS_METRES, TRACKED_CENTRE_HEIGHT_METRES),
     wheels,
-    drive: driveOf(sides.length),
+    drive: driveOf(sides.length, TRACKED_FINAL_DRIVE),
     brakes: brakesOf(
       placed,
       bands.flatMap((stations, leg) => stations.map(() => `track-${leg}`)),

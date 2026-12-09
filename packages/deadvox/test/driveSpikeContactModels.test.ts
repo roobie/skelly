@@ -8,6 +8,7 @@ import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { type ContactContext, MAX_STEER_RADIANS } from '../src/debug/driveSpike/contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { drivelineOf } from '../src/debug/driveSpike/driveline.ts';
 import { sinCosOf } from '../src/debug/driveSpike/exactTrig.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
@@ -652,6 +653,42 @@ const rollingAt = (car: SpikeCar, speed: number): SpikeWorld => {
   return spike;
 };
 
+/**
+ * A build on two tracks whose brakes and drive come near what its bands grip with, and whose weight sits high, so both
+ * move much of it along the bands. Its bands rise clear of the ground to the sprocket and the idler.
+ */
+const TRACKED = fixtureTracked(6000, { torqueNewtonMetres: 6900, handbrakeNewtonMetres: 6900 });
+/** A speed the tracked build brakes from for a whole second at the most its brakes hold. */
+const TRACKED_BRAKING_SPEED = 10;
+
+/**
+ * The share of a force on a tracked build's bands that moves the build: the rest turns its wheels, each a solid disc
+ * whose spin weighs half its mass at its rim.
+ */
+const movingShare = ({ model }: SpikeCar): number =>
+  model.massKg / (model.massKg + model.wheels.reduce((sum, { massKg }) => sum + massKg / 2, 0));
+
+/** How many wheels the car stands with off the ground once it has settled. */
+const liftedAtRest = (car: SpikeCar): number => {
+  const spike = park({ car, contact: 'raycast', surface: 'ramps' });
+  const lifted = spike.wheelPoses().filter(({ inContact }) => !inContact).length;
+  spike.dispose();
+  return lifted;
+};
+
+/** How many times the load on the wheels behind its middle the wheels ahead of it carry, as the car stands now. */
+const loadAhead = ({ model }: SpikeCar, spike: SpikeWorld): number => {
+  const [ahead, behind] = [1, -1].map((sign) =>
+    spike
+      .wheelPoses()
+      .reduce(
+        (sum, { loadNewtons }, index) => (sign * model.wheels[index]!.axle[2] > 0 ? sum + (loadNewtons ?? 0) : sum),
+        0,
+      ),
+  );
+  return ahead! / behind!;
+};
+
 describe('braking', () => {
   const speed = 15;
   const empty = fixtureHatch(1200);
@@ -715,25 +752,37 @@ describe('braking', () => {
     expect(slowedBy(empty, { brake: 1 }) - coasting).toBeGreaterThan(brakeDecel(empty, 'pedal') / 2);
   });
 
-  it('raycast: brakes a tracked build as hard as its sprockets hold its bands, though the bands rest on only some of their wheels', () => {
-    const tracked = fixtureTracked(6000, { torqueNewtonMetres: 3600, handbrakeNewtonMetres: 2400 });
-    const parked = park({ car: tracked, contact: 'raycast', surface: 'ramps' });
-    const lifted = parked.wheelPoses().filter(({ inContact }) => !inContact).length;
-    parked.dispose();
-    expect(lifted, 'wheels of the bands off the ground at rest').toBeGreaterThan(0);
-    const coasting = slowedBy(tracked, {});
-    // The brakes act on the band, which carries their whole force to the ground through the wheels it rests on; a brake
-    // shared out to the wheels in the air would lose their part of it. The tenth allowed below the figure covers what the
-    // wheels' own spin takes of the brakes; the share of the wheels in the air is far more than that.
+  it('raycast: brakes a tracked build as hard as its sprockets hold its bands, however far braking moves its weight', () => {
+    expect(liftedAtRest(TRACKED), 'wheels of the bands off the ground at rest').toBeGreaterThan(0);
+    /** The speed the build loses over a second from its braking speed under `input`, and how its weight then lies. */
+    const slowing = (input: Partial<DriveInput>) => {
+      const spike = rollingAt(TRACKED, TRACKED_BRAKING_SPEED);
+      const start = groundSpeed(spike.carPose()!);
+      spike.driveInput = { ...IDLE_INPUT, ...input };
+      for (let tick = 0; tick < 1 / STEP_SECONDS; tick++) {
+        spike.step();
+      }
+      const lost = start - groundSpeed(spike.carPose()!);
+      const ahead = loadAhead(TRACKED, spike);
+      spike.dispose();
+      return { lost, ahead };
+    };
+    const coasting = slowing({}).lost;
+    // The brakes act on the band, which turns as one and carries their whole force to the ground through the wheels it
+    // rests on, each as much as its load lets it; a brake shared out to the wheels would lose the part of those in the
+    // air and of those braking lifts.
     for (const [applied, input] of [
       ['pedal', { brake: 1 }],
       ['handbrake', { handbrake: true }],
     ] as const) {
-      const figure = brakeDecel(tracked, applied);
-      expect(figure, `the ${applied} stops it within grip`).toBeLessThan(GRAVITY / 2);
-      const braked = slowedBy(tracked, input) - coasting;
-      expect(braked, applied).toBeGreaterThan(figure * 0.9);
-      expect(braked, applied).toBeLessThan(figure * 1.1);
+      const figure = brakeDecel(TRACKED, applied);
+      expect(figure, `the ${applied} stops it near its grip`).toBeGreaterThan(GRAVITY * 0.6);
+      expect(figure, `the ${applied} stops it within its grip`).toBeLessThan(GRAVITY * 0.8);
+      const { lost, ahead } = slowing(input);
+      expect(ahead, `the ${applied} moves the weight forward`).toBeGreaterThan(2);
+      const braked = (lost - coasting) / movingShare(TRACKED);
+      expect(braked, applied).toBeGreaterThan(figure * 0.95);
+      expect(braked, applied).toBeLessThan(figure * 1.05);
     }
   });
 
@@ -761,6 +810,46 @@ describe('braking', () => {
         expect(turned[index], `wheel ${index} rolls`).toBeGreaterThan(rolled / 2);
       }
     });
+  });
+});
+
+describe('a raycast tracked build under full throttle', () => {
+  it('pulls as hard as its sprockets drive its bands, however far pulling moves its weight', () => {
+    expect(liftedAtRest(TRACKED), 'wheels of the bands off the ground at rest').toBeGreaterThan(0);
+    const pullSeconds = 1;
+    const spike = park({ car: TRACKED, contact: 'raycast', surface: 'ramps' });
+    const start = groundSpeed(spike.carPose()!);
+    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    // The speed the drive's torques at the wheels' rims would give the build, step by step, were nothing lost.
+    const pulls: number[] = [];
+    for (let tick = 0; tick < pullSeconds / STEP_SECONDS; tick++) {
+      spike.step();
+      const { torques } = spike.driveReading()!;
+      const force = torques.reduce(
+        (sum, torque, index) => sum + torque / TRACKED.model.wheels[index]!.rollingRadiusMetres,
+        0,
+      );
+      pulls.push(force / TRACKED.model.massKg);
+    }
+    const driven = pulls.reduce((sum, pull) => sum + pull * STEP_SECONDS, 0);
+    const gained = groundSpeed(spike.carPose()!) - start;
+    const shifted = 1 / loadAhead(TRACKED, spike);
+    const spinning = Math.max(
+      ...spike
+        .wheelPoses()
+        .filter(({ inContact }) => inContact)
+        .map(({ slip }) => Math.abs(slip ?? 0)),
+    );
+    spike.dispose();
+    expect(pulls[0], 'the drive pulls near its grip').toBeGreaterThan(GRAVITY * 0.6);
+    expect(shifted, 'pulling moves the weight back').toBeGreaterThan(1.3);
+    // The band turns as one and carries the drive to the ground as it does the brakes, less what the tyres roll against;
+    // wheels that each spun on their own would spin away where pulling unloads them, and the build would gain less than
+    // the drive its spin then leaves.
+    expect(spinning, 'every wheel on the ground rolls with the build').toBeLessThan(0.2);
+    const pulled = gained / movingShare(TRACKED) + drivelineOf(TRACKED.model).rollingDecel * pullSeconds;
+    expect(pulled).toBeGreaterThan(driven * 0.95);
+    expect(pulled).toBeLessThan(driven * 1.05);
   });
 });
 

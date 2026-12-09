@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  beltGain,
+  bandStep,
   beltHeld,
-  beltRate,
   groundedTrackMates,
   type WheelGround,
   type WheelSpin,
@@ -43,11 +42,6 @@ describe('wheelStep', () => {
     }
   });
 
-  it('runs a lifted wheel of a track at the mean rim speed of its grounded wheels, and has none to follow with none grounded', () => {
-    expect(beltRate(0.5, [2, 4])).toBeCloseTo(6);
-    expect(beltRate(0.5, [])).toBeUndefined();
-  });
-
   it('holds a lifted wheel on the belt of its track while a track-mate is grounded, and not once the whole track is lifted', () => {
     const sides = [-1, -1, 1, 1, undefined];
     const onlyFirst = (index: number) => index === 0;
@@ -58,23 +52,28 @@ describe('wheelStep', () => {
     expect(groundedTrackMates(sides, 1, onlyFirst)).toEqual([0]);
   });
 
-  it("passes a track's whole force to the ground through the wheels its band rests on, whichever of them touch", () => {
-    // One track of four wheels of unlike radius, a wheel of no track and a track of two in the air.
-    const sides = [1, 1, 1, 1, undefined, -1, -1];
-    const radii = [0.25, 0.4, 0.4, 0.3, 0.35, 0.4, 0.4];
-    const share = 100;
-    const trackForce = [0, 1, 2, 3].reduce((sum, wheel) => sum + share / radii[wheel]!, 0);
-    for (const resting of [[0], [1, 2], [0, 3], [0, 1, 2, 3]]) {
-      const grounded = (index: number) => resting.includes(index) || index === 4;
-      const gains = sides.map((_, index) => beltGain(sides, radii, index, grounded));
-      const force = [0, 1, 2, 3].reduce((sum, wheel) => sum + (share * gains[wheel]!) / radii[wheel]!, 0);
-      expect(force, `resting on ${resting}`).toBeCloseTo(trackForce);
-      for (const wheel of [0, 1, 2, 3].filter((index) => !resting.includes(index))) {
-        expect(gains[wheel], `lifted wheel ${wheel}`).toBe(0);
-      }
-      expect(gains[4], 'a wheel of no track').toBe(1);
-      expect(gains.slice(5), 'a track wholly in the air').toEqual([1, 1]);
-    }
+  // A band rolling at the car's speed over two contacts, one loaded and one that braking has all but lifted: a tyre
+  // pushes by its slip, up to the grip its load gives it.
+  const Band = { speed: 10, massKg: 10 };
+  const contactOf = (gripNewtons: number): WheelGround =>
+    onGround(Band.speed, (rimSpeed) => Math.max(-gripNewtons, Math.min(gripNewtons, (rimSpeed - Band.speed) * 1e5)));
+  const Loaded = contactOf(10_000);
+  const Lifted = contactOf(100);
+
+  it('passes what holds a band to the ground through every contact at one speed, a light one pushing all its grip and a loaded one the rest', () => {
+    const held = 5000;
+    const { impulses, speed } = bandStep(Band, { drive: 0, held }, DT, [Lifted, Loaded]);
+    expect(impulses[0], 'the light contact pushes all its grip').toBeCloseTo(-100 * DT);
+    // What the brakes take is what the contacts push and the band's own slowing gives up.
+    const pushed = impulses.reduce((sum, impulse) => sum + impulse, 0);
+    expect(pushed - Band.massKg * (Band.speed - speed)).toBeCloseTo(-held * DT);
+    expect(speed, 'the band still turns').toBeGreaterThan(0);
+  });
+
+  it('passes no more than its contacts grip with, each its whole grip, when its brakes hold more', () => {
+    const { impulses } = bandStep(Band, { drive: 0, held: 1e6 }, DT, [Lifted, Loaded]);
+    expect(impulses[0]).toBeCloseTo(-100 * DT);
+    expect(impulses[1]).toBeCloseTo(-10_000 * DT);
   });
 
   it('never adds energy to the wheel and the car beyond what the drive puts in', () => {
