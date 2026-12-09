@@ -56,6 +56,25 @@ it('fixes the Holdout shelter at the centre of the site bounds', () => {
   expect(shelter.at).toEqual([(x0 + x1) / 2, (z0 + z1) / 2]);
 });
 
+/** The sheet the start kit's map covers, and how far `[x, z]` stands inside it. */
+const onKitSheet = (start: ReturnType<typeof holdout>['start'], x: number, z: number) => {
+  const sheet = start.kit.find((row) => row.paperMap !== undefined)?.paperMap;
+  if (sheet === undefined) {
+    throw new Error('Holdout kit needs a paper map');
+  }
+  const bounds = paperMapBounds(sheet);
+  return { sheet, at: paperMapAt(x, z), inset: Math.min(x - bounds.x0, bounds.x1 - x, z - bounds.z0, bounds.z1 - z) };
+};
+
+// The content side of the composed kit-sheet witness below: the start's building stands on the sheet its map covers.
+it("fixes the Holdout shelter's spot on the sheet its kit map covers, away from the edges", () => {
+  const { start, shelter } = holdout();
+  const [x, z] = shelter.at!;
+  const { sheet, at, inset } = onKitSheet(start, x, z);
+  expect(at).toEqual(sheet);
+  expect(inset).toBeGreaterThanOrEqual(EDGE_MARGIN_METRES);
+});
+
 // Holdout's start vehicles are made to fail: each holds some fuel short of a full tank and has worn parts.
 it("parks Holdout's start vehicles short of fuel and worn", () => {
   const { registry, scenario } = holdout();
@@ -119,13 +138,10 @@ sweepGroup('the composed Holdout site', () => {
   );
 
   it.each(SEEDS)('the Holdout start lies on the sheet its kit map covers, away from the edges (seed %s)', (seed) => {
-    const { start } = holdout();
-    const mapRow = start.kit.find((row) => row.paperMap !== undefined);
-    expect(mapRow?.paperMap).toBeDefined();
     const [x, , z] = composed(seed).layout.player.position;
-    expect(paperMapAt(x, z)).toEqual(mapRow!.paperMap);
-    const sheet = paperMapBounds(mapRow!.paperMap!);
-    expect(Math.min(x - sheet.x0, sheet.x1 - x, z - sheet.z0, sheet.z1 - z)).toBeGreaterThanOrEqual(EDGE_MARGIN_METRES);
+    const { sheet, at, inset } = onKitSheet(holdout().start, x, z);
+    expect(at).toEqual(sheet);
+    expect(inset).toBeGreaterThanOrEqual(EDGE_MARGIN_METRES);
   });
 
   // The plant is the home (`packages/deadvox/docs/holdout.md`, "Home compound"), so the start's one placement holds a

@@ -26,13 +26,16 @@ import type { Placement, Turn } from '@skelly/engine/internal/core/templates.ts'
 import { placedPort, portsMate, unturned } from '@skelly/engine/internal/core/templates.ts';
 import { gameHours } from '@skelly/engine/internal/core/time.ts';
 import { parkedOutline, yawForFacing } from '@skelly/engine/internal/core/vehicleProjection.ts';
-import { makeScale } from '@skelly/engine/world';
+import { createWorldSetup, makeScale } from '@skelly/engine/world';
+import { ChunkMeshes } from '@skelly/presentation/render';
 import { parse, safeParse } from 'valibot';
 import { expect, it } from 'vitest';
 import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
 import { buildFixtureRegistry, fixtureLootContext } from './economyFixtures.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
+import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { fixtureScenario, fixtureScenarioSources, fixtureStartRow } from './fixtures/scenario.ts';
+import { configFromUrl } from './fixtures/startupContent.ts';
 
 // The fixture kit's route assembly, which an ask names by id as a layout building does.
 const { damageKinds: _, ...KITS } = JSON.parse(
@@ -575,6 +578,31 @@ it('appends the director’s waves to the compiled rules, each released at an ed
       expect(effect.at).toEqual(anchors.approach_a);
     }
   }
+});
+
+// The scenario row holds only the authored rules; the director's waves exist only in the composition, so the factory
+// must run on the rules the site composed.
+it('starts a composed site through the world factory on the spawn and event rules the composer lays out', () => {
+  const scenario = withWaves(wavesFixture());
+  const loaded = load(scenario);
+  expect(loaded.issues).toEqual([]);
+  const admitted = loaded.registry.scenarios.get(scenario.id) as ComposedSiteDef;
+  const original = configFromUrl();
+  // The fixture content claims no graphics tuning, which the factory's streamer reads.
+  const registry = { ...loaded.registry, graphics: original.content.registry.graphics };
+  const config = {
+    ...original,
+    seed: 11,
+    site: admitted.id,
+    startId: fixtureStartRow().id,
+    content: { ...original.content, registry, issues: [] },
+  };
+  const setup = createWorldSetup(config, new ChunkMeshes(config.scale.blockSize, registry), quietMesherSource());
+  const { layout, eventRules } = composeLayout(config.seed, registry, admitted);
+  expect(eventRules.length).toBeGreaterThan(admitted.eventRules.length);
+  expect(setup.spawn.pos).toEqual(layout.player.position);
+  expect(setup.site?.eventRules).toEqual(eventRules);
+  expect(setup.scenario?.eventRules).toEqual(eventRules);
 });
 
 it.each([
