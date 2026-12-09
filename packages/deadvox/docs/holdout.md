@@ -118,7 +118,8 @@ park and fuel point, and the depot; the arms behind a fence of their own in the 
 the barracks; and a vehicle gate of its own into the motor pool. The sight line from the main gate
 crosses open ground to the armoury's inner fence, so the prize is seen before it is reached. The parked
 vehicles give cover on the way in from the motor-pool gate. The command post is a blockhouse over a
-bunker of two levels: the operations room, lit off a generator of its own, and the strongroom below it.
+bunker of two levels: the operations room, with lamps on a generator of its own that is found off,
+and the strongroom below it.
 Its tiers rise going down, by the rule in `docs/building-pathway.md`, "Loot tiers by storey", so the
 strongroom is the complex's second find; the first is the armoury's magazine, the cellar under its
 ready store. The magazine ranks a tier above every other building of the complex, but the deepest tier stays empty
