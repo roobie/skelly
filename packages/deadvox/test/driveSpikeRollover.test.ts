@@ -1,6 +1,6 @@
-// The raycast model's tipping held to what the parts of the test's own build say (`stanceOf`): it stands on a side
-// slope well short of its stance with its uphill side down, and is on its side just past it, and a turn well inside its stance keeps every wheel
-// on voxel ground. See `docs/vehicle-feasibility.md`, "Rollover probe".
+// The raycast model's tipping held to what the parts of the test's own build say (`stanceOf`): it keeps its uphill
+// side down on a side slope well short of its stance and is on its side just past it, and a turn well inside its
+// stance keeps every wheel on voxel ground. See `docs/vehicle-feasibility.md`, "Rollover probe".
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
