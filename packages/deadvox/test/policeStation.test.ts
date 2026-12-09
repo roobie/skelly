@@ -21,6 +21,7 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { FIXTURE_MATERIAL, fixtureBreach } from './economyFixtures.ts';
 import { authoredCityScenarios, defaultStartOf } from './fixtures/scenario.ts';
+import { sweepGroup } from './sweeps.ts';
 
 const content = startupContent();
 const authoredAssemblies = (registry: Registry): MapAssemblyDef[] =>
@@ -166,27 +167,30 @@ it('keeps every authored building furnishing pose clear of walls, furniture and 
   }
 });
 
-it('places exactly one police armoury in each gauntlet plan', () => {
-  const { registry } = content;
-  const station = stationOf(registry);
-  expect(station).toBeDefined();
-  const locks = new Set(station.pieces.flatMap(({ lock }) => (lock ? [lock.id] : [])));
-  expect(locks.size).toBeGreaterThan(0);
-  const scenarios = authoredCityScenarios(registry);
-  expect(scenarios.length).toBeGreaterThan(0);
-  for (const scenario of scenarios) {
-    const plan = buildCityPlan({
-      seed: 1,
-      registry,
-      floor: 0,
-      grid: cityGridOf(registry, scenario.city),
-      scenario,
-      start: defaultStartOf(registry, scenario),
-    });
-    expect(
-      plan.placements.filter(({ template }) => template.pieces.some(({ lock }) => lock && locks.has(lock.id))),
-    ).toHaveLength(1);
-  }
+// Each case plans a production city; `test/cityLots.test.ts` keeps an authored lot's building once in a fixture plan.
+sweepGroup('police armoury in production city plans', () => {
+  it('places exactly one police armoury in each gauntlet plan', () => {
+    const { registry } = content;
+    const station = stationOf(registry);
+    expect(station).toBeDefined();
+    const locks = new Set(station.pieces.flatMap(({ lock }) => (lock ? [lock.id] : [])));
+    expect(locks.size).toBeGreaterThan(0);
+    const scenarios = authoredCityScenarios(registry);
+    expect(scenarios.length).toBeGreaterThan(0);
+    for (const scenario of scenarios) {
+      const plan = buildCityPlan({
+        seed: 1,
+        registry,
+        floor: 0,
+        grid: cityGridOf(registry, scenario.city),
+        scenario,
+        start: defaultStartOf(registry, scenario),
+      });
+      expect(
+        plan.placements.filter(({ template }) => template.pieces.some(({ lock }) => lock && locks.has(lock.id))),
+      ).toHaveLength(1);
+    }
+  });
 });
 
 it('has no wooden-plank structural surfaces in the police station', () => {
@@ -254,8 +258,8 @@ it('keeps police weapons and ammunition behind the armoury lock', () => {
   }
 });
 
-it('lets a player climb to the fixed matching key beside the roof corpse in the base station and gauntlet', () => {
-  const { registry } = content;
+/** The base stations whose locks the compound's armoury shares, and the compound, each with its fixed matching key. */
+const keyedStations = (registry: Registry) => {
   const compound = stationOf(registry);
   const lockIds = new Set(compound.pieces.flatMap(({ lock }) => (lock ? [lock.id] : [])));
   const bases = [...registry.templates.values()]
@@ -263,86 +267,122 @@ it('lets a player climb to the fixed matching key beside the roof corpse in the 
       Object.values(palette).some((entry) => typeof entry === 'object' && entry.lock && lockIds.has(entry.lock.id)),
     )
     .map((definition) => compileTemplate(registry, definition));
+  return {
+    bases,
+    stations: [...bases, compound].map((station) => ({ station, key: fixedKey(registry, station, lockIds) })),
+  };
+};
+
+const climbables = (registry: Registry, station: CompiledTemplate) =>
+  station.pieces.filter(({ furniture }) => registry.furniture.get(furniture)?.climbable);
+
+it('puts the fixed matching key beside a roof corpse above the entrance, reached by ladder, in the base station and gauntlet', () => {
+  const { registry } = content;
+  const { bases, stations } = keyedStations(registry);
   expect(bases.length).toBeGreaterThan(0);
-  for (const station of [...bases, compound]) {
-    const key = fixedKey(registry, station, lockIds)!;
+  for (const { station, key } of stations) {
     expect(key, station.id).toBeDefined();
-    const corpses = station.pieces.filter((piece) => near([key.pos], piece));
+    const corpses = station.pieces.filter((piece) => near([key!.pos], piece));
     expect(corpses.length, station.id).toBeGreaterThan(0);
     for (const corpse of corpses) {
       const definition = registry.furniture.get(corpse.furniture)!;
       expect(definition.container).toBeDefined();
       expect(definition.solid).toBe(false);
       expect(corpse.pos[1]).toBeGreaterThan(station.access!.entrance[1]);
-      const ladders = station.pieces.filter(({ furniture }) => registry.furniture.get(furniture)?.climbable);
-      expect(ladders.length).toBeGreaterThan(0);
-      const bottom = ladders.reduce((lowest, piece) => (piece.pos[1] < lowest.pos[1] ? piece : lowest));
-      const [ox, oz] = ladderOutward(bottom.facing);
-      const spawn: Vec3 = [
-        bottom.pos[0] + bottom.size[0] / 2 + ox * 2,
-        bottom.pos[1],
-        bottom.pos[2] + bottom.size[2] / 2 + oz * 2,
-      ];
-      const entities = new BlockEntities(registry);
-      const [sx, sy, sz] = station.size;
-      const solid = (x: number, y: number, z: number) =>
-        entities.isSolid(x, y, z) ||
-        (x >= 0 &&
-          x < sx &&
-          y >= 0 &&
-          y < sy &&
-          z >= 0 &&
-          z < sz &&
-          registry.blocks[station.blocks[x + sx * (z + sz * y)]!]!.solid);
-      const scale = makeScale(0.5);
-      const session = createSession({
-        registry,
-        actorFigureFiles: stackActorFigureFiles(registry),
-        world: new World(),
-        entities,
-        isSolid: solid,
-        isOpaque: solid,
-        scale,
-        seed: 1,
-        start: 43_200,
-        spawn,
-        ready: () => true,
-        controls: {
-          active: () => true,
-          intent: () => ({ ...IDLE, forward: 1, walk: true }),
-          readyHeld: () => false,
-          consumeStanceToggle: () => undefined,
-          yaw: () => Math.atan2(ox, oz),
-          pitch: () => 0,
-          walking: () => true,
-          descending: () => false,
-          useDominant: () => undefined,
-        },
-        audio: { play: () => undefined },
-        notice: () => undefined,
-        onRead: () => undefined,
-      });
-      for (const piece of station.pieces) {
-        session.inventory.furnish({
-          type: piece.furniture,
-          pos: piece.pos,
-          size: piece.size,
-          facing: piece.facing,
-          ...(piece.lock ? { lock: piece.lock } : {}),
-        });
-      }
-      expect(session.grabLadder(entities.at(...bottom.pos)!)).toBeUndefined();
-      const speed = registry.furniture.get(bottom.furniture)!.climbable!.speedMetresPerSimSecond;
-      const frames = Math.ceil((((corpse.pos[1] - spawn[1]) * scale.blockSize) / speed + 3) * 60);
-      for (let frame = 0; frame < frames && !(session.body.onGround && session.body.pos[1] >= corpse.pos[1]); frame++) {
-        session.frame(1 / 60);
-      }
-      expect(session.body.pos[1], station.id).toBeCloseTo(corpse.pos[1], 3);
-      expect(session.body.onGround, station.id).toBe(true);
-      expect(session.ladderHold.on, station.id).toBe(false);
-      const landing = session.body.pos.map((value) => Math.round(value * 2) / 2) as Vec3;
-      const roof = templateReachableStandingPositions(registry, station, { entrance: landing });
-      expect(near(roof, corpse), station.id).toBe(true);
     }
+    expect(climbables(registry, station).length, station.id).toBeGreaterThan(0);
   }
+});
+
+/** A session standing at the foot of the station's lowest ladder, facing it, with the station furnished around it. */
+const atLowestLadder = (registry: Registry, station: CompiledTemplate) => {
+  const ladders = climbables(registry, station);
+  const bottom = ladders.reduce((lowest, piece) => (piece.pos[1] < lowest.pos[1] ? piece : lowest));
+  const [ox, oz] = ladderOutward(bottom.facing);
+  const spawn: Vec3 = [
+    bottom.pos[0] + bottom.size[0] / 2 + ox * 2,
+    bottom.pos[1],
+    bottom.pos[2] + bottom.size[2] / 2 + oz * 2,
+  ];
+  const entities = new BlockEntities(registry);
+  const [sx, sy, sz] = station.size;
+  const solid = (x: number, y: number, z: number) =>
+    entities.isSolid(x, y, z) ||
+    (x >= 0 &&
+      x < sx &&
+      y >= 0 &&
+      y < sy &&
+      z >= 0 &&
+      z < sz &&
+      registry.blocks[station.blocks[x + sx * (z + sz * y)]!]!.solid);
+  const scale = makeScale(0.5);
+  const session = createSession({
+    registry,
+    actorFigureFiles: stackActorFigureFiles(registry),
+    world: new World(),
+    entities,
+    isSolid: solid,
+    isOpaque: solid,
+    scale,
+    seed: 1,
+    start: 43_200,
+    spawn,
+    ready: () => true,
+    controls: {
+      active: () => true,
+      intent: () => ({ ...IDLE, forward: 1, walk: true }),
+      readyHeld: () => false,
+      consumeStanceToggle: () => undefined,
+      yaw: () => Math.atan2(ox, oz),
+      pitch: () => 0,
+      walking: () => true,
+      descending: () => false,
+      useDominant: () => undefined,
+    },
+    audio: { play: () => undefined },
+    notice: () => undefined,
+    onRead: () => undefined,
+  });
+  for (const piece of station.pieces) {
+    session.inventory.furnish({
+      type: piece.furniture,
+      pos: piece.pos,
+      size: piece.size,
+      facing: piece.facing,
+      ...(piece.lock ? { lock: piece.lock } : {}),
+    });
+  }
+  return { session, entities, bottom, spawn, scale };
+};
+
+// Each climb runs a session frame by frame up a production station; `test/ladders.test.ts` keeps the climb onto a
+// roof on a fixture ladder.
+sweepGroup('police key climb in production stations', () => {
+  it('lets a player climb to the fixed matching key beside the roof corpse in the base station and gauntlet', () => {
+    const { registry } = content;
+    let climbed = 0;
+    for (const { station, key } of keyedStations(registry).stations) {
+      for (const corpse of station.pieces.filter((piece) => near([key!.pos], piece))) {
+        climbed += 1;
+        const { session, entities, bottom, spawn, scale } = atLowestLadder(registry, station);
+        expect(session.grabLadder(entities.at(...bottom.pos)!)).toBeUndefined();
+        const speed = registry.furniture.get(bottom.furniture)!.climbable!.speedMetresPerSimSecond;
+        const frames = Math.ceil((((corpse.pos[1] - spawn[1]) * scale.blockSize) / speed + 3) * 60);
+        for (
+          let frame = 0;
+          frame < frames && !(session.body.onGround && session.body.pos[1] >= corpse.pos[1]);
+          frame++
+        ) {
+          session.frame(1 / 60);
+        }
+        expect(session.body.pos[1], station.id).toBeCloseTo(corpse.pos[1], 3);
+        expect(session.body.onGround, station.id).toBe(true);
+        expect(session.ladderHold.on, station.id).toBe(false);
+        const landing = session.body.pos.map((value) => Math.round(value * 2) / 2) as Vec3;
+        const roof = templateReachableStandingPositions(registry, station, { entrance: landing });
+        expect(near(roof, corpse), station.id).toBe(true);
+      }
+    }
+    expect(climbed).toBeGreaterThan(0);
+  });
 });
