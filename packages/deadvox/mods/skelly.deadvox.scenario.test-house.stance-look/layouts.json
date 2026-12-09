@@ -261,9 +261,9 @@
       },
       "bodyMassKg": 70,
       "capability": "player",
+      "chestEyeFraction": 0.62,
       "crouch": {
         "bodyHeightMetres": 1.2,
-        "eyeDropMetres": 0.69999999999999996,
         "speedMetresPerSimSecond": 1
       },
       "debugBlockTool": {
@@ -299,7 +299,6 @@
       },
       "prone": {
         "bodyHeightMetres": 0.59999999999999998,
-        "eyeDropMetres": 1.3,
         "speedMetresPerSimSecond": 0.5
       },
       "reach": 4,

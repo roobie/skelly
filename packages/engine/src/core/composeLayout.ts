@@ -12,9 +12,11 @@ import { groundIndex, lotOf, surfaceFoundation } from './authoredTerrain.mjs';
 import { createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
 import { claimed } from './capabilities.ts';
+import { type CompoundTurn, compoundSpan, opensOutOfPlan, turnedPlanRect } from './composeCompound.ts';
 import {
   claimCells,
   curveWeight,
+  distanceOrderIssue,
   drawBuildings,
   type FillCell,
   type FillRow,
@@ -22,6 +24,8 @@ import {
   fillCells,
   fillShapeIssues,
   type OccupantSpot,
+  occupantArea,
+  occupantIssues,
   occupantSpawns,
 } from './composeFill.ts';
 import { composeRelief, overlookStand, type Relief, type ReliefRowRecord, reliefIssues } from './composeRelief.ts';
@@ -30,7 +34,7 @@ import { CHUNK, type Vec3 } from './coords.ts';
 import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { drawOnPlacementGrid, placementGridBetween, snapToPlacementGrid } from './placementGrid.ts';
 import { pickWeighted, Rng } from './random.ts';
-import type { ComposedSiteDef, EventRuleDef, FillAskDef, PlaceAskDef } from './schema/scenarios.ts';
+import type { ComposedSiteDef, CompoundAskDef, EventRuleDef, FillAskDef, PlaceAskDef } from './schema/scenarios.ts';
 import type { KitPort, LayoutVehicle, MapAssemblyDef, MapPoolDef, SiteLayoutDef } from './schema.ts';
 import { eligibilityExclusion, frontFacingTurn } from './settlementPools.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
@@ -65,23 +69,25 @@ export interface SiteReservation {
 export type FillRowId = number | 'rest';
 
 /**
- * What placed one building of the layout: a place ask, which may have drawn it from a pool; a fill ask's cell, through
- * one of its rows; or a link, as one of its road's transitions. A value class is the pool a building was drawn from;
- * why: `packages/deadvox/docs/review-map.md`, "Destinations".
+ * What placed one building of the layout: a place ask, which may have drawn it from a pool; a compound ask, as one of
+ * its children; a fill ask's cell, through one of its rows; or a link, as one of its road's transitions. A value class
+ * is the pool a building was drawn from; why: `packages/deadvox/docs/review-map.md`, "Destinations".
  */
 export type BuildingOrigin =
   | { role: 'ask'; ask: string; pool?: string }
+  | { role: 'compound'; ask: string; child: string; part: CompoundAskDef['children'][number]['part']; pool?: string }
   | { role: 'cell'; ask: string; fillRow: FillRowId; pool: string; cell: [column: number, row: number] }
   | { role: 'transition'; link: string };
 
-/** The last candidate an ask refused: its footprint, and why when the attempt named a reason. */
+/** The last candidate a place ask or a fill cell refused: its footprint, and why when the attempt named a reason. */
 interface PlacementRefusal {
   reason?: string;
   rect: Rect;
 }
 
 /**
- * What became of one fill cell: an ask placed before it stands on it, an earlier fill's cells included but no road
+ * What became of one fill cell: an ask placed before it stands on it, a compound's plan and an earlier fill's cells
+ * included but no road
  * transition (`held`); its row placed a building (`placed`); the building drawn for it found no room (`crowded`); the
  * rest row claimed it but its pool's `atMost` caps ran out first, which validation rules out for a mix row (`short`);
  * or no row claimed it, which the rest row's `emptyShare` leaves (`open`).
@@ -116,12 +122,27 @@ interface FillRecord {
   cells: FillCellRecord[];
 }
 
+type Facing = Exclude<KitPort['facing'], 'up' | 'down'>;
+
+/**
+ * Where a compound stands: the rectangle its plan spans, the quarter turn the seed drew for it, and its gates. A gate
+ * is a road port of a gate child, at the middle of its mouth, facing out of the plan, with the width its clearance
+ * opens along the edge, as the child stands turned; in plan order.
+ */
+interface CompoundRecord {
+  ask: string;
+  rect: Rect;
+  turn: CompoundTurn;
+  gates: { child: string; port: string; at: [x: number, z: number]; side: Facing; widthMetres: number }[];
+}
+
 /**
  * How one seed composed its site, as plain data, so a review tool and a seed sweep read the composer's own outcomes
  * rather than re-deriving them. `buildings` runs parallel to the layout's buildings.
  */
 export interface SiteComposition {
   buildings: BuildingOrigin[];
+  compounds: CompoundRecord[];
   fills: FillRecord[];
   anchors: { id: string; kind: ComposedSiteDef['anchors'][number]['kind']; at: [number, number, number] }[];
   /** Each relief row's draws, so a review sees which forms and bodies a seed left out. */
@@ -133,12 +154,20 @@ type LayoutBuilding = SiteLayoutDef['buildings'][number];
 type Ask = PlaceAskDef;
 type AskVehicle = NonNullable<Ask['vehicles']>[number];
 
-/** A refused place ask: its id, the rectangle it owns when it names one, and its last candidate. */
-type RefusedAsk = { ask: string; within?: Rect } & PlacementRefusal;
+/**
+ * A refused place or compound ask: its id, the rectangle it owns when it names one, why when an attempt named a reason,
+ * and the footprint of its last candidate when it had one. A compound that found no free cell had no candidate.
+ */
+interface RefusedAsk {
+  ask: string;
+  within?: Rect;
+  reason?: string;
+  rect?: Rect;
+}
 
 /**
- * A place ask no attempt could stand, with what the seed composed before it, as plain data, so a review tool can draw
- * how far the site got. The game refuses the whole site all the same; why:
+ * A place or compound ask that could not stand, with what the seed composed before it, as plain data, so a review tool
+ * can draw how far the site got. The game refuses the whole site all the same; why:
  * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Refused asks".
  */
 export class ComposedSiteRefusal extends Error {
@@ -253,7 +282,7 @@ const askVehiclesIssues = (registry: Registry, scenario: ComposedSiteDef): Issue
 };
 
 /** A template ask answers for its template; a pool ask for every row it can draw, since any of them may stand there. */
-const askIssues = (registry: Registry, site: AskSite): Issue[] => {
+const placeAskIssues = (registry: Registry, site: AskSite): Issue[] => {
   const { ask, path } = site;
   if (ask.template !== undefined) {
     const kind = buildingSource(registry, { template: ask.template })?.kind ?? 'template';
@@ -287,6 +316,112 @@ const askDraws = (registry: Registry, ask: Ask): { source: ReturnType<typeof bui
   return (registry.mapPools.get(ask.pool!)?.choices ?? [])
     .filter(({ weight }) => weight > 0)
     .map(({ ref }) => ({ source: buildingSource(registry, { template: ref.id }), row: ref.id }));
+};
+
+/** A compound's child as the place ask it answers like, so a child is admitted as any placed building is. */
+const childAsk = (ask: CompoundAskDef, child: CompoundAskDef['children'][number]): Ask => ({
+  kind: 'place',
+  id: `${ask.id}.${child.id}`,
+  ...(child.template === undefined ? { pool: child.pool! } : { template: child.template }),
+  ...(child.style === undefined ? {} : { style: child.style }),
+  supplies: [],
+});
+
+/** Its footprint on the unturned plan, at the child's spot and in its own turn. */
+const planFootprint = (registry: Registry, child: CompoundAskDef['children'][number], template: string): Rect =>
+  buildingFootprint(registry, { template, position: [child.at[0], 0, child.at[1]], rotation: child.rotation });
+
+/**
+ * The road ports a building opens along the ground, which a gate child offers the compound as its ways in: walked,
+ * horizontal ports whose type is a road profile, so a road can dock there.
+ */
+const roadPorts = (registry: Pick<Registry, 'roadProfiles'>, template: Pick<CompiledTemplate, 'ports'>): KitPort[] =>
+  (template.ports ?? []).filter(
+    (port) => port.traversal === 'walk' && horizontalPort(port) && registry.roadProfiles.has(port.type),
+  );
+
+/**
+ * Why a gate child is no way in: it must place an assembly whose every road port, at the child's spot on the unturned
+ * plan, opens out through the plan's edge, and it must have one.
+ */
+const gateChildIssues = (
+  { registry, compile }: Pick<LinkContext, 'registry' | 'compile'>,
+  ask: CompoundAskDef,
+  child: CompoundAskDef['children'][number],
+  path: string,
+): Issue[] => {
+  const assembly = child.template === undefined ? undefined : registry.mapAssemblies.get(child.template);
+  if (!assembly) {
+    return [[`${path}.template`, `gate "${child.id}" must name a map assembly, which carries its road ports`]];
+  }
+  const compiled = compile(assembly);
+  const ports = compiled ? roadPorts(registry, compiled) : [];
+  if (!compiled || ports.length === 0) {
+    return [[`${path}.template`, `gate "${child.id}" assembly "${assembly.id}" has no road port`]];
+  }
+  const s = TEMPLATE_BLOCK_SIZE;
+  const placement: Placement = {
+    template: compiled,
+    origin: [child.at[0] / s, 0, child.at[1] / s],
+    turn: (child.rotation / 90) as QuarterTurn,
+  };
+  return ports
+    .filter((port) => !opensOutOfPlan(ask.size, placedPort(placement, port)))
+    .map(
+      (port): Issue => [`${path}.at`, `gate "${child.id}" port "${port.id}" does not open out through the plan's edge`],
+    );
+};
+
+/**
+ * A compound answers for its plan: every child it can draw is admitted at the site and stands on the plan apart from
+ * every other child, every gate child's road ports open out through the plan's edge, and the plan with its apron fits
+ * one cell in any turn. No seed then fails inside the plan: only the land or a full grid can refuse the compound when
+ * it is placed, see `placeCompound`.
+ */
+const compoundIssues = (
+  { registry, compile }: Pick<LinkContext, 'registry' | 'compile'>,
+  { scenario, ask, path }: { scenario: ComposedSiteDef; ask: CompoundAskDef; path: string },
+): Issue[] => {
+  const issues: Issue[] = [];
+  const [w, d] = ask.size;
+  const longest = Math.max(w, d) + 2 * scenario.placement.apronMetres;
+  if (longest > ask.cellMetres) {
+    issues.push([`${path}.size`, `${longest} m with its apron does not fit a ${ask.cellMetres} m cell`]);
+  }
+  if (fillCells(scenario.bounds, ask.cellMetres).length === 0) {
+    issues.push([`${path}.cellMetres`, `the bounds hold no whole cell of ${ask.cellMetres} m`]);
+  }
+  issues.push(...occupantIssues(registry, ask, path));
+  const plan: Rect = { x0: 0, z0: 0, x1: w, z1: d };
+  const placed: { child: string; rect: Rect }[] = [];
+  const childIds = new Set<string>();
+  ask.children.forEach((child, index) => {
+    const childPath = `${path}.children[${index}]`;
+    if (childIds.has(child.id)) {
+      issues.push([`${childPath}.id`, `duplicate child "${child.id}"`]);
+    }
+    childIds.add(child.id);
+    const own = placeAskIssues(registry, { scenario, ask: childAsk(ask, child), path: childPath });
+    issues.push(...own);
+    if (own.length > 0) {
+      return;
+    }
+    for (const { row } of askDraws(registry, childAsk(ask, child))) {
+      const rect = planFootprint(registry, child, row);
+      if (!(rect.x0 >= plan.x0 && rect.z0 >= plan.z0 && rect.x1 <= plan.x1 && rect.z1 <= plan.z1)) {
+        issues.push([`${childPath}.at`, `child "${child.id}" "${row}" overhangs the plan of ${w} by ${d} m`]);
+      }
+      const crossed = placed.find((other) => other.child !== child.id && rectsOverlap(other.rect, rect));
+      if (crossed) {
+        issues.push([`${childPath}.at`, `child "${child.id}" "${row}" crosses child "${crossed.child}"`]);
+      }
+      placed.push({ child: child.id, rect });
+    }
+    if (child.part === 'gate') {
+      issues.push(...gateChildIssues({ registry, compile }, ask, child, childPath));
+    }
+  });
+  return issues;
 };
 
 interface LinkContext {
@@ -508,33 +643,78 @@ const fillIssues = (registry: Registry, site: FillSite, earlier: ReadonlySet<str
   return issues;
 };
 
-export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef): Issue[] => {
-  const issues = guaranteeIssues(scenario);
+/** A compound takes one cell of the fill's grid, so a compound and a fill on different grids would split a cell. */
+const cellGridIssues = (scenario: ComposedSiteDef): Issue[] => {
+  const fills = scenario.asks.filter((ask): ask is FillAskDef => ask.kind === 'fill');
+  return scenario.asks.flatMap((ask, index): Issue[] =>
+    ask.kind === 'compound'
+      ? fills
+          .filter((fill) => fill.cellMetres !== ask.cellMetres)
+          .map(
+            (fill): Issue => [
+              `.asks[${index}].cellMetres`,
+              `compound "${ask.id}" takes a ${ask.cellMetres} m cell, but fill "${fill.id}" lays ${fill.cellMetres} m cells`,
+            ],
+          )
+      : [],
+  );
+};
+
+/**
+ * One ask's own issues in authored order: a fill must follow every place and compound ask, and a distance curve
+ * measures from a place ask before it, among `placed`.
+ */
+const askInOrderIssues = (
+  { registry, compile }: Pick<LinkContext, 'registry' | 'compile'>,
+  { scenario, index }: { scenario: ComposedSiteDef; index: number },
+  placed: ReadonlySet<string>,
+): Issue[] => {
+  const ask = scenario.asks[index]!;
+  const path = `.asks[${index}]`;
+  if (ask.kind === 'fill') {
+    const late = scenario.asks.slice(index + 1).some((later) => later.kind !== 'fill');
+    const order: Issue[] = [
+      [path, `fill ask "${ask.id}" must follow every place and compound ask, which have first claim on the ground`],
+    ];
+    return [...fillIssues(registry, { scenario, ask, path }, placed), ...(late ? order : [])];
+  }
+  const distance: Issue[] =
+    ask.distance && !placed.has(ask.distance.from) ? [distanceOrderIssue(path, ask.distance.from, ask.id)] : [];
+  const own =
+    ask.kind === 'compound'
+      ? compoundIssues({ registry, compile }, { scenario, ask, path })
+      : placeAskIssues(registry, { scenario, ask, path });
+  return [...distance, ...own];
+};
+
+/** Every ask's issues, duplicate ids, and whether the start names a place ask or a compound with a way in. */
+const askListIssues = (context: Pick<LinkContext, 'registry' | 'compile'>, scenario: ComposedSiteDef): Issue[] => {
+  const issues: Issue[] = [];
   const ids = new Set<string>();
   const placed = new Set<string>();
   scenario.asks.forEach((ask, index) => {
-    const path = `.asks[${index}]`;
     if (ids.has(ask.id)) {
-      issues.push([`${path}.id`, `duplicate ask "${ask.id}"`]);
+      issues.push([`.asks[${index}].id`, `duplicate ask "${ask.id}"`]);
     }
-    if (ask.kind === 'fill') {
-      issues.push(...fillIssues(registry, { scenario, ask, path }, placed));
-      if (scenario.asks.slice(index + 1).some((later) => later.kind === 'place')) {
-        issues.push([path, `fill ask "${ask.id}" must follow every place ask, which have first claim on the ground`]);
-      }
-      ids.add(ask.id);
-      return;
-    }
-    if (ask.distance && !placed.has(ask.distance.from)) {
-      issues.push([`${path}.distance.from`, `ask "${ask.distance.from}" must precede "${ask.id}"`]);
-    }
+    issues.push(...askInOrderIssues(context, { scenario, index }, placed));
     ids.add(ask.id);
-    placed.add(ask.id);
-    issues.push(...askIssues(registry, { scenario, ask, path }));
+    if (ask.kind === 'place') {
+      placed.add(ask.id);
+    }
   });
-  if (!placed.has(scenario.start.ask)) {
-    issues.push(['.start.ask', `no start ask "${scenario.start.ask}"`]);
+  const start = scenario.asks.find(({ id }) => id === scenario.start.ask);
+  const gated = start?.kind === 'compound' && start.children.some(({ part }) => part === 'gate');
+  if (!(start?.kind === 'place' || gated)) {
+    issues.push(['.start.ask', `no start ask "${scenario.start.ask}": a place ask, or a compound ask with a gate`]);
   }
+  return issues;
+};
+
+export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef): Issue[] => {
+  const issues = guaranteeIssues(scenario);
+  const compile = linkCompiler(registry);
+  issues.push(...askListIssues({ registry, compile }, scenario));
+  issues.push(...cellGridIssues(scenario));
   if (scenario.relief) {
     issues.push(...reliefIssues(scenario.relief, scenario.bounds, TEMPLATE_BLOCK_SIZE));
     // A cell anchor names its height, which ground drawn per seed cannot be held to.
@@ -584,7 +764,7 @@ export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef
   if (roaming.size > 0 && !claimed(registry.actors, 'settlementHorde')) {
     issues.push(['.population.roaming', 'missing required capability "settlementHorde"']);
   }
-  issues.push(...linkIssues({ registry, scenario, compile: linkCompiler(registry) }));
+  issues.push(...linkIssues({ registry, scenario, compile }));
   return issues;
 };
 
@@ -785,15 +965,18 @@ function settleOnGround({
     actors: [...layout.actors, ...occupants.map(({ type, at }) => ({ type, position: columnOnly(...at) }))],
   };
   const pieces = layoutPieces(registry, seed, standing);
-  const groundData = layoutGround(registry, seed, standing, pieces).data;
-  const cover = createBaselineCover({ ground: groundData, regions: layout.woodlands, vegetation: tuning.vegetation });
+  const cover = createBaselineCover({
+    ground: createAuthoredGround(layoutGround(registry, seed, standing, pieces)),
+    regions: layout.woodlands,
+    vegetation: tuning.vegetation,
+  });
   const columns = anchorColumns({ seed, scenario, layout, reservations, densityAt: cover.densityAt });
   const hordes = scenario.population.roaming.map(({ id, at, members }) => ({
     id,
     position: columnOnly(...columnCentre(columns.get(at)!)),
     members,
   }));
-  const ground = createAuthoredGround(layoutGround(registry, seed, { ...standing, hordes }, pieces).data);
+  const ground = createAuthoredGround(layoutGround(registry, seed, { ...standing, hordes }, pieces));
   const anchors: Record<string, [number, number, number]> = Object.create(null);
   for (const anchor of scenario.anchors) {
     const [cx, cz] = columns.get(anchor.id)!;
@@ -888,7 +1071,7 @@ const askById = (scenario: ComposedSiteDef, id: string): Ask => placeAsks(scenar
 
 /**
  * Whether a link's source gate can host its road at all: the transition that docks there must stand inside the
- * bounds beside the placing compound, clear of the buildings and reservations already placed, with a lead past its
+ * bounds beside the placing building, clear of the buildings and reservations already placed, with a lead past its
  * outward mouth. A source that blocks its own exit is retried here, because no later placement can unblock it.
  */
 const fromExitFits = (
@@ -1305,9 +1488,16 @@ const entrancePlayer = (placement: Placement, start: LayoutBuilding): SiteLayout
   return { position, bearing: (facing * 90 + start.rotation) % 360 };
 };
 
-/** When the start compound's own gate opens onto a road, the start stands just outside that gate facing along the
- * road, so a review walks straight out onto the link. */
-const gatePlayer = (placement: Placement, portId: string): SiteLayoutDef['player'] | undefined => {
+/**
+ * The player just outside a road port's mouth, facing out along the road or in through the port. A start building
+ * whose own gate opens onto a road faces out, so a review walks straight out onto the link; a compound's start faces
+ * in, at the site it opens on.
+ */
+const gatePlayer = (
+  placement: Placement,
+  portId: string,
+  facing: 'out' | 'in' = 'out',
+): SiteLayoutDef['player'] | undefined => {
   const port = placement.template.ports?.find((candidate) => candidate.id === portId);
   if (!port || port.facing === 'up' || port.facing === 'down') {
     return undefined;
@@ -1320,7 +1510,7 @@ const gatePlayer = (placement: Placement, portId: string): SiteLayoutDef['player
       number,
       number,
     ],
-    bearing: BEARING[placed.facing as keyof typeof BEARING],
+    bearing: (BEARING[placed.facing as keyof typeof BEARING] + (facing === 'in' ? 180 : 0)) % 360,
   };
 };
 
@@ -1364,6 +1554,7 @@ interface PlacementState {
   readonly pieceCache: Map<string, CompiledTemplate>;
   readonly tracks: SiteLayoutDef['tracks'];
   readonly vehicles: LayoutVehicle[];
+  readonly compounds: CompoundRecord[];
   /** The land's raw shape, which every foundation is levelled against. */
   readonly profile: GroundProfile;
   /** The level ground every building, transition and parked vehicle placed so far holds. */
@@ -1372,8 +1563,14 @@ interface PlacementState {
   readonly relief: readonly ReliefRowRecord[];
 }
 
-/** The ask's own reserved rectangle: its footprint and its parked vehicles, with the placement apron around them. */
-const askReservation = (scenario: ComposedSiteDef, ask: Ask, rect: Rect, apron: number): SiteReservation => ({
+/** The ask's own reserved rectangle: `rect` grown by `apron`, which is a place ask's footprint and parked vehicles with
+ * the placement apron, or a compound's whole cell with none. */
+const askReservation = (
+  scenario: ComposedSiteDef,
+  ask: Pick<Ask, 'id'>,
+  rect: Rect,
+  apron: number,
+): SiteReservation => ({
   ask: ask.id,
   kind: ask.id === scenario.start.ask ? 'start' : 'building',
   x0: rect.x0 - apron,
@@ -1427,7 +1624,7 @@ const tryAttempt = (
     return { failure: `ask "${ask.id}" would leave ground steeper than a walk around its lot` };
   }
   const parked = [...state.vehicles, ...vehicles];
-  // A source compound whose gate cannot host its road is retried like any other bad candidate; only a
+  // A source building whose gate cannot host its road is retried like any other bad candidate; only a
   // destination's full road is fitted below, once its own placement exists to fit against.
   const exitFailure = scenario.links
     .filter((link) => link.from.ask === ask.id && link.to.ask !== ask.id)
@@ -1567,14 +1764,18 @@ const centreDistance = ({ rect }: FillCell, from: LayoutBuilding): number =>
 
 /**
  * Fill the grid's free cells: each mix row claims its cells and places what it draws for them, then the rest row takes
- * the cells left. A cell that already holds part of a placed ask's building is that ask's destination; one that only
- * a reservation reaches into still tries, and the attempt's overlap check decides. A cell whose building finds no room
- * is left empty: only a `guarantee` is a hard count. Every cell's outcome is recorded, an empty one's included.
+ * the cells left. A cell that already holds part of a placed ask's building or a compound's plan is that ask's
+ * destination; one that only a reservation reaches into still tries, and the attempt's overlap check decides. A cell
+ * whose building finds no room is left empty: only a `guarantee` is a hard count. Every cell's outcome is recorded, an
+ * empty one's included.
  */
 const placeFill = (state: PlacementState, ask: FillAskDef, occupied: OccupantSpot[]): FillRecord => {
   const { seed, registry, scenario, reservations, placements } = state;
   const stream = (part: string) => Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:${part}`);
-  const built = [...placements.values()].map((building) => buildingFootprint(registry, building));
+  const built = [
+    ...[...placements.values()].map((building) => buildingFootprint(registry, building)),
+    ...state.compounds.map(({ rect }) => rect),
+  ];
   const grid = fillCells(scenario.bounds, ask.cellMetres);
   const outcomes = new Map<FillCell, FillCellRecord>();
   const record = (cell: FillCell, outcome: Omit<FillCellRecord, 'column' | 'row' | 'rect'>) => {
@@ -1613,8 +1814,7 @@ const placeFill = (state: PlacementState, ask: FillAskDef, occupied: OccupantSpo
       const occupants =
         row.occupants &&
         occupantSpawns(Rng.stream(seed, `site:${scenario.id}:ask:${id}:occupants`), row.occupants, {
-          reserved: placed.reserved,
-          cell: cell.rect,
+          area: occupantArea(row.occupants, placed.reserved, cell.rect),
           taken: reservations,
         });
       occupied.push(...(occupants?.spawns ?? []));
@@ -1652,6 +1852,189 @@ const placeFill = (state: PlacementState, ask: FillAskDef, occupied: OccupantSpo
   };
 };
 
+/** A compound's child as it stands: its own template, or one row of its pool drawn from a stream of its own. */
+const compoundChildBuilding = (
+  { seed, registry, scenario }: Pick<PlacementState, 'seed' | 'registry' | 'scenario'>,
+  ask: CompoundAskDef,
+  child: CompoundAskDef['children'][number],
+): AskBuilding => {
+  const { id: template, style } =
+    child.template === undefined
+      ? pickWeighted(
+          registry.mapPools.get(child.pool!)!.choices,
+          Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:child:${child.id}:pool`),
+        )!.ref
+      : { id: child.template, style: child.style };
+  return { template, ...(style ? { style } : {}) };
+};
+
+/**
+ * The cells a compound may take, in the order it tries them: those no earlier reservation reaches into, since the
+ * compound takes its cell whole, drawn one after another by its distance curve when it has one.
+ */
+const compoundCells = (
+  { scenario, reservations, placements }: Pick<PlacementState, 'scenario' | 'reservations' | 'placements'>,
+  ask: CompoundAskDef,
+  rng: Rng,
+): FillCell[] => {
+  const from = ask.distance && placements.get(ask.distance.from)!;
+  const free = fillCells(scenario.bounds, ask.cellMetres).filter(({ rect }) => {
+    const whole: SiteReservation = { ask: ask.id, kind: 'building', ...rect };
+    return !reservations.some((other) => overlaps(whole, other));
+  });
+  return claimCells(rng, free, free.length, (candidate) =>
+    from ? curveWeight(ask.distance!.curve, centreDistance(candidate, from)) : 1,
+  );
+};
+
+/**
+ * A compound's children as they would stand in one cell and turn, each levelled on its own floor like any placed
+ * building, or why the land refuses them: a child needs more cut or fill than any building may, or the lots side by
+ * side would leave ground steeper than a walk.
+ */
+const compoundCandidate = (
+  { registry, profile, lots }: Pick<PlacementState, 'registry' | 'profile' | 'lots'>,
+  {
+    ask,
+    drawn,
+    cell,
+    turn,
+  }: { ask: CompoundAskDef; drawn: readonly AskBuilding[]; cell: FillCell; turn: CompoundTurn },
+): { rect: Rect; children: { building: LayoutBuilding; rect: Rect }[]; lots: GroundLot[] } | { failure: string } => {
+  const [w, d] = compoundSpan(ask.size, turn);
+  const x0 = cell.rect.x0 + snapToPlacementGrid((ask.cellMetres - w) / 2);
+  const z0 = cell.rect.z0 + snapToPlacementGrid((ask.cellMetres - d) / 2);
+  const children: { building: LayoutBuilding; rect: Rect }[] = [];
+  for (const [index, child] of ask.children.entries()) {
+    const planRect = turnedPlanRect(ask.size, turn, planFootprint(registry, child, drawn[index]!.template));
+    const rect: Rect = { x0: x0 + planRect.x0, z0: z0 + planRect.z0, x1: x0 + planRect.x1, z1: z0 + planRect.z1 };
+    const floor = levelledFloor(profile, [rect]);
+    if (floor === undefined) {
+      return { failure: `child "${child.id}" needs more than ${FOUNDATION_TOLERANCE} m of cut or fill to level` };
+    }
+    const rotation = ((child.rotation + turn * 90) % 360) as Turn;
+    children.push({ building: { ...drawn[index]!, position: [rect.x0, floor, rect.z0], rotation }, rect });
+  }
+  const own = children.map(({ building, rect }) => lotOf(building, rect));
+  if (!walkable(profile, [...lots, ...own], own)) {
+    return { failure: 'its children would leave ground steeper than a walk around their lots' };
+  }
+  return { rect: { x0, z0, x1: x0 + w, z1: z0 + d }, children, lots: own };
+};
+
+/**
+ * A gate child's ways in: its road ports as the site compiles the child, at the middle of each mouth, with the width
+ * its clearance opens along the edge.
+ */
+const childGates = (
+  { seed, registry, scenario, buildings }: Pick<PlacementState, 'seed' | 'registry' | 'scenario' | 'buildings'>,
+  child: CompoundAskDef['children'][number],
+  index: number,
+): CompoundRecord['gates'] => {
+  const placement = placementOf(
+    registry,
+    buildings[index]!,
+    scenario.lootContext,
+    layoutBuildingSite(seed, scenario, index),
+  );
+  return roadPorts(registry, placement.template).map((port) => {
+    const mouth = placedPort(placement, port);
+    const along = mouth.facing === 'n' || mouth.facing === 's' ? 0 : 2;
+    return {
+      child: child.id,
+      port: port.id,
+      at: [mouth.at[0] * TEMPLATE_BLOCK_SIZE, mouth.at[2] * TEMPLATE_BLOCK_SIZE],
+      side: mouth.facing as Facing,
+      widthMetres: mouth.clearance.size[along]! * TEMPLATE_BLOCK_SIZE,
+    };
+  });
+};
+
+/**
+ * Place a compound: stand its plan centred in a free cell, in a seeded quarter turn, and its children at their spots on
+ * the turned plan, each on its own levelled lot as any placed building stands. The cells are tried in their drawn order,
+ * each in the drawn turn and then the next ones, until the land takes every child. Validation keeps every child on the
+ * plan and apart, so only the land or a full grid can refuse it; when no cell is free, the refusal names no candidate.
+ * Its gates are its gate children's road ports as they stand, and its occupants stand on the plan's open ground, an
+ * apron off its children.
+ */
+const placeCompound = (
+  state: PlacementState,
+  ask: CompoundAskDef,
+  occupied: OccupantSpot[],
+): RefusedAsk | undefined => {
+  const { seed, scenario, buildings, origins, reservations, compounds } = state;
+  const rng = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}`);
+  const drawnTurn = rng.int(0, TURNS.length - 1);
+  const cells = compoundCells(state, ask, rng);
+  if (cells.length === 0) {
+    const which = ask.distance
+      ? `no ${ask.cellMetres} m cell its distance curve from "${ask.distance.from}" weights`
+      : `no ${ask.cellMetres} m cell`;
+    return { ask: ask.id, reason: `${which} is free of the asks placed before it` };
+  }
+  const drawn = ask.children.map((child) => compoundChildBuilding(state, ask, child));
+  let refusal: RefusedAsk = { ask: ask.id };
+  for (const cell of cells) {
+    for (let step = 0; step < TURNS.length; step++) {
+      const turn = ((drawnTurn + step) % TURNS.length) as CompoundTurn;
+      const candidate = compoundCandidate(state, { ask, drawn, cell, turn });
+      if ('failure' in candidate) {
+        refusal = { ask: ask.id, reason: candidate.failure, rect: cell.rect };
+        continue;
+      }
+      const { rect, children } = candidate;
+      const gates: CompoundRecord['gates'] = [];
+      ask.children.forEach((child, index) => {
+        buildings.push(children[index]!.building);
+        origins.push({
+          role: 'compound',
+          ask: ask.id,
+          child: child.id,
+          part: child.part,
+          ...(child.pool === undefined ? {} : { pool: child.pool }),
+        });
+        if (child.part === 'gate') {
+          gates.push(...childGates(state, child, buildings.length - 1));
+        }
+      });
+      state.lots.push(...candidate.lots);
+      // The whole cell, not the plan, so nothing placed after it shares its cell.
+      reservations.push(askReservation(scenario, ask, cell.rect, 0));
+      compounds.push({ ask: ask.id, rect, turn, gates });
+      if (ask.occupants) {
+        const stream = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:occupants`);
+        // Off each child by the placement apron, as a fill's occupants keep off reservations, so no body grazes a wall.
+        const taken = children.map((placed) => grow(placed.rect, scenario.placement.apronMetres));
+        occupied.push(...occupantSpawns(stream, ask.occupants, { area: rect, taken }).spawns);
+      }
+      return undefined;
+    }
+  }
+  return {
+    ...refusal,
+    reason: `no free ${ask.cellMetres} m cell, in any turn, levels its children: ${refusal.reason}`,
+  };
+};
+
+/** The start at a compound's first gate: just outside its port's mouth, facing in through it. */
+const compoundStartPlayer = (
+  { seed, registry, scenario, buildings, origins }: PlacementState,
+  compound: CompoundRecord,
+): SiteLayoutDef['player'] => {
+  const gate = compound.gates[0]!;
+  const index = origins.findIndex(
+    (origin) => origin.role === 'compound' && origin.ask === compound.ask && origin.child === gate.child,
+  );
+  const placement = placementOf(
+    registry,
+    buildings[index]!,
+    scenario.lootContext,
+    layoutBuildingSite(seed, scenario, index),
+  );
+  return gatePlayer(placement, gate.port, 'in')!;
+};
+
 const directedWaves = (
   seed: number,
   scenario: ComposedSiteDef,
@@ -1685,25 +2068,37 @@ const assertReleasesWithinBudget = (scenario: ComposedSiteDef, rules: readonly E
   }
 };
 
+/** Refuses the site over an ask that could not stand, with what was placed before it. */
+const refuseSite = (state: PlacementState, refused: RefusedAsk, message: string): never => {
+  const { scenario, buildings, tracks, origins, compounds, relief } = state;
+  throw new ComposedSiteRefusal(`Composed site "${scenario.id}": ${message}`, refused, {
+    bounds: scenario.bounds,
+    buildings: [...buildings],
+    tracks: [...tracks],
+    // Every fill follows every place and compound ask (see `composedSiteIssues`), and anchors resolve after the asks.
+    composition: { buildings: [...origins], compounds: [...compounds], fills: [], anchors: [], relief: [...relief] },
+  });
+};
+
 /** Places a place ask, or refuses the site with what was placed before it. */
 const placeAskOrRefuse = (state: PlacementState, ask: Ask) => {
   const refused = placeAsk(state, ask);
-  if (!refused) {
-    return;
+  if (refused) {
+    refuseSite(
+      state,
+      refused,
+      `ask "${ask.id}" did not fit after ${state.scenario.placement.attempts} attempts` +
+        (refused.reason ? `: ${refused.reason}` : ''),
+    );
   }
-  const { scenario, buildings, tracks, origins, relief } = state;
-  throw new ComposedSiteRefusal(
-    `Composed site "${scenario.id}": ask "${ask.id}" did not fit after ${scenario.placement.attempts} attempts` +
-      (refused.reason ? `: ${refused.reason}` : ''),
-    refused,
-    {
-      bounds: scenario.bounds,
-      buildings: [...buildings],
-      tracks: [...tracks],
-      // Every fill follows every place ask (see `composedSiteIssues`), and anchors resolve after the asks.
-      composition: { buildings: [...origins], fills: [], anchors: [], relief: [...relief] },
-    },
-  );
+};
+
+/** Places a compound ask, or refuses the site with what was placed before it. */
+const placeCompoundOrRefuse = (state: PlacementState, ask: CompoundAskDef, occupied: OccupantSpot[]) => {
+  const refused = placeCompound(state, ask, occupied);
+  if (refused) {
+    refuseSite(state, refused, `compound ask "${ask.id}" did not fit: ${refused.reason}`);
+  }
 };
 
 /** The ground around each fixed-spot ask that no landform reaches: its footprint and vehicles in every turn it may
@@ -1761,6 +2156,18 @@ const overlookPlayer = (
   return { position: [stand.at[0], scenario.ground, stand.at[1]] as [number, number, number], bearing: stand.bearing };
 };
 
+/** Where the start stands: on an overlook when it asks for one, else at its compound's first gate or its ask's door. */
+const sitePlayer = (state: PlacementState, relief: Relief): SiteLayoutDef['player'] => {
+  const { seed, registry, scenario, buildings, placements, reservations, profile, compounds } = state;
+  if (scenario.start.stand === 'overlook') {
+    return overlookPlayer(scenario, relief, reservations, profile);
+  }
+  const startCompound = compounds.find(({ ask }) => ask === scenario.start.ask);
+  return startCompound
+    ? compoundStartPlayer(state, startCompound)
+    : startPlayer({ seed, registry, scenario, buildings, start: placements.get(scenario.start.ask)! });
+};
+
 export const composeLayout = (
   seed: number,
   registry: Registry,
@@ -1787,6 +2194,7 @@ export const composeLayout = (
   const pieceCache = new Map<string, CompiledTemplate>();
   const tracks: SiteLayoutDef['tracks'] = [];
   const vehicles: LayoutVehicle[] = [];
+  const compounds: CompoundRecord[] = [];
   const relief = drawRelief(seed, registry, scenario);
   for (const { row, reserved } of relief.water) {
     // Ids hold no colon, so no ask, anchor or link can share this name.
@@ -1804,6 +2212,7 @@ export const composeLayout = (
     pieceCache,
     tracks,
     vehicles,
+    compounds,
     profile: groundIndex(
       { bounds: scenario.bounds, ground: scenario.ground, terrain: relief.terrain },
       [],
@@ -1816,6 +2225,8 @@ export const composeLayout = (
   for (const ask of scenario.asks) {
     if (ask.kind === 'fill') {
       fills.push(placeFill(state, ask, occupants));
+    } else if (ask.kind === 'compound') {
+      placeCompoundOrRefuse(state, ask, occupants);
     } else {
       placeAskOrRefuse(state, ask);
     }
@@ -1828,15 +2239,13 @@ export const composeLayout = (
     bounds: scenario.bounds,
     ground: scenario.ground,
     buildings,
-    player:
-      scenario.start.stand === 'overlook'
-        ? overlookPlayer(scenario, relief, reservations, state.profile)
-        : startPlayer({ seed, registry, scenario, buildings, start: placements.get(scenario.start.ask)! }),
+    player: sitePlayer(state, relief),
     terrain: relief.terrain,
     ...(relief.water.length > 0 ? { water: relief.water.map(({ water }) => water) } : {}),
     actors: [],
     woodlands: scenario.woodlands,
     tracks,
+    ...(compounds.length > 0 ? { yards: compounds.map(({ rect }) => rect) } : {}),
     ...(vehicles.length > 0 ? { vehicles } : {}),
   };
   const { layout, anchors } = settleOnGround({ seed, registry, scenario, layout: composed, reservations, occupants });
@@ -1859,6 +2268,7 @@ export const composeLayout = (
     eventRules,
     composition: {
       buildings: origins,
+      compounds,
       fills,
       anchors: scenario.anchors.map(({ id, kind }) => ({ id, kind, at: [...anchors[id]!] })),
       relief: relief.rows,

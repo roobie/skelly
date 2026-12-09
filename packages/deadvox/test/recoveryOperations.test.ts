@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
 import { playerInventorySource } from './fixtures/playerInventory.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 const built = buildRegistry([
   playerInventorySource(),
@@ -73,7 +74,13 @@ describe('explicit recovery operation selection', () => {
   it('refuses supported work on an unreachable exact item, without changing its owner or choosing salvage', () => {
     const inventory = new Inventory(registry);
     const position: [number, number, number] = [0, 0, 0];
-    const reach = bindReach({ inventory, position, blockSize: 0.5, clock: BASE_CLOCK });
+    const reach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position,
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    });
     const source = inventory.create(panel.id);
     const target: RecoveryTarget = { kind: 'item', source, reach: reach() };
     expect(selectRecoveryOperation(target, 'disassembly')).toEqual({
