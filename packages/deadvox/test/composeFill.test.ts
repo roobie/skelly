@@ -143,7 +143,7 @@ it('keeps occupants of neighbouring cells apart by their bodies', () => {
 });
 
 it("keeps a large occupant's whole body off the others, however wide it is", () => {
-  // A fused mass two metres across, drawn along a line with room for its body only at the two ends.
+  // A fused mass two metres across, drawn along a strip with room for a few such bodies but many one-metre spacings.
   const mass: SpawnBody = {
     id: 'fixture_mass',
     model: 'fused-mass',
@@ -152,9 +152,9 @@ it("keeps a large occupant's whole body off the others, however wide it is", () 
   const { spawns } = occupantSpawns(
     Rng.stream(11, 'large-occupant'),
     { actors: [{ actor: mass.id, weight: 1 }], count: [6, 6] },
-    { area: { x0: 0, z0: 0, x1: 3.5, z1: 0.5 }, taken: [], standing: [], actors: new Map([[mass.id, mass]]) },
+    { area: { x0: 0, z0: 0, x1: 8, z1: 0.5 }, taken: [], standing: [], actors: new Map([[mass.id, mass]]) },
   );
-  expect(spawns.length, 'some mass stands').toBeGreaterThan(0);
+  expect(spawns.length, 'several masses stand, so their separation is checked').toBeGreaterThan(1);
   expect(touchingPairs(spawns.map(({ at }) => spawnFootprint(mass, 1, ...at)))).toEqual([]);
 });
 
