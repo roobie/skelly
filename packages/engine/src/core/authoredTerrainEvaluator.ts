@@ -1,5 +1,5 @@
 import { inPolygon, type LayoutPoint } from './authoredLayout.ts';
-import { layoutHeight, rectDistance, smoothstep } from './authoredTerrain.mjs';
+import { groundIndex, LOT_BLEND_M, LOT_REACH_M, lotBlendDistance, smoothstep } from './authoredTerrain.mjs';
 import type { Chunk } from './chunk.ts';
 import { ColumnIndex } from './columnIndex.ts';
 import { CHUNK, toChunk } from './coords.ts';
@@ -38,7 +38,7 @@ export interface AuthoredGroundData {
   }[];
   /** The declared approaches whose kind is steps; trails arrive as tracks. */
   readonly approaches: readonly GroundApproach[];
-  /** Buildings' footprints and parked vehicles' outlines in metres, whose ground no noise moves. */
+  /** Buildings' footprints and parked vehicles' outlines in metres, whose ground and lot reach no noise moves. */
   readonly protectedOutlines: readonly Rect[];
   readonly spawnPoints: readonly [number, number][];
   readonly lots: readonly { rect: Rect; floor: number; key: string }[];
@@ -47,6 +47,7 @@ export interface AuthoredGroundData {
 
 export function createAuthoredGround(data: AuthoredGroundData) {
   const { blockSize: s, seed, topography, protectedOutlines, layout, spawnPoints, lots, catalogue, tracks } = data;
+  const shaped = groundIndex(layout, lots, CHUNK * s);
   const columnSpanMetres = CHUNK * s;
   const columnsOf = (centre: Rect, reach: number): Rect => ({
     x0: Math.floor((centre.x0 - reach) / columnSpanMetres),
@@ -54,7 +55,9 @@ export function createAuthoredGround(data: AuthoredGroundData) {
     x1: Math.floor((centre.x1 + reach) / columnSpanMetres) + 1,
     z1: Math.floor((centre.z1 + reach) / columnSpanMetres) + 1,
   });
-  const buildingReach = topography.buildingMarginMetres + s;
+  // Noise keeps off a lot's whole reach and fades in past it, so the ground a lot shapes is built exactly as levelled
+  // and the shared walk test reads the built step; see `authoredLayout.ts`, `walkableAround`.
+  const buildingReach = topography.buildingMarginMetres + LOT_REACH_M + s;
   const noiseBuildings = new ColumnIndex(protectedOutlines, (rect) => columnsOf(rect, buildingReach));
   const spawnReach = topography.spawnMarginMetres + s;
   const noiseSpawns = new ColumnIndex(spawnPoints, ([x, z]) => columnsOf({ x0: x, z0: z, x1: x, z1: z }, spawnReach));
@@ -71,7 +74,7 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   const buildingWeight = (buildings: readonly Rect[], xm: number, zm: number): number => {
     let weight = 1;
     for (const rect of buildings) {
-      const distance = rectDistance(rect, xm, zm, s);
+      const distance = Math.max(0, lotBlendDistance(rect, xm, zm) - LOT_BLEND_M);
       const candidate =
         topography.buildingMarginMetres === 0
           ? Number(distance > 0)
@@ -90,7 +93,11 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   const spawnWeight = (spawns: readonly [number, number][], xm: number, zm: number): number => {
     let weight = 1;
     for (const [spawnX, spawnZ] of spawns) {
-      const distance = Math.hypot(xm - spawnX, zm - spawnZ);
+      // Measured from the column's cell, so the column a spawn stands in keeps its profile exactly.
+      const distance = Math.hypot(
+        Math.max(0, Math.abs(xm - spawnX) - s / 2),
+        Math.max(0, Math.abs(zm - spawnZ) - s / 2),
+      );
       const candidate =
         topography.spawnMarginMetres === 0
           ? Number(distance > 0)
@@ -135,8 +142,7 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   const flightOf = (approach: GroundApproach): Flight => {
     let flight = flights.get(approach);
     if (!flight) {
-      const connection =
-        Math.round(layoutHeight(layout, lots, [...approach.from] as [number, number], layout.ground) * 2) / 2;
+      const connection = Math.round(shaped.height(approach.from, layout.ground) * 2) / 2;
       flight = { approach, connection, climb: approach.floor - connection };
       flights.set(approach, flight);
     }
@@ -164,7 +170,7 @@ export function createAuthoredGround(data: AuthoredGroundData) {
       );
       return catalogue ? catalogueHeight(catalogue, x, z, Math.round(metres / s)) : Math.round(metres / s);
     }
-    const profile = layoutHeight(layout, lots, [xm, zm], natural * s);
+    const profile = shaped.height([xm, zm], natural * s);
     const noise = simplexNoise2(seed + 0x51_7e, xm / topography.wavelengthMetres, zm / topography.wavelengthMetres);
     const ground = Math.round((profile + noise * topography.amplitudeMetres * noiseWeight(x, z, xm, zm)) / s);
     return catalogue ? catalogueHeight(catalogue, x, z, ground) : ground;

@@ -46,6 +46,15 @@ export const rectDistance = (r: Rect, x: number, z: number): number => cellDista
 
 export const grow = (r: Rect, by: number): Rect => ({ x0: r.x0 - by, z0: r.z0 - by, x1: r.x1 + by, z1: r.z1 + by });
 
+/** The smallest rectangle holding every one given; at least one must be. */
+export const boundingRect = (rects: readonly Rect[]): Rect =>
+  rects.reduce((union, next) => ({
+    x0: Math.min(union.x0, next.x0),
+    z0: Math.min(union.z0, next.z0),
+    x1: Math.max(union.x1, next.x1),
+    z1: Math.max(union.z1, next.z1),
+  }));
+
 /** A piece of furniture and what worldgen put in it. */
 export interface FurnitureSpawn {
   spec: EntitySpec;
@@ -313,3 +322,40 @@ export const fillFurnitureLoot = (
       surfaceLoot: items('surface').flatMap((part) => [...part.fixed, ...part.rolled]),
     };
   });
+
+/** One Liang–Barsky clip step: the span of the segment left after this boundary, or none when it misses. */
+const clipSpan = (t0: number, t1: number, p: number, q: number): [number, number] | undefined => {
+  if (p === 0) {
+    return q < 0 ? undefined : [t0, t1];
+  }
+  const t = q / p;
+  if (p < 0) {
+    return t > t1 ? undefined : [Math.max(t0, t), t1];
+  }
+  return t < t0 ? undefined : [t0, Math.min(t1, t)];
+};
+
+/** Whether any part of the segment lies inside the rectangle. */
+export const segmentEntersRect = (
+  [ax, az]: readonly [number, number],
+  [bx, bz]: readonly [number, number],
+  rect: Rect,
+): boolean => {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = bx - ax;
+  const dz = bz - az;
+  for (const [p, q] of [
+    [-dx, ax - rect.x0],
+    [dx, rect.x1 - ax],
+    [-dz, az - rect.z0],
+    [dz, rect.z1 - az],
+  ] as const) {
+    const span = clipSpan(t0, t1, p, q);
+    if (!span) {
+      return false;
+    }
+    [t0, t1] = span;
+  }
+  return true;
+};

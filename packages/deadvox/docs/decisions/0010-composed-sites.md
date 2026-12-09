@@ -1,6 +1,7 @@
 ---
 read_if:
   - you add a composed-site ask, anchor, landscape cover or population mechanism
+  - you change how a composed site draws its relief or water, or levels a building on it
   - you change how a fill ask claims cells, draws buildings, skips a crowded cell or stands occupants
   - you change what happens when a place ask cannot be placed
   - you add or change a link that joins two asks with a road
@@ -19,39 +20,29 @@ read_if:
 Compile scenario asks into the authored layout before rendering. The layout schema is
 the shared output format and the target that grows: new world features belong there,
 not in city-only extensions. This keeps one terrain consumer and leaves city cores as a
-future ask kind rather than committing to parallel site systems. See
+future ask kind rather than committing to parallel site systems. What the layout schema
+can express limits composition, and that limit is a growth path rather than a wall. See
 `packages/engine/src/core/composeLayout.ts`, `composeLayout`;
 `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`; and
 `packages/engine/src/core/authoredSite.ts`, `AuthoredSite`.
 
-> A's real limit is "whatever the layout schema can express". That is a growth path, not a wall:
-
-> Long term this merges the two site systems into one: the layout schema becomes the shared
-> output format and the city generator becomes one ask kind. B would keep two systems forever.
-
 Incremental composition tolerates imperfect seeds because redundant affordances are
 cheaper to retune than per-seed correctness certificates. Where a scenario guarantees a
-supply, its source count is the hard rule; distance curves express preferences. A scenario
-may leave a supply unguaranteed, as Holdout leaves building materials; see
+supply, its source count is the hard rule; distance curves express preferences, which the
+engine samples without knowing what any band of them means. A scenario may leave a supply unguaranteed, as Holdout leaves building materials; see
 `packages/deadvox/docs/holdout.md`, "Supplies and progression". Do not introduce distance
 bands or route certificates as admission gates. See `packages/engine/src/core/composeLayout.ts`,
 `guaranteeIssues` and `composedSiteIssues`.
 
-> The engine just samples the curve and never knows what a band means.
-
-Anchors and wave pacing belong to content so mods choose placement kinds and pacing.
-Content either authors its waves as rows or names a wave director, which the compiler
+Anchors and wave pacing belong to content so mods choose placement kinds and pacing; the
+engine only resolves anchors, and a wave names an anchor, or a list of them to draw from,
+never a cell. Content either authors its waves as rows or names a wave director, which the compiler
 expands per seed (see "Wave director"). Either way the compiler resolves arrivals before
 the session, keeping event execution independent of world generation. Actor types own
 strength rather than wave-specific overrides.
 See `packages/engine/src/core/schema/scenarios.ts`, `ComposedSiteSchema`;
-`packages/deadvox/mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`; and
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`; and
 `packages/engine/src/core/eventRules.ts`, `advanceEventRules`.
-
-> Anchors are content, and the engine only resolves them.
-
-> A wave effect names an anchor (or a list of them to draw
-> from), never a cell.
 
 A link joins two placed asks with one authored road: each end names a walk gate whose
 `type` names one shared road profile, and a transition assembly docks on each gate, its
@@ -147,6 +138,54 @@ one. Most buildings carry no spawn markers, and a destination's danger should fo
 placed it, not wait for every building to be authored with markers; markers stay the way to put
 occupants inside. See `packages/engine/src/core/composeFill.ts`, `occupantSpawns`.
 
+## Relief
+
+A composed site's relief is drawn per seed into the layout's terrain, before the first ask, from content that names
+the landform kinds, their counts, sizes and rises, the steepest grade they may make together, and the water they hold.
+Drawing into the layout keeps one terrain consumer, and drawing first places every ask on known ground, so retuning
+where asks go moves no hill. A fixed-spot ask is the exception: its spot, building and vehicles set the calm ground the
+landforms keep off. Each row draws from a seeded stream named by its id, so adding or reordering rows redraws no other
+row. See `packages/engine/src/core/composeRelief.ts`, `composeRelief`, and
+`packages/engine/src/core/schema/scenarios.ts`, `ReliefSchema`.
+
+The landforms are the layout's primitives, a valley among them: a channel along a polyline, a ridge turned over, which
+authored layouts can use too. Rises take the highest where they overlap, as do valleys and basins each among their own,
+and the three then add, so crossing valleys do not dig twice while a pond still hollows a valley floor. See
+`packages/engine/src/core/authoredTerrain.mjs`, `profileHeight`.
+
+A landform is placed only where it stays inside the bounds' calm edge band, off the calm ground around every fixed-spot
+ask in any turn it may take, and within the grade, which bounds the steepest of each kind it meets and adds them. A
+landform that finds no such place is left out and counted in the composition's record, because relief shapes the land
+and no ask, count or guarantee depends on it, while a refused site would lose a whole seed to scenery. The edge band
+keeps edge arrivals level and stops the blend to natural ground making a wall; the calm ground keeps a fixed spot level
+on every seed. A cell anchor names its height, which ground drawn per seed cannot be held to, so a site with a relief
+refuses one.
+
+A body of water is a basin with an outline that holds it, cut where the land already lies lowest among its tries. Its
+level stays below the lowest point of its rim by the ground's noise and its freeboard, so no edge of it stands as a
+wall, and above its deepest bed by its least depth past the noise, so it always holds water. It reserves its outline,
+grown by its shore and by the reach of a lot's blend, so no ask, anchor or occupant stands in it and no lot's floor
+reaches its rim.
+
+Each building and its parked vehicles stand on one floor levelled from the land, and a candidate is refused like any
+crowded candidate when its cut or fill exceeds the foundation tolerance, or when the ground its lot shapes, blending
+into the slope and into the lots beside it, would rise more than a block between neighbouring columns. A road
+transition's lot passes the same test. The levelling bounds only the footprint, and its blend into a slope can be far
+steeper than the slope, so walkability is part of the test rather than left to the grade. Noise keeps off a lot's whole
+reach, so the test reads the ground that is built. Validation and the composer share the test, so a composed building
+never fails the validation of the layout it is composed into. See `packages/engine/src/core/authoredLayout.ts`,
+`levelledFloor`, `foundationFits` and `walkableAround`. Anchors, occupants, roaming groups and an overlook start are
+placed by their column alone, and take their height from the ground the site will build, which flattens exactly at each
+spawn's column. See `packages/engine/src/core/composeLayout.ts`, `settleOnGround`.
+
+A start may stand on the open crest nearest any water, facing it, instead of at its ask's door, so a look fixture opens
+on the relief. A seed whose relief left out its water or every open crest still opens, on the highest open crest or
+ground, so a look never refuses a seed. See `packages/engine/src/core/composeRelief.ts`, `overlookStand`.
+
+The ground buckets landforms and lots by the rectangle each reaches into chunk columns, so a column reads those whose
+rectangle covers it rather than every landform and lot of the site. See
+`packages/engine/src/core/authoredTerrain.mjs`, `groundIndex`.
+
 ## Refused asks
 
 A place ask that no attempt could stand refuses the whole site, because a place ask is the start, a
@@ -196,7 +235,15 @@ beats land in, so "a probe most nights and a big wave every few" is two beats of
 mechanism rather than two mechanisms. A beat may hold a due wave for a day phase; the
 compiler does not know the start's time of day, since two starts on one site would
 otherwise compose different worlds, so the phase condition is what keeps a wave to the
-night.
+night. A beat may also end its hold: only slots starting before a set time since the run
+started hold their wave, and a held wave may draw its arrival from a window of its own. The
+compiler knows each slot's start on that same clock, so the deadline needs no new runtime
+condition and leaves the session's event rules unchanged. A phase condition alone lets a
+wave due after its night ends wait for the next slot's night. The held window prevents that:
+the compiler still knows no time of day, so content sizes the window from its own start
+row's time of day, ending it before that slot's night does. A wave whose slot is not held
+draws over the whole slot and so can arrive at any hour. See
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `toMidnight`.
 
 A wave's size is a threat budget: the threat curve at its due time times a share drawn
 for the beat. It is spent on roster rows drawn uniformly among those unlocked, affordable
@@ -209,31 +256,32 @@ Each beat's gaps, each wave's arrival time and edge, and each wave's size draw f
 own seeded streams. Retuning costs or the threat curve then moves no arrival time or edge
 on a seed, so one world can compare two tunings. An edge is drawn per wave from named
 anchors rather than as a fresh point, because only anchor resolution gives an arrival
-cleared, flattened ground.
+cleared, flattened ground. An edge anchor may name the side it stands on, so a draw among
+one anchor per side picks between distinct approaches rather than between points that
+happened to resolve on one side. See `packages/engine/src/core/composeLayout.ts`, `edgeCell`.
 
 Validation refuses a director without a horde count budget, an edge that names no anchor,
-an arrival outside its slot, and a roster row that is unknown, cannot join a horde, repeated,
-may exceed the budget, or that no wave could field once it unlocks. The compiler also refuses
+an arrival outside its slot, a phase deadline or held window on a beat with no phases, and
+a roster row that is unknown, cannot join a horde, repeated, may exceed the budget, or that
+no wave could field once it unlocks. The compiler also refuses
 any compiled release over the budget, guarding the bound the session relies on. See
 `packages/engine/src/core/waveDirector.ts`, `wavesIssues`.
 
 ## Growth constraints
 
-> 1. Asks are a union keyed by `kind`, so a new ask kind is one entry.
-> 2. Reservations are one plain list of rectangles that every ask, nested generators
->    included, reads and adds to.
-> 3. Route checks run on the composed layout, not on city-only route code.
-> 4. The ADR names the layout schema as the target that grows; new world features go there,
->    not into the city.
-> 5. Asks form a tree: an ask may own an area and child asks. Holdout's flat list is the
->    shallowest case; nesting need not be built yet, only not ruled out.
-> 6. Template eligibility (settlement kinds) is passed down the tree, not ignored, so a
->    borough's kind narrows which templates fit in it.
+- Asks are a union keyed by `kind`, so a new ask kind is one entry.
+- Reservations are one plain list of rectangles that every ask, nested generators
+  included, reads and adds to.
+- Route checks run on the composed layout, not on city-only route code.
+- Asks form a tree: an ask may own an area and child asks. Holdout's flat list is the
+  shallowest case; nesting need not be built yet, only not ruled out.
+- Template eligibility (settlement kinds) is passed down the tree, not ignored, so a
+  borough's kind narrows which templates fit in it.
 
 Resolve landscape cover before dependent anchors, using the same density evaluator as
 vegetation; units supply exclusions rather than their own tree pass. Spawn admission
 must agree with the generated land. See `packages/engine/src/core/composeLayout.ts`,
-`resolveAnchors`, and `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`.
+`settleOnGround`, and `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`.
 
 Nesting and route diagnostics need their own mechanisms; these constraints keep their
 extension points open without pretending they are implemented.
@@ -246,8 +294,9 @@ it to content when adding a target mechanism.
 Compiling asks reuses authored rendering without inheriting city shape or making
 correctness certificates the cost of each retune.
 
-> **B** (extend the city scenario) loses woods, tracks and terrain, which are what make the
-> shell choice a real trade-off, and keeps the forced hatch and map pool.
+Extending the city scenario would lose woods, tracks and terrain, which are what make the
+shell choice a real trade-off, and would keep the forced hatch and map pool. It would also
+leave two site systems standing for good.
 
-> **C** (asks on authored layouts) needs per-seed validation of every layout, the
-> correctness burden Holdout explicitly does not want.
+Asks on hand-authored layouts would need per-seed validation of every layout, the
+correctness burden Holdout does not want.

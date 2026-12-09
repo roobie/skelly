@@ -1,4 +1,4 @@
-import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
+import { composeLayout, type SiteComposition } from '@skelly/engine/internal/core/composeLayout.ts';
 import { housingBlueprint } from '@skelly/engine/internal/core/housing.ts';
 import { paperMapAt, paperMapBounds } from '@skelly/engine/internal/core/paperMap.ts';
 import { layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
@@ -22,12 +22,19 @@ const holdout = () => {
   return { registry: content.registry, scenario, start };
 };
 
+/** The start ask's building, by the composition's record, which lists each building's origin in layout order. */
+const startIndex = (composition: SiteComposition, ask: string): number => {
+  const index = composition.buildings.findIndex((origin) => origin.role === 'ask' && origin.ask === ask);
+  if (index < 0) {
+    throw new Error(`no building of ask "${ask}"`);
+  }
+  return index;
+};
+
 it.each([11, 73])('the Holdout shelter stands at the centre of the site bounds (seed %s)', (seed) => {
   const { registry, scenario } = holdout();
-  const { layout, reservations } = composeLayout(seed, registry, scenario);
-  // Buildings and reservations are pushed together, in ask order.
-  const index = reservations.findIndex((reservation) => reservation.ask === scenario.start.ask);
-  const shelter = layout.buildings[index];
+  const { layout, composition } = composeLayout(seed, registry, scenario);
+  const shelter = layout.buildings[startIndex(composition, scenario.start.ask)];
   const { x0, z0, x1, z1 } = scenario.bounds;
   expect(shelter?.position[0]).toBe((x0 + x1) / 2);
   expect(shelter?.position[2]).toBe((z0 + z1) / 2);
@@ -50,9 +57,9 @@ it('wires the start placement to its plant module, and no powered piece outside 
   const { registry, scenario } = holdout();
   let outside = 0;
   for (const seed of [11, 73]) {
-    const { layout, reservations } = composeLayout(seed, registry, scenario);
+    const { layout, composition } = composeLayout(seed, registry, scenario);
     const placements = layoutPieces(registry, seed, layout).buildings;
-    const start = placements[reservations.findIndex((reservation) => reservation.ask === scenario.start.ask)]!;
+    const start = placements[startIndex(composition, scenario.start.ask)]!;
     const key = ({ type, pos }: { type: string; pos: readonly number[] }) => `${type}@${pos.join(',')}`;
     const home = new Set(placedPowerDevices(registry, [start]).map(key));
     const devices = placedPowerDevices(registry, placements);

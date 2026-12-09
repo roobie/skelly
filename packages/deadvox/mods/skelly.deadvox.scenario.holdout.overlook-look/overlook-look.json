@@ -1,0 +1,593 @@
+{
+  "scenarios": [
+    {
+      "anchors": [
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_1",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_2",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_3",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_4",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "north_road",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "n",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "east_road",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "e",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "south_road",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "s",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "west_road",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "w",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.10000000000000001
+        }
+      ],
+      "asks": [
+        {
+          "at": [256, 256],
+          "id": "shelter",
+          "kind": "place",
+          "template": "holdout_home",
+          "vehicles": [
+            {
+              "at": [-3.5, 9],
+              "blueprint": "classic_4x4",
+              "facing": "e",
+              "liquids": {
+                "fuel_tank": {
+                  "liquid": "gasoline",
+                  "volumeMicrolitres": 4000000
+                }
+              },
+              "placementKey": "holdout.worn-4x4",
+              "wear": {
+                "battery": 0.69999999999999996,
+                "drive_belt": 0.80000000000000004,
+                "engine": 0.84999999999999998,
+                "front_axle": 0.69999999999999996,
+                "front_strut_far": 0.75,
+                "front_strut_near": 0.75,
+                "front_wheel_far": 0.65000000000000002,
+                "front_wheel_near": 0.69999999999999996,
+                "fuel_pump": 0.75,
+                "gearbox": 0.80000000000000004,
+                "radiator": 0.80000000000000004,
+                "rear_axle": 0.69999999999999996,
+                "rear_wheel_far": 0.80000000000000004,
+                "rear_wheel_near": 0.69999999999999996
+              }
+            }
+          ]
+        },
+        {
+          "distance": {
+            "curve": [[0, 0], [20, 2], [80, 2], [150, 0]],
+            "from": "shelter"
+          },
+          "id": "plant_stores",
+          "kind": "place",
+          "supplies": ["plant_spares"],
+          "template": "holdout_plant_stores"
+        },
+        {
+          "cellMetres": 100,
+          "id": "land",
+          "kind": "fill",
+          "mix": [
+            {
+              "count": 5,
+              "distance": {
+                "curve": [[250, 0], [350, 1], [800, 1]],
+                "from": "shelter"
+              },
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 4
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 2
+                  },
+                  {
+                    "actor": "acid_zombie",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "brute_shambler",
+                    "weight": 1
+                  }
+                ],
+                "count": [6, 12],
+                "withinMetres": 8
+              },
+              "pool": "holdout_very_high_value"
+            },
+            {
+              "count": 10,
+              "distance": {
+                "curve": [[150, 0], [250, 1], [800, 1]],
+                "from": "shelter"
+              },
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 3
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 2
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "acid_zombie",
+                    "weight": 1
+                  }
+                ],
+                "count": [3, 7],
+                "withinMetres": 8
+              },
+              "pool": "holdout_high_value"
+            },
+            {
+              "count": 9,
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 4
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 1
+                  }
+                ],
+                "count": [1, 4],
+                "withinMetres": 8
+              },
+              "pool": "holdout_small_works"
+            },
+            {
+              "count": 16,
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 4
+                  },
+                  {
+                    "actor": "farmer_shambler",
+                    "weight": 2
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 1
+                  }
+                ],
+                "count": [1, 4],
+                "withinMetres": 8
+              },
+              "pool": "rural_plots"
+            }
+          ],
+          "rest": {
+            "emptyShare": 0.29999999999999999,
+            "occupants": {
+              "actors": [
+                {
+                  "actor": "shambler",
+                  "weight": 4
+                },
+                {
+                  "actor": "crawler",
+                  "weight": 1
+                }
+              ],
+              "count": [0, 2],
+              "withinMetres": 8
+            },
+            "pool": "holdout_small_finds"
+          }
+        }
+      ],
+      "body": "player",
+      "bounds": {
+        "x0": -244,
+        "x1": 756,
+        "z0": -244,
+        "z1": 756
+      },
+      "compression": "player",
+      "decalLimit": 48,
+      "eventRules": [],
+      "ground": 21,
+      "guarantee": {
+        "plant_spares": 1
+      },
+      "hordeCountBudget": 64,
+      "id": "holdout",
+      "kind": "composedSite",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "outbreakAgeGameHours": 2880,
+      "placement": {
+        "apronMetres": 2,
+        "attempts": 1000
+      },
+      "population": {
+        "authoredMarkers": true,
+        "roaming": [
+          {
+            "at": "roamers_1",
+            "id": "roamers_1",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_2",
+            "id": "roamers_2",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_3",
+            "id": "roamers_3",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_4",
+            "id": "roamers_4",
+            "members": [3, 6]
+          }
+        ]
+      },
+      "relief": {
+        "aroundFixedMetres": 30,
+        "attempts": 64,
+        "edgeMetres": 40,
+        "forms": [
+          {
+            "bendMetres": 80,
+            "count": [1, 2],
+            "id": "ridges",
+            "kind": "ridge",
+            "lengthMetres": [350, 600],
+            "riseMetres": [8, 12],
+            "widthMetres": [80, 110]
+          },
+          {
+            "bendMetres": 120,
+            "count": [1, 2],
+            "depthMetres": [4, 7],
+            "id": "valleys",
+            "kind": "valley",
+            "lengthMetres": [450, 750],
+            "widthMetres": [60, 90]
+          },
+          {
+            "aspect": [1, 1.6000000000000001],
+            "count": [4, 7],
+            "id": "hills",
+            "kind": "hill",
+            "radiusMetres": [60, 120],
+            "riseMetres": [4, 9]
+          }
+        ],
+        "maxGrade": 0.45000000000000001,
+        "water": [
+          {
+            "aspect": [1, 1.3999999999999999],
+            "count": [2, 3],
+            "depthMetres": [4, 5],
+            "freeboardMetres": 0.25,
+            "id": "ponds",
+            "leastDepthMetres": 0.5,
+            "radiusMetres": [28, 36],
+            "shoreMetres": 3
+          },
+          {
+            "aspect": [1, 1.5],
+            "count": [1, 1],
+            "depthMetres": [5, 6.5],
+            "freeboardMetres": 0.25,
+            "id": "lake",
+            "leastDepthMetres": 1,
+            "radiusMetres": [50, 65],
+            "shoreMetres": 4
+          }
+        ]
+      },
+      "settlementKind": "rural",
+      "start": {
+        "ask": "shelter",
+        "stand": "overlook"
+      },
+      "woodlands": [
+        {
+          "polygon": [[-480, -450], [-80, -440], [40, -220], [-90, 80], [-440, 180]],
+          "profile": "woodland"
+        },
+        {
+          "polygon": [[160, -360], [470, -420], [480, 320], [240, 400], [100, 120]],
+          "profile": "woodland"
+        },
+        {
+          "polygon": [[-340, -260], [-40, -260], [-40, -40], [-340, -40]],
+          "profile": "meadow"
+        },
+        {
+          "polygon": [[200, 40], [400, 40], [400, 220], [200, 220]],
+          "profile": "meadow"
+        }
+      ]
+    }
+  ],
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "density": null,
+      "id": "holdout_overlook_look",
+      "kit": [
+        {
+          "condition": 0.69999999999999996,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.80000000000000004,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.80000000000000004,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 1
+          },
+          "id": "regional_map",
+          "item": "regional_map",
+          "paperMap": {
+            "x": 0,
+            "z": 0
+          }
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "sawn_plank",
+        "door_bar",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_metal_torch",
+        "cut_sheet_metal_saw",
+        "cut_small_sheet_torch",
+        "cut_small_sheet_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.69999999999999996,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.80000000000000004,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.80000000000000004,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "sawn_plank",
+          "door_bar",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_metal_torch",
+          "cut_sheet_metal_saw",
+          "cut_small_sheet_torch",
+          "cut_small_sheet_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "holdout",
+      "skills": {},
+      "startTimeGameTimeOfDay": "12:00",
+      "storeys": 1,
+      "wounds": []
+    }
+  ]
+}
