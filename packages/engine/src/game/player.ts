@@ -76,6 +76,7 @@ export const restorePlayer = (state: PlayerState): PlayerState => ({
   snipingAdsUid: state.snipingAdsUid,
   handlingPausedForKnockout: state.handlingPausedForKnockout,
   ladder: state.ladder && { ...state.ladder },
+  seat: state.seat && { ...state.seat },
 });
 
 export interface MoveIntent {

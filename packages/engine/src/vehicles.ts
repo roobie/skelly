@@ -36,6 +36,7 @@ export {
   yawForFacing,
 } from './core/vehicleProjection.ts';
 export { completeVehicleRemoval } from './core/vehicleRemoval.ts';
+export { driverSeatOf, type SeatPlace, type VehicleSeat } from './core/vehicleSeat.ts';
 export {
   type AntiRollBar,
   type BeamPose,

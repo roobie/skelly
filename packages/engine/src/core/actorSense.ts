@@ -32,8 +32,10 @@ export interface ContinuousSound extends SoundSource {
 }
 export interface PlayerSense {
   pos: Vec3;
-  /** When present, the solid player box used for hard movement collisions. */
+  /** When present, the player's box: what actor attacks meet, and, unless `seated`, a solid box bodies move against. */
   body?: Body | undefined;
+  /** The body rides a vehicle seat: it stands among no bodies and on no ground, so it obstructs nothing. */
+  seated?: boolean | undefined;
   /** Direction the player faces, in the x/z plane. */
   facing: Vec3;
   movement: PlayerMovement;

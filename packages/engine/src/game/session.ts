@@ -243,6 +243,7 @@ import {
   snapshotPlayer,
   steer,
 } from './player.ts';
+import { type LeaveOutcome, PlayerSeat, type SitOutcome } from './playerSeat.ts';
 import { selectPrimaryAction } from './primaryAction.ts';
 import { Quickbar } from './quickbar.ts';
 import { RestController } from './rest.ts';
@@ -1110,6 +1111,19 @@ export const createSession = (options: SessionOptions) => {
   };
   const vehicleParts = new VehicleParts(registry, inventory.vehicles, s);
   const reach = bindReach(reachPlayer, vehicleParts);
+  const playerSeat = new PlayerSeat(
+    {
+      registry,
+      vehicles: inventory.vehicles,
+      blockSize: s,
+      hipHeightMetres: claimed(registry.figures, 'player')!.hipHeightMetres,
+      solid: physicalSolid,
+      solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
+    },
+    restoredPlayer?.seat,
+  );
+  /** The player's body as other bodies and shutting parts meet it: none while it rides a seat inside its build. */
+  const bodyAmongBodies = (): Body | undefined => (playerSeat.occupied ? undefined : body);
   inventory.landing = (pos) => settleCell(pos, s, scale.minCy * CHUNK, physicalSolid);
   inventory.dropFeet = feet;
   inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
@@ -1777,6 +1791,7 @@ export const createSession = (options: SessionOptions) => {
     return {
       pos: [body.pos[0], body.pos[1], body.pos[2]] as Vec3,
       body: sim.dead || debug?.()?.noclip ? undefined : body,
+      seated: playerSeat.occupied !== undefined,
       facing: [-Math.sin(yaw), 0, -Math.cos(yaw)] as Vec3,
       movement: playerMovement(),
       stance: playerStance,
@@ -2593,7 +2608,7 @@ export const createSession = (options: SessionOptions) => {
     id: 'vehicle-standing',
     rate: PHYSICS_RATE,
     enabled: () => inventory.vehicles.unsettled,
-    tick: vehicleStanding({ inventory, blockSize: s, player: () => body, others: standingActorBodies }),
+    tick: vehicleStanding({ inventory, blockSize: s, player: bodyAmongBodies, others: standingActorBodies }),
   });
 
   /** A world sound that actors hear when its content gives it a noise. */
@@ -3086,7 +3101,8 @@ export const createSession = (options: SessionOptions) => {
       !sim.body.actionRefusal &&
       !traps.holds(undefined) &&
       !body.buried;
-    const intent = moving ? playerInput.intent : IDLE;
+    // A seated body rides its seat: it neither walks, jumps nor leans.
+    const intent = moving && !playerSeat.occupied ? playerInput.intent : IDLE;
     if (
       trapInterrupts.read().some((event) => event.kind === 'interrupt') ||
       intent.forward !== 0 ||
@@ -3196,11 +3212,27 @@ export const createSession = (options: SessionOptions) => {
       },
       Player,
     );
+    if (!moveBodyOffFoot(dt, pacedIntent)) {
+      advancePlayerBody(dt, time, pacedIntent);
+      leanAmount = limitLean(leanAmount);
+    }
+    advanceFloorLockedDrag();
+    cancelUnreachableDrag();
+  };
+
+  /**
+   * Moves a body that does not walk this step: a seated one stays where its seat put it, and a noclip one flies. Neither
+   * makes footsteps nor has a fall to land. False for a body on foot.
+   */
+  const moveBodyOffFoot = (dt: number, pacedIntent: MoveIntent): boolean => {
     const tools = debug?.();
-    if (tools?.noclip) {
-      footstepClock = advanceFootsteps(footstepClock, 'still', 0, senseTuning.footsteps).clock;
-      airbornePeakY = undefined;
-      tools.stepNoclip({
+    if (!(playerSeat.occupied || tools?.noclip)) {
+      return false;
+    }
+    footstepClock = advanceFootsteps(footstepClock, 'still', 0, senseTuning.footsteps).clock;
+    airbornePeakY = undefined;
+    if (!playerSeat.occupied) {
+      tools?.stepNoclip({
         body,
         scale,
         yaw: sampledInput().yaw,
@@ -3209,14 +3241,8 @@ export const createSession = (options: SessionOptions) => {
         descend: sampledInput().descending,
         dt,
       });
-      advanceFloorLockedDrag();
-      cancelUnreachableDrag();
-      return;
     }
-    advancePlayerBody(dt, time, pacedIntent);
-    leanAmount = limitLean(leanAmount);
-    advanceFloorLockedDrag();
-    cancelUnreachableDrag();
+    return true;
   };
 
   // The player is held still until there is ground under them. Inputs are locked
@@ -3229,7 +3255,8 @@ export const createSession = (options: SessionOptions) => {
     tick: (dt, time) => {
       lastPlayerStep = time;
       const tuning = claimed(registry.supportTuning, 'support');
-      if (refreshBurial(body, collapseSolid)) {
+      // The seat places the body inside its build, where terrain does not bury it.
+      if (!playerSeat.follow(body) && refreshBurial(body, collapseSolid)) {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
       const step = preparePlayerStep(dt, time);
@@ -3379,7 +3406,7 @@ export const createSession = (options: SessionOptions) => {
     registerDoorAction({
       queue,
       inventory,
-      player: () => body,
+      player: bodyAmongBodies,
       others: standingActorBodies,
       playWorldSound: playNoisyWorldSound,
       closeBlockedMessages: claimed(registry.ui, 'interface')!.doorCloseBlockedMessages,
@@ -3390,7 +3417,7 @@ export const createSession = (options: SessionOptions) => {
       parts: vehicleParts,
       blockSize: s,
       solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
-      player: () => body,
+      player: bodyAmongBodies,
       others: standingActorBodies,
       playWorldSound: playNoisyWorldSound,
     });
@@ -3594,6 +3621,7 @@ export const createSession = (options: SessionOptions) => {
       queue.cancel();
       releaseDeadCharacterHolds(sim.dead);
       retiredCharacters.push({ body, health: sim.body, character });
+      playerSeat.end();
       character = createSessionCharacter(registry, handedness, undefined, () => inventory.itemModifiers());
       inventory.replaceCharacter(character);
       body = createPlayerBody(scale, spawn, Player);
@@ -4006,6 +4034,19 @@ export const createSession = (options: SessionOptions) => {
       refuseCastForLadder();
       return refusal;
     },
+    /**
+     * The vehicle seat the player rides in. While seated the body follows the seat wherever its build is carried, and
+     * stands among no other bodies.
+     */
+    seat: {
+      get occupied() {
+        return playerSeat.occupied;
+      },
+      /** Seats the player in build `vehicleId`'s driver's seat. */
+      sit: (vehicleId: number): SitOutcome => playerSeat.sit(vehicleId, body),
+      /** Gets the player out beside the seat's build. */
+      leave: (): LeaveOutcome => playerSeat.leave(body),
+    },
     get playerEyeHeightMetres() {
       return playerEyeHeightMetres();
     },
@@ -4135,6 +4176,7 @@ export const createSession = (options: SessionOptions) => {
           snipingAdsUid: primaryFirearm()?.uid === snipingAdsUid ? snipingAdsUid : undefined,
           handlingPausedForKnockout,
           ladder: ladderHold.snapshotState(),
+          seat: playerSeat.snapshotState(),
         }),
         aim,
         survival,

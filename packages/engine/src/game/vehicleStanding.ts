@@ -7,7 +7,8 @@ import { buildCells } from '../core/vehicleProjection.ts';
 export interface VehicleStandingOptions {
   readonly inventory: Inventory;
   readonly blockSize: number;
-  readonly player: () => Body;
+  /** The player's body among the bodies a build may not close around; undefined while it sits in a seat. */
+  readonly player: () => Body | undefined;
   readonly others: () => Iterable<Body>;
 }
 

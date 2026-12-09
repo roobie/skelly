@@ -23,7 +23,8 @@ const doorOperation = (params: JobParams): DoorOperation => {
 export interface DoorActionOptions {
   queue: HandlingQueue;
   inventory: Inventory;
-  player: () => Body;
+  /** The player's body among the bodies a door shuts on; undefined while it sits in a seat. */
+  player: () => Body | undefined;
   others: () => Iterable<Body>;
   playWorldSound: (event: SoundEventId, position: Vec3) => void;
   /** What the refusal says, by who blocks the door; from the core ui content. */

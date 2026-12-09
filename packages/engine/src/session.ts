@@ -18,6 +18,7 @@ export {
 } from './game/config.ts';
 export type { DebugNoclipStep } from './game/debugNoclipStep.ts';
 export { observeRealFrame, type RealFrameObserver } from './game/frameDriver.ts';
+export type { LeaveOutcome, SitOutcome } from './game/playerSeat.ts';
 export { createSession, IDLE, PHYSICS_RATE, type Session, type SessionControls } from './game/session.ts';
 export {
   createSimulationStepper,

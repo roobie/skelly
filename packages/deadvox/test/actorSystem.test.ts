@@ -1501,6 +1501,21 @@ describe('shambler scenarios', () => {
     expect(result.clearOfSolid).toBe(true);
   });
 
+  it("walks through the player's body while it rides a seat, and meets it on foot", () => {
+    const walkAt = (seated: boolean) => {
+      const playerBody = createPlayerBody(SCALE, 4, 1, 0);
+      const system = new ActorSystem(senses(() => ({ ...player([24, 1, 0]), body: playerBody, seated })));
+      const actor = system.store.get(system.add(SHAMBLER, [0, 1, 0], [1, 0, 0]))!;
+      let overlapped = false;
+      run(system, 6, () => {
+        overlapped ||= boxesOverlap(actor.body, playerBody);
+      });
+      return { overlapped, passed: actor.body.pos[0] > 5, bodyX: playerBody.pos[0] };
+    };
+    expect(walkAt(false).overlapped, 'on foot').toBe(false);
+    expect(walkAt(true), 'seated').toEqual({ overlapped: true, passed: true, bodyX: 4 });
+  });
+
   it('stops a walking player at a standing shambler without stepping onto its body', () => {
     const { actor } = standing([2, 1, 0]);
     const playerBody = createPlayerBody(SCALE, 0, 1, 0);
