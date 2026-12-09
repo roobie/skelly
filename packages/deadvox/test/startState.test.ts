@@ -293,6 +293,7 @@ describe('debug and fixture starts', () => {
           damageCell: () => undefined,
           igniteCell: () => true,
           loseSupport: () => undefined,
+          switchOn: () => undefined,
         }),
       ).not.toThrow();
     }
@@ -310,7 +311,7 @@ describe('debug and fixture starts', () => {
       const body = new Body(claimed(registry.body, 'player')!);
       applyStartState(
         inventory,
-        { ...start, kit: [], wounds: [], blockDamage: [], fires: [], supportLoss: [] },
+        { ...start, kit: [], wounds: [], blockDamage: [], fires: [], supportLoss: [], switchedOn: [] },
         {
           fresh: true,
           character,

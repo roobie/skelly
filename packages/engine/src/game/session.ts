@@ -172,7 +172,7 @@ import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
 import type { ColumnSource } from '../core/site.ts';
 import { siteGenerationOf } from '../core/sitePalette.ts';
-import { type PlacedPowerDevice, SitePower } from '../core/sitePower.ts';
+import { type PlacedPowerDevice, type PowerControl, SitePower } from '../core/sitePower.ts';
 import {
   firearmShotPracticeSkill,
   firearmSteadinessSkill,
@@ -3490,6 +3490,10 @@ export const createSession = (options: SessionOptions) => {
   };
   bindCutting();
   const power = createSessionPower(options, sim, inventory, columnSupply.arrived);
+  /** Throws a piece's switch now; the player's control and a start's `switchedOn` both switch through it. */
+  const throwSwitch = (site: SitePower, control: PowerControl, enabled: boolean): void => {
+    site.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
+  };
   const lampReach = new LampReachCache(
     { world, entities, occluders: vehicleLight, isSightBlocking: isOpaque },
     isLightBlocking,
@@ -3666,7 +3670,7 @@ export const createSession = (options: SessionOptions) => {
       if (refusal) {
         return refusal;
       }
-      power.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
+      throwSwitch(power, control, enabled);
       return undefined;
     },
     chargerControl: (uid: number, operation: 'start' | 'stop'): string | undefined => {
@@ -4162,6 +4166,14 @@ export const createSession = (options: SessionOptions) => {
       body: sim.body,
       damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
       igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
+      switchOn: (furniture, at) => {
+        const control = power?.placedControl({ type: furniture, pos: at });
+        if (power && control) {
+          throwSwitch(power, control, true);
+          return;
+        }
+        return `no piece with a switch stands placed as "${furniture}" at ${at.join(',')}`;
+      },
     },
     restored !== undefined,
   );
