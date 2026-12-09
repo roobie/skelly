@@ -5,6 +5,7 @@ import { makeScale } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { PLAYER, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -46,6 +47,7 @@ const run = (
     lit: false,
     lightSeenFrom: 0,
     eyeHeightMetres: PLAYER.eye,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
   };
   const makeSystem = () =>
     new ActorSystem({

@@ -3,7 +3,7 @@ import type { CitySite } from './citySite.ts';
 import { worldOpaque, worldSolid } from './collision.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { raycast } from './raycast.ts';
-import { pileDistance, reachTuning } from './reach.ts';
+import { pileDistance, reachTuning, standingChestMetres } from './reach.ts';
 import { makeScale } from './scale.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import { sitePalette, terrainShapeOf } from './sitePalette.ts';
@@ -288,9 +288,14 @@ export class ScenarioRouteSpace {
     );
   }
 
+  /** A route stands its walker up at each point, so it reaches from the standing chest. */
+  private chestAbove(point: Readonly<Vec3>): Vec3 {
+    return [point[0], point[1] + standingChestMetres(this.site.registry) / TEMPLATE_BLOCK_SIZE, point[2]];
+  }
+
   visibleReach(point: Readonly<Vec3>, entity: BlockEntity): boolean {
-    const { chestHeightMetres, reachMetres } = reachTuning(this.site.registry);
-    const chest: Vec3 = [point[0], point[1] + chestHeightMetres / TEMPLATE_BLOCK_SIZE, point[2]];
+    const { reachMetres } = reachTuning(this.site.registry);
+    const chest = this.chestAbove(point);
     const target = chest.map((value, axis) =>
       Math.max(entity.pos[axis]!, Math.min(value, entity.pos[axis]! + entity.size[axis]!)),
     ) as Vec3;
@@ -298,14 +303,10 @@ export class ScenarioRouteSpace {
   }
 
   visibleGroundReach(point: Readonly<Vec3>, target: Readonly<Vec3>): boolean {
-    const { chestHeightMetres, reachMetres } = reachTuning(this.site.registry);
+    const { reachMetres } = reachTuning(this.site.registry);
     return (
       pileDistance(point, target, TEMPLATE_BLOCK_SIZE) <= reachMetres &&
-      this.visibleTarget(
-        [point[0], point[1] + chestHeightMetres / TEMPLATE_BLOCK_SIZE, point[2]],
-        target.map((value) => value + 0.5) as Vec3,
-        Number.POSITIVE_INFINITY,
-      )
+      this.visibleTarget(this.chestAbove(point), target.map((value) => value + 0.5) as Vec3, Number.POSITIVE_INFINITY)
     );
   }
 

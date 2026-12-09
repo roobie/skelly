@@ -40,7 +40,7 @@ export const layoutGround = (
   seed: number,
   layout: SiteLayoutDef,
   pieces: LayoutPieces,
-): { data: AuthoredGroundData; ways: ReturnType<typeof layoutApproaches> } => {
+): AuthoredGroundData => {
   const tuning = claimed(registry.siteGeneration, 'authoredSite');
   if (!tuning) {
     throw new Error('Missing authored site generation tuning');
@@ -50,7 +50,7 @@ export const layoutGround = (
   const vehicles = layout.vehicles ?? [];
   const ways = layoutApproaches(registry, layout, pieces.buildings);
   const placements = [...pieces.buildings, ...(pieces.slots ? [pieces.slots] : [])];
-  const data: AuthoredGroundData = {
+  return {
     blockSize: s,
     seed,
     topography: tuning.topography,
@@ -76,5 +76,4 @@ export const layoutGround = (
     })),
     approaches: ways.steps.map(({ surface, ...step }) => ({ ...step, surface: registry.blockIds.get(surface) })),
   };
-  return { data, ways };
 };

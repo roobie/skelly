@@ -13,6 +13,7 @@ import {
   physicsFor,
   playerSenseTuning,
   playerTuning,
+  standingChestMetres,
 } from '@skelly/engine/sim';
 import { makeScale, siteGenerationOf } from '@skelly/engine/world';
 import { readBundledPacks, readStackActorFigureFiles } from './readBundledPacks.ts';
@@ -123,6 +124,7 @@ const player: PlayerSense = {
   lit: false,
   lightSeenFrom: 40,
   eyeHeightMetres: 1.3,
+  chestHeightMetres: standingChestMetres(registry),
   stance: 'standing',
 };
 // A floor with one wall, so actors lose and regain sight of the player.

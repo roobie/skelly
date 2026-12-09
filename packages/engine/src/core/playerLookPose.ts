@@ -485,6 +485,14 @@ export const playerLookPose = ({
       : pitch,
   });
 
+/**
+ * The eye height above the feet the figure holds settled in a stance, looking level on level ground with no lean or
+ * sights. It is the one source for a stance's eye apart from the look: the posed eye only adds look, lean and sights to
+ * the same pose, so retuning a stance's pose moves every reader of this with it.
+ */
+export const settledEyeMetres = (figure: FigureDef, models: Models, stance: PlayerStance): number =>
+  playerLookPose({ figure, models, pitch: 0, stance }).eye[1];
+
 export const playerEyePosition = ({
   feet,
   blockSize,

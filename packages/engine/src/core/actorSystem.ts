@@ -516,11 +516,12 @@ const OBSTACLE_LOOKAHEAD_METRES = 0.7;
 const spitOrigin = (actor: Actor, id: EntityId, scene: ActorPoseScene): Vec3 =>
   posedMouth({ ...actorPoseInputFor(actor, id, scene), spitProgress: 1 });
 
-/** The chest follows the stance through the eye height, so crouching behind low cover lowers the spit's target. */
-const spitChest = (player: PlayerSense, tuning: SenseDef, blockSize: number): Vec3 => {
-  const metres = player.eyeHeightMetres * tuning.chestEyeFraction;
-  return [player.pos[0], player.pos[1] + metres / blockSize, player.pos[2]];
-};
+/** The chest follows the stance, so crouching behind low cover lowers the spit's target. */
+const spitChest = (player: PlayerSense, blockSize: number): Vec3 => [
+  player.pos[0],
+  player.pos[1] + player.chestHeightMetres / blockSize,
+  player.pos[2],
+];
 
 /** The mouth-to-chest line at release, by the same rule as a melee strike. */
 const spitLineClear = (origin: Vec3, chest: Vec3, isSolid: RayAt): boolean => clearLine(origin, chest, isSolid);
@@ -1934,7 +1935,7 @@ export class ActorSystem {
       if (actor.spitWindup > 0) {
         return;
       }
-      const chest = spitChest(player, this.options.tuning, blockSize);
+      const chest = spitChest(player, blockSize);
       const origin = spitOrigin(actor, scratch.id, this.poseScene);
       if (!spitLineClear(origin, chest, this.options.rayCells ?? isSolid)) {
         return;

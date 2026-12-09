@@ -38,6 +38,8 @@ const fixtureData = (): ContentFile => ({
   blocks: [floor],
   blockMaterials: [fixtureBlockMaterial(floor.id)],
   inventory: [...base.inventory.values()],
+  // Ground loot is checked for a standing body's reach, which starts at its chest.
+  player: [...base.player.values()],
   items: [
     {
       id: 'fixture_allowed',
@@ -289,6 +291,12 @@ describe('ground loot', () => {
       buildRegistry([{ source: 'stock-fixture', data }]).issues.map(({ path }) => path.replace(PIECES_PATH, ''));
     expect(paths(stocked('fixture_wrong_usage'))).toEqual(['[0].items[0].item']);
     expect(paths(stocked('fixture_allowed', 'fixture_board'))).toEqual(['[0].items']);
+  });
+
+  it('refuses ground loot it cannot check for want of a body to reach it from', () => {
+    const { registry, placement } = fixture(false);
+    const issues = templateGroundLootIssues({ ...registry, player: new Map() }, placement.template);
+    expect(issues.map(([path]) => path)).toEqual(['.groundLoot']);
   });
 
   it('keeps anchors out of reserved circulation and route poses', () => {
