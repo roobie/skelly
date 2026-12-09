@@ -28,13 +28,16 @@ import type { Placement, Turn } from '@skelly/engine/internal/core/templates.ts'
 import { placedPort, portsMate, unturned } from '@skelly/engine/internal/core/templates.ts';
 import { gameHours } from '@skelly/engine/internal/core/time.ts';
 import { parkedOutline, yawForFacing } from '@skelly/engine/internal/core/vehicleProjection.ts';
-import { makeScale } from '@skelly/engine/world';
+import { createWorldSetup, makeScale } from '@skelly/engine/world';
+import { ChunkMeshes } from '@skelly/presentation/render';
 import { parse, safeParse } from 'valibot';
 import { expect, it } from 'vitest';
 import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
 import { buildFixtureRegistry, fixtureLootContext } from './economyFixtures.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
+import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { fixtureScenario, fixtureScenarioSources, fixtureStartRow } from './fixtures/scenario.ts';
+import { configFromUrl } from './fixtures/startupContent.ts';
 
 // The fixture kit's route assembly, which an ask names by id as a layout building does.
 const { damageKinds: _, ...KITS } = JSON.parse(
@@ -596,6 +599,31 @@ it('appends the director’s waves to the compiled rules, each released at an ed
       expect(effect.at).toEqual(anchors.approach_a);
     }
   }
+});
+
+// The scenario row holds only the authored rules; the director's waves exist only in the composition, so the factory
+// must run on the rules the site composed.
+it('starts a composed site through the world factory on the spawn and event rules the composer lays out', () => {
+  const scenario = withWaves(wavesFixture());
+  const loaded = load(scenario);
+  expect(loaded.issues).toEqual([]);
+  const admitted = loaded.registry.scenarios.get(scenario.id) as ComposedSiteDef;
+  const original = configFromUrl();
+  // The fixture content claims no graphics tuning, which the factory's streamer reads.
+  const registry = { ...loaded.registry, graphics: original.content.registry.graphics };
+  const config = {
+    ...original,
+    seed: 11,
+    site: admitted.id,
+    startId: fixtureStartRow().id,
+    content: { ...original.content, registry, issues: [] },
+  };
+  const setup = createWorldSetup(config, new ChunkMeshes(config.scale.blockSize, registry), quietMesherSource());
+  const { layout, eventRules } = composeLayout(config.seed, registry, admitted);
+  expect(eventRules.length).toBeGreaterThan(admitted.eventRules.length);
+  expect(setup.spawn.pos).toEqual(layout.player.position);
+  expect(setup.site?.eventRules).toEqual(eventRules);
+  expect(setup.scenario?.eventRules).toEqual(eventRules);
 });
 
 it.each([
@@ -1307,6 +1335,23 @@ it("refuses an ask's vehicle standing on its building, a fill its blueprint lack
   expect(result.issues?.map(({ message }) => message)).toContain('vehicles need a template');
 });
 
+it("carries an ask's parked vehicle wear and fills into the layout as authored", () => {
+  const { registry: subset } = buildFixtureRegistry(parkedVehicleSources());
+  const blueprint = subset.vehicleBlueprints.values().next().value!;
+  const [tank, vessel, liquid] = blueprint.fittings.flatMap(({ id, part }) => {
+    const found = subset.items.get(part)?.vessel;
+    return found && found.accepts !== 'any' ? [[id, found, found.accepts[0]!] as const] : [];
+  })[0]!;
+  const authored = {
+    wear: { [blueprint.fittings[0]!.id]: 0.5 },
+    liquids: { [tank]: { liquid, volumeMicrolitres: vessel.capacityMicrolitres - 1 } },
+  };
+  const { scenario, load: loadParking } = parkingScenario(authored);
+  const { registry, issues } = loadParking();
+  expect(issues).toEqual([]);
+  expect(composeLayout(11, registry, scenario).layout.vehicles).toEqual([expect.objectContaining(authored)]);
+});
+
 /** The lane scenario's registry with the fixture vehicles loaded, and the first blueprint's unturned outline. */
 const vehicleRoads = (scenario: ComposedSiteDef) => {
   const vehicles = parkedVehicleSources();
@@ -1667,6 +1712,32 @@ it("keeps a place ask after a compound out of the compound's whole cell, not onl
   }
   expect(refusal).toBeInstanceOf(ComposedSiteRefusal);
   expect((refusal as ComposedSiteRefusal).refused.ask).toBe('home');
+});
+
+it("holds a compound's whole cell against a fill after it, so the fill builds nothing there", () => {
+  const scenario = withAsks([
+    yardAsk(),
+    { kind: 'fill', id: 'land', cellMetres: YARD_CELL, rest: { pool: 'fixture_pool' } },
+  ]);
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const { layout, composition } = composeLayout(11, registry, scenario);
+  const { rect } = composition.compounds.find(({ ask }) => ask === 'yard')!;
+  const { x0, z0 } = scenario.bounds;
+  const column = Math.floor((rect.x0 - x0) / YARD_CELL);
+  const row = Math.floor((rect.z0 - z0) / YARD_CELL);
+  const { cells } = composition.fills[0]!;
+  expect(cells.find((cell) => cell.column === column && cell.row === row)?.outcome).toBe('held');
+  const cellRect = {
+    x0: x0 + column * YARD_CELL,
+    z0: z0 + row * YARD_CELL,
+    x1: x0 + (column + 1) * YARD_CELL,
+    z1: z0 + (row + 1) * YARD_CELL,
+  };
+  const filled = layout.buildings.filter((_building, index) => composition.buildings[index]?.role === 'cell');
+  expect(filled.length, 'the fill builds in other cells').toBeGreaterThan(0);
+  const inCell = filled.filter((building) => rectsOverlap(buildingFootprint(registry, building), cellRect));
+  expect(inCell, "fill buildings in the compound's cell").toEqual([]);
 });
 
 it.each([

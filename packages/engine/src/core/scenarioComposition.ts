@@ -494,6 +494,9 @@ const askSources = (registry: Registry, ask: ComposedSiteDef['asks'][number]): s
   if (ask.kind === 'place' && ask.template !== undefined) {
     return [ask.template];
   }
+  if (ask.kind === 'roads') {
+    return [];
+  }
   return poolSources(
     registry,
     ask.kind === 'place' ? [ask.pool!] : [...ask.mix.map(({ pool }) => pool), ask.rest.pool],

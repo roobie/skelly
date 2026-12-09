@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you change saved-body placement, ground-derived reload alignment or simulation-time rot
+  - you change saved-body placement, ground-derived reload alignment, simulation-time rot or body budget eviction
   - you change death, new-character admission, shared scenario history or reentry grants
   - you change explosive fuse ownership, burial or detonation locations
   - you change shared item-source refusal or carried-item guidance
@@ -675,7 +675,10 @@ Authored and killed bodies therefore share one saved owner for looks, wounds, wo
 and carried stock, including pocket contents. Furniture must not remain a second owner.
 See `packages/engine/src/core/deadBody.ts`, `DeadBody`,
 `packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
-`packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
+`packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`. An authored body leaves
+no piece behind, so a route certificate checks stock promised on it the way play reaches it: at the
+box the body is searched in. See `packages/engine/src/core/scenarioRoute.ts`,
+`ScenarioRouteSpace.holderReach`.
 
 Worn eligibility has one boundary for content admission and saved owners so an
 item cannot be admitted as a garment by one path and refused by another. Owner
@@ -714,11 +717,13 @@ without room goes with it, just as other actor drops do. See
 `packages/engine/src/core/inventory.ts`, `Inventory.rotDeadBodies`, and
 `packages/engine/src/game/session.ts`, `placeActorDrop`.
 
-A picture budget must never leave invisible searchable kit. Saved-body lifetime
-therefore belongs to the content-sized owner budget: eviction purges body and all
-its kit together; drawing only reads surviving records. Content also decides whether
-an empty body remains. Authored origin claims survive eviction so revisiting a site
-cannot regenerate its body or kit. See `packages/engine/src/core/inventory.ts`,
+A picture budget must never leave invisible searchable kit, and it must not be a
+second way for kit to leave the world: a route can rely on an item a body holds.
+Saved-body lifetime therefore belongs to the content-sized owner budget, and over it
+the oldest bodies rot at once, so rot alone decides where their kit lands; drawing
+only reads surviving records. Content also decides whether an empty body remains.
+Authored origin claims survive eviction so revisiting a site cannot regenerate its
+body or kit. See `packages/engine/src/core/inventory.ts`,
 `Inventory.enforceBodyBudget` and `Inventory.purgeEmptyDeadBodies`.
 
 ### Ladders and hatches
@@ -3574,8 +3579,8 @@ outfits must not become a military-economy loophole. See
 Incapacitation retains live ownership. Lethal damage and finishing move every worn
 and carried tree onto the saved body, preserving item identity, condition and contents
 while emptying the source. Search is explicit and persists through reload; taking a
-piece removes that same tree from its body owner. A body budget evicts kit with the
-record, never leaving an invisible search target. See
+piece removes that same tree from its body owner. A body over the budget rots at once,
+so its kit drops to the ground and never stays as an invisible search target. See
 `packages/engine/src/core/deadBody.ts`, `deadActor`,
 `packages/engine/src/core/inventory.ts`, `Inventory.retireActor`, and
 `packages/engine/src/game/session.ts`, `searchDeadBody`.
@@ -3792,7 +3797,7 @@ crouch rules. See `packages/engine/src/core/agentPerception.ts`, `hearingTier`, 
 - **Attention and attacks:** Sight and hearing remain the authorities for choosing targets, so interest chaining must not replace visible prey. Far-hearing direction stays uncertain: a grounded listener projects it onto known terrain rather than learning the source's height. See `packages/engine/src/core/agentPerception.ts`, `seesPlayer` and `farBearingTarget`; and `packages/engine/src/core/actorMotion.ts`, `withinAttackReach`.
 - **Background steps:** Background zombies beeline in big, cheap steps. Each type's content caps how far one step moves it, because that cap, not the chase speed, sets how fast a fast type closes in while unseen. The background tick rate stays in code: it is the scheduler's cadence, saved with its phase, so it is engine timing rather than tuning. See `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickBackground`.
 - **Distant attention and noise persistence:** Solar preference must not replace an active noise target. Distance alone must not make an unseen zombie pursue the player. See `packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes`; and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickBackground`.
-- **Horde membership:** A horde query walks only its own members, because scanning the whole store for each member makes calm hordes quadratic, and waves and crowds multiply both factors. Membership changes only where actors enter and leave the store, so the actor lifecycle owner keeps it, and no rebuild has to rediscover what that owner already knows. A chase is recorded the moment it starts: a summary refreshed once per update would let calm members wander off a sighting their group made that update. Members keep store order, so sums and the first member's tuning, and with them saves and replays, match a full scan. See `packages/engine/src/core/agentHorde.ts`, `AgentHorde.join`; `packages/engine/src/core/actorSystem.ts`, `ActorSystem.die`; and `packages/engine/src/core/agent.ts`, `AgentController.setMode`.
+- **Horde membership:** A horde query walks only its own members, because scanning the whole store for each member makes calm hordes quadratic, and waves and crowds multiply both factors. Only a member that can still act takes part in its horde's decisions: a downed body keeps its horde and kit, but it no longer chases, senses light or pulls the group's centre, because nothing it could do would end a chase it held. Membership changes only where actors enter or leave the store or go down, so the actor lifecycle owner keeps it, and no rebuild has to rediscover what that owner already knows; a restore applies the same rule to saved bodies. A chase is recorded the moment it starts: a summary refreshed once per update would let calm members wander off a sighting their group made that update. Members keep store order, so sums and the first member's tuning, and with them saves and replays, match a full scan. See `packages/engine/src/core/agentHorde.ts`, `AgentHorde.join`; `packages/engine/src/core/actorSystem.ts`, `ActorSystem.die` and `ActorSystem.incapacitate`; and `packages/engine/src/core/agent.ts`, `AgentController.setMode`.
 - **Stimulus memory:** An individual's unreachable stimuli must not hold attention forever, and loading must not restart the wait. The choice between real time and game time remains open for BR's decision. A horde keeps a heard target until it reaches it instead (`docs/holdout.md`, "Waves and attention"). See `packages/engine/src/core/schema/actors.ts`, `ActorSchema`; and `packages/engine/src/core/agent.ts`, `AgentController.forgetIndividualStimulus`.
 - **Background cadence persistence:** Save/load resumes the background scheduler's actor phase so a mid-cycle save does not reorder attention and movement updates. See `zombie-background` in `packages/engine/src/game/session.ts`.
 
@@ -4414,17 +4419,16 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   through its phases over about a month of game days. On a clear night near
   full moon you can see shapes and find your way outdoors without a light; on
   a new moon, or when it's overcast, you can't. Clouds hide the moon and stars.
-- **Voxel light**: light spread through the block grid, so that inside buildings
-  it's pitch black at night and dim by day, lit only by what comes in through
-  doors and windows. Only diffuse sky light goes through the grid
-  (`packages/presentation/src/render/skylight.ts`, `Skylight`). The sun and the carried beam are lit
-  on their own, and carried or dropped sources are the pool's shadowless point
-  lights (`packages/presentation/src/render/lightPool.ts`, `LightPool`; see "Light"). The actor's
-  hands receive world lighting rather than a camera-specific lighting copy, so
-  they must not glow in enclosed dark spaces; see `packages/presentation/src/render/skylight.ts`,
-  `Skylight`, and `packages/presentation/src/render/playerFigure.ts`, `PlayerMeshes`. Light from torches, lamps and hot
-  zombies through the grid is planned for Slice 4a, with
-  the interior light "Light" describes.
+- **Voxel light**: inside buildings it's pitch black at night and dim by day,
+  lit only by what comes in through doors and windows, so carried light is
+  worth having. Only diffuse sky light spreads through the block grid; see
+  `packages/presentation/src/render/skylight.ts`, `Skylight`. Every other
+  source is lit on its own and kept out of walls for the reasons in
+  `DESIGN.md`, "Light"; see `packages/presentation/src/render/lightPool.ts`,
+  `LightPool`, and `packages/presentation/src/render/shadows.ts`, `Shadows`.
+  The actor's hands receive world lighting rather than a camera-specific
+  lighting copy, so they must not glow in enclosed dark spaces; see
+  `packages/presentation/src/render/playerFigure.ts`, `PlayerMeshes`.
 - **Far terrain:** chunks beyond the near radius switch to low-detail meshes.
   The targets are 128 m near detail and 512 m or more of far terrain; to be
   measured.
