@@ -25,6 +25,12 @@
       "priority": 1
     },
     {
+      "demandWatts": 500,
+      "id": "floodlight",
+      "kind": "consumer",
+      "priority": 1
+    },
+    {
       "demandWatts": 100,
       "id": "lab_machine",
       "kind": "consumer",

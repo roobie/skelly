@@ -23,7 +23,10 @@ describe('site map debug-game link', () => {
     const selection = selectBundledMods(productModIntake, [], [], { startMod: startModFromUrl(query) });
     expect(selection.issues).toEqual([]);
     const linked = selection.content.registry.starts.get(selection.content.startModStart!)!;
-    expect(linked).toMatchObject({ site: start.site, kit: start.kit });
+    // The map builds a city on the start's storeys and density, so the link must carry both.
+    expect(start).toHaveProperty('storeys');
+    expect(start).toHaveProperty('density');
+    expect(linked).toMatchObject({ site: start.site, kit: start.kit, storeys: start.storeys, density: start.density });
     expect(linked.startTimeGameTimeOfDay).toBe(start.startTimeGameTimeOfDay);
     expect(configFromUrl(query, hash)).toMatchObject({
       seed: 73,

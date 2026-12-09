@@ -249,7 +249,7 @@ describe('one finished city plan', () => {
       });
       const site = new CitySite(73, cityRegistry, scale, plan);
       const { actors, hordes } = scenarioCityPopulation(site, scenario);
-      return { spawns: [...actors.values()].flat(), hordes: [...hordes.values()].flat() };
+      return { spawns: actors, hordes };
     };
 
     it('spawns each composed event marker once', () => {
@@ -357,8 +357,7 @@ describe('one finished city plan', () => {
       expect(markers.length).toBeGreaterThan(0);
       const { actors } = scenarioCityPopulation(site, scenario);
       for (const marker of markers) {
-        const spawns = actors.get(`${toChunk(marker.pos[0])},${toChunk(marker.pos[2])}`) ?? [];
-        expect(spawns.filter((spawn) => spawn.pos.join(',') === marker.pos.join(','))).toHaveLength(1);
+        expect(actors.filter((spawn) => spawn.pos.join(',') === marker.pos.join(','))).toHaveLength(1);
       }
     });
 

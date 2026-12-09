@@ -26,7 +26,16 @@ export interface SweepShown {
   colours: ReadonlyMap<string, string>;
 }
 
-const OUTLIER_ORDER: readonly SweepOutlier['reason'][] = ['refused', 'error', 'crowded', 'short', 'near', 'far', 'gap'];
+const OUTLIER_ORDER: readonly SweepOutlier['reason'][] = [
+  'refused',
+  'error',
+  'crowded',
+  'short',
+  'near',
+  'far',
+  'gap',
+  'relief',
+];
 
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) => {
   const created = document.createElement(tag);

@@ -3,7 +3,7 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 // The Holdout land with no wave due, so a walk between destinations is never cut short. The scenario entry replaces
 // the Holdout pack's own, so the destinations stay the one authored value.
 {
-  scenarios: [site.scenario(site.waveDay) + { eventRules: [] }],
+  scenarios: [site.scenario(null)],
   starts: [kit.fixture + kit.notSiteDefault + {
     id: 'holdout_destinations_look',
     site: 'holdout',

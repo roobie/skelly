@@ -15,6 +15,8 @@ export interface SweepRecord {
   destinations: { group: string; pool: string | undefined; distance: number; bearing: number }[];
   /** Each fill row's counts, with how many of its cells were crowded or left short. */
   rows: { ask: string; pool: string; asked: number; placed: number; crowded: number; short: number }[];
+  /** Each relief row's forms or bodies asked for and drawn. */
+  relief: { row: string; asked: number; drawn: number }[];
 }
 
 /** One seed's record from building its site; a refusal is a record, and so is any other failure. */
@@ -23,7 +25,13 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
   try {
     site = build();
   } catch (error) {
-    return { seed, error: error instanceof Error ? error.message : String(error), destinations: [], rows: [] };
+    return {
+      seed,
+      error: error instanceof Error ? error.message : String(error),
+      destinations: [],
+      rows: [],
+      relief: [],
+    };
   }
   const rows = (site.composition?.fills ?? []).flatMap(({ ask, rows: fillRows, cells }) =>
     fillRows.map(({ fillRow, pool, asked, placed }) => {
@@ -45,12 +53,13 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
       fromStart ? [{ group, pool, distance: fromStart.distance, bearing: fromStart.bearing }] : [],
     ),
     rows,
+    relief: (site.composition?.relief ?? []).map(({ row, asked, drawn }) => ({ row, asked, drawn })),
   };
 };
 
 type KeyKind = 'every' | 'place' | 'class';
 
-type SweepOutlierReason = 'refused' | 'crowded' | 'short' | 'near' | 'far' | 'gap' | 'error';
+type SweepOutlierReason = 'refused' | 'crowded' | 'short' | 'near' | 'far' | 'gap' | 'error' | 'relief';
 
 export interface SweepOutlier {
   seed: number;
@@ -344,11 +353,24 @@ export const sweepSummary = (unordered: readonly SweepRecord[]): SweepSummary =>
   const errors = records.flatMap(({ seed, error }): SweepOutlier[] =>
     error === undefined ? [] : [{ seed, reason: 'error', detail: error }],
   );
+  // Relief shapes the land and no destination depends on it, so a row left short flags the seed on the every-row.
+  const relief = built.flatMap(({ seed, relief: rows }): SweepOutlier[] => {
+    const short = rows.filter(({ asked, drawn }) => drawn < asked);
+    return short.length > 0
+      ? [
+          {
+            seed,
+            reason: 'relief',
+            detail: short.map(({ row, asked, drawn }) => `${row} ${drawn} of ${asked}`).join(', '),
+          },
+        ]
+      : [];
+  });
   return {
     seeds: records.length,
     built: built.length,
     refused: records.filter(({ refused }) => refused).map(({ seed }) => seed),
     errored: records.filter(({ error }) => error !== undefined).map(({ seed }) => seed),
-    keys: [keySummary(records, built, every, errors), ...keys],
+    keys: [keySummary(records, built, every, [...errors, ...relief]), ...keys],
   };
 };

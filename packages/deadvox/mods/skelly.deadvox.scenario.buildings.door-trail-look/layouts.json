@@ -35,7 +35,7 @@
         {
           "centre": [1.5, 3.5],
           "kind": "hill",
-          "radii": [7, 7],
+          "radii": [10, 10],
           "rise": 3
         }
       ],

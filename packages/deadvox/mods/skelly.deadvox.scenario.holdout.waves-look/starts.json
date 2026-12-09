@@ -1,0 +1,415 @@
+{
+  "scenarios": [
+    {
+      "anchors": [
+        {
+          "clearOf": ["building"],
+          "id": "north_road",
+          "kind": "edge",
+          "minDistance": 12,
+          "side": "n",
+          "spawnMarginMetres": 10,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["building"],
+          "id": "east_road",
+          "kind": "edge",
+          "minDistance": 12,
+          "side": "e",
+          "spawnMarginMetres": 10,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["building"],
+          "id": "south_road",
+          "kind": "edge",
+          "minDistance": 12,
+          "side": "s",
+          "spawnMarginMetres": 10,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["building"],
+          "id": "west_road",
+          "kind": "edge",
+          "minDistance": 12,
+          "side": "w",
+          "spawnMarginMetres": 10,
+          "woodlandDensityFloor": 0.10000000000000001
+        }
+      ],
+      "asks": [
+        {
+          "at": [0, 0],
+          "id": "pad",
+          "kind": "place",
+          "template": "wave_look_pad"
+        }
+      ],
+      "body": "player",
+      "bounds": {
+        "x0": -24,
+        "x1": 24,
+        "z0": -24,
+        "z1": 24
+      },
+      "compression": "player",
+      "decalLimit": 48,
+      "ground": 21,
+      "guarantee": {},
+      "hordeCountBudget": 8,
+      "id": "holdout_waves_look",
+      "kind": "composedSite",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "outbreakAgeGameHours": 24,
+      "placement": {
+        "apronMetres": 2,
+        "attempts": 100
+      },
+      "population": {
+        "authoredMarkers": false,
+        "roaming": []
+      },
+      "settlementKind": "rural",
+      "start": {
+        "ask": "pad"
+      },
+      "waves": {
+        "beats": [
+          {
+            "firstSlot": 0,
+            "gaps": [
+              {
+                "slots": 1,
+                "weight": 1
+              }
+            ],
+            "id": "look",
+            "share": [0.80000000000000004, 1],
+            "within": {
+              "fromGameHours": 0.050000000000000003,
+              "toGameHours": 0.10000000000000001
+            }
+          }
+        ],
+        "edges": ["north_road", "east_road", "south_road", "west_road"],
+        "horizonGameHours": 1.5,
+        "roster": [
+          {
+            "actor": "shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "crawler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "farmer_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "worker_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "medic_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "military_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "runner",
+            "cost": 2,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "acid_zombie",
+            "cost": 6,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "brute_shambler",
+            "cost": 8,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "leaper",
+            "cost": 8,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "amalgam",
+            "cost": 24,
+            "most": 2,
+            "unlockGameHours": 0
+          }
+        ],
+        "slotGameHours": 0.25,
+        "threat": [
+          {
+            "atGameHours": 0,
+            "threat": 40
+          }
+        ]
+      },
+      "woodlands": []
+    }
+  ],
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "density": null,
+      "id": "holdout_waves_look",
+      "kit": [
+        {
+          "condition": 0.69999999999999996,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.80000000000000004,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.80000000000000004,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "hand",
+            "role": "dominant"
+          },
+          "id": "shotgun",
+          "item": "pump_shotgun"
+        },
+        {
+          "count": 40,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 0
+          },
+          "id": "buckshot",
+          "item": "shell_12_gauge_00_buck"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "sawn_plank",
+        "door_bar",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_metal_torch",
+        "cut_sheet_metal_saw",
+        "cut_small_sheet_torch",
+        "cut_small_sheet_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.69999999999999996,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.80000000000000004,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.80000000000000004,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "sawn_plank",
+          "door_bar",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_metal_torch",
+          "cut_sheet_metal_saw",
+          "cut_small_sheet_torch",
+          "cut_small_sheet_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "holdout_waves_look",
+      "skills": {},
+      "startTimeGameTimeOfDay": "12:00",
+      "storeys": 1,
+      "wounds": []
+    }
+  ],
+  "templates": [
+    {
+      "access": {
+        "entrance": [2, 1, 2],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "id": "wave_look_pad",
+      "layers": [
+        ["====", "====", "====", "===="],
+        ["....", "....", "....", "...."],
+        ["....", "....", "....", "...."],
+        ["....", "....", "....", "...."],
+        ["....", "....", "....", "...."],
+        ["....", "....", "....", "...."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "dirt"
+      },
+      "size": [4, 6, 4]
+    }
+  ]
+}

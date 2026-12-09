@@ -6312,6 +6312,7 @@
           "shiftSimSeconds": 0.25,
           "slipSimSeconds": 1.5
         },
+        "lowRange": 2.721311475409836,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7783,6 +7784,7 @@
           "shiftSimSeconds": 0.40000000000000002,
           "slipSimSeconds": 1.5
         },
+        "lowRange": 2.7200000000000002,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,

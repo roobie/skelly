@@ -94,6 +94,17 @@ describe('drive controls', () => {
     expect(controls.step(NO_KEYS).shift).toBeUndefined();
   });
 
+  it('sends a change of range from its key with the next step alone, and none from a key pressed in a replay', () => {
+    const controls = new DriveControls();
+    expect(controls.press('debug.drive-range')).toBe(true);
+
+    expect(controls.step(NO_KEYS).changeRange).toBe(true);
+    expect(controls.step(NO_KEYS).changeRange).toBeUndefined();
+    controls.replay();
+    expect(controls.press('debug.drive-range')).toBe(true);
+    expect(controls.step(NO_KEYS).changeRange).toBeUndefined();
+  });
+
   it('centres the wheel, closes the pedal, forgets an unsent shift and a throttle press, and keeps the setting on reset', () => {
     const controls = new DriveControls();
     controls.press('debug.drive-throttle-down');
