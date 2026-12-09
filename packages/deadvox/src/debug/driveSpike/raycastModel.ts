@@ -430,8 +430,9 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   /**
    * One band through the step, on the ground under those of its wheels `grounds` has one for, or in the air: the speed
    * its surface ends at, the speed every tyre's push was worked out from, and each wheel on the ground's push
-   * (`packages/engine/src/core/vehicleWheel.ts`, `bandStep`). A sprocket drives and brakes the band, not a wheel, so the band takes its wheels' torques together and
-   * passes them to the ground through every contact at one speed, each as far as its own grip lets it.
+   * (`packages/engine/src/core/vehicleWheel.ts`, `bandStep`). A sprocket drives and brakes the band, not a wheel, so the
+   * band takes its wheels' torques together and passes them to the ground through every contact at one speed, each as
+   * far as its own grip lets it.
    */
   const stepBand = (
     input: DriveInput,
