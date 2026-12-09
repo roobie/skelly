@@ -45,7 +45,7 @@ export interface PoweredLight {
   readonly body?: { readonly min: Vec3; readonly max: Vec3 };
 }
 
-/** A producing module's hum, standing at its housing's footprint centre: what actors hear and what audio loops. */
+/** A producing source's hum, standing at its piece's footprint centre: what actors hear and what audio loops. */
 export interface PoweredSound extends ContinuousSound {
   readonly sound: SoundId;
 }
@@ -207,7 +207,7 @@ export class SitePower {
         this.lamps.push({ id, device, light, lit: () => this.network.isPowered(id) });
       }
       const source = registry.powerDevices.get(spec.device)!;
-      if (source.kind === 'inexhaustible' && source.hum) {
+      if ('hum' in source && source.hum) {
         const [width, , depth] = rotatedSize(def.size, rotationOf(device.entitySpec ?? { facing: 'n' }));
         const [x, y, z] = device.pos;
         const pos: Vec3 = [x + width / 2, y, z + depth / 2];
@@ -529,7 +529,10 @@ export class SitePower {
     return { kind: 'dark', body: standing?.light.body };
   }
 
-  /** One hum per module that produces now, so a switched-off, serviced or failed module is silent at that boundary. */
+  /**
+   * One hum per source that produces now, so a switched-off, dry, moved, serviced or failed source is silent at that
+   * boundary. Only sources with a hum are listed, so the cost follows them, not the site's pieces.
+   */
   sounds(): PoweredSound[] {
     return this.hums.filter(({ key }) => this.network.isProducing(key));
   }
