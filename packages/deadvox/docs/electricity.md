@@ -237,6 +237,8 @@ caller cannot edit live energy through saved data. See `packages/engine/src/core
 A piece without an authored device is saved only once its state differs from what loading derives for it, as
 untouched housing parts are (`docs/decisions/0011-lazy-part-state.md`, "Scope"). Every powered piece a column
 furnishes joins the network, so saving each would grow the save with every explored building rather than with what
-the player changed, against the explored-area save budget (`DESIGN.md`, "Edits persist"). An authored device is
-always saved: the site's placements fix how many there are, so they do not grow with exploration. See `packages/engine/src/core/sitePower.ts`,
-`SitePower.snapshot`.
+the player changed, against the explored-area save budget (`DESIGN.md`, "Edits persist"). Loading derives a piece's
+starting state and the block the balance puts on a consumer it cannot serve, but only where no store on its grid holds
+energy: there, a consumer waiting for full stores keeps its record, or loading would restart it from a part-charged
+store and lose the wait `docs/electricity.md`, "Dispatch and storage", sets. An authored device is always saved: the site's placements fix how many there are, so
+they do not grow with exploration. See `packages/engine/src/core/sitePower.ts`, `SitePower.snapshot`.

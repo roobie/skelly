@@ -906,22 +906,20 @@ export class SitePower {
   }
 
   /**
-   * Whether loading derives a piece's state without its record: its type's initial state, unpowered, and restart-blocked
-   * only while it asks for power, since the balance on load blocks every consumer it cannot serve.
+   * Whether loading derives a piece's state without its record: the state its type starts in, which load's balance may
+   * only change by blocking a consumer it cannot serve. That block is reproduced only where no store on the grid holds
+   * energy, since a store with energy would restart an unblocked consumer at once (`src/core/power.ts`,
+   * `PowerNetwork.storageAllowed`); a blocked consumer on such a grid keeps its record.
    */
   private derivedOnLoad(state: PowerDeviceState): boolean {
     const member = this.members.get(state.id);
     if (member?.uid === undefined) {
       return false;
     }
-    const initial = this.initialState(member);
-    return (
-      state.enabled === initial.enabled &&
-      state.fuelUnits === initial.fuelUnits &&
-      state.storedMicrojoules === initial.storedMicrojoules &&
-      !state.powered &&
-      (!state.restartBlocked || this.network.requests(state.id))
-    );
+    const reblocked = state.restartBlocked && this.network.requests(state.id) && !this.network.load(state.id).stored;
+    const loaded: PowerDeviceState = { ...this.initialState(member), ...(reblocked ? { restartBlocked: true } : {}) };
+    const fields = new Set([...Object.keys(state), ...Object.keys(loaded)] as (keyof PowerDeviceState)[]);
+    return [...fields].every((field) => state[field] === loaded[field]);
   }
 
   isPowered(device: PlacedPowerDevice): boolean {

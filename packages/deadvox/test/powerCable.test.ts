@@ -75,6 +75,11 @@ const [generator, plantLamp, shedLamp, breaker, farLamp, porchLight] = devices a
   PlacedPowerDevice,
   PlacedPowerDevice,
 ];
+const batteryType = [...base.furniture.keys()].find(
+  (type) => base.furniture.get(type)!.power && kindOf(type) === 'battery',
+)!;
+/** The shed's own store, for cases whose shed holds energy. */
+const shedBattery = device(batteryType, [8, 1, 6], 'shed', shed);
 const cableText = claimed(base.ui, 'interface')!.screenText.cable;
 const nameOf = (placed: PlacedPowerDevice) => base.furniture.get(placed.type)!.name;
 const blockSize = 0.5;
@@ -133,7 +138,11 @@ const arrange = (refusal: unknown, step: string) => {
   }
 };
 
-const fixture = (restore?: SaveSnapshot, start?: ReturnType<typeof builderOf>) => {
+const fixture = (
+  restore?: SaveSnapshot,
+  start?: ReturnType<typeof builderOf>,
+  placed: readonly PlacedPowerDevice[] = devices,
+) => {
   const world = new World();
   const chunk = new Chunk(0, 0, 0);
   for (let x = 0; x < 16; x++) {
@@ -148,7 +157,7 @@ const fixture = (restore?: SaveSnapshot, start?: ReturnType<typeof builderOf>) =
   const source = {
     furnitureIn: (cx: number, cz: number) => {
       if (cx === 0 && cz === 0) {
-        return devices.map(({ entitySpec }) => ({ spec: entitySpec!, loot: [] }));
+        return placed.map(({ entitySpec }) => ({ spec: entitySpec!, loot: [] }));
       }
       return cx === 1 && cz === 0
         ? [
@@ -177,7 +186,7 @@ const fixture = (restore?: SaveSnapshot, start?: ReturnType<typeof builderOf>) =
     ready: () => true,
     isSolid: (_x, y) => y === 0,
     isOpaque: () => false,
-    powerDevices: devices,
+    powerDevices: placed,
     controls: {
       active: () => true,
       intent: () => IDLE,
@@ -424,6 +433,25 @@ describe('placed consumers and cable', () => {
     // The generator stands on no grid but runs, burning its fuel.
     f.session.sim.scheduler.advance(60);
     expect(saved().has(generatorId!)).toBe(true);
+  });
+
+  it("keeps a consumer's wait for full stores through a save", async () => {
+    const placed = [...devices, shedBattery];
+    const f = fixture(undefined, builder, placed);
+    // Built on the sourceless shed grid, the floodlight is shed at once and must wait for full stores to restart.
+    const floodlight = f.build([7, 1, 4]);
+    arrange(f.session.powerControl(floodlight.uid, false), 'switch the floodlight off');
+    arrange(f.session.powerControl(f.piece(shedLamp).uid, false), 'switch the shed lamp off');
+    f.lay(generator, shedLamp);
+    f.session.sim.scheduler.advance(5);
+    arrange(f.session.powerControl(f.piece(generator).uid, false), 'switch the generator off');
+    arrange(f.session.powerControl(floodlight.uid, true), 'switch the floodlight on');
+    // The shed's store holds some energy but is not full, so the floodlight still waits.
+    expect(f.power.control(floodlight)?.supply).toBe('overloaded');
+    const decoded = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
+    const restored = fixture(decoded.snapshot, undefined, placed);
+    expect(restored.power.control(restored.session.entities.byUid(floodlight.uid)!)?.supply).toBe('overloaded');
+    expect(restored.power.network.snapshot()).toEqual(f.power.network.snapshot());
   });
 
   it('cuts what a ruined breaker fed, and a piece of another type built where it stood does not close it', () => {
