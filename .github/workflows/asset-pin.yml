@@ -3,7 +3,8 @@ name: asset pin
 # A pin bump's reviewer sees every bundled mob whose body the new release changed, and whether it was re-rolled or
 # rebuilt; see `tools/skelly-assets/reroll-report.mjs`, `mobChanges`. The pin bump also gets the validate and
 # simulation digest evidence `docs/git-workflow.md`, "Shared asset pin bumps" asks for before it merges. A change to
-# this workflow or to what its evidence job runs on triggers it too, so that change's own pull request proves it.
+# this workflow, the pinned-downloads action or the seed helper triggers it too, so that change's own pull request
+# proves it.
 on:
   pull_request:
     paths:
@@ -144,14 +145,20 @@ jobs:
               echo '~~~'
             fi
             echo
-            echo '<details><summary><code>validate</code> output, base to head (capped; full outputs in the <code>pin-evidence</code> artifact)</summary>'
+            echo '<details><summary><code>validate</code> output, base to head (capped; full outputs in the run's artifact)</summary>'
             echo
             echo '~~~diff'
             if [ -f "$evidence/base-validate.txt" ] && [ -f "$evidence/head-validate.txt" ]; then
               if cmp -s "$evidence/base-validate.txt" "$evidence/head-validate.txt"; then
                 echo '(no difference)'
               else
-                diff -u --label base --label head "$evidence/base-validate.txt" "$evidence/head-validate.txt" | head -c 200000 || true
+                diff -u --label base --label head "$evidence/base-validate.txt" "$evidence/head-validate.txt" \
+                  > "$evidence/validate.diff" || true
+                head -c 200000 "$evidence/validate.diff"
+                echo
+                if [ "$(wc -c < "$evidence/validate.diff")" -gt 200000 ]; then
+                  echo '(truncated; full output in the artifact)'
+                fi
               fi
             else
               echo '(a validate output is missing)'

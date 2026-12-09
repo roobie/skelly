@@ -66,12 +66,10 @@ same revision. See `tools/skelly-assets/setup.mjs`, `pinRelease` and
 Selected assets and pack declarations must agree without an unexplained simulation
 change. So every pin bump PR's checks run Deadvox's `validate` and `digest:simulation` at
 the base and at the proposed head, each tree set up whole from its own checkout. The base
-is the main the bump would merge into, so results at the base tell what the bump changes
-from what main already had. The job's step summary shows both validate statuses, both
-digests and any digest difference, with a validate difference capped to fit the summary;
-the run's `pin-evidence` artifact holds the full validate outputs and digests. The job
-fails when the head's validate fails or either digest cannot be computed; a validate
-failure at the base is main's and is only reported. Report any digest difference to the
+is the tip of main the bump would merge into, so results at the base tell what the bump
+changes from what main already had, and a validate failure there is main's, not the
+bump's. The results are in the job's step summary; the full outputs are in the run's
+artifact named `pin-evidence-<run id>-<attempt>`. Report any digest difference to the
 maintainer before merging. The head's generated content is held by root CI's
 `content:check`, which every PR runs. See `.github/workflows/asset-pin.yml`,
 "pin-evidence".
