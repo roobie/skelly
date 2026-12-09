@@ -1266,6 +1266,23 @@ it("refuses an ask's vehicle standing on its building, a fill its blueprint lack
   expect(result.issues?.map(({ message }) => message)).toContain('vehicles need a template');
 });
 
+it("carries an ask's parked vehicle wear and fills into the layout as authored", () => {
+  const { registry: subset } = buildFixtureRegistry(parkedVehicleSources());
+  const blueprint = subset.vehicleBlueprints.values().next().value!;
+  const [tank, vessel, liquid] = blueprint.fittings.flatMap(({ id, part }) => {
+    const found = subset.items.get(part)?.vessel;
+    return found && found.accepts !== 'any' ? [[id, found, found.accepts[0]!] as const] : [];
+  })[0]!;
+  const authored = {
+    wear: { [blueprint.fittings[0]!.id]: 0.5 },
+    liquids: { [tank]: { liquid, volumeMicrolitres: vessel.capacityMicrolitres - 1 } },
+  };
+  const { scenario, load: loadParking } = parkingScenario(authored);
+  const { registry, issues } = loadParking();
+  expect(issues).toEqual([]);
+  expect(composeLayout(11, registry, scenario).layout.vehicles).toEqual([expect.objectContaining(authored)]);
+});
+
 /** The lane scenario's registry with the fixture vehicles loaded, and the first blueprint's unturned outline. */
 const vehicleRoads = (scenario: ComposedSiteDef) => {
   const vehicles = parkedVehicleSources();

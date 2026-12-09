@@ -86,8 +86,8 @@ fit; and the start must sit mid-sheet so its kit map covers the land around it. 
 centre of the bounds. A cell grid aligned to the bounds puts that centre on four cell corners, and a placement's
 position is its building's corner, so the home lies within one of the four middle cells rather than across them. Map
 size and cell size are content. See `packages/engine/src/core/schema/scenarios.ts`,
-`PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/holdoutStart.test.ts` for the property that the start
-lies on its kit sheet.
+`PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/composedHoldout.test.ts` for the properties that the
+home stands at the centre and the start lies on its kit sheet.
 
 The start offers a worn 4x4 parked beside the shelter on a few litres of fuel. It is a resource made to fail: it
 carries the player out and back a few times rather than becoming the run's transport. Its fuel runs out once engines
