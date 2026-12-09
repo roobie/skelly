@@ -1,22 +1,96 @@
 // A stowage slot seats one item by a word it accepts (`packages/skelly-assets/docs/decisions/0017-stowage-slots.md`).
 
 import type { Registry } from './content.ts';
+import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
+import { cross } from './spatial.ts';
+import { applyPose, type RigidPose } from './vehiclePose.ts';
+
+/** The seats of an item type's model. */
+const seatsOf = (registry: Registry, type: string) => {
+  const model = registry.items.get(type)?.model;
+  return (model === undefined ? undefined : registry.models.get(model)?.stowage?.seats) ?? [];
+};
 
 /** The words an item type stows by: the standards of its model's seats. */
-const seatWords = (registry: Registry, type: string): readonly string[] => {
-  const model = registry.items.get(type)?.model;
-  return (
-    (model === undefined ? undefined : registry.models.get(model)?.stowage?.seats)?.map(({ standard }) => standard) ??
-    []
-  );
-};
+const seatWords = (registry: Registry, type: string): readonly string[] =>
+  seatsOf(registry, type).map(({ standard }) => standard);
 
 /** The slot `slot` of an item type's model, if its model lists one. */
 export const stowageSlot = (registry: Registry, ownerType: string, slot: string) => {
   const model = registry.items.get(ownerType)?.model;
   return (model === undefined ? undefined : registry.models.get(model)?.stowage?.slots)?.find(({ id }) => id === slot);
 };
+
+/** A stowage port's frame in its model, metres: its point, the normal out of its surface, and its up. */
+interface PortFrame {
+  readonly position: Readonly<Vec3>;
+  readonly normal: Readonly<Vec3>;
+  readonly up: Readonly<Vec3>;
+}
+
+/** A port's axes: x along its normal, y along its up, z = normal × up. */
+const axesOf = ({ normal, up }: PortFrame): readonly [Vec3, Vec3, Vec3] => [
+  [...normal],
+  [...up],
+  cross([...normal], [...up]),
+];
+
+/** A far-side twin's slot: its point reflected across x, its axes turned half a turn about y. */
+const farSlot = ({ position, normal, up }: PortFrame): PortFrame => {
+  const turn = ([across, along, ahead]: Readonly<Vec3>): Vec3 => [-across, along, -ahead];
+  return { position: [-position[0], position[1], position[2]], normal: turn(normal), up: turn(up) };
+};
+
+/** An item stowed in slot `slot` of part `owner`, by type, on a site that `mirror`s the part or not. */
+export interface Seating {
+  readonly owner: string;
+  readonly slot: string;
+  readonly item: string;
+  readonly mirror: boolean;
+}
+
+/**
+ * The pose that seats an item in a part's slot, in the frame the part's model is drawn in before any mirror: the item's
+ * seat meets the slot as ports mate, its normal against the slot's and its up along the slot's. On a mirrored part the
+ * slot is the far twin's (`farSlot`), because stowed kit is a real thing and is never reflected
+ * (`packages/skelly-assets/docs/decisions/0017-stowage-slots.md`). Content and saves seat only an item with a seat the
+ * slot accepts (`slotRefusal`), so anything else throws.
+ */
+export const seatedPose = (registry: Registry, { owner, slot, item, mirror }: Seating): RigidPose => {
+  const port = stowageSlot(registry, owner, slot);
+  const seat = seatsOf(registry, item).find(({ standard }) => port?.accepts.includes(standard));
+  if (!(port && seat)) {
+    throw new Error(`"${item}" has no seat for "${owner}" slot "${slot}"`);
+  }
+  const frame = mirror ? farSlot(port.frame) : port.frame;
+  const [normal, up, side] = axesOf(frame);
+  // Each seat axis goes onto its partner in the slot; the seat's normal faces the slot's, so its x and z reverse.
+  const into = [normal.map((value) => -value), up, side.map((value) => -value)] as const;
+  const from = axesOf(seat.frame);
+  const entry = (row: number, column: number) =>
+    into[0][row]! * from[0][column]! + into[1][row]! * from[1][column]! + into[2][row]! * from[2][column]!;
+  const rotation: RigidPose['rotation'] = [
+    entry(0, 0),
+    entry(0, 1),
+    entry(0, 2),
+    entry(1, 0),
+    entry(1, 1),
+    entry(1, 2),
+    entry(2, 0),
+    entry(2, 1),
+    entry(2, 2),
+  ];
+  const turned = applyPose({ rotation, translation: [0, 0, 0] }, [...seat.frame.position]);
+  return { rotation, translation: [0, 1, 2].map((axis) => frame.position[axis]! - turned[axis]!) as Vec3 };
+};
+
+/** What a part holds in its stowage slots: each slot pocket's item, with the slot it sits in. */
+export const stowedKit = (registry: Registry, owner: Item): { readonly slot: string; readonly item: Item }[] =>
+  (registry.items.get(owner.type)?.container?.pockets ?? []).flatMap(({ slot }, pocket) => {
+    const item = owner.pockets?.[pocket]?.[0]?.item;
+    return slot !== undefined && item ? [{ slot, item }] : [];
+  });
 
 /** Why a slot will not seat an item: something already sits there, or the item has no seat the slot accepts. */
 export type SlotRefusal = 'slotTaken' | 'slotNotFor';

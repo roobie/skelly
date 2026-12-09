@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { profileHeight } from '../src/core/authoredTerrain.mjs';
-import { composeRelief, overlookStand, type Relief } from '../src/core/composeRelief.ts';
+import { LOT_REACH_M, profileHeight } from '../src/core/authoredTerrain.mjs';
+import { composeRelief, overlookStand, type Relief, reliefIssues } from '../src/core/composeRelief.ts';
 import type { ReliefDef } from '../src/core/schema/scenarios.ts';
 
 // A relief crowded enough that its rows overlap often and each row's steepest draw, added to the others', breaks the
@@ -145,6 +145,91 @@ describe('a drawn relief', () => {
     expect(rows.every(({ asked, drawn }) => drawn <= asked)).toBe(true);
     expect(rows.reduce((sum, { drawn }) => sum + drawn, 0)).toBe(terrain.length);
     expect(rows.at(-1)!.drawn).toBe(water.length);
+  });
+});
+
+describe('relief admission', () => {
+  // A square of empty land, 200 m across, and one row at a time whose every draw is the same size: the refused row's
+  // short radius alone would fit many times over, so only its long radius, its shore and its margins refuse it.
+  const square = { x0: 0, z0: 0, x1: 200, z1: 200 };
+  const Radius = 30;
+  const Shore = 2;
+  const only = (row: Partial<Pick<ReliefDef, 'forms' | 'water'>>): ReliefDef => ({
+    maxGrade: 0.4,
+    edgeMetres: 0,
+    aroundFixedMetres: 0,
+    attempts: 64,
+    forms: [],
+    water: [],
+    ...row,
+  });
+  const hill = (aspect: number): ReliefDef =>
+    only({
+      forms: [
+        {
+          kind: 'hill',
+          id: 'hill',
+          count: [1, 1],
+          radiusMetres: [Radius, Radius],
+          aspect: [aspect, aspect],
+          riseMetres: [1, 1],
+        },
+      ],
+    });
+  const pond = (aspect: number): ReliefDef =>
+    only({
+      water: [
+        {
+          id: 'pond',
+          count: [1, 1],
+          radiusMetres: [Radius, Radius],
+          aspect: [aspect, aspect],
+          depthMetres: [3, 3],
+          leastDepthMetres: 0.5,
+          freeboardMetres: 0.25,
+          shoreMetres: Shore,
+        },
+      ],
+    });
+  const drawnOn = (def: ReliefDef) =>
+    composeRelief(def, {
+      seed: 1,
+      id: 'admission',
+      bounds: square,
+      ground,
+      calm: [],
+      noiseMetres: 0,
+      blockMetres: 0.5,
+    });
+
+  // Half the square's span, past which no claim may reach from its centre.
+  const half = (square.x1 - square.x0) / 2;
+
+  it('refuses an elongated hill whose long radius never fits, and draws one that just does', () => {
+    // A hill reaches its radii, so its long radius fits within half the span.
+    const limit = half / Radius;
+    expect(reliefIssues(hill(limit * 1.02), square, 0.5).map(([path]) => path)).toEqual(['.relief.forms[0]']);
+    expect(reliefIssues(hill(limit * 0.98), square, 0.5)).toEqual([]);
+    expect(drawnOn(hill(limit * 0.98)).rows).toEqual([{ row: 'hill', asked: 1, drawn: 1 }]);
+  });
+
+  it('refuses an elongated body of water whose shore and margins never fit, and draws one that just does', () => {
+    // How far a body's outline stands past its rim, read from a round body the drawing places.
+    const [round] = drawnOn(pond(1)).water;
+    expect(round).toBeDefined();
+    const xs = round!.water.polygon.map(([x]) => x);
+    const spread = (Math.max(...xs) - Math.min(...xs)) / (2 * Radius);
+    const margins = Shore + LOT_REACH_M;
+    const limit = (half - margins) / (Radius * spread);
+    // Dropping the outline's spread, or the shore and the lot's reach, admits a longer body; the refused aspect lies
+    // between the true limit and the nearer of those, so either mistake fails this case.
+    const looser = Math.min((half - margins) / Radius, half / (Radius * spread));
+    expect(spread).toBeGreaterThan(1);
+    expect(margins).toBeGreaterThan(0);
+    const refused = (limit + looser) / 2;
+    expect(reliefIssues(pond(refused), square, 0.5).map(([path]) => path)).toEqual(['.relief.water[0]']);
+    expect(reliefIssues(pond(limit * 0.98), square, 0.5)).toEqual([]);
+    expect(drawnOn(pond(limit * 0.98)).rows).toEqual([{ row: 'pond', asked: 1, drawn: 1 }]);
   });
 });
 
