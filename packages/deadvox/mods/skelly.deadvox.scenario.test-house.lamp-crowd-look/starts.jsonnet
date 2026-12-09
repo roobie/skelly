@@ -3,6 +3,8 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
   starts: [kit.fixture + {
     id: 'lampcrowdlook', site: 'testHouseLampCrowdLook',
     startTimeGameTimeOfDay: kit.day.midnightGameTimeOfDay,
+    // The ceiling rooms' own generator, so their strip lights are lit for the measurement.
+    switchedOn: [{ furniture: 'fuel_generator', at: [-74, 42, -78] }],
     fixtureShadowMeasurement: {
       warmupFrames: 30, sampleFrames: 120,
       poses: [

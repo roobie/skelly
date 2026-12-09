@@ -9,6 +9,7 @@ read_if:
   - you're deciding which buildings share a power grid, or giving layout buildings a grid key
   - you're gating a source on its housing parts or service job
   - you're changing charger endpoint binding or powered furniture arrival
+  - you're changing whether a found generator starts running
 ---
 
 # Electricity
@@ -116,7 +117,10 @@ connectivity rather than disabling consumers, preserving each appliance's own st
 See `packages/engine/src/core/power.ts`, `PowerNetwork.setEnabled`, and `packages/engine/src/core/sitePower.ts`, `SitePower`.
 
 Generators, modules, switches and consumers have an on/off control at their piece, so what runs against the grid's
-capacity is the player's choice. Solar panels and batteries have none. A consumer's switch is the player's intent: a breaker opening, a shed load, a save or moving the piece
+capacity is the player's choice. Solar panels and batteries have none. A found generator starts off, so the noise and
+fuel a running one spends are always the player's choice too; see `docs/holdout.md`, "Waves and attention". A start
+that needs one running switches it on through that same control; see `docs/url-mods.md`, "Start state in mods", and
+`packages/mods/skelly.electric-power/electric-power-furniture.jsonnet`, `fuel_generator`. A consumer's switch is the player's intent: a breaker opening, a shed load, a save or moving the piece
 leaves it as set, so restoring supply does not undo a deliberate choice. Containers keep their ordinary open/search
 use; their switch belongs on the opened inventory surface so power control cannot make their contents inaccessible.
 A switched-on consumer that draws nothing says why, as its hint or on that surface, because a shed or disconnected

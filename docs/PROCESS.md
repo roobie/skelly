@@ -140,6 +140,9 @@ Whoever merges ticks by hand what the workflow cannot. Slice 3's checklist is #2
   a gun's iron sight that no certified fit keeps beside the optic the look fits; see
   `packages/engine/src/core/startState.ts`, `assembleStartKit`. Reason: a look sets up its whole
   check, and a default the tool certifies with nothing the look needs would veto the kit.
+- **A look that needs a running generator, or any other placed piece switched on, names it in its start's
+  `switchedOn`;** see `packages/deadvox/docs/url-mods.md`, "Start state in mods". Reason: a found generator starts
+  off, and a look sets up its whole check through the player's own switch rather than by writing power state.
 - **Quote the maintainer's verdict verbatim.** A verdict on one item never counts for another.
 
 ## Slice decision rules
