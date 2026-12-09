@@ -3116,8 +3116,9 @@ anchor, so the pass is cheap and its anchors stay exactly those of testing every
 build is drawn anew only when what it is drawn from changes, its own part models arriving
 included: the model library loads its models after the world appears, and redrawing every
 build on each of those loads held the frame rate to a crawl. For the same reason a build that
-stands unchanged is not even projected each frame; see
-`packages/presentation/src/render/vehicles.ts`, `DrawnFrom`. Each layout-parked vehicle gets
+stands unchanged is not even projected each frame. Kit stowed in its slots changes without its
+build changing, so a build is checked against its kit again only when the inventory has changed;
+see `packages/presentation/src/render/vehicles.ts`, `DrawnFrom`. Each layout-parked vehicle gets
 its own field because open sky outside every field would otherwise leave a car on open
 ground unshaded; layout vehicles keep their origin in play, so their fields can be fixed
 when the world is set up. Only a few field volumes are resident at once, so a street of
