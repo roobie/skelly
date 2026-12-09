@@ -3221,8 +3221,8 @@ stales the reach grids around both the bounds it left and the bounds it took, as
 Otherwise a fixture would keep drawing an obstruction that the reading-light rules no longer see. Any vehicle change
 restarts every lamp's sight rays: they read the vehicles' sight channel, whose changes the light boxes do not show,
 and the vehicles publish one revision for every channel. Rays restart within the per-frame sight budget, so a
-restart costs latency, not a frame. Every cache over the vehicle light occluders reads their changes through one
-cursor, so none keeps its own diff that could drift from the others.
+restart costs latency, not a frame. Every reader of vehicle occluder changes, the light caches and the actor
+obstruction sync alike, reads them through one cursor, so none keeps its own diff that could drift from the others.
 See `packages/engine/src/core/collision.ts`, `worldLightBlocking` and `withLightVehicles`;
 `packages/engine/src/core/lampReach.ts`, `LampReachCache`; `packages/engine/src/core/occluderBounds.ts`,
 `OccluderBoundsView`; `packages/engine/src/core/illumination.ts`, `reaches`;
@@ -3870,7 +3870,11 @@ must not trigger them. Probe waits are independent of blow timing: changing prob
 cost must not alter urgency. Nearby obstruction changes invalidate a cached probe
 so a closing route cannot delay the first blow, while contact changes alone do not
 invalidate it. Collision owners report their changes; losing that history requires
-invalidating the waits rather than trusting stale geometry. See
+invalidating the waits rather than trusting stale geometry. Vehicles that already stand
+when the actor system is built are no change: otherwise every wait a loaded save holds
+beside a parked vehicle would end on the first tick. The occluder cursor records them
+as its baseline. See
+`packages/engine/src/core/occluderBounds.ts`, `OccluderBoundsView.record`;
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `wander`;
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`;
 `packages/engine/src/core/actorSystem.ts`, `ActorSystem.syncObstructionChanges`; and

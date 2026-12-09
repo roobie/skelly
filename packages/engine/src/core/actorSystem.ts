@@ -104,6 +104,7 @@ import { copySpentLights, lightSpotOf } from './lightMemory.ts';
 import type { MeleeMotion } from './meleeMotion.ts';
 import { resolveBodyStrike } from './meleeStrike.ts';
 import { modified } from './modifiers.ts';
+import { OccluderBoundsView, type VehicleOccluders } from './occluderBounds.ts';
 import {
   type Body,
   type BodyShape,
@@ -448,21 +449,14 @@ export interface ActorSystemOptions {
    */
   watchChunks?: (changed: (cx: number, cy: number, cz: number) => void) => () => void;
   /**
-   * The vehicle collection's revision and the solid boxes its physical occupancy derives
-   * (`src/core/vehicleProjection.ts`, `VehicleOccupancy`): the revision moves only on a discrete build, pose or
-   * open change, and the boxes that appear or vanish between revisions locate the change, so vehicle obstruction
-   * ends a wait only where it changed (#1957).
+   * The vehicles' solid boxes on the physical channel (`src/core/vehicleProjection.ts`, `VehicleOccupancy`), read
+   * through the occluder cursor the light caches share, so vehicle obstruction ends a wait only where it changed
+   * (#1957).
    */
-  vehicleObstruction?: {
-    version: () => number;
-    boxes: () => readonly { min: Readonly<Vec3>; max: Readonly<Vec3> }[];
-  };
+  vehicleObstruction?: VehicleOccluders;
 }
 
 const FUSED_MASS_MEMBER_REGION = /^(member\.\d+)\./;
-
-const vehicleBoxKey = (box: { min: Readonly<Vec3>; max: Readonly<Vec3> }): string =>
-  `${box.min.join(',')}|${box.max.join(',')}`;
 
 const posedRegionsForActor = ({
   id,
@@ -770,6 +764,11 @@ export class ActorSystem {
     this.options.watchChunks?.((cx, cy, cz) => {
       this.changedChunks.set(`${cx},${cy},${cz}`, [cx, cy, cz]);
     });
+    if (options.vehicleObstruction) {
+      this.vehicleBoxes = new OccluderBoundsView(options.vehicleObstruction);
+      // What already stands when the system is built is no change, so a loaded save's waits survive the first sync.
+      this.vehicleBoxes.record();
+    }
   }
 
   readonly shapeOf: ShapeOf = (body) =>
@@ -1624,38 +1623,9 @@ export class ActorSystem {
     this.changedChunks.clear();
   }
 
-  /** Boxes of vehicle obstruction that appeared or vanished since the collection's revision last moved. */
+  /** Boxes of vehicle obstruction that left or arrived since the last sync, their old and new bounds alike. */
   private changedVehicleBoxes(boxes: { min: Vec3; max: Vec3 }[]): void {
-    const vehicles = this.options.vehicleObstruction;
-    if (!vehicles) {
-      return;
-    }
-    const version = vehicles.version();
-    if (this.vehiclesAt === undefined) {
-      // The first sync baselines what already stands: nothing has changed since the system was built.
-      this.vehiclesAt = version;
-      this.vehicleBoxes = new Set(vehicles.boxes().map((box) => vehicleBoxKey(box)));
-      return;
-    }
-    if (this.vehiclesAt === version) {
-      return;
-    }
-    this.vehiclesAt = version;
-    const keys = new Set<string>();
-    for (const box of vehicles.boxes()) {
-      const key = vehicleBoxKey(box);
-      keys.add(key);
-      if (!this.vehicleBoxes.has(key)) {
-        boxes.push({ min: [...box.min], max: [...box.max] });
-      }
-    }
-    for (const gone of this.vehicleBoxes) {
-      if (!keys.has(gone)) {
-        const [min, max] = gone.split('|').map((axis) => axis.split(',').map(Number) as Vec3) as [Vec3, Vec3];
-        boxes.push({ min, max });
-      }
-    }
-    this.vehicleBoxes = keys;
+    this.vehicleBoxes?.refresh(({ min, max }) => boxes.push({ min: [...min], max: [...max] }));
   }
 
   /** `changed` undefined means an owner lost its change history, so every waiting actor probes anew. */
@@ -1691,8 +1661,7 @@ export class ActorSystem {
   }
 
   private standingAt: number | undefined;
-  private vehiclesAt: number | undefined;
-  private vehicleBoxes = new Set<string>();
+  private readonly vehicleBoxes: OccluderBoundsView | undefined;
   /** Chunk coordinates awaiting the next obstruction sync, keyed by chunk: repeats coalesce to one entry. */
   private readonly changedChunks = new Map<string, Vec3>();
 
