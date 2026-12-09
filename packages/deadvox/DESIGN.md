@@ -2902,7 +2902,7 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
 
 - **Damage comes in types.** Every hit deals a mix of types, and every target
   resists each type differently; the kinds are content
-  (`packages/mods/skelly.melee-classes/damage-kinds.jsonnet`). The kind of damage decides
+  (`packages/mods/skelly.melee-classes/damage-kinds.jsonnet`, `damageKinds`). The kind of damage decides
   the outcome, not just the amount. The intended contrast: a hand grenade
   (fragment plus a modest blast) barely marks a brick wall but tears limbs off a
   shambler, while a breaching charge (directional, at contact) destroys a steel
@@ -3041,7 +3041,7 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   saves and replays stay exact. Region and material state is simulation state:
   it goes into the save snapshot and the replay state fingerprint.
 
-Still open: shambler bleeding consequences, breach charges (#1332), and the
+Still open: shambler bleeding consequences, breach charges (#2120), and the
 sounds for severing and destruction.
 
 ## Light
@@ -3471,7 +3471,7 @@ this is design intent, not an inventory of implemented systems. The picklist in
 mechanism lands, because a content value no system reads is a silent no-op.
 
 The roster below is design intent too; the actor content defines which types exist
-(`mods/skelly.deadvox.actors/enemies.jsonnet`).
+(`mods/skelly.deadvox.actors/enemies.jsonnet`, `actors`).
 
 | Tier | Type | Gist |
 | --- | --- | --- |
