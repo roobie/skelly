@@ -718,6 +718,23 @@ describe('the redline', () => {
     expect(revsOf(answer(torques))).toBeLessThanOrEqual(ENGINE.redlineRevs);
   });
 
+  it('lets an automatic box shift up once the limiter holds its wheels on the ground at the redline', () => {
+    const [powertrain, massKg] = [powertrainOf(2), 1200];
+    /** Gripping wheels on a car of `massKg`: the drive's pull speeds the car, and the wheels roll with it. */
+    const rollingWith = (speeds: readonly number[]) => (torques: readonly number[]) => {
+      const pull = torques.reduce((sum, torque) => sum + torque / WHEEL_RADIUS, 0);
+      return speeds.map((speed) => speed + (pull / massKg / WHEEL_RADIUS) * STEP);
+    };
+    let speeds = rolling(0);
+    let gear = 1;
+    for (let tick = 0; tick < 10 / STEP && gear === 1; tick++) {
+      const reading = powertrain.step(THROTTLE, { speeds, weights: ahead(), answer: rollingWith(speeds) });
+      speeds = [...rollingWith(speeds)(reading.torques)];
+      ({ gear } = reading);
+    }
+    expect(gear).toBe(2);
+  });
+
   it('gives no drive to wheels that would end past the redline without it', () => {
     const speeds = turningAt(ENGINE.redlineRevs * 1.1);
     const { torques, revs } = closedIn().step(THROTTLE, {

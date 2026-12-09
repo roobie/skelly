@@ -345,8 +345,8 @@ const SHARE_HALVINGS = 8;
 
 /**
  * The most of a whole that `keeps` a bound: `whole` where that keeps it, and otherwise the most a fixed count of
- * halvings finds that does, or none. Every share it settles on has been tried, so the bound holds whatever the wheels
- * do.
+ * halvings finds that does, or none. Every share above none that it settles on has been tried, so the bound holds
+ * there whatever the wheels do.
  */
 const shareKept = (keeps: (share: number) => boolean, whole: number): number => {
   if (keeps(whole)) {
@@ -436,6 +436,11 @@ export class Powertrain {
   private slipLeft: number;
   /** Whether a manual box's clutch is slipping to pull the build away, until the wheels turn the engine at `heldRevs`. */
   private pullingAway = false;
+  /**
+   * Whether the last step's whole drive would have taken the wheels on the ground past the redline, so the limiter
+   * held them there: an automatic box then shifts up, as one does at the redline by the speed of the road.
+   */
+  private redlinedOnGround = false;
   /** How long the starter has been held on a stalled engine, or undefined while the engine runs. */
   private cranked: number | undefined;
 
@@ -541,6 +546,7 @@ export class Powertrain {
     this.gear = gear;
     this.shifting = automatic ? 0 : gearbox.shiftSimSeconds;
     this.pullingAway = false;
+    this.redlinedOnGround = false;
     return true;
   }
 
@@ -585,7 +591,8 @@ export class Powertrain {
     const { idleRevs, redlineRevs } = this.plan.engine;
     const [highest, revsIn] = [ratios.length, (at: number) => speed * ratios[at - 1]! * REVS_PER_RADIAN];
     if (throttle > 0) {
-      const pullIn = (at: number) => this.pullAt(revsIn(at)) * ratios[at - 1]!;
+      const pullIn = (at: number) =>
+        (at === gear && this.redlinedOnGround ? 0 : this.pullAt(revsIn(at))) * ratios[at - 1]!;
       if (gear < highest && pullIn(gear + 1) > pullIn(gear) * (1 + shiftMargin)) {
         return gear + 1;
       }
@@ -599,8 +606,8 @@ export class Powertrain {
 
   /**
    * An automatic box in gear. The engine's revs and its pull follow every wheel, so a wheel spinning in the air races
-   * the engine until the redline cuts it out, but the gear is chosen from the wheels on the ground, as a transmission
-   * that detects wheelspin does, and is held while none is.
+   * the engine to the redline, where the limiter holds it, but the gear is chosen from the wheels on the ground, as a
+   * transmission that detects wheelspin does, and is held while none is.
    */
   private automatic(gearbox: AutomaticGearbox, throttle: number, output: number, onGround: number | undefined): Output {
     const { engine } = this.plan;
@@ -694,14 +701,22 @@ export class Powertrain {
   /**
    * The share of a step's drive the redline lets through: all of it where `torquesAt` the whole of it leaves the
    * wheels turning the engine no faster than its redline as `answer` has them end the step, otherwise the most of it
-   * that does, or none.
+   * that does, or none. It notes whether the whole drive would take the `grounded` wheels past the redline.
    */
-  private redlineShare(torquesAt: (share: number) => readonly number[], answer: DriveAnswer): number {
+  private redlineShare(
+    torquesAt: (share: number) => readonly number[],
+    answer: DriveAnswer,
+    grounded: (wheel: number) => boolean,
+  ): number {
     const { redlineRevs } = this.plan.engine;
-    return shareKept(
-      (share) => this.turningIn(this.gear, this.outputSpeed(answer(torquesAt(share))) ?? 0) <= redlineRevs,
-      1,
-    );
+    const turningAt = (speeds: readonly number[], counted?: (wheel: number) => boolean) =>
+      this.turningIn(this.gear, this.outputSpeed(speeds, counted) ?? 0);
+    const whole = answer(torquesAt(1));
+    this.redlinedOnGround = turningAt(whole, grounded) > redlineRevs;
+    if (turningAt(whole) <= redlineRevs) {
+      return 1;
+    }
+    return shareKept((share) => turningAt(answer(torquesAt(share))) <= redlineRevs, 1);
   }
 
   /** One step: the torque at each wheel, given what the driver asks and the `wheels` as the step finds them. */
@@ -724,7 +739,8 @@ export class Powertrain {
           (share * finalDrive * rangeRatio * (passed * along * weights[wheel]! + braking)) / this.wheelsOnLeg[leg]!
         );
       });
-    const through = drive > 0 ? this.redlineShare(torquesAt, answer) : 1;
+    this.redlinedOnGround &&= drive > 0;
+    const through = drive > 0 ? this.redlineShare(torquesAt, answer, grounded) : 1;
     return {
       ...this.selected,
       revs: through < 1 ? engine.redlineRevs : revs,
