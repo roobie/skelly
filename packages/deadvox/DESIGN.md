@@ -3213,10 +3213,13 @@ per-cell world-query cost of exact-pose rebuilds, while furniture and vehicles r
 batching must not approximate their masks. Sharing blocking answers within a build does not imply sharing
 visibility between neighbouring rays: clear neighbours do not prove a clear path around a corner. Keeping that
 reuse local to a build prevents it from retaining a shut door or removed wall after invalidation.
-A vehicle change, such as a door opening, a part coming off or a build parking, stales the reach grids and sight rays
-around both the bounds it left and the bounds it took, as a standing piece's change does. Otherwise a fixture would
-keep drawing an obstruction that the reading-light rules no longer see. Every cache over the vehicle occluders reads
-their changes through one cursor, so none keeps its own diff that could drift from the others.
+A vehicle change that moves a light-blocking part, such as the bonnet opening, a part coming off or a build parking,
+stales the reach grids around both the bounds it left and the bounds it took, as a standing piece's change does.
+Otherwise a fixture would keep drawing an obstruction that the reading-light rules no longer see. Any vehicle change
+restarts every lamp's sight rays: they read the vehicles' sight channel, whose changes the light boxes do not show,
+and the vehicles publish one revision for every channel. Rays restart within the per-frame sight budget, so a
+restart costs latency, not a frame. Every cache over the vehicle light occluders reads their changes through one
+cursor, so none keeps its own diff that could drift from the others.
 See `packages/engine/src/core/collision.ts`, `worldLightBlocking` and `withLightVehicles`;
 `packages/engine/src/core/lampReach.ts`, `LampReachCache`; `packages/engine/src/core/occluderBounds.ts`,
 `OccluderBoundsView`; `packages/engine/src/core/illumination.ts`, `reaches`;
