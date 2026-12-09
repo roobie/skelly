@@ -3,6 +3,7 @@
   "dependencies": [
     "skelly.basic-recipes",
     "skelly.deadvox.scenario.holdout",
+    "skelly.electric-power",
     "skelly.hand-tools",
     "skelly.light-sources",
     "skelly.medicine",

@@ -14,6 +14,8 @@ import { fixtureScenario, fixtureScenarioSources, fixtureStartRow } from './scen
 export const CELL = 40;
 export const BOUNDS = { x0: -80, z0: -80, x1: 80, z1: 80 };
 export const HUT = 'fixture_hut';
+/** A paving block that eases its rises, for a road profile's surface. */
+export const PAVING = 'fixture_paving';
 export const BARN = 'fixture_barn';
 
 type PoolRows = { id: string; weight: number; atLeast?: number; atMost?: number }[];
@@ -71,9 +73,14 @@ export const load = (
   scenario: ComposedSiteDef,
   pools: ReturnType<typeof pool>[] = [pool('huts', [{ id: HUT, weight: 1 }])],
   templates: ReturnType<typeof hall>[] = [],
+  roadProfiles: NonNullable<ContentFile['roadProfiles']> = [],
 ) => {
   const sources = fixtureScenarioSources();
   const data = sources[0]!.data as ContentFile;
+  data.roadProfiles = [...(data.roadProfiles ?? []), ...roadProfiles];
+  // A road's paving eases its rises along its length, as a routed road's surface must.
+  const solid = data.blocks!.find(({ id }) => id === 'fixture_solid')!;
+  data.blocks!.push({ ...solid, id: PAVING, name: 'Fixture paving', rampLength: 8 });
   data.scenarios = [scenario];
   data.starts = [fixtureStartRow(null, { site: scenario.id })];
   data.templates!.push(hall(HUT, [3, 4]), hall(BARN, [6, 8]), ...templates);

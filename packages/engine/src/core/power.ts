@@ -67,7 +67,7 @@ export interface PowerEnvironment {
   readonly cycle: DayCycle;
   readonly clock: ClockSettings;
   /**
-   * Whether an enabled source can produce, or an enabled consumer can draw, now: derived by its owner and never saved,
+   * Whether an enabled device can take part now, producing, storing or drawing: derived by its owner and never saved,
    * so switch intent stays apart from what the device's parts and placement allow
    * (`packages/engine/src/core/sitePower.ts`, `SitePower`). Absent, every device can. Its owner settles the network at
    * a change's timestamp before the answer changes.
@@ -165,9 +165,9 @@ const resource = (device: Device): number =>
   device.spec.kind === 'generator' ? device.fuelUnits : device.storedMicrojoules;
 const transferDuration = (transfer: Transfer): number =>
   ceilDiv(Math.abs(transfer.limit - resource(transfer.device)), Math.abs(transfer.perGameMillisecond));
-const storesOf = (devices: readonly Device[]): Store[] =>
+const storesOf = (devices: readonly Device[], available: (deviceId: string) => boolean): Store[] =>
   devices.flatMap((device) =>
-    device.enabled && device.spec.kind === 'battery' ? [{ device, spec: device.spec }] : [],
+    device.enabled && available(device.id) && device.spec.kind === 'battery' ? [{ device, spec: device.spec }] : [],
   );
 
 const validateResources = (entry: PowerDeviceState, spec: Spec): void => {
@@ -331,15 +331,14 @@ export class PowerNetwork {
   load(id: string): { readonly demand: number; readonly production: number; readonly stored: boolean } {
     this.device(id);
     const { phase } = this.solar();
-    const component = this.graph.components.find((members) => members.includes(id))!;
+    const devices = this.graph.components.find((members) => members.includes(id))!.map((member) => this.device(member));
     let demand = 0;
     let output = 0;
-    let stored = false;
-    for (const device of component.map((member) => this.device(member))) {
+    for (const device of devices) {
       output += production(device, phase, this.available);
       demand += device.spec.kind === 'consumer' && this.requesting(device) ? device.spec.demand : 0;
-      stored ||= device.enabled && device.spec.kind === 'battery' && device.storedMicrojoules > 0;
     }
+    const stored = storesOf(devices, this.available).some(({ device }) => device.storedMicrojoules > 0);
     return { demand, production: output, stored };
   }
 
@@ -505,7 +504,7 @@ export class PowerNetwork {
     const transfers: Transfer[] = [];
     for (const component of this.graph.components) {
       const devices = component.map((id) => this.device(id)).sort(priorityOrder);
-      const stores = storesOf(devices);
+      const stores = storesOf(devices, this.available);
       let supply = 0;
       for (const device of devices) {
         const output = production(device, phase, this.available);

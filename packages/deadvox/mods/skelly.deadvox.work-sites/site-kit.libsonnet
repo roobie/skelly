@@ -7,7 +7,9 @@
 // A site lists its storeys from the bottom up, `cellars` of them below the ground storey (none when left out). Every
 // storey's plan has the same width and depth; the lowest stands on a footing, and each one above stands on a slab
 // course over the storey below. A storey gives its plan, its clear `height` (5 when left out), its rooms' standing
-// points, optionally a legend of its own, and `stair: { climb: 'n' | 's' | 'e' | 'w' }` when a flight rises from it.
+// points, optionally a legend of its own, `stair: { climb: 'n' | 's' | 'e' | 'w' }` when a flight rises from it, and
+// optionally a loot `tier` of its own, the site's when left out. Each storey is an assembly that hands its tier range
+// to its pieces, built by `tools/jsonnet/lib/storey-loot.libsonnet`; a storey's tier never falls with depth.
 // A site names the `styles` it is built in. With one, the site is one assembly in it; with more, its pieces are built
 // as `<id>_build` in the first, and the assembly `<id>` wraps that build in any of them, each as likely.
 //
@@ -45,6 +47,7 @@
 // in the open. The ground storey stands on the terrain where no cellar is under it. Ways and slabs under the open sky
 // are the ground storey's, and a cellar has no doors, no window bays and nothing in the open. A thing set in a wall's
 // line is no taller than its storey, so it never reaches the slab of the storey above, whose legend may lack its mark.
+local storeyLoot = import 'tools/jsonnet/lib/storey-loot.libsonnet';
 local windowSlots = import 'tools/jsonnet/lib/window-slots.libsonnet';
 local windowSizes = { casement: [3, 3], hinged: [4, 5] };
 local doorTall = 4;
@@ -151,6 +154,7 @@ local claim(mark, spawns) =
     local legends = [builtin + ownLegends[0] + ownLegends[i + 1] for i in levels],
     // `lowerTiers` makes the assembly hand its tier range to its pieces, so the site keeps its tier wherever it stands.
     local context = { usage: spec.usage, tier: spec.tier, lowerTiers: true },
+    local storeyContexts = [storeyLoot.context(context, std.get(storey, 'tier', spec.tier)) for storey in storeys],
     assert std.length(spec.styles) >= 1 && std.length(std.set(spec.styles)) == std.length(spec.styles)
            : 'site "%s": its styles are one or more, each once' % spec.id,
     // The pieces are built in the first style; a wrapper builds the whole site in any of them.
@@ -471,6 +475,7 @@ local claim(mark, spawns) =
     local part(id, i, from, to) = base + {
       local rows = layers(i, from, to),
       id: '%s_%s' % [spec.id, id],
+      lootContext: storeyContexts[i],
       size: [width, to - from + 1, depth],
       palette: palette(i),
       layers: rows,
@@ -490,6 +495,7 @@ local claim(mark, spawns) =
         for c in std.range(0, heights[i] - 1)
       ],
       id: '%s_stair%s' % [spec.id, tag(i)],
+      lootContext: storeyContexts[i],
       size: flight.size,
       palette: { '_': { role: 'opening', material: 'opening' }, p: { role: 'support', material: 'footing' } },
       layers: rows,
@@ -501,6 +507,7 @@ local claim(mark, spawns) =
     local tallPiece(tall) = base + {
       local rows = [[repeat('T', tall.size[0]) for _ in std.range(1, tall.size[2])] for _ in std.range(1, tall.size[1])],
       id: '%s_tall%s_%d' % [spec.id, tag(tall.storey), tall.index],
+      lootContext: storeyContexts[tall.storey],
       size: tall.size,
       palette: { T: tall.entry.thing },
       layers: rows,
@@ -516,6 +523,7 @@ local claim(mark, spawns) =
     ],
     local doorPiece(i, door, index, missing) = base + {
       id: '%s_door%s_%d_%s' % [spec.id, tag(i), index, if missing then 'missing' else 'leaf'],
+      lootContext: storeyContexts[i],
       size: doorSize(door.entry.face),
       palette: if missing then { '.': { role: 'opening', material: 'opening' } }
       else { D: { furniture: door.entry.door, facing: door.entry.face } + std.get(door.entry, 'with', {}) },
@@ -555,35 +563,62 @@ local claim(mark, spawns) =
         stairs: [],
       },
     },
+    // Each storey's slots in an assembly of its own, so the storey's tier range reaches its pieces. The assembly spans
+    // the storey's own courses, from the slab or footing under its floor to its ceiling or to the top of a thing that
+    // rises out of it, whichever is higher, so the roof stays a slot of the build that reaches the site's top. `y` turns
+    // a course of the site into a course of the storey's assembly.
+    local storeyBase(i) = floors[i] - 1,
+    local storeyTop(i) = std.foldl(std.max, [tall.top for tall in talls if tall.storey == i], floors[i] + heights[i] - 1),
+    local storeySlots(i) =
+      local y(course) = course - storeyBase(i);
+      [whole(shells[i], [0, y(floors[i] - 1), 0])]
+      + (if flights[i] == null then [] else [whole(stairPiece(i), [flights[i].x0, y(floors[i]), flights[i].z0])])
+      + [whole(tallPiece(tall), [tall.x0, y(floors[tall.storey]), tall.z0]) for tall in talls if tall.storey == i] + [
+        {
+          local door = doors[i][index],
+          id: 'door%s_%d' % [tag(i), index],
+          at: [door.x, y(floors[i]), door.z],
+          size: doorSize(door.entry.face),
+          turn: 0,
+          doorway: true,
+          choices: [
+            { ref: { kind: 'piece', id: doorPiece(i, door, index, false).id }, weight: std.get(door.entry, 'kept', 4) },
+            { ref: { kind: 'piece', id: doorPiece(i, door, index, true).id }, weight: 1 },
+          ],
+        }
+        for index in std.range(0, std.length(doors[i]) - 1)
+      ] + [
+        glazing[windows[i][index].entry.window].slot(
+          'window%s_%d' % [tag(i), index],
+          [windows[i][index].x, y(floors[i] + std.get(windows[i][index].entry, 'sill', 2) - 1), windows[i][index].z],
+          windows[i][index].entry.face
+        )
+        for index in std.range(0, std.length(windows[i]) - 1)
+      ],
+    local storeyAssemblies = [
+      {
+        id: '%s_storey_%s' % [spec.id, storeys[i].id],
+        size: [width, storeyTop(i) - storeyBase(i) + 1, depth],
+        lootContext: storeyContexts[i],
+        slots: storeySlots(i),
+        joins: [],
+        ports: [],
+        anchors: {},
+      }
+      for i in levels
+    ],
     local build = shared {
       id: if std.length(spec.styles) == 1 then spec.id else spec.id + '_build',
-      slots: [whole(shells[i], [0, floors[i] - 1, 0]) for i in levels]
-             + [whole(roof, [0, floors[top] + heights[top], 0]) for roof in roofs]
-             + [whole(stairPiece(i), [flights[i].x0, floors[i], flights[i].z0]) for i in stairs]
-             + [whole(tallPiece(tall), [tall.x0, floors[tall.storey], tall.z0]) for tall in talls] + [
-               {
-                 local door = doors[i][index],
-                 id: 'door%s_%d' % [tag(i), index],
-                 at: [door.x, floors[i], door.z],
-                 size: doorSize(door.entry.face),
-                 turn: 0,
-                 doorway: true,
-                 choices: [
-                   { ref: { kind: 'piece', id: doorPiece(i, door, index, false).id }, weight: std.get(door.entry, 'kept', 4) },
-                   { ref: { kind: 'piece', id: doorPiece(i, door, index, true).id }, weight: 1 },
-                 ],
-               }
-               for i in levels
-               for index in std.range(0, std.length(doors[i]) - 1)
-             ] + [
-               glazing[windows[i][index].entry.window].slot(
-                 'window%s_%d' % [tag(i), index],
-                 [windows[i][index].x, floors[i] + std.get(windows[i][index].entry, 'sill', 2) - 1, windows[i][index].z],
-                 windows[i][index].entry.face
-               )
-               for i in levels
-               for index in std.range(0, std.length(windows[i]) - 1)
-             ],
+      slots: [
+        {
+          id: 'storey_' + storeys[i].id,
+          at: [0, storeyBase(i), 0],
+          size: storeyAssemblies[i].size,
+          turn: 0,
+          choices: [{ ref: { kind: 'assembly', id: storeyAssemblies[i].id }, weight: 1 }],
+        }
+        for i in levels
+      ] + [whole(roof, [0, floors[top] + heights[top], 0]) for roof in roofs],
     },
     // A site of several looks wraps its build in one slot that draws the style, and the style applies to the whole
     // nested build, so its walls and its roof always match. A style per slot would draw the shell and the roof apart.
@@ -600,6 +635,6 @@ local claim(mark, spawns) =
     styles: spec.styles,
     // The assembly a layout or a pool places, and every assembly the site adds.
     assembly: if std.length(spec.styles) == 1 then build else wrapper,
-    mapAssemblies: if std.length(spec.styles) == 1 then [build] else [build, wrapper],
+    mapAssemblies: storeyAssemblies + (if std.length(spec.styles) == 1 then [build] else [build, wrapper]),
   },
 }

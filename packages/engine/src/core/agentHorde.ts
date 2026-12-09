@@ -205,6 +205,12 @@ interface HordeGroup {
   readonly chasing: Set<Actor>;
 }
 
+/**
+ * Whether an actor takes part in its horde's decisions: chasing, sensing light, and the group's centre. A downed body
+ * keeps its horde id and kit but can no longer act, so it must hold nothing for the group that the living cannot end.
+ */
+const takesPart = (actor: Actor): boolean => actor.agent?.hordeId !== undefined && !actor.incapacitated;
+
 export class AgentHorde {
   private readonly options: Pick<
     ActorSystemOptions,
@@ -228,10 +234,10 @@ export class AgentHorde {
   }
 
   private addMember(id: EntityId, actor: Actor): void {
-    const hordeId = actor.agent?.hordeId;
-    if (hordeId === undefined) {
+    if (!takesPart(actor)) {
       return;
     }
+    const hordeId = actor.agent!.hordeId!;
     let group = this.groups.get(hordeId);
     if (!group) {
       group = { members: new Map(), chasing: new Set() };
@@ -243,7 +249,7 @@ export class AgentHorde {
     }
   }
 
-  /** Drops an actor leaving the store from its horde. */
+  /** Drops an actor that stops taking part in its horde: it left the store or lies downed. */
   leave(id: EntityId, actor: Actor): void {
     const group = actor.agent?.hordeId === undefined ? undefined : this.groups.get(actor.agent.hordeId);
     group?.members.delete(id);
@@ -261,7 +267,7 @@ export class AgentHorde {
   /** Records a member starting or ending a chase; the agent's mode setter calls it on every change. */
   chaseChanged(actor: Actor, chasing: boolean): void {
     const group = actor.agent?.hordeId === undefined ? undefined : this.groups.get(actor.agent.hordeId);
-    if (chasing) {
+    if (chasing && takesPart(actor)) {
       group?.chasing.add(actor);
     } else {
       group?.chasing.delete(actor);

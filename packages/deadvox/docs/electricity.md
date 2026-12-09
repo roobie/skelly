@@ -11,6 +11,7 @@ read_if:
   - you're gating a source on its housing parts or service job
   - you're changing charger endpoint binding or powered furniture arrival
   - you're changing whether a found generator starts running
+  - you're changing whether a running generator makes noise, or how far it is heard
 ---
 
 # Electricity
@@ -129,9 +130,9 @@ shelf on a ruined breaker's cell leaves the breaker open. A rebuild facing anoth
 so it joins whichever building it stands in, like any moved piece. See `packages/engine/src/core/sitePower.ts`,
 `SitePower.entityOf` and `SitePower.standsAsPlaced`.
 
-A placement's own switch that is not standing in that placement's building reads open for its building, so lifting or
-ruining a breaker cuts what it fed rather than bypassing it. See `packages/engine/src/core/sitePower.ts`,
-`buildingWires`.
+A placement's own switch that is not standing in that placement's building, or is ruined there, reads open for its
+building, so lifting or ruining a breaker cuts what it fed rather than bypassing it, and its switch keeps the player's
+setting. See `packages/engine/src/core/sitePower.ts`, `buildingWires` and `SitePower.relink`.
 
 The links follow from where the pieces stand and which cables join them, so they are rebuilt after every change to
 a powered piece and never saved: a moved generator or breaker supplies only the grid it stands in and cannot be
@@ -163,6 +164,11 @@ charger without a job, reads idle rather than shed. A charger's own panel alread
 shows the switch alone and reads one status. See `packages/engine/src/core/sitePower.ts`, `SitePower.control` and
 `ConsumerSupply`, and `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`.
 
+A running fuel generator hums and hordes hear it, so restoring power costs noise as well as fuel: a silent generator
+would give power without the attention the plant's modules draw for theirs. See
+`docs/holdout.md`, "Waves and attention", `packages/mods/skelly.electric-power/power.jsonnet`, `fuel_generator`,
+and `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
+
 The plant panel's load gauge shows what the grid's switched-on consumers ask against what its sources produce now.
 It counts shed consumers too, so a load beyond production reads as overload, and shedding does not look like a fault.
 Storage is left out of the scale because it runs down: a load it carries still reads as overload. A grid with no
@@ -177,9 +183,10 @@ commands preserve replay intent instead of toggling whatever state a replay find
 See `packages/engine/src/game/session.ts`, `powerControl`, and `packages/engine/src/game/replayCommands.ts`,
 `applyReplayActionPayload`.
 
-A carried or gone piece neither produces, stores nor draws, and a ruined source stops supplying power. A moved
-charger stays a consumer and draws wherever it stands; its job stops when it moves. See
-`packages/engine/src/core/sitePower.ts`, `SitePower.available` and `SitePower.beforeRemove`.
+A carried, gone or ruined piece neither produces, stores, draws nor conducts, even while it still stands because its
+drops have no room: one rule decides it, read by the wiring and by every source, battery and consumer, so no part of
+the network can disagree. A moved charger stays a consumer and draws wherever it stands; its job stops when it moves.
+See `packages/engine/src/core/sitePower.ts`, `SitePower.intact`, `SitePower.available` and `SitePower.beforeRemove`.
 
 Electrical wiring must not pre-empt furnishing: a bare piece would suppress its
 authored wear and loot when its column arrives. Chargers share the furnishing owner
