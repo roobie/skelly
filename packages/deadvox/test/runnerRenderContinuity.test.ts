@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { MobActorMeshes } from './mobActorsFixture.ts';
 import { createPlayerBody, physicsFor, steer } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
@@ -61,6 +62,7 @@ const runEngagement = (seed: number): EngagementResult => {
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   });
   let hits = 0;
@@ -193,6 +195,7 @@ const runTierHandoff = (): TierResult => {
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   });
   const system = new ActorSystem({

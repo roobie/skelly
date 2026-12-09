@@ -96,6 +96,21 @@
           "id": "plant",
           "size": [12, 7, 9],
           "turn": 2
+        },
+        {
+          "at": [26, 0, 14],
+          "choices": [
+            {
+              "ref": {
+                "id": "holdout_floodlight_pad",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "floodlight",
+          "size": [2, 5, 2],
+          "turn": 0
         }
       ]
     },
@@ -185,6 +200,40 @@
           ],
           "id": "racking",
           "size": [10, 4, 8],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "anchors": {},
+      "id": "perimeter_gate",
+      "joins": [],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ports": [
+        {
+          "id": "gate",
+          "port": "gate",
+          "slot": "body"
+        }
+      ],
+      "size": [16, 8, 4],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "perimeter_gate_piece",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "body",
+          "size": [16, 8, 4],
           "turn": 0
         }
       ]
@@ -402,6 +451,32 @@
     },
     {
       "anchors": {},
+      "id": "holdout_floodlight_pad",
+      "layers": [["kk", "kk"], ["FF", "FF"], ["FF", "FF"], ["FF", "FF"], ["FF", "FF"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SS", "SS"], ["SS", "SS"], ["SS", "SS"], ["SS", "SS"], ["SS", "SS"]]
+      },
+      "palette": {
+        "F": {
+          "facing": "n",
+          "fixed": true,
+          "furniture": "floodlight"
+        },
+        "k": {
+          "material": "footing",
+          "role": "support"
+        }
+      },
+      "ports": [],
+      "size": [2, 5, 2],
+      "style": "holdout_plant"
+    },
+    {
+      "anchors": {},
       "id": "holdout_plant_stores_racking",
       "layers": [
         [
@@ -583,29 +658,76 @@
       "ports": [],
       "size": [10, 4, 8],
       "style": "works_brick"
+    },
+    {
+      "anchors": {},
+      "id": "perimeter_gate_piece",
+      "layers": [
+        ["kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk"],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp............pp", "................", "................", "................"],
+        ["pp............pp", "................", "................", "................"],
+        ["pp............pp", "................", "................", "................"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ownership": {
+        "layers": [
+          ["SSSSSSSSSSSSSSSS", "SSSSSSSSSSSSSSSS", "SSSSSSSSSSSSSSSS", "SSSSSSSSSSSSSSSS"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSAAAAAAAAAAAASS", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"],
+          ["SSAAAAAAAAAAAASS", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"],
+          ["SSAAAAAAAAAAAASS", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "_": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "k": {
+          "material": "sill",
+          "role": "support"
+        },
+        "p": {
+          "material": "posts",
+          "role": "support"
+        }
+      },
+      "ports": [
+        {
+          "aperture": [10, 4],
+          "at": [8, 1, 0],
+          "clearance": {
+            "min": [2, 1, 0],
+            "size": [12, 4, 4]
+          },
+          "facing": "n",
+          "id": "gate",
+          "standing": [8, 1, 2],
+          "traversal": "walk",
+          "type": "site_road"
+        }
+      ],
+      "size": [16, 8, 4],
+      "style": "perimeter_gate"
     }
   ],
   "mapPools": [
     {
       "choices": [
-        {
-          "atLeast": 1,
-          "atMost": 1,
-          "ref": {
-            "id": "military_armoury",
-            "kind": "assembly"
-          },
-          "weight": 1
-        },
-        {
-          "atLeast": 1,
-          "atMost": 1,
-          "ref": {
-            "id": "laboratory_research_block",
-            "kind": "assembly"
-          },
-          "weight": 1
-        },
         {
           "atMost": 1,
           "ref": {
@@ -839,6 +961,39 @@
         }
       ],
       "id": "holdout_small_finds"
+    },
+    {
+      "choices": [
+        {
+          "ref": {
+            "id": "rural_flat_roof_house",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "ref": {
+            "id": "rural_flat_roof_house_wc",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "ref": {
+            "id": "rural_flat_roof_house_cellar",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "ref": {
+            "id": "rural_flat_roof_house_wc_cellar",
+            "kind": "assembly"
+          },
+          "weight": 1
+        }
+      ],
+      "id": "campus_staff_houses"
     }
   ],
   "mapStyles": [
@@ -866,6 +1021,30 @@
         }
       },
       "id": "holdout_plant"
+    },
+    {
+      "bindings": {
+        "opening": {
+          "block": "air",
+          "role": "opening"
+        },
+        "posts": {
+          "block": "concrete",
+          "role": "support"
+        },
+        "sill": {
+          "block": "concrete",
+          "role": "support"
+        }
+      },
+      "id": "perimeter_gate"
+    }
+  ],
+  "roadProfiles": [
+    {
+      "id": "site_road",
+      "surface": "asphalt",
+      "widthMetres": 5
     }
   ],
   "scenarios": [
@@ -908,15 +1087,35 @@
           "id": "north_road",
           "kind": "edge",
           "minDistance": 100,
-          "spawnMarginMetres": 2,
+          "side": "n",
+          "spawnMarginMetres": 40,
           "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "far_edge",
+          "id": "east_road",
           "kind": "edge",
-          "minDistance": 250,
-          "spawnMarginMetres": 2,
+          "minDistance": 100,
+          "side": "e",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "south_road",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "s",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "west_road",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "w",
+          "spawnMarginMetres": 40,
           "woodlandDensityFloor": 0.10000000000000001
         }
       ],
@@ -959,36 +1158,6 @@
         },
         {
           "distance": {
-            "curve": [[0, 8], [80, 8], [180, 1], [260, 0]],
-            "from": "shelter"
-          },
-          "id": "starter_stockpile",
-          "kind": "place",
-          "supplies": ["building_materials"],
-          "template": "holdout_starter_stockpile"
-        },
-        {
-          "distance": {
-            "curve": [[0, 1], [100, 3], [300, 2], [450, 0]],
-            "from": "shelter"
-          },
-          "id": "board_stockpile",
-          "kind": "place",
-          "supplies": ["building_materials"],
-          "template": "holdout_board_stockpile"
-        },
-        {
-          "distance": {
-            "curve": [[0, 1], [100, 3], [300, 2], [450, 0]],
-            "from": "shelter"
-          },
-          "id": "sheet_stockpile",
-          "kind": "place",
-          "supplies": ["building_materials"],
-          "template": "holdout_sheet_stockpile"
-        },
-        {
-          "distance": {
             "curve": [[0, 0], [20, 2], [80, 2], [150, 0]],
             "from": "shelter"
           },
@@ -999,11 +1168,1069 @@
         },
         {
           "cellMetres": 100,
+          "children": [
+            {
+              "at": [36, 82],
+              "id": "guardhouse",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "military_checkpoint_build"
+            },
+            {
+              "at": [84, 82],
+              "id": "watch_post",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "military_checkpoint_build"
+            },
+            {
+              "at": [16, 48],
+              "id": "barrack_west",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "military_barrack_block_build"
+            },
+            {
+              "at": [72.5, 48],
+              "id": "barrack_east",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "military_barrack_block_build"
+            },
+            {
+              "at": [5, 5],
+              "id": "vehicle_shed",
+              "rotation": 90,
+              "template": "military_vehicle_shed"
+            },
+            {
+              "at": [24, 6],
+              "id": "vehicle_park",
+              "rotation": 0,
+              "template": "military_vehicle_park"
+            },
+            {
+              "at": [5, 35],
+              "id": "fuel_point",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "industry_fuel_store_build"
+            },
+            {
+              "at": [42, 6],
+              "id": "supply_depot",
+              "rotation": 180,
+              "style": "work_site_block",
+              "template": "military_supply_depot_build"
+            },
+            {
+              "at": [70, 9.5],
+              "id": "armoury",
+              "rotation": 180,
+              "template": "military_armoury"
+            },
+            {
+              "at": [71, 27],
+              "id": "arms_gate",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [67, 5],
+              "id": "arms_corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [87, 5],
+              "id": "arms_corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [87, 25],
+              "id": "arms_corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [67, 25],
+              "id": "arms_corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [71, 5],
+              "id": "arms_north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [79, 5],
+              "id": "arms_north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [79, 28.5],
+              "id": "arms_south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [67, 9],
+              "id": "arms_west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [67, 17],
+              "id": "arms_west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [90.5, 9],
+              "id": "arms_east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [90.5, 17],
+              "id": "arms_east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 94],
+              "id": "main_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [28, 0],
+              "id": "motor_pool_gate",
+              "part": "gate",
+              "rotation": 0,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [0, 0],
+              "id": "corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [92, 0],
+              "id": "corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [92, 92],
+              "id": "corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [0, 92],
+              "id": "corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [4, 0],
+              "id": "north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 0],
+              "id": "north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 0],
+              "id": "north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 0],
+              "id": "north_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 0],
+              "id": "north_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 0],
+              "id": "north_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 0],
+              "id": "north_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 0],
+              "id": "north_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 0],
+              "id": "north_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [84, 0],
+              "id": "north_11",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [4, 95.5],
+              "id": "south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 95.5],
+              "id": "south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 95.5],
+              "id": "south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 95.5],
+              "id": "south_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 95.5],
+              "id": "south_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 95.5],
+              "id": "south_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 95.5],
+              "id": "south_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 95.5],
+              "id": "south_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 95.5],
+              "id": "south_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [84, 95.5],
+              "id": "south_11",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 4],
+              "id": "west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 12],
+              "id": "west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 20],
+              "id": "west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 28],
+              "id": "west_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 36],
+              "id": "west_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 44],
+              "id": "west_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 52],
+              "id": "west_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 60],
+              "id": "west_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 68],
+              "id": "west_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 76],
+              "id": "west_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 84],
+              "id": "west_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 4],
+              "id": "east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 12],
+              "id": "east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 20],
+              "id": "east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 28],
+              "id": "east_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 36],
+              "id": "east_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 44],
+              "id": "east_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 52],
+              "id": "east_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 60],
+              "id": "east_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 68],
+              "id": "east_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 76],
+              "id": "east_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 84],
+              "id": "east_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            }
+          ],
+          "distance": {
+            "curve": [[250, 0], [350, 1], [800, 1]],
+            "from": "shelter"
+          },
+          "id": "military_complex",
+          "kind": "compound",
+          "occupants": {
+            "actors": [
+              {
+                "actor": "military_shambler",
+                "weight": 4
+              },
+              {
+                "actor": "shambler",
+                "weight": 2
+              },
+              {
+                "actor": "runner",
+                "weight": 2
+              },
+              {
+                "actor": "acid_zombie",
+                "weight": 1
+              },
+              {
+                "actor": "brute_shambler",
+                "weight": 1
+              }
+            ],
+            "count": [8, 14]
+          },
+          "size": [96, 96]
+        },
+        {
+          "cellMetres": 100,
+          "children": [
+            {
+              "at": [35, 82],
+              "id": "lodge",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "military_checkpoint_build"
+            },
+            {
+              "at": [6, 74],
+              "id": "staff_house_south",
+              "pool": "campus_staff_houses",
+              "rotation": 90
+            },
+            {
+              "at": [6, 60],
+              "id": "staff_house_north",
+              "pool": "campus_staff_houses",
+              "rotation": 90
+            },
+            {
+              "at": [66, 66],
+              "id": "clinic",
+              "rotation": 270,
+              "style": "work_site_render",
+              "template": "medical_clinic_build"
+            },
+            {
+              "at": [30, 46],
+              "id": "laboratory_west",
+              "rotation": 90,
+              "style": "work_site_render",
+              "template": "laboratory_field_station_build"
+            },
+            {
+              "at": [60, 46],
+              "id": "laboratory_east",
+              "rotation": 270,
+              "style": "work_site_render",
+              "template": "laboratory_field_station_build"
+            },
+            {
+              "at": [76, 6],
+              "id": "generator",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "industry_fuel_store_build"
+            },
+            {
+              "at": [76, 17],
+              "id": "workshop",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "industry_machine_shop_build"
+            },
+            {
+              "at": [70, 40],
+              "id": "stores",
+              "rotation": 0,
+              "style": "work_site_block",
+              "template": "industry_goods_shed_build"
+            },
+            {
+              "at": [5, 12],
+              "id": "specimen_pens",
+              "rotation": 0,
+              "template": "campus_specimen_pens"
+            },
+            {
+              "at": [38, 10],
+              "id": "closed_laboratory",
+              "rotation": 180,
+              "style": "work_site_render",
+              "template": "laboratory_research_block_build"
+            },
+            {
+              "at": [44, 35],
+              "id": "laboratory_gate",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [63.5, 17],
+              "id": "laboratory_service_door",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_doorway"
+            },
+            {
+              "at": [32, 5],
+              "id": "laboratory_corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [60, 5],
+              "id": "laboratory_corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [60, 33],
+              "id": "laboratory_corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [32, 33],
+              "id": "laboratory_corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [36, 5],
+              "id": "laboratory_north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [44, 5],
+              "id": "laboratory_north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [52, 5],
+              "id": "laboratory_north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [36, 36.5],
+              "id": "laboratory_south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [52, 36.5],
+              "id": "laboratory_south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [32, 9],
+              "id": "laboratory_west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [32, 17],
+              "id": "laboratory_west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [32, 25],
+              "id": "laboratory_west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [63.5, 9],
+              "id": "laboratory_east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [63.5, 25],
+              "id": "laboratory_east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [44, 94],
+              "id": "main_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [86, 28],
+              "id": "service_gate",
+              "part": "gate",
+              "rotation": 90,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [0, 0],
+              "id": "corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [84, 0],
+              "id": "corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [84, 92],
+              "id": "corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [0, 92],
+              "id": "corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [4, 0],
+              "id": "north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 0],
+              "id": "north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 0],
+              "id": "north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 0],
+              "id": "north_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 0],
+              "id": "north_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 0],
+              "id": "north_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 0],
+              "id": "north_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 0],
+              "id": "north_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 0],
+              "id": "north_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 0],
+              "id": "north_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [4, 95.5],
+              "id": "south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 95.5],
+              "id": "south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 95.5],
+              "id": "south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 95.5],
+              "id": "south_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 95.5],
+              "id": "south_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 95.5],
+              "id": "south_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 95.5],
+              "id": "south_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 95.5],
+              "id": "south_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 95.5],
+              "id": "south_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 4],
+              "id": "west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 12],
+              "id": "west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 20],
+              "id": "west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 28],
+              "id": "west_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 36],
+              "id": "west_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 44],
+              "id": "west_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 52],
+              "id": "west_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 60],
+              "id": "west_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 68],
+              "id": "west_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 76],
+              "id": "west_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 84],
+              "id": "west_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 4],
+              "id": "east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 12],
+              "id": "east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 20],
+              "id": "east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 36],
+              "id": "east_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 44],
+              "id": "east_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 52],
+              "id": "east_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 60],
+              "id": "east_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 68],
+              "id": "east_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 76],
+              "id": "east_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 84],
+              "id": "east_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            }
+          ],
+          "distance": {
+            "curve": [[250, 0], [350, 1], [800, 1]],
+            "from": "shelter"
+          },
+          "id": "research_campus",
+          "kind": "compound",
+          "occupants": {
+            "actors": [
+              {
+                "actor": "medic_shambler",
+                "weight": 4
+              },
+              {
+                "actor": "crawler",
+                "weight": 2
+              },
+              {
+                "actor": "shambler",
+                "weight": 1
+              },
+              {
+                "actor": "acid_zombie",
+                "weight": 1
+              }
+            ],
+            "count": [4, 8]
+          },
+          "size": [88, 96]
+        },
+        {
+          "cellMetres": 100,
           "id": "land",
           "kind": "fill",
           "mix": [
             {
-              "count": 5,
+              "count": 3,
               "distance": {
                 "curve": [[250, 0], [350, 1], [800, 1]],
                 "from": "shelter"
@@ -1140,961 +2367,8 @@
       },
       "compression": "player",
       "decalLimit": 48,
-      "eventRules": [
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 8
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_1",
-          "trigger": {
-            "afterGameHours": 72,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 12
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_2",
-          "trigger": {
-            "afterGameHours": 192,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_3",
-          "trigger": {
-            "afterGameHours": 312,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_4",
-          "trigger": {
-            "afterGameHours": 432,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_5",
-          "trigger": {
-            "afterGameHours": 552,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_6",
-          "trigger": {
-            "afterGameHours": 672,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_7",
-          "trigger": {
-            "afterGameHours": 792,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_8",
-          "trigger": {
-            "afterGameHours": 912,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_9",
-          "trigger": {
-            "afterGameHours": 1032,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_10",
-          "trigger": {
-            "afterGameHours": 1152,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_11",
-          "trigger": {
-            "afterGameHours": 1272,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_12",
-          "trigger": {
-            "afterGameHours": 1392,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_13",
-          "trigger": {
-            "afterGameHours": 1512,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_14",
-          "trigger": {
-            "afterGameHours": 1632,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_15",
-          "trigger": {
-            "afterGameHours": 1752,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_16",
-          "trigger": {
-            "afterGameHours": 1872,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_17",
-          "trigger": {
-            "afterGameHours": 1992,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_18",
-          "trigger": {
-            "afterGameHours": 2112,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_19",
-          "trigger": {
-            "afterGameHours": 2232,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_20",
-          "trigger": {
-            "afterGameHours": 2352,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_21",
-          "trigger": {
-            "afterGameHours": 2472,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_22",
-          "trigger": {
-            "afterGameHours": 2592,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_23",
-          "trigger": {
-            "afterGameHours": 2712,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_24",
-          "trigger": {
-            "afterGameHours": 2832,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_25",
-          "trigger": {
-            "afterGameHours": 2952,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_26",
-          "trigger": {
-            "afterGameHours": 3072,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_27",
-          "trigger": {
-            "afterGameHours": 3192,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_28",
-          "trigger": {
-            "afterGameHours": 3312,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_29",
-          "trigger": {
-            "afterGameHours": 3432,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_30",
-          "trigger": {
-            "afterGameHours": 3552,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_31",
-          "trigger": {
-            "afterGameHours": 3672,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_32",
-          "trigger": {
-            "afterGameHours": 3792,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_33",
-          "trigger": {
-            "afterGameHours": 3912,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_34",
-          "trigger": {
-            "afterGameHours": 4032,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_35",
-          "trigger": {
-            "afterGameHours": 4152,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_36",
-          "trigger": {
-            "afterGameHours": 4272,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_37",
-          "trigger": {
-            "afterGameHours": 4392,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_38",
-          "trigger": {
-            "afterGameHours": 4512,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_39",
-          "trigger": {
-            "afterGameHours": 4632,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_40",
-          "trigger": {
-            "afterGameHours": 4752,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_41",
-          "trigger": {
-            "afterGameHours": 4872,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_42",
-          "trigger": {
-            "afterGameHours": 4992,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_43",
-          "trigger": {
-            "afterGameHours": 5112,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_44",
-          "trigger": {
-            "afterGameHours": 5232,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_45",
-          "trigger": {
-            "afterGameHours": 5352,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_46",
-          "trigger": {
-            "afterGameHours": 5472,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_47",
-          "trigger": {
-            "afterGameHours": 5592,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_48",
-          "trigger": {
-            "afterGameHours": 5712,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_49",
-          "trigger": {
-            "afterGameHours": 5832,
-            "kind": "elapsed"
-          }
-        },
-        {
-          "effects": [
-            {
-              "at": ["north_road", "far_edge"],
-              "kind": "releaseHorde",
-              "members": [
-                {
-                  "actor": "shambler",
-                  "count": 16
-                }
-              ]
-            }
-          ],
-          "id": "holding_wave_50",
-          "trigger": {
-            "afterGameHours": 5952,
-            "kind": "elapsed"
-          }
-        }
-      ],
       "ground": 21,
       "guarantee": {
-        "building_materials": 3,
         "plant_spares": 1
       },
       "hordeCountBudget": 64,
@@ -2134,9 +2408,198 @@
           }
         ]
       },
+      "relief": {
+        "aroundFixedMetres": 30,
+        "attempts": 64,
+        "edgeMetres": 40,
+        "forms": [
+          {
+            "bendMetres": 80,
+            "count": [1, 2],
+            "id": "ridges",
+            "kind": "ridge",
+            "lengthMetres": [350, 600],
+            "riseMetres": [8, 12],
+            "widthMetres": [80, 110]
+          },
+          {
+            "bendMetres": 120,
+            "count": [1, 2],
+            "depthMetres": [4, 7],
+            "id": "valleys",
+            "kind": "valley",
+            "lengthMetres": [450, 750],
+            "widthMetres": [60, 90]
+          },
+          {
+            "aspect": [1, 1.6000000000000001],
+            "count": [4, 7],
+            "id": "hills",
+            "kind": "hill",
+            "radiusMetres": [60, 120],
+            "riseMetres": [4, 9]
+          }
+        ],
+        "maxGrade": 0.45000000000000001,
+        "water": [
+          {
+            "aspect": [1, 1.3999999999999999],
+            "count": [2, 3],
+            "depthMetres": [4, 5],
+            "freeboardMetres": 0.25,
+            "id": "ponds",
+            "leastDepthMetres": 0.5,
+            "radiusMetres": [28, 36],
+            "shoreMetres": 3
+          },
+          {
+            "aspect": [1, 1.5],
+            "count": [1, 1],
+            "depthMetres": [5, 6.5],
+            "freeboardMetres": 0.25,
+            "id": "lake",
+            "leastDepthMetres": 1,
+            "radiusMetres": [50, 65],
+            "shoreMetres": 4
+          }
+        ]
+      },
       "settlementKind": "rural",
       "start": {
         "ask": "shelter"
+      },
+      "waves": {
+        "beats": [
+          {
+            "firstSlot": 3,
+            "gaps": [
+              {
+                "slots": 3,
+                "weight": 2
+              },
+              {
+                "slots": 4,
+                "weight": 1
+              }
+            ],
+            "heldWithin": {
+              "fromGameHours": 0.10000000000000001,
+              "toGameHours": 14
+            },
+            "id": "big",
+            "phases": ["night"],
+            "phasesUntilGameHours": 120,
+            "share": [0.69999999999999996, 1],
+            "within": {
+              "fromGameHours": 0.10000000000000001,
+              "toGameHours": 24
+            }
+          },
+          {
+            "firstSlot": 0,
+            "gaps": [
+              {
+                "slots": 1,
+                "weight": 4
+              },
+              {
+                "slots": 2,
+                "weight": 1
+              }
+            ],
+            "heldWithin": {
+              "fromGameHours": 0.10000000000000001,
+              "toGameHours": 14
+            },
+            "id": "probe",
+            "phases": ["night"],
+            "phasesUntilGameHours": 120,
+            "share": [0.14999999999999999, 0.29999999999999999],
+            "within": {
+              "fromGameHours": 0.10000000000000001,
+              "toGameHours": 24
+            }
+          }
+        ],
+        "edges": ["north_road", "east_road", "south_road", "west_road"],
+        "horizonGameHours": 8760,
+        "roster": [
+          {
+            "actor": "shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "crawler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "farmer_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "worker_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "medic_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "military_shambler",
+            "cost": 1,
+            "unlockGameHours": 120
+          },
+          {
+            "actor": "runner",
+            "cost": 2,
+            "unlockGameHours": 48
+          },
+          {
+            "actor": "acid_zombie",
+            "cost": 6,
+            "unlockGameHours": 120
+          },
+          {
+            "actor": "brute_shambler",
+            "cost": 8,
+            "unlockGameHours": 168
+          },
+          {
+            "actor": "leaper",
+            "cost": 8,
+            "unlockGameHours": 216
+          },
+          {
+            "actor": "amalgam",
+            "cost": 24,
+            "most": 2,
+            "unlockGameHours": 288
+          }
+        ],
+        "slotGameHours": 24,
+        "threat": [
+          {
+            "atGameHours": 0,
+            "threat": 12
+          },
+          {
+            "atGameHours": 240,
+            "threat": 40
+          },
+          {
+            "atGameHours": 720,
+            "threat": 100
+          },
+          {
+            "atGameHours": 2160,
+            "threat": 240
+          }
+        ]
       },
       "woodlands": [
         {
@@ -2393,226 +2856,673 @@
   ],
   "templates": [
     {
-      "id": "holdout_starter_stockpile",
+      "id": "chain_link_fence_panel",
       "layers": [
-        [
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG"
-        ],
-        [
-          "..........",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb.......",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ],
-        [
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ]
+        ["................"],
+        ["pfffffffpfffffff"],
+        ["pfffffffpfffffff"],
+        ["pfffffffpfffffff"],
+        ["pfffffffpfffffff"],
+        ["p.......p......."]
       ],
       "lootContext": {
         "tier": "Tier1",
-        "usage": ["Residential"]
+        "usage": []
       },
       "palette": {
-        ".": "air",
-        "G": {
+        ".": {
           "ground": true
         },
-        "b": {
-          "furniture": "board_stack",
-          "items": [
-            {
-              "count": 24,
-              "item": "wooden_plank"
-            }
-          ]
-        },
-        "c": {
-          "furniture": "crate",
-          "loot": "building_materials"
-        },
-        "s": {
-          "furniture": "sheet_metal_stack",
-          "items": [
-            {
-              "count": 12,
-              "item": "sheet_metal"
-            }
-          ]
-        }
+        "f": "chain_link",
+        "p": "concrete"
       },
-      "size": [10, 3, 10]
+      "size": [16, 6, 1]
     },
     {
-      "id": "holdout_board_stockpile",
+      "id": "chain_link_fence_corner",
       "layers": [
-        [
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG"
-        ],
-        [
-          "..........",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb.......",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ],
-        [
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
-        ]
+        ["........", "........", "........", "........", "........", "........", "........", "........"],
+        ["pfffffff", "f.......", "f.......", "f.......", "f.......", "f.......", "f.......", "f......."],
+        ["pfffffff", "f.......", "f.......", "f.......", "f.......", "f.......", "f.......", "f......."],
+        ["pfffffff", "f.......", "f.......", "f.......", "f.......", "f.......", "f.......", "f......."],
+        ["pfffffff", "f.......", "f.......", "f.......", "f.......", "f.......", "f.......", "f......."],
+        ["p.......", "........", "........", "........", "........", "........", "........", "........"]
       ],
       "lootContext": {
         "tier": "Tier1",
-        "usage": ["Residential"]
+        "usage": []
       },
       "palette": {
-        ".": "air",
-        "G": {
+        ".": {
           "ground": true
         },
-        "b": {
-          "furniture": "board_stack",
-          "items": [
-            {
-              "count": 32,
-              "item": "wooden_plank"
-            }
-          ]
-        },
-        "c": {
-          "furniture": "crate",
-          "loot": "building_materials"
-        },
-        "s": {
-          "furniture": "sheet_metal_stack",
-          "items": [
-            {
-              "count": 20,
-              "item": "sheet_metal_small"
-            }
-          ]
-        }
+        "f": "chain_link",
+        "p": "concrete"
       },
-      "size": [10, 3, 10]
+      "size": [8, 6, 8]
     },
     {
-      "id": "holdout_sheet_stockpile",
+      "id": "concrete_wall_panel",
+      "layers": [
+        ["................"],
+        ["wwwwwwwwwwwwwwww"],
+        ["wwwwwwwwwwwwwwww"],
+        ["wwwwwwwwwwwwwwww"],
+        ["wwwwwwwwwwwwwwww"],
+        ["wwwwwwwwwwwwwwww"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "w": "concrete"
+      },
+      "size": [16, 6, 1]
+    },
+    {
+      "id": "concrete_wall_corner",
+      "layers": [
+        ["........", "........", "........", "........", "........", "........", "........", "........"],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "w": "concrete"
+      },
+      "size": [8, 6, 8]
+    },
+    {
+      "id": "concrete_wall_doorway",
+      "layers": [
+        ["................"],
+        ["wwwwww....wwwwww"],
+        ["wwwwww....wwwwww"],
+        ["wwwwww....wwwwww"],
+        ["wwwwww....wwwwww"],
+        ["wwwwww....wwwwww"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "w": "concrete"
+      },
+      "size": [16, 6, 1]
+    },
+    {
+      "access": {
+        "entrance": [8, 1, 20],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "id": "military_vehicle_park",
       "layers": [
         [
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG",
-          "GGGGGGGGGG"
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         ],
         [
-          "..........",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb..sss..",
-          ".bb.......",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
         ],
         [
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          "..........",
-          ".cc.......",
-          ".cc.......",
-          "..........",
-          ".........."
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
         ]
       ],
       "lootContext": {
         "tier": "Tier1",
-        "usage": ["Residential"]
+        "usage": ["Military"]
       },
       "palette": {
         ".": "air",
-        "G": {
-          "ground": true
+        "H": {
+          "furniture": "site_hulk_cargo_truck"
         },
-        "b": {
-          "furniture": "board_stack",
-          "items": [
-            {
-              "count": 20,
-              "item": "wooden_plank"
-            }
-          ]
-        },
-        "c": {
-          "furniture": "crate",
-          "loot": "building_materials"
-        },
-        "s": {
-          "furniture": "sheet_metal_stack",
-          "items": [
-            {
-              "count": 20,
-              "item": "sheet_metal"
-            }
-          ]
+        "a": "asphalt",
+        "h": {
+          "furniture": "site_hulk_tactical"
         }
       },
-      "size": [10, 3, 10]
+      "size": [30, 7, 44]
+    },
+    {
+      "access": {
+        "entrance": [22, 1, 19],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "id": "campus_specimen_pens",
+      "layers": [
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "............................................",
+          "............................................",
+          "..ccccccccccccccccccccccccccccccccccccccccc.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c...r...c.......c.......c.......A.......c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..ccc...ccccc...ccccc...ccccccccc...ccccccc.",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c...r...c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccccccccccccccccccccccccccccccccccccccccc."
+        ],
+        [
+          "............................................",
+          "............................................",
+          "..ccccccccccccccccccccccccccccccccccccccccc.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..ccc...ccccc...ccccc...ccccccccc...ccccccc.",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccccccccccccccccccccccccccccccccccccccccc."
+        ],
+        [
+          "............................................",
+          "............................................",
+          "..ccccccccccccccccccccccccccccccccccccccccc.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..ccc...ccccc...ccccc...ccccccccc...ccccccc.",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccccccccccccccccccccccccccccccccccccccccc."
+        ],
+        [
+          "............................................",
+          "............................................",
+          "..ccccccccccccccccccccccccccccccccccccccccc.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..c.......c.......c.......c...............c.",
+          "..ccc...ccccc...ccccc...ccccccccc...ccccccc.",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccccccccccccccccccccccccccccccccccccccccc."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier2",
+        "usage": ["Medical"]
+      },
+      "palette": {
+        ".": "air",
+        "A": {
+          "chance": 0.5,
+          "spawn": "amalgam"
+        },
+        "c": "chain_link",
+        "k": "concrete",
+        "r": {
+          "chance": 0.5,
+          "spawn": "crawler"
+        }
+      },
+      "size": [44, 5, 32]
     }
   ]
 }

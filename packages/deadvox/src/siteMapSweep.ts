@@ -2,7 +2,14 @@
 // the functions the map itself draws with, so a sweep never counts a seed differently from the map; why the sectors,
 // the outlier rules and the worker: `docs/review-map.md`, "Summary across seeds".
 
-import { COMPASS_POINTS, type CompassPoint, compassPoint, destinations } from './siteMapInspect.ts';
+import {
+  COMPASS_POINTS,
+  type CompassPoint,
+  compassPoint,
+  destinations,
+  type RowShortfall,
+  rowShortfall,
+} from './siteMapInspect.ts';
 import type { SiteMapSite } from './siteMapModel.ts';
 
 /** One seed's outcome as plain data, so it crosses from a worker to the page. */
@@ -13,8 +20,10 @@ export interface SweepRecord {
   /** Set when building the site failed for any reason but a refusal: the message the map would show. */
   error?: string;
   destinations: { group: string; pool: string | undefined; distance: number; bearing: number }[];
-  /** Each fill row's counts, with how many of its cells were crowded or left short. */
-  rows: { ask: string; pool: string; asked: number; placed: number; crowded: number; short: number }[];
+  /** Each fill row's counts, with where its missing buildings went. */
+  rows: ({ ask: string; pool: string; asked: number; placed: number } & RowShortfall)[];
+  /** Each relief row's forms or bodies asked for and drawn. */
+  relief: { row: string; asked: number; drawn: number }[];
 }
 
 /** One seed's record from building its site; a refusal is a record, and so is any other failure. */
@@ -23,20 +32,16 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
   try {
     site = build();
   } catch (error) {
-    return { seed, error: error instanceof Error ? error.message : String(error), destinations: [], rows: [] };
+    return {
+      seed,
+      error: error instanceof Error ? error.message : String(error),
+      destinations: [],
+      rows: [],
+      relief: [],
+    };
   }
-  const rows = (site.composition?.fills ?? []).flatMap(({ ask, rows: fillRows, cells }) =>
-    fillRows.map(({ fillRow, pool, asked, placed }) => {
-      const own = cells.filter((cell) => cell.fillRow === fillRow);
-      return {
-        ask,
-        pool,
-        asked,
-        placed,
-        crowded: own.filter(({ outcome }) => outcome === 'crowded').length,
-        short: own.filter(({ outcome }) => outcome === 'short').length,
-      };
-    }),
+  const rows = (site.composition?.fills ?? []).flatMap(({ ask, rows: fillRows }) =>
+    fillRows.map((row) => ({ ask, pool: row.pool, asked: row.asked, placed: row.placed, ...rowShortfall(row) })),
   );
   return {
     seed,
@@ -45,12 +50,13 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
       fromStart ? [{ group, pool, distance: fromStart.distance, bearing: fromStart.bearing }] : [],
     ),
     rows,
+    relief: (site.composition?.relief ?? []).map(({ row, asked, drawn }) => ({ row, asked, drawn })),
   };
 };
 
 type KeyKind = 'every' | 'place' | 'class';
 
-type SweepOutlierReason = 'refused' | 'crowded' | 'short' | 'near' | 'far' | 'gap' | 'error';
+type SweepOutlierReason = 'refused' | 'crowded' | 'short' | 'near' | 'far' | 'gap' | 'error' | 'relief';
 
 export interface SweepOutlier {
   seed: number;
@@ -210,17 +216,28 @@ const gapOutliers = (built: readonly SweepRecord[], reader: KeyReader, sectors: 
   });
 };
 
+/**
+ * A row is short where it missed buildings for want of a cell or a draw; a crowded building is counted apart, since it
+ * had both and found no room.
+ */
+const shortOf = ({ unclaimed, undrawn }: Row) => unclaimed + undrawn;
+
 const failureOutliers = (records: readonly SweepRecord[], reader: KeyReader): SweepOutlier[] =>
   records.flatMap((record): SweepOutlier[] => {
     if (reader.refusedBy(record)) {
       return [{ seed: record.seed, reason: 'refused' }];
     }
     const rows = reader.rows(record);
-    const crowded = rows.reduce((sum, row) => sum + row.crowded, 0);
-    const short = rows.reduce((sum, row) => sum + row.short, 0);
+    const total = (read: (row: Row) => number) => rows.reduce((sum, row) => sum + read(row), 0);
+    const crowded = total(({ crowded: cells }) => cells);
+    const causes = [
+      ['unclaimed', total(({ unclaimed }) => unclaimed)],
+      ['undrawn', total(({ undrawn }) => undrawn)],
+    ] as const;
+    const detail = causes.flatMap(([cause, cells]) => (cells > 0 ? [`${cells} ${cause}`] : [])).join(', ');
     return [
       ...(crowded > 0 ? [{ seed: record.seed, reason: 'crowded' as const, detail: `${crowded} cells` }] : []),
-      ...(short > 0 ? [{ seed: record.seed, reason: 'short' as const, detail: `${short} cells` }] : []),
+      ...(total(shortOf) > 0 ? [{ seed: record.seed, reason: 'short' as const, detail }] : []),
     ];
   });
 
@@ -247,7 +264,7 @@ const keySummary = (
     sectors,
     crowdedCells: summed(built, (record) => rowsOf(record).reduce((sum, row) => sum + row.crowded, 0)),
     crowdedSeeds: built.filter((record) => rowsOf(record).some(({ crowded }) => crowded > 0)).length,
-    shortSeeds: built.filter((record) => rowsOf(record).some(({ short }) => short > 0)).length,
+    shortSeeds: built.filter((record) => rowsOf(record).some((row) => shortOf(row) > 0)).length,
     refusedSeeds: records.filter(reader.refusedBy).length,
     outliers: [
       ...failureOutliers(records, reader),
@@ -344,11 +361,24 @@ export const sweepSummary = (unordered: readonly SweepRecord[]): SweepSummary =>
   const errors = records.flatMap(({ seed, error }): SweepOutlier[] =>
     error === undefined ? [] : [{ seed, reason: 'error', detail: error }],
   );
+  // Relief shapes the land and no destination depends on it, so a row left short flags the seed on the every-row.
+  const relief = built.flatMap(({ seed, relief: rows }): SweepOutlier[] => {
+    const short = rows.filter(({ asked, drawn }) => drawn < asked);
+    return short.length > 0
+      ? [
+          {
+            seed,
+            reason: 'relief',
+            detail: short.map(({ row, asked, drawn }) => `${row} ${drawn} of ${asked}`).join(', '),
+          },
+        ]
+      : [];
+  });
   return {
     seeds: records.length,
     built: built.length,
     refused: records.filter(({ refused }) => refused).map(({ seed }) => seed),
     errored: records.filter(({ error }) => error !== undefined).map(({ seed }) => seed),
-    keys: [keySummary(records, built, every, errors), ...keys],
+    keys: [keySummary(records, built, every, [...errors, ...relief]), ...keys],
   };
 };

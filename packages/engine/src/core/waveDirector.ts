@@ -35,7 +35,12 @@ const slotCount = (waves: WavesDef): number => Math.ceil(waves.horizonGameHours 
 
 /** The latest any wave can be due: the last slot's start plus the latest arrival any beat allows in it. */
 const latestDue = (waves: WavesDef): number =>
-  (slotCount(waves) - 1) * waves.slotGameHours + Math.max(...waves.beats.map(({ within }) => within.toGameHours));
+  (slotCount(waves) - 1) * waves.slotGameHours +
+  Math.max(...waves.beats.flatMap(({ within, heldWithin }) => [within.toGameHours, heldWithin?.toGameHours ?? 0]));
+
+/** Whether a beat holds the wave of the slot starting at `slotStart` to its phases. */
+const holds = (beat: WavesDef['beats'][number], slotStart: number): boolean =>
+  beat.phases !== undefined && (beat.phasesUntilGameHours === undefined || slotStart < beat.phasesUntilGameHours);
 
 export const wavesIssues = (
   registry: Pick<Registry, 'actors'>,
@@ -60,8 +65,16 @@ export const wavesIssues = (
       issues.push([`.waves.beats[${index}].id`, `duplicate beat "${beat.id}"`]);
     }
     beats.add(beat.id);
-    if (beat.within.toGameHours > waves.slotGameHours) {
-      issues.push([`.waves.beats[${index}].within.toGameHours`, 'needs its arrival inside the slot']);
+    if (beat.phasesUntilGameHours !== undefined && beat.phases === undefined) {
+      issues.push([`.waves.beats[${index}].phasesUntilGameHours`, 'needs phases to limit']);
+    }
+    if (beat.heldWithin !== undefined && beat.phases === undefined) {
+      issues.push([`.waves.beats[${index}].heldWithin`, 'needs phases to hold to']);
+    }
+    for (const field of ['within', 'heldWithin'] as const) {
+      if ((beat[field]?.toGameHours ?? 0) > waves.slotGameHours) {
+        issues.push([`.waves.beats[${index}].${field}.toGameHours`, 'needs its arrival inside the slot']);
+      }
     }
   });
   issues.push(...hordeMemberIssues(registry, waves.roster, { path: '.waves.roster', row: 'roster row' }));
@@ -145,7 +158,10 @@ export const composeWaves = (composition: WaveComposition): EventRuleDef[] => {
   const { seed, scenarioId, waves, anchors } = composition;
   return claimedSlots(composition).flatMap(({ beat, slot }) => {
     const time = Rng.stream(seed, `site:${scenarioId}:waves:time:${beat.id}:${slot}`);
-    const due = slot * waves.slotGameHours + time.range(beat.within.fromGameHours, beat.within.toGameHours);
+    const slotStart = slot * waves.slotGameHours;
+    const held = holds(beat, slotStart);
+    const arrival = held ? (beat.heldWithin ?? beat.within) : beat.within;
+    const due = slotStart + time.range(arrival.fromGameHours, arrival.toGameHours);
     const edge = waves.edges[time.int(0, waves.edges.length - 1)]!;
     const size = Rng.stream(seed, `site:${scenarioId}:waves:size:${beat.id}:${slot}`);
     const budget = threatAt(waves.threat, due) * size.range(beat.share[0], beat.share[1]);
@@ -160,7 +176,7 @@ export const composeWaves = (composition: WaveComposition): EventRuleDef[] => {
           {
             id: `wave:${beat.id}:${slot}`,
             trigger: { kind: 'elapsed' as const, afterGameHours: gameSeconds(due) },
-            conditions: beat.phases ? [{ kind: 'dayPhase' as const, phases: [...beat.phases] }] : [],
+            conditions: held ? [{ kind: 'dayPhase' as const, phases: [...beat.phases!] }] : [],
             effects: [{ kind: 'releaseHorde' as const, members, at: [...cell] as [number, number, number] }],
           },
         ];

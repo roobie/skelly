@@ -114,6 +114,30 @@ describe('PowerNetwork', () => {
     expect(a.snapshot()).toEqual(b.snapshot());
   });
 
+  it('reads every requesting consumer in its grid as load, served or shed, but none switched off or unplaced', () => {
+    const defs: PowerDeviceDef[] = [
+      { id: 'supply', kind: 'generator', priority: 0, outputWatts: 10, burnLitresPerGameHour: 1 },
+      { id: 'load', kind: 'consumer', priority: 0, demandWatts: 6 },
+    ];
+    const state: PowerState = {
+      atGameMilliseconds: 0,
+      devices: [
+        { ...deviceState('source', 'supply'), fuelUnits: 2 * POWER_UNITS.amount },
+        ...['a', 'b', 'moved'].map((id) => deviceState(id, 'load')),
+        { ...deviceState('off', 'load'), enabled: false },
+        deviceState('apart', 'load'),
+      ],
+      links: ['a', 'b', 'moved', 'off'].map((to, index) => ({ from: 'source', to, itemUid: index + 1 })),
+    };
+    const power = new PowerNetwork({ ...environment(defs), available: (id) => id !== 'moved' }, state);
+    advance(power, 0);
+    const { demand, production, stored } = power.load('source');
+    expect(demand / production).toBe(1.2);
+    expect(stored).toBe(false);
+    expect(['a', 'b', 'moved', 'off'].filter((id) => power.isPowered(id))).toEqual(['a']);
+    expect(power.load('apart')).toEqual({ demand: demand / 2, production: 0, stored: false });
+  });
+
   it.each(['priority', 'identity'] as const)('orders lossy storage transfer by %s', (order) => {
     const supply = { id: 'supply', kind: 'generator', priority: 0, outputWatts: 10, burnLitresPerGameHour: 1 } as const;
     const store = {

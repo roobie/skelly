@@ -113,6 +113,24 @@ const authoredWires = (
   });
 };
 
+/**
+ * What a consumer receives, or why it receives nothing: switched off, moved off its wiring, on but asking for nothing
+ * (a charger without a job), shed by a grid whose sources cannot carry its load, or a grid with nothing to give.
+ */
+export type ConsumerSupply = 'powered' | 'off' | 'unwired' | 'idle' | 'overloaded' | 'noSupply';
+
+export interface PowerControl {
+  readonly id: string;
+  /** The player's switch intent, kept apart from whether power arrives. */
+  readonly enabled: boolean;
+  /** A consumer's actual supply; a source or switch has none. */
+  readonly supply?: ConsumerSupply;
+}
+
+/** A grid with no production and no stored energy has nothing to give, so nothing it asks for is drawn. */
+const nothingToGive = ({ production, stored }: ReturnType<PowerNetwork['load']>): boolean =>
+  production === 0 && !stored;
+
 /** Authored building wiring does not depend on which columns have streamed in. */
 export class SitePower {
   private readonly registry: Registry;
@@ -128,6 +146,8 @@ export class SitePower {
   private readonly arrived: ((origin: Readonly<Vec3>) => boolean) | undefined;
   /** Each source with required parts, by device id; its housing is the piece standing at the device's origin. */
   private readonly modules = new Map<string, PlacedPowerDevice>();
+  /** Each wired consumer that is not a charger, by device id; it draws only while it stands as placed. */
+  private readonly loads = new Map<string, PlacedPowerDevice>();
 
   constructor({
     registry,
@@ -156,6 +176,10 @@ export class SitePower {
       const id = identity(device);
       if (spec.requires) {
         this.bindModule(device);
+      }
+      const { kind } = registry.powerDevices.get(spec.device)!;
+      if (kind === 'consumer' && !def.charger && this.inventory && this.arrived) {
+        this.loads.set(id, device);
       }
       if (spec.instruments) {
         const { position, color, intensity, radius } = spec.instruments.run;
@@ -289,9 +313,16 @@ export class SitePower {
    * index, so its current position is what shows it moved. A ruined housing still standing because its drops have no
    * room is failed. Before its column arrives, its piece is still the untouched baseline it will arrive as, so a
    * plant beyond the streamed columns produces by those parts; after, a missing piece is gone. Derived on every
-   * balance and never saved, so reload cannot disagree with the parts.
+   * balance and never saved, so reload cannot disagree with the parts. A wired consumer draws only while it stands
+   * where its wiring was placed, by the same rule without parts, so moving it cannot carry supply with it and its
+   * switch keeps the player's intent.
    */
   private available(id: string): boolean {
+    const load = this.loads.get(id);
+    if (load) {
+      const entity = this.inventory!.entities.atOrigin(load.pos);
+      return entity ? this.standsAsPlaced(load, entity) : !this.arrived!(load.pos);
+    }
     const device = this.modules.get(id);
     if (!device) {
       return true;
@@ -315,11 +346,13 @@ export class SitePower {
   }
 
   /**
-   * Runs a change to a module housing's parts or job at `at`, settling the earlier interval under the parts it had
-   * and rebalancing under the new ones, so a repair cannot supply the past and a service window produces nothing.
+   * Runs a change to a module housing's parts or job, or to where a wired consumer stands, at `at`: settles the earlier
+   * interval under the state it had and rebalances under the new one, so a repair cannot supply the past, a service
+   * window produces nothing, and a consumer carried off its wiring stops drawing from the move's own timestamp.
    */
   aroundChange(at: SimTimestamp, entity: BlockEntity, change: () => void): void {
-    if (!this.modules.has(identity({ type: entity.type, pos: entity.origin }))) {
+    const id = identity({ type: entity.type, pos: entity.origin });
+    if (!(this.modules.has(id) || this.loads.has(id))) {
       change();
       return;
     }
@@ -328,7 +361,11 @@ export class SitePower {
     this.network.advance(at);
   }
 
-  control(entity: BlockEntity): { id: string; enabled: boolean } | undefined {
+  /**
+   * A piece's on/off control. Generators, modules, switches and consumers have one, so demand is the player's choice;
+   * solar panels and batteries have none.
+   */
+  control(entity: BlockEntity): PowerControl | undefined {
     if (entity.carried) {
       return undefined;
     }
@@ -336,17 +373,57 @@ export class SitePower {
     const power = this.registry.furniture.get(entity.type)?.power;
     const kind = power && this.registry.powerDevices.get(power.device)!.kind;
     const enabled = this.network.enabled(id);
-    const switchable = kind === 'generator' || kind === 'inexhaustible' || kind === 'switch';
-    return enabled !== undefined && switchable ? { id, enabled } : undefined;
+    if (enabled === undefined || !(kind && kind !== 'solar' && kind !== 'battery')) {
+      return undefined;
+    }
+    return kind === 'consumer' ? { id, enabled, supply: this.supply(id, enabled) } : { id, enabled };
+  }
+
+  private supply(id: string, enabled: boolean): ConsumerSupply {
+    if (this.network.isPowered(id)) {
+      return 'powered';
+    }
+    if (!enabled) {
+      return 'off';
+    }
+    if (!this.available(id)) {
+      return 'unwired';
+    }
+    if (!this.network.requests(id)) {
+      return 'idle';
+    }
+    return nothingToGive(this.network.load(id)) ? 'noSupply' : 'overloaded';
+  }
+
+  /**
+   * The load gauge's reading for a piece's grid: what its consumers ask for against what its sources produce, where 1
+   * is all of it; undefined for a piece that is not wired. Load beyond production is drawn from storage or shed. A grid
+   * with nothing to give reads 0, as its consumers read no power: nothing is drawn.
+   */
+  gridLoad(entity: BlockEntity): number | undefined {
+    const id = identity({ type: entity.type, pos: entity.origin });
+    if (this.network.enabled(id) === undefined) {
+      return undefined;
+    }
+    const load = this.network.load(id);
+    if (load.demand === 0 || nothingToGive(load)) {
+      return 0;
+    }
+    return load.production === 0 ? Number.POSITIVE_INFINITY : load.demand / load.production;
   }
 
   /**
    * The control a use aimed at `part` of a piece works. A piece whose instruments carry a switch is worked only at the
    * switch, because the switch is the thing the player operates (`packages/deadvox/docs/holdout.md`, "Plant instruments").
+   * A consumer with pockets is opened by a use, and switched on its opened surface instead.
    */
-  controlAt(entity: BlockEntity, part: FurniturePart | undefined): ReturnType<SitePower['control']> {
+  controlAt(entity: BlockEntity, part: FurniturePart | undefined): PowerControl | undefined {
     const switched = this.registry.furniture.get(entity.type)?.power?.instruments?.switch !== undefined;
-    return switched && part !== POWER_SWITCH_PART ? undefined : this.control(entity);
+    const control = this.control(entity);
+    if ((control?.supply !== undefined && entity.pockets) || (switched && part !== POWER_SWITCH_PART)) {
+      return undefined;
+    }
+    return control;
   }
 
   instruments(entity: BlockEntity):
@@ -356,6 +433,8 @@ export class SitePower {
         readonly producing: boolean;
         readonly band: ConditionBand | undefined;
         readonly failures: ReturnType<typeof requirementFailures>;
+        /** The grid's load, as `gridLoad` reads it. */
+        readonly load: number;
       }
     | undefined {
     const id = identity({ type: entity.type, pos: entity.origin });
@@ -374,7 +453,7 @@ export class SitePower {
             Math.min(...requires.map(({ slot }) => view.find((entry) => entry.slot === slot)!.part!.condition)),
           )
         : undefined;
-    return { enabled, producing, band, failures };
+    return { enabled, producing, band, failures, load: this.gridLoad(entity)! };
   }
 
   chargerId(entity: BlockEntity): string | undefined {
@@ -383,10 +462,11 @@ export class SitePower {
   }
 
   /**
-   * Runs before a piece moves, falls or is destroyed. A module is left alone: it keeps its switch intent, which stays
-   * apart from its derived availability, and the move itself runs through `aroundChange` (`src/core/blockEntities.ts`,
-   * `BlockEntities.aroundPartsChange`), which settles under where it stood and rebalances at once, so `available`
-   * fails a housing that is carried, gone or standing anywhere but its placement from the move's own timestamp.
+   * Runs before a piece moves, falls or is destroyed. A module or wired consumer is left alone: it keeps its switch
+   * intent, which stays apart from its derived availability, and the move itself runs through `aroundChange`
+   * (`src/core/blockEntities.ts`, `BlockEntities.aroundPartsChange`), which settles under where it stood and rebalances
+   * at once, so `available` fails a piece that is carried, gone or standing anywhere but its placement from the move's
+   * own timestamp.
    */
   beforeRemove(at: SimTimestamp, entity: BlockEntity): void {
     const id = this.chargerId(entity);
@@ -396,7 +476,7 @@ export class SitePower {
       return;
     }
     const deviceId = identity({ type: entity.type, pos: entity.origin });
-    if (this.modules.has(deviceId)) {
+    if (this.modules.has(deviceId) || this.loads.has(deviceId)) {
       return;
     }
     if (this.network.enabled(deviceId) !== undefined) {

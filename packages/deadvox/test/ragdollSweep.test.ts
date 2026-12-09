@@ -6,6 +6,7 @@ import { stageRagdollSweep } from '../src/debug/ragdollSweep.ts';
 import { ragdollSweep } from '../src/product/ragdoll.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -27,6 +28,7 @@ it('stages ragdoll mechanisms using actor figure variants, not anatomy keys', ()
       lit: false,
       lightSeenFrom: 0,
       eyeHeightMetres: 1.5,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
       stance: 'standing',
     }),
     dayPhase: () => {

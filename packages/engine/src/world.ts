@@ -1,4 +1,4 @@
-export { buildingSource, placementOf } from './core/authoredPlacement.ts';
+export { buildingFootprint, buildingSource, placementOf } from './core/authoredPlacement.ts';
 export { AuthoredSite, type PlacedActorSpawn } from './core/authoredSite.ts';
 export { cellCondition } from './core/blockDamage.ts';
 export {
@@ -68,7 +68,7 @@ export {
   stepBody,
 } from './core/physics.ts';
 export { POWER_SWITCH_PART, powerSwitchBoxes } from './core/plantInstruments.ts';
-export type { PublicCartographicFeature } from './core/publicCartography.ts';
+export { type PublicCartographicFeature, publicTracks } from './core/publicCartography.ts';
 export { RampGround, type SlopeAt, slopeRays } from './core/rampGround.ts';
 export {
   type RampCell,
@@ -84,7 +84,9 @@ export { HORDE_MEMBERS, TEMPLATE_BLOCK_SIZE } from './core/settlementSpawns.ts';
 export { placementLootContext } from './core/site.ts';
 export { siteGenerationOf, sitePalette, terrainShapeOf } from './core/sitePalette.ts';
 export {
+  type ConsumerSupply,
   type PlacedPowerDevice,
+  type PowerControl,
   type PoweredLight,
   type PoweredSound,
   placedPowerDevices,

@@ -13,9 +13,17 @@ permissions:
   contents: read
 
 jobs:
+  # Sharded like the per-PR unit suite; `docs/browser-ci.md`, "Slow suite shards" says why and how to size it.
   deadvox:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The shard count is this list's length, which each shard reads as `strategy.job-total`, so this
+        # matrix takes no second axis or `include`: either would raise the total past the last index and
+        # silently skip the remaining slices.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     defaults:
       run:
         working-directory: packages/deadvox
@@ -39,9 +47,10 @@ jobs:
         run: npm --prefix ../.. run jsonnet:setup
       - name: Install pinned skelly-assets release
         run: npm --prefix ../.. run assets:setup
-      - run: npm run test:sweeps
+      - name: Sweep shard ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: npm run test:sweeps -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
-  # Shuffled case order catches a case that passes only after another; one seed per run serves every job.
+  # Shuffled case order catches a case that passes only after another; one seed per run serves every shuffled job.
   shuffled:
     runs-on: ubuntu-latest
     timeout-minutes: 30

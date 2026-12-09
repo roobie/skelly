@@ -10,7 +10,7 @@
     lootContext: { usage: [], tier: 'Tier1' },
     bounds: { x0: -28, z0: -14, x1: 16, z1: 24 },
     ground: 21,
-    terrain: [{ kind: 'hill', centre: [1.5, 3.5], radii: [7, 7], rise: 3 }],
+    terrain: [{ kind: 'hill', centre: [1.5, 3.5], radii: [10, 10], rise: 3 }],
     tracks: [
       { points: [[-25, -8], [13, -8]], width: 6, surface: 'asphalt' },
       { points: [[-25, 16], [13, 16]], width: 6, surface: 'asphalt' },

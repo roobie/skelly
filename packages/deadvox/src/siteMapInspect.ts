@@ -5,7 +5,6 @@
 import type { EventRuleDef } from '@skelly/engine/content';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { type GameSeconds, gameSecondsToMinutes } from '@skelly/engine/sim';
-import { buildingBounds } from '@skelly/engine/terrain';
 import {
   BLOCK_SIZE,
   type BuildingOrigin,
@@ -16,7 +15,7 @@ import {
 } from '@skelly/engine/world';
 import type { SiteMapModel } from './siteMapModel.ts';
 
-type Rect = ReturnType<typeof buildingBounds>;
+type Rect = NonNullable<SiteMapModel['layout']>['buildings'][number]['rect'];
 
 const rowName = (fillRow: FillRowId): string => (fillRow === 'rest' ? 'rest' : `mix[${fillRow}]`);
 
@@ -40,7 +39,10 @@ export interface MapBuilding {
   index: number;
   rect: Rect;
   origin: BuildingOrigin | undefined;
-  /** What placed it: a place ask's id, a fill ask with its cell, a link, or for a layout drawn as authored its index. */
+  /**
+   * What placed it: a place ask's id, a compound ask with its child, a fill ask with its cell, a link, or for a site
+   * with no composition its index.
+   */
   ask: string;
   /** The template or assembly standing there. */
   template: string;
@@ -54,6 +56,10 @@ const originLabel = (origin: BuildingOrigin | undefined, index: number): Pick<Ma
   switch (origin?.role) {
     case 'ask':
       return origin.pool === undefined ? { ask: origin.ask } : { ask: origin.ask, valueClass: origin.pool };
+    case 'compound': {
+      const ask = `${origin.ask} ${origin.child}`;
+      return origin.pool === undefined ? { ask } : { ask, valueClass: origin.pool };
+    }
     case 'cell':
       return {
         ask: `${origin.ask} ${origin.cell.join(',')}`,
@@ -66,25 +72,20 @@ const originLabel = (origin: BuildingOrigin | undefined, index: number): Pick<Ma
   }
 };
 
-/** The layout's buildings the content can name, each labelled by what placed it. */
+/** The drawn site's buildings, each labelled by what placed it. */
 export const mapBuildings = (model: Pick<SiteMapModel, 'content' | 'layout' | 'composition'>): MapBuilding[] =>
-  (model.layout?.buildings ?? []).flatMap((building, index) => {
-    const source = buildingSource(model.content.registry, building);
-    if (!source) {
-      return [];
-    }
+  (model.layout?.buildings ?? []).map(({ template, style, rect }, index) => {
+    const source = buildingSource(model.content.registry, { template });
+    const brief = source?.kind === 'assembly' ? source.definition.brief : undefined;
     const origin = model.composition?.buildings[index];
-    const brief = source.kind === 'assembly' ? source.definition.brief : undefined;
-    return [
-      {
-        index,
-        rect: buildingBounds(building, source.definition.size),
-        origin,
-        ...originLabel(origin, index),
-        template: building.template,
-        kind: [building.template, building.style, brief && `brief ${brief}`].filter(Boolean).join(' · '),
-      },
-    ];
+    return {
+      index,
+      rect,
+      origin,
+      ...originLabel(origin, index),
+      template,
+      kind: [template, style, brief && `brief ${brief}`].filter(Boolean).join(' · '),
+    };
   });
 
 /**
@@ -103,11 +104,11 @@ export const compassPoint = (bearing: number): CompassPoint =>
   COMPASS_POINTS[Math.round(bearing / 45) % COMPASS_POINTS.length]!;
 
 /**
- * A building a review walks to: every building but a road's transitions, measured from the player's start when the
- * site has one; a refused site's partial layout has none.
+ * A building a review walks to: every building but a road's transitions and a compound's perimeter, measured from the
+ * player's start when the site has one; a refused site's partial layout has none.
  */
 export interface Destination extends MapBuilding {
-  /** What the list groups it under: its ask, or the layout for one drawn as authored. */
+  /** What the list groups it under: its ask, or the layout for a site with no composition. */
   group: string;
   /** The value class its footprint is coloured by: a fill cell's pool. */
   pool: string | undefined;
@@ -124,13 +125,15 @@ export const destinations = (model: Pick<SiteMapModel, 'content' | 'layout' | 'c
   const start = model.layout?.player?.position;
   const from: [number, number] | undefined = start && [start[0], start[2]];
   const listed = mapBuildings(model)
-    .filter(({ origin }) => origin?.role !== 'transition')
+    .filter(
+      ({ origin }) => origin?.role !== 'transition' && !(origin?.role === 'compound' && origin.part !== 'building'),
+    )
     .map((building) => {
       const to = centre(building.rect);
       const { origin } = building;
       return {
         ...building,
-        group: origin?.role === 'ask' || origin?.role === 'cell' ? origin.ask : 'layout',
+        group: origin?.role === 'ask' || origin?.role === 'compound' || origin?.role === 'cell' ? origin.ask : 'layout',
         pool: origin?.role === 'cell' ? origin.pool : undefined,
         fromStart: from && {
           distance: Math.hypot(to[0] - from[0], to[1] - from[1]),
@@ -329,6 +332,25 @@ export interface NotPlaced {
 }
 
 type FillRecord = SiteComposition['fills'][number];
+type FillRowRecord = FillRecord['rows'][number];
+
+/**
+ * Where a fill row's missing buildings went, from the composer's counts: cells it never claimed, since too few free
+ * cells carried weight; claimed cells its pool drew no building for, its `atMost` caps spent; and drawn buildings that
+ * found no room. The unclaimed part is a count, not cells with an outcome, so the map and the sweep both read a row's
+ * shortfall here rather than from its cells.
+ */
+export interface RowShortfall {
+  unclaimed: number;
+  undrawn: number;
+  crowded: number;
+}
+
+export const rowShortfall = ({ asked, claimed, drawn, placed }: FillRowRecord): RowShortfall => ({
+  unclaimed: asked - claimed,
+  undrawn: claimed - drawn,
+  crowded: drawn - placed,
+});
 
 const boundsOf = (rects: readonly Rect[]): Rect | undefined =>
   rects.length === 0
@@ -340,18 +362,23 @@ const boundsOf = (rects: readonly Rect[]): Rect | undefined =>
         z1: Math.max(...rects.map(({ z1 }) => z1)),
       };
 
-/** A row that placed fewer than it asked for: its counts, and which of its cells stand empty and why. */
-const rowShortfall = ({ ask, cells }: FillRecord, row: FillRecord['rows'][number]): NotPlaced => {
+/**
+ * A row that placed fewer than it asked for: its counts, why each missing building is missing, and the bounds of its
+ * empty cells. Its unclaimed part is a count, not cells, so a row missing only that has nowhere to zoom.
+ */
+const rowNotPlaced = ({ ask, cells }: FillRecord, row: FillRowRecord): NotPlaced => {
+  const { unclaimed, undrawn, crowded } = rowShortfall(row);
   const empty = cells.filter(
     ({ fillRow, outcome }) => fillRow === row.fillRow && (outcome === 'crowded' || outcome === 'short'),
   );
-  const crowded = empty.filter(({ outcome }) => outcome === 'crowded').length;
   return {
     kind: 'short',
     label: `${ask} ${rowName(row.fillRow)} · ${row.pool}`,
     lines: [
       `Asked ${row.asked} · claimed ${row.claimed} · drew ${row.drawn} · placed ${row.placed}`,
-      `${crowded} of the ${row.asked - row.placed} missing crowded; ${empty.length - crowded} short, the pool ran out`,
+      ...(unclaimed > 0 ? [`${unclaimed} unclaimed: too few free cells with weight`] : []),
+      ...(undrawn > 0 ? [`${undrawn} undrawn: the pool's atMost caps ran out`] : []),
+      ...(crowded > 0 ? [`${crowded} crowded: the building drawn found no room`] : []),
     ],
     rect: boundsOf(empty.map(({ rect }) => rect)),
   };
@@ -387,7 +414,7 @@ export const notPlaced = (model: Pick<SiteMapModel, 'composition' | 'refusal'>):
           rect: cellRefusal?.rect ?? rect,
         }),
       ),
-    ...fill.rows.filter(({ asked, placed }) => placed < asked).map((row) => rowShortfall(fill, row)),
+    ...fill.rows.filter(({ asked, placed }) => placed < asked).map((row) => rowNotPlaced(fill, row)),
   ]);
   return [...refused, ...fills];
 };

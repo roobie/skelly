@@ -1,7 +1,8 @@
 import type { CatalogueFloor } from './authoredTerrainEvaluator.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
+import { ColumnIndex, ownerColumn } from './columnIndex.ts';
 import type { Registry } from './content.ts';
-import { toChunk, type Vec3, yawFromBearing } from './coords.ts';
+import { type Vec3, yawFromBearing } from './coords.ts';
 import type { SiteLayoutDef } from './schema.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import { type FurnitureSpawn, type Rect, SupplyFootprints } from './site.ts';
@@ -169,6 +170,8 @@ export class ShowroomCatalogue {
   /** The floor's top block. */
   readonly floor: number;
   readonly terrain: CatalogueFloor;
+  private readonly columns: ColumnIndex<ShowroomProp>;
+  private readonly footprints: SupplyFootprints;
 
   constructor(registry: Registry, catalogue: CatalogueDef) {
     const block = registry.blockIds.get(catalogue.floor);
@@ -185,20 +188,20 @@ export class ShowroomCatalogue {
       z1: Math.max(...this.props.map(({ pos, size }) => pos[2] + size[2])) + toBlocks(catalogue.spacing),
     };
     this.terrain = { rect: this.rect, floor: this.floor, blend: toBlocks(catalogue.blend), floorBlock: block };
+    this.columns = new ColumnIndex(this.props, ({ pos }) => ownerColumn(pos));
+    this.footprints = new SupplyFootprints(this.props, []);
   }
 
   supplySourcesIn(area: Rect) {
-    return new SupplyFootprints(this.props, []).in(area);
+    return this.footprints.in(area);
   }
 
   /** Each piece stands empty: the catalogue shows furniture, not supply. */
   furnitureIn(cx: number, cz: number): FurnitureSpawn[] {
-    return this.props
-      .filter(({ pos }) => toChunk(pos[0]) === cx && toChunk(pos[2]) === cz)
-      .map(({ furniture, pos, size, facing }) => ({
-        spec: { type: furniture, pos: [...pos], size: [...size], facing },
-        loot: [],
-      }));
+    return this.columns.in(cx, cz).map(({ furniture, pos, size, facing }) => ({
+      spec: { type: furniture, pos: [...pos], size: [...size], facing },
+      loot: [],
+    }));
   }
 }
 

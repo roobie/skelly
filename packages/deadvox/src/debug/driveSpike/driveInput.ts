@@ -16,6 +16,11 @@ export interface DriveInput {
    * key goes down, so one the box refuses is gone.
    */
   readonly shift?: number;
+  /**
+   * Set on the step the driver asks for the other range, high or low, and on that step alone, so a change the drive
+   * refuses at speed is gone like a refused shift.
+   */
+  readonly changeRange?: true;
   /** Whether the starter is held, which starts a stalled engine. */
   readonly starter: boolean;
 }

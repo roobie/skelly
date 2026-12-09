@@ -2,11 +2,15 @@ import type { PlayerStance } from '../core/playerStance.ts';
 import { nextStance, type StanceToggle } from '../core/playerStance.ts';
 import type { StanceTransitionState } from '../core/playerState.ts';
 
+/** Reads a per-stance value at the controller's current stance, blended through any switch under way. */
+export type StanceReading = (read: (stance: PlayerStance) => number) => number;
+
 interface StanceEnvironment {
   heights: Readonly<Record<PlayerStance, number>>;
   durationSimSeconds: (from: PlayerStance, to: PlayerStance) => number;
   clear: (height: number) => boolean;
-  apply: (height: number) => void;
+  /** Called whenever the stance moves, with the new body height and a reading of everything else the stance places. */
+  apply: (height: number, at: StanceReading) => void;
   blocked: (to: PlayerStance) => void;
 }
 
@@ -20,7 +24,7 @@ export class StanceController {
     this.settled = settled;
     this.environment = environment;
     this.transition = restored ? { ...restored } : null;
-    environment.apply(this.height);
+    environment.apply(this.height, this.reading);
   }
 
   get height(): number {
@@ -42,6 +46,8 @@ export class StanceController {
     return from + (read(t.to) - from) * t.progress;
   }
 
+  private readonly reading: StanceReading = (read) => this.value(read);
+
   private heightAt(t: StanceTransitionState, progress: number): number {
     return this.value((stance) => this.environment.heights[stance], { ...t, progress });
   }
@@ -49,7 +55,7 @@ export class StanceController {
   collapse(): void {
     this.transition = null;
     this.settled = 'prone';
-    this.environment.apply(this.height);
+    this.environment.apply(this.height, this.reading);
   }
 
   request(press: StanceToggle, refused: boolean): void {
@@ -115,7 +121,7 @@ export class StanceController {
       return dt;
     }
     t.progress = progress;
-    this.environment.apply(height);
+    this.environment.apply(height, this.reading);
     if (progress !== endpoint) {
       return undefined;
     }
