@@ -900,7 +900,7 @@ describe('session movement consequences', () => {
       eye: 1.7,
       walk: 2.4,
       movement: { sidewaysSpeedScale: 0.3, backwardSpeedScale: 0.2 },
-      crouch: { speedMetresPerSimSecond: 0.8, eyeDropMetres: 0.8, bodyHeightMetres: 1.1 },
+      crouch: { speedMetresPerSimSecond: 0.8, bodyHeightMetres: 1.1 },
     };
     const baselinePolicy = [...registry.combatPolicy.values()].find((entry) => entry.capability === 'player')!;
     const policy = { ...baselinePolicy, aim: { ...baselinePolicy.aim!, maxOffsetRadians: 0.03 } };

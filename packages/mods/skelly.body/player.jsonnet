@@ -34,8 +34,8 @@ local doll = import 'doll.libsonnet';
       crouching: { standing: 0.24, prone: 0.35 },
       prone: { crouching: 2 },
     },
-    crouch: { speedMetresPerSimSecond: 1, eyeDropMetres: 0.7, bodyHeightMetres: 1.2 },
-    prone: { speedMetresPerSimSecond: 0.5, eyeDropMetres: 1.3, bodyHeightMetres: 0.6 },
+    crouch: { speedMetresPerSimSecond: 1, bodyHeightMetres: 1.2 },
+    prone: { speedMetresPerSimSecond: 0.5, bodyHeightMetres: 0.6 },
     load: { light: 20000, heavy: 40000, slowest: 0.6, handlingScale: 0.5 },
     aim: {
       lookSensitivityRadiansPerPixel: 0.0022,

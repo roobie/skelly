@@ -238,7 +238,6 @@ const body = new Body({
   knockoutSimSeconds: 1,
   resources: { exertion: 'fixture_exertion' },
   exertion: { sprintPerSimSecond: 5, windedBelow: 10 },
-  proneEyeHeightMetres: 0.2,
   shockPerDamage: { blunt: 2, cut: 0, pierce: 0, acid: 0 },
   outerWearMultiplier: { blunt: 1, cut: 1, pierce: 1, acid: 1 },
   treatmentSimSeconds: 1,

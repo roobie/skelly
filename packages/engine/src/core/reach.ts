@@ -13,35 +13,31 @@ import type { Inventory, Location, Pile } from './inventory.ts';
 import type { Item } from './items.ts';
 import { itemRoots, walkItemTree } from './itemTree.ts';
 import type { Body } from './physics.ts';
-import type { PlayerStance } from './playerStance.ts';
+import { settledEyeMetres } from './playerLookPose.ts';
+import { PLAYER_STANCES, type PlayerStance } from './playerStance.ts';
+import { playerTuning } from './playerTuning.ts';
 import { raycast, type SolidAt } from './raycast.ts';
-import type { InventoryTuningDef, PlayerDef } from './schema.ts';
+import type { InventoryTuningDef } from './schema.ts';
 import { shutAway } from './vehicleInstances.ts';
 
 /** The reach distances, in metres; required core content guarantees the row. */
 export const reachTuning = (registry: Registry): InventoryTuningDef => claimed(registry.inventory, 'player')!;
 
-/** The body content that places the chest: the standing eye, each lowered stance's eye drop and the chest fraction. */
-export type ChestAnatomy = Pick<PlayerDef, 'eye' | 'chestEyeFraction' | 'crouch' | 'prone'>;
-
 /**
- * The chest a stance holds above the feet: a fixed fraction of that stance's eye height, all body content. Only the
- * stance places it; look, lean and sights move the posed eye but never the chest (`packages/deadvox/DESIGN.md`,
- * "Crouching and lying prone").
+ * The chest each stance holds above the feet: a fixed fraction of the eye the figure holds settled in that stance, so
+ * the chest follows the stance poses the game's eye is posed from. Only the stance places it; look, lean and sights
+ * move the posed eye but never the chest (`packages/deadvox/DESIGN.md`, "Crouching and lying prone").
  */
-export const stanceChestMetres = (anatomy: ChestAnatomy, stance: PlayerStance): number => {
-  const drop = stance === 'standing' ? 0 : anatomy[stance === 'crouching' ? 'crouch' : 'prone'].eyeDropMetres;
-  return (anatomy.eye - drop) * anatomy.chestEyeFraction;
+export const stanceChests = (registry: Registry): Readonly<Record<PlayerStance, number>> => {
+  const { chestEyeFraction } = playerTuning(registry);
+  const figure = claimed(registry.figures, 'player')!;
+  return Object.fromEntries(
+    PLAYER_STANCES.map((stance) => [stance, chestEyeFraction * settledEyeMetres(figure, registry.models, stance)]),
+  ) as Record<PlayerStance, number>;
 };
 
 /** A standing body's chest above its feet, for a reacher with no body of its own. */
-export const standingChestMetres = (registry: Registry): number => {
-  const anatomy = claimed(registry.player, 'player');
-  if (!anatomy) {
-    throw new Error('Missing player tuning');
-  }
-  return stanceChestMetres(anatomy, 'standing');
-};
+export const standingChestMetres = (registry: Registry): number => stanceChests(registry).standing;
 
 export interface ReachPlayer {
   readonly inventory: Inventory;
@@ -49,7 +45,7 @@ export interface ReachPlayer {
   readonly position: Vec3;
   readonly blockSize: number;
   /**
-   * The chest above the feet, in metres, where every reach starts (`stanceChestMetres`). A session's follows its
+   * The chest above the feet, in metres, where every reach starts (`stanceChests`). A session's follows its
    * stance and any stance change; a reacher with no body stands (`standingChestMetres`).
    */
   readonly chestHeightMetres: number;

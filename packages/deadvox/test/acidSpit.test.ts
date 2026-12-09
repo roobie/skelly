@@ -1,6 +1,7 @@
 import { requireDayCycle } from '@skelly/engine/content';
 import type { AcidSpitRelease } from '@skelly/engine/internal/core/actorSystem.ts';
-import { stanceChestMetres } from '@skelly/engine/internal/core/reach.ts';
+import { settledEyeMetres } from '@skelly/engine/internal/core/playerLookPose.ts';
+import { stanceChests } from '@skelly/engine/internal/core/reach.ts';
 import { acidSpitWindupProgress } from '@skelly/engine/pose';
 import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
@@ -9,7 +10,7 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
-import { PLAYER, physicsFor } from './playerFixture.ts';
+import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
 
@@ -150,8 +151,9 @@ describe('acid spit', () => {
 
   it('lets low cover that clears a standing chest block a crouched one, so a crouched player draws no spit', () => {
     const stanceOf = (crouching: boolean) => (crouching ? ('crouching' as const) : ('standing' as const));
-    const eyeMetres = (crouching: boolean) => PLAYER.eye - (crouching ? PLAYER.crouch.eyeDropMetres : 0);
-    const chestMetres = (crouching: boolean) => stanceChestMetres(PLAYER, stanceOf(crouching));
+    const eyeMetres = (crouching: boolean) =>
+      settledEyeMetres(registry.figures.get('player')!, registry.models, stanceOf(crouching));
+    const chestMetres = (crouching: boolean) => stanceChests(registry)[stanceOf(crouching)];
     const stanceAt = (feet: Vec3, crouching: boolean) => () => ({
       ...sensed(feet),
       stance: stanceOf(crouching),

@@ -3,12 +3,12 @@ import { placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import { bashBlock } from '@skelly/engine/internal/core/blockDamage.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { playerTuning } from '@skelly/engine/internal/core/playerTuning.ts';
 import { bindReach } from '@skelly/engine/internal/core/reach.ts';
 import { rubbleBlockIds } from '@skelly/engine/internal/core/rubble.ts';
 import { furnitureSpawns, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { createSupport } from '@skelly/engine/internal/core/structureSupport.ts';
 import { type Placement, placedBlockAt } from '@skelly/engine/internal/core/templates.ts';
-import { playerTuning } from '@skelly/engine/internal/game/player.ts';
 import { doorPlan, Inventory } from '@skelly/engine/inventory';
 import {
   admitPacks,

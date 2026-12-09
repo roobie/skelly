@@ -1,5 +1,6 @@
-import { pileDistance, reachTuning, stanceChestMetres } from '@skelly/engine/internal/core/reach.ts';
-import { playerTuning } from '@skelly/engine/internal/game/player.ts';
+import type { PlayerStance, StanceToggle } from '@skelly/engine/internal/core/playerStance.ts';
+import { playerTuning } from '@skelly/engine/internal/core/playerTuning.ts';
+import { pileDistance, reachTuning, stanceChests } from '@skelly/engine/internal/core/reach.ts';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
@@ -41,7 +42,7 @@ const chestSession = (obstruction: Obstruction, pilePos: Vec3 = PILE) => {
       }
     }
   }
-  let toggle: 'prone' | undefined;
+  let toggle: StanceToggle | undefined;
   let pitch = 0;
   const isSolid = (x: number, y: number, z: number) => registry.blocks[world.getBlock(x, y, z)]?.solid === true;
   const session = createSession({
@@ -88,19 +89,20 @@ const chestSession = (obstruction: Obstruction, pilePos: Vec3 = PILE) => {
     reaches: session.inventory.canReach(pilePos),
     listed: session.reach().piles.includes(pile),
   });
-  /** One reading per frame from the press until the body lies still. */
-  const lieDown = () => {
-    toggle = 'prone';
+  /** One reading per frame from the press until the body holds the stance still. */
+  const changeStance = (press: StanceToggle, to: PlayerStance) => {
+    toggle = press;
     const frames: (ReturnType<typeof reading> & { moving: boolean })[] = [];
     for (let frame = 0; frame < SETTLE_FRAMES; frame++) {
       session.frame(1 / 60);
       frames.push({ ...reading(), moving: session.stanceTransition !== null });
     }
-    if (session.stance !== 'prone') {
-      throw new Error(`The fixture body did not lie down: it is ${session.stance}`);
+    if (session.stance !== to || session.stanceTransition !== null) {
+      throw new Error(`The fixture body did not settle ${to}: it is ${session.stance}`);
     }
     return frames;
   };
+  const lieDown = () => changeStance('prone', 'prone');
   /** One reading per look pitch, each after a frame held at it. */
   const lookThrough = () =>
     PITCHES.map((next) => {
@@ -109,9 +111,8 @@ const chestSession = (obstruction: Obstruction, pilePos: Vec3 = PILE) => {
       return { pitch: next, eyeMetres: session.playerEyeHeightMetres, ...reading() };
     });
   /** Where the body's content puts the settled stance's chest, read apart from the session's reach. */
-  const bodyChest = () =>
-    session.body.pos[1] + stanceChestMetres(playerTuning(registry), session.stance) / scale.blockSize;
-  return { session, lieDown, lookThrough, reading, bodyChest };
+  const bodyChest = () => session.body.pos[1] + stanceChests(registry)[session.stance] / scale.blockSize;
+  return { session, changeStance, lieDown, lookThrough, reading, bodyChest };
 };
 
 /**
@@ -186,6 +187,28 @@ describe('reach starts at the stance-aware chest', () => {
     expect(readings.every(({ chest }) => chest === counter.bodyChest())).toBe(true);
     expect(readings.filter(({ reaches, listed }) => !(reaches && listed)).map(({ pitch }) => pitch)).toEqual([]);
     counter.session.dispose();
+  });
+});
+
+describe('one pose places every stance eye', () => {
+  it('holds each settled chest and the knocked-out eye to the eye the session poses at a level look', () => {
+    const open = chestSession(() => false);
+    const { chestEyeFraction } = playerTuning(registry);
+    const posedEye = () => open.session.playerEyeHeightMetres;
+    const chestOverEye = () => ((open.reading().chest - open.session.body.pos[1]) * scale.blockSize) / posedEye();
+    expect(chestOverEye(), 'standing').toBeCloseTo(chestEyeFraction, 9);
+    open.changeStance('crouch', 'crouching');
+    expect(chestOverEye(), 'crouching').toBeCloseTo(chestEyeFraction, 9);
+    open.lieDown();
+    expect(chestOverEye(), 'prone').toBeCloseTo(chestEyeFraction, 9);
+    const proneEye = posedEye();
+    open.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+    open.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+    if (!open.session.sim.body.unconscious) {
+      throw new Error('The fixture blows did not knock the body out');
+    }
+    expect(posedEye(), 'knocked out, the body sees from the prone eye').toBeCloseTo(proneEye, 9);
+    open.session.dispose();
   });
 });
 
