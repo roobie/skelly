@@ -414,10 +414,21 @@ export class Inventory {
     }
   }
 
+  /**
+   * Over the budget the oldest bodies rot at once, so `rotDeadBodies` alone drops their kit. A deadline of zero marks
+   * them: a body's own rot is always later, and counting needs no clock, so restore and planning projections agree.
+   */
   private enforceBodyBudget(): void {
     const { capacity } = claimed(this.registry.inventory, 'player')!.deadBodies;
-    while (this.deadBodies.size > capacity) {
-      this.deadBodies.delete(this.deadBodies.keys().next().value!);
+    let lying = [...this.deadBodies.values()].filter((record) => record.rotAtSimTimestamp > 0).length;
+    for (const record of this.deadBodies.values()) {
+      if (lying <= capacity) {
+        return;
+      }
+      if (record.rotAtSimTimestamp > 0) {
+        record.rotAtSimTimestamp = 0;
+        lying -= 1;
+      }
     }
   }
 
