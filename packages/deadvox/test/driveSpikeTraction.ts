@@ -120,8 +120,8 @@ const pullingAway = (
  * A launch the tyres bind is read over the whole span: the tyres should hold the build to their grip whatever the
  * engine's revs do once wheelspin has closed the clutch. One the engine binds is predicted at its peak torque, which a
  * manual box's slipping clutch holds it at until the driven wheels turn it at idle, so it is read only while that
- * clutch slips. An automatic box picks its own gears, so it is read for as long as the build stays below half the
- * redline speed of the gear it pulled away in.
+ * clutch slips. An automatic box picks its own gears, so it is read throughout. Every launch is read only up to a
+ * share of the redline speed of the gear it pulled away in (`LAUNCH_UP_TO_REDLINE`).
  */
 export const launchOf = (car: ProbedCar, contact: PowertrainModel, traction: GearTraction): number | undefined => {
   const spike = pullingAway(car, contact, traction);

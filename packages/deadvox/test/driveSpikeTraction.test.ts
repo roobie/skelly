@@ -20,10 +20,10 @@ const CAR: ProbedCar = {
 
 const PREDICTED = predictionOf(CAR);
 
-/** The first gear the prediction says `limit` binds, by `of`; on a grade, one that climbs any. */
+/** The first gear the prediction says `limit` binds, by `of`; on a grade, one the probe holds to a grade it must climb. */
 const boundBy = (of: 'launchLimit' | 'gradeLimit', limit: TractionLimit): GearTraction => {
   const gear = PREDICTED.find(
-    (traction) => traction[of] === limit && (of === 'launchLimit' || traction.gradeability > 0),
+    (traction) => traction[of] === limit && (of === 'launchLimit' || gradesAround(traction).climbed !== undefined),
   );
   if (!gear) {
     throw new Error(`the test's build has no gear whose ${of} is ${limit}`);
@@ -46,6 +46,7 @@ describe('the raycast model against the drive its parts predict', () => {
   it.each(['clutch', 'grip'] as const)('climbs as steep a grade as predicted in a gear %s binds', (limit) => {
     const gear = boundBy('gradeLimit', limit);
     const { climbed, failed } = gradesAround(gear);
+    expect(climbed).toBeDefined();
     expect(climbs(CAR, 'raycast', gear, climbed!)).toBe(true);
     expect(climbs(CAR, 'raycast', gear, failed)).toBe(false);
   });
