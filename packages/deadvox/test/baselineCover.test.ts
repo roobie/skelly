@@ -148,6 +148,26 @@ it("splits a pair by a field of its own that differs per seed, within the footpr
   expect(one.map((id) => id === 'forest')).toEqual(two.map((id) => id === 'forest'));
 });
 
+it('reaches every class an ordered rule list names, each band kind and a pair among them', () => {
+  const cover = coverOf(
+    land(
+      rules(
+        { id: 'shore', when: { waterMetres: { below: 8 } }, classes: ['wetland'] },
+        { id: 'crest', when: { heightMetres: { atLeast: 8 } }, classes: ['rock'] },
+        { id: 'steep', when: { slope: { atLeast: 0.1 } }, classes: ['forest'] },
+        rest('pasture', 'fallow'),
+      ),
+    ),
+  );
+  const seen = new Set<string | undefined>();
+  for (let x = 2; x < 200; x += 4) {
+    for (let z = 2; z < 200; z += 4) {
+      seen.add(cover.classAt(x, z));
+    }
+  }
+  expect(seen).toEqual(new Set(['wetland', 'rock', 'forest', 'pasture', 'fallow']));
+});
+
 it('wanders class edges off the contours by no more than the breakup', () => {
   const [bound, amount] = [5, 2];
   const layout = land({

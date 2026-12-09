@@ -4308,14 +4308,13 @@ play, not only decorate it.
     land use can clear woodland and the open-ground floor, and a region wins over the
     relief's class, so a drawn place keeps its cover among the rules around it.
     Units contribute exclusions rather than generating or deleting their own trees.
-  - **Cover from the relief:** a rule names bands of height above the site's ground,
-    slope and distance to water, and a point takes the class of the first rule whose
-    bands all hold, so content says which ground claims a point first without
-    keeping bands apart. The rules read the relief's own profile, not the built
+  - **Cover from the relief:** a drawn woodland wins over the class the relief
+    gives, so an author can still place a wood where a site's story needs one. Rules
+    take the first that holds, so content says which ground claims a point first
+    without keeping bands apart. They read the relief's own profile, not the built
     ground, so a class depends only on the seed, the relief and content, never on
-    ground noise, lots or the order chunks generate in. A seeded field offsets the
-    inputs so class edges wander off the contours, and a rule naming two classes
-    splits them by a field of its own, so changing one rule moves no other. See
+    ground noise, lots or the order chunks generate in. Each two-class rule splits
+    by a field of its own, so retuning one rule moves no other. See
     `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`, and
     `packages/engine/src/core/schema/layouts.ts`, `CoverSchema`.
     Holdout's agricultural ground is pasture or fallow, not crop rows:

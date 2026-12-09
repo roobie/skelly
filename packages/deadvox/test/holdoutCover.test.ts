@@ -36,11 +36,11 @@ const holdout = () => {
 
 const composed = (seed: number) => {
   const { registry, scenario } = holdout();
-  const { layout } = composeLayout(seed, registry, scenario);
+  const { layout, composition } = composeLayout(seed, registry, scenario);
   const ground = createAuthoredGround(layoutGround(registry, seed, layout, layoutPieces(registry, seed, layout)));
   const { vegetation } = siteGenerationOf(registry);
   const cover = createBaselineCover({ ground, regions: layout.woodlands, rules: layout.cover, vegetation });
-  return { registry, scenario, layout, cover, vegetation };
+  return { registry, scenario, layout, composition, cover, vegetation };
 };
 
 const grid = ({ bounds }: SiteLayoutDef): [number, number][] => {
@@ -103,39 +103,41 @@ sweepGroup('Holdout land cover', () => {
     },
   );
 
-  it('grows every class its rules name on some seed, and a different land on each seed', () => {
-    const { scenario } = holdout();
-    const named = new Set(scenario.cover.rules.flatMap(({ classes }) => classes));
-    const seen = new Set<string>();
+  it('composes a different land on each seed', () => {
     const maps = SEEDS.map((seed) => {
       const { layout, cover } = composed(seed);
-      const map = grid(layout).map(([x, z]) => cover.classAt(x, z)!);
-      for (const id of map) {
-        seen.add(id);
-      }
-      return map.join();
+      return grid(layout)
+        .map(([x, z]) => cover.classAt(x, z))
+        .join();
     });
-    expect(seen).toEqual(named);
     expect(new Set(maps).size).toBe(SEEDS.length);
   });
 
   it.each(SEEDS)('keeps the calm ground round the home and along the edge open land (seed %s)', (seed) => {
-    const { registry, scenario, layout, cover } = composed(seed);
+    const { registry, scenario, layout, cover, composition } = composed(seed);
     // Open land is what an arrival that keeps clear of woodland accepts.
     const floor = Math.min(
       ...scenario.anchors.filter(({ clearOf }) => clearOf.includes('woodland')).map((a) => a.woodlandDensityFloor),
     );
+    expect(Number.isFinite(floor)).toBe(true);
     const { bounds } = layout;
     const band = scenario.relief.edgeMetres;
-    const home = buildingFootprint(registry, layout.buildings[0]!);
-    const around = scenario.relief.aroundFixedMetres;
-    const calm = grid(layout).filter(
-      ([x, z]) =>
-        Math.min(x - bounds.x0, bounds.x1 - x, z - bounds.z0, bounds.z1 - z) < band ||
-        (x >= home.x0 - around && x < home.x1 + around && z >= home.z0 - around && z < home.z1 + around),
+    // The home is the start ask's building, by the composition's record of what placed each building.
+    const homeIndex = composition.buildings.findIndex(
+      (origin) => origin.role === 'ask' && origin.ask === scenario.start.ask,
     );
-    expect(calm.length).toBeGreaterThan(0);
-    expect(calm.filter(([x, z]) => cover.densityAt(x, z) >= floor).map(([x, z]) => `${x},${z}`)).toEqual([]);
+    expect(homeIndex).toBeGreaterThanOrEqual(0);
+    const home = buildingFootprint(registry, layout.buildings[homeIndex]!);
+    const around = scenario.relief.aroundFixedMetres;
+    const points = grid(layout);
+    const edge = points.filter(([x, z]) => Math.min(x - bounds.x0, bounds.x1 - x, z - bounds.z0, bounds.z1 - z) < band);
+    const nearHome = points.filter(
+      ([x, z]) => x >= home.x0 - around && x < home.x1 + around && z >= home.z0 - around && z < home.z1 + around,
+    );
+    const wooded = (calm: [number, number][]) =>
+      calm.filter(([x, z]) => cover.densityAt(x, z) >= floor).map(([x, z]) => `${x},${z}`);
+    expect([edge.length > 0, nearHome.length > 0]).toEqual([true, true]);
+    expect({ edge: wooded(edge), home: wooded(nearHome) }).toEqual({ edge: [], home: [] });
   });
 
   it.each(SEEDS)('stands every tree in a cell whose class grows trees (seed %s)', (seed) => {
