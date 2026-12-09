@@ -2643,6 +2643,23 @@ const placeCompoundOrRefuse = (state: PlacementState, ask: CompoundAskDef, occup
   }
 };
 
+/** Places every ask in authored order, each by its kind, refusing the site at the first that does not fit. */
+const placeAsksInOrder = (state: PlacementState, occupants: OccupantSpot[]): FillRecord[] => {
+  const fills: FillRecord[] = [];
+  for (const ask of state.scenario.asks) {
+    if (ask.kind === 'roads') {
+      layRoadsOrRefuse(state, ask);
+    } else if (ask.kind === 'fill') {
+      fills.push(placeFill(state, ask, occupants));
+    } else if (ask.kind === 'compound') {
+      placeCompoundOrRefuse(state, ask, occupants);
+    } else {
+      placeAskOrRefuse(state, ask);
+    }
+  }
+  return fills;
+};
+
 /** The ground around each fixed-spot ask that no landform reaches: its footprint and vehicles in every turn it may
  * take, grown by the relief's calm margin, so the ask always finds level ground at its spot. */
 const calmRects = (seed: number, registry: Registry, scenario: ComposedSiteDef, margin: number): Rect[] =>
@@ -2729,7 +2746,6 @@ export const composeLayout = (
   }
   const buildings: SiteLayoutDef['buildings'] = [];
   const origins: BuildingOrigin[] = [];
-  const fills: FillRecord[] = [];
   const reservations: SiteReservation[] = [];
   const placements = new Map<string, LayoutBuilding>();
   const indices = new Map<string, number>();
@@ -2766,17 +2782,7 @@ export const composeLayout = (
     roads: [],
   };
   const occupants: OccupantSpot[] = [];
-  for (const ask of scenario.asks) {
-    if (ask.kind === 'roads') {
-      layRoadsOrRefuse(state, ask);
-    } else if (ask.kind === 'fill') {
-      fills.push(placeFill(state, ask, occupants));
-    } else if (ask.kind === 'compound') {
-      placeCompoundOrRefuse(state, ask, occupants);
-    } else {
-      placeAskOrRefuse(state, ask);
-    }
-  }
+  const fills = placeAsksInOrder(state, occupants);
   const composed: SiteLayoutDef = {
     id: scenario.id,
     ...(scenario.attemptPolicy ? { attemptPolicy: scenario.attemptPolicy } : {}),
