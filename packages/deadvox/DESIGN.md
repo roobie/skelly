@@ -4419,17 +4419,16 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   through its phases over about a month of game days. On a clear night near
   full moon you can see shapes and find your way outdoors without a light; on
   a new moon, or when it's overcast, you can't. Clouds hide the moon and stars.
-- **Voxel light**: light spread through the block grid, so that inside buildings
-  it's pitch black at night and dim by day, lit only by what comes in through
-  doors and windows. Only diffuse sky light goes through the grid
-  (`packages/presentation/src/render/skylight.ts`, `Skylight`). The sun and the carried beam are lit
-  on their own, and carried or dropped sources are the pool's shadowless point
-  lights (`packages/presentation/src/render/lightPool.ts`, `LightPool`; see "Light"). The actor's
-  hands receive world lighting rather than a camera-specific lighting copy, so
-  they must not glow in enclosed dark spaces; see `packages/presentation/src/render/skylight.ts`,
-  `Skylight`, and `packages/presentation/src/render/playerFigure.ts`, `PlayerMeshes`. Light from torches, lamps and hot
-  zombies through the grid is planned for Slice 4a, with
-  the interior light "Light" describes.
+- **Voxel light**: inside buildings it's pitch black at night and dim by day,
+  lit only by what comes in through doors and windows, so carried light is
+  worth having. Only diffuse sky light spreads through the block grid; see
+  `packages/presentation/src/render/skylight.ts`, `Skylight`. Every other
+  source is lit on its own and kept out of walls for the reasons in
+  `DESIGN.md`, "Light"; see `packages/presentation/src/render/lightPool.ts`,
+  `LightPool`, and `packages/presentation/src/render/shadows.ts`, `Shadows`.
+  The actor's hands receive world lighting rather than a camera-specific
+  lighting copy, so they must not glow in enclosed dark spaces; see
+  `packages/presentation/src/render/playerFigure.ts`, `PlayerMeshes`.
 - **Far terrain:** chunks beyond the near radius switch to low-detail meshes.
   The targets are 128 m near detail and 512 m or more of far terrain; to be
   measured.
