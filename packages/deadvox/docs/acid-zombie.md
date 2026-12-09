@@ -12,7 +12,7 @@ read_if:
 
 The acid zombie is the first enemy that hurts the player from a distance. Every earlier type closes to melee, so the player's answer has always been the same: keep distance, or meet it with a weapon. A spitter makes standing in the open a cost. It turns cover, line of sight and timing into choices, and it rewards closing in at the right moment instead of always backing off.
 
-It is the first tier of an evolution line of acid enemies, and the line lives in labs. This tier is a harassment enemy that teaches the player to read a ranged threat; the danger comes with the next tier, which builds on the same ability and damage kind. See `DESIGN.md`, "Evolution".
+It is the first tier of an evolution line of acid enemies; the later tiers live in labs. This tier is a harassment enemy that teaches the player to read a ranged threat; the danger comes with the next tier, which builds on the same ability and damage kind. See `DESIGN.md`, "Evolution".
 
 ## Ability, not type
 
@@ -69,7 +69,7 @@ These must all work, because each is the reason the fight reads as more than tra
 
 ## Spawning
 
-Acid zombies spawn only in labs, where `DESIGN.md`, "Evolution" puts weird types. Each lab level holds as many acid zombies as its depth below the hatch, so the deepest level holds the most; places outside the lab's numbered depth, such as the sewer, hold none. Lab threat is authored per storey as weighted marker rows, which gives chances, not counts, so the acid zombies take fixed marker cells beside those rows. See `mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab-threat.libsonnet`, `acidCounts`, and `mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab.libsonnet`, `storeys`. The type is otherwise `authoredOnly`, so ordinary settlement selection cannot place it.
+Acid zombies appear wherever content places them. The type is `authoredOnly`, so ordinary settlement selection never draws it. In the lab, deeper levels hold more of them. Lab threat is authored per storey as weighted marker rows, which give chances, not counts, so the acid zombies take fixed marker cells beside those rows. See `mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab-threat.libsonnet`, `acidCounts`; `mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab.libsonnet`, `storeys`; and `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
 
 ## Voice
 
