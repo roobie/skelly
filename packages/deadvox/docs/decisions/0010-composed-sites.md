@@ -20,39 +20,29 @@ read_if:
 Compile scenario asks into the authored layout before rendering. The layout schema is
 the shared output format and the target that grows: new world features belong there,
 not in city-only extensions. This keeps one terrain consumer and leaves city cores as a
-future ask kind rather than committing to parallel site systems. See
+future ask kind rather than committing to parallel site systems. What the layout schema
+can express limits composition, and that limit is a growth path rather than a wall. See
 `packages/engine/src/core/composeLayout.ts`, `composeLayout`;
 `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`; and
 `packages/engine/src/core/authoredSite.ts`, `AuthoredSite`.
 
-> A's real limit is "whatever the layout schema can express". That is a growth path, not a wall:
-
-> Long term this merges the two site systems into one: the layout schema becomes the shared
-> output format and the city generator becomes one ask kind. B would keep two systems forever.
-
 Incremental composition tolerates imperfect seeds because redundant affordances are
 cheaper to retune than per-seed correctness certificates. Where a scenario guarantees a
-supply, its source count is the hard rule; distance curves express preferences. A scenario
-may leave a supply unguaranteed, as Holdout leaves building materials; see
+supply, its source count is the hard rule; distance curves express preferences, which the
+engine samples without knowing what any band of them means. A scenario may leave a supply unguaranteed, as Holdout leaves building materials; see
 `packages/deadvox/docs/holdout.md`, "Supplies and progression". Do not introduce distance
 bands or route certificates as admission gates. See `packages/engine/src/core/composeLayout.ts`,
 `guaranteeIssues` and `composedSiteIssues`.
 
-> The engine just samples the curve and never knows what a band means.
-
-Anchors and wave pacing belong to content so mods choose placement kinds and pacing.
-Content either authors its waves as rows or names a wave director, which the compiler
+Anchors and wave pacing belong to content so mods choose placement kinds and pacing; the
+engine only resolves anchors, and a wave names an anchor, or a list of them to draw from,
+never a cell. Content either authors its waves as rows or names a wave director, which the compiler
 expands per seed (see "Wave director"). Either way the compiler resolves arrivals before
 the session, keeping event execution independent of world generation. Actor types own
 strength rather than wave-specific overrides.
 See `packages/engine/src/core/schema/scenarios.ts`, `ComposedSiteSchema`;
 `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`; and
 `packages/engine/src/core/eventRules.ts`, `advanceEventRules`.
-
-> Anchors are content, and the engine only resolves them.
-
-> A wave effect names an anchor (or a list of them to draw
-> from), never a cell.
 
 A link joins two placed asks with one authored road: each end names a walk gate whose
 `type` names one shared road profile, and a transition assembly docks on each gate, its
@@ -279,16 +269,14 @@ any compiled release over the budget, guarding the bound the session relies on. 
 
 ## Growth constraints
 
-> 1. Asks are a union keyed by `kind`, so a new ask kind is one entry.
-> 2. Reservations are one plain list of rectangles that every ask, nested generators
->    included, reads and adds to.
-> 3. Route checks run on the composed layout, not on city-only route code.
-> 4. The ADR names the layout schema as the target that grows; new world features go there,
->    not into the city.
-> 5. Asks form a tree: an ask may own an area and child asks. Holdout's flat list is the
->    shallowest case; nesting need not be built yet, only not ruled out.
-> 6. Template eligibility (settlement kinds) is passed down the tree, not ignored, so a
->    borough's kind narrows which templates fit in it.
+- Asks are a union keyed by `kind`, so a new ask kind is one entry.
+- Reservations are one plain list of rectangles that every ask, nested generators
+  included, reads and adds to.
+- Route checks run on the composed layout, not on city-only route code.
+- Asks form a tree: an ask may own an area and child asks. Holdout's flat list is the
+  shallowest case; nesting need not be built yet, only not ruled out.
+- Template eligibility (settlement kinds) is passed down the tree, not ignored, so a
+  borough's kind narrows which templates fit in it.
 
 Resolve landscape cover before dependent anchors, using the same density evaluator as
 vegetation; units supply exclusions rather than their own tree pass. Spawn admission
@@ -306,8 +294,9 @@ it to content when adding a target mechanism.
 Compiling asks reuses authored rendering without inheriting city shape or making
 correctness certificates the cost of each retune.
 
-> **B** (extend the city scenario) loses woods, tracks and terrain, which are what make the
-> shell choice a real trade-off, and keeps the forced hatch and map pool.
+Extending the city scenario would lose woods, tracks and terrain, which are what make the
+shell choice a real trade-off, and would keep the forced hatch and map pool. It would also
+leave two site systems standing for good.
 
-> **C** (asks on authored layouts) needs per-seed validation of every layout, the
-> correctness burden Holdout explicitly does not want.
+Asks on hand-authored layouts would need per-seed validation of every layout, the
+correctness burden Holdout does not want.
