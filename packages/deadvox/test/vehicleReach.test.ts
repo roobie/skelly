@@ -183,5 +183,7 @@ it('never asks a far build for its boxes while reach rebuilds as the player walk
     reached.every((ids) => ids.includes(near)),
     'the near build is in reach at every step',
   ).toBe(true);
-  expect(boxesOf.mock.calls.map(([id]) => id)).not.toContain(far);
+  const asked = boxesOf.mock.calls.map(([id]) => id);
+  expect(asked, 'reach measures the near build through the shared projection').toContain(near);
+  expect(asked, 'reach never measures the far build').not.toContain(far);
 });

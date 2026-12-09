@@ -235,6 +235,10 @@ export const bodyInReach = (player: ReachPlayer, body: BodyBox): boolean =>
 const vehiclePartsOf = ({ inventory, blockSize }: ReachGeometry): VehicleParts =>
   VehicleParts.of(inventory.registry, inventory.vehicles, blockSize);
 
+/** One build judged by its parts where they stand, the policy the snapshot and the move validator share. */
+const buildInReach = (player: ReachGeometry, vehicleId: number): boolean =>
+  vehicleInReach(player, vehicleId, vehiclePartsOf(player).boxesOf(vehicleId));
+
 /** Wire the existing move validator to this same live core policy. */
 export const bindReach = (player: ReachPlayer): (() => ReachSnapshot) => {
   player.inventory.canReach = (position) => pileInReach(player, position);
@@ -243,15 +247,14 @@ export const bindReach = (player: ReachPlayer): (() => ReachSnapshot) => {
     bodyInReach(player, player.inventory.deadBodySearchBody(body, player.blockSize));
   player.inventory.canReachCell = (cell) => cellInReach(player, cell);
   player.inventory.cellDistance = (cell) => cellDistance(player, cell);
-  player.inventory.canReachVehicle = (vehicleId) =>
-    vehicleInReach(player, vehicleId, vehiclePartsOf(player).boxesOf(vehicleId));
+  player.inventory.canReachVehicle = (vehicleId) => buildInReach(player, vehicleId);
   player.inventory.actorPosition = () => player.position;
   return () => reach(player);
 };
 
 /**
  * Reach is bounded, so only the builds whose bounds meet the box around its limit are measured; a build in reach has
- * a box within the limit of the chest, and so bounds inside that box.
+ * a box within the limit of the chest, and so bounds that meet that box.
  */
 const reachableVehicleContainers = (player: ReachPlayer): ReachVehicleContainer[] => {
   const { inventory, blockSize } = player;
@@ -262,7 +265,7 @@ const reachableVehicleContainers = (player: ReachPlayer): ReachVehicleContainer[
     .near(chest.map((value) => value - limit) as Vec3, chest.map((value) => value + limit) as Vec3)
     .flatMap((vehicleId) => {
       const vehicle = inventory.vehicles.get(vehicleId)!;
-      return vehicleInReach(player, vehicleId, parts.boxesOf(vehicleId))
+      return buildInReach(player, vehicleId)
         ? vehicle.fittings
             .filter(({ id, item }) => item.pockets !== undefined && !shutAway(vehicle, id))
             .map(({ id, item }) => ({ vehicleId, fittingId: id, item }))

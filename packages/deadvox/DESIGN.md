@@ -4045,9 +4045,10 @@ vehicle hide its own parts; see `packages/engine/src/core/reach.ts`, `vehicleInR
 `packages/engine/src/core/interactionPick.ts`, `pickInteractionTarget`.
 Reach and the pick are bounded, so they measure only the builds whose bounds meet the box
 around their limit, and the cost of walking with the inventory open does not grow with the
-vehicles the land places. Each build's parts are projected again only when that build
-changes, as the vehicle collection's journal says; one projection per world serves reach,
-the pick and the session. See `packages/engine/src/core/vehicleParts.ts`, `VehicleParts`, and
+vehicles the land places. The shared projection that reach, the pick and the session read
+projects a build's parts again only when that build changes, as the vehicle collection's
+journal says; vehicle occupancy still projects every standing build on any revision until
+#2432. See `packages/engine/src/core/vehicleParts.ts`, `VehicleParts`, and
 `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.geometryChangesSince`.
 
 **Names.** A site is something a part provides, so the providing part names it: its item lists the

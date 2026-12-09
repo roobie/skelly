@@ -81,7 +81,7 @@ export class VehicleParts {
     return this.builds.get(vehicleId)?.boxes ?? NO_BOXES;
   }
 
-  /** The builds whose bounds meet a box in world metres, by id, the order the collection lists them in. */
+  /** The builds whose bounds meet a box in world metres, by ascending id. */
   near(low: Readonly<Vec3>, high: Readonly<Vec3>): number[] {
     this.refresh();
     const blocks = (point: Readonly<Vec3>) => point.map((value) => value / this.blockSize) as Vec3;

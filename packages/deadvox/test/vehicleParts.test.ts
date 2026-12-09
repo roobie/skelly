@@ -61,25 +61,25 @@ it.each<{ trigger: string; act: (f: Fixture) => number }>([
   const f = fixture();
   const parts = VehicleParts.of(f.registry, f.vehicles, S);
   parts.near(EVERYWHERE.min, EVERYWHERE.max);
-  // Ids only rise, so a build added next takes the one after the far build's.
-  const ids = [f.near, f.far, f.far + 1];
-  const before = new Map(ids.map((id) => [id, parts.partsOf(id)]));
+  const before = new Map([...f.vehicles.records].map(([id]) => [id, parts.partsOf(id)]));
 
   const touched = act(f);
+  const ids = [...new Set([...before.keys(), touched])];
   const get = vi.spyOn(f.vehicles, 'get');
   const cached = new Map(ids.map((id) => [id, parts.partsOf(id)]));
   const filed = (box: ModelBox) => parts.near(box.min, box.max);
   const askedFor = get.mock.calls.map(([id]) => id);
   get.mockRestore();
 
+  expect(askedFor, 'the touched build is projected again').toContain(touched);
   expect(askedFor, 'the untouched build is not projected again').not.toContain(f.far);
   const live = new Set([...f.vehicles.records].map(([id]) => id));
   const fresh = (id: number) => (live.has(id) ? projectBuild(f.registry, f.vehicles, S, id) : []);
-  expect(fresh(touched), 'the trigger changed what the build projects').not.toEqual(before.get(touched));
+  expect(fresh(touched), 'the trigger changed what the build projects').not.toEqual(before.get(touched) ?? []);
   for (const id of ids) {
     expect(cached.get(id), `build ${id} as it stands now`).toEqual(fresh(id));
     const now = fresh(id).flatMap((part) => part.boxes);
-    for (const box of [before.get(id)!, fresh(id)]
+    for (const box of [before.get(id) ?? [], fresh(id)]
       .filter((list) => list.length > 0)
       .map((list) => boundsOf(list.flatMap((part) => part.boxes)))) {
       expect(filed(box).includes(id), `build ${id} near ${JSON.stringify(box)}`).toBe(
