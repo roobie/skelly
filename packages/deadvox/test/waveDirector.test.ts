@@ -138,14 +138,35 @@ describe('wave director', () => {
     }
   });
 
-  it('every affordable, unlocked roster row appears in some wave', () => {
-    const released = new Set(
-      SEEDS.flatMap((seed) => compose(seed).flatMap((rule) => effectOf(rule).members.map(({ actor }) => actor))),
-    );
-    expect([...released].sort()).toEqual(
-      director()
-        .roster.map(({ actor }) => actor)
-        .sort(),
-    );
+  it('fields a kind in every wave due after its unlock and in none before, whatever the seed', () => {
+    // Once the capped walker is drawn the brute is the only kind open, and every wave affords both.
+    const unlock = gameHours(8 * DAY);
+    const waves = director({
+      threat: [{ atGameHours: gameHours(0), threat: 20 }],
+      roster: [
+        { actor: 'fixture_walker', cost: 1, unlockGameHours: gameHours(0), most: 1 },
+        { actor: 'fixture_brute', cost: 1, unlockGameHours: unlock },
+      ],
+    });
+    const rules = SEEDS.flatMap((seed) => compose(seed, waves));
+    const fieldsBrute = (rule: EventRuleDef) => effectOf(rule).members.some(({ actor }) => actor === 'fixture_brute');
+    expect(rules.some((rule) => rule.trigger.afterGameHours < unlock)).toBe(true);
+    expect(rules.some((rule) => rule.trigger.afterGameHours >= unlock)).toBe(true);
+    for (const rule of rules) {
+      expect(fieldsBrute(rule)).toBe(rule.trigger.afterGameHours >= unlock);
+    }
+  });
+
+  it('fields a kind whose cost the wave’s whole threat share just affords', () => {
+    const waves = director({
+      threat: [{ atGameHours: gameHours(0), threat: 4 }],
+      beats: director().beats.map((beat) => ({ ...beat, share: [1, 1] as [number, number] })),
+      roster: [{ actor: 'fixture_brute', cost: 4, unlockGameHours: gameHours(0) }],
+    });
+    const rules = SEEDS.flatMap((seed) => compose(seed, waves));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) {
+      expect(effectOf(rule).members).toEqual([{ actor: 'fixture_brute', count: 1 }]);
+    }
   });
 });
