@@ -232,7 +232,8 @@ const HAND_SHIFTS: readonly (readonly [fromTick: number, shift: number | undefin
  * stalls, a restart and away in first: the shift, the open drive after it, the slipping clutch, the stall and the
  * starter each shape the trace. The brake holds the car for the stall because the car comes to rest wherever its stop
  * ends, and one resting across a kerb with a wheel unloaded spins that wheel through its open differential and keeps
- * the engine running.
+ * the engine running. It holds only while `REAR_BRAKE`'s pedal torque exceeds what top gear drives each rear wheel
+ * with as the clutch slips, so a change to that brake, the final drive or the torque curve must keep it so.
  */
 const shiftStallRestart: Drive = (tick) => {
   const [fromTick, shift, held] = HAND_SHIFTS.findLast(([from]) => from <= tick)!;
