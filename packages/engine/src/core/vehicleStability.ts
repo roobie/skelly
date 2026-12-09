@@ -14,6 +14,9 @@ export interface Stance {
   readonly heightMetres: number;
   /** The side slope, or lateral acceleration in g, at which it tips onto the nearer side: its static stability factor. */
   readonly sideways: number;
+  /** The side slope at which it tips onto its left side, and onto its right; `sideways` is the lesser. */
+  readonly leftDown: number;
+  readonly rightDown: number;
   /** The climb at which it tips back over its rear wheels. */
   readonly noseUp: number;
   /** The descent at which it tips forward over its front wheels. */
@@ -82,9 +85,13 @@ export const stanceOf = (wheels: readonly RestingWheel[], centreOfMass: Vec3): S
   const centre: Foot = [centreOfMass[0], centreOfMass[2]];
   const reach = (direction: Foot): number =>
     (hull.length < 3 ? reachAlongLine(hull, centre, direction) : reachOf(hull, centre, direction)) / heightMetres;
+  // The vehicle frame's +x is its left, so a slope down to the left carries the centre of mass towards +x.
+  const [leftDown, rightDown] = [reach([1, 0]), reach([-1, 0])];
   return {
     heightMetres,
-    sideways: Math.min(reach([1, 0]), reach([-1, 0])),
+    sideways: Math.min(leftDown, rightDown),
+    leftDown,
+    rightDown,
     noseUp: reach([0, -1]),
     noseDown: reach([0, 1]),
   };

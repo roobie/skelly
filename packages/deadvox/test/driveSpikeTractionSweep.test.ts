@@ -62,16 +62,18 @@ sweepGroup('traction probe', () => {
     const builds = parkedCars(driveSpikeRegistry()).filter(({ model }) => model.wheels.length > 0);
     expect(builds.length, 'builds on wheels').toBeGreaterThan(0);
     const report = [
-      '| build | side slope predicted | short of it, left, right | past it, left, right |',
+      '| build | side slope predicted, left, right | short of it, left, right | past it, left, right |',
       '| --- | --- | --- | --- |',
     ];
     for (const car of builds) {
       const probed: ProbedCar = { model: car.model, placement: car.placement, liftMetres: LIFT_METRES };
-      const { sideways } = stanceOfCar(car);
+      const { leftDown, rightDown } = stanceOfCar(car);
       const [shortOf, pastIt] = [STANDS_UP_TO, TIPS_BY].map((share) =>
-        (['left', 'right'] as const).map((side) => onTiltTable(probed, 'raycast', sideways * share, side)),
+        (['left', 'right'] as const).map((side) => onTiltTable(probed, 'raycast', share, side)),
       );
-      report.push(`| ${car.blueprint} | ${decimalText(sideways)} | ${shortOf!.join(', ')} | ${pastIt!.join(', ')} |`);
+      report.push(
+        `| ${car.blueprint} | ${decimalText(leftDown)}, ${decimalText(rightDown)} | ${shortOf!.join(', ')} | ${pastIt!.join(', ')} |`,
+      );
       for (const outcome of shortOf!) {
         expect.soft(outcome, car.blueprint).toBe('stands');
       }

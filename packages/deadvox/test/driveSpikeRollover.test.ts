@@ -42,11 +42,11 @@ const CAR: ProbedCar = {
 describe('the raycast model on the tilt table', () => {
   for (const side of ['left', 'right'] as const) {
     it(`stands on every wheel short of its stance, with its ${side} side downhill`, () => {
-      expect(onTiltTable(CAR, 'raycast', STABILITY * STANDS_UP_TO, side)).toBe('stands');
+      expect(onTiltTable(CAR, 'raycast', STANDS_UP_TO, side)).toBe('stands');
     });
 
     it(`is on its side just past its stance, with its ${side} side downhill`, () => {
-      expect(onTiltTable(CAR, 'raycast', STABILITY * TIPS_BY, side)).toBe('tips');
+      expect(onTiltTable(CAR, 'raycast', TIPS_BY, side)).toBe('tips');
     });
   }
 });

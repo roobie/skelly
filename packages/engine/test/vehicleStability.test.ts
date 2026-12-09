@@ -20,6 +20,8 @@ describe('stanceOf', () => {
 
   it('tips towards the side and the end its centre of mass sits nearer', () => {
     const stance = stanceOf(FOUR, [0.25, 0.5, 0.5]);
+    expect(stance.leftDown).toBeCloseTo(0.5 / 0.5);
+    expect(stance.rightDown).toBeCloseTo(1 / 0.5);
     expect(stance.sideways).toBeCloseTo(0.5 / 0.5);
     expect(stance.noseDown).toBeCloseTo(0.75 / 0.5);
     expect(stance.noseUp).toBeCloseTo(1.75 / 0.5);

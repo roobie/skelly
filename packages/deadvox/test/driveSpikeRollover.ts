@@ -58,7 +58,8 @@ const stopped = (model: CarModel): CarModel => ({
 });
 
 /**
- * What a build does parked on its brake broadside across `slope`, rise over run, with its `side` downhill: it stands with
+ * What a build does parked on its brake broadside across a slope `share` of the one its stance tips it at with its `side`
+ * downhill (`Stance.leftDown`, `Stance.rightDown`), since a centre of mass off the middle tips it sooner one way: it stands with
  * its uphill side on the ground, lifts that whole side off and holds it there, or rolls onto its side. A tilt table
  * reads the lift of the whole uphill side, since one wheel can leave the ground early where one axle resists roll more
  * than its share; only the wheels the build stands on at rest count (`standingAtRest`), so a track's hanging idler does
@@ -67,9 +68,11 @@ const stopped = (model: CarModel): CarModel => ({
 export const onTiltTable = (
   car: ProbedCar,
   contact: ContactModelName,
-  slope: number,
+  share: number,
   side: 'left' | 'right',
 ): TiltOutcome => {
+  const stance = stanceOfCar(car);
+  const slope = share * (side === 'left' ? stance.leftDown : stance.rightDown);
   // The bench leans gravity towards -z, so a build yawed a positive quarter turn faces +x with its left downhill.
   const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'ramps' });
   const yaw = side === 'left' ? Math.PI / 2 : -Math.PI / 2;
