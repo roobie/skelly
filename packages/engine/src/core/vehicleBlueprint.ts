@@ -27,7 +27,7 @@ import type {
   VehicleTyre,
 } from './schema.ts';
 import { slotRefusal } from './stowage.ts';
-import { driveLinkIssues } from './vehicleDriveline.ts';
+import { admitDrive } from './vehicleDriveline.ts';
 import type { VehicleInstance, VehicleWorkPlacement } from './vehicleInstances.ts';
 import { carriedIssues } from './vehiclePose.ts';
 import { suspensionOf } from './vehicleSuspension.ts';
@@ -363,13 +363,14 @@ const couplingIssues = (registry: Registry, fittings: readonly VehicleFittingDef
   return suspensionOf(placed, wheels).issues.map((issue): PathIssue => ['.fittings', issue]);
 };
 
-/** Drive links a factory build's parts cannot carry. */
-const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] =>
-  fittings.some(({ drive }) => drive)
-    ? driveLinkIssues(fittings.map((fitting) => placeFitting(registry, fitting))).map(
-        ([id, message]): PathIssue => ['.fittings', `fitting "${id}" ${message}`],
-      )
-    : [];
+/** Drive links a factory build's parts cannot carry; each fitting is its own site. */
+const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  const placed = fittings.map((fitting) => placeFitting(registry, fitting));
+  const admission = admitDrive(placed, placed);
+  return admission.ok
+    ? []
+    : admission.issues.map(([id, message]): PathIssue => ['.fittings', `fitting "${id}" ${message}`]);
+};
 
 /**
  * Fuel tanks that do not take what an engine of the same vehicle burns: a petrol tank on a diesel truck could never be
