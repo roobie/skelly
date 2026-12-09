@@ -484,21 +484,27 @@ export const startFixedLootIssues = (
   });
 };
 
-/** Every building a composed site's ask may place: its template, or each row of every pool it can draw from. */
-const askSources = (registry: Registry, ask: ComposedSiteDef['asks'][number]): string[] => {
+type Ask = ComposedSiteDef['asks'][number];
+
+/** The parts of an ask that each stand one building, by template or by pool: a place ask itself, or a compound's children. */
+const askSingles = (ask: Ask): { template?: string | undefined; pool?: string | undefined }[] => {
   if (ask.kind === 'compound') {
-    return ask.children.flatMap((child) =>
-      child.template === undefined ? poolSources(registry, [child.pool!]) : [child.template],
-    );
+    return ask.children;
   }
-  if (ask.kind === 'place' && ask.template !== undefined) {
-    return [ask.template];
-  }
-  return poolSources(
-    registry,
-    ask.kind === 'place' ? [ask.pool!] : [...ask.mix.map(({ pool }) => pool), ask.rest.pool],
-  );
+  return ask.kind === 'place' ? [ask] : [];
 };
+
+/** The map pools a composed site's ask draws from: its own, each of its compound children's, or each of its fill rows'. */
+export const askPools = (ask: Ask): string[] =>
+  ask.kind === 'fill'
+    ? [...ask.mix.map(({ pool }) => pool), ask.rest.pool]
+    : askSingles(ask).flatMap(({ pool }) => (pool === undefined ? [] : [pool]));
+
+/** Every building a composed site's ask may place: each template it names, and each row of every pool it can draw from. */
+const askSources = (registry: Registry, ask: Ask): string[] => [
+  ...askSingles(ask).flatMap(({ template }) => (template === undefined ? [] : [template])),
+  ...poolSources(registry, askPools(ask)),
+];
 
 /** Every row each pool can draw. */
 const poolSources = (registry: Registry, pools: string[]): string[] =>

@@ -4,6 +4,7 @@
 // `docs/holdout.md`, "Large sites".
 import { buildingFootprint, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
+import { askPools } from '@skelly/engine/internal/core/scenarioComposition.ts';
 import type { CompoundAskDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import { turned } from '@skelly/engine/internal/core/templates.ts';
 import { describe, expect, it } from 'vitest';
@@ -372,10 +373,14 @@ describe.each(PRIZES)('$prize', ({ brief }) => {
     [...registry.mapAssemblies.values()].filter((assembly) => assembly.brief === brief).map(({ id }) => id),
   );
 
-  it('is in no map pool, so no draw ever adds one', () => {
+  it('is in no map pool Holdout draws from, so no draw ever adds one', () => {
     expect(prizes.size, 'some assembly answers the prize').toBeGreaterThan(0);
-    const drawn = [...registry.mapPools.values()].flatMap(({ id, choices }) =>
-      choices.filter(({ ref }) => prizes.has(ref.id)).map(({ ref }) => `${id}: ${ref.id}`),
+    const pools = new Set(scenario.asks.flatMap(askPools));
+    expect(pools.size, 'Holdout draws from some pool').toBeGreaterThan(0);
+    const drawn = [...pools].flatMap((id) =>
+      (registry.mapPools.get(id)?.choices ?? [])
+        .filter(({ ref }) => prizes.has(ref.id))
+        .map(({ ref }) => `${id}: ${ref.id}`),
     );
     expect(drawn).toEqual([]);
   });
