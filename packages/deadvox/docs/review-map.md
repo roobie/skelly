@@ -94,8 +94,8 @@ placed", so a review never mistakes it for empty ground. A crowded cell is outli
 with the footprint it last tried, and a short cell is outlined too. A row that placed
 fewer buildings than it asked for shows its counts and splits what it misses into cells it
 never claimed, claimed cells its pool drew no building for, and drawn buildings that found
-no room, then zooms to its empty cells. A cell no row claimed has no place on the grid, so a
-row missing only those has nowhere to zoom. The map and the sweep read that split from one
+no room, then zooms to its empty cells. The unclaimed part is a count, not cells, so a row
+missing only that has nowhere to zoom. The map and the sweep read that split from one
 projection of the row's counts, so they cannot disagree; see `src/siteMapInspect.ts`,
 `rowShortfall`. These are warnings, because the game builds the site
 without them. A refused place ask is listed apart: the game refuses the site, so the map

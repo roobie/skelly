@@ -330,7 +330,7 @@ type FillRowRecord = FillRecord['rows'][number];
 /**
  * Where a fill row's missing buildings went, from the composer's counts: cells it never claimed, since too few free
  * cells carried weight; claimed cells its pool drew no building for, its `atMost` caps spent; and drawn buildings that
- * found no room. Only unclaimed cells have no cell outcome to count, so the map and the sweep both read a row's
+ * found no room. The unclaimed part is a count, not cells with an outcome, so the map and the sweep both read a row's
  * shortfall here rather than from its cells.
  */
 export interface RowShortfall {
@@ -357,7 +357,7 @@ const boundsOf = (rects: readonly Rect[]): Rect | undefined =>
 
 /**
  * A row that placed fewer than it asked for: its counts, why each missing building is missing, and the bounds of its
- * empty cells. An unclaimed cell has no place on the grid, so a row missing only those has nowhere to zoom.
+ * empty cells. Its unclaimed part is a count, not cells, so a row missing only that has nowhere to zoom.
  */
 const rowNotPlaced = ({ ask, cells }: FillRecord, row: FillRowRecord): NotPlaced => {
   const { unclaimed, undrawn, crowded } = rowShortfall(row);

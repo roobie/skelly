@@ -230,15 +230,14 @@ const failureOutliers = (records: readonly SweepRecord[], reader: KeyReader): Sw
     const rows = reader.rows(record);
     const total = (read: (row: Row) => number) => rows.reduce((sum, row) => sum + read(row), 0);
     const crowded = total(({ crowded: cells }) => cells);
-    const unclaimed = total(({ unclaimed: cells }) => cells);
-    const undrawn = total(({ undrawn: cells }) => cells);
-    const short = [
-      ...(unclaimed > 0 ? [`${unclaimed} unclaimed`] : []),
-      ...(undrawn > 0 ? [`${undrawn} undrawn`] : []),
-    ];
+    const causes = [
+      ['unclaimed', total(({ unclaimed }) => unclaimed)],
+      ['undrawn', total(({ undrawn }) => undrawn)],
+    ] as const;
+    const detail = causes.flatMap(([cause, cells]) => (cells > 0 ? [`${cells} ${cause}`] : [])).join(', ');
     return [
       ...(crowded > 0 ? [{ seed: record.seed, reason: 'crowded' as const, detail: `${crowded} cells` }] : []),
-      ...(short.length > 0 ? [{ seed: record.seed, reason: 'short' as const, detail: short.join(', ') }] : []),
+      ...(total(shortOf) > 0 ? [{ seed: record.seed, reason: 'short' as const, detail }] : []),
     ];
   });
 

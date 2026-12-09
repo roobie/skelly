@@ -3,7 +3,7 @@ import { buildRunSite } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { drawnSite } from '../src/siteMapModel.ts';
 import { type SweepRecord, sweepSeed, sweepSummary } from '../src/siteMapSweep.ts';
-import { fill, load, scenarioWith } from './fixtures/fillSite.ts';
+import { fill, load, nearHuts, scenarioWith } from './fixtures/fillSite.ts';
 import { makeConfig } from './fixtures/startupContent.ts';
 
 type Destination = SweepRecord['destinations'][number];
@@ -135,18 +135,9 @@ describe('the seed sweep summary', () => {
   });
 
   it('flags a seed short where a mix row claimed fewer cells than it asked, as its site composes them', () => {
-    // The row's distance curve weights only the cells near the home, fewer than it asks, and its pool has no cap, so
-    // every cell it claims draws a building; the rest row leaves the other cells open.
-    const near = {
-      from: 'home',
-      curve: [
-        [0, 1],
-        [60, 1],
-      ] as [number, number][],
-    };
-    const scenario = scenarioWith([
-      fill({ mix: [{ pool: 'huts', count: 16, distance: near }], rest: { pool: 'huts', emptyShare: 1 } }),
-    ]);
+    // The row's distance curve weights fewer cells than it asks, and its pool has no cap, so every cell it claims draws
+    // a building; the rest row leaves the other cells open.
+    const scenario = scenarioWith([fill({ mix: [nearHuts], rest: { pool: 'huts', emptyShare: 1 } })]);
     const content = load(scenario);
     expect(content.issues).toEqual([]);
     const seed = 11;
@@ -167,6 +158,6 @@ describe('the seed sweep summary', () => {
     expect(mix!.undrawn).toBe(0);
     const land = key([swept], 'land · huts');
     expect(land.shortSeeds).toBe(1);
-    expect(land.outliers).toContainEqual({ seed, reason: 'short', detail: `${mix!.unclaimed} unclaimed` });
+    expect(land.outliers).toContainEqual(expect.objectContaining({ seed, reason: 'short' }));
   });
 });

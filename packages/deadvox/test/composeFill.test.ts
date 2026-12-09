@@ -3,7 +3,19 @@ import { fillCells } from '@skelly/engine/internal/core/composeFill.ts';
 import { composeLayout, type SiteReservation } from '@skelly/engine/internal/core/composeLayout.ts';
 import type { FillAskDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import { expect, it } from 'vitest';
-import { BARN, BOUNDS, CELL, fill, HUT, hall, load, pool, scenarioWith } from './fixtures/fillSite.ts';
+import {
+  BARN,
+  BOUNDS,
+  CELL,
+  fill,
+  HUT,
+  hall,
+  load,
+  NEAR_METRES,
+  nearHuts,
+  pool,
+  scenarioWith,
+} from './fixtures/fillSite.ts';
 
 const OCCUPANT = 'fixture_settlement_actor';
 
@@ -62,35 +74,17 @@ it('places the mix rows before the rest, forcing their pool rows atLeast', () =>
 });
 
 it("claims a mix row's cells only where its distance curve has weight", () => {
-  const reach = 60;
-  const scenario = scenarioWith([
-    fill({
-      mix: [
-        {
-          pool: 'huts',
-          count: 16,
-          distance: {
-            from: 'home',
-            curve: [
-              [0, 1],
-              [reach, 1],
-            ],
-          },
-        },
-      ],
-      rest: { pool: 'huts', emptyShare: 1 },
-    }),
-  ]);
+  const scenario = scenarioWith([fill({ mix: [nearHuts], rest: { pool: 'huts', emptyShare: 1 } })]);
   const { registry } = load(scenario);
   const { layout, reservations } = composeLayout(11, registry, scenario);
   const [home] = layout.buildings;
   const cells = filled(reservations);
   expect(cells.length).toBeGreaterThan(0);
-  expect(cells.length).toBeLessThan(16);
+  expect(cells.length).toBeLessThan(nearHuts.count);
   for (const reserved of cells) {
     const { x0, z0, x1, z1 } = cellOf(reserved);
     const distance = Math.hypot((x0 + x1) / 2 - home!.position[0], (z0 + z1) / 2 - home!.position[2]);
-    expect(distance, `${reserved.ask} centre from home`).toBeLessThanOrEqual(reach);
+    expect(distance, `${reserved.ask} centre from home`).toBeLessThanOrEqual(NEAR_METRES);
   }
 });
 

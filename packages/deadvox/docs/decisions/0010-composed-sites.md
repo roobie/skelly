@@ -131,9 +131,9 @@ before it leave free depends on the seed, so it can claim fewer cells than it as
 cannot see either shortfall without composing seeds.
 
 The composer records what became of every cell and how far each row fell short, because a review of
-one seed must show what is missing rather than leave it silently empty. A cell no row claimed carries
-no row's outcome, so a review reads a row's shortfall from its counts, through one projection that
-the review map and its seed sweep share. See `packages/engine/src/core/composeLayout.ts`,
+one seed must show what is missing rather than leave it silently empty. A row's unclaimed part is a
+count, not cells with an outcome, so a review reads a row's shortfall from its counts, through one
+projection that the review map and its seed sweep share. See `packages/engine/src/core/composeLayout.ts`,
 `SiteComposition`, and `packages/deadvox/src/siteMapInspect.ts`, `rowShortfall`.
 
 A row may stand occupants around its buildings, as explicit layout actors on open ground near each

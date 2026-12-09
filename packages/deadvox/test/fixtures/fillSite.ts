@@ -80,3 +80,19 @@ export const load = (
   data.mapPools = [...(data.mapPools ?? []), ...pools];
   return buildRegistry(sources);
 };
+
+/** How far from the home `nearHuts` claims cells. */
+export const NEAR_METRES = 60;
+
+/** A mix row of huts asking more cells than its distance curve weights: it has weight only near the home. */
+export const nearHuts = {
+  pool: 'huts',
+  count: 16,
+  distance: {
+    from: 'home',
+    curve: [
+      [0, 1],
+      [NEAR_METRES, 1],
+    ] as [number, number][],
+  },
+};
