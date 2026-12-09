@@ -51,6 +51,7 @@ local shed(id) = {
     recipes+: ['build_floodlight'],
     // Inputs for two floodlights and a wrench lie on the pad's open floor, so a build there joins the pad's grid.
     local floor = [8, 43, 4],
+    local filler = [12, 43, 4],
     local recipe = std.filter(
       function(r) r.id == 'build_floodlight',
       (import 'packages/mods/skelly.electric-power/electric-power-items.jsonnet').recipes,
@@ -58,6 +59,11 @@ local shed(id) = {
     kit: kit.fixture.kit + [
       { id: 'cable', item: 'power_cable', destination: { kind: 'hand', role: 'dominant' } },
       { id: 'wrench', item: 'wrench', destination: { kind: 'pile', pos: floor } },
+      // Enough to leave no room for the cable on the player: a plank in each hand, and a sheet in the hoodie's front
+      // pocket, the only pocket the cable fits.
+      { id: 'filler_plank_a', item: 'wooden_plank', destination: { kind: 'pile', pos: filler } },
+      { id: 'filler_plank_b', item: 'wooden_plank', destination: { kind: 'pile', pos: filler } },
+      { id: 'filler_sheet', item: 'sheet_metal_small', destination: { kind: 'pile', pos: filler } },
     ] + [
       { id: 'floodlight_' + options[0].item, item: options[0].item, count: 2 * options[0].count,
         destination: { kind: 'pile', pos: floor } }

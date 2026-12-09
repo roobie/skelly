@@ -5,6 +5,9 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 manifest(
   id='skelly.deadvox.scenario.power-cable-look', tier='scenario', optIn=true,
   content=['running-plant', 'starts'],
-  dependencies=kit.dependencies(['skelly.electric-power', 'skelly.household-electrical', 'skelly.building-blocks']),
+  dependencies=kit.dependencies([
+    'skelly.electric-power', 'skelly.electronics', 'skelly.household-electrical', 'skelly.building-blocks',
+    'skelly.materials',
+  ]),
   overrides=[{ pack: 'skelly.electric-power', entry: 'partBlueprints:turbo_generator' }],
 )

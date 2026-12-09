@@ -210,10 +210,10 @@ it stands, so a moved far piece keeps the link, a later piece at a gone piece's 
 save keeps the link with the pieces and nothing else needs saving. The link carries power only while both pieces
 stand within the cable's length, so lifting either end breaks it without losing the cable, and setting it down within
 the length restores it. Taking a cable up gives back the same item, at the piece holding it or at the far piece while
-the cable still reaches between them, so a cable never jumps back across a gap longer than itself. It goes into the
-first pocket with room, else a hand, and with room in neither the take-up is refused. Both refusals show on the
-take-up before the player tries, as every cable action's does. A piece holding a
-cable cannot be taken apart, and a ruined one drops it whole. See `packages/engine/src/core/blockEntities.ts`,
+the cable still reaches between them, so a cable never jumps back across a gap longer than itself. It goes onto the
+player, and with no room there the take-up is refused; see `packages/engine/src/core/options.ts`, `takeBackTarget`.
+The take-up's refusals, a gone cable, one that no longer reaches and no room, show before the player tries, as every
+cable action's does. A piece holding a cable cannot be taken apart, and a ruined one drops it whole. See `packages/engine/src/core/blockEntities.ts`,
 `LaidCable`, `packages/engine/src/core/sitePower.ts`, `SitePower.laidCables` and `SitePower.takeUpCable`, and
 `packages/engine/src/core/furnitureMove.ts`, `planRuin`.
 

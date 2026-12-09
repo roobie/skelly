@@ -126,6 +126,30 @@
           "item": "wrench"
         },
         {
+          "destination": {
+            "kind": "pile",
+            "pos": [12, 43, 4]
+          },
+          "id": "filler_plank_a",
+          "item": "wooden_plank"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [12, 43, 4]
+          },
+          "id": "filler_plank_b",
+          "item": "wooden_plank"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [12, 43, 4]
+          },
+          "id": "filler_sheet",
+          "item": "sheet_metal_small"
+        },
+        {
           "count": 8,
           "destination": {
             "kind": "pile",

@@ -845,7 +845,6 @@ const sessionClock = ({ restore, start }: SessionOptions, ratio: number): ClockS
   return saved ? continueClock(saved.clock, saved.time, ratio) : { ratio, start };
 };
 
-/** Where a cable taken up goes: the first of the player's pockets with room for it, else a free hand. */
 /** A cable operation at a piece the player reaches and may use. */
 const workCable = (
   power: SitePower,

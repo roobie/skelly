@@ -11,7 +11,7 @@ Start with `/?start-mod=skelly.deadvox.scenario.power-cable-look#{debug:true}`.
 
 At night the pad runs a plant module and two lamps; a shed a few metres east has a lamp and no source, and a far
 shed lies beyond the cable's reach from both; see `starts.jsonnet`. The player holds a power cable, and inputs for two
-floodlights and a wrench lie on the pad's open floor. The rules are in
+floodlights and a wrench lie on the pad's open floor, with a filler pile at its east end. The rules are in
 `docs/electricity.md`, "Wiring", and `docs/electricity.md`, "Cable".
 
 1. Moved consumer: lift the pad's loose lamp, the one farther from the plant, and set it down elsewhere on the pad.
@@ -30,6 +30,7 @@ floodlights and a wrench lie on the pad's open floor. The rules are in
    lights at once, on the pad's grid. Build a second on open ground between the buildings: it stands dark, and its
    hint says it is not wired in. Pay the cable out from it and connect at the pad's plant module: it lights. Its
    entry on the inventory screen reads the cable to the plant module.
-7. No room: with the cable laid, fill both hands and every pocket, for instance with the floodlight inputs. At either
-   end, the cable's take-up shows that there is no room on you before you click it, and the cable stays laid. Free a
-   hand: the take-up is offered again.
+7. No room: with the cable laid, pick up the filler pile at the pad's east end: a plank into each hand and the
+   sheet of metal into the hoodie's front pocket, the only pocket the cable fits. At either end, the cable's take-up
+   shows that there is no room on you before you click it, and the cable stays laid. Drop a plank: the take-up is
+   offered again.

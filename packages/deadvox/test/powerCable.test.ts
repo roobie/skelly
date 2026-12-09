@@ -1,5 +1,6 @@
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { exactUnits, POWER_UNITS } from '@skelly/engine/internal/core/powerContent.ts';
 import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
 import { claimed } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
@@ -44,10 +45,11 @@ const FLOODLIGHT = 'build_floodlight';
 const BREAKER_BUILD = 'fixture_build_breaker';
 const CABLE = [...base.items.values()].find((def) => def.cable)!.id;
 const SHORT_CABLE = 'fixture_short_cable';
+const FUELLED = [...base.furniture.values()].find(({ power }) => (power?.fuelLitres ?? 0) > 0)!.id;
 
 // Two buildings beside the spawn: a plant with a generator, a breaker and a lamp, and a shed with only a lamp; a lamp
-// in the far corner of the yard, beyond the player's reach; and a floodlight on its own porch grid. Every piece is one cell, so a box gap counts whole cells;
-// the short cable spans one cell's gap and no more.
+// in the far corner of the yard, beyond the player's reach; and a floodlight on its own porch grid. Every piece is one
+// cell, so a box gap counts whole cells; the short cable spans one cell's gap and no more.
 const plant = { min: [2, 1, 3] as Vec3, max: [5, 4, 8] as Vec3 };
 const shed = { min: [6, 1, 3] as Vec3, max: [9, 4, 8] as Vec3 };
 const device = (type: string, pos: Vec3, grid: string, site?: typeof plant): PlacedPowerDevice => ({
@@ -63,7 +65,7 @@ const devices = [
   device(lampType, [7, 1, 6], 'shed', shed),
   device(breakerType, [3, 1, 7], 'plant', plant),
   device(lampType, [14, 1, 14], 'yard'),
-  device(builtType('build_floodlight'), [5, 1, 8], 'porch'),
+  device(builtType(FLOODLIGHT), [5, 1, 8], 'porch'),
 ];
 const [generator, plantLamp, shedLamp, breaker, farLamp, porchLight] = devices as [
   PlacedPowerDevice,
@@ -141,10 +143,22 @@ const fixture = (restore?: SaveSnapshot, start?: ReturnType<typeof builderOf>) =
   }
   world.addChunk(chunk);
   const scale = makeScale(blockSize);
-  // Every piece stands in column 0,0, which arrives with them, so a gone piece reads gone rather than not streamed in.
+  // Every placement stands in column 0,0, which arrives with them, so a gone piece reads gone rather than not streamed
+  // in. Column 1,0 furnishes one fuelled piece that no placement names, as content furnishes a city's.
   const source = {
-    furnitureIn: (cx: number, cz: number) =>
-      cx === 0 && cz === 0 ? devices.map(({ entitySpec }) => ({ spec: entitySpec!, loot: [] })) : [],
+    furnitureIn: (cx: number, cz: number) => {
+      if (cx === 0 && cz === 0) {
+        return devices.map(({ entitySpec }) => ({ spec: entitySpec!, loot: [] }));
+      }
+      return cx === 1 && cz === 0
+        ? [
+            {
+              spec: { type: FUELLED, pos: [20, 1, 4] as Vec3, size: [1, 1, 1] as Vec3, facing: 'n' as const },
+              loot: [],
+            },
+          ]
+        : [];
+    },
     lootPointsIn: () => [],
     supplySourcesIn: () => [[0, 0] as const],
     actorsIn: () => [],
@@ -224,6 +238,7 @@ const fixture = (restore?: SaveSnapshot, start?: ReturnType<typeof builderOf>) =
     move,
     holdCable,
     ruin,
+    arrive: (cx: number, cz: number) => session.onColumn(cx, cz, source),
     lay,
     build,
     snapshot: () => session.snapshot({ worldId: 'cable-fixture', characterId: 'survivor' }),
@@ -373,6 +388,19 @@ describe('placed consumers and cable', () => {
     const restored = fixture(decoded.snapshot);
     expect(restored.piece(porchLight).uid).toBe(rebuilt.uid);
     expect(restored.power.control(restored.piece(porchLight))).toMatchObject({ enabled: false });
+  });
+
+  it('fuels a piece content furnishes outside every placement as its type says', () => {
+    const f = fixture();
+    const ids = () => new Set(f.power.snapshot().devices.map(({ id }) => id));
+    const before = ids();
+    f.arrive(1, 0);
+    const joined = f.power.snapshot().devices.filter(({ id }) => !before.has(id));
+    expect(joined).toEqual([
+      expect.objectContaining({
+        fuelUnits: exactUnits(registry.furniture.get(FUELLED)!.power!.fuelLitres, POWER_UNITS.amount),
+      }),
+    ]);
   });
 
   it('cuts what a ruined breaker fed, and a piece of another type built where it stood does not close it', () => {
