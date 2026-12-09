@@ -37,6 +37,7 @@ export {
   yawForFacing,
 } from './core/vehicleProjection.ts';
 export { completeVehicleRemoval } from './core/vehicleRemoval.ts';
+export { type Stance, stanceOf } from './core/vehicleStability.ts';
 export {
   type AntiRollBar,
   type BeamPose,
