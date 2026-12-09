@@ -2,11 +2,13 @@ import {
   buildingIdentityIssues,
   FOUNDATION_TOLERANCE,
   foundationFits,
+  type GroundLot,
   type GroundProfile,
   levelledFloor,
+  walkableAround,
 } from './authoredLayout.ts';
-import { buildingFootprint, buildingSource, layoutBuildingSite, placementOf } from './authoredPlacement.ts';
-import { groundIndex, surfaceFoundation } from './authoredTerrain.mjs';
+import { buildingFootprint, buildingSource, layoutBuildingSite, parkedLots, placementOf } from './authoredPlacement.ts';
+import { groundIndex, lotOf, surfaceFoundation } from './authoredTerrain.mjs';
 import { createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
 import { claimed } from './capabilities.ts';
@@ -22,7 +24,7 @@ import {
   type OccupantSpot,
   occupantSpawns,
 } from './composeFill.ts';
-import { composeRelief, overlookStand, type Relief, reliefIssues } from './composeRelief.ts';
+import { composeRelief, overlookStand, type Relief, type ReliefRowRecord, reliefIssues } from './composeRelief.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import { parkedVehicleIssues } from './parkedVehicles.ts';
@@ -33,7 +35,7 @@ import type { KitPort, LayoutVehicle, MapAssemblyDef, MapPoolDef, SiteLayoutDef 
 import { eligibilityExclusion, frontFacingTurn } from './settlementPools.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import type { Rect } from './site.ts';
-import { rectsOverlap, segmentEntersRect } from './site.ts';
+import { boundingRect, grow, rectsOverlap, segmentEntersRect } from './site.ts';
 import { layoutGround, layoutPieces } from './siteGround.ts';
 import {
   type CompiledTemplate,
@@ -122,6 +124,8 @@ export interface SiteComposition {
   buildings: BuildingOrigin[];
   fills: FillRecord[];
   anchors: { id: string; kind: ComposedSiteDef['anchors'][number]['kind']; at: [number, number, number] }[];
+  /** Each relief row's draws, so a review sees which forms and bodies a seed left out. */
+  relief: ReliefRowRecord[];
 }
 
 type Issue = [path: string, message: string];
@@ -532,7 +536,13 @@ export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef
     issues.push(['.start.ask', `no start ask "${scenario.start.ask}"`]);
   }
   if (scenario.relief) {
-    issues.push(...reliefIssues(scenario.relief, scenario.bounds));
+    issues.push(...reliefIssues(scenario.relief, scenario.bounds, TEMPLATE_BLOCK_SIZE));
+    // A cell anchor names its height, which ground drawn per seed cannot be held to.
+    scenario.anchors.forEach((anchor, index) => {
+      if (anchor.kind === 'cell') {
+        issues.push([`.anchors[${index}].kind`, 'a cell anchor cannot stand on a relief; use an edge or open anchor']);
+      }
+    });
   }
   if (
     scenario.start.stand === 'overlook' &&
@@ -919,7 +929,7 @@ const fromExitFits = (
       `transition "${link.transition.assembly}" cannot be levelled on the land beside the gate`,
     );
   }
-  const withShoulder = expandRect(rect, road.widthMetres / 2);
+  const withShoulder = grow(rect, road.widthMetres / 2);
   const outward = placedPort(dock.placement, outwardPort);
   // The road must also have somewhere to go: a lead past the outward mouth, one shoulder wide, inside the bounds.
   const lead = leadRect(outward, road, scenario.placement.apronMetres);
@@ -988,13 +998,6 @@ const askCandidate = (
   const [[x0, x1], [z0, z1]] = corners(rotation);
   return { position: [cornerOnGrid(rng, x0, x1), scenario.ground, cornerOnGrid(rng, z0, z1)], rotation };
 };
-
-const expandRect = ({ x0, z0, x1, z1 }: Rect, by: number): Rect => ({
-  x0: x0 - by,
-  z0: z0 - by,
-  x1: x1 + by,
-  z1: z1 + by,
-});
 
 interface PlannedTransition {
   readonly building: LayoutBuilding;
@@ -1125,7 +1128,7 @@ const transitionsFit = (
   transitions: readonly PlannedTransition[],
 ): string | undefined => {
   for (const plan of transitions) {
-    if (!insideBounds(expandRect(plan.rect, margin), scenario.bounds)) {
+    if (!insideBounds(grow(plan.rect, margin), scenario.bounds)) {
       return 'a transition of the road leaves the site bounds';
     }
     if (!foundationFits(profile, surfaceFoundation(plan.building), plan.rect)) {
@@ -1155,17 +1158,17 @@ const roadCorridor = (
 ): { rect: Rect } | { failure: string } => {
   const from = metres(transitions[0]!.outward.at);
   const to = metres(transitions[1]!.outward.at);
-  const crossedBuilding = footprints.find(({ rect }) => segmentEntersRect(from, to, expandRect(rect, margin)));
+  const crossedBuilding = footprints.find(({ rect }) => segmentEntersRect(from, to, grow(rect, margin)));
   if (crossedBuilding) {
     return { failure: `the road crosses ${crossedBuilding.label}` };
   }
   const crossedReservation = reserved
     .filter((other) => !ownAsks.has(other.ask))
-    .find((other) => segmentEntersRect(from, to, expandRect(other, margin)));
+    .find((other) => segmentEntersRect(from, to, grow(other, margin)));
   if (crossedReservation) {
     return { failure: `the road crosses the reserved area of ask "${crossedReservation.ask}"` };
   }
-  const corridor = expandRect(
+  const corridor = grow(
     {
       x0: Math.min(from[0], to[0]),
       z0: Math.min(from[1], to[1]),
@@ -1351,6 +1354,10 @@ interface PlacementState {
   readonly vehicles: LayoutVehicle[];
   /** The land's raw shape, which every foundation is levelled against. */
   readonly profile: GroundProfile;
+  /** The level ground every building, transition and parked vehicle placed so far holds. */
+  readonly lots: GroundLot[];
+  /** The relief's record, drawn before any ask, so a refusal carries it too. */
+  readonly relief: readonly ReliefRowRecord[];
 }
 
 /** The ask's own reserved rectangle: its footprint and its parked vehicles, with the placement apron around them. */
@@ -1376,6 +1383,7 @@ const tryAttempt = (
       reserved: SiteReservation;
       roads: readonly PlannedRoad[];
       vehicles: readonly LayoutVehicle[];
+      lots: readonly GroundLot[];
     }
   | { failure: string | undefined } => {
   const { registry, scenario, buildings, indices, reservations, pieceCache, seed, profile } = state;
@@ -1383,12 +1391,7 @@ const tryAttempt = (
     buildingFootprint(registry, candidate),
     ...(ask.vehicles ?? []).map((vehicle) => parkedOutline(registry, parkedBeside(registry, candidate, vehicle))),
   ];
-  const rect = outlines.reduce((union, next) => ({
-    x0: Math.min(union.x0, next.x0),
-    z0: Math.min(union.z0, next.z0),
-    x1: Math.max(union.x1, next.x1),
-    z1: Math.max(union.z1, next.z1),
-  }));
+  const rect = boundingRect(outlines);
   const reserved = askReservation(scenario, ask, rect, scenario.placement.apronMetres);
   const uncontained = containmentFailure(ask, 'footprint with its apron', reserved);
   if (uncontained) {
@@ -1407,6 +1410,10 @@ const tryAttempt = (
     position: [candidate.position[0], floor, candidate.position[2]],
   };
   const vehicles = (ask.vehicles ?? []).map((vehicle) => parkedBeside(registry, building, vehicle));
+  const own = [lotOf(building, outlines[0]!), ...parkedLots(registry, vehicles, [outlines[0]!])];
+  if (!walkable(profile, [...state.lots, ...own], own)) {
+    return { failure: `ask "${ask.id}" would leave ground steeper than a walk around its lot` };
+  }
   const parked = [...state.vehicles, ...vehicles];
   // A source compound whose gate cannot host its road is retried like any other bad candidate; only a
   // destination's full road is fitted below, once its own placement exists to fit against.
@@ -1459,8 +1466,16 @@ const tryAttempt = (
     }
     roads.push(planned.road);
   }
-  return { building, reserved, roads, vehicles };
+  const docked = roads.flatMap((road) => road.transitions.map(({ building: piece, rect: at }) => lotOf(piece, at)));
+  if (!walkable(profile, [...state.lots, ...own, ...docked], docked)) {
+    return { failure: `a road transition beside ask "${ask.id}" would leave ground steeper than a walk around it` };
+  }
+  return { building, reserved, roads, vehicles, lots: [...own, ...docked] };
 };
+
+/** Whether the ground each added lot shapes stays a walk among every lot of the site. */
+const walkable = (profile: GroundProfile, site: readonly GroundLot[], added: readonly GroundLot[]): boolean =>
+  added.every((lot) => walkableAround(profile, site, lot.rect));
 
 /** The refusal kept after another refused candidate: a later one, unless only the earlier one names a reason, so the
  * footprint kept always matches the reason given. */
@@ -1504,6 +1519,7 @@ const placeChosen = (
     placements.set(ask.id, building);
     reservations.push(accepted.reserved);
     vehicles.push(...accepted.vehicles);
+    state.lots.push(...accepted.lots);
     for (const road of accepted.roads) {
       for (const transition of road.transitions) {
         buildings.push(transition.building);
@@ -1663,7 +1679,7 @@ const placeAskOrRefuse = (state: PlacementState, ask: Ask) => {
   if (!refused) {
     return;
   }
-  const { scenario, buildings, tracks, origins } = state;
+  const { scenario, buildings, tracks, origins, relief } = state;
   throw new ComposedSiteRefusal(
     `Composed site "${scenario.id}": ask "${ask.id}" did not fit after ${scenario.placement.attempts} attempts` +
       (refused.reason ? `: ${refused.reason}` : ''),
@@ -1673,7 +1689,7 @@ const placeAskOrRefuse = (state: PlacementState, ask: Ask) => {
       buildings: [...buildings],
       tracks: [...tracks],
       // Every fill follows every place ask (see `composedSiteIssues`), and anchors resolve after the asks.
-      composition: { buildings: [...origins], fills: [], anchors: [] },
+      composition: { buildings: [...origins], fills: [], anchors: [], relief: [...relief] },
     },
   );
 };
@@ -1692,22 +1708,14 @@ const calmRects = (seed: number, registry: Registry, scenario: ComposedSiteDef, 
           ...(ask.vehicles ?? []).map((vehicle) => parkedOutline(registry, parkedBeside(registry, building, vehicle))),
         ];
       });
-      return expandRect(
-        outlines.reduce((union, next) => ({
-          x0: Math.min(union.x0, next.x0),
-          z0: Math.min(union.z0, next.z0),
-          x1: Math.max(union.x1, next.x1),
-          z1: Math.max(union.z1, next.z1),
-        })),
-        margin,
-      );
+      return grow(boundingRect(outlines), margin);
     });
 
 /** The site's relief, drawn before any ask so every ask is levelled on it; none for a site that authors no relief. */
 const drawRelief = (seed: number, registry: Registry, scenario: ComposedSiteDef): Relief => {
   const { relief } = scenario;
   if (!relief) {
-    return { terrain: [], water: [] };
+    return { terrain: [], water: [], rows: [] };
   }
   const tuning = claimed(registry.siteGeneration, 'authoredSite');
   if (!tuning) {
@@ -1725,10 +1733,18 @@ const drawRelief = (seed: number, registry: Registry, scenario: ComposedSiteDef)
 };
 
 /** The player on the crest overlooking the nearest water, its height left to the shaped ground. */
-const overlookPlayer = (scenario: ComposedSiteDef, relief: Relief, reservations: readonly SiteReservation[]) => {
-  const stand = overlookStand(relief, reservations);
+const overlookPlayer = (
+  scenario: ComposedSiteDef,
+  relief: Relief,
+  reservations: readonly SiteReservation[],
+  profile: GroundProfile,
+) => {
+  const stand = overlookStand(relief, reservations, {
+    land: grow(scenario.bounds, -(scenario.relief?.edgeMetres ?? 0)),
+    profile,
+  });
   if (!stand) {
-    throw new Error(`Composed site "${scenario.id}": no crest of its relief overlooks water`);
+    throw new Error(`Composed site "${scenario.id}": its reservations leave no open land to stand an overlook on`);
   }
   return { position: [stand.at[0], scenario.ground, stand.at[1]] as [number, number, number], bearing: stand.bearing };
 };
@@ -1760,8 +1776,9 @@ export const composeLayout = (
   const tracks: SiteLayoutDef['tracks'] = [];
   const vehicles: LayoutVehicle[] = [];
   const relief = drawRelief(seed, registry, scenario);
-  for (const { reserved } of relief.water) {
-    reservations.push({ ask: 'relief', kind: 'water', ...reserved });
+  for (const { row, reserved } of relief.water) {
+    // Ids hold no colon, so no ask, anchor or link can share this name.
+    reservations.push({ ask: `relief:${row}`, kind: 'water', ...reserved });
   }
   const state: PlacementState = {
     seed,
@@ -1780,6 +1797,8 @@ export const composeLayout = (
       [],
       CHUNK * TEMPLATE_BLOCK_SIZE,
     ).profile,
+    lots: [],
+    relief: relief.rows,
   };
   const occupants: OccupantSpot[] = [];
   for (const ask of scenario.asks) {
@@ -1799,7 +1818,7 @@ export const composeLayout = (
     buildings,
     player:
       scenario.start.stand === 'overlook'
-        ? overlookPlayer(scenario, relief, reservations)
+        ? overlookPlayer(scenario, relief, reservations, state.profile)
         : startPlayer({ seed, registry, scenario, buildings, start: placements.get(scenario.start.ask)! }),
     terrain: relief.terrain,
     ...(relief.water.length > 0 ? { water: relief.water.map(({ water }) => water) } : {}),
@@ -1830,6 +1849,7 @@ export const composeLayout = (
       buildings: origins,
       fills,
       anchors: scenario.anchors.map(({ id, kind }) => ({ id, kind, at: [...anchors[id]!] })),
+      relief: relief.rows,
     },
   };
 };

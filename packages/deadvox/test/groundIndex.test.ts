@@ -1,7 +1,12 @@
-import { FOUNDATION_TOLERANCE, foundationFits, levelledFloor } from '@skelly/engine/internal/core/authoredLayout.ts';
+import {
+  FOUNDATION_TOLERANCE,
+  foundationFits,
+  levelledFloor,
+  walkableAround,
+} from '@skelly/engine/internal/core/authoredLayout.ts';
 import { groundIndex, layoutHeight, profileHeight } from '@skelly/engine/internal/core/authoredTerrain.mjs';
 import { compareCodeUnits } from '@skelly/engine/internal/core/codeUnitOrder.ts';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 const bounds = { x0: -60, z0: -60, x1: 60, z1: 60 };
 const layout = {
@@ -74,15 +79,48 @@ it('deepens a valley floor with a basin but digs crossing valleys only to the de
   expect(profileHeight({ ground: 0, terrain: [along, basin] }, 0, 0)).toBe(-5);
 });
 
-it('joins two lots on different floors with a slope rather than a seam where the nearer lot changes', () => {
-  const index = groundIndex(layout, lots, 16);
+it('joins two lots on different floors with a slope a walker climbs rather than a seam', () => {
+  const flat = { bounds, ground: 11, terrain: [] };
+  const pair = [
+    { rect: { x0: 4, z0: 4, x1: 12, z1: 10 }, floor: 11, key: 'b' },
+    { rect: { x0: 20, z0: 4, x1: 26, z1: 10 }, floor: 12, key: 'a' },
+  ];
+  const index = groundIndex(flat, pair, 16);
+  const step = 0.05;
   const heights: number[] = [];
-  // Across the gap between the lots on 11 m and 13 m, from one apron's edge to the other's, within both blends.
-  for (let x = 14; x <= 18; x += 0.05) {
+  // Across the gap, from one apron's edge to the other's, within both blends.
+  for (let x = 14; x <= 18; x += step) {
     heights.push(index.height([x, 7], 0));
   }
-  const jumps = heights.slice(1).map((height, i) => Math.abs(height - heights[i]!));
-  expect(Math.max(...jumps)).toBeLessThan(0.2);
+  const grades = heights.slice(1).map((height, i) => Math.abs(height - heights[i]!) / step);
+  expect(Math.max(...grades)).toBeLessThanOrEqual(1);
+});
+
+describe('the walk around a lot', () => {
+  const slope = (grade: number) => (x: number) => 10 + grade * x;
+  const lot = (x0: number, width: number, floor: number, key: string) => ({
+    rect: { x0, z0: 0, x1: x0 + width, z1: 6 },
+    floor,
+    key,
+  });
+
+  it('accepts lots on flat ground whose blends meet on floors a block apart per column', () => {
+    const apart = [lot(0, 8, 10, 'a'), lot(16, 8, 11, 'b')];
+    expect(apart.every(({ rect }) => walkableAround(slope(0), apart, rect))).toBe(true);
+  });
+
+  it('refuses lots whose aprons meet on different floors', () => {
+    const meeting = [lot(0, 8, 10, 'a'), lot(12, 8, 11, 'b')];
+    expect(walkableAround(slope(0), meeting, meeting[1]!.rect)).toBe(false);
+  });
+
+  it('refuses a lot its foundation levels but whose blend into the slope is steeper than a walk', () => {
+    const ground = slope(0.45);
+    const narrow = { x0: 0, z0: 0, x1: 4, z1: 4 };
+    const floor = levelledFloor(ground, [narrow]);
+    expect(floor).toBeDefined();
+    expect(walkableAround(ground, [{ rect: narrow, floor: floor!, key: 'a' }], narrow)).toBe(false);
+  });
 });
 
 it('levels a foundation only when one half-metre floor is within the tolerance of every cell', () => {

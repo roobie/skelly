@@ -16,6 +16,8 @@
 
 export const LOT_APRON_M = 2;
 export const LOT_BLEND_M = 4;
+/** How far past its rectangle a lot shapes the ground. */
+export const LOT_REACH_M = LOT_APRON_M + LOT_BLEND_M;
 const SITE_BLEND_M = 16;
 /** @param {number} t */
 export const smoothstep = (t) => t * t * (3 - 2 * t);
@@ -145,17 +147,17 @@ export const defaultFoundation = (layout, rect) =>
   Math.round(profileHeight(layout, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2) * 2) / 2;
 
 /**
- * A lot's apron holds its floor; past it each lot within its blend pulls the ground toward its floor with a weight
- * that grows without bound at the apron, so a lot alone blends as `floor + (profile - floor) * smoothstep`, and lots on
- * different floors meet in a slope rather than a seam where the nearest lot changes. Within aprons the nearest lot wins,
- * ties by key.
- * @param {BoundedProfile} layout
+ * The ground the lots shape at a point, or none past every lot's reach. A lot's apron holds its floor; past it each lot
+ * within its blend pulls the ground toward its floor with a weight that grows without bound at the apron, so a lot
+ * alone blends as `floor + (profile - floor) * smoothstep`, and lots on different floors meet in a slope rather than a
+ * seam where the nearest lot changes. Within aprons the nearest lot wins, ties by key; a weight that rounds to one holds
+ * like an apron, so the pull never divides by zero.
+ * @param {number} profile
  * @param {readonly GroundLot[]} lots
  * @param {Point} point
- * @param {number} natural
+ * @returns {number | undefined}
  */
-export const layoutHeight = (layout, lots, [x, z], natural) => {
-  const profile = profileHeight(layout, x, z);
+export const lotHeight = (profile, lots, [x, z]) => {
   /** @type {GroundLot | undefined} */
   let holding;
   let nearest = Number.POSITIVE_INFINITY;
@@ -168,14 +170,17 @@ export const layoutHeight = (layout, lots, [x, z], natural) => {
       x,
       z,
     );
-    if (apron === 0) {
+    if (apron >= LOT_BLEND_M) {
+      continue;
+    }
+    const weight = 1 - smoothstep(apron / LOT_BLEND_M);
+    if (weight >= 1) {
       const distance = rectDistance(r, x, z);
       if (!holding || distance < nearest || (distance === nearest && lot.key < holding.key)) {
         holding = lot;
         nearest = distance;
       }
-    } else if (apron < LOT_BLEND_M) {
-      const weight = 1 - smoothstep(apron / LOT_BLEND_M);
+    } else {
       const odds = weight / (1 - weight);
       pull += odds;
       pulled += odds * lot.floor;
@@ -184,10 +189,22 @@ export const layoutHeight = (layout, lots, [x, z], natural) => {
   if (holding) {
     return holding.floor;
   }
-  if (pull > 0) {
-    return (profile + pulled) / (1 + pull);
+  return pull > 0 ? (profile + pulled) / (1 + pull) : undefined;
+};
+
+/**
+ * @param {BoundedProfile} layout
+ * @param {readonly GroundLot[]} lots
+ * @param {Point} point
+ * @param {number} natural
+ */
+export const layoutHeight = (layout, lots, point, natural) => {
+  const profile = profileHeight(layout, point[0], point[1]);
+  const shaped = lotHeight(profile, lots, point);
+  if (shaped !== undefined) {
+    return shaped;
   }
-  const boundary = rectDistance(layout.bounds, x, z);
+  const boundary = rectDistance(layout.bounds, point[0], point[1]);
   return profile + (natural - profile) * smoothstep(Math.min(1, boundary / SITE_BLEND_M));
 };
 
@@ -248,7 +265,7 @@ export const groundIndex = (layout, lots, span) => {
     each(featureReach(feature), (column) => column.terrain.push(feature));
   }
   // A cell-centre distance reaches a quarter metre past the rectangle, so the reach keeps a margin.
-  const lotReach = LOT_APRON_M + LOT_BLEND_M + 1;
+  const lotReach = LOT_REACH_M + 1;
   const ordered = lots.slice().sort((a, b) => (a.key < b.key ? -1 : Number(a.key > b.key)));
   for (const lot of ordered) {
     const r = lot.rect;

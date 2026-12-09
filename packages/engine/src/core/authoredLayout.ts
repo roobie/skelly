@@ -4,10 +4,11 @@ import {
   buildingFootprint,
   buildingSource,
   layoutBuildingSite,
+  parkedLotKey,
   parkedLots,
   placementOf,
 } from './authoredPlacement.ts';
-import { groundIndex, LOT_APRON_M, lotOf, surfaceFoundation } from './authoredTerrain.mjs';
+import { groundIndex, LOT_APRON_M, LOT_REACH_M, lotHeight, lotOf, surfaceFoundation } from './authoredTerrain.mjs';
 import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
@@ -80,6 +81,50 @@ export const levelledFloor = (profile: GroundProfile, rects: readonly Rect[]): n
   }
   const floor = Math.round(low + high) / 2;
   return floor - low <= FOUNDATION_TOLERANCE && high - floor <= FOUNDATION_TOLERANCE ? floor : undefined;
+};
+
+/** The level ground a building, transition or parked vehicle holds. */
+export type GroundLot = ReturnType<typeof lotOf>;
+
+/** The most a walker climbs between neighbouring half-metre columns: one block. */
+const WALK_STEP_METRES = TEMPLATE_BLOCK_SIZE;
+
+/**
+ * Whether the ground a lot shapes stays a walk: across its reach, and from it to the columns just past, no column stands
+ * more than a block above its neighbour. Noise keeps off a lot's reach (see `authoredTerrainEvaluator.ts`,
+ * `createAuthoredGround`), so this levelled ground is the ground built there, and a rise of at most a block between
+ * centres rounds to at most a block. The lots given are every lot of the site near this one, itself included.
+ */
+export const walkableAround = (profile: GroundProfile, lots: readonly GroundLot[], rect: Rect): boolean => {
+  // Snapped out to whole columns, since a parked vehicle's outline need not lie on the column grid.
+  const around = grow(rect, LOT_REACH_M + WALK_STEP_METRES);
+  const snap = (value: number, round: (value: number) => number) => round(value / WALK_STEP_METRES) * WALK_STEP_METRES;
+  const reach = {
+    x0: snap(around.x0, Math.floor),
+    z0: snap(around.z0, Math.floor),
+    x1: snap(around.x1, Math.ceil),
+    z1: snap(around.z1, Math.ceil),
+  };
+  const near = lots.filter((lot) => rectsOverlap(grow(lot.rect, LOT_REACH_M + WALK_STEP_METRES), reach));
+  const columns = Math.round((reach.x1 - reach.x0) / WALK_STEP_METRES);
+  const rows = Math.round((reach.z1 - reach.z0) / WALK_STEP_METRES);
+  const heights = new Float64Array(columns * rows);
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const x = reach.x0 + (column + 0.5) * WALK_STEP_METRES;
+      const z = reach.z0 + (row + 0.5) * WALK_STEP_METRES;
+      const ground = profile(x, z);
+      const height = lotHeight(ground, near, [x, z]) ?? ground;
+      const at = row * columns + column;
+      heights[at] = height;
+      const west = column > 0 ? heights[at - 1]! : height;
+      const north = row > 0 ? heights[at - columns]! : height;
+      if (Math.abs(height - west) > WALK_STEP_METRES || Math.abs(height - north) > WALK_STEP_METRES) {
+        return false;
+      }
+    }
+  }
+  return true;
 };
 
 /** A slot row that names unknown furniture, outgrows its capacity or leaves the deck is reported, not placed. */
@@ -214,7 +259,7 @@ const groundLots = (
   registry: Registry,
   layout: SiteLayoutDef,
   footprints: readonly { rect: Rect; index: number }[],
-): ReturnType<typeof lotOf>[] => [
+): GroundLot[] => [
   ...footprints.map(({ rect, index }) => lotOf(layout.buildings[index]!, rect)),
   ...parkedLots(
     registry,
@@ -413,6 +458,16 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
   });
   const lots = groundLots(registry, layout, footprints);
   const { standing } = groundIndex(layout, lots, CHUNK * TEMPLATE_BLOCK_SIZE);
+  lots.forEach((lot, n) => {
+    if (walkableAround(profile, lots, lot.rect)) {
+      return;
+    }
+    const building = footprints[n];
+    const path = building
+      ? `.buildings[${building.index}].position`
+      : `.vehicles[${(layout.vehicles ?? []).findIndex((vehicle) => lot.key === parkedLotKey(vehicle))}].position`;
+    issues.push([path, 'its lot leaves ground steeper than a walk, more than a block between neighbouring columns']);
+  });
   const solidFurniture = placements.flatMap(placedPieces).filter((piece) => {
     const furniture = registry.furniture.get(piece.furniture);
     return furniture && furniture.solid !== false;

@@ -45,6 +45,15 @@ export const rectDistance = (r: Rect, x: number, z: number): number => cellDista
 
 export const grow = (r: Rect, by: number): Rect => ({ x0: r.x0 - by, z0: r.z0 - by, x1: r.x1 + by, z1: r.z1 + by });
 
+/** The smallest rectangle holding every one given; at least one must be. */
+export const boundingRect = (rects: readonly Rect[]): Rect =>
+  rects.reduce((union, next) => ({
+    x0: Math.min(union.x0, next.x0),
+    z0: Math.min(union.z0, next.z0),
+    x1: Math.max(union.x1, next.x1),
+    z1: Math.max(union.z1, next.z1),
+  }));
+
 /** A piece of furniture and what worldgen put in it. */
 export interface FurnitureSpawn {
   spec: EntitySpec;

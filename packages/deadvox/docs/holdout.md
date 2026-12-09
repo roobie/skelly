@@ -108,20 +108,25 @@ to bypass that proof. `test/buildingSupport.test.ts`, "reports support and rural
 
 The land is rolling hills cut by a valley or two, with a ridge line or two, about ten to twenty metres from valley
 floor to crest, with ponds and a small lake in its hollows. Relief shapes the routes and views between destinations, and
-what is placed later, large sites, roads and land cover, is fitted to it rather than fighting it. Every open slope stays
-a walk, because the player and the waves both cross the land on foot; climbing belongs to what is built on it, see
-"Contested height".
+what is placed later, large sites, roads and land cover, is fitted to it rather than fighting it. All open ground stays
+a walk, the slopes where a building's level lot meets the land included, because the player and the waves both cross
+the land on foot; climbing belongs to what is built on it, see "Contested height".
 
 The relief is drawn per seed into the layout's terrain, so each run's land differs and the site's one terrain consumer
 reads it. The home and the bounds' edge band keep calm ground, so the start's spot always levels and edge arrivals and
 the land's meeting with the world around it stay level. Every building and its parked vehicles stand on a floor levelled
-from the land within the foundation tolerance, the same test layout validation applies, so a composed site never fails
-its own validation and a building that would need deeper cut or fill finds another spot or leaves its cell empty. The
-shape, its counts, its steepness and its water are content; see
+from the land within the foundation tolerance, with ground round the lot a walker can climb: the same test layout
+validation applies, so a composed site never fails its own validation, and a building that would need deeper cut or
+fill or a steeper blend finds another spot or leaves its cell empty. The plant stores, a place ask with no calm ground
+of their own, keep a distance band from the shelter that reaches into the shelter's calm ground, so some of their tries
+always fall on level land.
+
+The shape, its counts, its steepness and its water are content; see
 `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `relief`; why a composed site draws it
-this way is `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Relief". The
-`skelly.deadvox.scenario.holdout.overlook-look` fixture starts on a crest over water, and
-`test/holdoutRelief.test.ts` sweeps the properties across seeds.
+this way is `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Relief". A form or body that finds no place is
+left out, and the map's seed sweep flags the seed. The landforms are sized to Holdout's land, so a look that shrinks
+its bounds leaves the relief out. The `skelly.deadvox.scenario.holdout.overlook-look` fixture starts on
+a crest over water, and `test/holdoutRelief.test.ts` sweeps the properties across seeds.
 
 ## Shelter plot
 

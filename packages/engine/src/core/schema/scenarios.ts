@@ -417,8 +417,8 @@ const CountSpan = pipe(
   tuple([Count, Count]),
   check(([least, most]) => least <= most, 'needs its least no more than its most'),
 );
-/** How many forms of a row are drawn. */
-const ReliefRowFields = { count: CountSpan };
+/** A row's id names its seeded stream, so adding or reordering rows redraws no other row. */
+const ReliefRowFields = { id: Id, /** How many forms of the row are drawn. */ count: CountSpan };
 const LineFormFields = {
   ...ReliefRowFields,
   lengthMetres: Span,

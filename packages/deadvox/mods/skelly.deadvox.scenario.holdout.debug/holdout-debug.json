@@ -1242,6 +1242,7 @@
           {
             "bendMetres": 80,
             "count": [1, 2],
+            "id": "ridges",
             "kind": "ridge",
             "lengthMetres": [350, 600],
             "riseMetres": [8, 12],
@@ -1251,6 +1252,7 @@
             "bendMetres": 120,
             "count": [1, 2],
             "depthMetres": [4, 7],
+            "id": "valleys",
             "kind": "valley",
             "lengthMetres": [450, 750],
             "widthMetres": [60, 90]
@@ -1258,6 +1260,7 @@
           {
             "aspect": [1, 1.6000000000000001],
             "count": [4, 7],
+            "id": "hills",
             "kind": "hill",
             "radiusMetres": [60, 120],
             "riseMetres": [4, 9]
@@ -1270,6 +1273,7 @@
             "count": [2, 3],
             "depthMetres": [4, 5],
             "freeboardMetres": 0.25,
+            "id": "ponds",
             "leastDepthMetres": 0.5,
             "radiusMetres": [28, 36],
             "shoreMetres": 3
@@ -1279,6 +1283,7 @@
             "count": [1, 1],
             "depthMetres": [5, 6.5],
             "freeboardMetres": 0.25,
+            "id": "lake",
             "leastDepthMetres": 1,
             "radiusMetres": [50, 65],
             "shoreMetres": 4

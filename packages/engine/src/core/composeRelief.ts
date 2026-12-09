@@ -1,8 +1,8 @@
-import { featureReach, LOT_APRON_M, LOT_BLEND_M, polylineDistanceAt, profileHeight } from './authoredTerrain.mjs';
+import { featureReach, LOT_REACH_M, polylineDistanceAt, profileHeight } from './authoredTerrain.mjs';
 import { Rng } from './random.ts';
 import type { ReliefDef } from './schema/scenarios.ts';
 import type { SiteLayoutDef } from './schema.ts';
-import { type Rect, rectsOverlap, segmentEntersRect } from './site.ts';
+import { boundingRect, grow, type Rect, rectContains, rectsOverlap, segmentEntersRect } from './site.ts';
 
 type Feature = SiteLayoutDef['terrain'][number];
 type Water = NonNullable<SiteLayoutDef['water']>[number];
@@ -80,24 +80,14 @@ const gradeFits = (candidate: Feature, placed: readonly Feature[], maxGrade: num
   return steepest.rise + steepest.channel + steepest.hollow <= maxGrade;
 };
 
-const inset = (rect: Rect, by: number): Rect => ({
-  x0: rect.x0 + by,
-  z0: rect.z0 + by,
-  x1: rect.x1 - by,
-  z1: rect.z1 - by,
-});
-
-const grown = (rect: Rect, by: number): Rect => inset(rect, -by);
-
-const contains = (outer: Rect, inner: Rect): boolean =>
-  inner.x0 >= outer.x0 && inner.z0 >= outer.z0 && inner.x1 <= outer.x1 && inner.z1 <= outer.z1;
+const inset = (rect: Rect, by: number): Rect => grow(rect, -by);
 
 /** Whether no part of the feature's reach enters the rectangle. */
 const clearOf = (feature: Feature, rect: Rect): boolean => {
   if (feature.kind !== 'ridge' && feature.kind !== 'valley') {
     return !rectsOverlap(featureReach(feature), rect);
   }
-  const around = grown(rect, feature.width);
+  const around = grow(rect, feature.width);
   return feature.points.every((point, i) => i === 0 || !segmentEntersRect(feature.points[i - 1]!, point, around));
 };
 
@@ -111,14 +101,34 @@ type FormRow = ReliefDef['forms'][number];
 
 /**
  * What is wrong with a relief's rows: a row whose steepest draw alone breaks the grade could never be placed, and one
- * wider than the land inside the calm edge could never fit.
+ * wider than the land inside the calm edge could never fit. Two rows of one id would share a stream, and a shore under
+ * a block draws no sand round the water, leaving its bed to read as a hole in the grass.
  */
-export const reliefIssues = (relief: ReliefDef, bounds: Rect): [path: string, message: string][] => {
+export const reliefIssues = (
+  relief: ReliefDef,
+  bounds: Rect,
+  blockMetres: number,
+): [path: string, message: string][] => {
   const issues: [string, string][] = [];
+  const seen = new Set<string>();
+  for (const [path, { id }] of [
+    ...relief.forms.map((row, index) => [`.relief.forms[${index}].id`, row] as const),
+    ...relief.water.map((row, index) => [`.relief.water[${index}].id`, row] as const),
+  ]) {
+    if (seen.has(id)) {
+      issues.push([path, `repeats relief row id "${id}"`]);
+    }
+    seen.add(id);
+  }
+  relief.water.forEach(({ shoreMetres }, index) => {
+    if (shoreMetres < blockMetres) {
+      issues.push([`.relief.water[${index}].shoreMetres`, `must be at least a block, ${blockMetres} m`]);
+    }
+  });
   const land = inset(bounds, relief.edgeMetres);
   const span = Math.min(land.x1 - land.x0, land.z1 - land.z0);
   if (span <= 0) {
-    return [['.relief.edgeMetres', 'leaves no land inside the calm edge']];
+    return [...issues, ['.relief.edgeMetres', 'leaves no land inside the calm edge']];
   }
   const rows = [
     ...relief.forms.map((row, index) => {
@@ -133,7 +143,7 @@ export const reliefIssues = (relief: ReliefDef, bounds: Rect): [path: string, me
       path: `.relief.water[${index}]`,
       amount: row.depthMetres[1],
       width: row.radiusMetres[0],
-      reach: (row.radiusMetres[0] + row.shoreMetres + LOT_APRON_M + LOT_BLEND_M) * 2,
+      reach: (row.radiusMetres[0] + row.shoreMetres + LOT_REACH_M) * 2,
     })),
   ];
   for (const { path, amount, width, reach } of rows) {
@@ -188,12 +198,8 @@ const shoreline = (basin: Basin): Point[] => {
   });
 };
 
-const outlineRect = (polygon: readonly Point[]): Rect => ({
-  x0: Math.min(...polygon.map(([x]) => x)),
-  z0: Math.min(...polygon.map(([, z]) => z)),
-  x1: Math.max(...polygon.map(([x]) => x)),
-  z1: Math.max(...polygon.map(([, z]) => z)),
-});
+const outlineRect = (polygon: readonly Point[]): Rect =>
+  boundingRect(polygon.map(([x, z]) => ({ x0: x, z0: z, x1: x, z1: z })));
 
 /** The lowest raw profile along the outline, sampled at most a step apart. */
 const lowestRim = (profile: (x: number, z: number) => number, polygon: readonly Point[]): number => {
@@ -209,15 +215,24 @@ const lowestRim = (profile: (x: number, z: number) => number, polygon: readonly 
   return lowest;
 };
 
-/** A drawn body of water and the ground the composer keeps free around it. */
+/** A drawn body of water, the row that drew it, and the ground the composer keeps free around it. */
 export interface DrawnWater {
+  readonly row: string;
   readonly water: Water;
   readonly reserved: Rect;
+}
+
+/** How many forms or bodies a row asked for on this seed and how many found a place. */
+export interface ReliefRowRecord {
+  readonly row: string;
+  readonly asked: number;
+  readonly drawn: number;
 }
 
 export interface Relief {
   readonly terrain: Feature[];
   readonly water: DrawnWater[];
+  readonly rows: ReliefRowRecord[];
 }
 
 interface ReliefSite {
@@ -241,28 +256,32 @@ interface Drawing {
   readonly land: Rect;
   readonly terrain: Feature[];
   readonly water: DrawnWater[];
+  readonly rows: ReliefRowRecord[];
 }
 
 const fits = ({ site, relief, land, terrain }: Drawing, feature: Feature): boolean =>
-  contains(land, featureReach(feature)) &&
+  rectContains(land, featureReach(feature)) &&
   site.calm.every((rect) => clearOf(feature, rect)) &&
   gradeFits(feature, terrain, relief.maxGrade);
 
 const drawForms = (drawing: Drawing): void => {
-  const { site, relief, land, terrain } = drawing;
-  relief.forms.forEach((row, index) => {
-    const rng = Rng.stream(site.seed, `site:${site.id}:relief:form:${index}`);
-    const count = rng.int(row.count[0], row.count[1]);
-    for (let n = 0; n < count; n++) {
+  const { site, relief, land, terrain, rows } = drawing;
+  for (const row of relief.forms) {
+    const rng = Rng.stream(site.seed, `site:${site.id}:relief:${row.id}`);
+    const asked = rng.int(row.count[0], row.count[1]);
+    let placed = 0;
+    for (let n = 0; n < asked; n++) {
       for (let attempt = 0; attempt < relief.attempts; attempt++) {
         const candidate = formCandidate(rng, row, land);
         if (candidate && fits(drawing, candidate)) {
           terrain.push(candidate);
+          placed += 1;
           break;
         }
       }
     }
-  });
+    rows.push({ row: row.id, asked, drawn: placed });
+  }
 };
 
 type WaterRow = ReliefDef['water'][number];
@@ -288,9 +307,9 @@ const waterPlace = (drawing: Drawing, rng: Rng, row: WaterRow): WaterCandidate |
   const basin: Basin = { kind: 'basin', centre, radii, depth };
   const polygon = shoreline(basin);
   // Lots blend their floors this far past their footprints, and none may reach the rim.
-  const reserved = grown(outlineRect(polygon), row.shoreMetres + LOT_APRON_M + LOT_BLEND_M);
+  const reserved = grow(outlineRect(polygon), row.shoreMetres + LOT_REACH_M);
   const crowded =
-    !contains(land, reserved) ||
+    !rectContains(land, reserved) ||
     site.calm.some((rect) => rectsOverlap(rect, reserved)) ||
     water.some((other) => rectsOverlap(other.reserved, reserved));
   if (crowded || !fits(drawing, basin)) {
@@ -332,33 +351,44 @@ const lowestBody = (drawing: Drawing, rng: Rng, row: WaterRow): (WaterCandidate 
 };
 
 const drawWater = (drawing: Drawing): void => {
-  const { site, relief, terrain, water } = drawing;
-  relief.water.forEach((row, index) => {
-    const rng = Rng.stream(site.seed, `site:${site.id}:relief:water:${index}`);
-    const count = rng.int(row.count[0], row.count[1]);
-    for (let n = 0; n < count; n++) {
+  const { site, relief, terrain, water, rows } = drawing;
+  for (const row of relief.water) {
+    const rng = Rng.stream(site.seed, `site:${site.id}:relief:${row.id}`);
+    const asked = rng.int(row.count[0], row.count[1]);
+    let placed = 0;
+    for (let n = 0; n < asked; n++) {
       const body = lowestBody(drawing, rng, row);
       if (body) {
         terrain.push(body.basin);
         water.push({
+          row: row.id,
           water: { level: body.level, polygon: body.polygon, shore: row.shoreMetres },
           reserved: body.reserved,
         });
+        placed += 1;
       }
     }
-  });
+    rows.push({ row: row.id, asked, drawn: placed });
+  }
 };
 
 /**
- * Draws the land's forms, then its water, each row from a seeded stream of its own. A form or body that finds no place
- * where it keeps to the calm edge, the calm ground and the grade is left out: relief shapes the land, and no ask or
- * count depends on it.
+ * Draws the land's forms, then its water, each row from a seeded stream named by its id. A form or body that finds no
+ * place where it keeps to the calm edge, the calm ground and the grade is left out and counted in its row's record:
+ * relief shapes the land, and no ask or count depends on it.
  */
 export const composeRelief = (relief: ReliefDef, site: ReliefSite): Relief => {
-  const drawing: Drawing = { site, relief, land: inset(site.bounds, relief.edgeMetres), terrain: [], water: [] };
+  const drawing: Drawing = {
+    site,
+    relief,
+    land: inset(site.bounds, relief.edgeMetres),
+    terrain: [],
+    water: [],
+    rows: [],
+  };
   drawForms(drawing);
   drawWater(drawing);
-  return { terrain: drawing.terrain, water: drawing.water };
+  return { terrain: drawing.terrain, water: drawing.water, rows: drawing.rows };
 };
 
 /** Where the land crests: along each ridge's line, a few metres apart, and at each hill's top. */
@@ -382,27 +412,46 @@ const crestPoints = (terrain: readonly Feature[]): Point[] => {
   return crests;
 };
 
+/** Whether a point lies in any of the rectangles. */
+const reservedAt = (reserved: readonly Rect[], [x, z]: Point): boolean =>
+  reserved.some((rect) => x >= rect.x0 && x < rect.x1 && z >= rect.z0 && z < rect.z1);
+
+/** Points over the land a few metres apart, for an overlook when no crest is open. */
+const landPoints = (land: Rect): Point[] => {
+  const points: Point[] = [];
+  for (let x = land.x0; x <= land.x1; x += CREST_STEP_METRES) {
+    for (let z = land.z0; z <= land.z1; z += CREST_STEP_METRES) {
+      points.push([x, z]);
+    }
+  }
+  return points;
+};
+
 /**
- * Where an overlook start stands: the crest point nearest any body of water, clear of every reserved rectangle, facing
- * the water. None when the land has no crest or no water.
+ * Where an overlook start stands, clear of every reserved rectangle: the open crest point nearest any body of water,
+ * facing it. Without water it stands on the highest open crest point, facing the land's middle; when every crest is
+ * reserved it takes the highest open point of the land instead. None only when the reservations cover the land.
  */
 export const overlookStand = (
   relief: Relief,
   reserved: readonly Rect[],
+  { land, profile }: { land: Rect; profile: (x: number, z: number) => number },
 ): { at: Point; bearing: number } | undefined => {
+  const crests = crestPoints(relief.terrain).filter((at) => !reservedAt(reserved, at));
+  const open = crests.length > 0 ? crests : landPoints(land).filter((at) => !reservedAt(reserved, at));
   const centres = relief.water.map(({ water }): Point => {
     const rect = outlineRect(water.polygon);
     return [(rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2];
   });
-  let best: { at: Point; towards: Point; distance: number } | undefined;
-  const open = crestPoints(relief.terrain).filter(
-    (at) => !reserved.some((rect) => at[0] >= rect.x0 && at[0] < rect.x1 && at[1] >= rect.z0 && at[1] < rect.z1),
-  );
+  let best: { at: Point; towards: Point; score: number } | undefined;
   for (const at of open) {
-    for (const towards of centres) {
-      const distance = Math.hypot(towards[0] - at[0], towards[1] - at[1]);
-      if (!best || distance < best.distance) {
-        best = { at, towards, distance };
+    const scored =
+      centres.length > 0
+        ? centres.map((towards) => ({ towards, score: Math.hypot(towards[0] - at[0], towards[1] - at[1]) }))
+        : [{ towards: [(land.x0 + land.x1) / 2, (land.z0 + land.z1) / 2] as Point, score: -profile(at[0], at[1]) }];
+    for (const { towards, score } of scored) {
+      if (!best || score < best.score) {
+        best = { at, towards, score };
       }
     }
   }

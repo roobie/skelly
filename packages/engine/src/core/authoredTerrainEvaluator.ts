@@ -1,5 +1,12 @@
 import { inPolygon, type LayoutPoint } from './authoredLayout.ts';
-import { groundIndex, polylineDistance, polylineDistanceAt, rectDistance, smoothstep } from './authoredTerrain.mjs';
+import {
+  groundIndex,
+  LOT_REACH_M,
+  polylineDistance,
+  polylineDistanceAt,
+  rectDistance,
+  smoothstep,
+} from './authoredTerrain.mjs';
 import type { Chunk } from './chunk.ts';
 import { CHUNK, toChunk } from './coords.ts';
 import { simplexNoise2 } from './random.ts';
@@ -36,7 +43,7 @@ export interface AuthoredGroundData {
   }[];
   /** The declared approaches whose kind is steps; trails arrive as tracks. */
   readonly approaches: readonly GroundApproach[];
-  /** Buildings' footprints and parked vehicles' outlines in metres, whose ground no noise moves. */
+  /** Buildings' footprints and parked vehicles' outlines in metres, whose ground and lot reach no noise moves. */
   readonly protectedOutlines: readonly Rect[];
   readonly spawnPoints: readonly [number, number][];
   readonly lots: readonly { rect: Rect; floor: number; key: string }[];
@@ -79,7 +86,9 @@ export function createAuthoredGround(data: AuthoredGroundData) {
       }
     }
   };
-  const buildingReach = topography.buildingMarginMetres + s;
+  // Noise keeps off a lot's whole reach and fades in past it, so the ground a lot shapes is built exactly as levelled
+  // and the shared walk test reads the built step; see `authoredLayout.ts`, `walkableAround`.
+  const buildingReach = topography.buildingMarginMetres + LOT_REACH_M + s;
   for (const rect of protectedOutlines) {
     addNoiseInfluence(
       {
@@ -139,7 +148,7 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   const buildingWeight = (buildings: readonly Rect[], xm: number, zm: number): number => {
     let weight = 1;
     for (const rect of buildings) {
-      const distance = rectDistance(rect, xm, zm, s);
+      const distance = Math.max(0, rectDistance(rect, xm, zm, s) - LOT_REACH_M);
       const candidate =
         topography.buildingMarginMetres === 0
           ? Number(distance > 0)

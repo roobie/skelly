@@ -1,6 +1,6 @@
 import { authoredLayoutIssues, inPolygon } from '@skelly/engine/internal/core/authoredLayout.ts';
 import { buildingFootprint } from '@skelly/engine/internal/core/authoredPlacement.ts';
-import { LOT_APRON_M, LOT_BLEND_M, profileHeight } from '@skelly/engine/internal/core/authoredTerrain.mjs';
+import { LOT_APRON_M, LOT_REACH_M, profileHeight } from '@skelly/engine/internal/core/authoredTerrain.mjs';
 import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
 import type { ComposedSiteDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
@@ -37,21 +37,53 @@ const inside = (rect: Rect, x: number, z: number): boolean =>
 const builtGround = (registry: ReturnType<typeof startupContent>['registry'], seed: number, layout: SiteLayoutDef) =>
   createAuthoredGround(layoutGround(registry, seed, layout, layoutPieces(registry, seed, layout)).data);
 
-/** Whether a point is open land: lots level their ground and blend it into the land, and shores turn it to sand. */
+/**
+ * Whether a point is open land: a building or parked vehicle stands on its footprint and its apron holds that floor,
+ * and shores turn the ground to sand. A lot's blend past its apron is open land, which a walker must be able to climb.
+ */
 const openLand = (registry: ReturnType<typeof startupContent>['registry'], layout: SiteLayoutDef) => {
-  const reach = LOT_APRON_M + LOT_BLEND_M + 1;
-  const shaped = [
-    ...layout.buildings.map((building) => grow(buildingFootprint(registry, building), reach)),
-    ...(layout.vehicles ?? []).map((vehicle) => grow(parkedOutline(registry, vehicle), reach)),
+  const held = [
+    ...layout.buildings.map((building) => grow(buildingFootprint(registry, building), LOT_APRON_M)),
+    ...(layout.vehicles ?? []).map((vehicle) => grow(parkedOutline(registry, vehicle), LOT_APRON_M)),
   ];
   const wet = (layout.water ?? []).flatMap(({ polygon, shore }) =>
     [-shore - 1, 0, shore + 1].flatMap((dx) => [-shore - 1, 0, shore + 1].map((dz) => ({ polygon, dx, dz }))),
   );
   return (x: number, z: number): boolean =>
     !(
-      shaped.some((rect) => inside(rect, x, z)) ||
-      wet.some(({ polygon, dx, dz }) => inPolygon([x + dx, z + dz], polygon))
+      held.some((rect) => inside(rect, x, z)) || wet.some(({ polygon, dx, dz }) => inPolygon([x + dx, z + dz], polygon))
     );
+};
+
+const NEIGHBOURS: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
+/** The columns a walk is read at: the land on a coarse grid, and every column of each lot's blend, where a lot's floor
+ * meets the slope. */
+const walkColumns = (registry: ReturnType<typeof startupContent>['registry'], layout: SiteLayoutDef): Set<string> => {
+  const columns = new Set<string>();
+  const { bounds } = layout;
+  for (let cx = Math.floor(bounds.x0 * 2); cx < bounds.x1 * 2 - 2; cx += 6) {
+    for (let cz = Math.floor(bounds.z0 * 2); cz < bounds.z1 * 2 - 2; cz += 6) {
+      columns.add(`${cx},${cz}`);
+    }
+  }
+  const lots = [
+    ...layout.buildings.map((building) => buildingFootprint(registry, building)),
+    ...(layout.vehicles ?? []).map((vehicle) => parkedOutline(registry, vehicle)),
+  ];
+  for (const rect of lots.map((lot) => grow(lot, LOT_REACH_M + 1))) {
+    for (let cx = Math.floor(rect.x0 * 2); cx < rect.x1 * 2; cx++) {
+      for (let cz = Math.floor(rect.z0 * 2); cz < rect.z1 * 2; cz++) {
+        columns.add(`${cx},${cz}`);
+      }
+    }
+  }
+  return columns;
 };
 
 sweepGroup('Holdout relief', () => {
@@ -60,15 +92,6 @@ sweepGroup('Holdout relief', () => {
     const { layout } = composeLayout(seed, registry, scenario);
     // Holdout's woodlands reach past its bounds on purpose, into the world around it.
     expect(authoredLayoutIssues(layout, registry).filter(([path]) => !path.startsWith('.woodlands'))).toEqual([]);
-  });
-
-  it.each(SEEDS)('draws a crest, a valley and water into the land (seed %s)', (seed) => {
-    const { registry, scenario } = holdout();
-    const { layout } = composeLayout(seed, registry, scenario);
-    const kinds = new Set(layout.terrain.map(({ kind }) => kind));
-    expect(kinds.has('ridge') || kinds.has('hill')).toBe(true);
-    expect(kinds.has('valley')).toBe(true);
-    expect(layout.water?.length ?? 0).toBeGreaterThan(0);
   });
 
   it.each(SEEDS)('keeps the edge band and the ground around the home calm (seed %s)', (seed) => {
@@ -100,19 +123,17 @@ sweepGroup('Holdout relief', () => {
     const ground = builtGround(registry, seed, layout);
     const natural = scenario.ground * 2;
     const open = openLand(registry, layout);
+    const columns = walkColumns(registry, layout);
     const steep: string[] = [];
-    const { bounds } = layout;
-    for (let x = bounds.x0; x < bounds.x1 - 1; x += 3) {
-      for (let z = bounds.z0; z < bounds.z1 - 1; z += 3) {
-        const [cx, cz] = [Math.floor(x * 2), Math.floor(z * 2)];
-        const here = ground.height(cx, cz, natural);
-        const step = Math.max(
-          Math.abs(ground.height(cx + 1, cz, natural) - here),
-          Math.abs(ground.height(cx, cz + 1, natural) - here),
-        );
-        if (open(x, z) && step > 1) {
-          steep.push(`${x},${z} steps ${step} blocks`);
-        }
+    for (const column of columns) {
+      const [cx, cz] = column.split(',').map(Number) as [number, number];
+      if (!open((cx + 0.5) / 2, (cz + 0.5) / 2)) {
+        continue;
+      }
+      const here = ground.height(cx, cz, natural);
+      const step = Math.max(...NEIGHBOURS.map(([dx, dz]) => Math.abs(ground.height(cx + dx, cz + dz, natural) - here)));
+      if (step > 1) {
+        steep.push(`column ${column} steps ${step} blocks`);
       }
     }
     expect(steep).toEqual([]);
@@ -122,8 +143,10 @@ sweepGroup('Holdout relief', () => {
     const { registry, scenario } = holdout();
     const { layout } = composeLayout(seed, registry, scenario);
     const ground = builtGround(registry, seed, layout);
+    const water = layout.water ?? [];
+    expect(water.length).toBeGreaterThan(0);
     const walls: string[] = [];
-    for (const [index, { polygon, level }] of (layout.water ?? []).entries()) {
+    for (const [index, { polygon, level }] of water.entries()) {
       polygon.forEach((a, i) => {
         const b = polygon[(i + 1) % polygon.length]!;
         const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5);
