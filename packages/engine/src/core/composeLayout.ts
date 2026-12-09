@@ -1117,15 +1117,18 @@ function settleOnGround({
     actors: [...layout.actors, ...occupants.map(({ type, at }) => ({ type, position: columnOnly(...at) }))],
   };
   const pieces = layoutPieces(registry, seed, standing);
-  const groundData = layoutGround(registry, seed, standing, pieces).data;
-  const cover = createBaselineCover({ ground: groundData, regions: layout.woodlands, vegetation: tuning.vegetation });
+  const cover = createBaselineCover({
+    ground: createAuthoredGround(layoutGround(registry, seed, standing, pieces)),
+    regions: layout.woodlands,
+    vegetation: tuning.vegetation,
+  });
   const columns = anchorColumns({ seed, scenario, layout, reservations, roads, densityAt: cover.densityAt });
   const hordes = scenario.population.roaming.map(({ id, at, members }) => ({
     id,
     position: columnOnly(...columnCentre(columns.get(at)!)),
     members,
   }));
-  const ground = createAuthoredGround(layoutGround(registry, seed, { ...standing, hordes }, pieces).data);
+  const ground = createAuthoredGround(layoutGround(registry, seed, { ...standing, hordes }, pieces));
   const anchors: Record<string, [number, number, number]> = Object.create(null);
   for (const anchor of scenario.anchors) {
     const [cx, cz] = columns.get(anchor.id)!;

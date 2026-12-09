@@ -35,7 +35,7 @@ const inside = (rect: Rect, x: number, z: number): boolean =>
   x >= rect.x0 && x < rect.x1 && z >= rect.z0 && z < rect.z1;
 
 const builtGround = (registry: ReturnType<typeof startupContent>['registry'], seed: number, layout: SiteLayoutDef) =>
-  createAuthoredGround(layoutGround(registry, seed, layout, layoutPieces(registry, seed, layout)).data);
+  createAuthoredGround(layoutGround(registry, seed, layout, layoutPieces(registry, seed, layout)));
 
 /**
  * Whether a point is open land: a building or parked vehicle stands on its footprint and its apron holds that floor,

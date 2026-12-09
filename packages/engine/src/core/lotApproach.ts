@@ -5,7 +5,7 @@
 // trail as one more surface rect (`packages/engine/src/core/citySite.ts`). No way is drawn where the door meets the
 // road, where the front reaches no road, or where another building stands between.
 import { buildingFootprint } from './authoredPlacement.ts';
-import { polylineDistance, surfaceFoundation } from './authoredTerrain.mjs';
+import { surfaceFoundation } from './authoredTerrain.mjs';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { Approach, SiteLayoutDef } from './schema.ts';
@@ -14,6 +14,7 @@ import type { Rect } from './site.ts';
 import { templateFrontOpening } from './templateSpatial.ts';
 import { type Facing, footprint, type Placement, placedPoint, turnFacing } from './templates.ts';
 import { cityPaving } from './terrainEvaluator.ts';
+import { TrackSegments } from './trackIndex.ts';
 
 /** The outward horizontal step of a facing, in cells. */
 export const NORMAL: Record<Exclude<Facing, 'up' | 'down'>, readonly [number, number]> = {
@@ -123,8 +124,9 @@ export const layoutApproaches = (
   const trails: ApproachTrail[] = [];
   const steps: ApproachSteps[] = [];
   const rects = layout.buildings.map((building) => buildingFootprint(registry, building));
-  const onRoad = (x: number, z: number): boolean =>
-    layout.tracks.some((track) => polylineDistance([x, z], track.points) <= track.width / 2);
+  // The trails this search yields join the ground's tracks only afterwards, so it indexes the layout's own.
+  const roads = new TrackSegments(layout.tracks, TEMPLATE_BLOCK_SIZE, 0);
+  const onRoad = (x: number, z: number): boolean => roads.firstWithin(x, z, 0, layout.tracks.length) >= 0;
   layout.buildings.forEach((building, index) => {
     const cells = placements[index] ? approachCells(registry, placements[index]!) : undefined;
     if (!cells) {
