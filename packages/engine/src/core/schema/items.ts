@@ -1240,7 +1240,7 @@ const VehicleFittingSchema = strictObject({
   stowed: optional(record(Id, Id)),
   /**
    * How full each stowed vessel that leaves its factory holding liquid comes, by slot id, as shares of its capacity,
-   * inclusive; drawn per world and vehicle (`Inventory.registerVehicle`).
+   * inclusive; drawn per world and vehicle (`src/core/inventory.ts`, `Inventory.registerVehicle`).
    */
   stowedFill: optional(record(Id, range(Fraction))),
   /** The fitting with an opening that closes this part away: its contents are out of reach while that is shut. */

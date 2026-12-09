@@ -164,20 +164,27 @@ describe('a load-out vessel', () => {
     },
   };
   const index = blueprint.fittings.indexOf(locker);
-  const stowing = (id: string, fitting: object) => ({
+  /** The blueprint with no load-out but the test's own, in the locker's slot. */
+  const stowing = (
+    id: string,
+    load: { stowed: Record<string, string>; stowedFill: Record<string, typeof spread> },
+  ) => ({
     ...blueprint,
     id,
-    fittings: blueprint.fittings.map((each) => (each === locker ? { ...locker, ...fitting } : each)),
+    fittings: blueprint.fittings.map(({ stowed: _stowed, stowedFill: _stowedFill, ...each }) =>
+      each.id === locker.id ? { ...each, ...load } : each,
+    ),
   });
-  const fixture = (vehicleBlueprints: object[]) =>
-    buildRegistry([
+  const fixture = (vehicleBlueprints: object[]) => {
+    const { registry: fixtureRegistry, issues } = buildRegistry([
       ...baseContentSources(),
       { source: 'load-out-fixture.json', data: { items: [can], vehicleBlueprints } },
     ]);
+    return { registry: fixtureRegistry, issues: issues.filter(({ source }) => source === 'load-out-fixture.json') };
+  };
   const owned = fixture([stowing('fixture_load_out', { stowed: { [slot]: can.id }, stowedFill: { [slot]: spread } })]);
-  const ownIssues = owned.issues.filter(({ source }) => source === 'load-out-fixture.json');
-  if (ownIssues.length > 0) {
-    throw new Error(`Load-out fixture is invalid: ${JSON.stringify(ownIssues)}`);
+  if (owned.issues.length > 0) {
+    throw new Error(`Load-out fixture is invalid: ${JSON.stringify(owned.issues)}`);
   }
   const built = (seed: number | undefined, placementKey = 'fixture.load-out') => {
     const inventory = new Inventory(owned.registry, undefined, new BlockEntities(owned.registry, seed));
@@ -224,10 +231,12 @@ describe('a load-out vessel', () => {
   });
 
   it('draws from a stream keyed by the world seed and its vehicle, fitting and slot', () => {
-    const stream = vi.spyOn(Rng, 'stream');
+    const stream = vi.spyOn(Rng, 'stream').mockImplementation(() => new Drawn(0));
     try {
-      built(7, 'fixture.keyed');
-      expect(stream.mock.calls).toEqual([[7, loadOutFillStreamId('fixture.keyed', locker.id, slot)]]);
+      expect(built(7, 'fixture.keyed').liquidContents).toMatchObject({
+        volumeMicrolitres: spread[0] * capacityMicrolitres,
+      });
+      expect(stream.mock.calls).toContainEqual([7, loadOutFillStreamId('fixture.keyed', locker.id, slot)]);
     } finally {
       stream.mockRestore();
     }
@@ -246,12 +255,11 @@ describe('a load-out vessel', () => {
 
   it('needs a fill spread, which only a vessel that comes holding liquid may have', () => {
     const { issues } = fixture([
-      stowing('fixture_unspread', { stowed: { [slot]: can.id } }),
-      stowing('fixture_stray', { stowedFill: { [slot]: spread } }),
+      stowing('fixture_unspread', { stowed: { [slot]: can.id }, stowedFill: {} }),
+      stowing('fixture_stray', { stowed: { [slot]: hung }, stowedFill: { [slot]: spread } }),
     ]);
-    const paths = issues.filter(({ source }) => source === 'load-out-fixture.json').map(({ path }) => path);
-    expect(paths).toEqual(
-      [0, 1].map((blueprintIndex) => `vehicleBlueprints[${blueprintIndex}].fittings[${index}].stowedFill.${slot}`),
+    expect(issues.map(({ path }) => path)).toEqual(
+      [0, 1].map((at) => `vehicleBlueprints[${at}].fittings[${index}].stowedFill.${slot}`),
     );
   });
 });
