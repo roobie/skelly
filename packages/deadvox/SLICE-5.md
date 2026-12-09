@@ -22,14 +22,14 @@ read_if:
 **Status. Built: the power network core, the placed-entity store, battery charging,
 world repair and take-apart with their review, world-destination crafting and placement
 picking with the timber kit and window covers, support and collapse with burial
-(see "Support"), the saved cell-fire owner, and the first wave rule. Open: fire spread,
+(see "Support"), the saved cell-fire owner, and Holdout's wave director. Open: fire spread,
 suppression, smoke, fire lighting and exposure, and the integration proofs.** See `packages/engine/src/core/powerGraph.ts`, `PowerGraph`;
 `packages/engine/src/core/power.ts`, `PowerNetwork`; `packages/engine/src/core/blockEntities.ts`,
 `BlockEntities`; `packages/engine/src/core/batteryChargers.ts`, `BatteryChargers`;
 `packages/engine/src/core/craftCommands.ts`, `CraftCommands.repairEntity`, `CraftCommands.repairCell`
 and `CraftCommands.place`; `packages/presentation/src/ui/inventoryScreen.ts`,
 `InventoryScreen.openWorldWork`; and
-`packages/deadvox/mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`. Door and
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`. Door and
 window covers share one recipe result, a `boardings` cover attached to a standing opening; see
 `packages/engine/src/core/schema/recipes.ts`, `RecipeSchema`, and
 `packages/engine/src/core/blockEntities.ts`, `BlockEntities.board`. The bear trap is built (`INTERACTIONS.md`, "Traps"). Fire's ownership boundary is in
@@ -44,13 +44,12 @@ The candidate loop is to claim a shelter, scavenge construction and electrical
 supplies, improve its defences, connect useful appliances, and choose how much
 light to expose at night. Leave it working, return to consequential resource use,
 and decide whether to defend, repair or abandon it after a breach or fire.
-The playtest is a scenario whose first wave arrives after three elapsed scenario
-days and whose later waves never stop coming, growing harder through an authored
-list and then holding at its last row, so preparation and defence receive a
-deliberate and then an enduring pressure test.
-Data-driven event rules author the waves; this does not select an authored
-shelter-and-supply route. Every wave day is a content tunable, not an engine
-constant. The value of staying must compete with the cost of attracting attention,
+The playtest is a scenario whose small probes start on the first night, whose big
+waves start no earlier than day 3, and whose waves never stop coming, growing with a
+threat curve, so preparation and defence receive an early, then a deliberate, then an
+enduring pressure test; the rules are in `docs/holdout.md`, "Waves and attention".
+Scenario content owns the waves' timing; this does not select an authored
+shelter-and-supply route. The value of staying must compete with the cost of attracting attention,
 supplying machines and risking stored goods.
 
 ## Scope and boundaries
@@ -377,22 +376,20 @@ belong to content under `PILLARS.md`, "Content forward compatibility" (repo root
   completion so save/load cannot duplicate the wave. A script language is not
   admitted. Position-trigger permission remains open below and does not block the
   elapsed-time wave.
-- **Wave day:** a bounded preparation window gives fortifying a reason without
-  scaling pressure to base wealth. The clock is author tuning, not a player pacing
-  choice; see `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
+- **Wave timing:** a preparation window before the first big wave gives fortifying a
+  reason without scaling pressure to base wealth, and night-held arrivals leave daylight
+  for excursions early on. Timing is author tuning in scenario content, one authority a
+  mod changes, not a player pacing choice; see `docs/holdout.md`, "Waves and attention",
+  and `mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
 - **Waves never end:** the intended endurance loop has no victory condition.
-  The expanded schedule is finite; exhausting it is the trigger for adding a repeating
-  event mechanism, not a reason to put a second clock in the session. Survival time
+  The composed schedule ends at its director's horizon; exhausting it is the trigger for
+  adding a repeating event mechanism, not a reason to put a second clock in the session. Survival time
   is not a pass threshold; see "Playtest questions and exit".
-- **Wave gap:** predictable arrivals leave room to plan excursions. The gap spans
-  scenario days, chosen on its grading: a content number with no debt, whose negative
-  space is a sitting that never reaches wave two. Keep timing in scenario content so a
-  mod changes one authority; the holdout scenario owns it, see
-  `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
-- **Repeat clock:** the gap counts from one arrival to the next, not from the end of
-  a fight. The saved scenario run's calendar then fixes the whole schedule, and no
-  rule has to decide when a fight with unloaded zombies has ended. Waves may
-  overlap; that is accepted pressure, not a defect.
+- **Schedule clock:** waves fall in slots counted from the run's start, not from the
+  end of a fight. The seed and the saved scenario run's calendar then fix the whole
+  schedule, and no rule has to decide when a fight with unloaded zombies has ended.
+  Waves may overlap; that is accepted pressure, not a defect. See
+  `docs/decisions/0010-composed-sites.md`, "Wave director".
 - **Wave target:** Holdout's plant attraction and last-known pursuit contract belongs
   to `docs/holdout.md`, "Waves and attention", so the scenario's reason to defend home
   is not chosen independently by the construction playtest. Target selection belongs
@@ -404,11 +401,11 @@ belong to content under `PILLARS.md`, "Content forward compatibility" (repo root
   afford and validate checks its rows against it; the negative space is no product-wide
   bound. See `packages/engine/src/core/schema/scenarios.ts`, `CityScenarioSchema` and
   `ComposedSiteSchema`, and `packages/engine/src/core/content.ts`, `checkEventRules`.
-- **Escalation:** Jsonnet expands the authored escalation rows, repeating the last
-  row as a plateau rather than endless growth. Actor content owns strength; selecting
-  actor types avoids a second strength authority in wave effects. The engine receives
-  explicit event rows, never a competing wave-index formula. See
-  `mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`.
+- **Escalation:** scenario content owns threat and roster prices; actor content owns
+  strength, avoiding a second strength authority in wave effects. Compile-time composition
+  leaves the session one ordinary event mechanism rather than a competing director clock.
+  See `mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`, and
+  `docs/decisions/0010-composed-sites.md`, "Wave director".
 - **Arrival:** anchors keep placement choices in content while seeded draws let waves
   probe different approaches. Runtime event rules need no knowledge of anchor kinds;
   see `packages/engine/src/core/composeLayout.ts`, `composeLayout`.
@@ -601,7 +598,7 @@ reason-doc updates, not a later save retrofit.
 7. **Event rules, scenario waves and region integration.** #313's rules and their
    one-shot state are built; see `DESIGN.md`, "Scenario events". Holdout's expanded
    wave schedule uses seeded arrival anchors so approaches vary without a runtime
-   placement policy; see `mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`.
+   placement policy; see `mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
    Grow the site's content and supplies under "Settled base-building playtest rules".
    Cross the catch-up horizon with a working and
    a burning base. Prove canonical coarse outcomes, persisted damage, traps, processes

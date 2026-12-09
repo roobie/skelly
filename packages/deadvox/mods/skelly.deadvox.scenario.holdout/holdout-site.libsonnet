@@ -1,4 +1,3 @@
-local waves = import 'waves.libsonnet';
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 local context = { usage: ['Residential'], tier: 'Tier1' };
 // The bounds are centred on a paper-map sheet centre, see `packages/engine/src/core/paperMap.ts`, `paperMapBounds`;
@@ -25,14 +24,28 @@ local home = import 'holdout-home.libsonnet';
 local destinations = import 'holdout-destinations.libsonnet';
 // A few small groups walk the land between destinations, so the open ground is not safe by default.
 local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
+// A plant hand: enough mechanics to know the spares and fit any part the plant can fail on.
+local start = kit.common + {
+  id: 'holdout',
+  site: 'holdout',
+  skills: { mechanics: 1 },
+  kit+: [
+    { id: 'compass', item: 'compass', destination: { kind: 'pocket', parent: 'jeans', pocket: 0 } },
+    // The sheet holding the start: the sheet whose centre the shelter stands on, see `packages/engine/src/core/paperMap.ts`, `paperMapAt`.
+    { id: 'regional_map', item: 'regional_map', destination: { kind: 'pocket', parent: 'jeans', pocket: 1 }, paperMap: { x: 0, z: 0 } },
+  ],
+};
+local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
 {
-  waveDay: 24 * 3,
-  debugWaveDay: 0.1,
+  waves: waves.normal,
+  debugWaves: waves.debug,
+  lookWaves: waves.look,
   shelter: house,
   home: home,
   plant: plant,
   destinations: destinations,
-  scenario(afterGameHours):: {
+  // A null director leaves the site with no waves, for looks that must not be cut short.
+  scenario(director):: {
     id: 'holdout',
     kind: 'composedSite',
     outbreakAgeGameHours: 24 * 120,
@@ -69,25 +82,13 @@ local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
       { id: id, kind: 'open', minDistance: 200, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 }
       for id in roamers
     ] + [
-      { id: 'north_road', kind: 'edge', minDistance: 100, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 },
-      { id: 'far_edge', kind: 'edge', minDistance: 250, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 },
+      // One arrival per side. The wide margin keeps two neighbouring sides' anchors from resolving together by a shared
+      // corner, so a draw among them picks between distinct approaches.
+      { id: edge[0], kind: 'edge', side: edge[1], minDistance: 100, clearOf: ['woodland', 'building'], spawnMarginMetres: 40, woodlandDensityFloor: 0.1 }
+      for edge in [['north_road', 'n'], ['east_road', 'e'], ['south_road', 's'], ['west_road', 'w']]
     ],
     hordeCountBudget: 64,
-    eventRules: waves.rules(['north_road', 'far_edge'], first=afterGameHours, gap=24 * 5, count=50, escalation=[
-      { actor: 'shambler', count: 8 },
-      { actor: 'shambler', count: 12 },
-      { actor: 'shambler', count: 16 },
-    ]),
+    [if director != null then 'waves']: director,
   },
-  // A plant hand: enough mechanics to know the spares and fit any part the plant can fail on.
-  start: kit.common + {
-    id: 'holdout',
-    site: 'holdout',
-    skills: { mechanics: 1 },
-    kit+: [
-      { id: 'compass', item: 'compass', destination: { kind: 'pocket', parent: 'jeans', pocket: 0 } },
-      // The sheet holding the start: the sheet whose centre the shelter stands on, see `packages/engine/src/core/paperMap.ts`, `paperMapAt`.
-      { id: 'regional_map', item: 'regional_map', destination: { kind: 'pocket', parent: 'jeans', pocket: 1 }, paperMap: { x: 0, z: 0 } },
-    ],
-  },
+  start: start,
 }

@@ -3,7 +3,7 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 // Holdout's own plant and stores with nothing else: the player starts in the plant and the stores stand a short walk
 // away, so a check spends its time on the restoration, not on the trip or the waves.
 {
-  scenario: site.scenario(site.waveDay) + {
+  scenario: site.scenario(null) + {
     id: 'holdout_restoration',
     bounds: { x0: -120, z0: -120, x1: 120, z1: 120 },
     start: { ask: 'power_plant' },
@@ -16,9 +16,8 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
     ],
     guarantee: { plant_spares: 1 },
     population+: { roaming: [] },
-    // Hidden, so the look has no waves.
+    // Hidden, so the look has no arrival points.
     anchors:: [],
-    eventRules:: [],
   },
   start(id, carried):: kit.fixture + kit.notSiteDefault + {
     id: id,

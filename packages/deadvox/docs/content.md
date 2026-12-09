@@ -536,7 +536,7 @@ state. See `packages/engine/src/core/schema/scenarios.ts`, `ScenarioSchema`; `pa
   `composedSiteIssues` and `guaranteeIssues`; `packages/engine/src/core/authoredLayout.ts`,
   `buildingIdentityIssues`; `packages/engine/src/core/settlementPools.ts`,
   `eligibilityExclusion`; `packages/engine/src/core/schema/scenarios.ts`, `ComposedSiteSchema`; and
-  `mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`.
+  `mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
 - **City route proof.** The assembled city's code proves that its routes are open, and the row
   supplies the proof's counts and thresholds, such as how many leads a player may miss
   while one stays reachable. The proof's shape is physics a mod cannot safely restate, while
