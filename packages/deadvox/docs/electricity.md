@@ -138,9 +138,11 @@ The hum follows production, so a generator switched off, out of fuel or moved of
 boundary. Each tick reads only the sources that have a hum, so the cost follows them rather than the site's pieces;
 see `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
 
-A wired consumer draws only while it stands where its wiring was placed, derived like a module's parts and never
-saved, so carrying it off cannot carry supply with it. Joining the grid it is set down in, and cable between grids,
-are #2337's. See `packages/engine/src/core/sitePower.ts`, `SitePower.available`.
+A wired consumer, or a source without housing parts, draws or produces only while it stands unruined where and as its
+wiring was placed. This is derived like a module's parts and never saved, so carrying it off cannot carry supply, or a
+generator's hum, with it, and switching it on elsewhere runs nothing. Its switch keeps the player's intent through the
+move, as a consumer's does. Joining the grid it is set down in, and cable between grids, are #2337's. A piece built in
+play is not wired until then. See `packages/engine/src/core/sitePower.ts`, `SitePower.available`.
 
 The plant panel's load gauge shows what the grid's switched-on consumers ask against what its sources produce now.
 It counts shed consumers too, so a load beyond production reads as overload, and shedding does not look like a fault.
@@ -156,9 +158,10 @@ commands preserve replay intent instead of toggling whatever state a replay find
 See `packages/engine/src/game/session.ts`, `powerControl`, and `packages/engine/src/game/replayCommands.ts`,
 `applyReplayActionPayload`.
 
-A moved piece must not carry fixed wiring with it, and a ruined source must not
-keep supplying power. Removal must settle old service before changing availability.
-See `packages/engine/src/core/sitePower.ts`, `SitePower.beforeRemove` and `SitePower.aroundChange`.
+A moved piece must not carry fixed wiring with it, and a ruined source must not keep supplying power, even while
+it still stands because its drops have no room. Removal must settle old service before changing availability. A
+battery or switch has no derived availability, so a move switches it off. See `packages/engine/src/core/sitePower.ts`,
+`SitePower.beforeRemove` and `SitePower.aroundChange`.
 
 Electrical wiring must not pre-empt furnishing: a bare piece would suppress its
 authored wear and loot when its column arrives. Chargers share the furnishing owner

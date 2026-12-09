@@ -137,6 +137,20 @@ export const hasSwitch = (registry: Registry, furniture: string): boolean => {
   return kind !== undefined && kind !== 'solar' && kind !== 'battery';
 };
 
+/**
+ * Whether a piece takes part only while it stands where it was wired: a consumer that is not a charger, or a source
+ * without required parts. A charger follows its endpoint and a module its housing; nothing derives a battery's or a
+ * switch's availability.
+ */
+const takesPartWhereWired = (registry: Registry, furniture: string): boolean => {
+  const def = registry.furniture.get(furniture)!;
+  const { kind } = registry.powerDevices.get(def.power!.device)!;
+  if (kind === 'consumer') {
+    return !def.charger;
+  }
+  return ['generator', 'solar', 'inexhaustible'].includes(kind) && !def.power!.requires;
+};
+
 /** A grid with no production and no stored energy has nothing to give, so nothing it asks for is drawn. */
 const nothingToGive = ({ production, stored }: ReturnType<PowerNetwork['load']>): boolean =>
   production === 0 && !stored;
@@ -156,8 +170,11 @@ export class SitePower {
   private readonly arrived: ((origin: Readonly<Vec3>) => boolean) | undefined;
   /** Each source with required parts, by device id; its housing is the piece standing at the device's origin. */
   private readonly modules = new Map<string, PlacedPowerDevice>();
-  /** Each wired consumer that is not a charger, by device id; it draws only while it stands as placed. */
-  private readonly loads = new Map<string, PlacedPowerDevice>();
+  /**
+   * Each wired consumer that is not a charger, and each source without required parts, by device id; it draws or
+   * produces only while it stands as placed.
+   */
+  private readonly standing = new Map<string, PlacedPowerDevice>();
 
   constructor({
     registry,
@@ -187,9 +204,8 @@ export class SitePower {
       if (spec.requires) {
         this.bindModule(device);
       }
-      const { kind } = registry.powerDevices.get(spec.device)!;
-      if (kind === 'consumer' && !def.charger && this.inventory && this.arrived) {
-        this.loads.set(id, device);
+      if (takesPartWhereWired(registry, device.type) && this.inventory && this.arrived) {
+        this.standing.set(id, device);
       }
       if (spec.instruments) {
         const { position, color, intensity, radius } = spec.instruments.run;
@@ -317,21 +333,27 @@ export class SitePower {
     );
   }
 
+  /** Whether a placed piece stands as placed and unruined: a ruined piece still standing because its drops have no room. */
+  private serviceable(device: PlacedPowerDevice, entity: BlockEntity): boolean {
+    const ruined = (entity.damage ?? 0) >= this.inventory!.entities.defOf(entity).breach.durability;
+    return this.standsAsPlaced(device, entity) && !ruined;
+  }
+
   /**
    * Whether a source's parts let it produce now: its housing stands where and as it was placed, unruined, holds no
    * service job, and fails no requirement. A housing that fell, slid or was set down elsewhere keeps its origin
    * index, so its current position is what shows it moved. A ruined housing still standing because its drops have no
    * room is failed. Before its column arrives, its piece is still the untouched baseline it will arrive as, so a
    * plant beyond the streamed columns produces by those parts; after, a missing piece is gone. Derived on every
-   * balance and never saved, so reload cannot disagree with the parts. A wired consumer draws only while it stands
-   * where its wiring was placed, by the same rule without parts, so moving it cannot carry supply with it and its
-   * switch keeps the player's intent.
+   * balance and never saved, so reload cannot disagree with the parts. A wired consumer or a source without parts
+   * draws or produces only while it stands where and as its wiring was placed, unruined, by the same rule without
+   * parts, so moving it cannot carry supply, or a generator's hum, with it, and its switch keeps the player's intent.
    */
   private available(id: string): boolean {
-    const load = this.loads.get(id);
-    if (load) {
-      const entity = this.inventory!.entities.atOrigin(load.pos);
-      return entity ? this.standsAsPlaced(load, entity) : !this.arrived!(load.pos);
+    const piece = this.standing.get(id);
+    if (piece) {
+      const entity = this.inventory!.entities.atOrigin(piece.pos);
+      return entity ? this.serviceable(piece, entity) : !this.arrived!(piece.pos);
     }
     const device = this.modules.get(id);
     if (!device) {
@@ -341,8 +363,7 @@ export class SitePower {
     const entity = entities.atOrigin(device.pos);
     let view: readonly HousingSlotView[];
     if (entity) {
-      const ruined = (entity.damage ?? 0) >= entities.defOf(entity).breach.durability;
-      if (!this.standsAsPlaced(device, entity) || entity.work || ruined) {
+      if (!this.serviceable(device, entity) || entity.work) {
         return false;
       }
       view = entities.housingView(entity);
@@ -356,13 +377,14 @@ export class SitePower {
   }
 
   /**
-   * Runs a change to a module housing's parts or job, or to where a wired consumer stands, at `at`: settles the earlier
+   * Runs a change to a module housing's parts or job, or to where a standing piece stands, at `at`: settles the earlier
    * interval under the state it had and rebalances under the new one, so a repair cannot supply the past, a service
-   * window produces nothing, and a consumer carried off its wiring stops drawing from the move's own timestamp.
+   * window produces nothing, and a piece carried off its wiring stops drawing or producing from the move's own
+   * timestamp.
    */
   aroundChange(at: SimTimestamp, entity: BlockEntity, change: () => void): void {
     const id = identity({ type: entity.type, pos: entity.origin });
-    if (!(this.modules.has(id) || this.loads.has(id))) {
+    if (!(this.modules.has(id) || this.standing.has(id))) {
       change();
       return;
     }
@@ -470,11 +492,11 @@ export class SitePower {
   }
 
   /**
-   * Runs before a piece moves, falls or is destroyed. A module or wired consumer is left alone: it keeps its switch
-   * intent, which stays apart from its derived availability, and the move itself runs through `aroundChange`
+   * Runs before a piece moves, falls or is destroyed. A module or other standing piece is left alone: it keeps its
+   * switch intent, which stays apart from its derived availability, and the move itself runs through `aroundChange`
    * (`src/core/blockEntities.ts`, `BlockEntities.aroundPartsChange`), which settles under where it stood and rebalances
    * at once, so `available` fails a piece that is carried, gone or standing anywhere but its placement from the move's
-   * own timestamp.
+   * own timestamp. A battery or switch has no derived availability, so it is switched off instead.
    */
   beforeRemove(at: SimTimestamp, entity: BlockEntity): void {
     const id = this.chargerId(entity);
@@ -484,7 +506,7 @@ export class SitePower {
       return;
     }
     const deviceId = identity({ type: entity.type, pos: entity.origin });
-    if (this.modules.has(deviceId) || this.loads.has(deviceId)) {
+    if (this.modules.has(deviceId) || this.standing.has(deviceId)) {
       return;
     }
     if (this.network.enabled(deviceId) !== undefined) {
