@@ -194,10 +194,10 @@ export const sweepPanel = (host: SweepHost) => {
 
   const headingText = (summary: SweepSummary, { state, total, message }: SweepProgress, range: SweepRange) => {
     const span = `Seeds ${range.from}..${range.to}`;
-    const { built, refused, errored, disconnected, buildMs } = summary;
+    const { built, refused, errored, disconnected, buildRealMs } = summary;
     const counts = `${built} built, ${refused.length} refused, ${errored.length} errored, ${disconnected.length} disconnected`;
-    const timing = buildMs
-      ? ` · build median ${Math.round(buildMs.median)} ms, slowest ${Math.round(buildMs.max)} ms`
+    const timing = buildRealMs
+      ? ` · build median ${Math.round(buildRealMs.median)} ms, slowest ${Math.round(buildRealMs.max)} ms`
       : '';
     const status = {
       running: `sweeping, ${summary.seeds} of ${total}`,

@@ -30,7 +30,7 @@ export interface SweepRecord {
    */
   unjoined: { road: string; kind: 'through' | 'ask' | 'fill'; target: string; reason: string }[];
   /** Milliseconds the seed's site took to build or fail, composition included; absent when it was not timed. */
-  buildMs?: number;
+  buildRealMs?: number;
 }
 
 /** One seed's record from building its site; a refusal is a record, and so is any other failure. */
@@ -47,10 +47,10 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
       rows: [],
       relief: [],
       unjoined: [],
-      buildMs: performance.now() - started,
+      buildRealMs: performance.now() - started,
     };
   }
-  const buildMs = performance.now() - started;
+  const buildRealMs = performance.now() - started;
   const rows = (site.composition?.fills ?? []).flatMap(({ ask, rows: fillRows }) =>
     fillRows.map((row) => ({ ask, pool: row.pool, asked: row.asked, placed: row.placed, ...rowShortfall(row) })),
   );
@@ -67,7 +67,7 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
         outcome === 'unjoined' ? [{ road, kind, target, reason: reason ?? '' }] : [],
       ),
     ),
-    buildMs,
+    buildRealMs,
   };
 };
 
@@ -139,7 +139,7 @@ export interface SweepSummary {
   /** Built seeds whose network left a named ask, or the through road, unjoined: a failure of the site's design. */
   disconnected: number[];
   /** The median and slowest build of the timed seeds, whatever their outcome; absent when none was timed. */
-  buildMs: { median: number; max: number } | undefined;
+  buildRealMs: { median: number; max: number } | undefined;
   /** Every destination first, then each key in the order the seeds first show it. */
   keys: SweepKey[];
 }
@@ -426,14 +426,16 @@ export const sweepSummary = (unordered: readonly SweepRecord[]): SweepSummary =>
       : [];
   });
   const roads = built.flatMap(roadOutliers);
-  const timed = records.flatMap(({ buildMs }) => (buildMs === undefined ? [] : [buildMs])).sort((a, b) => a - b);
+  const timed = records
+    .flatMap(({ buildRealMs }) => (buildRealMs === undefined ? [] : [buildRealMs]))
+    .sort((a, b) => a - b);
   return {
     seeds: records.length,
     built: built.length,
     refused: records.filter(({ refused }) => refused).map(({ seed }) => seed),
     errored: records.filter(({ error }) => error !== undefined).map(({ seed }) => seed),
     disconnected: [...new Set(roads.flatMap(({ seed, reason }) => (reason === 'disconnected' ? [seed] : [])))],
-    buildMs: timed.length > 0 ? { median: nearestRank(timed, 0.5), max: timed.at(-1)! } : undefined,
+    buildRealMs: timed.length > 0 ? { median: nearestRank(timed, 0.5), max: timed.at(-1)! } : undefined,
     keys: [keySummary(records, built, every, [...errors, ...relief, ...roads]), ...keys],
   };
 };
