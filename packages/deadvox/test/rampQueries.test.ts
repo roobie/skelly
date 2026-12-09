@@ -25,6 +25,7 @@ import { Box3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { createPlayerBody, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -143,6 +144,7 @@ const chasers = ({ isSolid, physics }: Pick<Bank, 'isSolid' | 'physics'>, player
       lit: false,
       lightSeenFrom: 40,
       eyeHeightMetres: 1.3,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
       stance: 'standing',
     }),
     isSolid,
@@ -431,6 +433,7 @@ describe('the ramp surface beyond feet', () => {
         lit: false,
         lightSeenFrom: 40,
         eyeHeightMetres: 0.3,
+        chestHeightMetres: FIXTURE_CHEST_METRES,
         stance: 'prone',
       };
       return seesPlayer({

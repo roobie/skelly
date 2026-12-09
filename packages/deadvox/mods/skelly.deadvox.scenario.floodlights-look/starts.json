@@ -247,6 +247,12 @@
       "skills": {},
       "startTimeGameTimeOfDay": "00:00",
       "storeys": 1,
+      "switchedOn": [
+        {
+          "at": [-16, 43, 0],
+          "furniture": "fuel_generator"
+        }
+      ],
       "wounds": []
     }
   ],

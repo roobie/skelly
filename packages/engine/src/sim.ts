@@ -95,6 +95,7 @@ export type { PainReading } from './core/pain.ts';
 export { coneDirection, type PelletShot, pelletShotFromBasis, projectileShot } from './core/pellets.ts';
 export { type BeginMeleeSwing, copyMeleeWeapon, PlayerCombat } from './core/playerCombat.ts';
 export type { PlayerState } from './core/playerState.ts';
+export { playerTuning } from './core/playerTuning.ts';
 export { pryPlan } from './core/prying.ts';
 export {
   bindReach,
@@ -104,6 +105,7 @@ export {
   type ReachPlayer,
   type ReachSnapshot,
   reachTuning,
+  standingChestMetres,
   vehicleDistance,
 } from './core/reach.ts';
 export { ScenarioCitySite } from './core/scenarioCity.ts';
@@ -168,7 +170,7 @@ export {
   heldUsePressTaken,
 } from './game/heldActionPress.ts';
 export { unarmedMeleeWeapon } from './game/melee.ts';
-export { createPlayerBody, type MoveIntent, physicsFor, playerSenseTuning, playerTuning } from './game/player.ts';
+export { createPlayerBody, type MoveIntent, physicsFor, playerSenseTuning } from './game/player.ts';
 export { PlayerTickActions } from './game/playerTickActions.ts';
 export { selectPrimaryAction } from './game/primaryAction.ts';
 export { restKindForFurniture } from './game/rest.ts';

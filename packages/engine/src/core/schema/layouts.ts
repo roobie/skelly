@@ -151,6 +151,8 @@ export const ParkedVehicleFields = {
   wear: optional(record(Id, FixtureWear)),
   /** Fitted vessels that stand filled, such as a fuel tank, in place of their factory contents. */
   liquids: optional(record(Id, LiquidAmountSchema)),
+  /** Fitted parts that open, such as a locker's shutter, that stand open in place of shut. */
+  open: optional(array(Id)),
 };
 
 /** Authored feature slots and an optional floor that shows every loaded catalogue row. */
