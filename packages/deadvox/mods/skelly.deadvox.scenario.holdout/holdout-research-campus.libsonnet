@@ -139,9 +139,10 @@ local pens = {
 // cage is the amalgam's reach, which its body scales, plus how far its strike starts from the body's centre; see
 // `packages/engine/src/core/actorState.ts`, `actorAttackReachForDef`, and `packages/engine/src/core/actorMotion.ts`,
 // `strikeOrigin`. The layers stay literal (`docs/jsonnet.md`, "Curated map features"), so the amalgam's content alone
-// holds the reach, and `packages/deadvox/test/holdingPenStandoff.test.ts` fails when the gap no longer covers it. The
-// rail stands lower than the mesh: below a standing eye, so a shot clears it, and above a jump, so nobody walks in by
-// accident.
+// holds the reach. `packages/deadvox/test/holdingPenStandoff.test.ts` holds the layers to it: it measures the gap from
+// the cage's mesh to every place a player stands outside the rail against that reach plus that offset, both read
+// through the engine. The rail stands lower than the mesh: below a standing eye, so a shot clears it, and higher than
+// a player's step and jump, so nobody gets in by accident; the same test runs a sprint and jump at it.
 // Its entrance is on the apron outside the rail, where the lane ends.
 local holdingFloor = [
   'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
