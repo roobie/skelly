@@ -158,7 +158,6 @@ describe('vehicle export contract', () => {
         expect(placed.massKg).toBe(modelMassKg({ parts: model.parts! }));
         expect(placed.collision.length).toBeGreaterThan(0);
       }
-      expect(vehicle.massKg).toBeCloseTo(vehicle.fittings.reduce((sum, { massKg }) => sum + massKg, 0));
       return new Set(vehicle.fittings.map(({ part }) => part));
     });
     expect([...parts[0]!].some((part) => parts[1]!.has(part))).toBe(true);

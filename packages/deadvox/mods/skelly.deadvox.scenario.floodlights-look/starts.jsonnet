@@ -1,7 +1,8 @@
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 local context = { usage: ['Residential'], tier: 'Tier1' };
 // Each building is its own grid, so the floodlight beside the generator is powered and the one alone has no source.
-// A generator makes no sound a group hears, so only the light draws it.
+// A generator makes no sound a group hears, so only the light draws it. The start runs the generator, since a found one
+// starts off.
 local floodlight = { furniture: 'floodlight', facing: 's', fixed: true };
 local floor(width) = [std.repeat('=', width), std.repeat('=', width)];
 {
@@ -34,5 +35,6 @@ local floor(width) = [std.repeat('=', width), std.repeat('=', width)];
   starts: [kit.fixture + kit.notSiteDefault + {
     id: 'floodlights_look', site: 'floodlights_look',
     startTimeGameTimeOfDay: kit.day.midnightGameTimeOfDay,
+    switchedOn: [{ furniture: 'fuel_generator', at: [-16, 43, 0] }],
   }],
 }
