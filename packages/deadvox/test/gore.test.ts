@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor, WORLD_GRAVITY } from './playerFixture.ts';
 import { GORE_TUNING_FIXTURE } from './presentationFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
@@ -117,6 +118,7 @@ describe('Gore', () => {
         lit: false,
         lightSeenFrom: 40,
         eyeHeightMetres: 1.3,
+        chestHeightMetres: FIXTURE_CHEST_METRES,
       }),
       isSolid: (_x, y) => y === 0,
       isOpaque: (_x, y) => y === 0,

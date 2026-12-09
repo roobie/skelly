@@ -14,6 +14,7 @@ export const PLAYER: PlayerDef = {
   height: playerContent.player[0]!.height,
   bodyMassKg: playerContent.player[0]!.bodyMassKg,
   eye: playerContent.player[0]!.eye,
+  chestEyeFraction: playerContent.player[0]!.chestEyeFraction,
   walk: simRate(1.8),
   jog: simRate(4.3),
   sprint: simRate(6.5),
@@ -36,8 +37,8 @@ export const PLAYER: PlayerDef = {
     crouching: { standing: simSeconds(0), prone: simSeconds(0) },
     prone: { crouching: simSeconds(0) },
   },
-  crouch: { speedMetresPerSimSecond: simRate(1), eyeDropMetres: 0.7, bodyHeightMetres: 1.2 },
-  prone: { speedMetresPerSimSecond: simRate(0.5), eyeDropMetres: 1.3, bodyHeightMetres: 0.6 },
+  crouch: { speedMetresPerSimSecond: simRate(1), bodyHeightMetres: 1.2 },
+  prone: { speedMetresPerSimSecond: simRate(0.5), bodyHeightMetres: 0.6 },
   load: { light: 20_000, heavy: 40_000, slowest: 0.6, handlingScale: 0.5 },
   aim: {
     lookSensitivityRadiansPerPixel: 0.0022,

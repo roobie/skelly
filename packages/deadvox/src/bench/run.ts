@@ -21,6 +21,7 @@ import {
   reachTuning,
   Simulation,
   type StorageStats,
+  standingChestMetres,
   storageStats,
   worldGravity,
 } from '@skelly/engine/sim';
@@ -412,6 +413,7 @@ export const startBench = (
           lit: true,
           lightSeenFrom,
           eyeHeightMetres: Player.eye,
+          chestHeightMetres: standingChestMetres(engine.registry),
         }),
         dayPhase: () => dayPhaseAt(dayCycle, startTime),
         hurtPlayer: ({ damage }) => simulation.hurt(damage, 'a shambler'),

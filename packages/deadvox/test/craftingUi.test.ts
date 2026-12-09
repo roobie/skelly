@@ -23,6 +23,7 @@ import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseRegistry, baseRegistryWith, baseScreenText } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureSources } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
 const registry = baseRegistry();
@@ -88,7 +89,13 @@ const repairFixture = (withItem = true) => {
   if (withItem && !inventory.add(inventory.create(RESULT, 1, 0.5), { kind: 'pile', pos: [0, 0, 0] })) {
     throw new Error('Fixture repair item did not fit');
   }
-  const reach = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0, 0, 0],
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   const crafting = new CraftCommands({
     inventory,
     character,
@@ -246,7 +253,13 @@ describe('crafting read-only presentation', () => {
     inventory.add(broken, { kind: 'pile', pos: [0, 0, 0] });
     inventory.add(inventory.create('hammer'), { kind: 'pile', pos: [0, 0, 0] });
     inventory.add(inventory.create('rag', 3), { kind: 'pile', pos: [0, 0, 0] });
-    const reachSnapshot = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK })();
+    const reachSnapshot = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
     const before = inventory.snapshotState();
     const rows = craftRows({ registry, character, reach: reachSnapshot, preferences: {}, startReason: undefined });
     expect(rows.every((row) => character.knownRecipes.has(row.id))).toBe(true);

@@ -6,6 +6,7 @@ import { expect, it } from 'vitest';
 import { baseRegistryWith } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureSources } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 it('dismembers with the carried tool of the lowest id, whatever the names say', () => {
   const tool = (id: string, name: string) => ({
@@ -38,7 +39,13 @@ it('dismembers with the carried tool of the lowest id, whatever the names say', 
     },
     body: { pos: [0.5, 0, 1.5], halfWidth: 0.4, height: 0.5 },
   } as Actor;
-  const player: ReachPlayer = { inventory, position: [0.5, 0, 0.5], blockSize: 0.5, clock: BASE_CLOCK };
+  const player: ReachPlayer = {
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0.5, 0, 0.5],
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  };
   const plan = downedBodyPlan(player, actor, 'dismember');
   expect(plan.ok && plan.tool?.type).toBe('dismember_tool_a');
 });
