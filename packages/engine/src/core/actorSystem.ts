@@ -699,7 +699,8 @@ export class ActorSystem {
     }
   }
 
-  private readonly agentHorde: AgentHorde;
+  /** Protected so a test can check horde membership against the store; see `packages/deadvox/test/hordeMembership.test.ts`. */
+  protected readonly agentHorde: AgentHorde;
 
   private readonly agent: AgentController;
 
@@ -1226,6 +1227,7 @@ export class ActorSystem {
     this.volleys = cast.volleys;
     this.projectiles = cast.projectiles;
     this.restoreHordes(state, resolveType);
+    this.agentHorde.indexMembers();
     for (const [, actor] of this.store.entries()) {
       if (actor.agent?.hordeId !== undefined) {
         const horde = this.agentHorde.hordes.get(actor.agent.hordeId)?.state;
@@ -1405,11 +1407,13 @@ export class ActorSystem {
     this.agentHorde.hordes.set(id, { state, rng });
     for (const offset of offsets) {
       const position: Vec3 = [center[0] + offset[0], center[1], center[2] + offset[2]];
-      const member = this.store.get(this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]]))!;
+      const memberId = this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]]);
+      const member = this.store.get(memberId)!;
       member.agent!.hordeId = id;
       member.agent!.hordeOffset = copy(offset);
       member.agent!.home = copy(position);
       member.body.onGround = true;
+      this.agentHorde.join(memberId, member);
     }
   }
 
@@ -2983,9 +2987,7 @@ export class ActorSystem {
       this.options.onIncapacitated?.(id, actor);
     }
     if (killed) {
-      this.options.inventory?.retireActor(id, actor);
-      this.store.remove(id);
-      this.options.onDeath?.(id, actor);
+      this.die(id, actor);
     }
     return incapacitated;
   }
@@ -3012,10 +3014,16 @@ export class ActorSystem {
       }
     }
     actor.regions.head = 0;
+    this.die(id, actor);
+    return undefined;
+  }
+
+  /** The one way an actor leaves the store, so the inventory retires its items and its horde loses the member. */
+  private die(id: EntityId, actor: Actor): void {
     this.options.inventory?.retireActor(id, actor);
     this.store.remove(id);
+    this.agentHorde.leave(id, actor);
     this.options.onDeath?.(id, actor);
-    return undefined;
   }
 
   private assertDeathAllowed(actor: Actor): void {
