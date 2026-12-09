@@ -85,3 +85,26 @@ describe('a ridge narrower than a step', () => {
     expect(route(ridge, [], { at: [20, 100], normal: [1, 0] })).toBe('no route');
   });
 });
+
+// A laid road off the grid's lines, at x = 178, whose grid points beside it stand at x = 180; a thin wall between the
+// two along most of its length shuts the run from those points onto the road. A road from the east must end on the
+// laid road's line, not at a grid point beside it.
+describe('a road joining a laid road off the grid', () => {
+  const land: RoadLand = { bounds, gridMetres: 4, height: () => 0 };
+  const grid = new RoadGrid(land);
+  const between: Rect = { x0: 178.5, z0: 0, x1: 179.5, z1: 150 };
+  const routed = roadRouter(grid, { width, maxGrade, closed: [between] }).route({
+    start: startAt(land, width, { at: [195, 100], normal: [-1, 0] }),
+    network: roadNetwork(grid, [
+      [
+        [178, 0],
+        [178, 200],
+      ],
+    ]),
+  });
+
+  it('ends on the laid road where its run there is open', () => {
+    expect(Array.isArray(routed)).toBe(true);
+    expect(Math.abs((routed as RoadPoint[]).at(-1)![0] - 178)).toBeLessThanOrEqual(1e-9);
+  });
+});

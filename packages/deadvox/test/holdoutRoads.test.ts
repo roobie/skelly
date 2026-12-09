@@ -92,8 +92,17 @@ const trackBreaks = ({ layout, composition, reservations }: Composed, laid: read
   });
 };
 
-/** Steps between which the road's grade is read: the routing grid's, as the router reads it. */
-const gridMetres = scenario.asks.flatMap((ask) => (ask.kind === 'roads' ? [ask.gridMetres] : []))[0]!;
+/** Each roads ask's routing grid step, by ask id: a road's grade is read over pieces no longer than its own ask's. */
+const gridOf = new Map(
+  scenario.asks.flatMap((ask) => (ask.kind === 'roads' ? [[ask.id, ask.gridMetres] as const] : [])),
+);
+
+/**
+ * The part of a road the router grades: past the stub from its door, gate or exit, and, on a through road alone, short
+ * of the stub to its far exit, since any other road ends on the network rather than on a stub.
+ */
+const gradedRoute = (points: readonly Point[], kind: string): Point[] =>
+  points.slice(1, kind === 'through' ? -1 : undefined);
 
 /**
  * Each routed road rises no steeper than its class's grade over the built land, read over pieces no longer than a grid
@@ -105,14 +114,15 @@ const gradeBreaks = (seed: number, { layout, composition }: Composed): string[] 
   const shaped = groundIndex(data.layout, data.lots, CHUNK * TEMPLATE_BLOCK_SIZE);
   const height = (point: Point) => shaped.height(point, data.layout.ground);
   const { bounds } = layout;
-  return composition.roads.flatMap(({ road, maxGrade, exits, joins }) =>
-    joins.flatMap(({ track: index }) => {
+  return composition.roads.flatMap(({ ask, road, maxGrade, joins }) =>
+    joins.flatMap(({ kind, track: index }) => {
       if (index === undefined) {
         return [];
       }
       const { points } = layout.tracks[index]!;
       const outside = points.filter(([x, z]) => x < bounds.x0 || x > bounds.x1 || z < bounds.z0 || z > bounds.z1);
-      const route = points.slice(1, exits.length > 0 ? -1 : undefined);
+      const route = gradedRoute(points, kind);
+      const gridMetres = gridOf.get(ask)!;
       const steepest = Math.max(
         0,
         ...route.slice(1).flatMap((to, i) => {
