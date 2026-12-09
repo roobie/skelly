@@ -2,6 +2,7 @@ import { reach } from '@skelly/engine/internal/core/reach.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 it('keeps a fitted vehicle part outside the generic crafting reach snapshot', () => {
   const inventory = new Inventory(baseRegistry());
@@ -13,6 +14,7 @@ it('keeps a fitted vehicle part outside the generic crafting reach snapshot', ()
   });
   const fitted = inventory.vehicles.get(vehicleId)!.fittings[0]!.item;
   const snapshot = reach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     inventory,
     position: [0, 0, 0],
     blockSize: 0.5,

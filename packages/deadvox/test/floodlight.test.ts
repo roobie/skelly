@@ -8,6 +8,7 @@ import { expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { phaseMidpoint } from './dayPhaseFixture.ts';
+import { switchingStart } from './fixtures/debugStarts.ts';
 
 vi.mock('@skelly/engine/internal/game/streamer.ts', () => {
   class Streamer {}
@@ -61,6 +62,7 @@ const fixture = ({ day = false, wall = false, unpowered = false } = {}) => {
     isSolid: (_x, y) => y === 0,
     isOpaque: (x, y, z) => y === 0 || placed?.obstructs(x, y, z, 'sight') === true || (wall && x === wallX && y >= 1),
     powerDevices: devices,
+    startState: { def: switchingStart(devices.filter(({ type }) => type === 'fuel_generator')) },
     controls: {
       active: () => true,
       intent: () => IDLE,

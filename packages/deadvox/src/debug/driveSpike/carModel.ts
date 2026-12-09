@@ -1,12 +1,11 @@
 import type { Registry } from '@skelly/engine/content';
 import {
   type AntiRollBar,
-  assembledVehicle,
+  assembledBuild,
   brakesOf,
   type DrivePlan,
   drivePlanOf,
   type PlacedFitting,
-  placedFittings,
   rollingRadius,
   type SuspensionBeam,
   suspensionOf,
@@ -61,7 +60,7 @@ export interface WheelFitting {
 export interface CarModel {
   readonly massKg: number;
   readonly centreOfMass: Vec3;
-  /** The inertia about the centre of mass, on the vehicle's x, y and z axes, each fitting's mass spread over its own boxes. */
+  /** The inertia about the centre of mass, on the vehicle's x, y and z axes, stowed kit included. */
   readonly inertiaDiagonal: Vec3;
   /** Every fitting's collision boxes at rest. */
   readonly boxes: readonly Box[];
@@ -83,44 +82,6 @@ export interface ParkedPlacement {
   readonly position: Vec3;
   readonly yaw: number;
 }
-
-const volume = ({ min, max }: Box): number => (max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2]);
-
-const centreOf = ({ min, max }: Box): Vec3 => [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
-
-const sizeOf = ({ min, max }: Box): Vec3 => [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
-
-/** A mass filling a box of `size` evenly, `offset` from the centre of mass, as its inertia contribution. */
-const addInertia = (inertia: [number, number, number], mass: number, size: Vec3, offset: Vec3) => {
-  for (const axis of [0, 1, 2] as const) {
-    const [a, b] = [(axis + 1) % 3, (axis + 2) % 3] as const;
-    inertia[axis] +=
-      (mass / 12) * (size[a]! * size[a]! + size[b]! * size[b]!) +
-      mass * (offset[a]! * offset[a]! + offset[b]! * offset[b]!);
-  }
-};
-
-const offsetFrom = (point: Vec3, centre: Vec3): Vec3 => [
-  point[0] - centre[0],
-  point[1] - centre[1],
-  point[2] - centre[2],
-];
-
-/** Each fitting's mass is spread over its own boxes by volume, or sits at its own centre when it has none. */
-const inertiaOf = (placed: readonly PlacedFitting[], centre: Vec3): Vec3 => {
-  const inertia: [number, number, number] = [0, 0, 0];
-  for (const fitting of placed) {
-    const total = fitting.collision.reduce((sum, box) => sum + volume(box), 0);
-    if (total === 0) {
-      addInertia(inertia, fitting.massKg, [0, 0, 0], offsetFrom(fitting.centreOfMass, centre));
-      continue;
-    }
-    for (const box of fitting.collision) {
-      addInertia(inertia, (fitting.massKg * volume(box)) / total, sizeOf(box), offsetFrom(centreOf(box), centre));
-    }
-  }
-  return inertia;
-};
 
 /** The fittings that carry `capability` and everything resting on them. */
 const resting = (placed: readonly PlacedFitting[], capability: PlacedFitting['capabilities'][number]) => {
@@ -191,10 +152,12 @@ export const laidTrack = (wrapped: readonly WheelFitting[], bandMassKg: number):
   });
 };
 
-/** Reads a parked build as a body at rest: its fittings' own collision, mass and mass centre, in the vehicle frame. */
+/**
+ * Reads a parked build as a body at rest, in the vehicle frame: its fittings' own collision, and the mass, mass centre
+ * and inertia of the build with the kit it holds.
+ */
 export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarModel => {
-  const placed = placedFittings(registry, vehicle);
-  const { massKg, centreOfMass } = assembledVehicle(vehicle.blueprint ?? vehicle.placementKey, placed);
+  const { fittings: placed, massKg, centreOfMass, inertiaDiagonal } = assembledBuild(registry, vehicle);
   const steered = resting(placed, 'steered');
   const drive = drivePlanOf(placed);
   const legOf = (id: string): number | undefined => {
@@ -267,7 +230,7 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
   return {
     massKg,
     centreOfMass,
-    inertiaDiagonal: inertiaOf(placed, centreOfMass),
+    inertiaDiagonal,
     boxes: placed.flatMap(({ collision }) => collision),
     hullBoxes: placed
       .filter(({ id, capabilities }) => !(capabilities.includes('wheel') || runningGear.has(id)))
