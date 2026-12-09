@@ -1,0 +1,151 @@
+import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
+import type { Actor } from '@skelly/engine/internal/core/actorState.ts';
+import type { AgentHorde } from '@skelly/engine/internal/core/agentHorde.ts';
+import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
+import { Rng } from '@skelly/engine/math';
+import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
+import { makeScale } from '@skelly/engine/world';
+import { expect, it } from 'vitest';
+import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
+import { physicsFor } from './playerFixture.ts';
+import { TEST_SENSE_TUNING } from './senseFixture.ts';
+import { ActorSystem } from './zombieSystemFixture.ts';
+
+const { registry } = buildRegistry(baseContentSources());
+const type = registry.actors.get('shambler')!;
+const scale = makeScale(0.5);
+
+class IndexedActorSystem extends ActorSystem {
+  get horde(): AgentHorde {
+    return this.agentHorde;
+  }
+}
+
+/** What each horde query would find by scanning the whole store, as horde queries did before #2366. */
+const scanned = (system: IndexedActorSystem, hordeId: string) => {
+  const members = [...system.store.entries()].filter(([, actor]) => actor.agent?.hordeId === hordeId);
+  const actors = members.map(([, actor]) => actor);
+  return {
+    members: members.map(([id]) => id),
+    chasing: actors.some((actor) => actor.agent!.mode === 'chase'),
+    center:
+      actors.length === 0
+        ? undefined
+        : actors.reduce<Vec3>(
+            (sum, actor: Actor) => [
+              sum[0] + actor.body.pos[0] / actors.length,
+              sum[1] + actor.body.pos[1] / actors.length,
+              sum[2] + actor.body.pos[2] / actors.length,
+            ],
+            [0, 0, 0],
+          ),
+  };
+};
+
+/** Each horde's members, chase and centre as the index answers them, beside what a store scan finds. */
+const compared = (system: IndexedActorSystem) =>
+  system.snapshotState().hordes.map(({ id }) => ({
+    id,
+    index: {
+      members: [...system.horde.members(id)].map(([memberId]) => memberId),
+      chasing: system.horde.chasing(id),
+      center: system.horde.hordeCenter(id),
+    },
+    scan: scanned(system, id),
+  }));
+
+/**
+ * Pairwise covering array over day phase, player distance and whether the save is restored before or after a death;
+ * the dying member's position in its horde varies across rows. Each row's seed lays out its own hordes.
+ */
+const rows = [
+  { hour: 12, near: true, restoreBeforeDeath: true, victim: 'first' },
+  { hour: 12, near: false, restoreBeforeDeath: false, victim: 'last' },
+  { hour: 0, near: true, restoreBeforeDeath: false, victim: 'middle' },
+  { hour: 0, near: false, restoreBeforeDeath: true, victim: 'first' },
+] as const;
+
+it.each(rows.map((row, seed) => ({ ...row, seed })))(
+  'keeps horde members and summaries equal to a store scan through spawn, death, unload, reload and restore (hour $hour, near $near, restore before death $restoreBeforeDeath, $victim member dies)',
+  ({ hour, near, restoreBeforeDeath, victim, seed }) => {
+    const layout = Rng.stream(seed, 'horde-membership');
+    const player: PlayerSense = {
+      pos: [near ? 8 : 4000, 1, 0],
+      facing: [0, 0, 1],
+      movement: 'walking',
+      lit: true,
+      lightSeenFrom: 40,
+      eyeHeightMetres: 1.3,
+      stance: 'standing',
+    };
+    let loaded = true;
+    const options = {
+      player: () => player,
+      isSolid: (_x: number, y: number) => y === 0,
+      isOpaque: () => false,
+      isLoaded: () => loaded,
+      dayPhase: () => dayPhaseAt(requireDayCycle(registry), hour * 3600),
+      blockSize: scale.blockSize,
+      physics: physicsFor(scale),
+      tuning: TEST_SENSE_TUNING,
+      actorFigureFiles: stackActorFigureFiles(registry),
+      activeActorRadiusMetres: 20,
+      hurtPlayer: () => undefined,
+      seed,
+    };
+    let system = new IndexedActorSystem(options);
+    const place = (): Vec3 => [layout.range(-30, 30), 1, layout.range(-30, 30)];
+    system.addHorde('a', type, place(), layout.int(2, 5));
+    system.add(type, place());
+    system.addHorde('b', type, place(), layout.int(2, 5));
+    let time = 0;
+    // A row meant to cover chases must not pass without one.
+    let sawChase = false;
+    const check = (step: string): void => {
+      for (const { id, index, scan } of compared(system)) {
+        expect(index, `${step}: horde ${id}`).toEqual(scan);
+        sawChase ||= index.chasing;
+      }
+    };
+    const run = (steps: number, step: string): void => {
+      for (let i = 0; i < steps; i += 1) {
+        time += 0.25;
+        system.tickActive(0.25, time);
+        if (i % 2 === 1) {
+          system.tickBackground(0.5, time);
+        }
+        check(`${step} ${i}`);
+      }
+    };
+    const restore = (): void => {
+      const saved = JSON.parse(JSON.stringify(system.snapshotState()));
+      system = new IndexedActorSystem(options);
+      system.restoreState(saved, (id) => registry.actors.get(id));
+      check('restore');
+    };
+    const kill = (): void => {
+      const members = [...system.horde.members('a')].map(([id]) => id);
+      const index = { first: 0, middle: Math.floor(members.length / 2), last: members.length - 1 }[victim];
+      system.injureVitals(members[index]!, Number.MAX_VALUE);
+      expect(system.store.get(members[index]!)).toBeUndefined();
+      check('death');
+    };
+    check('spawn');
+    run(8, 'settle');
+    system.releaseHorde('wave', type, { center: place(), count: layout.int(2, 4), target: player.pos });
+    run(8, 'release');
+    if (restoreBeforeDeath) {
+      restore();
+    }
+    kill();
+    run(4, 'after death');
+    if (!restoreBeforeDeath) {
+      restore();
+    }
+    loaded = false;
+    run(4, 'unloaded');
+    loaded = true;
+    run(8, 'reloaded');
+    expect(sawChase).toBe(near);
+  },
+);
