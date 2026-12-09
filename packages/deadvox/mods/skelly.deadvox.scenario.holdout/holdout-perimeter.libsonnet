@@ -103,7 +103,7 @@ local gatePiece = {
   ownership: kit.ownership(gateLayers, { _: 'R', '.': 'A' }),
   anchors: {},
   ports: [{
-    id: 'gate', type: roads.profiles.dirt.id, at: [8, 1, 0], facing: 'n', traversal: 'walk', aperture: [10, 4],
+    id: 'gate', type: roads.profiles.dirt.id, at: [8, 1, 0], facing: 'n', traversal: 'walk', aperture: [8, 4],
     clearance: { min: [2, 1, 0], size: [12, 4, 4] }, standing: [8, 1, 2],
   }],
 };

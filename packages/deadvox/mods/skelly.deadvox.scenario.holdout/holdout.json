@@ -708,7 +708,7 @@
       },
       "ports": [
         {
-          "aperture": [10, 4],
+          "aperture": [8, 4],
           "at": [8, 1, 0],
           "clearance": {
             "min": [2, 1, 0],
