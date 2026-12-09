@@ -1479,7 +1479,8 @@ it("levels each of a compound's children on its own lot on a relief, as validati
   const { registry, issues } = load(scenario);
   expect(issues).toEqual([]);
   let offGround = 0;
-  for (const seed of [1, 2, 3, 4, 5, 6]) {
+  // Seeds until a child stands off the site's ground, so the property is not met by children that never needed a lot.
+  for (let seed = 1; offGround === 0 && seed <= 64; seed++) {
     const { layout, composition } = composeLayout(seed, registry, scenario);
     expect(authoredLayoutIssues(layout, registry), `seed ${seed}`).toEqual([]);
     layout.buildings.forEach((building, index) => {
