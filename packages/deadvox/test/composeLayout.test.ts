@@ -508,8 +508,8 @@ it('admits composed anchors against resolved low-density cover before applying t
   tuning.vegetation.openDensity = 0.3;
   tuning.vegetation.forestDensityField = { wavelengthMetres: 8, seedSalt: 0, floor: 1, gain: 0, ceiling: 1 };
   tuning.vegetation.regionProfiles = {
-    forest: { density: 1, edgeWavelengthMetres: 8, edgeVariationMetres: 0, treeMix: ['broadleaf'] },
-    field: { density: 0, edgeWavelengthMetres: 8, edgeVariationMetres: 0, treeMix: ['young'] },
+    forest: { density: 1, treeMix: ['broadleaf'] },
+    field: { density: 0, treeMix: ['young'] },
   };
   const polygon: [number, number][] = [
     [-80, -80],
@@ -530,6 +530,31 @@ it('admits composed anchors against resolved low-density cover before applying t
     scenario.anchors[0]!.kind === 'cell' ? scenario.anchors[0]!.at : undefined,
   );
   scenario.woodlands = scenario.woodlands.slice(0, 1);
+  expect(() => composeLayout(11, registry, scenario)).toThrow('anchor "field-arrival" could not resolve');
+});
+
+it('admits composed anchors against the cover its relief rules give, and keeps the rules in the composed layout', () => {
+  const scenario = scenarioFixture();
+  const { registry } = load(scenario);
+  const tuning = [...registry.siteGeneration.values()][0]!;
+  tuning.vegetation.forestDensityField = { wavelengthMetres: 8, seedSalt: 0, floor: 1, gain: 0, ceiling: 1 };
+  tuning.vegetation.regionProfiles = {
+    forest: { density: 1, treeMix: ['broadleaf'] },
+    field: { density: 0, treeMix: ['young'] },
+  };
+  const coverOf = (profile: string): NonNullable<ComposedSiteDef['cover']> => ({
+    slopeStepMetres: 2,
+    breakup: { wavelengthMetres: 40, heightMetres: 0, slope: 0, waterMetres: 0 },
+    rules: [{ id: 'all', classes: [profile] }],
+  });
+  scenario.cover = coverOf('field');
+  scenario.anchors = [
+    { ...edgeAnchor('field-arrival'), kind: 'cell', at: [-158, 1, -158], minDistance: 0, clearOf: ['woodland'] },
+  ];
+  const result = composeLayout(11, registry, scenario);
+  expect(result.layout.cover).toEqual(scenario.cover);
+  expect(result.anchors['field-arrival']).toBeDefined();
+  scenario.cover = coverOf('forest');
   expect(() => composeLayout(11, registry, scenario)).toThrow('anchor "field-arrival" could not resolve');
 });
 

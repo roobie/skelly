@@ -1406,6 +1406,80 @@
         "z1": 756
       },
       "compression": "player",
+      "cover": {
+        "breakup": {
+          "heightMetres": 1.5,
+          "slope": 0.02,
+          "waterMetres": 4,
+          "wavelengthMetres": 60
+        },
+        "rules": [
+          {
+            "classes": ["wetland"],
+            "id": "shore",
+            "when": {
+              "waterMetres": {
+                "below": 12
+              }
+            }
+          },
+          {
+            "classes": ["rock"],
+            "id": "crests",
+            "when": {
+              "heightMetres": {
+                "atLeast": 9
+              }
+            }
+          },
+          {
+            "classes": ["rock"],
+            "id": "cliffs",
+            "when": {
+              "slope": {
+                "atLeast": 0.20000000000000001
+              }
+            }
+          },
+          {
+            "classes": ["forest"],
+            "id": "upland",
+            "when": {
+              "heightMetres": {
+                "atLeast": 4
+              },
+              "slope": {
+                "atLeast": 0.10000000000000001
+              }
+            }
+          },
+          {
+            "classes": ["scrub", "heath"],
+            "id": "shoulders",
+            "splitWavelengthMetres": 70,
+            "when": {
+              "heightMetres": {
+                "atLeast": 4
+              }
+            }
+          },
+          {
+            "classes": ["mixed_woodland"],
+            "id": "slopes",
+            "when": {
+              "slope": {
+                "atLeast": 0.040000000000000001
+              }
+            }
+          },
+          {
+            "classes": ["pasture", "fallow"],
+            "id": "floors",
+            "splitWavelengthMetres": 90
+          }
+        ],
+        "slopeStepMetres": 4
+      },
       "decalLimit": 48,
       "ground": 21,
       "guarantee": {
@@ -1609,25 +1683,7 @@
             "threat": 240
           }
         ]
-      },
-      "woodlands": [
-        {
-          "polygon": [[-480, -450], [-80, -440], [40, -220], [-90, 80], [-440, 180]],
-          "profile": "woodland"
-        },
-        {
-          "polygon": [[160, -360], [470, -420], [480, 320], [240, 400], [100, 120]],
-          "profile": "woodland"
-        },
-        {
-          "polygon": [[-340, -260], [-40, -260], [-40, -40], [-340, -40]],
-          "profile": "meadow"
-        },
-        {
-          "polygon": [[200, 40], [400, 40], [400, 220], [200, 220]],
-          "profile": "meadow"
-        }
-      ]
+      }
     }
   ],
   "starts": [

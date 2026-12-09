@@ -14,6 +14,7 @@ read_if:
   - you're changing the destination classes, their counts, occupants or the destinations-look fixture
   - you're designing or changing a large site, such as the military complex or the research campus, or its look fixture
   - you're changing Holdout's relief, its water or the overlook-look fixture
+  - you're changing Holdout's land cover, its classes, their rules or their tree densities and mixes
   - you're changing Holdout's roads, their classes or the roads-look fixture
   - you're selecting Holdout phase questions or designing modular plant repair
   - you're changing the plant's housing slots, part-gated modules, housing ruin or part service, or their fixture starts
@@ -242,6 +243,26 @@ this way is `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Relief". 
 left out, and the map's seed sweep flags the seed. The landforms are sized to Holdout's land, so a look that shrinks
 its bounds leaves the relief out. The `skelly.deadvox.scenario.holdout.overlook-look` fixture starts on
 a crest over water, and `test/holdoutRelief.test.ts` sweeps the properties across seeds.
+
+## Land cover
+
+Land cover follows the relief, so each seed's land has its own woods and fields and reads at a glance: forest,
+dense and mostly conifer, on high, steep ground; mixed broadleaf woodland on the lower slopes; scrub and heath on high,
+gentle ground below the crests, the hill shoulders and upland flats; pasture and fallow fields on the flat low land;
+wetland by the water; and rock on the crests and the steepest slopes. Scrub and heath take high, gentle ground because
+thin, exposed upland soil is the poor ground they grow on, not the foot of a slope or a seeded patch of poor soil.
+Each named pair is two classes on one rule, split per seed by a field of its own, so the land reads as a patchwork
+rather than one blend. Rock and wetland only thin the trees: rock shows as ground patches with #2377, and the
+wetland's reeds wait for #2349. Cover does not steer where sites go, so placement never trades a destination for a
+wood.
+
+The ground round the home and the edge arrivals is always open land, so the player sees waves coming. No code places
+it: that calm ground lies flat at the site's ground, which the last rule takes as fields, and
+`test/holdoutCover.test.ts` sweeps it as a property with the rest of the rules. The rules are in
+`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`, and each class's density and tree mix in
+`mods/skelly.deadvox.site-generation/site-generation.jsonnet`, `vegetation`; the mechanism is
+`DESIGN.md`, "A world that feels real". The overlook look shows the cover from the ground and the review map shows the
+whole land's woodland tone; see `packages/deadvox/docs/review-map.md`.
 
 ## Shelter plot
 
