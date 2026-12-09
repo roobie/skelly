@@ -4066,8 +4066,9 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
 5. **Behaviour comes from the build:** mass, centre of mass, noise and handling, then
    fuel use, protection and storage. Vehicles make noise, and driving is fast and loud.
    Engine noise is the source, with the chassis/hull damping it; how part noise combines
-   is in `docs/vehicles.md`, "Noise comes from the build". Mass and centre of mass come
-   from the fitted parts' exports; see `packages/engine/src/core/vehicleBlueprint.ts`, `assembledVehicle`.
+   is in `docs/vehicles.md`, "Noise comes from the build". Mass, centre of mass and inertia
+   come from the fitted parts' exports and the kit stowed in them; see
+   `packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`.
 6. **Parts are items.** Intact removal is disassembly, not salvage, under
    `DESIGN.md`, "Crafting". Disassembly and refitting retain condition, appearance,
    resources and contents: changing connection or location must not mint a second

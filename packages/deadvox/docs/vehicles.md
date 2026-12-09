@@ -152,6 +152,14 @@ kit behind a shut closure would take a second rebuild as each shutting swing end
 hides. A vehicle prop draws its blueprint's load-out the same way, or a prop of a stowing vehicle would stand with its
 slots empty (`packages/presentation/src/render/workshopVehicle.ts`, `contentDisplay`). See `test/stowedKit.test.ts`.
 
+Kit in a slot weighs where it is seated, with everything it holds at its own mass centre, in the build's mass, centre
+of mass and inertia, because a loaded locker or a stowed spare is real weight out on the body
+(`packages/engine/src/core/stowage.ts`, `stowedMasses`). A stowable item must have model parts, since they are what
+place its mass in the slot. Mass is read from a build as it stands, so it follows kit stowed or taken out
+(`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`); a blueprint claims none, because its load-out is
+filled when it spawns. A tank's liquid, a cargo space's contents and the people aboard do not count until #2436, since
+none has a seat to place it by. See `test/stowedMass.test.ts`.
+
 A fitted container is opened from the inventory's surroundings like a bag in a pile, because what is in reach is one
 list however it got there (`packages/engine/src/core/reach.ts`, `vehicleContainers`). A site `behind` a closure keeps
 its contents out of reach while that closure stands shut, and a missing closure hides nothing, since taking the shutter
