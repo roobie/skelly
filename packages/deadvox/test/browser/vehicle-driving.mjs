@@ -105,7 +105,7 @@ export async function runDrivingProbes(vite, engines, selected) {
   );
   const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
   const replays = runContactReplay(api);
-  for (const [cell, { movedMetres, gears, stalled }] of Object.entries(replays)) {
+  for (const [cell, { movedMetres, gears, stalledAt, launch }] of Object.entries(replays)) {
     assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
     // The jointed model's wheels are motors that chase a speed, so it has no gears to change.
     if (cell.startsWith('four-wheel gear change') && !cell.includes(' jointed ')) {
@@ -113,7 +113,12 @@ export async function runDrivingProbes(vite, engines, selected) {
     }
     if (cell.startsWith('four-wheel hand shift stall restart') && !cell.includes(' jointed ')) {
       assert(gears.length > 2, `${cell}: the replayed car is shifted by hand (${gears})`);
-      assert(stalled, `${cell}: the replayed car stalls`);
+      // Only a stall that the top-gear ask causes counts: one on the way there would leave the ask with no engine to stall.
+      assert(launch?.standing, `${cell}: the replayed car stands on its driven wheels when asked away in top gear`);
+      assert(
+        stalledAt !== undefined && stalledAt >= launch.fromTick && stalledAt < launch.untilTick,
+        `${cell}: the replayed car stalls when asked away in top gear (ticks ${launch.fromTick} to ${launch.untilTick}), not at ${stalledAt}`,
+      );
     }
   }
   /** @param {ReturnType<typeof runContactReplay>} other */
