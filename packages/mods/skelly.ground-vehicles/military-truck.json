@@ -401,6 +401,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "lowRange": 1.6538461538461537,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,

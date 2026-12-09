@@ -1,8 +1,9 @@
 /**
  * A vehicle's driveline: where the engine's drive goes and what the wheels get of it. The links content gives a build
  * (`drive` on its fittings) say which wheels the engine drives, and the parts' own data (`vehicle.engine`, `gearbox`,
- * `finalDrive`, `split` and `coupled`) say how: an engine's torque curve, the gears of the box and who shifts them, the
- * final drive of each axle, and how a part that divides the drive shares it. A contact model measures how fast each wheel turns; this
+ * `finalDrive`, `split`, `coupled` and `lowRange`) say how: an engine's torque curve, the gears of the box and who
+ * shifts them, the final drive of each axle, how a part that divides the drive shares it, and what a low range gears it
+ * down by. A contact model measures how fast each wheel turns; this
  * says what torque each wheel is driven with. It is free of Rapier and uses only exactly rounded arithmetic
  * (`packages/deadvox/docs/decisions/0008-deterministic-world.md`, "Decision").
  */
@@ -15,7 +16,7 @@ const OWN_WHEELS = 'wheels';
 
 type DriveFitting = Pick<
   PlacedFitting,
-  'id' | 'supportedBy' | 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'drive'
+  'id' | 'supportedBy' | 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'lowRange' | 'drive'
 >;
 
 /** One part with a final drive that the engine's drive reaches, and what it passes to the wheels it carries. */
@@ -42,6 +43,12 @@ export interface DriveCoupling {
 export interface DrivePlan {
   readonly engine: VehicleEngine;
   readonly gearbox: VehicleGearbox;
+  /**
+   * The ratio the low range gears every leg down by, on a build with a part that offers one. It is one ratio for the
+   * whole drive because such a part stands ahead of every leg (`driveLinkIssues`), so a coupling, which works between
+   * the legs, is the same in either range.
+   */
+  readonly lowRange?: number;
   readonly legs: readonly DriveLeg[];
   /** A coupling inside an output of another comes after it. */
   readonly couplings: readonly DriveCoupling[];
@@ -105,7 +112,7 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
   const visited = new Set<string>();
   const legs: DriveLeg[] = [];
   const couplings: number[][][] = [];
-  const geared: { box?: VehicleGearbox } = {};
+  const geared: { box?: VehicleGearbox; lowRange?: number } = {};
   /** The outputs the legs behind one output of a node belong to: `within`, and a new output of the coupling it makes. */
   const outputIn = (outputs: number[][] | undefined, within: readonly number[][]): readonly number[][] => {
     if (!outputs) {
@@ -155,14 +162,22 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
     }
     return reachesOf(children, outputs, within);
   };
+  /** Takes up what a node gears the drive with: its gears, where no box stands ahead of it, and its low range. */
+  const gearBy = (node: DriveFitting, past: boolean): void => {
+    if (!past && node.gearbox) {
+      geared.box = node.gearbox;
+    }
+    if (node.lowRange !== undefined) {
+      // Reductions one behind another multiply, as a box with one built in ahead of a two-speed case would.
+      geared.lowRange = (geared.lowRange ?? 1) * node.lowRange;
+    }
+  };
   const walk = (node: DriveFitting, share: number, past: boolean, reach: DriveReach): void => {
     if (visited.has(node.id)) {
       return;
     }
     visited.add(node.id);
-    if (!past && node.gearbox) {
-      geared.box = node.gearbox;
-    }
+    gearBy(node, past);
     const afterGearbox = past || node.gearbox !== undefined;
     const children = fed.get(node.id) ?? [];
     const { own, each } = sharesOf(node, children, afterGearbox && node.finalDrive !== undefined);
@@ -180,6 +195,7 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
     ? {
         engine: engine.engine!,
         gearbox: geared.box,
+        ...(geared.lowRange === undefined ? {} : { lowRange: geared.lowRange }),
         legs,
         couplings: couplings
           .map((outputs) => ({ outputs: outputs.filter((legsOf) => legsOf.length > 0) }))
@@ -188,12 +204,13 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
     : undefined;
 };
 
-type DriveLinkFitting = Pick<PlacedFitting, 'id' | 'engine' | 'finalDrive' | 'split' | 'drive'>;
+type DriveLinkFitting = Pick<PlacedFitting, 'id' | 'engine' | 'finalDrive' | 'split' | 'lowRange' | 'drive'>;
 
 /**
  * Why a build's drive links are not sound, by fitting id: a link from no fitting of the build, from a fitting that
- * feeds itself round a loop, naming no output of the part it comes from or an output where the part has none, or a part
- * that feeds fittings and wheels both without saying how it shares between them.
+ * feeds itself round a loop, naming no output of the part it comes from or an output where the part has none, a part
+ * that feeds fittings and wheels both without saying how it shares between them, or a part with a low range that some
+ * of the drive does not pass through.
  */
 export const driveLinkIssues = (fittings: readonly DriveLinkFitting[]): (readonly [id: string, message: string])[] => {
   const byId = new Map(fittings.map((fitting) => [fitting.id, fitting]));
@@ -238,13 +255,36 @@ export const driveLinkIssues = (fittings: readonly DriveLinkFitting[]): (readonl
       ? [[id, 'divides the drive between fittings and needs a split to say how']]
       : [];
   });
-  return [...linkIssues, ...unsplit, ...undivided];
+  /** A fitting and every fitting its drive comes through, back to where the links end. */
+  const comesThrough = (fitting: DriveLinkFitting): readonly DriveLinkFitting[] => {
+    const through: DriveLinkFitting[] = [];
+    for (let at: DriveLinkFitting | undefined = fitting; at && through.length <= fittings.length; ) {
+      through.push(at);
+      at = at.drive ? byId.get(at.drive.from) : undefined;
+    }
+    return through;
+  };
+  const drivenThrough = fittings
+    .filter(({ finalDrive }) => finalDrive !== undefined)
+    .map(comesThrough)
+    .filter((through) => through.some(({ engine }) => engine));
+  // The plan has one low range for the whole drive, so a part that geared down only the axles behind it would be
+  // taken for one that gears them all.
+  const passedBy = fittings.flatMap(({ id, lowRange }): (readonly [string, string])[] =>
+    lowRange !== undefined && drivenThrough.some((through) => through.every((passed) => passed.id !== id))
+      ? [[id, 'has a low range, so every driven axle must take its drive through it']]
+      : [],
+  );
+  return [...linkIssues, ...unsplit, ...undivided, ...passedBy];
 };
 
 /** Reverse, as a gear of the box; the forward gears count up from one. */
 export const REVERSE_GEAR = -1;
 /** No gear: the engine turns free of the wheels. */
 export const NEUTRAL_GEAR = 0;
+
+/** Which of its two ranges a drive with a low range is in. */
+export type DriveRange = 'high' | 'low';
 
 /** What the driver asks of the drive on one step: how far the throttle is open, and whether the starter is held. */
 export interface DriveDemand {
@@ -260,6 +300,8 @@ export interface DriveReading {
   readonly revs: number;
   /** Whether the engine has stalled and waits for the starter. */
   readonly stalled: boolean;
+  /** The range the drive is in; none on a build with no part that offers a low one. */
+  readonly range?: DriveRange;
   /** The torque each wheel is driven with, in newton metres, positive towards the nose; a closed throttle brakes. */
   readonly torques: readonly number[];
 }
@@ -307,6 +349,12 @@ interface Output {
  * Either box refuses a gear the wheels would turn the engine backwards in faster than its idle, and a manual box one
  * that would turn it past its redline. Reverse is a gear of the box, so its speed follows from the redline and the
  * reverse ratio, with no limit of its own.
+ *
+ * A build with a part that offers a low range starts in the high one, and `changeRange` moves it to the other. The low
+ * range gears down everything behind the box, so every gear pulls harder and runs out sooner. Its dogs have no
+ * synchromesh, so the range changes only near a standstill: while the wheels would turn the engine slower than its idle
+ * in first gear of the low range, which is the slowest the build drives with its clutch closed. A change asked for
+ * faster than that is refused.
  */
 export class Powertrain {
   private readonly plan: DrivePlan;
@@ -316,6 +364,8 @@ export class Powertrain {
   /** Where the engine turns while the clutch slips under the throttle: at its peak torque. */
   private readonly launchRevs: number;
   private gear = 1;
+  /** Whether the low range is in. */
+  private low = false;
   /** How much longer a manual box's shift leaves the drive open. */
   private shifting = 0;
   /** How much longer a manual box's clutch may slip under the throttle. */
@@ -341,8 +391,24 @@ export class Powertrain {
     return this.gear === REVERSE_GEAR;
   }
 
+  /**
+   * The gear and the range the drive is in. A step's reading holds them too, but they change on a shift, so a model
+   * that does not step a build it holds still shows its driver the change from here.
+   */
+  get selected(): Pick<DriveReading, 'gear' | 'range'> {
+    return {
+      gear: this.gear,
+      ...(this.plan.lowRange === undefined ? {} : { range: this.low ? 'low' : 'high' }),
+    };
+  }
+
   private ratioOf(gear: number): number {
     return gear === REVERSE_GEAR ? this.plan.gearbox.reverseRatio : this.plan.gearbox.ratios[gear - 1]!;
+  }
+
+  /** The ratio the range the drive is in gears everything behind the box down by: one in the high range. */
+  private get rangeRatio(): number {
+    return this.low ? (this.plan.lowRange ?? 1) : 1;
   }
 
   /**
@@ -350,6 +416,15 @@ export class Powertrain {
    * `counted` lists turn it, so a gear can be chosen from the wheels on the ground.
    */
   private outputSpeed(speeds: readonly number[], counted: (wheel: number) => boolean = () => true): number | undefined {
+    const behind = this.speedBehindRange(speeds, counted);
+    return behind === undefined ? undefined : behind * this.rangeRatio;
+  }
+
+  /** What `outputSpeed` would be in the high range: the speed of the drive behind the part that gears the range. */
+  private speedBehindRange(
+    speeds: readonly number[],
+    counted: (wheel: number) => boolean = () => true,
+  ): number | undefined {
     const { legs } = this.plan;
     const sums = legs.map(() => 0);
     const wheels = legs.map(() => 0);
@@ -399,6 +474,25 @@ export class Powertrain {
     }
     this.gear = gear;
     this.shifting = automatic ? 0 : gearbox.shiftSimSeconds;
+    return true;
+  }
+
+  /**
+   * Asks for the other range, given each wheel's speed as `step` takes it. Returns whether the drive took it: a build
+   * without a low range has none to change to, and one that rolls faster than a crawl refuses. A manual box leaves the
+   * drive open for the change as it does for a shift.
+   */
+  changeRange(speeds: readonly number[]): boolean {
+    const { gearbox, engine, lowRange } = this.plan;
+    if (lowRange === undefined) {
+      return false;
+    }
+    const crawling = Math.abs(this.speedBehindRange(speeds) ?? 0) * lowRange * gearbox.ratios[0]! * REVS_PER_RADIAN;
+    if (crawling >= engine.idleRevs) {
+      return false;
+    }
+    this.low = !this.low;
+    this.shifting = gearbox.shift === 'manual' ? gearbox.shiftSimSeconds : 0;
     return true;
   }
 
@@ -528,8 +622,9 @@ export class Powertrain {
       this.outputSpeed(speeds, grounded),
     );
     const along = this.astern ? -drive : drive;
+    const { rangeRatio } = this;
     return {
-      gear: this.gear,
+      ...this.selected,
       revs,
       stalled: this.cranked !== undefined,
       torques: this.legOf.map((leg, wheel) => {
@@ -537,7 +632,7 @@ export class Powertrain {
           return 0;
         }
         const { share, finalDrive } = legs[leg]!;
-        return (share * finalDrive * (along * weights[wheel]! + braking)) / this.wheelsOnLeg[leg]!;
+        return (share * finalDrive * rangeRatio * (along * weights[wheel]! + braking)) / this.wheelsOnLeg[leg]!;
       }),
     };
   }
