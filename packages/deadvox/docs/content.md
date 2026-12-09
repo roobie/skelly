@@ -296,9 +296,9 @@ See `packages/engine/src/core/schema/layouts.ts`, `FixedLootItem`; `packages/eng
 
 Fixed loot takes eligibility from its resolved authored source context, not a compiled placement's ID. Stacking changes that ID without changing the source's authority. Point overrides keep a special supply local to its anchor rather than retagging the building; fitted children meet the same resolved context. See `placementLootIssues` in `packages/engine/src/core/placementLoot.ts` and its callers in `packages/engine/src/core/authoredLayout.ts` and `packages/engine/src/core/scenarioComposition.ts`.
 
-Landscape layouts and composed scenarios own ordered cover polygons and profile references;
-shared generation content owns their densities, edge profiles, tree shapes and exclusion
-margins. Later qualifying regions win, then mandatory unit and spawn exclusions apply,
+Landscape layouts and composed scenarios own ordered cover polygons, cover rules read from
+the relief and the profiles both name; shared generation content owns the profiles' densities
+and tree mixes, a region's edge, tree shapes and exclusion margins. Later qualifying regions win, then mandatory unit and spawn exclusions apply,
 so a field can clear both woodland and background growth without a second tree pass.
 See `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`;
 `packages/engine/src/core/schema/scenarios.ts`, `ComposedSiteSchema`; and

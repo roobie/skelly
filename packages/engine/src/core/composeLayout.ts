@@ -1180,6 +1180,7 @@ function settleOnGround({
   const cover = createBaselineCover({
     ground: createAuthoredGround(layoutGround(registry, seed, standing, pieces)),
     regions: layout.woodlands,
+    rules: layout.cover,
     vegetation: tuning.vegetation,
   });
   const columns = anchorColumns({ seed, scenario, layout, reservations, roads, densityAt: cover.densityAt });
@@ -2085,6 +2086,8 @@ const placeFill = (state: PlacementState, ask: FillAskDef, occupied: OccupantSpo
         occupantSpawns(Rng.stream(seed, `site:${scenario.id}:ask:${id}:occupants`), row.occupants, {
           area: occupantArea(row.occupants, placed.reserved, cell.rect),
           taken: reservations,
+          standing: occupied,
+          actors: registry.actors,
         });
       occupied.push(...(occupants?.spawns ?? []));
       record(cell, {
@@ -2248,7 +2251,7 @@ const standCompound = (
   },
   occupied: OccupantSpot[],
 ): void => {
-  const { seed, scenario, buildings, origins, reservations, compounds } = state;
+  const { seed, registry, scenario, buildings, origins, reservations, compounds } = state;
   ask.children.forEach((child, index) => {
     buildings.push(children[index]!.building);
     origins.push({
@@ -2267,7 +2270,10 @@ const standCompound = (
     const stream = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:occupants`);
     // Off each child by the placement apron, as a fill's occupants keep off reservations, so no body grazes a wall.
     const taken = children.map((placed) => grow(placed.rect, scenario.placement.apronMetres));
-    occupied.push(...occupantSpawns(stream, ask.occupants, { area: rect, taken }).spawns);
+    occupied.push(
+      ...occupantSpawns(stream, ask.occupants, { area: rect, taken, standing: occupied, actors: registry.actors })
+        .spawns,
+    );
   }
 };
 
@@ -2642,6 +2648,23 @@ const placeCompoundOrRefuse = (state: PlacementState, ask: CompoundAskDef, occup
   }
 };
 
+/** Places every ask in authored order, each by its kind, refusing the site at the first that does not fit. */
+const placeAsksInOrder = (state: PlacementState, occupants: OccupantSpot[]): FillRecord[] => {
+  const fills: FillRecord[] = [];
+  for (const ask of state.scenario.asks) {
+    if (ask.kind === 'roads') {
+      layRoadsOrRefuse(state, ask);
+    } else if (ask.kind === 'fill') {
+      fills.push(placeFill(state, ask, occupants));
+    } else if (ask.kind === 'compound') {
+      placeCompoundOrRefuse(state, ask, occupants);
+    } else {
+      placeAskOrRefuse(state, ask);
+    }
+  }
+  return fills;
+};
+
 /** The ground around each fixed-spot ask that no landform reaches: its footprint and vehicles in every turn it may
  * take, grown by the relief's calm margin, so the ask always finds level ground at its spot. */
 const calmRects = (seed: number, registry: Registry, scenario: ComposedSiteDef, margin: number): Rect[] =>
@@ -2728,7 +2751,6 @@ export const composeLayout = (
   }
   const buildings: SiteLayoutDef['buildings'] = [];
   const origins: BuildingOrigin[] = [];
-  const fills: FillRecord[] = [];
   const reservations: SiteReservation[] = [];
   const placements = new Map<string, LayoutBuilding>();
   const indices = new Map<string, number>();
@@ -2765,17 +2787,7 @@ export const composeLayout = (
     roads: [],
   };
   const occupants: OccupantSpot[] = [];
-  for (const ask of scenario.asks) {
-    if (ask.kind === 'roads') {
-      layRoadsOrRefuse(state, ask);
-    } else if (ask.kind === 'fill') {
-      fills.push(placeFill(state, ask, occupants));
-    } else if (ask.kind === 'compound') {
-      placeCompoundOrRefuse(state, ask, occupants);
-    } else {
-      placeAskOrRefuse(state, ask);
-    }
-  }
+  const fills = placeAsksInOrder(state, occupants);
   const composed: SiteLayoutDef = {
     id: scenario.id,
     ...(scenario.attemptPolicy ? { attemptPolicy: scenario.attemptPolicy } : {}),
@@ -2789,6 +2801,7 @@ export const composeLayout = (
     ...(relief.water.length > 0 ? { water: relief.water.map(({ water }) => water) } : {}),
     actors: [],
     woodlands: scenario.woodlands,
+    ...(scenario.cover ? { cover: scenario.cover } : {}),
     tracks,
     ...(compounds.length > 0 ? { yards: compounds.map(({ rect }) => rect) } : {}),
     ...(vehicles.length > 0 ? { vehicles } : {}),

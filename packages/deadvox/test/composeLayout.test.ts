@@ -21,6 +21,7 @@ import {
 } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import type { ContentFile, SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
 import { type Rect, rectsOverlap } from '@skelly/engine/internal/core/site.ts';
+import { footprintsTouch, rectFootprint, spawnFootprint } from '@skelly/engine/internal/core/spawnClearance.ts';
 import { STAIR_BODY_HALF_WIDTH, STAIR_BODY_HEIGHT } from '@skelly/engine/internal/core/stairFlight.ts';
 import { templateBodySpace } from '@skelly/engine/internal/core/templateSpatial.ts';
 import type { Placement, Turn } from '@skelly/engine/internal/core/templates.ts';
@@ -507,8 +508,8 @@ it('admits composed anchors against resolved low-density cover before applying t
   tuning.vegetation.openDensity = 0.3;
   tuning.vegetation.forestDensityField = { wavelengthMetres: 8, seedSalt: 0, floor: 1, gain: 0, ceiling: 1 };
   tuning.vegetation.regionProfiles = {
-    forest: { density: 1, edgeWavelengthMetres: 8, edgeVariationMetres: 0, treeMix: ['broadleaf'] },
-    field: { density: 0, edgeWavelengthMetres: 8, edgeVariationMetres: 0, treeMix: ['young'] },
+    forest: { density: 1, treeMix: ['broadleaf'] },
+    field: { density: 0, treeMix: ['young'] },
   };
   const polygon: [number, number][] = [
     [-80, -80],
@@ -529,6 +530,31 @@ it('admits composed anchors against resolved low-density cover before applying t
     scenario.anchors[0]!.kind === 'cell' ? scenario.anchors[0]!.at : undefined,
   );
   scenario.woodlands = scenario.woodlands.slice(0, 1);
+  expect(() => composeLayout(11, registry, scenario)).toThrow('anchor "field-arrival" could not resolve');
+});
+
+it('admits composed anchors against the cover its relief rules give, and keeps the rules in the composed layout', () => {
+  const scenario = scenarioFixture();
+  const { registry } = load(scenario);
+  const tuning = [...registry.siteGeneration.values()][0]!;
+  tuning.vegetation.forestDensityField = { wavelengthMetres: 8, seedSalt: 0, floor: 1, gain: 0, ceiling: 1 };
+  tuning.vegetation.regionProfiles = {
+    forest: { density: 1, treeMix: ['broadleaf'] },
+    field: { density: 0, treeMix: ['young'] },
+  };
+  const coverOf = (profile: string): NonNullable<ComposedSiteDef['cover']> => ({
+    slopeStepMetres: 2,
+    breakup: { wavelengthMetres: 40, heightMetres: 0, slope: 0, waterMetres: 0 },
+    rules: [{ id: 'all', classes: [profile] }],
+  });
+  scenario.cover = coverOf('field');
+  scenario.anchors = [
+    { ...edgeAnchor('field-arrival'), kind: 'cell', at: [-158, 1, -158], minDistance: 0, clearOf: ['woodland'] },
+  ];
+  const result = composeLayout(11, registry, scenario);
+  expect(result.layout.cover).toEqual(scenario.cover);
+  expect(result.anchors['field-arrival']).toBeDefined();
+  scenario.cover = coverOf('forest');
   expect(() => composeLayout(11, registry, scenario)).toThrow('anchor "field-arrival" could not resolve');
 });
 
@@ -1574,10 +1600,10 @@ it("stands a compound's occupants a placement apron off each of its children, so
       .filter((_building, index) => composition.buildings[index]?.role === 'compound')
       .map((building) => buildingFootprint(registry, building))
       .map(({ x0, z0, x1, z1 }) => ({ x0: x0 - apron, z0: z0 - apron, x1: x1 + apron, z1: z1 + apron }));
-    for (const { position } of layout.actors) {
-      const spot: Rect = { x0: position[0], z0: position[2], x1: position[0] + 0.5, z1: position[2] + 0.5 };
+    for (const { type, position } of layout.actors) {
+      const body = spawnFootprint(registry.actors.get(type)!, 1, position[0], position[2]);
       expect(
-        kept.some((rect) => rectsOverlap(rect, spot)),
+        kept.some((rect) => footprintsTouch(body, rectFootprint(rect))),
         `seed ${seed} occupant at ${position}`,
       ).toBe(false);
       stood += 1;
