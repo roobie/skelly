@@ -8,6 +8,7 @@ read_if:
   - you change the crane truck, its lifting rule or the troop carrier's crew space or stowage
   - you pick a real vehicle as the reference for a new one
   - you change what a fuel tank holds, or fill a parked vehicle's tank
+  - you stow a vessel in a vehicle's load-out, or change how full a stowed vessel comes
   - you park a vehicle in a layout or change the ground a parked vehicle stands on
 ---
 
@@ -140,6 +141,17 @@ slot accepts, read from both models, so the hook made for a tool takes any tool 
 because items keep no bounds yet. The factory load-out is the game's own, since the release's kit is not all in the game
 (`packages/mods/skelly.ground-vehicles/fire-engine.jsonnet`, `fireEngineStowed`), and a slot that will not seat it
 stops the spawn, as required furniture stock does.
+
+A vessel the load-out stows comes as full as a draw from its fitting's spread, so a found vehicle's jerry can holds
+whatever it was left with rather than a factory-full can. Every stowed vessel that leaves its factory holding liquid
+needs a spread, and validation refuses a load-out without one, so no new vehicle gets a full can by forgetting the rule
+(`packages/engine/src/core/vehicleBlueprint.ts`, `stowedFillIssues`). The draw is keyed by the world seed and by the
+vehicle's placement, the fitting and the slot, never by build order, so one world always builds the same load-out and
+adding a fitting shifts no other can (`packages/engine/src/core/fill.ts`, `loadOutFillStreamId`). The drawn level is
+the can's own state from then on, kept by the save like a fill the player pours. A parked vehicle's placement sets what
+its own fittings hold, such as the Holdout 4×4's low tank, and never what its load-out stows: the placement sets the
+vehicle's state, and the kit in its pockets follows the blueprint. A start that needs a known can level puts the can in
+its own kit, whose fill it sets.
 
 A fitted container is opened from the inventory's surroundings like a bag in a pile, because what is in reach is one
 list however it got there (`packages/engine/src/core/reach.ts`, `vehicleContainers`). A site `behind` a closure keeps
