@@ -2472,9 +2472,7 @@ rests on the ground rather than its soles. See `packages/engine/src/core/wornFig
 Head gear can sit in front of the eyes, so the player should see what they look
 through. Worn visors and NVG are physical worn geometry, so they share world
 depth and clipping and read the same in every view. The camera-effect visor
-remains until the framework refactor (#1532); the earlier world-geometry attempt
-lives at PR #1369's old head `5836ac87b` and can supply ideas but is too old to
-reuse. Optical strength belongs to content rather than a HUD setting because it
+remains until the framework refactor (#1532). Optical strength belongs to content rather than a HUD setting because it
 describes the worn item. See `packages/presentation/src/render/hands.ts`, `HeldItems`, and
 [Character](#character).
 
@@ -4408,12 +4406,10 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   `MobActorMeshes.syncActor`, `test/runnerRenderContinuity.test.ts`,
   `runEngagement`, and `test/mobActors.test.ts`, `MobActorMeshes`.
 - **Far zombie bodies draw at full detail:** a coarser mesh for distant bodies
-  cut submitted geometry but showed no repeatable whole-frame GPU saving, at two
-  crowd sizes under fixed and adaptive render scale (closed branch
-  `deadvox/far-actor-lod`). Any later coarse path keeps the full skeleton, parts
-  and joint contacts, so severing and stump gore work at any distance, and
-  crawlers keep full detail. Revisit when a frame profile shows far-body cost
-  (#1273).
+  cuts submitted geometry but saves no repeatable whole-frame GPU time. Any later
+  coarse path keeps the full skeleton, parts and joint contacts, so severing and
+  stump gore work at any distance, and crawlers keep full detail. Revisit when a
+  frame profile shows far-body cost (#1273).
 - **Sun shadows:** Favor a stable edge near the player over sharp shadows far
   beyond them. The remaining jaggedness is accepted; do not pursue further
   refinement without a new decision. See `packages/presentation/src/render/shadows.ts`,
