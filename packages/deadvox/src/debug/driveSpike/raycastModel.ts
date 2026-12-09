@@ -4,6 +4,7 @@ import {
   beltRate,
   brakeTorque,
   couplingsOf,
+  creepPush,
   creepRecovery,
   type DriveReading,
   groundedTrackMates,
@@ -87,13 +88,14 @@ interface Footing {
 
 /**
  * What one tyre has to work with: the slide across it that it answers and the most sideways impulse that may stop
- * that, the speed along it that wins back a standing tyre's creep, the force pressing it down and how many wheels
- * share the ground.
+ * that, the speed along it that wins back a standing tyre's creep and the push its strained tread adds along it, the
+ * force pressing it down and how many wheels share the ground.
  */
 interface TyreGrab {
   readonly across: number;
   readonly sideCap: number;
   readonly winBack: number;
+  readonly treadPush: number;
   readonly pressing: number;
   readonly grounded: number;
 }
@@ -465,32 +467,42 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
 
   /**
    * The slide across a tyre that it answers, the ground's own and what wins back its creep, with the most sideways
-   * impulse that may stop that; and the speed along the tyre that wins back its creep that way.
+   * impulse that may stop the ground's slide and let the strained tread push on top; and the speed along the tyre that
+   * wins back its creep that way, with what its tread pushes along.
    */
-  const slideOf = (frame: BodyFrame, contact: WheelContact, motion: TyreMotion) => {
+  const slideOf = (frame: BodyFrame, contact: WheelContact, motion: TyreMotion, pressing: number) => {
     const { axle } = tyreAxes(frame, contact);
-    const recovery = creepRecovery(creeps[contact.index]!, world.timestep);
-    const across = motion.across + recovery.across;
+    const { tyre } = car.wheels[contact.index]!;
+    const creep = creeps[contact.index]!;
+    const recovery = creepRecovery(tyre, creep);
+    const tread = creepPush(tyre, pressing, creep);
+    const sideMass = effectiveMass(frame, contact.point, axle) * sideDamping;
     return {
-      across,
-      sideCap: Math.abs(across) * effectiveMass(frame, contact.point, axle) * sideDamping,
+      across: motion.across + recovery.across,
+      sideCap: Math.abs(motion.across * sideMass - tread.across * world.timestep),
       winBack: recovery.along,
+      treadPush: tread.along,
     };
   };
 
-  /** What a wheel's tyre has under it: the speed it answers and the car's share of mass along it, and the tyre's push by its rim's speed. */
-  const groundUnder = (
-    frame: BodyFrame,
-    contact: WheelContact,
-    { across, winBack, pressing, grounded }: TyreGrab,
-  ): WheelGround => {
+  /** The speed along a tyre that it answers: the ground's own and what wins back its creep. */
+  const answeredAlong = (frame: BodyFrame, contact: WheelContact, { winBack }: TyreGrab): number =>
+    speedAt(contact.point, tyreAxes(frame, contact).forward) + winBack;
+
+  /**
+   * What a wheel's tyre has under it: the speed its push may stop, which the strained tread's own push carries on past,
+   * and the car's share of mass along it; and the tyre's push by its rim's speed.
+   */
+  const groundUnder = (frame: BodyFrame, contact: WheelContact, grab: TyreGrab): WheelGround => {
+    const { across, treadPush, pressing, grounded } = grab;
     const { forward } = tyreAxes(frame, contact);
-    const along = speedAt(contact.point, forward) + winBack;
+    const carMassKg = effectiveMass(frame, contact.point, forward) / grounded;
+    const answered = answeredAlong(frame, contact, grab);
     const { tyre } = car.wheels[contact.index]!;
     return {
-      along,
-      carMassKg: effectiveMass(frame, contact.point, forward) / grounded,
-      push: (rimSpeed) => tyreForce(tyre, pressing, { along, across, surface: rimSpeed }).along,
+      along: speedAt(contact.point, forward) - (treadPush * world.timestep) / carMassKg,
+      carMassKg,
+      push: (rimSpeed) => tyreForce(tyre, pressing, { along: answered, across, surface: rimSpeed }).along,
     };
   };
 
@@ -506,8 +518,9 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     const ground = groundUnder(frame, contact, load);
     const applied = wheelTorques(input, index);
     const surface = heldRate(wheelOf(index), applied, world.timestep) * radii[index]!;
+    const along = answeredAlong(frame, contact, load);
     const sliding = clamp(
-      tyreForce(car.wheels[index]!.tyre, pressing, { along: ground.along, across, surface }).across * world.timestep,
+      tyreForce(car.wheels[index]!.tyre, pressing, { along, across, surface }).across * world.timestep,
       -sideCap,
       sideCap,
     );
@@ -592,7 +605,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const motions = contacts.map((contact) => motionAt(frame, contact));
       creepOver(frame, contacts);
-      const slides = contacts.map((contact, at) => slideOf(frame, contact, motions[at]!));
+      const slides = contacts.map((contact, at) => slideOf(frame, contact, motions[at]!, pressings[at]!));
       const { demand, weights } = driveRequest(car, input, powertrain?.astern ?? false);
       const isGrounded = (index: number) => contacts.some((contact) => contact.index === index);
       // A wheel the belt holds is on the ground as far as the gearbox is concerned: the belt is.

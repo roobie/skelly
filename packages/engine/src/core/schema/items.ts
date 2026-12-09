@@ -865,7 +865,7 @@ const VehicleBrakeSchema = strictObject({
 
 export type VehicleBrake = InferOutput<typeof VehicleBrakeSchema>;
 
-/** How one direction of a tyre grips: the friction it peaks at, and the slip at which it does. */
+/** How one direction of a tyre grips: the friction it peaks at, the slip at which it does, and how far its tread yields. */
 const TyreAxisSchema = strictObject({
   /** The largest force in this direction, as a multiple of the load pressing the tyre down. */
   friction: Positive,
@@ -874,6 +874,12 @@ const TyreAxisSchema = strictObject({
    * than the ground; across it, the tangent of the angle between where it points and where it travels.
    */
   peakSlip: Positive,
+  /**
+   * How far the tyre rolls or is pushed in this direction, in metres, before its force builds to most of what its slip
+   * asks: the tread yields that far before the contact slides. A standing tyre holds a slope by it
+   * (`src/core/vehicleTyres.ts`, `tyreCreep`).
+   */
+  relaxationMetres: Positive,
 });
 
 /**

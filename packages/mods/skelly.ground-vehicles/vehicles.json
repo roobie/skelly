@@ -3845,11 +3845,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.94999999999999996,
-            "peakSlip": 0.14000000000000001
+            "peakSlip": 0.14000000000000001,
+            "relaxationMetres": 0.29999999999999999
           },
           "longitudinal": {
             "friction": 1.05,
-            "peakSlip": 0.12
+            "peakSlip": 0.12,
+            "relaxationMetres": 0.29999999999999999
           }
         },
         "tyreVoice": {
@@ -4644,11 +4646,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.69999999999999996,
-            "peakSlip": 0.16
+            "peakSlip": 0.16,
+            "relaxationMetres": 0.45000000000000001
           },
           "longitudinal": {
             "friction": 0.75,
-            "peakSlip": 0.12
+            "peakSlip": 0.12,
+            "relaxationMetres": 0.45000000000000001
           }
         },
         "tyreVoice": {
@@ -7080,11 +7084,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.75,
-            "peakSlip": 0.17999999999999999
+            "peakSlip": 0.17999999999999999,
+            "relaxationMetres": 0.34999999999999998
           },
           "longitudinal": {
             "friction": 0.80000000000000004,
-            "peakSlip": 0.14000000000000001
+            "peakSlip": 0.14000000000000001,
+            "relaxationMetres": 0.34999999999999998
           }
         },
         "tyreVoice": {
@@ -7443,11 +7449,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.75,
-            "peakSlip": 0.17999999999999999
+            "peakSlip": 0.17999999999999999,
+            "relaxationMetres": 0.34999999999999998
           },
           "longitudinal": {
             "friction": 0.80000000000000004,
-            "peakSlip": 0.14000000000000001
+            "peakSlip": 0.14000000000000001,
+            "relaxationMetres": 0.34999999999999998
           }
         },
         "tyreVoice": {
@@ -8785,11 +8793,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.5,
-            "peakSlip": 0.29999999999999999
+            "peakSlip": 0.29999999999999999,
+            "relaxationMetres": 0.45000000000000001
           },
           "longitudinal": {
             "friction": 1,
-            "peakSlip": 0.10000000000000001
+            "peakSlip": 0.10000000000000001,
+            "relaxationMetres": 0.45000000000000001
           }
         }
       },
@@ -8863,11 +8873,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.5,
-            "peakSlip": 0.29999999999999999
+            "peakSlip": 0.29999999999999999,
+            "relaxationMetres": 0.45000000000000001
           },
           "longitudinal": {
             "friction": 1,
-            "peakSlip": 0.10000000000000001
+            "peakSlip": 0.10000000000000001,
+            "relaxationMetres": 0.45000000000000001
           }
         }
       },
@@ -9434,11 +9446,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.75,
-            "peakSlip": 0.17999999999999999
+            "peakSlip": 0.17999999999999999,
+            "relaxationMetres": 0.34999999999999998
           },
           "longitudinal": {
             "friction": 0.80000000000000004,
-            "peakSlip": 0.14000000000000001
+            "peakSlip": 0.14000000000000001,
+            "relaxationMetres": 0.34999999999999998
           }
         },
         "tyreVoice": {
@@ -10690,11 +10704,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.69999999999999996,
-            "peakSlip": 0.16
+            "peakSlip": 0.16,
+            "relaxationMetres": 0.45000000000000001
           },
           "longitudinal": {
             "friction": 0.75,
-            "peakSlip": 0.12
+            "peakSlip": 0.12,
+            "relaxationMetres": 0.45000000000000001
           }
         },
         "tyreVoice": {
@@ -11104,11 +11120,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.69999999999999996,
-            "peakSlip": 0.16
+            "peakSlip": 0.16,
+            "relaxationMetres": 0.45000000000000001
           },
           "longitudinal": {
             "friction": 0.75,
-            "peakSlip": 0.12
+            "peakSlip": 0.12,
+            "relaxationMetres": 0.45000000000000001
           }
         },
         "tyreVoice": {

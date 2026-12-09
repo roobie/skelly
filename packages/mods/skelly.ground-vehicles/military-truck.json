@@ -512,11 +512,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.69999999999999996,
-            "peakSlip": 0.16
+            "peakSlip": 0.16,
+            "relaxationMetres": 0.45000000000000001
           },
           "longitudinal": {
             "friction": 0.75,
-            "peakSlip": 0.12
+            "peakSlip": 0.12,
+            "relaxationMetres": 0.45000000000000001
           }
         },
         "tyreVoice": {

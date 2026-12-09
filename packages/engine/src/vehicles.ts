@@ -51,6 +51,7 @@ export {
   type WheelCoupling,
 } from './core/vehicleSuspension.ts';
 export {
+  creepPush,
   creepRecovery,
   NO_CREEP,
   type TyreCreep,

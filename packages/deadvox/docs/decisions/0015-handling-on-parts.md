@@ -123,7 +123,16 @@ would shove a parked car downhill. A tyre standing on a slope yields a little ea
 under a slip law that needs a slide to make force, so it keeps what it has yielded and
 pushes back by it (`packages/engine/src/core/vehicleTyres.ts`, `tyreCreep`), read from how
 far the body moved and not from its velocity: the solver adds gravity in parts through a
-step, and a body at rest ends each step with a share of it that it never moves by.
+step, and a body at rest ends each step with a share of it that it never moves by. What it
+keeps is its tread's strain, a spring whose length is the tyre's relaxation length, which
+the tyre part states (`packages/engine/src/core/schema/items.ts`, `VehicleTyreSchema`),
+because a real tyre's strain does not depend on the rate a solver steps it at. The
+spring's push acts on top of the impulse that stops the tyre's motion
+(`packages/engine/src/core/vehicleTyres.ts`, `creepPush`), so a held car comes to rest
+where the spring meets the pull on it at any step rate, and gives back no more than it
+stored. The speed below which a tyre counts as standing is not tyre data but a switch
+between the two readings of one tyre, so it stays in the engine
+(`packages/engine/src/core/vehicleTyres.ts`, `STANDING_SPEED`).
 
 Steered wheels turn about one centre on the line of the unsteered axles
 (`packages/engine/src/core/vehicleSteering.ts`, `steeringOf`), found from where the wheels

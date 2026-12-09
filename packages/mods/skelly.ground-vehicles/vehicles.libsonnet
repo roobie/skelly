@@ -160,14 +160,31 @@ local siteName(id) =
     },
   },
   // How a family of tyre grips (`packages/engine/src/core/schema/items.ts`, `VehicleTyreSchema`): the friction each
-  // direction peaks at as a multiple of the load, and the slip it peaks at. A wheel names its family rather than its own
-  // figures, so one change retunes them all; a part unlike its family authors its own.
+  // direction peaks at as a multiple of the load, the slip it peaks at, and its relaxation length. A wheel names its
+  // family rather than its own figures, so one change retunes them all; a part unlike its family authors its own.
+  // A tyre's relaxation length is of the order of its wheel's radius at its nominal load (Pacejka, "Tyre and Vehicle
+  // Dynamics", 2nd ed., SAE 2006, p. 22, ISBN 978-0-7680-1702-1), and measured ones run from about 0.12 to 0.45 m,
+  // longer for heavier loads; so each family takes about its wheels' radius, held within that range.
   tyres:: {
-    road: { longitudinal: { friction: 1.05, peakSlip: 0.12 }, lateral: { friction: 0.95, peakSlip: 0.14 } },
-    allTerrain: { longitudinal: { friction: 0.8, peakSlip: 0.14 }, lateral: { friction: 0.75, peakSlip: 0.18 } },
-    heavy: { longitudinal: { friction: 0.75, peakSlip: 0.12 }, lateral: { friction: 0.7, peakSlip: 0.16 } },
-    // A track grips along its run as well as a tyre, and scrubs across it far more freely, which is how a build turns on it.
-    track: { longitudinal: { friction: 1.0, peakSlip: 0.1 }, lateral: { friction: 0.5, peakSlip: 0.3 } },
+    road: {
+      longitudinal: { friction: 1.05, peakSlip: 0.12, relaxationMetres: 0.3 },
+      lateral: { friction: 0.95, peakSlip: 0.14, relaxationMetres: 0.3 },
+    },
+    allTerrain: {
+      longitudinal: { friction: 0.8, peakSlip: 0.14, relaxationMetres: 0.35 },
+      lateral: { friction: 0.75, peakSlip: 0.18, relaxationMetres: 0.35 },
+    },
+    heavy: {
+      longitudinal: { friction: 0.75, peakSlip: 0.12, relaxationMetres: 0.45 },
+      lateral: { friction: 0.7, peakSlip: 0.16, relaxationMetres: 0.45 },
+    },
+    // A track grips along its run as well as a tyre, and scrubs across it far more freely, which is how a build turns on
+    // it. Its belt has no measured relaxation length; its road wheels carry a heavy build's load, so it takes the heavy
+    // tyre's.
+    track: {
+      longitudinal: { friction: 1.0, peakSlip: 0.1, relaxationMetres: 0.45 },
+      lateral: { friction: 0.5, peakSlip: 0.3, relaxationMetres: 0.45 },
+    },
   },
   // The part a tyre family gives to a wheel or track.
   tyred(tyre):: { vehicle+: { tyre: tyre } },
