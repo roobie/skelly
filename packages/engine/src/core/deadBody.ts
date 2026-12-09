@@ -1,10 +1,13 @@
 import type { Actor } from './actorState.ts';
+import type { EntitySpec } from './blockEntities.ts';
+import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { FUSED_MASS_FIGURE_SEED } from './fusedMassFigure.ts';
 import { type Item, type ItemState, restoreItem, snapshotItem } from './items.ts';
 import type { WornItems } from './itemTree.ts';
 import type { Body } from './physics.ts';
+import { humanProneSearchBody } from './proneBody.ts';
 import { humanBodyDimensions } from './spawnClearance.ts';
 import { validateWornState } from './wornState.ts';
 
@@ -115,3 +118,19 @@ export const deadActor = (id: number, actorId: number, actor: Actor, rotAtSimTim
   actor.carry.splice(0);
   return record;
 };
+
+/** An authored corpse seeds its body centred on its piece's footprint, at the piece's feet, and leaves no piece. */
+export const authoredBodyPos = ({ pos, size }: Pick<EntitySpec, 'pos' | 'size'>): Vec3 => [
+  pos[0] + size[0] / 2,
+  pos[1],
+  pos[2] + size[2] / 2,
+];
+
+/** The box a human figure's body is searched in, wherever it settled within its drift. */
+export const humanBodySearchBox = (registry: Registry, figure: string, pos: Vec3, blockSize: number): Body =>
+  humanProneSearchBody(
+    { figure: registry.figures.get(figure)!, models: registry.models },
+    pos,
+    blockSize,
+    claimed(registry.inventory, 'player')!.deadBodies.driftMetres,
+  );

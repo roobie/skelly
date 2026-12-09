@@ -2,6 +2,7 @@ import { BlockEntities, type BlockEntity } from './blockEntities.ts';
 import type { CitySite } from './citySite.ts';
 import { worldOpaque, worldSolid } from './collision.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
+import { authoredBodyPos, humanBodySearchBox } from './deadBody.ts';
 import { raycast } from './raycast.ts';
 import { pileDistance, reachTuning } from './reach.ts';
 import { makeScale } from './scale.ts';
@@ -289,11 +290,52 @@ export class ScenarioRouteSpace {
   }
 
   visibleReach(point: Readonly<Vec3>, entity: BlockEntity): boolean {
+    const high = entity.pos.map((value, axis) => value + entity.size[axis]!) as Vec3;
+    return this.visibleBoxReach(point, entity.pos, high, entity);
+  }
+
+  /**
+   * Whether the fixed holder at `at` shows a face within reach of `point`, as play reaches it: its furniture piece, or
+   * the body an authored corpse seeds there in place of a piece. Undefined where no holder stands, as at a ground
+   * source.
+   */
+  holderReach(point: Readonly<Vec3>, at: Readonly<Vec3>): boolean | undefined {
+    this.blocked(Math.floor(at[0]), Math.floor(at[1]), Math.floor(at[2]));
+    const entity = this.entities.at(...(at as Vec3));
+    if (entity) {
+      return this.visibleReach(point, entity);
+    }
+    const spawn = this.site
+      .furnitureIn(toChunk(at[0]), toChunk(at[2]))
+      .find(({ spec }) => spec.pos.every((value, axis) => value === at[axis]));
+    const corpse = spawn && this.site.registry.furniture.get(spawn.spec.type)?.corpse;
+    if (!corpse) {
+      return undefined;
+    }
+    const body = humanBodySearchBox(
+      this.site.registry,
+      corpse.figure,
+      authoredBodyPos(spawn.spec),
+      TEMPLATE_BLOCK_SIZE,
+    );
+    const { pos, halfWidth, height } = body;
+    return this.visibleBoxReach(
+      point,
+      [pos[0] - halfWidth, pos[1], pos[2] - halfWidth],
+      [pos[0] + halfWidth, pos[1] + height, pos[2] + halfWidth],
+    );
+  }
+
+  /** Chest to the nearest point of a box, along a clear line that the box's own piece, if any, does not block. */
+  private visibleBoxReach(
+    point: Readonly<Vec3>,
+    low: Readonly<Vec3>,
+    high: Readonly<Vec3>,
+    entity?: BlockEntity,
+  ): boolean {
     const { chestHeightMetres, reachMetres } = reachTuning(this.site.registry);
     const chest: Vec3 = [point[0], point[1] + chestHeightMetres / TEMPLATE_BLOCK_SIZE, point[2]];
-    const target = chest.map((value, axis) =>
-      Math.max(entity.pos[axis]!, Math.min(value, entity.pos[axis]! + entity.size[axis]!)),
-    ) as Vec3;
+    const target = chest.map((value, axis) => Math.max(low[axis]!, Math.min(value, high[axis]!))) as Vec3;
     return this.visibleTarget(chest, target, reachMetres, entity);
   }
 

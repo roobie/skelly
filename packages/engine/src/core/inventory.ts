@@ -13,7 +13,15 @@ import type { ItemDef, RecipeDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal, RefusalError } from './coreText.ts';
 import type { WorkPlan } from './crafting.ts';
-import { type DeadBody, type DeadBodyState, deadActor, restoreDeadBody, snapshotDeadBody } from './deadBody.ts';
+import {
+  authoredBodyPos,
+  type DeadBody,
+  type DeadBodyState,
+  deadActor,
+  humanBodySearchBox,
+  restoreDeadBody,
+  snapshotDeadBody,
+} from './deadBody.ts';
 import {
   disassemblyLiquidOutputs,
   disassemblyOutputs,
@@ -89,7 +97,6 @@ import { knownItemSlot, slotsReason } from './magazine.ts';
 import { type Modifier, modified } from './modifiers.ts';
 import { countText, volumeText } from './numberText.ts';
 import type { PartServicePlan } from './partService.ts';
-import { humanProneSearchBody } from './proneBody.ts';
 import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork } from './rubble.ts';
 import type { WearSlot } from './schema.ts';
 import type { FurnitureSpawn } from './site.ts';
@@ -355,12 +362,7 @@ export class Inventory {
   };
   deadBodySearchBody(record: DeadBody, blockSize: number) {
     return 'figure' in record.look
-      ? humanProneSearchBody(
-          { figure: this.registry.figures.get(record.look.figure)!, models: this.registry.models },
-          record.body.pos,
-          blockSize,
-          claimed(this.registry.inventory, 'player')!.deadBodies.driftMetres,
-        )
+      ? humanBodySearchBox(this.registry, record.look.figure, record.body.pos, blockSize)
       : this.deadBodyProxy(record);
   }
   downedBodyProxy: (actor: Actor) => import('./physics.ts').Body = (actor) => actor.body;
@@ -1045,7 +1047,7 @@ export class Inventory {
       rotAtSimTimestamp: claimed(this.registry.inventory, 'player')!.deadBodies.rotSimSeconds,
       look: { figure: authored.figure, type: spec.type },
       body: {
-        pos: [spec.pos[0] + spec.size[0] / 2, spec.pos[1], spec.pos[2] + spec.size[2] / 2],
+        pos: authoredBodyPos(spec),
         vel: [0, 0, 0],
         ...humanBodyDimensions(1),
         onGround: false,
