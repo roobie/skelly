@@ -127,7 +127,8 @@ follow #2350. `test/holdoutCompounds.test.ts` proves of every large site that it
 that its perimeter and every inner barrier are shut but for their openings, and that every building's
 entrance is reachable through each gate alone; and of the run that each great prize stands exactly
 once, in its large site, and ranks a tier above any other building there, so the prize stays the
-find worth the crossing.
+find worth the crossing. It walks each plan alone on one cell; the whole-cell check needs the whole
+land composed, so it runs only under the sweep gate (`AGENTS.md`, "Tests").
 
 The military complex is the army's camp behind a chain-link fence. Its plan follows how garrison
 compounds are laid out: a living half by the main gate, with a guardhouse beside the road in,
@@ -155,11 +156,15 @@ second barrier, that hides it from the grounds but for its gate, which stands on
 gate, so the laboratory's steel door is seen down the length of the campus before it is reached. A
 service door in the wall from the utility yard is the other way to the prize: the separate route for
 supplies and waste that containment laboratories keep apart from the staff's. Each building carries
-its own work site's loot; the pens hold no loot, only what was kept in them. The holding pen at their
-far end cages an amalgam on purpose, too big for its gateway: a horror seen through the mesh rather
-than a fight, so the campus stays stranger than the complex and quieter. See
+its own work site's loot; the pens hold no loot, only what was kept in them. The holding pen at the end
+of their lane cages an amalgam on purpose, too big for its gateway: a horror seen through the mesh rather
+than a fight, so the campus stays stranger than the complex and quieter. A thrust passes chain-link, so
+a stand-off rail round the cage keeps every place a player stands beyond the amalgam's reach, and the
+fight starts only when a player shoots over it. See
 `mods/skelly.deadvox.scenario.holdout/holdout-research-campus.libsonnet`. To review it by eye, use
-`mods/skelly.deadvox.scenario.holdout.research-campus-look/README.md`, "Holdout research campus look".
+`mods/skelly.deadvox.scenario.holdout.research-campus-look/README.md`, "Holdout research campus look",
+and for the holding pen's stand-off by play,
+`mods/skelly.deadvox.scenario.holdout.holding-pen-look/README.md`, "Holdout holding pen look".
 
 ## Site placement and the start
 
@@ -169,8 +174,8 @@ fit; and the start must sit mid-sheet so its kit map covers the land around it. 
 centre of the bounds. A cell grid aligned to the bounds puts that centre on four cell corners, and a placement's
 position is its building's corner, so the home lies within one of the four middle cells rather than across them. Map
 size and cell size are content. See `packages/engine/src/core/schema/scenarios.ts`,
-`PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/holdoutStart.test.ts` for the property that the start
-lies on its kit sheet.
+`PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/composedHoldout.test.ts` for the properties that the
+home stands at the centre and the start lies on its kit sheet.
 
 The start offers a worn 4x4 parked beside the shelter on a few litres of fuel. It is a resource made to fail: it
 carries the player out and back a few times rather than becoming the run's transport. Its fuel runs out once engines
@@ -249,8 +254,9 @@ so judging the breach and condition does not require a supply trip or surviving 
 The plant is the home: the shelter plot and the plant's hall stand together as one home compound, which the start ask
 places as one building. A home apart from its most valuable installation would split what the player defends between
 two places a trip apart, and the waves the plant draws would come to a spot the player does not live in. One building
-is also one grid, so the plant powers the home's equipment with no cable, and nothing beyond the compound draws on it;
-see `docs/electricity.md`, "Authored building wiring", for the grid rule and what carries power between grids.
+is also one grid, so the plant powers the home's equipment with no cable, and nothing beyond the compound draws on it
+until the player carries power out. A powered piece set down elsewhere in the compound stays on its grid, and the
+plant's stores carry a cable for reaching beyond it; see `docs/electricity.md`, "Wiring", and `docs/electricity.md`, "Cable".
 
 The compound is its own assembly of the shared breached plot and the plant's hall, not a Holdout fork of the plot, so
 the plot stays the shared building the condition look compares with its intact twin. The hall stands beside the
@@ -260,8 +266,10 @@ home. See `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet` and
 
 A floodlight stands in the open by the hall's door, on the plant's grid, so the restored plant lights the ground the
 player defends. It also draws waves, so lighting the yard trades seeing for being seen; see
-`holdout.md`, "Waves and attention". It is mounted fixed, and the player cannot build one until #2337: only an
-authored placement is wired, so a moved or built floodlight would stand dark. See
+`holdout.md`, "Waves and attention". It is mounted fixed, so the yard always has its light. The player can build
+more; one set down in the open stands outside every building and takes a cable to light, as any piece does; see
+`docs/electricity.md`, "Cable", and `packages/mods/skelly.electric-power/electric-power-items.jsonnet`,
+`build_floodlight`. See
 `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet`, `floodlight`, for where it stands, and
 `mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `floodlightPad`, for the piece.
 
@@ -339,7 +347,7 @@ neither inspecting nor running the plant can alter it.
 Whether a module's parts let it produce is derived; see
 `packages/engine/src/core/sitePower.ts`, `SitePower.available`. Why it is derived and never
 saved, and why every parts, service, move or ruin change settles power at its
-timestamp first, belongs to `docs/electricity.md`, "Authored building wiring".
+timestamp first, belongs to `docs/electricity.md`, "Wiring".
 
 Plant service takes the parts path in `DESIGN.md`, "World repair selection": one job
 removes or fits one part and lives in the piece's work slot, so the shared review, explicit
@@ -470,7 +478,7 @@ accessible blip follows `INTERFACE.md`, "Condition".
 
 The module panel's load gauge reads its grid, not the module, so it stands on its own plate
 beside the condition dial rather than replacing it; its reasons are in `docs/electricity.md`,
-"Authored building wiring". Visual acceptance uses the isolated starts in
+"Wiring". Visual acceptance uses the isolated starts in
 
 `mods/skelly.deadvox.scenario.test-house.plant-instruments-look/README.md`, "Plant-instrument look", so BR judges mounting and readability without completing the restoration loop.
 

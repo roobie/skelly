@@ -706,9 +706,15 @@
               "template": "industry_goods_shed_build"
             },
             {
-              "at": [5, 12],
-              "id": "specimen_pens",
+              "at": [2, 4],
+              "id": "holding_pen",
               "rotation": 0,
+              "template": "campus_holding_pen"
+            },
+            {
+              "at": [10, 33],
+              "id": "specimen_pens",
+              "rotation": 90,
               "template": "campus_specimen_pens"
             },
             {

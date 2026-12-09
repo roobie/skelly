@@ -119,7 +119,8 @@ describe('fixture save/load continuation', () => {
 
   it('loads a closed-window marker from a save and spawns it in the background tier when the window opens', () => {
     const dusk = resolveSpawnTime(registry.dayCycle!, 'dusk');
-    const start = dusk - 60;
+    // Sunset falls between milliseconds, which no authored start does and the site's power clock refuses.
+    const start = Math.floor(dusk) - 60;
     const [cx, cz] = fixtureZombieColumn;
     const pos: [number, number, number] = [cx * 32 + 20, 1, cz * 32 + 20];
     const marker = { type: 'shambler', pos, window: { fromGameTimeOfDay: dusk } };

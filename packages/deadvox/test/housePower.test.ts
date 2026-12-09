@@ -10,7 +10,7 @@ import {
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, makeConfig } from '@skelly/engine/session';
-import { CHUNK, Chunk, createWorldSetup, makeScale, SitePower, type Vec3, World } from '@skelly/engine/world';
+import { CHUNK, Chunk, createWorldSetup, makeScale, SitePower, toChunk, type Vec3, World } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -62,6 +62,22 @@ const registry = {
     [...base.furniture].map(([id, def]) => [id, { ...def, size: [1, 1, 1] as Vec3, shape: undefined }]),
   ),
 };
+// The pieces arrive with their columns, as a streamed site's do, so a destroyed piece reads gone rather than not yet
+// streamed in.
+const inColumn = (cx: number, cz: number) =>
+  devices.filter(({ pos }) => toChunk(pos[0]) === cx && toChunk(pos[2]) === cz);
+const source = {
+  furnitureIn: (cx: number, cz: number) => inColumn(cx, cz).map(({ entitySpec }) => ({ spec: entitySpec!, loot: [] })),
+  lootPointsIn: () => [],
+  supplySourcesIn: () => [],
+  actorsIn: () => [],
+};
+const columns = [
+  [-1, -1],
+  [-1, 0],
+  [0, -1],
+  [0, 0],
+] as const;
 /** A fresh fixture switches its generator on as the player would, unless `asFound` leaves it as found. */
 const fixture = (
   start = 0,
@@ -72,12 +88,7 @@ const fixture = (
   // Generated ground at the floor the session's `isSolid` stands the player on, across the columns around the spawn,
   // so a piece set down in reach lands on it as it would in a streamed world.
   const floor = registry.blockIds.get('stone')!;
-  for (const [cx, cz] of [
-    [-1, -1],
-    [-1, 0],
-    [0, -1],
-    [0, 0],
-  ] as const) {
+  for (const [cx, cz] of columns) {
     const chunk = new Chunk(cx, 0, cz);
     for (let x = 0; x < CHUNK; x++) {
       for (let z = 0; z < CHUNK; z++) {
@@ -112,8 +123,8 @@ const fixture = (
     onRead: () => undefined,
   });
   if (!restore) {
-    for (const device of devices) {
-      session.inventory.furnishSpawn({ spec: device.entitySpec!, loot: [] });
+    for (const [cx, cz] of columns) {
+      session.onColumn(cx, cz, source);
     }
   }
   session.sim.paused = false;
@@ -186,6 +197,7 @@ describe('house supply and player controls', () => {
       inventory: new Inventory(base),
       clock: BASE_CLOCK,
       cycle: BASE_DAY_CYCLE,
+      blockSize: 0.5,
     });
     const ordinaryLoads = loads.filter((device) => !base.furniture.get(device.type)!.charger);
     expect(ordinaryLoads.length).toBeGreaterThan(0);
@@ -223,7 +235,7 @@ describe('house supply and player controls', () => {
     expect(restored.session.power!.isPowered(device)).toBe(true);
   });
 
-  it('draws a moved consumer only where it was wired, keeping its switch on through a save', async () => {
+  it('reads a consumer moved out of every building as not wired in, keeping its switch on through a save', async () => {
     const f = fixture(43_200);
     const lamp = [...f.session.entities.records].find((entity) => base.furniture.get(entity.type)!.power?.light)!;
     const device = devices.find(({ type, pos }) => type === lamp.type && pos.every((v, axis) => v === lamp.pos[axis]))!;
