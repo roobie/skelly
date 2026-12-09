@@ -4,6 +4,7 @@ import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
 import { countText, decimalText, hundredthsText, percentText } from '@skelly/engine/text';
 import {
   type CarriedVehicle,
+  type DriveReading,
   NEUTRAL_GEAR,
   REVERSE_GEAR,
   type VehicleInstance,
@@ -153,6 +154,13 @@ const gearText = (gear: number): string => {
   }
   return gear === NEUTRAL_GEAR ? 'N' : countText(gear);
 };
+
+/** What the readout says of the drive: the gear, the range on a build with two, and the engine's speed. */
+const driveTexts = ({ gear, range, stalled, revs }: DriveReading): string[] => [
+  `gear ${gearText(gear)}`,
+  ...(range ? [`range ${range}`] : []),
+  stalled ? 'stalled' : `${countText(revs)} rpm`,
+];
 
 /**
  * The drive spike's one entry: a Rapier world beside the game's, fed from the simulation's terrain and parked
@@ -386,7 +394,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   const driveText = (spike: SpikeWorld): string[] => {
     const drive = spike.driveReading();
     return [
-      ...(drive ? [`gear ${gearText(drive.gear)}`, drive.stalled ? 'stalled' : `${countText(drive.revs)} rpm`] : []),
+      ...(drive ? driveTexts(drive) : []),
       `throttle ${percentText(spike.driveInput.throttle * 100)}`,
       // A replayed lap's throttle is its recorded opening, which the setting does not shape.
       ...(recorder.kind === 'replaying' ? [] : [`setting ${percentText(controls.throttleSettingPercent)}`]),

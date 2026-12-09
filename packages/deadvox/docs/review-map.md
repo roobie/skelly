@@ -33,7 +33,8 @@ area-samples the same baseline cover as the paper-terrain sampler, not satellite
 pixels, so scattered young trees do not become map symbols. This preview is development
 evidence, not carried-paper completion (#1483). See
 `packages/presentation/src/render/paperMapRender.ts`, `createGroundCoverSampler`, and
-`packages/presentation/src/render/siteMap.ts`, `siteMapPixels`.
+`packages/presentation/src/render/siteMap.ts`, `siteMapPixels`. The topographic view shows standing water in its block
+colour over the height tint, so a site's ponds read where its relief holds them.
 
 ## Destinations
 
@@ -132,8 +133,10 @@ below that; nor does a share of fewer than four built seeds say what most seeds 
 seed is flagged for a gap below that. Both sides count, because a valuable class leans away
 from home and so a prize near the start is the outlier. The half rule scales by itself: a
 rare prize seldom fills half the seeds in any sector, so it flags no gaps, while an
-ordinary class flags every seed with a hole. Each flagged seed links to its map, keeping
-the sweep, so Back returns to the summary.
+ordinary class flags every seed with a hole. The row of every destination also flags a
+seed whose relief left out a form or body of water, naming the rows short, because a left
+out form is no failure of any ask but changes the land a review is judging. Each flagged
+seed links to its map, keeping the sweep, so Back returns to the summary.
 
 A place ask's Placed column shows a dash: a place ask that misses refuses its seed, so it
 is placed on every built seed and only its Refused count varies. The row of every

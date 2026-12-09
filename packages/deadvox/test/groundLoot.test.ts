@@ -1,13 +1,14 @@
 import { authoringIssues, buildRegistry } from '@skelly/engine/content';
 import { lootPointStream, lootPointsByColumn, rollLoot } from '@skelly/engine/internal/core/loot.ts';
+import { PlacementColumns } from '@skelly/engine/internal/core/placementColumns.ts';
 import { groundLootSupplyIssues } from '@skelly/engine/internal/core/placementLoot.ts';
 import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
-import { furnitureOf, lootSourcesOf, type Site, SupplyFootprints } from '@skelly/engine/internal/core/site.ts';
+import { lootSourcesOf, type Site } from '@skelly/engine/internal/core/site.ts';
 import {
   templateGroundLootIssues,
   templateGroundLootReservations,
 } from '@skelly/engine/internal/core/templateSpatial.ts';
-import { compileTemplate, placedPieces, stackTemplate } from '@skelly/engine/internal/core/templates.ts';
+import { compileTemplate, stackTemplate } from '@skelly/engine/internal/core/templates.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
@@ -143,12 +144,13 @@ const fixture = (withFurniture = true, supply: 'table' | 'fixed' = 'table') => {
     turn: 0,
   };
   const points = lootPointsByColumn(lootSourcesOf(registry, 'fixture_site', placement));
+  const columns = new PlacementColumns([placement], [...points.values()].flat());
   const site: Site = {
     terrain: { kind: 'natural' },
     spawn: { pos: [2.5, 1, 3.5], yaw: 0 },
-    supplySourcesIn: (area) => new SupplyFootprints(placedPieces(placement), [...points.values()].flat()).in(area),
+    supplySourcesIn: (area) => columns.supplySourcesIn(area),
     lootPointsIn: (cx, cz) => points.get(`${cx},${cz}`) ?? [],
-    furnitureIn: (cx, cz) => furnitureOf({ registry, seed }, placement, [cx, cz], site.lootPointsIn(cx, cz)),
+    furnitureIn: (cx, cz) => columns.furnitureIn({ registry, seed }, [cx, cz], site.lootPointsIn(cx, cz)),
     actorsIn: () => [],
   };
   const session = (restore?: Readonly<SaveSnapshot>) =>

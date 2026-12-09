@@ -5,9 +5,9 @@ import { bashBlock } from '@skelly/engine/internal/core/blockDamage.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { bindReach } from '@skelly/engine/internal/core/reach.ts';
 import { rubbleBlockIds } from '@skelly/engine/internal/core/rubble.ts';
-import { furnitureOf } from '@skelly/engine/internal/core/site.ts';
+import { furnitureSpawns, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { createSupport } from '@skelly/engine/internal/core/structureSupport.ts';
-import { type Placement, placedBlockAt, placedPieces } from '@skelly/engine/internal/core/templates.ts';
+import { type Placement, placedBlockAt } from '@skelly/engine/internal/core/templates.ts';
 import { playerTuning } from '@skelly/engine/internal/game/player.ts';
 import { doorPlan, Inventory } from '@skelly/engine/inventory';
 import {
@@ -281,9 +281,7 @@ describe('authored debug scenario mod', () => {
     const room = layout.buildings.find(({ template }) => template === 'test_house_build_kit')!;
     const placement = placementOf(registry, room, layout.lootContext);
     const inventory = new Inventory(registry);
-    const columns = new Set(placedPieces(placement).map(({ pos }) => `${toChunk(pos[0])},${toChunk(pos[2])}`));
-    const doors = [...columns]
-      .flatMap((column) => furnitureOf({ seed: 1, registry }, placement, column.split(',').map(Number) as never, []))
+    const doors = furnitureSpawns({ seed: 1, registry }, placedFurniture(placement), [])
       .map(({ spec }) => inventory.entities.add(spec)!)
       .filter((entity) => entity.boarding);
     expect(doors.length).toBeGreaterThan(0);
@@ -327,9 +325,7 @@ describe('authored debug scenario mod', () => {
     const room = layout.buildings.find(({ template }) => template === 'test_house_window_kit')!;
     const placement = placementOf(registry, room, layout.lootContext);
     const inventory = new Inventory(registry);
-    const columns = new Set(placedPieces(placement).map(({ pos }) => `${toChunk(pos[0])},${toChunk(pos[2])}`));
-    const windows = [...columns]
-      .flatMap((column) => furnitureOf({ seed: 1, registry }, placement, column.split(',').map(Number) as never, []))
+    const windows = furnitureSpawns({ seed: 1, registry }, placedFurniture(placement), [])
       .map(({ spec }) => inventory.entities.add(spec)!)
       .filter((entity) => entity.window);
     const { entities } = inventory;
