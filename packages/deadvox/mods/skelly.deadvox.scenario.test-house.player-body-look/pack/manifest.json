@@ -2,7 +2,6 @@
   "dependencies": [
     "skelly.basic-recipes",
     "skelly.containers",
-    "skelly.deadvox.scenario.playtest",
     "skelly.deadvox.scenario.test-house",
     "skelly.firearms",
     "skelly.hand-tools",
