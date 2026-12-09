@@ -121,7 +121,13 @@ const showErrors = () => {
   errorPanel.textContent = lines.join('\n');
 };
 
+const logError = (error: unknown) => {
+  // biome-ignore lint/suspicious/noConsole: the panel shows only the message; the console keeps the stack and cause.
+  console.error(error);
+};
+
 const showBuildError = (error: unknown) => {
+  logError(error);
   errors.build = error instanceof Error ? error.message : String(error);
   showErrors();
 };
@@ -632,11 +638,17 @@ const settleSlice = async (current: Generation): Promise<void> => {
   }
 };
 
+/** The abort that replaced a map is no failure; any other error is, though only the current map's reaches the panel. */
 const settleFailed = (current: Generation, error: unknown) => {
-  if (!current.controller.signal.aborted) {
-    showBuildError(error);
-    status.textContent = 'Map generation failed';
+  if (error === current.controller.signal.reason) {
+    return;
   }
+  if (current.controller.signal.aborted) {
+    logError(error);
+    return;
+  }
+  showBuildError(error);
+  status.textContent = 'Map generation failed';
 };
 
 /** Steps the cut height; stepping up past the highest ground, or the surface key, returns to the surface. */
@@ -981,7 +993,8 @@ if (overlay) {
     event.preventDefault();
     const seed = parseSeed(seedInput.value);
     if (seed === undefined) {
-      showBuildError(`A seed is a whole number from ${-(2 ** 31)} to ${2 ** 31 - 1}`);
+      errors.build = `A seed is a whole number from ${-(2 ** 31)} to ${2 ** 31 - 1}`;
+      showErrors();
       return;
     }
     navigate({ seed });
@@ -1139,6 +1152,8 @@ if (import.meta.hot) {
     if (event.phase === 'started') {
       status.textContent = 'Recompiling content…';
     } else if (event.phase === 'failed') {
+      // biome-ignore lint/suspicious/noConsole: a compile failure belongs beside the page's other errors in the console.
+      console.error(`Content compile failed: ${event.message}`);
       errors.compile = event.message;
       showErrors();
       status.textContent = 'Content compile failed · showing the last good map';

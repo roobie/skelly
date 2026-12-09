@@ -29,8 +29,7 @@ it.each([11, 73])(
     expect(site.spawn.pos).toEqual(composed.layout.player.position);
     expect(site.authoredPlacements?.length).toBe(composed.layout.buildings.length);
     expect(composed.layout.buildings.length).toBeGreaterThan(scenario.asks.length);
-    expect(scenario.eventRules.length).toBeGreaterThan(1);
-    expect(site.eventRules?.length).toBe(scenario.eventRules.length);
+    expect(composed.eventRules.length).toBeGreaterThan(1);
     expect(site.eventRules).toEqual(composed.eventRules);
     expect(setup.scenario?.eventRules).toEqual(composed.eventRules);
     if (site.terrain?.kind !== 'authored') {

@@ -2,6 +2,7 @@ import type { BlockEntities } from './blockEntities.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import { FurnitureBoundsView } from './furnitureBounds.ts';
+import { OccluderBoundsView, type VehicleOccluders } from './occluderBounds.ts';
 import type { SkyBlocker, SkyBounds } from './skylight.ts';
 import {
   type CapturedSky,
@@ -25,12 +26,6 @@ export interface SkyFieldOwner {
   world: ChunkSource;
   entities: BlockEntities;
   registry: Registry;
-}
-
-/** Light blockers that are neither blocks nor standing pieces, such as parked vehicles; `version` changes whenever `boxes` may. */
-export interface SkyOccluders {
-  readonly version: number;
-  readonly boxes: () => readonly SkyBlocker[];
 }
 
 /** Hands a snapshot to an off-thread build; false when it cannot take one now. */
@@ -64,7 +59,6 @@ interface Entry extends SkyField {
 const COLUMN_STRIDE = 1 << 22;
 const columnOf = (cx: number, cz: number): number => cx * COLUMN_STRIDE + cz;
 const NO_ENTRIES: readonly never[] = [];
-const boxKey = ({ min, max, shade }: SkyBlocker): string => `${min.join()},${max.join()},${shade}`;
 
 /**
  * The simulation's sky-visibility cache: one field per sky box, each a pure function of world state.
@@ -85,15 +79,8 @@ export class SkyFields {
   /** The fields whose dependency box reaches into each world column. */
   private readonly columns = new Map<number, Entry[]>();
   private unwatch: (() => void) | undefined;
-  private occluders: SkyOccluders | undefined;
-  /** Counts `setOccluders` calls, so a new source at an old source's version still rescans. */
-  private occluderSource = 0;
+  private readonly occluders = new OccluderBoundsView();
   private readonly furnitureBounds: FurnitureBoundsView;
-  private standing = {
-    version: '',
-    boxes: [] as SkyBlocker[],
-    counts: new Map<string, { box: SkyBlocker; count: number }>(),
-  };
 
   constructor(owner: SkyFieldOwner, range: { bottom: number; top: number }, boxes: readonly SkyBounds[] = []) {
     this.owner = owner;
@@ -151,9 +138,8 @@ export class SkyFields {
    * Adds blockers the world does not hold, such as a session's parked vehicles. A change to them rechecks only the
    * fields whose dependency box a changed box reaches, as a standing piece's change does.
    */
-  setOccluders(occluders: SkyOccluders | undefined): void {
-    this.occluders = occluders;
-    this.occluderSource += 1;
+  setOccluders(occluders: VehicleOccluders | undefined): void {
+    this.occluders.setSource(occluders);
   }
 
   /** Stops watching the world; a cache dropped before its world calls this so the world does not keep it alive. */
@@ -262,33 +248,13 @@ export class SkyFields {
    */
   private furniture(): Iterable<SkyBlocker> {
     this.furnitureBounds.refresh((box) => this.staleAround(box));
-    const version = `${this.occluderSource}:${this.occluders?.version}`;
-    if (this.standing.version !== version) {
-      const boxes = [...(this.occluders?.boxes() ?? [])];
-      const counts = new Map<string, { box: SkyBlocker; count: number }>();
-      for (const box of boxes) {
-        const key = boxKey(box);
-        const seen = counts.get(key);
-        counts.set(key, { box, count: (seen?.count ?? 0) + 1 });
-      }
-      for (const [key, { box, count }] of counts) {
-        if (this.standing.counts.get(key)?.count !== count) {
-          this.staleAround(box);
-        }
-      }
-      for (const [key, { box }] of this.standing.counts) {
-        if (!counts.has(key)) {
-          this.staleAround(box);
-        }
-      }
-      this.standing = { version, boxes, counts };
-    }
+    this.occluders.refresh((box) => this.staleAround(box));
     return { [Symbol.iterator]: () => this.allFurniture() };
   }
 
   private *allFurniture(): IterableIterator<SkyBlocker> {
     yield* this.furnitureBounds.boxes();
-    yield* this.standing.boxes;
+    yield* this.occluders.boxes();
   }
 
   private staleAround(box: SkyBounds): void {

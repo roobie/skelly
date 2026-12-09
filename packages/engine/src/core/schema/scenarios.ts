@@ -318,7 +318,12 @@ const AnchorFields = {
 };
 
 const AnchorSchema = variant('kind', [
-  strictObject({ ...AnchorFields, kind: literal('edge') }),
+  strictObject({
+    ...AnchorFields,
+    kind: literal('edge'),
+    /** The one side of the bounds the anchor stands on; without it, anywhere on the perimeter. */
+    side: optional(picklist(['n', 'e', 's', 'w'])),
+  }),
   /** A seeded point anywhere on the land. */
   strictObject({ ...AnchorFields, kind: literal('open') }),
   strictObject({ ...AnchorFields, kind: literal('cell'), at: CellPosition }),
@@ -336,6 +341,11 @@ const AnchoredEventRuleSchema = strictObject({
     nonEmpty(),
   ),
 });
+
+const ArrivalWindowSchema = pipe(
+  strictObject({ fromGameHours: GameHours, toGameHours: GameHours }),
+  check(({ fromGameHours, toGameHours }) => fromGameHours <= toGameHours, 'needs from no later than to'),
+);
 
 /**
  * A wave director: the compiler expands it per seed into ordinary event rules, before the session. See
@@ -371,12 +381,13 @@ const WavesSchema = strictObject({
           check(([least, most]) => least <= most, 'needs its least share no more than its most'),
         ),
         /** When in its slot a wave arrives. */
-        within: pipe(
-          strictObject({ fromGameHours: GameHours, toGameHours: GameHours }),
-          check(({ fromGameHours, toGameHours }) => fromGameHours <= toGameHours, 'needs from no later than to'),
-        ),
+        within: ArrivalWindowSchema,
         /** A due wave waits for one of these phases; without them it arrives in any phase. */
         phases: optional(pipe(array(picklist(DAY_PHASES)), nonEmpty())),
+        /** Only a slot starting before this time since the run started holds its wave to the phases. */
+        phasesUntilGameHours: optional(GameHours),
+        /** When in a slot that holds its wave to the phases the wave arrives; without it, `within`. */
+        heldWithin: optional(ArrivalWindowSchema),
       }),
     ),
     nonEmpty('needs a beat'),
