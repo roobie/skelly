@@ -85,8 +85,8 @@ prerequisite; an authored test room can prove a mechanism, not complete the slic
 Door forcing retains material/tool requirements and irreversible lock destruction.
 Bashing needs actor and obstacle strength, not an inference from movement or the
 brute silhouette. The authored brute shambler is not automatically the tier-2
-brute; the tier-2 brute's door breaking and player knockback arrive together under
-`DESIGN.md`, "Types are data". See `DESIGN.md`, "Base building and electricity", and
+brute; the tier-2 brute's heavy-hit response and player knockback arrive together under
+`EPIC.md`, "5. Holding ground", and `docs/stagger.md`, "Which types stagger". See `DESIGN.md`, "Base building and electricity", and
 `packages/engine/src/core/agent.ts`, `AgentController.updateObstacleContact`.
 Boarded doors refuse opening from both faces; their explicit boarded face is their look only. See
 `docs/aftermath.md`, "Door variants", and `packages/engine/src/core/blockEntities.ts`, `doorRefusal`.
