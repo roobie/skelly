@@ -32,8 +32,8 @@ import { sweepGroup } from './sweeps.ts';
  * Streams the drive spike fixture as a car on its straight would see it, meshing the full disc around the view or led
  * ahead of the car, and reports what each costs, how far ahead it draws, what a turn leaves undrawn and what a stop
  * does. Time is simulated: frames come 60 a second, and each mesher
- * is busy for as long as building each mesh really took here, so throughput and lag compare between the modes while
- * the absolute times belong to this host. Terrain is generated on the main thread at the tuned columns per frame.
+ * is busy for as long as the one build of each mesh really took here, so throughput and lag compare between the modes
+ * while the absolute times belong to this host. Terrain is generated on the main thread at the tuned columns per frame.
  */
 
 const FRAME_SECONDS = 1 / 60;
@@ -77,7 +77,7 @@ type BuildMesh = (init: MesherInit, request: ReceivedMeshRequest) => Built;
  * Builds each distinct mesh once, keeping it by a digest of all the build reads with how long it took. Each row streams
  * the same ground from a fresh world, so nearly every request repeats one an earlier row built; replying with that mesh
  * and its measured time leaves the simulated clock as a rebuild would, while the case pays for each distinct mesh once.
- * It also charges every mode and speed the same time for the same mesh, so build-time noise does not tell rows apart.
+ * Rows that mesh the same ground are charged the same for it, whatever their mode or speed.
  */
 const buildingOnce = (): BuildMesh => {
   const byInput = new Map<string, Built>();
@@ -128,6 +128,8 @@ class TimedMesher implements MesherPort {
   private running: { key: string; version: number; mesh: MeshData; ms: number; doneSeconds: number } | undefined;
   private readonly clock: { readonly seconds: number };
   private readonly build: BuildMesh;
+  /** Wall time spent on what a worker does off the main thread, since `takeOffMainMs` last read it. */
+  private offMainMs = 0;
   posted = 0;
 
   constructor(clock: { readonly seconds: number }, build: BuildMesh) {
@@ -145,7 +147,9 @@ class TimedMesher implements MesherPort {
       this.init = copy;
     } else if (copy.type === 'mesh') {
       this.posted += 1;
+      const started = performance.now();
       this.queue.push({ request: this.held.receive(copy) });
+      this.offMainMs += performance.now() - started;
     }
   }
 
@@ -158,7 +162,9 @@ class TimedMesher implements MesherPort {
         if (!job) {
           return workerMs;
         }
+        const started = performance.now();
         const { mesh, ms } = this.build(this.init!, job.request);
+        this.offMainMs += performance.now() - started;
         const doneSeconds = Math.max(this.freeSeconds, this.clock.seconds) + ms / 1000;
         this.freeSeconds = doneSeconds;
         this.running = { key: job.request.key, version: job.request.version, mesh, ms, doneSeconds };
@@ -171,6 +177,13 @@ class TimedMesher implements MesherPort {
       workerMs += ms;
       this.handlers?.message({ type: 'mesh', key, version, mesh, ms });
     }
+  }
+
+  /** The wall time spent on the worker's side since the last call, which the main thread would not have paid. */
+  takeOffMainMs(): number {
+    const ms = this.offMainMs;
+    this.offMainMs = 0;
+    return ms;
   }
 }
 
@@ -248,6 +261,9 @@ interface Frame {
 const frame = (rig: Rig, at: Point, streamed: ViewShape | undefined): Frame => {
   const { setup, meshers, clock } = rig;
   clock.seconds += FRAME_SECONDS;
+  for (const mesher of meshers) {
+    mesher.takeOffMainMs();
+  }
   const started = performance.now();
   const workerMs = meshers.reduce((sum, mesher) => sum + mesher.advance(), 0);
   // The parked avatar stays at the straight's start; the view streams from the chase camera. Both are in blocks.
@@ -258,7 +274,8 @@ const frame = (rig: Rig, at: Point, streamed: ViewShape | undefined): Frame => {
     [at.x / blockSize, at.z / blockSize],
     streamed,
   );
-  return { workerMs, mainMs: performance.now() - started };
+  const offMainMs = meshers.reduce((sum, mesher) => sum + mesher.takeOffMainMs(), 0);
+  return { workerMs, mainMs: performance.now() - started - offMainMs };
 };
 
 const postedOf = (rig: Rig): number => rig.meshers.reduce((sum, mesher) => sum + mesher.posted, 0);
