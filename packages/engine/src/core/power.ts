@@ -271,12 +271,16 @@ export class PowerNetwork {
     links: readonly PowerLink[],
     exists: (id: string) => boolean = (id) => this.devices.has(id),
   ): PowerLink[] {
-    return links.map((link) => {
+    const unique = new Map<string, PowerLink>();
+    for (const link of links) {
       if (!(exists(link.from) && exists(link.to))) {
         throw new Error('Invalid power link endpoint');
       }
-      return { ...link };
-    });
+      unique.set(JSON.stringify([link.from, link.to]), { ...link });
+    }
+    // A cable may join two pieces their building already wires; one link carries both, kept in identity order so the
+    // state does not depend on the order wiring was derived in.
+    return [...unique.values()].sort((a, b) => compareId(a.from, b.from) || compareId(a.to, b.to));
   }
 
   private wiring(links: readonly PowerLink[]) {
