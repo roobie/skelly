@@ -718,7 +718,7 @@
           "id": "gate",
           "standing": [8, 1, 2],
           "traversal": "walk",
-          "type": "site_road"
+          "type": "holdout_dirt_road"
         }
       ],
       "size": [16, 8, 4],
@@ -1042,14 +1042,44 @@
   ],
   "roadProfiles": [
     {
-      "id": "site_road",
+      "id": "holdout_paved_road",
       "surface": "asphalt",
-      "widthMetres": 5
+      "widthMetres": 6
+    },
+    {
+      "id": "holdout_dirt_road",
+      "surface": "dirt",
+      "widthMetres": 4
+    },
+    {
+      "id": "holdout_track",
+      "surface": "dirt",
+      "widthMetres": 2.5
     }
   ],
   "scenarios": [
     {
       "anchors": [
+        {
+          "clearOf": [],
+          "end": 0,
+          "id": "road_in",
+          "kind": "exit",
+          "minDistance": 100,
+          "road": "paved",
+          "spawnMarginMetres": 4,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": [],
+          "end": 1,
+          "id": "road_out",
+          "kind": "exit",
+          "minDistance": 100,
+          "road": "paved",
+          "spawnMarginMetres": 4,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
         {
           "clearOf": ["woodland", "building"],
           "id": "roamers_1",
@@ -1084,7 +1114,7 @@
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "north_road",
+          "id": "north_side",
           "kind": "edge",
           "minDistance": 100,
           "side": "n",
@@ -1093,7 +1123,7 @@
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "east_road",
+          "id": "east_side",
           "kind": "edge",
           "minDistance": 100,
           "side": "e",
@@ -1102,7 +1132,7 @@
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "south_road",
+          "id": "south_side",
           "kind": "edge",
           "minDistance": 100,
           "side": "s",
@@ -1111,7 +1141,7 @@
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "west_road",
+          "id": "west_side",
           "kind": "edge",
           "minDistance": 100,
           "side": "w",
@@ -2225,6 +2255,43 @@
           "size": [88, 96]
         },
         {
+          "gridMetres": 4,
+          "id": "roads",
+          "kind": "roads",
+          "roads": [
+            {
+              "id": "paved",
+              "joins": [
+                {
+                  "along": [0.25, 0.75],
+                  "kind": "through"
+                }
+              ],
+              "maxGrade": 0.10000000000000001,
+              "profile": "holdout_paved_road"
+            },
+            {
+              "id": "dirt",
+              "joins": [
+                {
+                  "ask": "shelter",
+                  "kind": "ask"
+                },
+                {
+                  "ask": "military_complex",
+                  "kind": "ask"
+                },
+                {
+                  "ask": "research_campus",
+                  "kind": "ask"
+                }
+              ],
+              "maxGrade": 0.16,
+              "profile": "holdout_dirt_road"
+            }
+          ]
+        },
+        {
           "cellMetres": 100,
           "id": "land",
           "kind": "fill",
@@ -2356,6 +2423,25 @@
             },
             "pool": "holdout_small_finds"
           }
+        },
+        {
+          "gridMetres": 4,
+          "id": "tracks",
+          "kind": "roads",
+          "roads": [
+            {
+              "id": "tracks",
+              "joins": [
+                {
+                  "ask": "land",
+                  "kind": "fill",
+                  "share": 0.29999999999999999
+                }
+              ],
+              "maxGrade": 0.25,
+              "profile": "holdout_track"
+            }
+          ]
         }
       ],
       "body": "player",
@@ -2521,7 +2607,7 @@
             }
           }
         ],
-        "edges": ["north_road", "east_road", "south_road", "west_road"],
+        "edges": ["north_side", "east_side", "south_side", "west_side", "road_in", "road_out"],
         "horizonGameHours": 8760,
         "roster": [
           {

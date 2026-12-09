@@ -20,9 +20,10 @@ local context = { usage: ['Residential'], tier: 'Tier1' };
     guarantee: {}, population: { authoredMarkers: false, roaming: [] }, hordeCountBudget: 8,
     anchors: [
       { id: edge[0], kind: 'edge', side: edge[1], minDistance: 12, clearOf: ['building'], spawnMarginMetres: 10, woodlandDensityFloor: 0.1 }
-      for edge in [['north_road', 'n'], ['east_road', 'e'], ['south_road', 's'], ['west_road', 'w']]
+      for edge in [['north_side', 'n'], ['east_side', 'e'], ['south_side', 's'], ['west_side', 'w']]
     ],
-    waves: site.lookWaves,
+    // The pad has no road, so its waves arrive by the sides alone.
+    waves: site.lookWaves + { edges: ['north_side', 'east_side', 'south_side', 'west_side'] },
   }],
   starts: [kit.fixture + kit.notSiteDefault + {
     id: 'holdout_waves_look', site: 'holdout_waves_look',

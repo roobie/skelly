@@ -13,6 +13,7 @@ read_if:
   - you're changing the destination classes, their counts, occupants or the destinations-look fixture
   - you're designing or changing a large site, such as the military complex or the research campus, or its look fixture
   - you're changing Holdout's relief, its water or the overlook-look fixture
+  - you're changing Holdout's roads, their classes or the roads-look fixture
   - you're selecting Holdout phase questions or designing modular plant repair
   - you're changing the plant's housing slots, part-gated modules, housing ruin or part service, or their fixture starts
   - you're authoring part condition gates, seeded failures or plant service jobs
@@ -135,6 +136,23 @@ far end cages an amalgam on purpose, too big for its gateway: a horror seen thro
 than a fight, so the campus stays stranger than the complex and quieter. See
 `mods/skelly.deadvox.scenario.holdout/holdout-research-campus.libsonnet`. To review it by eye, use
 `mods/skelly.deadvox.scenario.holdout.research-campus-look/README.md`, "Holdout research campus look".
+
+## Roads
+
+The land has a road network, because roads are how a run's destinations read as places people went: one paved road
+crosses the land and leaves it by two sides, a dirt road joins the home and each large site to it, and tracks run out to
+some of the small destinations. A large site's dirt road docks at a gate, since its gates are its ways in. The roads
+follow the land rather than cutting it: each class keeps to a grade, the paved road's the gentlest, so a road climbs
+along a slope rather than up it, and the ground under a road is the land's own, walkable as all open ground is. Roads are
+laid after the large sites and before the fill, so the destinations stand clear of them, and the tracks after the fill,
+so they reach buildings already standing; no road crosses a large site's plan, a building or water.
+
+A destination no road can reach is left off the network rather than refusing the seed, since it still stands and can be
+walked to; the map's seed sweep flags the seed. The classes, their grades and the share of destinations the tracks
+reach are content; see `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-roads.libsonnet`. How a composed
+site routes them is `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Road networks".
+`test/holdoutRoads.test.ts` proves the properties on a seed and sweeps them across seeds. To review them by eye and by
+driving, use `mods/skelly.deadvox.scenario.holdout.roads-look/README.md`, "Holdout roads look".
 
 ## Site placement and the start
 
@@ -473,8 +491,10 @@ every few days, each spending a share of a threat that grows with the run; see
   ones unlock later. Their pockets reward fighting a wave, but must not make defending
   home an easier replacement for specialist-site raids.
 - **Arrival sides are drawn uniformly.** Holdout has an arrival anchor on each side of its
-  land, and each wave draws one independently, so a side may repeat. This is provisional,
-  kept simple until a procedural pattern of sides replaces it (#2340).
+  land and one at each end of the paved road where it leaves the land, and each wave draws
+  one independently, so a side or a road end may repeat. The road ends are there because
+  waves walk the roads in as anyone would. This is provisional, kept simple until a
+  procedural pattern of sides replaces it (#2340).
 
 The plant anchors both the player's investment and wave attraction. Waves remain the
 forcing function because they come regardless of optional PoI fights, and the plant

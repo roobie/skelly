@@ -5,6 +5,7 @@
 // Every run is laid in pieces of one module: a corner post takes 4 m, a panel 8 m, and a gate or a doorway one panel's
 // span, so a side of 8n + 8 m closes with n spans and a corner at each end.
 local kit = import 'tools/jsonnet/lib/kit-piece.libsonnet';
+local roads = import 'holdout-roads.libsonnet';
 // A barrier holds no loot of its own.
 local context = { usage: [], tier: 'Tier1' };
 // The ground course stays the land's; the barrier stands on it.
@@ -75,8 +76,8 @@ local doorway = {
   ],
 };
 // A way in: two tall gate posts either side of a six-metre opening, the gates long gone, over a concrete sill. It is a
-// map piece, because only a piece carries a road port: the port is the gate, so the start, the review map and a road
-// joining the site (#2351) all read one opening. Its front row, the posts' line, is the barrier's line; the sill and
+// map piece, because only a piece carries a road port: the port is the gate, so the start, the review map and the
+// dirt road joining the site all read one opening. Its front row, the posts' line, is the barrier's line; the sill and
 // the reserved opening reach two metres in, so a body can stand in the gateway. '_' is reserved for the road and
 // the body, '.' is plain air.
 local gateStyle = 'perimeter_gate';
@@ -102,7 +103,7 @@ local gatePiece = {
   ownership: kit.ownership(gateLayers, { _: 'R', '.': 'A' }),
   anchors: {},
   ports: [{
-    id: 'gate', type: 'site_road', at: [8, 1, 0], facing: 'n', traversal: 'walk', aperture: [10, 4],
+    id: 'gate', type: roads.profiles.dirt.id, at: [8, 1, 0], facing: 'n', traversal: 'walk', aperture: [10, 4],
     clearance: { min: [2, 1, 0], size: [12, 4, 4] }, standing: [8, 1, 2],
   }],
 };
@@ -124,8 +125,6 @@ local depth = { gate: 2, panel: 0.5 };
       opening: { role: 'opening', block: 'air' },
     },
   }],
-  // The road a gate opens onto, a two-lane service road, on which a road joining a site docks (#2351).
-  roadProfiles: [{ id: 'site_road', widthMetres: 5, surface: 'asphalt' }],
   mapPieces: [gatePiece],
   mapAssemblies: [gate],
   // An opening in a ring: a gate (`gate`, a way in, by default) or a doorway panel (`doorway`), in the `slot`th span
