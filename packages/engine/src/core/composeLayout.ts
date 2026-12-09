@@ -638,7 +638,19 @@ export const anchorCleared = (
   );
 };
 
-const edgeCell = (rng: Rng, bounds: SiteLayoutDef['bounds']): [number, number] => {
+const edgeCell = (
+  rng: Rng,
+  bounds: SiteLayoutDef['bounds'],
+  side?: Extract<ComposedSiteDef['anchors'][number], { kind: 'edge' }>['side'],
+): [number, number] => {
+  if (side !== undefined) {
+    const horizontal = side === 'n' || side === 's';
+    const fixedX = side === 'w' ? bounds.x0 : bounds.x1 - 0.5;
+    const fixedZ = side === 'n' ? bounds.z0 : bounds.z1 - 0.5;
+    const x = horizontal ? rng.range(bounds.x0, bounds.x1) : fixedX;
+    const z = horizontal ? fixedZ : rng.range(bounds.z0, bounds.z1);
+    return [Math.floor(x * 2), Math.floor(z * 2)];
+  }
   const width = bounds.x1 - bounds.x0;
   const depth = bounds.z1 - bounds.z0;
   const along = rng.next() * 2 * (width + depth);
@@ -692,7 +704,7 @@ function resolveAnchors({
     if (anchor.kind === 'cell') {
       return [anchor.at[0], anchor.at[2]];
     }
-    return anchor.kind === 'edge' ? edgeCell(rng, layout.bounds) : openCell(rng, layout.bounds);
+    return anchor.kind === 'edge' ? edgeCell(rng, layout.bounds, anchor.side) : openCell(rng, layout.bounds);
   };
   const columns = new Map<string, AnchorColumn>();
   for (const anchor of scenario.anchors) {

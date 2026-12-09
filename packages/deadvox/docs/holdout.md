@@ -2,7 +2,9 @@
 read_if:
   - you're designing or implementing Holdout's world, encounters or progression
   - you're changing Holdout's power plant, wave attention or high-ground threats
+  - you're changing Holdout's wave pacing, its wave roster or where waves arrive
   - you're changing group-level light sensing or source habituation
+  - you're changing the floodlight, how far it draws waves or where the home compound mounts it
   - you're authoring Holdout PoIs or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
   - you're changing the start's parked 4x4, its fuel or its wear
@@ -151,6 +153,13 @@ plot with its door by the yard path. The hall is its own assembly too, so a look
 home. See `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet` and
 `mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `plant`.
 
+A floodlight stands in the open by the hall's door, on the plant's grid, so the restored plant lights the ground the
+player defends. It also draws waves, so lighting the yard trades seeing for being seen; see
+`holdout.md`, "Waves and attention". It is mounted fixed, and the player cannot build one until #2337: only an
+authored placement is wired, so a moved or built floodlight would stand dark. See
+`mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet`, `floodlight`, for where it stands, and
+`mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `floodlightPad`, for the piece.
+
 ## Supplies and progression
 
 A rich site supplies most essentials in its speciality, not everything the player could
@@ -260,6 +269,31 @@ rule.
 
 ## Waves and attention
 
+Holdout's waves come from a seeded wave director: a small probe most nights and a big wave
+every few days, each spending a share of a threat that grows with the run; see
+`docs/decisions/0010-composed-sites.md`, "Wave director", and
+`mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
+
+- **Night first, then any time.** For the first five days every wave waits for night and
+  lands on the night of its own day. After that a wave is due at any hour, small hours
+  included, and arrives when due, day or night. Daylight starts as a break from new
+  arrivals for scavenging and building, and its ending makes a defended home meet pressure
+  during excursions too. Surviving waves and local enemies keep the early days from being
+  safe.
+- **Probes from the first night, big waves later.** The first probe comes on the first
+  night, and the first big wave no earlier than three days into the run, so the pressure
+  starts at once while a preparation window before a real threat remains.
+- **Mixed waves move per kind.** Each kind in a wave moves as its own group from one shared
+  release point towards one shared target, so fast kinds arrive ahead of slow ones. This
+  reuses the horde model unchanged and gives a wave a vanguard.
+- **Loot-bearing shamblers join waves.** The military, medic, worker and farmer shamblers
+  come with their pockets, priced like shamblers because they fight like them; military
+  ones unlock later. Their pockets reward fighting a wave, but must not make defending
+  home an easier replacement for specialist-site raids.
+- **Arrival sides are drawn uniformly.** Holdout has an arrival anchor on each side of its
+  land, and each wave draws one independently, so a side may repeat. This is provisional,
+  kept simple until a procedural pattern of sides replaces it (#2340).
+
 The plant anchors both the player's investment and wave attraction. Waves remain the
 forcing function because they come regardless of optional PoI fights, and the plant
 draws them. Arrival and attention are distinct: going quiet stops fresh attention, not
@@ -291,6 +325,9 @@ zombies use, so walls and covered windows stop it and sunlight masks it; the gro
 centre is not an eye and may stand inside a wall. See
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.seenLight`; and
 `packages/engine/src/core/agentPerception.ts`, `visibleLightTarget`.
+
+How far a light draws is content, its authored `seenFrom`, so a floodlight draws groups from well beyond a household
+lamp with no rule of its own. See `packages/mods/skelly.electric-power/electric-power-furniture.jsonnet`, `floodlight`.
 
 A target is kept through silence or darkness until the group arrives, and noticing the
 same source again refines it; at a waypoint with nothing new, the group strays around it
@@ -554,4 +591,4 @@ and enemy capabilities belong in content. Code supplies the validated mechanisms
 than selecting behaviour by Holdout-specific IDs; see `PILLARS.md`, "Content forward compatibility".
 For the scenario and wave authoring boundaries, see
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`, and
-`mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`.
+`mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.

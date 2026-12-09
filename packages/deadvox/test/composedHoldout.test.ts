@@ -110,8 +110,7 @@ sweepGroup('the composed Holdout site', () => {
       expect(site.spawn.pos).toEqual(layout.player.position);
       expect(site.authoredPlacements?.length).toBe(layout.buildings.length);
       expect(layout.buildings.length).toBeGreaterThan(scenario.asks.length);
-      expect(scenario.eventRules.length).toBeGreaterThan(1);
-      expect(site.eventRules?.length).toBe(scenario.eventRules.length);
+      expect(eventRules.length).toBeGreaterThan(1);
       expect(site.eventRules).toEqual(eventRules);
       expect(setup.scenario?.eventRules).toEqual(eventRules);
       if (site.terrain?.kind !== 'authored') {

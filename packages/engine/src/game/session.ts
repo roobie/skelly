@@ -127,6 +127,7 @@ import {
   fixedLightSenseSourceFor,
   inventoryLightSources,
   type LightSenseSource,
+  lightSkyPoint,
   SunExposureCache,
 } from '../core/lights.ts';
 import { corpseLootPoint, rollLoot } from '../core/loot.ts';
@@ -1770,10 +1771,7 @@ export const createSession = (options: SessionOptions) => {
         const source = fixedLightSenseSourceFor(light);
         return source ? [source] : [];
       }),
-    ].map((source) => ({
-      ...source,
-      sunlit: isSunExposedAt([source.pos[0], source.pos[1] + source.heightMetres / s, source.pos[2]], hour),
-    }));
+    ].map((source) => ({ ...source, sunlit: isSunExposedAt(lightSkyPoint(source, s), hour) }));
     const playerLightHeight: Vec3 = [body.pos[0], body.pos[1] + eyeHeightMetres / s, body.pos[2]];
     const [carriedLight] = lightSources.filter((source) => source.carried).sort((a, b) => b.seenFrom - a.seenFrom);
     return {
@@ -3496,7 +3494,7 @@ export const createSession = (options: SessionOptions) => {
   bindCutting();
   const power = createSessionPower(options, sim, inventory, columnSupply.arrived);
   const lampReach = new LampReachCache(
-    { world, entities, isSightBlocking: isOpaque },
+    { world, entities, occluders: vehicleLight, isSightBlocking: isOpaque },
     isLightBlocking,
     s,
     claimed(registry.senses, 'player')!.light.illumination.reach,

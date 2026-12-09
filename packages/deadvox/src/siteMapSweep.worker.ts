@@ -25,6 +25,8 @@ globalThis.onmessage = ({ data: message }: { data: ToSweepWorker }) => {
     try {
       selected = { content: siteMapContent(productModIntake, message.request), request: message.request };
     } catch (error) {
+      // biome-ignore lint/suspicious/noConsole: the page receives only the message; the worker's console keeps the stack.
+      console.error(error);
       reply({ type: 'init-failed', message: error instanceof Error ? error.message : String(error) });
       return;
     }
