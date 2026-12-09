@@ -1,10 +1,11 @@
-// The raycast model's drive held to what the parts of the test's own build say it should do (`tractionOf`): a launch
-// in a gear the tyres bind and one the engine binds, and the steepest grade in a gear the clutch binds and one the tyres
-// bind. See `docs/vehicle-feasibility.md`, "Traction probe".
+// The raycast model's drive held to what the parts of the test's own builds say it should do (`tractionOf`): a launch
+// in a gear the tyres bind and one the engine binds, and in a gear that pulls only just past its tyres, and the
+// steepest grade in a gear the clutch binds and one the tyres bind. See `docs/vehicle-feasibility.md`, "Traction probe".
 import { readFileSync } from 'node:fs';
-import type { GearTraction, TractionLimit } from '@skelly/engine/vehicles';
+import type { DriveRange, GearTraction, TractionLimit } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
+import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { HAND_SHIFTED_CAR } from '../src/debug/driveSpike/contactReplay.ts';
 import { LAP_LIFT_METRES } from '../src/debug/driveSpike/lap.ts';
 import { GROUND_BLOCK } from './driveSpikeSupport.ts';
@@ -31,6 +32,53 @@ const boundBy = (of: 'launchLimit' | 'gradeLimit', limit: TractionLimit): GearTr
   return gear;
 };
 
+/**
+ * How far past its tyres' grip the first gear of `justPastGrip` pulls. The spare torque then spins the tyres up only
+ * slowly, so the wheels come to turn the engine at idle while its torque there no longer spins them.
+ */
+const PAST_GRIP = 1.1;
+
+/** The test's build with both its axles driven and coupled, and a low range. */
+const COUPLED_ALL_WHEEL: CarModel = (() => {
+  const drive = HAND_SHIFTED_CAR.drive!;
+  const rear = drive.legs[0]!;
+  const [frontLeg, rearLeg] = [0, 1];
+  return {
+    ...HAND_SHIFTED_CAR,
+    wheels: HAND_SHIFTED_CAR.wheels.map((wheel) => ({ ...wheel, leg: wheel.leg === undefined ? frontLeg : rearLeg })),
+    drive: {
+      ...drive,
+      lowRange: 2.5,
+      legs: [
+        { ...rear, fittingId: 'front-axle', share: 1 / 2 },
+        { ...rear, share: 1 / 2 },
+      ],
+      couplings: [{ outputs: [[frontLeg], [rearLeg]] }],
+    },
+  };
+})();
+
+/** `car` with its gearbox scaled so its first gear in `range` pulls `PAST_GRIP` times what its tyres hold in it. */
+const justPastGrip = (car: ProbedCar, range: DriveRange): { car: ProbedCar; first: GearTraction } => {
+  const isFirst = (traction: GearTraction) => traction.range === range && traction.gear === 1;
+  const { pullNewtons, gripNewtons } = predictionOf(car).find(isFirst)!;
+  const by = (PAST_GRIP * gripNewtons) / pullNewtons;
+  const { gearbox } = car.model.drive!;
+  const model: CarModel = {
+    ...car.model,
+    drive: {
+      ...car.model.drive!,
+      gearbox: {
+        ...gearbox,
+        ratios: gearbox.ratios.map((ratio) => ratio * by),
+        reverseRatio: gearbox.reverseRatio * by,
+      },
+    },
+  };
+  const scaled = { ...car, model };
+  return { car: scaled, first: predictionOf(scaled).find(isFirst)! };
+};
+
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
 });
@@ -41,6 +89,17 @@ describe('the raycast model against the drive its parts predict', () => {
     const measured = launchOf(CAR, 'raycast', gear);
     expect(measured).toBeDefined();
     expect(Math.abs(measured! / gear.launchAcceleration - 1)).toBeLessThan(LAUNCH_BAND);
+  });
+
+  it.each([
+    ['rear-driven car in high range', CAR, 'high'],
+    ['coupled all-wheel-driven car in low range', { ...CAR, model: COUPLED_ALL_WHEEL }, 'low'],
+  ] as const)('launches as hard as its tyres hold in a gear that pulls just past them: the %s', (_, build, range) => {
+    const { car, first } = justPastGrip(build, range);
+    expect(first.launchLimit).toBe('grip');
+    const measured = launchOf(car, 'raycast', first);
+    expect(measured).toBeDefined();
+    expect(Math.abs(measured! / first.launchAcceleration - 1)).toBeLessThan(LAUNCH_BAND);
   });
 
   it.each(['clutch', 'grip'] as const)('climbs as steep a grade as predicted in a gear %s binds', (limit) => {
