@@ -1,11 +1,18 @@
 // Holdout's large sites as a seed composes them: each compound takes one whole fill cell, is shut with its gates
 // closed, closes each barrier inside it but at its openings, and has every building reachable through each gate
-// alone; and each great prize stands once in every run, in its large site. Why a large site is a compound:
-// `docs/holdout.md`, "Large sites".
+// alone; and each great prize stands once in every run, in its large site, and rolls a higher tier than the site's
+// other buildings. Why a large site is a compound: `docs/holdout.md`, "Large sites".
 import { buildingFootprint, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
+import { LOOT_TIERS, withLootDepth } from '@skelly/engine/internal/core/loot.ts';
 import type { CompoundAskDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
-import { turned } from '@skelly/engine/internal/core/templates.ts';
+import {
+  type CompiledTemplate,
+  compileAssembly,
+  compileMapPiece,
+  compileTemplate,
+  turned,
+} from '@skelly/engine/internal/core/templates.ts';
 import { describe, expect, it } from 'vitest';
 import { startupContent } from './baseRegistry.ts';
 
@@ -366,6 +373,33 @@ const PRIZES = [
   { prize: 'the armoury', brief: 'armoury' },
 ] as const;
 
+/** A compound child's template, or each one its pool may draw, compiled. */
+const childTemplates = ({ template, pool }: CompoundAskDef['children'][number]): CompiledTemplate[] => {
+  const ids = template === undefined ? registry.mapPools.get(pool!)!.choices.map(({ ref }) => ref.id) : [template];
+  return ids.map((id) => {
+    const assembly = registry.mapAssemblies.get(id);
+    if (assembly) {
+      return compileAssembly(registry, assembly, { seed: 1, siteId: 'holdout' });
+    }
+    const piece = registry.mapPieces.get(id);
+    return piece ? compileMapPiece(registry, piece) : compileTemplate(registry, registry.templates.get(id)!);
+  });
+};
+
+/**
+ * The rank of the highest tier any container or ground loot point of the template rolls, placed as Holdout places it:
+ * in the land's tier, but where a range the template hands down reaches the point
+ * (`packages/engine/src/core/authoredPlacement.ts`, `placementOf`).
+ */
+const deepestRank = (template: CompiledTemplate): number =>
+  Math.max(
+    -1,
+    ...[
+      ...template.pieces.filter(({ furniture }) => registry.furniture.get(furniture)?.container !== undefined),
+      ...(template.groundLoot ?? []),
+    ].map(({ lootDepth }) => LOOT_TIERS.indexOf(withLootDepth(scenario.lootContext, lootDepth).tier)),
+  );
+
 describe.each(PRIZES)('$prize', ({ brief }) => {
   /** The prize's assemblies, the ones that answer its brief. */
   const prizes = new Set(
@@ -391,5 +425,17 @@ describe.each(PRIZES)('$prize', ({ brief }) => {
       return placed ? [{ ask: ask.id, kind: ask.kind, child: null }] : [];
     });
     expect(named, 'the asks that name the prize').toEqual([expect.objectContaining({ kind: 'compound' })]);
+  });
+
+  it('rolls a higher tier than any other building of its large site, so it stays the find worth the crossing', () => {
+    const site = compounds.find(({ children }) => children.some(({ template }) => prizes.has(template ?? '')))!;
+    const ranks = site.children.map((child) => ({
+      id: child.id,
+      prize: prizes.has(child.template ?? ''),
+      rank: Math.max(...childTemplates(child).map(deepestRank)),
+    }));
+    const top = Math.max(...ranks.filter(({ prize }) => prize).map(({ rank }) => rank));
+    expect(top, 'the prize holds loot').toBeGreaterThanOrEqual(0);
+    expect(ranks.filter((child) => !child.prize && child.rank >= top).map(({ id }) => id)).toEqual([]);
   });
 });

@@ -1198,6 +1198,12 @@
               "template": "military_barrack_block_build"
             },
             {
+              "at": [42, 34],
+              "id": "command_post",
+              "rotation": 180,
+              "template": "military_command_post"
+            },
+            {
               "at": [5, 5],
               "id": "vehicle_shed",
               "rotation": 90,
