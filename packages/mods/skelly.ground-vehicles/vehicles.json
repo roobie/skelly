@@ -4720,7 +4720,7 @@
       "size": [12, 4],
       "vehicle": {
         "brake": {
-          "torqueNewtonMetres": 3500
+          "torqueNewtonMetres": 3900
         },
         "capabilities": ["steered", "structure"],
         "drops": {
@@ -4745,7 +4745,7 @@
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 2900,
-          "torqueNewtonMetres": 1500
+          "torqueNewtonMetres": 1100
         },
         "capabilities": ["structure"],
         "drops": {
@@ -6191,7 +6191,7 @@
       "size": [4, 6],
       "vehicle": {
         "brake": {
-          "torqueNewtonMetres": 1150
+          "torqueNewtonMetres": 900
         },
         "capabilities": ["steered", "structure"],
         "drops": {
@@ -10641,7 +10641,7 @@
       "size": [12, 4],
       "vehicle": {
         "brake": {
-          "torqueNewtonMetres": 10500
+          "torqueNewtonMetres": 11500
         },
         "capabilities": ["steered", "structure"],
         "drops": {
@@ -10666,7 +10666,7 @@
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 6000,
-          "torqueNewtonMetres": 5500
+          "torqueNewtonMetres": 4000
         },
         "capabilities": ["structure"],
         "drops": {
@@ -10848,7 +10848,7 @@
       "size": [12, 4],
       "vehicle": {
         "brake": {
-          "torqueNewtonMetres": 19500
+          "torqueNewtonMetres": 23000
         },
         "capabilities": ["steered", "structure"],
         "drops": {
@@ -10873,7 +10873,7 @@
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 16000,
-          "torqueNewtonMetres": 21000
+          "torqueNewtonMetres": 16000
         },
         "capabilities": ["structure"],
         "drops": {

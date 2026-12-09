@@ -44,7 +44,7 @@ local rolling(fittings) = [fitting { spin: true } for fitting in fittings];
 // its origin; shared parts are placed by their own frames.
 local origin = [0, 0, 0];
 local pileSize = vehicles.pileSize;
-local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']) + { vehicle+: { finalDrive: 4.1 } } + braked(1150);
+local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']) + { vehicle+: { finalDrive: 4.1 } } + braked(900);
 // A car axle's bar, as stiff at the wheels as a road car's.
 local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPerMetre: 1000 };
 // What an engine and a gearbox give the drive (`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`,
@@ -822,8 +822,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('hoist_frame_rail', 'Truck frame rail', pileSize, ['structure']),
     part('hoist_crossmember', 'Truck crossmember', [4, 2], ['structure']),
     part('hoist_wheel', 'Truck wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),
-    part('hoist_front_axle', 'Truck front axle', [12, 4], ['steered', 'structure']) + braked(3500),
-    part('hoist_rear_axle', 'Truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.1 } } + braked(1500, 2900),
+    part('hoist_front_axle', 'Truck front axle', [12, 4], ['steered', 'structure']) + braked(3900),
+    part('hoist_rear_axle', 'Truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.1 } } + braked(1100, 2900),
     engine('hoist_engine', 'Truck diesel engine', [8, 6], voices.engines.dieselSix, {
       idleRevs: 700,
       redlineRevs: 2900,
@@ -1123,15 +1123,15 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     automatic(gearboxHeavy),
     withTransferCase(automatic(gearboxHeavy)),
     part('apc_driver_panel', 'Troop carrier driver panel', pileSize, ['structure']),
-    part('apc_axle_steered', 'Steered axle', [12, 4], ['steered', 'structure']) + braked(10500),
-    part('apc_axle_driven', 'Driven axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8 } } + braked(5500, 6000),
+    part('apc_axle_steered', 'Steered axle', [12, 4], ['steered', 'structure']) + braked(11500),
+    part('apc_axle_driven', 'Driven axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8 } } + braked(4000, 6000),
     part('wheel_military_22_5', 'Military wheel 22.5 in', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),
     part('apc_applique', 'Appliqué armour plate', pileSize, ['protection']),
     part('apc_bench', 'Troop bench', pileSize, ['seat']),
     // A wheeled troop carrier's tank, 250 to 400 L.
     part('apc_fuel_tank', 'Troop carrier fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
-    part('steered_axle_heavy_bare', 'Heavy steered axle', [12, 4], ['steered', 'structure']) + braked(19500),
-    part('beam_axle_truck_bare', 'Heavy drive axle', [12, 3], ['structure']) + { vehicle+: { finalDrive: 5.6 } } + braked(21000, 16000),
+    part('steered_axle_heavy_bare', 'Heavy steered axle', [12, 4], ['steered', 'structure']) + braked(23000),
+    part('beam_axle_truck_bare', 'Heavy drive axle', [12, 3], ['structure']) + { vehicle+: { finalDrive: 5.6 } } + braked(16000, 16000),
     engine('engine_i6_heavy_diesel', 'Heavy six-cylinder diesel engine', pileSize, voices.engines.dieselSix, {
       idleRevs: 650,
       redlineRevs: 2800,

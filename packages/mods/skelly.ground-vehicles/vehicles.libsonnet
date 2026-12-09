@@ -191,9 +191,10 @@ local siteName(id) =
   // The brakes a part gives the wheels resting on it, or the track round it (`packages/engine/src/core/schema/items.ts`,
   // `VehicleBrakeSchema`): what they hold those wheels with together, in newton metres, and what its handbrake does
   // where it has one. The pedal's are sized to stay just inside the grip of the build's tyres at its own weight on a
-  // dry road, with more at the end the weight shifts to, so a full pedal does not lock an empty build and the weight
-  // it carries shows in how far it takes to stop. A car's handbrake is sized to lock its axle; a heavy build's to hold
-  // it loaded on a slope.
+  // dry road, so a full pedal does not lock an empty build and the weight it carries shows in how far it takes to stop.
+  // An axle at the end the weight shifts to gets more than one at the other end, except where one axle part serves both
+  // ends and so holds both alike. A car's handbrake is sized to lock its axle; a heavy build's to hold it loaded on a
+  // slope.
   braked(torqueNewtonMetres, handbrakeNewtonMetres=null):: {
     vehicle+: {
       brake: { torqueNewtonMetres: torqueNewtonMetres } +

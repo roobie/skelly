@@ -54,7 +54,7 @@
       "size": [4, 6],
       "vehicle": {
         "brake": {
-          "torqueNewtonMetres": 1150
+          "torqueNewtonMetres": 900
         },
         "capabilities": ["steered", "structure"],
         "drops": {
