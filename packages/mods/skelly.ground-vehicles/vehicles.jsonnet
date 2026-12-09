@@ -928,8 +928,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('light_tactical_vehicle_fuel_tank', 'Tactical vehicle fuel tank', [6, 3], ['fuel'])
     + vehicles.fuelTank(95, 'diesel') + { model: 'fuel_tank_car' },
     gearboxInline,
-    // The classic 4x4's case, after the LT230 of the upright British 4x4s it is drawn from: 3.32 low over 1.22 high.
-    withTransferCase(gearboxInline, lowRange=2.7),
+    // The classic 4x4's case, after the LT230 of the upright British 4x4s it is drawn from.
+    withTransferCase(gearboxInline, lowRange=3.32 / 1.22),
     gearboxTransaxle,
     automatic(gearboxTransaxle),
     part('muscle_car_bonnet', 'Muscle car bonnet', pileSize, ['protection'], opening=opens.lid),
@@ -990,7 +990,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       fuel: 'diesel',
     }),
     gearboxTruck,
-    // The light tactical vehicle's case, after the NP242 of the HMMWV: 2.72 low, and a direct high.
+    // The light tactical vehicle's case, after the NP242 of the HMMWV, whose high range is direct.
     withTransferCase(gearboxTruck, lowRange=2.72),
     part('radiator_van', 'Van radiator', [8, 4], []),
     part('exhaust_military', 'Military exhaust', [10, 2], []),
