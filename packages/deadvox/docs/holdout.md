@@ -5,7 +5,7 @@ read_if:
   - you're changing Holdout's wave pacing, its wave roster or where waves arrive
   - you're changing group-level light sensing or source habituation
   - you're changing the floodlight, how far it draws waves or where the home compound mounts it
-  - you're authoring Holdout PoIs or deciding what varies between runs
+  - you're authoring Holdout PoIs, balancing small discoveries against compounds or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
   - you're changing the start's parked 4x4, its fuel or its wear
   - you're changing where building materials come from, or what the scenario guarantees
@@ -67,6 +67,23 @@ markers, so a class-wide worker crowd would put labourers around an armoury. See
 A PoI can be a lone shack in the woods with a rusty knife or a large construction
 site with abundant materials and enemies. Small discoveries matter alongside ambitious
 raids; not every destination needs to be a building complex.
+
+The fill asks more of its cells for small finds than for all its compound rows, the small
+posts among them, but a seed need not place a small find in most cells: forcing a majority
+of all cells would mean cutting worthwhile compounds, and the quiet stops between raids come
+from the allocation anyway. See `test/holdoutFindAllocation.test.ts`. Each small find holds
+one find fitting its kind in a fixed slot, so a quiet stop still rewards the visit, and the
+rest row's occupants keep it to a few; which find is content. See
+`mods/skelly.deadvox.small-finds/finds.jsonnet`, `templates`.
+
+A small find reads as its kind from how it is built and furnished, not from its loot alone,
+because the player judges a stop before opening anything. The forest shack and the hunting
+hut share one timber shell; the hut is a hide, with shooting slits a standing player can use
+and its crate kept clear of them. The army tent is thin canvas on poles: furniture pieces
+from `mods/skelly.deadvox.camp/army-tent.libsonnet`, fixed in place, that stand on the ground
+and on each other. Canvas blocks span one cell, so a tent built of them holds only when
+walled into narrow bays, which reads as bunkers rather than canvas. The support proof in
+`test/buildingSupport.test.ts` still covers every block a find stamps.
 
 Danger follows the same shape: each class stands its own occupants around its buildings,
 so most sites are quiet and the few great prizes are intense. The contrast gives

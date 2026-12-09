@@ -224,6 +224,13 @@ const droppedCells = (registry: Registry, id: string, style: string | undefined)
 };
 
 const ADMISSION_CANDIDATES = [
+  'forest_shack',
+  'hunting_hut',
+  'small_campsite',
+  'field_well',
+  'wayside_wreck',
+  'small_wood_lot',
+  'small_army_tent',
   'chain_link_fence_panel',
   'chain_link_fence_corner',
   'concrete_wall_panel',
