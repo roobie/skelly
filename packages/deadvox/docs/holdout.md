@@ -142,17 +142,19 @@ than a fight, so the campus stays stranger than the complex and quieter. See
 The land has a road network, because roads are how a run's destinations read as places people went: one paved road
 crosses the land and leaves it by two sides, a dirt road joins the home and each large site to it, and tracks run out to
 some of the small destinations. A large site's dirt road docks at a gate, since its gates are its ways in. The roads
-follow the land rather than cutting it: each class keeps to a grade, the paved road's the gentlest, so a road climbs
-along a slope rather than up it, and the ground under a road is the land's own, walkable as all open ground is. Roads are
-laid after the large sites and before the fill, so the destinations stand clear of them, and the tracks after the fill,
-so they reach buildings already standing; no road crosses a large site's plan, a building or water.
+follow the land rather than cutting through it: each class keeps to a grade, the paved road's the gentlest, so a road
+climbs along a slope rather than up it, and on a slope the ground across the road is levelled into a shelf. Roads are
+laid after the large sites and before the fill, so the destinations stand clear of them and the buildings near a road
+face it, and the tracks after the fill, so they reach buildings already standing; no road crosses a large site's plan,
+a building or water.
 
-A destination no road can reach is left off the network rather than refusing the seed, since it still stands and can be
-walked to; the map's seed sweep flags the seed. The classes, their grades and the share of destinations the tracks
-reach are content; see `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-roads.libsonnet`. How a composed
-site routes them is `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Road networks".
-`test/holdoutRoads.test.ts` proves the properties on a seed and sweeps them across seeds. To review them by eye and by
-driving, use `mods/skelly.deadvox.scenario.holdout.roads-look/README.md`, "Holdout roads look".
+A small destination no track reaches is left off the network rather than refusing the seed, since it still stands and
+can be walked to. The home and each large site must be joined on every seed; the map's seed sweep counts a seed that
+leaves one off as disconnected. The classes, their grades and the share of destinations the tracks reach are content;
+see `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-roads.libsonnet`. How a composed site routes them is
+`packages/deadvox/docs/decisions/0010-composed-sites.md`, "Road networks". The slow sweep `test/holdoutRoads.test.ts`
+checks across seeds that the network is joined and clear. To review the roads by eye and by driving, use
+`mods/skelly.deadvox.scenario.holdout.roads-look/README.md`, "Holdout roads look".
 
 ## Site placement and the start
 

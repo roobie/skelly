@@ -209,18 +209,32 @@ the way round. A link stays the way to join two asks with a road whose shape is 
 `packages/engine/src/core/composeLayout.ts`, `layRoads`.
 
 The router searches a coarse grid of the shaped land, relief and every lot placed before the ask, for the least-cost
-route from a target to any laid road, refusing a step steeper than the class's grade and pricing climb above length,
-so a road follows the contours; then it pulls the route tight into straight runs that keep the grade. The road's ground
-is the land's own: a road keeps off steep ground only by its grade, since the land is walkable everywhere it runs. A
-road keeps off every reservation but the tracks, which it may meet, and off its own target's footprint or plan,
-reaching its door or gate by a stub; each laid road reserves its surface as a track, so what is placed after it keeps
-clear. See `packages/engine/src/core/composeRoads.ts`, `routeRoad`.
+route from a target to any laid road, pricing climb above length so a road follows the contours. A step is refused
+when any piece of it no longer than a grid step is steeper than the class's grade, and so is a straight run when the
+route is pulled tight, because a step's ends alone would let a road cross a ridge narrower than the step. A road keeps
+off every reservation but the tracks, which it may meet, and off its own target's footprint or plan, reaching its door
+or gate by a stub; each laid road reserves its surface as a track, so what is placed after it keeps clear. See
+`packages/engine/src/core/composeRoads.ts`, `roadRouter`.
 
-A target no road can reach is recorded unjoined, with why, and never refuses the site, because the destination still
-stands and can be walked to, where refusing would throw away a land for one track; the map's seed sweep flags the seed.
-A roads ask may come after a fill, so tracks can reach buildings the fill placed. An exit anchor stands where a through
-road leaves the bounds, so a wave can arrive by the road; it is left unresolved, as any anchor with no room is, when its
-road was not laid. See `packages/engine/src/core/composeLayout.ts`, `composedSiteIssues` and `anchorColumns`.
+Under a track the ground is levelled across the road to the profile at its centreline and blends back to the land's
+own over the shoulder, so a road on a hillside is a cut shelf, not a tilted strip; a lot's and a spawn's ground keep
+their profile, as they keep off noise. See `packages/engine/src/core/authoredTerrainEvaluator.ts`,
+`createAuthoredGround`.
+
+The main classes come before the fill and the tracks after it. A fill building within a cell's width of a road laid
+before it prefers, for the first half of its attempts, a turn whose front faces the road, so the approach draws its
+driveway, and takes any turn after, so a road never costs a cell its building. Tracks join a share of the fill's
+buildings, so they can only follow the fill; they leave from each building's front door, wherever it faces. See
+`packages/engine/src/core/composeLayout.ts`, `placeChosen`.
+
+A class whose through road cannot be laid after the placement's attempts refuses the site, because its exits and every
+road after it hang on it. A target no road can reach is recorded unjoined, with why, and does not refuse the site,
+because the destination still stands and can be walked to; the map's seed sweep counts a seed that leaves a named ask
+off the network as disconnected, a failure of the site's design, and only flags one that leaves a fill cell off it.
+An exit anchor stands on its through road where the road leaves the bounds, so a wave arrives by the road; each
+further attempt steps inward along the road. An anchor that no attempt resolves throws, as any unresolved anchor does,
+since validation guarantees its road and the land gives it room. See `packages/engine/src/core/composeLayout.ts`,
+`composedSiteIssues` and `anchorColumns`.
 
 ## Relief
 

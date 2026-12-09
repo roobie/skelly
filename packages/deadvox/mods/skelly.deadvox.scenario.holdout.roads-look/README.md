@@ -18,13 +18,14 @@ Judge these by eye and by driving:
   meeting the paved road or each other rather than ending in a field, and whether each reaches a gate;
 - whether the tracks to some small destinations read as farm and works tracks, and whether the share of
   destinations they reach feels right;
-- whether the roads climb as roads do, along the slopes rather than straight up them, and whether any stretch is too
-  tilted across to drive;
+- whether the roads climb as roads do, along the slopes rather than straight up them, and whether the shelves cut
+  across a slope read as road cuttings;
 - whether the roads read on the regional map as they do on the ground.
 
-Tests prove every road stays clear of the compounds and stands on walkable ground. Open the map with
-`map.html?site=holdout&seed=N` to see the roads over the land; reload with another seed to see them laid again. The
-site map sweep names a seed whose roads left a destination unjoined.
+Tests prove each road keeps its class's grade, is levelled across, and stays clear of buildings, water and the
+compounds' plans. Open the map with `map.html?site=holdout&seed=N` to see the roads over the land; reload with another
+seed to see them laid again. The site map sweep counts a seed that left the home or a large site off the network, and
+names a seed whose tracks missed a small destination.
 
 The classes are content; see `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-roads.libsonnet` and
 `packages/deadvox/docs/holdout.md`, "Roads".
