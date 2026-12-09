@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import { StressCity } from '@skelly/engine/internal/core/city.ts';
+import { compareCodeUnits } from '@skelly/engine/internal/core/codeUnitOrder.ts';
 import { ColumnIndex } from '@skelly/engine/internal/core/columnIndex.ts';
 import type { Registry } from '@skelly/engine/internal/core/content.ts';
 import { CHUNK } from '@skelly/engine/internal/core/coords.ts';
@@ -175,8 +176,9 @@ it('yields only the items filed under the queried columns, on the narrow and the
       const z = Math.max(0, Math.min(range.z1, item.columns.z1) - Math.max(range.z0, item.columns.z0));
       return Array.from({ length: x * z }, () => item.id);
     });
-    expect([...index.across(range)].map(({ id }) => id).sort(), `across ${JSON.stringify(range)}`).toEqual(
-      expected.sort(),
-    );
+    expect(
+      [...index.across(range)].map(({ id }) => id).sort(compareCodeUnits),
+      `across ${JSON.stringify(range)}`,
+    ).toEqual(expected.sort(compareCodeUnits));
   }
 });
