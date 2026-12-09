@@ -50,6 +50,7 @@ export {
   type WheelCoupling,
 } from './core/vehicleSuspension.ts';
 export { type TyreForce, type TyreMotion, tyreForce, tyreSlip } from './core/vehicleTyres.ts';
+export { type RestingWheel, restingLoadShares, standingAtRest, staticLoadShares } from './core/vehicleWeight.ts';
 export {
   beltHeld,
   beltRate,

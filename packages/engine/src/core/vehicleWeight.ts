@@ -1,0 +1,59 @@
+/**
+ * How a build's weight rests on its wheels when it stands still: each wheel's share, by the lever rule about its centre
+ * of mass. A contact model sizes each wheel's spring by it, and the drive's grip is read from it
+ * (`vehicleTraction.ts`, `tractionOf`). It is free of Rapier and uses only exactly rounded arithmetic
+ * (`packages/deadvox/docs/decisions/0008-deterministic-world.md`, "Decision").
+ */
+
+type Vec3 = readonly [number, number, number];
+
+/** No wheel carries less than this fraction of the weight, so a lever rule never unloads a wheel entirely. */
+const MIN_LOAD_SHARE = 0.02;
+
+/**
+ * Each wheel's share of the weight, spread evenly and then tilted along each ground axis until the shares balance on the
+ * centre of mass, so a spring is as stiff as the load it carries and the springs do not pitch or roll a lopsided car.
+ */
+export const staticLoadShares = (axles: readonly Vec3[], centreOfMass: Vec3): number[] => {
+  const count = axles.length;
+  const tilt = (axis: 0 | 2): number[] => {
+    const mean = axles.reduce((sum, axle) => sum + axle[axis], 0) / count;
+    const spread = axles.reduce((sum, axle) => sum + (axle[axis] - mean) * (axle[axis] - mean), 0);
+    const lever = spread > 0 ? (centreOfMass[axis] - mean) / spread : 0;
+    return axles.map((axle) => lever * (axle[axis] - mean));
+  };
+  const alongX = tilt(0);
+  const alongZ = tilt(2);
+  const shares = axles.map((_, index) => Math.max(MIN_LOAD_SHARE, 1 / count + alongX[index]! + alongZ[index]!));
+  const total = shares.reduce((sum, share) => sum + share, 0);
+  return shares.map((share) => share / total);
+};
+
+/** A wheel as its weight reads it: its axle in the vehicle frame, and how far below the axle it meets the ground. */
+export interface RestingWheel {
+  readonly axle: Vec3;
+  readonly rollingRadiusMetres: number;
+}
+
+/** How far above the lowest wheel's foot a wheel's own may hang and still stand on level ground with it. */
+const STANDING_SLACK_METRES = 0.05;
+
+/** Which wheels stand on level ground when the build is parked: a track's rise to its sprocket and idler hangs clear. */
+export const standingAtRest = (wheels: readonly RestingWheel[]): boolean[] => {
+  const feet = wheels.map(({ axle, rollingRadiusMetres }) => axle[1] - rollingRadiusMetres);
+  const lowest = Math.min(...feet);
+  return feet.map((foot) => foot - lowest <= STANDING_SLACK_METRES);
+};
+
+/**
+ * `staticLoadShares` among the wheels that stand at rest. A wheel that hangs clear carries nothing then, but it gets
+ * a standing wheel's mean share, so its spring is as stiff as theirs when a step or a bank comes up under it.
+ */
+export const restingLoadShares = (wheels: readonly RestingWheel[], centreOfMass: Vec3): number[] => {
+  const standing = standingAtRest(wheels).flatMap((stands, index) => (stands ? [index] : []));
+  const shares = staticLoadShares(
+    standing.map((index) => wheels[index]!.axle),
+    centreOfMass,
+  );
+  return wheels.map((_, index) => shares[standing.indexOf(index)] ?? 1 / shares.length);
+};

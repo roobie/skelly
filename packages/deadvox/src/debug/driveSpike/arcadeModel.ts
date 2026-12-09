@@ -1,11 +1,11 @@
-import type { DriveReading } from '@skelly/engine/vehicles';
+import { type DriveReading, restingLoadShares, standingAtRest } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
-import { axlesOf, FORWARD, LEFT, restingLoadShares, standingAtRest, UP, wheelbaseOf } from './vehicleFrame.ts';
+import { axlesOf, FORWARD, LEFT, UP, wheelbaseOf } from './vehicleFrame.ts';
 import { driveRequest, idleFor, passCommands, readingNow, steersByTracks, tracksAsBody } from './wheelDrive.ts';
 
 const { clamp } = MathUtils;
