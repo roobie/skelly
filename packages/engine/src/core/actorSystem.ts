@@ -997,7 +997,7 @@ export class ActorSystem {
           mode: horde.mode,
           roamTimer: horde.roamTimer,
           riledUntilSimSeconds: horde.riledUntilSimSeconds,
-          ...(horde.heard === undefined ? {} : { heard: { ...horde.heard } }),
+          ...(horde.followed === undefined ? {} : { followed: { ...horde.followed } }),
           ...(horde.approach === undefined ? {} : { approach: { ...horde.approach } }),
           habituated: horde.habituated.map((habituation) => ({ ...habituation })),
           lastNoiseId: horde.lastNoiseId,

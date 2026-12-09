@@ -96,6 +96,21 @@
           "id": "plant",
           "size": [12, 7, 9],
           "turn": 2
+        },
+        {
+          "at": [26, 0, 14],
+          "choices": [
+            {
+              "ref": {
+                "id": "holdout_floodlight_pad",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "floodlight",
+          "size": [2, 5, 2],
+          "turn": 0
         }
       ]
     },
@@ -432,6 +447,32 @@
       },
       "ports": [],
       "size": [12, 7, 9],
+      "style": "holdout_plant"
+    },
+    {
+      "anchors": {},
+      "id": "holdout_floodlight_pad",
+      "layers": [["kk", "kk"], ["FF", "FF"], ["FF", "FF"], ["FF", "FF"], ["FF", "FF"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SS", "SS"], ["SS", "SS"], ["SS", "SS"], ["SS", "SS"], ["SS", "SS"]]
+      },
+      "palette": {
+        "F": {
+          "facing": "n",
+          "fixed": true,
+          "furniture": "floodlight"
+        },
+        "k": {
+          "material": "footing",
+          "role": "support"
+        }
+      },
+      "ports": [],
+      "size": [2, 5, 2],
       "style": "holdout_plant"
     },
     {
