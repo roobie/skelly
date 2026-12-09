@@ -77,7 +77,9 @@ it('brings Holdout’s first probe on the first night and no big wave before thr
     const [first] = rules;
     expect(beatOf(first!)).toBe('probe');
     expect(nightRelease(first!.trigger.afterGameHours)).toBeLessThan(firstNightEnd);
-    for (const rule of rules.filter((candidate) => beatOf(candidate) === 'big')) {
+    const big = rules.filter((candidate) => beatOf(candidate) === 'big');
+    expect(big.length).toBeGreaterThan(0);
+    for (const rule of big) {
       expect(rule.trigger.afterGameHours).toBeGreaterThanOrEqual(gameHours(3 * DAY));
     }
   }
@@ -96,8 +98,9 @@ it('releases every Holdout wave inside its own slot, so none skips or doubles in
 });
 
 it('lets Holdout waves after the night hold be due in the small hours as well as by day', () => {
-  // The director draws a wave's due time uniformly over its beat's window, so the window itself must reach both; its
-  // closing instant alone never counts, as a window ending at midnight reaches no small hour.
+  // The director spreads due times over a beat's whole window (`test/waveDirector.test.ts`, "spreads un-held waves’ due
+  // times over their whole arrival window"), so the window itself must reach both; its closing instant alone never
+  // counts, as a window ending at midnight reaches no small hour.
   const { issues, registry, waves } = holdout('skelly.deadvox.scenario.holdout.play');
   expect(issues).toEqual([]);
   const { phase, timeOfDay } = runClock(registry);

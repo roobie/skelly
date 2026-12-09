@@ -123,6 +123,19 @@ describe('wave director', () => {
     expect(rules.some((rule) => total(rule) === BUDGET)).toBe(true);
   });
 
+  it('spreads un-held waves’ due times over their whole arrival window', () => {
+    // Every un-held slot of every seed is a uniform draw, so all of them missing a quarter of the window is negligible.
+    const waves = director();
+    const probe = waves.beats.find(({ id }) => id === 'probe')!;
+    const { fromGameHours: from, toGameHours: to } = probe.within;
+    const quarter = (to - from) / 4;
+    const offsets = SEEDS.flatMap((seed) => compose(seed, waves))
+      .filter((rule) => rule.conditions.length === 0)
+      .map((rule) => rule.trigger.afterGameHours - Number(rule.id.split(':')[2]) * waves.slotGameHours);
+    expect(offsets.some((offset) => offset < from + quarter)).toBe(true);
+    expect(offsets.some((offset) => offset > to - quarter)).toBe(true);
+  });
+
   it('gives a slot two beats land in to the beat authored first', () => {
     const [big, probe] = director().beats;
     // Both beats land in every slot, so every slot is contested.
