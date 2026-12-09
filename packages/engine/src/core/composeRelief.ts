@@ -91,18 +91,67 @@ const clearOf = (feature: Feature, rect: Rect): boolean => {
   return feature.points.every((point, i) => i === 0 || !segmentEntersRect(feature.points[i - 1]!, point, around));
 };
 
+const hasRoom = (rect: Rect): boolean => rect.x0 < rect.x1 && rect.z0 < rect.z1;
+
 /** A point drawn in the rectangle, or none when it is empty. */
 const pointIn = (rng: Rng, rect: Rect): Point | undefined =>
-  rect.x0 < rect.x1 && rect.z0 < rect.z1 ? [rng.range(rect.x0, rect.x1), rng.range(rect.z0, rect.z1)] : undefined;
+  hasRoom(rect) ? [rng.range(rect.x0, rect.x1), rng.range(rect.z0, rect.z1)] : undefined;
 
 const drawn = (rng: Rng, [least, most]: readonly [number, number]): number => rng.range(least, most);
 
 type FormRow = ReliefDef['forms'][number];
+type HillRow = Extract<FormRow, { kind: 'hill' }>;
+type WaterRow = ReliefDef['water'][number];
+
+/** A hill's or a basin's radii: the long one is the short times the aspect, laid along x or, turned, along z. */
+const roundRadii = (radius: number, aspect: number, turned: boolean): Point => {
+  const long = radius * aspect;
+  return turned ? [radius, long] : [long, radius];
+};
+
+/** A body's outline: a polygon whose edges touch the basin's rim ellipse from outside. */
+const shoreline = (basin: Basin): Point[] => {
+  const scale = 1 / Math.cos(Math.PI / SHORE_CORNERS);
+  return Array.from({ length: SHORE_CORNERS }, (_, i): Point => {
+    const angle = (i / SHORE_CORNERS) * Math.PI * 2;
+    return [
+      basin.centre[0] + Math.cos(angle) * basin.radii[0] * scale,
+      basin.centre[1] + Math.sin(angle) * basin.radii[1] * scale,
+    ];
+  });
+};
+
+const outlineRect = (polygon: readonly Point[]): Rect =>
+  boundingRect(polygon.map(([x, z]) => ({ x0: x, z0: z, x1: x, z1: z })));
+
+/**
+ * The ground a hill or body of water of these radii claims round its centre, all of which stays inside the calm edge:
+ * a hill's reach; a body's outline, whose corners stand past its rim, grown by its shore and by the reach of a lot's
+ * blend, so no lot's floor reaches the rim. Drawing and validation both read it, so validation admits no row whose
+ * smallest draw the drawing could never place.
+ */
+const roundClaim = (row: HillRow | WaterRow, centre: Point, radii: Point): Rect =>
+  'shoreMetres' in row
+    ? grow(outlineRect(shoreline({ kind: 'basin', centre, radii, depth: 0 })), row.shoreMetres + LOT_REACH_M)
+    : featureReach({ kind: 'hill', centre, radii, rise: 0 });
+
+/** Where a centre may stand so that its claim stays inside the land; empty when the claim cannot fit anywhere. */
+const centreRoom = (land: Rect, row: HillRow | WaterRow, radii: Point): Rect => {
+  const claim = roundClaim(row, [0, 0], radii);
+  return { x0: land.x0 - claim.x0, z0: land.z0 - claim.z0, x1: land.x1 - claim.x1, z1: land.z1 - claim.z1 };
+};
+
+/** Whether the row's smallest draw, at its least aspect, has room on empty land in either turn. */
+const roundFits = (land: Rect, row: HillRow | WaterRow): boolean =>
+  [false, true].some((turned) =>
+    hasRoom(centreRoom(land, row, roundRadii(row.radiusMetres[0], row.aspect[0], turned))),
+  );
 
 /**
  * What is wrong with a relief's rows: a row whose steepest draw alone breaks the grade could never be placed, and one
- * wider than the land inside the calm edge, or a line longer than it holds at any turn, could never fit. Two rows of one id would share a stream, and a shore under
- * a block draws no sand round the water, leaving its bed to read as a hole in the grass.
+ * whose smallest draw has no room inside the calm edge even on empty land, or a line longer than that land holds at
+ * any turn, could never fit. Two rows of one id would share a stream, and a shore under a block draws no sand round the
+ * water, leaving its bed to read as a hole in the grass.
  */
 export const reliefIssues = (
   relief: ReliefDef,
@@ -126,44 +175,39 @@ export const reliefIssues = (
     }
   });
   const land = inset(bounds, relief.edgeMetres);
-  const span = Math.min(land.x1 - land.x0, land.z1 - land.z0);
-  if (span <= 0) {
+  if (!hasRoom(land)) {
     return [...issues, ['.relief.edgeMetres', 'leaves no land inside the calm edge']];
   }
+  const wide = 'its smallest draw is wider than the land inside the calm edge';
   const rows = [
     ...relief.forms.map((row, index) => {
       const path = `.relief.forms[${index}]`;
       if (row.kind === 'hill') {
-        return {
-          path,
-          amount: row.riseMetres[1],
-          width: row.radiusMetres[0],
-          reach: row.radiusMetres[0] * 2,
-          long: false,
-        };
+        return { path, amount: row.riseMetres[1], width: row.radiusMetres[0], misfit: !roundFits(land, row) && wide };
       }
       const amount = row.kind === 'ridge' ? row.riseMetres[1] : row.depthMetres[1];
       const [width] = row.widthMetres;
       // The straight draw is the shortest; laid along the diagonal the land leaves past its width on both sides.
       const along = Math.hypot(Math.max(0, land.x1 - land.x0 - width * 2), Math.max(0, land.z1 - land.z0 - width * 2));
-      return { path, amount, width, reach: width * 2, long: row.lengthMetres[0] > along };
+      // A line's middle is drawn where its width stays inside the calm edge.
+      const misfit = hasRoom(inset(land, width))
+        ? row.lengthMetres[0] > along && 'its shortest draw is longer than the land inside the calm edge holds'
+        : wide;
+      return { path, amount, width, misfit };
     }),
     ...relief.water.map((row, index) => ({
       path: `.relief.water[${index}]`,
       amount: row.depthMetres[1],
       width: row.radiusMetres[0],
-      reach: (row.radiusMetres[0] + row.shoreMetres + LOT_REACH_M) * 2,
-      long: false,
+      misfit: !roundFits(land, row) && wide,
     })),
   ];
-  for (const { path, amount, width, reach, long } of rows) {
+  for (const { path, amount, width, misfit } of rows) {
     if ((FALLOFF_STEEPNESS * amount) / width > relief.maxGrade) {
       issues.push([path, `its steepest draw is steeper than maxGrade ${relief.maxGrade}`]);
     }
-    if (reach > span) {
-      issues.push([path, 'its smallest draw is wider than the land inside the calm edge']);
-    } else if (long) {
-      issues.push([path, 'its shortest draw is longer than the land inside the calm edge holds']);
+    if (misfit) {
+      issues.push([path, misfit]);
     }
   }
   return issues;
@@ -172,10 +216,8 @@ export const reliefIssues = (
 /** One try at a form of the row: its size and its place, anywhere its reach stays inside the calm edge. */
 const formCandidate = (rng: Rng, row: FormRow, land: Rect): Feature | undefined => {
   if (row.kind === 'hill') {
-    const radius = drawn(rng, row.radiusMetres);
-    const long = radius * drawn(rng, row.aspect);
-    const radii: Point = rng.next() < 0.5 ? [long, radius] : [radius, long];
-    const centre = pointIn(rng, inset(land, long));
+    const radii = roundRadii(drawn(rng, row.radiusMetres), drawn(rng, row.aspect), rng.next() >= 0.5);
+    const centre = pointIn(rng, centreRoom(land, row, radii));
     return centre && { kind: 'hill', centre, radii, rise: drawn(rng, row.riseMetres) };
   }
   const length = drawn(rng, row.lengthMetres);
@@ -197,21 +239,6 @@ const formCandidate = (rng: Rng, row: FormRow, land: Rect): Feature | undefined 
     ? { kind: 'ridge', points, rise: amount, width }
     : { kind: 'valley', points, depth: amount, width };
 };
-
-/** A body's outline: a polygon whose edges touch the basin's rim ellipse from outside. */
-const shoreline = (basin: Basin): Point[] => {
-  const scale = 1 / Math.cos(Math.PI / SHORE_CORNERS);
-  return Array.from({ length: SHORE_CORNERS }, (_, i): Point => {
-    const angle = (i / SHORE_CORNERS) * Math.PI * 2;
-    return [
-      basin.centre[0] + Math.cos(angle) * basin.radii[0] * scale,
-      basin.centre[1] + Math.sin(angle) * basin.radii[1] * scale,
-    ];
-  });
-};
-
-const outlineRect = (polygon: readonly Point[]): Rect =>
-  boundingRect(polygon.map(([x, z]) => ({ x0: x, z0: z, x1: x, z1: z })));
 
 /** The lowest raw profile along the outline, sampled at most a step apart. */
 const lowestRim = (profile: (x: number, z: number) => number, polygon: readonly Point[]): number => {
@@ -296,7 +323,6 @@ const drawForms = (drawing: Drawing): void => {
   }
 };
 
-type WaterRow = ReliefDef['water'][number];
 interface WaterCandidate {
   readonly basin: Basin;
   readonly polygon: Point[];
@@ -308,20 +334,16 @@ interface WaterCandidate {
 /** One try at a body of the row, or none when it leaves the land, the calm ground or the grade, or crowds another. */
 const waterPlace = (drawing: Drawing, rng: Rng, row: WaterRow): WaterCandidate | undefined => {
   const { site, land, terrain, water } = drawing;
-  const radius = drawn(rng, row.radiusMetres);
-  const long = radius * drawn(rng, row.aspect);
-  const radii: Point = rng.next() < 0.5 ? [long, radius] : [radius, long];
+  const radii = roundRadii(drawn(rng, row.radiusMetres), drawn(rng, row.aspect), rng.next() >= 0.5);
   const depth = drawn(rng, row.depthMetres);
-  const centre = pointIn(rng, inset(land, long));
+  const centre = pointIn(rng, centreRoom(land, row, radii));
   if (!centre) {
     return undefined;
   }
   const basin: Basin = { kind: 'basin', centre, radii, depth };
   const polygon = shoreline(basin);
-  // Lots blend their floors this far past their footprints, and none may reach the rim.
-  const reserved = grow(outlineRect(polygon), row.shoreMetres + LOT_REACH_M);
+  const reserved = roundClaim(row, centre, radii);
   const crowded =
-    !rectContains(land, reserved) ||
     site.calm.some((rect) => rectsOverlap(rect, reserved)) ||
     water.some((other) => rectsOverlap(other.reserved, reserved));
   if (crowded || !fits(drawing, basin)) {

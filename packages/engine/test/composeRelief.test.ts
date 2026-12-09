@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { profileHeight } from '../src/core/authoredTerrain.mjs';
-import { composeRelief, overlookStand, type Relief } from '../src/core/composeRelief.ts';
+import { composeRelief, overlookStand, type Relief, reliefIssues } from '../src/core/composeRelief.ts';
 import type { ReliefDef } from '../src/core/schema/scenarios.ts';
 
 // A relief crowded enough that its rows overlap often and each row's steepest draw, added to the others', breaks the
@@ -145,6 +145,73 @@ describe('a drawn relief', () => {
     expect(rows.every(({ asked, drawn }) => drawn <= asked)).toBe(true);
     expect(rows.reduce((sum, { drawn }) => sum + drawn, 0)).toBe(terrain.length);
     expect(rows.at(-1)!.drawn).toBe(water.length);
+  });
+});
+
+describe('relief admission', () => {
+  // A square of empty land, 200 m across, and one row at a time whose every draw is the same size: the refused row's
+  // short radius alone would fit many times over, so only its long radius, its shore and its margins refuse it.
+  const square = { x0: 0, z0: 0, x1: 200, z1: 200 };
+  const only = (row: Partial<Pick<ReliefDef, 'forms' | 'water'>>): ReliefDef => ({
+    maxGrade: 0.4,
+    edgeMetres: 0,
+    aroundFixedMetres: 0,
+    attempts: 64,
+    forms: [],
+    water: [],
+    ...row,
+  });
+  const hill = (aspect: number): ReliefDef =>
+    only({
+      forms: [
+        {
+          kind: 'hill',
+          id: 'hill',
+          count: [1, 1],
+          radiusMetres: [30, 30],
+          aspect: [aspect, aspect],
+          riseMetres: [1, 1],
+        },
+      ],
+    });
+  const pond = (aspect: number): ReliefDef =>
+    only({
+      water: [
+        {
+          id: 'pond',
+          count: [1, 1],
+          radiusMetres: [30, 30],
+          aspect: [aspect, aspect],
+          depthMetres: [3, 3],
+          leastDepthMetres: 0.5,
+          freeboardMetres: 0.25,
+          shoreMetres: 2,
+        },
+      ],
+    });
+  const drawnOn = (def: ReliefDef) =>
+    composeRelief(def, {
+      seed: 1,
+      id: 'admission',
+      bounds: square,
+      ground,
+      calm: [],
+      noiseMetres: 0,
+      blockMetres: 0.5,
+    });
+
+  it('refuses an elongated hill whose long radius never fits, and draws one that just does', () => {
+    expect(reliefIssues(hill(3.4), square, 0.5).map(([path]) => path)).toEqual(['.relief.forms[0]']);
+    expect(reliefIssues(hill(3.2), square, 0.5)).toEqual([]);
+    expect(drawnOn(hill(3.2)).rows).toEqual([{ row: 'hill', asked: 1, drawn: 1 }]);
+  });
+
+  it('refuses an elongated body of water whose shore and margins never fit, and draws one that just does', () => {
+    // Its long radius plus the margins fits, and its outline alone fits; the outline's spread past the rim plus the
+    // margins does not.
+    expect(reliefIssues(pond(3.05), square, 0.5).map(([path]) => path)).toEqual(['.relief.water[0]']);
+    expect(reliefIssues(pond(2.9), square, 0.5)).toEqual([]);
+    expect(drawnOn(pond(2.9)).rows).toEqual([{ row: 'pond', asked: 1, drawn: 1 }]);
   });
 });
 
