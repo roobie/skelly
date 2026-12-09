@@ -1,6 +1,6 @@
 // Tiled is build-time only. This Site consumes validated layout JSON and existing ASCII templates.
 import { blocks } from './authoredPlacement.ts';
-import { LOT_APRON_M, polylineDistance } from './authoredTerrain.mjs';
+import { LOT_APRON_M } from './authoredTerrain.mjs';
 import { createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
 import { claimed, claimedId } from './capabilities.ts';
@@ -112,7 +112,7 @@ export class AuthoredSite implements Site {
     const pieces = layoutPieces(registry, seed, layout);
     const { catalogue } = pieces;
     this.placements = [...pieces.buildings, ...(pieces.slots ? [pieces.slots] : [])];
-    const { data: groundData, ways } = layoutGround(registry, seed, layout, pieces);
+    const groundData = layoutGround(registry, seed, layout, pieces);
     const { protectedOutlines, spawnPoints } = groundData;
     this.publicCartography = publicTracks(layout.tracks);
     this.lootColumns = lootPointsByColumn(this.placements.flatMap((_, i) => this.buildingLoot(i)));
@@ -148,7 +148,7 @@ export class AuthoredSite implements Site {
       { x0: player[0] - 3 / s, x1: player[0] + 3 / s, z0: player[2] - 3 / s, z1: player[2] + 3 / s },
     ];
     const cover = { regions: layout.woodlands, vegetation: tuning.vegetation };
-    const baseline = createBaselineCover({ ...cover, ground: groundData });
+    const baseline = createBaselineCover({ ...cover, ground });
     const candidates = vegetationPlacements({
       seed,
       registry,
@@ -175,9 +175,7 @@ export class AuthoredSite implements Site {
       const centreZ = ((tree.bounds.z0 + tree.bounds.z1) / 2) * s;
       const radius = (Math.hypot(tree.bounds.x1 - tree.bounds.x0, tree.bounds.z1 - tree.bounds.z0) * s) / 2;
       // The trails a building declares keep the roads' tree clearance, so no tree stands on a way.
-      return ![...layout.tracks, ...ways.trails].some(
-        (track) => polylineDistance([centreX, centreZ], track.points) <= track.width / 2 + radius,
-      );
+      return !ground.nearTrack(centreX, centreZ, radius);
     });
     this.terrainTrees = trees;
     const { leafLitter: litter, terrain } = sitePalette(registry);

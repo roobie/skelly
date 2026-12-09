@@ -1,0 +1,115 @@
+// A map-long road must not enter every column's test, so a site's tracks are asked through their segments filed by
+// column; each answer equals the walk over every track's whole polyline.
+import { segmentDistanceAt } from './authoredTerrain.mjs';
+import { ColumnIndex } from './columnIndex.ts';
+import { CHUNK } from './coords.ts';
+import type { Rect } from './site.ts';
+
+/** A track as the index reads it: a polyline and its surface width, in metres. */
+export interface TrackLine {
+  readonly points: readonly (readonly [number, number])[];
+  readonly width: number;
+}
+
+interface Segment {
+  /** The track's position in the list the index was built from. */
+  readonly track: number;
+  readonly a: readonly [number, number];
+  readonly b: readonly [number, number];
+  readonly halfWidth: number;
+}
+
+/**
+ * The segments of a list of tracks, each filed under every column that its surface widened by `reach` metres touches,
+ * plus one block against rounding. A column's segments come in track order, then point order, so one track's segments
+ * are contiguous there.
+ */
+export class TrackSegments {
+  private readonly index: ColumnIndex<Segment>;
+  private readonly span: number;
+  private readonly blockSize: number;
+  private readonly reach: number;
+
+  constructor(tracks: readonly TrackLine[], blockSize: number, reach: number) {
+    this.span = CHUNK * blockSize;
+    this.blockSize = blockSize;
+    this.reach = reach;
+    const segments: Segment[] = [];
+    tracks.forEach(({ points, width }, track) => {
+      for (let i = 1; i < points.length; i++) {
+        segments.push({ track, a: points[i - 1]!, b: points[i]!, halfWidth: width / 2 });
+      }
+    });
+    this.index = new ColumnIndex(segments, ({ a, b, halfWidth }) => {
+      const grow = halfWidth + reach + blockSize;
+      return this.columnsOf({
+        x0: Math.min(a[0], b[0]) - grow,
+        z0: Math.min(a[1], b[1]) - grow,
+        x1: Math.max(a[0], b[0]) + grow,
+        z1: Math.max(a[1], b[1]) + grow,
+      });
+    });
+  }
+
+  /** Every column a rectangle in metres touches, edges included, as a `Rect` whose units are columns. */
+  private columnsOf(area: Rect): Rect {
+    return {
+      x0: Math.floor(area.x0 / this.span),
+      z0: Math.floor(area.z0 / this.span),
+      x1: Math.floor(area.x1 / this.span) + 1,
+      z1: Math.floor(area.z1 / this.span) + 1,
+    };
+  }
+
+  /**
+   * The lowest track position below `limit` whose surface, widened by `margin` metres, reaches the point; -1 when none
+   * does. Within `reach` the point's own column holds every segment that can reach it. A wider margin also reads the
+   * columns around it: a segment within the margin passes within `reach` of some point no farther than the excess.
+   */
+  firstWithin(x: number, z: number, margin: number, limit: number): number {
+    if (margin <= this.reach) {
+      for (const { track, a, b, halfWidth } of this.index.in(Math.floor(x / this.span), Math.floor(z / this.span))) {
+        if (track >= limit) {
+          return -1;
+        }
+        if (segmentDistanceAt(x, z, a, b) <= halfWidth + margin) {
+          return track;
+        }
+      }
+      return -1;
+    }
+    const excess = margin - this.reach + this.blockSize;
+    let found = -1;
+    for (const { track, a, b, halfWidth } of this.index.across(
+      this.columnsOf({ x0: x - excess, z0: z - excess, x1: x + excess, z1: z + excess }),
+    )) {
+      if (track < limit && (found < 0 || track < found) && segmentDistanceAt(x, z, a, b) <= halfWidth + margin) {
+        found = track;
+      }
+    }
+    return found;
+  }
+
+  /**
+   * The least of `weigh` over every track's clearance at the point (its distance past the track's half-width), starting
+   * from 1. `weigh` must return 1 for any clearance beyond `reach`: a track with no segment in the point's column, or
+   * whose nearest segment lies outside it, is that far away.
+   */
+  leastWeight(x: number, z: number, weigh: (clearance: number) => number): number {
+    const segments = this.index.in(Math.floor(x / this.span), Math.floor(z / this.span));
+    let weight = 1;
+    for (let i = 0; i < segments.length; ) {
+      const { track, halfWidth } = segments[i]!;
+      let closest = Number.POSITIVE_INFINITY;
+      for (; i < segments.length && segments[i]!.track === track; i++) {
+        const { a, b } = segments[i]!;
+        closest = Math.min(closest, segmentDistanceAt(x, z, a, b));
+      }
+      weight = Math.min(weight, weigh(closest - halfWidth));
+      if (weight === 0) {
+        return 0;
+      }
+    }
+    return weight;
+  }
+}

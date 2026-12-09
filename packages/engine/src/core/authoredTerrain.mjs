@@ -37,18 +37,29 @@ export const hasSegment = (points) =>
 /**
  * @param {number} x
  * @param {number} z
+ * @param {Point} a
+ * @param {Point} b
+ */
+export const segmentDistanceAt = (x, z, [ax, az], [bx, bz]) => {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const length2 = dx * dx + dz * dz;
+  const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / length2));
+  return Math.hypot(x - ax - t * dx, z - az - t * dz);
+};
+
+/**
+ * @param {number} x
+ * @param {number} z
  * @param {readonly Point[]} points
  */
 export const polylineDistanceAt = (x, z, points) => {
   let closest = Number.POSITIVE_INFINITY;
   for (let i = 1; i < points.length; i++) {
-    const [ax, az] = /** @type {Point} */ (points[i - 1]);
-    const [bx, bz] = /** @type {Point} */ (points[i]);
-    const dx = bx - ax;
-    const dz = bz - az;
-    const length2 = dx * dx + dz * dz;
-    const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / length2));
-    closest = Math.min(closest, Math.hypot(x - ax - t * dx, z - az - t * dz));
+    closest = Math.min(
+      closest,
+      segmentDistanceAt(x, z, /** @type {Point} */ (points[i - 1]), /** @type {Point} */ (points[i])),
+    );
   }
   return closest;
 };

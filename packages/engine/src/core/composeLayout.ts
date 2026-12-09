@@ -686,8 +686,12 @@ function resolveAnchors({
     throw new Error('Missing authored site generation tuning');
   }
   const pieces = layoutPieces(registry, seed, layout);
-  const groundData = layoutGround(registry, seed, layout, pieces).data;
-  const cover = createBaselineCover({ ground: groundData, regions: layout.woodlands, vegetation: tuning.vegetation });
+  const groundData = layoutGround(registry, seed, layout, pieces);
+  const cover = createBaselineCover({
+    ground: createAuthoredGround(groundData),
+    regions: layout.woodlands,
+    vegetation: tuning.vegetation,
+  });
   const candidate = (anchor: ComposedSiteDef['anchors'][number], rng: Rng): AnchorColumn => {
     if (anchor.kind === 'cell') {
       return [anchor.at[0], anchor.at[2]];
@@ -714,7 +718,7 @@ function resolveAnchors({
     return { id, position: [mx, scenario.ground, mz] as [number, number, number] };
   });
   // The roaming groups stand at their anchors, so the site will flatten its ground there too.
-  const ground = createAuthoredGround(layoutGround(registry, seed, { ...layout, hordes }, pieces).data);
+  const ground = createAuthoredGround(layoutGround(registry, seed, { ...layout, hordes }, pieces));
   const anchors: Record<string, [number, number, number]> = Object.create(null);
   for (const anchor of scenario.anchors) {
     const [cx, cz] = columns.get(anchor.id)!;
