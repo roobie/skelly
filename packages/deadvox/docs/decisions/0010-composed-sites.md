@@ -144,8 +144,11 @@ A composed site's relief is drawn per seed into the layout's terrain, before the
 the landform kinds, their counts, sizes and rises, the steepest grade they may make together, and the water they hold.
 Drawing into the layout keeps one terrain consumer, and drawing first places every ask on known ground, so retuning
 where asks go moves no hill. A fixed-spot ask is the exception: its spot, building and vehicles set the calm ground the
-landforms keep off. Each row draws from a seeded stream named by its id, so adding or reordering rows redraws no other
-row. See `packages/engine/src/core/composeRelief.ts`, `composeRelief`, and
+landforms keep off. Each row draws from a seeded stream named by its id, so adding or reordering rows changes no other
+row's random draws. Placement and acceptance still depend on row order: rows are drawn in order, and each candidate is
+tested against the forms and water already drawn, so reordering rows can change which candidates are accepted and the
+water levels, and with them the ground destinations stand on. Placement that ignores order is not built, since nothing
+needs it. See `packages/engine/src/core/composeRelief.ts`, `composeRelief`, and
 `packages/engine/src/core/schema/scenarios.ts`, `ReliefSchema`.
 
 The landforms are the layout's primitives, a valley among them: a channel along a polyline, a ridge turned over, which
@@ -156,7 +159,11 @@ and the three then add, so crossing valleys do not dig twice while a pond still 
 A landform is placed only where it stays inside the bounds' calm edge band, off the calm ground around every fixed-spot
 ask in any turn it may take, and within the grade, which bounds the steepest of each kind it meets and adds them. A
 landform that finds no such place is left out and counted in the composition's record, because relief shapes the land
-and no ask, count or guarantee depends on it, while a refused site would lose a whole seed to scenery. The edge band
+and no ask, count or guarantee depends on it, while a refused site would lose a whole seed to scenery. A row whose
+smallest draw could not be placed even on empty land is different: it is an authoring mistake that would leave its
+scenery missing on every seed, so validation refuses it. Validation reads the same room the drawing places a form in,
+a hill's reach or a body's outline with its shore and the reach of a lot's blend, so it admits no row the drawing can
+never place. See `packages/engine/src/core/composeRelief.ts`, `roundClaim` and `reliefIssues`. The edge band
 keeps edge arrivals level and stops the blend to natural ground making a wall; the calm ground keeps a fixed spot level
 on every seed. A cell anchor names its height, which ground drawn per seed cannot be held to, so a site with a relief
 refuses one.

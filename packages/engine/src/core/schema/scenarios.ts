@@ -428,7 +428,10 @@ const CountSpan = pipe(
   tuple([Count, Count]),
   check(([least, most]) => least <= most, 'needs its least no more than its most'),
 );
-/** A row's id names its seeded stream, so adding or reordering rows redraws no other row. */
+/**
+ * A row's id names its seeded stream, so adding or reordering rows changes no other row's random draws; placement and
+ * acceptance still depend on row order, since each candidate is tested against what earlier rows drew.
+ */
 const ReliefRowFields = { id: Id, /** How many forms of the row are drawn. */ count: CountSpan };
 const LineFormFields = {
   ...ReliefRowFields,
