@@ -183,6 +183,8 @@ Terrain goes on screen a whole column at a time and never beyond a column that i
 
 Terrain range should not extend farther diagonally than along an axis. Retention prevents repeated streaming work when the player crosses a column border. See `packages/engine/src/game/streamer.ts`, `Streamer`, and `packages/mods/skelly.graphics/graphics.jsonnet`, `streamHysteresisM`. Fog goes by horizontal distance, not view depth, so turning in place does not change what is drawn. See `packages/presentation/src/render/distanceFog.ts`, `withDistanceFog`.
 
+A column's arrival must not cost more as its site grows, so a site files its placement furniture, spawn anchors and supply footprints by column once, when it is built. A piece arrives with the column its origin lies in, while its footprint is filed under every column it reaches, so a supply check on a neighbouring column still finds its source. Each column keeps the site's placement and piece order, because that order fixes the identities its supply takes in saves and replays. See `packages/engine/src/core/columnIndex.ts`, `ColumnIndex`, and `packages/engine/src/core/placementColumns.ts`, `PlacementColumns`.
+
 The default view radius is content, and the fog reaches full strength at its edge along a curve that content shapes. A shorter radius pulls the fog in until it reads as a grey wall that hides the sky, so the default favours a readable horizon over the cheaper view, and the acceptance below applies at that default. See `packages/mods/skelly.graphics/graphics.jsonnet`, `viewRadiusM` and `fogCurveExponent`, and `packages/engine/src/game/config.ts`, `defaultViewRadiusM`. A start row may name a smaller radius for a cheap, quick-loading test start; see `packages/engine/src/core/schema/starts.ts`, `StartSchema`.
 
 Performance acceptance targets 60 fps on a portable reference-laptop class:
@@ -568,17 +570,6 @@ much of the world is explored. See `packages/engine/src/core/columnSupply.ts`,
 `createColumnSupply`; `packages/engine/src/core/inventory.ts`, `Inventory.projectAt`;
 `packages/engine/src/game/session.ts`, `rolledColumns`; and
 `packages/engine/src/core/saveState.ts`, `SaveSnapshot`.
-
-A site's own size must not make an arrival dearer, so a site files its placement furniture,
-spawn anchors and supply footprints under their columns once, when it is built, and an
-arrival or supply check reads only the columns it asks about. Authored sites and cities
-share that index, so both kinds of site scale alike. A piece is delivered by the column its
-origin lies in, while its footprint is filed under every column it reaches, so a check on a
-neighbouring column still finds the piece's source without delivering the piece twice. Each
-column keeps the site's placement and piece order, because that order fixes the identities
-a column's supply takes in saves and replays. See `packages/engine/src/core/columnIndex.ts`,
-`ColumnIndex`; `packages/engine/src/core/placementColumns.ts`, `PlacementColumns`; and
-`packages/engine/src/core/site.ts`, `SupplyFootprints`.
 
 Voluntary removal protects what relies on a piece rather than stranding or losing it.
 Stale handles must fail loudly instead of corrupting occupancy, and removing a work

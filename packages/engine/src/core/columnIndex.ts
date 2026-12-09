@@ -1,23 +1,16 @@
 // A site answers each column arrival from a lookup built once, so the cost of an arrival
 // follows what the column holds rather than the size of the site.
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
+import type { Rect } from './site.ts';
 
-/** A rectangle, exclusive at x1 and z1: of blocks for an area, of columns for the columns it reaches. */
-interface Rect {
-  readonly x0: number;
-  readonly z0: number;
-  readonly x1: number;
-  readonly z1: number;
-}
-
-/** The one column a block position belongs to, as a rectangle of columns. */
+/** The one column a block position belongs to, as a `Rect` whose units are columns. */
 export const ownerColumn = (pos: Readonly<Vec3>): Rect => {
   const cx = toChunk(pos[0]);
   const cz = toChunk(pos[2]);
   return { x0: cx, z0: cz, x1: cx + 1, z1: cz + 1 };
 };
 
-/** Every column a block rectangle reaches, as a rectangle of columns. */
+/** Every column a block rectangle reaches, as a `Rect` whose units are columns. */
 export const envelopeColumns = (area: Rect): Rect => ({
   x0: Math.floor(area.x0 / CHUNK),
   z0: Math.floor(area.z0 / CHUNK),

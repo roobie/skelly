@@ -251,22 +251,9 @@ export const placedFurniture = (placement: Placement): PlacedFurniture[] =>
   placedPieces(placement).map((piece, index) => ({ placement, piece, local: placement.template.pieces[index]!.pos }));
 
 /**
- * The furniture of a placed template that's anchored in a column, with loot rolled
- * for each container from a stream of its own, keyed by where it is.
+ * Placed furniture as spawns, with loot rolled for each container from a stream of its own, keyed by where it is.
+ * Spawns own their positions, since a column index hands the same placed pieces to every query.
  */
-export const furnitureOf = (
-  site: { seed: number; registry: Registry },
-  placement: Placement,
-  [cx, cz]: readonly [number, number],
-  points: readonly LootSpawnPoint[],
-): FurnitureSpawn[] =>
-  furnitureSpawns(
-    site,
-    placedFurniture(placement).filter(({ piece }) => toChunk(piece.pos[0]) === cx && toChunk(piece.pos[2]) === cz),
-    points,
-  );
-
-/** Spawns own their positions, since a column index hands the same placed pieces to every query. */
 export const furnitureSpawns = (
   { seed, registry }: { seed: number; registry: Registry },
   furniture: readonly PlacedFurniture[],
