@@ -263,7 +263,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     return { index, point, normal, length: hit.time_of_impact - reach };
   };
 
-  /** A ray down the wheel's mid-plane from `start`, for the ground under a wheel whose cylinder cast met only a wall. */
+  /** A ray down the wheel's mid-plane from `start`: the ground under the hub, which the cylinder cast may slide past. */
   const castUnderHub = (frame: BodyFrame, index: number, start: Vector3): WheelContact | undefined => {
     const radius = Math.max(car.wheels[index]!.rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres);
     const hit = world.castRayAndGetNormal(
@@ -290,8 +290,13 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       .add(frame.position);
     const start = mount.addScaledVector(frame.up, reach);
     const hit = sweepTyre(frame, index, start);
-    // A ray reaches no further than the cylinder, so it is only a way past a wall that was hit.
-    return hit ? (groundOf(frame, index, start, hit) ?? castUnderHub(frame, index, start)) : undefined;
+    const swept = hit && groundOf(frame, index, start, hit);
+    const under = castUnderHub(frame, index, start);
+    // The cylinder holds the point a radius under its hub, so the ray down its mid-plane meets no ground higher than the
+    // sweep does, nor ground in reach that the sweep misses. A sweep that meets lower ground or none slid through the
+    // seam between two of the terrain's cells, as one across voxel cells at a slant does; the ray's ground is then the
+    // wheel's. The ray is also the way past a wall the sweep met.
+    return swept && !(under && under.length < swept.length) ? swept : under;
   };
 
   /**
