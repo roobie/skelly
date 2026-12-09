@@ -126,13 +126,16 @@ A row whose pool's `atMost` caps run out before its cells do is a content mistak
 refuses a mix row that asks more cells than its pool can give; see
 `packages/engine/src/core/composeFill.ts`, `fillShapeIssues`. Caps count within one row's draw and a
 mix row's count is authored, so that bound needs no seed. The rest row asks a share of whatever cells
-the seed left free, so a capped rest pool can still fall short on one seed and not on another; that
-is the only short row a seed can have, and validation cannot see it without composing seeds.
+the seed left free, so a capped rest pool can still fall short on one seed and not on another. A mix
+row claims only free cells with weight under its distance curve, and how many of those the asks
+before it leave free depends on the seed, so it can claim fewer cells than it asks. Validation
+cannot see either shortfall without composing seeds.
 
 The composer records what became of every cell and how far each row fell short, because a review of
-one seed must show what is missing rather than leave it silently empty, and the review map's seed
-sweep reads the same counts. See `packages/engine/src/core/composeLayout.ts`, `SiteComposition`, and
-`packages/deadvox/src/siteMapSweep.ts`, `sweepSeed`.
+one seed must show what is missing rather than leave it silently empty. A row's unclaimed part is a
+count, not cells with an outcome, so a review reads a row's shortfall from its counts, through one
+projection that the review map and its seed sweep share. See `packages/engine/src/core/composeLayout.ts`,
+`SiteComposition`, and `packages/deadvox/src/siteMapInspect.ts`, `rowShortfall`.
 
 A row may stand occupants around its buildings, as explicit layout actors on open ground near each
 one. Most buildings carry no spawn markers, and a destination's danger should follow the row that
@@ -198,8 +201,11 @@ A composed site's relief is drawn per seed into the layout's terrain, before the
 the landform kinds, their counts, sizes and rises, the steepest grade they may make together, and the water they hold.
 Drawing into the layout keeps one terrain consumer, and drawing first places every ask on known ground, so retuning
 where asks go moves no hill. A fixed-spot ask is the exception: its spot, building and vehicles set the calm ground the
-landforms keep off. Each row draws from a seeded stream named by its id, so adding or reordering rows redraws no other
-row. See `packages/engine/src/core/composeRelief.ts`, `composeRelief`, and
+landforms keep off. Each row draws from a seeded stream named by its id, so adding or reordering rows changes no other
+row's random draws. Placement and acceptance still depend on row order: rows are drawn in order, and each candidate is
+tested against the forms and water already drawn, so reordering rows can change which candidates are accepted and the
+water levels, and with them the ground destinations stand on. Placement that ignores order is not built, since nothing
+needs it. See `packages/engine/src/core/composeRelief.ts`, `composeRelief`, and
 `packages/engine/src/core/schema/scenarios.ts`, `ReliefSchema`.
 
 The landforms are the layout's primitives, a valley among them: a channel along a polyline, a ridge turned over, which
@@ -210,8 +216,12 @@ and the three then add, so crossing valleys do not dig twice while a pond still 
 A landform is placed only where it stays inside the bounds' calm edge band, off the calm ground around every fixed-spot
 ask in any turn it may take, and within the grade, which bounds the steepest of each kind it meets and adds them. A
 landform that finds no such place is left out and counted in the composition's record, because relief shapes the land
-and no ask, count or guarantee depends on it, while a refused site would lose a whole seed to scenery. The edge band
-keeps edge arrivals level and stops the blend to natural ground making a wall; the calm ground keeps a fixed spot level
+and no ask, count or guarantee depends on it, while a refused site would lose a whole seed to scenery. A row whose
+smallest draw has no room even on empty land is different: it is an authoring mistake that would leave its scenery
+missing on every seed, so validation refuses it. Validation reads the same room the drawing places a form in, so it
+admits no hill or water row that has no room. See `packages/engine/src/core/composeRelief.ts`, `roundClaim` and
+`reliefIssues`. It does not judge a water row's depth, because the level a body settles at reads the drawn terrain and
+the ground's noise, which only a draw has. The edge band keeps edge arrivals level and stops the blend to natural ground making a wall; the calm ground keeps a fixed spot level
 on every seed. A cell anchor names its height, which ground drawn per seed cannot be held to, so a site with a relief
 refuses one.
 
