@@ -1,5 +1,5 @@
 // The raycast model's tipping held to what the parts of the test's own build say (`stanceOf`): it stands on a side
-// slope well short of its stance and is on its side just past it, and a turn well inside its stance keeps every wheel
+// slope well short of its stance with its uphill side down, and is on its side just past it, and a turn well inside its stance keeps every wheel
 // on voxel ground. See `docs/vehicle-feasibility.md`, "Rollover probe".
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
@@ -41,7 +41,7 @@ const CAR: ProbedCar = {
 
 describe('the raycast model on the tilt table', () => {
   for (const side of ['left', 'right'] as const) {
-    it(`stands on every wheel short of its stance, with its ${side} side downhill`, () => {
+    it(`keeps its uphill side down short of its stance, with its ${side} side downhill`, () => {
       expect(onTiltTable(CAR, 'raycast', STANDS_UP_TO, side)).toBe('stands');
     });
 
