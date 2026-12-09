@@ -136,7 +136,9 @@ than a fight, so the campus stays stranger than the complex and quieter. A thrus
 a stand-off rail round the cage keeps every place a player stands beyond the amalgam's reach, and the
 fight starts only when a player shoots over it. See
 `mods/skelly.deadvox.scenario.holdout/holdout-research-campus.libsonnet`. To review it by eye, use
-`mods/skelly.deadvox.scenario.holdout.research-campus-look/README.md`, "Holdout research campus look".
+`mods/skelly.deadvox.scenario.holdout.research-campus-look/README.md`, "Holdout research campus look",
+and for the holding pen's stand-off by play,
+`mods/skelly.deadvox.scenario.holdout.holding-pen-look/README.md`, "Holdout holding pen look".
 
 ## Site placement and the start
 
