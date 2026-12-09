@@ -171,6 +171,8 @@ export interface SiteMapRasterInput {
   view: SiteMapView;
   groundCover?: ArrayLike<number>;
   coverTone?: { readonly color: readonly [number, number, number]; readonly strength: number };
+  /** Per block id, whether it is a liquid: the topographic view shows water in its block colour, so it reads. */
+  liquidBlocks?: ArrayLike<boolean>;
 }
 
 /** Build a shaded sRGB raster from the world's sampled heights and top-block ids. */
@@ -184,6 +186,7 @@ export const siteMapPixels = ({
   view,
   groundCover,
   coverTone,
+  liquidBlocks,
 }: SiteMapRasterInput): Uint8ClampedArray => {
   const pixels = new Uint8ClampedArray(width * height * 4);
   let min = Number.POSITIVE_INFINITY;
@@ -199,13 +202,13 @@ export const siteMapPixels = ({
     let red: number;
     let green: number;
     let blue: number;
-    if (view === 'topographic') {
+    const block = blockIds[i]! * 3;
+    if (view === 'topographic' && !liquidBlocks?.[blockIds[i]!]) {
       const t = Math.max(0, Math.min(1, (heights[i]! - min) / range));
       red = Math.round(72 + 142 * t);
       green = Math.round(117 + 57 * t);
       blue = Math.round(83 + 31 * t);
     } else {
-      const block = blockIds[i]! * 3;
       red = blockColors[block] ?? 0;
       green = blockColors[block + 1] ?? 0;
       blue = blockColors[block + 2] ?? 0;

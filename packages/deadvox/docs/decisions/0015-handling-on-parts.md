@@ -27,8 +27,8 @@ production code from its first line, and its data is content on the parts.
 
 - **Data on the part that has the property.** The engine carries its torque curve and its
   engine braking, the gearbox its ratios, an axle its final drive, suspension kind,
-  anti-roll and damping, and a part that divides the drive between axles its split and
-  whether its outputs turn together. The
+  anti-roll and damping, and a part that divides the drive between axles its split,
+  whether its outputs turn together and its low range. The
   fields belong to the part's `vehicle` block in the shared item schema
   (`packages/engine/src/core/schema/items.ts`, `ItemSchema`), each paired with the
   capability that gives the part its role and checked as a lifting part's rated load is
@@ -91,6 +91,22 @@ shafts that only carry the drive on, makes one coupling with it
 inside an output of the other, would not lock the shafts: the outer one shares its
 output's torque by fixed gains, and so hands a lifted axle back what the inner one took
 from it.
+
+A low range is one ratio on the part that has it
+(`packages/engine/src/core/schema/items.ts`, `lowRange`) and gears down the whole drive
+behind the box, so a build is refused when the drive to any of its axles goes round that
+part (`packages/engine/src/core/vehicleDriveline.ts`, `driveLinkIssues`). A range that
+geared only some axles would turn coupled shafts at unlike speeds, which no real case
+does, and one ratio for the whole drive leaves the split and the couplings as they are in
+either range. The high range is direct: a real case's high gear is folded into the final
+drives, so the ratio is the real low gear over the real high one and a build without the
+part drives exactly as one in its high range. The range changes only while the wheels
+turn the engine slower than its idle in first gear of the low range
+(`packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`, `changeRange`), because
+the dogs of a real case have no synchromesh and a change at speed would grind or wreck
+them; a refusal is kinder than damage no part can yet take. The bound comes from the
+build's own engine and gears, so it needs no tuning value of its own and a lower range
+or a shorter first gear tightens it.
 
 Handling written inside the spike would have to be lifted out and proven again before
 Slice 6 could use it, so it starts where it will stay. Vehicle simulation is a mechanism

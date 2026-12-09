@@ -162,6 +162,7 @@
         "tools/skelly-assets/**",
         "tools/pinned-download.mjs",
         "tools/pinned-download.test.mjs",
+        "tools/pinned-download-cache.mjs",
         "tools/browser-ci-step-time.mjs",
         "packages/deadvox/tools/publish-playtest.mjs",
         "packages/deadvox/tools/police-item-models.mjs",

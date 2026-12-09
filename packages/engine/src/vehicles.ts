@@ -5,6 +5,7 @@ export {
   type DriveDemand,
   type DriveLeg,
   type DrivePlan,
+  type DriveRange,
   type DriveReading,
   drivePlanOf,
   NEUTRAL_GEAR,

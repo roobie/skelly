@@ -11,8 +11,14 @@ const SIBLING = /(^|[\\/])(gun-authoring-tool|thing-authoring-tool|vehicle-autho
 // Shared root tooling any package may import, as repository paths: the Jsonnet compiler's entry, and
 // the Lit check's whole install, which lives at the root so every package's UI can use it, and the
 // Pages analytics injector, which Vite builds and playtest publication must share so the script and
-// badge stay one definition.
-const SHARED_ROOT_TOOLS = ['tools/jsonnet/index.mjs', 'tools/lit-check/', 'tools/pages-analytics/index.ts'];
+// badge stay one definition, and the pinned download seed, which every job that sets up a second checkout shares,
+// the main first-mesh reference among them.
+const SHARED_ROOT_TOOLS = [
+  'tools/jsonnet/index.mjs',
+  'tools/lit-check/',
+  'tools/pages-analytics/index.ts',
+  'tools/pinned-download-cache.mjs',
+];
 const REPOSITORY_ROOT = join('..', '..');
 // Static `from '…'`, side-effect `import '…'`, dynamic `import('…')` and `require('…')`.
 const SPECIFIER = /\b(?:from\s*|import\s*\(?\s*|require\s*\(\s*)(['"`])([^'"`\n]+)\1/g;

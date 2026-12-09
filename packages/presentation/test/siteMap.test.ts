@@ -23,6 +23,22 @@ it('shades topographic ground cover as a continuous tone without altering satell
   );
 });
 
+it('shows water in its block colour in the topographic view, so a pond reads against the height tint', () => {
+  const blockColors = new Uint8Array([120, 150, 110, 40, 90, 200]);
+  const pixels = siteMapPixels({
+    heights: [0, 4],
+    blockIds: [0, 1],
+    blockColors,
+    shades: [1, 1],
+    width: 2,
+    height: 1,
+    view: 'topographic',
+    liquidBlocks: [false, true],
+  });
+  expect([...pixels.slice(4, 7)]).toEqual([...blockColors.slice(3, 6)]);
+  expect([...pixels.slice(0, 3)]).not.toEqual([...blockColors.slice(0, 3)]);
+});
+
 const forwardFromBearing = (bearing: number): [number, number] => {
   const yaw = yawFromBearing(bearing);
   return [-Math.sin(yaw), -Math.cos(yaw)];
