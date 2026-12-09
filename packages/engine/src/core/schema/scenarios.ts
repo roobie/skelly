@@ -558,6 +558,7 @@ export const ComposedSiteSchema = strictObject({
   aftermathOdds: SiteLayoutSchema.entries.aftermathOdds,
   settlementKind: Id,
   woodlands: optional(SiteLayoutSchema.entries.woodlands, []),
+  cover: SiteLayoutSchema.entries.cover,
   relief: optional(ReliefSchema),
   start: strictObject({
     ask: Id,

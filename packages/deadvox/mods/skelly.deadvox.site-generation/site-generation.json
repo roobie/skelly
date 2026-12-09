@@ -52,14 +52,14 @@
         "regionProfiles": {
           "meadow": {
             "density": 0,
-            "edgeVariationMetres": 0,
-            "edgeWavelengthMetres": 20,
             "treeMix": ["young"]
           },
           "woodland": {
             "density": 0.94999999999999996,
-            "edgeVariationMetres": 6,
-            "edgeWavelengthMetres": 20,
+            "edge": {
+              "variationMetres": 6,
+              "wavelengthMetres": 20
+            },
             "treeMix": ["broadleaf", "broadleaf", "conifer", "young"]
           }
         },

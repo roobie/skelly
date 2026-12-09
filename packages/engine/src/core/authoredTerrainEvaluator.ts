@@ -185,6 +185,8 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   return {
     data,
     height,
+    /** The relief's own height in metres at a point in metres, before lots, ways and noise shape it. */
+    profile: shaped.profile,
     ...(water && { water }),
     sandy,
     trackAt,

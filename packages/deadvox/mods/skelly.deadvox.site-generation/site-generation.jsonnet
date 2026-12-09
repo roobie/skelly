@@ -21,8 +21,8 @@
       },
       vegetation: {
         regionProfiles: {
-          woodland: { density: 0.95, edgeWavelengthMetres: 20, edgeVariationMetres: 6, treeMix: ['broadleaf', 'broadleaf', 'conifer', 'young'] },
-          meadow: { density: 0, edgeWavelengthMetres: 20, edgeVariationMetres: 0, treeMix: ['young'] },
+          woodland: { density: 0.95, edge: { wavelengthMetres: 20, variationMetres: 6 }, treeMix: ['broadleaf', 'broadleaf', 'conifer', 'young'] },
+          meadow: { density: 0, treeMix: ['young'] },
         },
         crownMarginMetres: 6,
         openDensity: 0.035,

@@ -968,6 +968,7 @@ function settleOnGround({
   const cover = createBaselineCover({
     ground: createAuthoredGround(layoutGround(registry, seed, standing, pieces)),
     regions: layout.woodlands,
+    rules: layout.cover,
     vegetation: tuning.vegetation,
   });
   const columns = anchorColumns({ seed, scenario, layout, reservations, densityAt: cover.densityAt });
@@ -2244,6 +2245,7 @@ export const composeLayout = (
     ...(relief.water.length > 0 ? { water: relief.water.map(({ water }) => water) } : {}),
     actors: [],
     woodlands: scenario.woodlands,
+    ...(scenario.cover ? { cover: scenario.cover } : {}),
     tracks,
     ...(compounds.length > 0 ? { yards: compounds.map(({ rect }) => rect) } : {}),
     ...(vehicles.length > 0 ? { vehicles } : {}),

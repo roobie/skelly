@@ -25,7 +25,7 @@ read_if:
   - you change food exposure ownership or ambient catch-up
   - you change the test-house normal or debug-only boundary, range grading, stock or catalogue
   - you change regional paper-map coverage, item ownership, baseline ground-cover tone or persistence
-  - you change landscape region precedence, edge profiles or Holdout meadow scope
+  - you change landscape region precedence, edge profiles, cover rules read from the relief or Holdout farmland scope
   - you change held sharpening, blade repair entry points or prepared hand pairs
   - you change single-option action menus or consumable-only loading refusals
   - you change the consumable slot lights and tools share, its card slot or its drain rate
@@ -4301,12 +4301,24 @@ play, not only decorate it.
     vegetation takes its movement and visibility rules from content properties,
     not its name or appearance.
   - **Placement:** authored sites default to light growth so places stay legible
-    and paths stay clear. Landscape content selects region edges and orders overlapping
-    cover. A later qualifying region wins even with lower density, so land use can
-    clear woodland and the open-ground floor. Units contribute exclusions rather
-    than generating or deleting their own trees. See
-    `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`.
-    Holdout's agricultural ground is meadow or fallow pasture, not crop rows:
+    and paths stay clear. Cover comes from drawn regions, from rules read off the
+    relief, or both, and one owner evaluates them, so trees, both maps and the
+    anchors' woodland check agree. Landscape content selects region edges and orders
+    overlapping cover. A later qualifying region wins even with lower density, so
+    land use can clear woodland and the open-ground floor, and a region wins over the
+    relief's class, so a drawn place keeps its cover among the rules around it.
+    Units contribute exclusions rather than generating or deleting their own trees.
+  - **Cover from the relief:** a rule names bands of height above the site's ground,
+    slope and distance to water, and a point takes the class of the first rule whose
+    bands all hold, so content says which ground claims a point first without
+    keeping bands apart. The rules read the relief's own profile, not the built
+    ground, so a class depends only on the seed, the relief and content, never on
+    ground noise, lots or the order chunks generate in. A seeded field offsets the
+    inputs so class edges wander off the contours, and a rule naming two classes
+    splits them by a field of its own, so changing one rule moves no other. See
+    `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`, and
+    `packages/engine/src/core/schema/layouts.ts`, `CoverSchema`.
+    Holdout's agricultural ground is pasture or fallow, not crop rows:
     cultivation is outside its scope, not prohibited for later farming packs or scenarios.
   - **Noise:** pushing through a bush admits positioned rustle and hearing
     together through F4, on entry and a moving cooldown, faster/louder when

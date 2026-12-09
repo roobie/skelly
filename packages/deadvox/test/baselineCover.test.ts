@@ -1,0 +1,205 @@
+import { profileHeight } from '@skelly/engine/internal/core/authoredTerrain.mjs';
+import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
+import { createBaselineCover } from '@skelly/engine/internal/core/baselineCover.ts';
+import { SiteLayoutSchema } from '@skelly/engine/internal/core/schema/layouts.ts';
+import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
+import { layoutGround, layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
+import { siteGenerationOf } from '@skelly/engine/internal/core/sitePalette.ts';
+import { safeParse } from 'valibot';
+import { expect, it } from 'vitest';
+import { baseRegistry } from './baseRegistry.ts';
+
+// Cover classes read from the relief; see `packages/deadvox/DESIGN.md`, "A world that feels real". The fixture land is
+// flat at its ground but for one round hill, whose top is flat, whose flank is steep and whose foot is low and steep,
+// and one pond on the flat.
+type Cover = NonNullable<SiteLayoutDef['cover']>;
+type Rule = Cover['rules'][number];
+
+const registry = baseRegistry();
+const tuning = structuredClone(siteGenerationOf(registry));
+tuning.topography.amplitudeMetres = 0;
+// A flat density field, so a point's density is its class's own.
+tuning.vegetation.forestDensityField = { wavelengthMetres: 8, seedSalt: 0, floor: 1, gain: 0, ceiling: 1 };
+tuning.vegetation.regionProfiles = {
+  forest: { density: 1, treeMix: ['conifer'] },
+  rock: { density: 0.05, treeMix: ['young'] },
+  wetland: { density: 0.1, treeMix: ['broadleaf'] },
+  pasture: { density: 0, treeMix: ['young'] },
+  fallow: { density: 0.2, treeMix: ['broadleaf', 'young'] },
+};
+const local = { ...registry, siteGeneration: new Map([[tuning.id, tuning]]) };
+
+const HILL = { centre: [100, 100] as [number, number], radius: 60, rise: 10 };
+const land = (cover: Cover, woodlands: SiteLayoutDef['woodlands'] = []): SiteLayoutDef => ({
+  id: 'cover_fixture',
+  lootContext: { usage: ['Residential'], tier: 'Tier1' },
+  bounds: { x0: 0, z0: 0, x1: 200, z1: 200 },
+  ground: 20,
+  terrain: [{ kind: 'hill', centre: HILL.centre, radii: [HILL.radius, HILL.radius], rise: HILL.rise }],
+  water: [
+    {
+      level: 19.5,
+      polygon: [
+        [150, 150],
+        [190, 150],
+        [190, 190],
+        [150, 190],
+      ],
+      shore: 0,
+    },
+  ],
+  buildings: [],
+  player: { position: [5, 20.5, 5], bearing: 0 },
+  actors: [],
+  woodlands,
+  cover,
+  tracks: [],
+});
+const coverOf = (layout: SiteLayoutDef, seed = 7) =>
+  createBaselineCover({
+    ground: createAuthoredGround(layoutGround(local, seed, layout, layoutPieces(local, seed, layout))),
+    regions: layout.woodlands,
+    rules: layout.cover,
+    vegetation: tuning.vegetation,
+  });
+const still = { wavelengthMetres: 40, heightMetres: 0, slope: 0, waterMetres: 0 };
+const rules = (...rows: Rule[]): Cover => ({ slopeStepMetres: 2, breakup: still, rules: rows });
+const rest = (...classes: string[]): Rule => ({
+  id: 'rest',
+  classes,
+  ...(classes.length === 2 ? { splitWavelengthMetres: 30 } : {}),
+});
+
+/** Points on the hill's east radius, by the fraction of its radius out from the top. */
+const out = (t: number): [number, number] => [HILL.centre[0] + t * HILL.radius, HILL.centre[1]];
+const TOP = out(0); // high and flat
+const FLANK = out(0.5); // half the rise, at the steepest
+const FOOT = out(0.67); // low, still steep
+const FLAT: [number, number] = [20, 180];
+const POND = {
+  centre: [170, 170] as [number, number],
+  near: [170, 145] as [number, number],
+  far: [170, 125] as [number, number],
+};
+
+it('takes the first rule whose bands hold, and the last rule takes the rest', () => {
+  const cover = coverOf(
+    land(
+      rules(
+        { id: 'high', when: { heightMetres: { atLeast: 4 } }, classes: ['forest'] },
+        { id: 'higher', when: { heightMetres: { atLeast: 8 } }, classes: ['rock'] },
+        rest('pasture'),
+      ),
+    ),
+  );
+  expect([cover.classAt(...TOP), cover.classAt(...FLANK), cover.classAt(...FLAT)]).toEqual([
+    'forest',
+    'forest',
+    'pasture',
+  ]);
+});
+
+it('holds a rule only where every band holds, from its least value up to below its bound', () => {
+  const cover = coverOf(
+    land(
+      rules(
+        { id: 'upland', when: { heightMetres: { atLeast: 4 }, slope: { atLeast: 0.1 } }, classes: ['forest'] },
+        { id: 'low', when: { heightMetres: { below: 4 } }, classes: ['pasture'] },
+        rest('rock'),
+      ),
+    ),
+  );
+  expect({
+    top: cover.classAt(...TOP),
+    flank: cover.classAt(...FLANK),
+    foot: cover.classAt(...FOOT),
+    flat: cover.classAt(...FLAT),
+  }).toEqual({ top: 'rock', flank: 'forest', foot: 'pasture', flat: 'pasture' });
+});
+
+it('measures water from the outline, and as none inside it', () => {
+  const cover = coverOf(
+    land(rules({ id: 'shore', when: { waterMetres: { below: 8 } }, classes: ['wetland'] }, rest('pasture'))),
+  );
+  expect([cover.classAt(...POND.centre), cover.classAt(...POND.near), cover.classAt(...POND.far)]).toEqual([
+    'wetland',
+    'wetland',
+    'pasture',
+  ]);
+});
+
+it("splits a pair by a field of its own that differs per seed, within the footprint its rule's bands give", () => {
+  const layout = land(
+    rules({ id: 'high', when: { heightMetres: { atLeast: 4 } }, classes: ['forest'] }, rest('pasture', 'fallow')),
+  );
+  const grid: [number, number][] = [];
+  for (let x = 2; x < 200; x += 6) {
+    for (let z = 2; z < 200; z += 6) {
+      grid.push([x, z]);
+    }
+  }
+  const classes = (seed: number) => {
+    const cover = coverOf(layout, seed);
+    return grid.map(([x, z]) => cover.classAt(x, z));
+  };
+  const [one, two] = [classes(1), classes(2)];
+  expect(new Set(one)).toEqual(new Set(['forest', 'pasture', 'fallow']));
+  expect(one).not.toEqual(two);
+  expect(one.map((id) => id === 'forest')).toEqual(two.map((id) => id === 'forest'));
+});
+
+it('wanders class edges off the contours by no more than the breakup', () => {
+  const [bound, amount] = [5, 2];
+  const layout = land({
+    ...rules({ id: 'high', when: { heightMetres: { atLeast: bound } }, classes: ['forest'] }, rest('pasture')),
+    breakup: { ...still, wavelengthMetres: 15, heightMetres: amount },
+  });
+  const cover = coverOf(layout);
+  const samples: { at: string; height: number; forest: boolean }[] = [];
+  for (let x = 30; x < 170; x += 2) {
+    for (let z = 30; z < 170; z += 2) {
+      const height = profileHeight(layout, x, z) - layout.ground;
+      samples.push({ at: `${x},${z}`, height, forest: cover.classAt(x, z) === 'forest' });
+    }
+  }
+  const off = samples.filter(({ height, forest }) => (forest ? height < bound - amount : height >= bound + amount));
+  expect(off).toEqual([]);
+  expect(samples.some(({ height, forest }) => forest !== height >= bound)).toBe(true);
+});
+
+it("lets a woodland region win over the relief's class", () => {
+  const west: SiteLayoutDef['woodlands'] = [
+    {
+      polygon: [
+        [0, 0],
+        [100, 0],
+        [100, 200],
+        [0, 200],
+      ],
+      profile: 'rock',
+    },
+  ];
+  const cover = coverOf(land(rules(rest('pasture')), west));
+  expect([cover.classAt(50, 50), cover.classAt(150, 50)]).toEqual(['rock', 'pasture']);
+});
+
+it("grows trees by its class's density and mix", () => {
+  const cover = coverOf(
+    land(rules({ id: 'high', when: { heightMetres: { atLeast: 4 } }, classes: ['forest'] }, rest('fallow'))),
+  );
+  const { forest, fallow } = tuning.vegetation.regionProfiles;
+  expect([cover.densityAt(...TOP), cover.treeMixAt(...TOP)]).toEqual([forest!.density, forest!.treeMix]);
+  expect([cover.densityAt(...FLAT), cover.treeMixAt(...FLAT)]).toEqual([fallow!.density, fallow!.treeMix]);
+});
+
+it('admits cover only with one last rule for the rest, ordered bands and a split for each pair', () => {
+  const admits = (cover: unknown) => safeParse(SiteLayoutSchema, { ...land(rules(rest('pasture'))), cover }).success;
+  const band = { id: 'high', when: { heightMetres: { atLeast: 4 } }, classes: ['forest'] };
+  expect(admits(rules(band, rest('pasture', 'fallow')))).toBe(true);
+  expect(admits(rules(band))).toBe(false);
+  expect(admits(rules(rest('pasture'), band))).toBe(false);
+  expect(admits(rules({ ...band, when: { heightMetres: { atLeast: 4, below: 2 } } }, rest('pasture')))).toBe(false);
+  expect(admits(rules({ ...band, when: {} }, rest('pasture')))).toBe(false);
+  expect(admits(rules(band, { id: 'rest', classes: ['pasture', 'fallow'] }))).toBe(false);
+  expect(admits(rules(band, { ...rest('pasture'), id: 'high' }))).toBe(false);
+});

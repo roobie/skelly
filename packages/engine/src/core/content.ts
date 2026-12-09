@@ -3807,6 +3807,15 @@ function checkCoverProfileReferences(registry: Registry, report: Report) {
           }
         });
       }
+      if ('cover' in definition) {
+        definition.cover?.rules.forEach((rule, index) => {
+          rule.classes.forEach((profile, at) => {
+            if (!(coverProfiles && Object.hasOwn(coverProfiles, profile))) {
+              report(section, definition.id, `.cover.rules[${index}].classes[${at}]`, `no cover profile "${profile}"`);
+            }
+          });
+        });
+      }
     }
   }
 }

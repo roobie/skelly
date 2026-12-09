@@ -1123,6 +1123,13 @@ describe('authored layout acceptance', () => {
   it('rejects an unknown cover profile', () => {
     invalid({ ...layout, woodlands: [{ ...layout.woodlands[0], profile: 'constructor' }] }, 'no cover profile');
   });
+  it('rejects a cover rule naming an unknown cover profile', () => {
+    const breakup = { wavelengthMetres: 40, heightMetres: 0, slope: 0, waterMetres: 0 };
+    invalid(
+      { ...layout, cover: { slopeStepMetres: 2, breakup, rules: [{ id: 'rest', classes: ['constructor'] }] } },
+      'no cover profile',
+    );
+  });
   it('rejects shambler chance outside 0..1', () => {
     invalid({ ...layout, actors: [{ ...layout.actors[0], chance: 1.1 }] }, 'must be 0 to 1');
   });
@@ -1559,8 +1566,8 @@ const coverFixture = () => {
   tuning.topography.amplitudeMetres = 0;
   tuning.vegetation.openDensity = 0.3;
   tuning.vegetation.regionProfiles = {
-    forest: { density: 1, edgeWavelengthMetres: 8, edgeVariationMetres: 0, treeMix: ['broadleaf'] },
-    pasture: { density: 0.1, edgeWavelengthMetres: 8, edgeVariationMetres: 0, treeMix: ['young'] },
+    forest: { density: 1, treeMix: ['broadleaf'] },
+    pasture: { density: 0.1, treeMix: ['young'] },
   };
   tuning.vegetation.forestDensityField = { wavelengthMetres: 8, seedSalt: 0, floor: 1, gain: 0, ceiling: 1 };
   const local = { ...registry, siteGeneration: new Map([[tuning.id, tuning]]) };
