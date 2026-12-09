@@ -1707,6 +1707,32 @@ it("keeps a place ask after a compound out of the compound's whole cell, not onl
   expect((refusal as ComposedSiteRefusal).refused.ask).toBe('home');
 });
 
+it("holds a compound's whole cell against a fill after it, so the fill builds nothing there", () => {
+  const scenario = withAsks([
+    yardAsk(),
+    { kind: 'fill', id: 'land', cellMetres: YARD_CELL, rest: { pool: 'fixture_pool' } },
+  ]);
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const { layout, composition } = composeLayout(11, registry, scenario);
+  const { rect } = composition.compounds.find(({ ask }) => ask === 'yard')!;
+  const { x0, z0 } = scenario.bounds;
+  const column = Math.floor((rect.x0 - x0) / YARD_CELL);
+  const row = Math.floor((rect.z0 - z0) / YARD_CELL);
+  const { cells } = composition.fills[0]!;
+  expect(cells.find((cell) => cell.column === column && cell.row === row)?.outcome).toBe('held');
+  const cellRect = {
+    x0: x0 + column * YARD_CELL,
+    z0: z0 + row * YARD_CELL,
+    x1: x0 + (column + 1) * YARD_CELL,
+    z1: z0 + (row + 1) * YARD_CELL,
+  };
+  const filled = layout.buildings.filter((_building, index) => composition.buildings[index]?.role === 'cell');
+  expect(filled.length, 'the fill builds in other cells').toBeGreaterThan(0);
+  const inCell = filled.filter((building) => rectsOverlap(buildingFootprint(registry, building), cellRect));
+  expect(inCell, "fill buildings in the compound's cell").toEqual([]);
+});
+
 it.each([
   ['without a distance curve', {}, 'no 160 m cell is free of the asks placed before it'],
   [
