@@ -1964,6 +1964,7 @@ const startPlayWith = (
     roll: () => view.cameraRoll,
     actors: () => actorSystem,
     actorRenderer: actorMeshes,
+    seat: session.seat,
     vehicleMeshes: view.vehicles,
     vehicleAudio: {
       feed: (feeds) => {

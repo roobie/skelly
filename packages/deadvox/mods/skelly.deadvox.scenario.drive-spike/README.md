@@ -2,6 +2,7 @@
 read_if:
   - you try out or change the driving spike's test track
   - you change the drive spike's throttle setting, its pedal easing or its keys
+  - you check that taking the wheel and getting out leaves nothing of the player or the build behind
 ---
 
 # Drive spike
@@ -9,6 +10,8 @@ read_if:
 Open the [start](/?start-mod=skelly.deadvox.scenario.drive-spike#{debug:true}).
 
 To judge a driven car and its driver with no setup, open the start [at the wheel of the 4x4](/?start-mod=skelly.deadvox.scenario.drive-spike#{debug:true,at:[3.5,14],drive:chase}) or [of the cargo truck](/?start-mod=skelly.deadvox.scenario.drive-spike#{debug:true,at:[3.5,17.5],drive:chase}). The hash stands the player beside a build and takes the nearest one in the named view, so a look needs neither the take action nor a walk across the pad; see `packages/deadvox/src/debug/index.ts`, `startingDriveView`. The collision wireframe covers the driven build until its debug action hides it (`packages/mods/skelly.controls/controls.jsonnet`, "debug.drive-spike-wireframe").
+
+To check that nothing stays where the wheel was taken, open the start [at the wheel of the 4x4](/?start-mod=skelly.deadvox.scenario.drive-spike#{debug:true,at:[3.5,14],drive:chase}), drive a little way down the straight, stop and get out (`packages/mods/skelly.controls/controls.jsonnet`, "debug.drive-leave"). You get out on the driver's side. Walk back into the gap the 4x4 left in the row of parked builds, where you stood when you took the wheel: nothing there stops you or catches a shot, and the 4x4 blocks you where it stopped. Where no free floor beside, ahead of or behind the car can be reached, getting out is refused with a notice and you stay at the wheel. Why the body rides in the seat is in `packages/deadvox/docs/vehicles.md`, "Moving parts carry what rests on them".
 
 The spike compares arcade and realistic driving on voxel ground. The ground is bare, gently noisy and free of doodads, and the start narrows the view, so the world loads quickly and repeatably. The track's ground features are the block-scale cases that tell the two driving models apart; see `layouts.jsonnet`, `tracks`, and `templates.jsonnet`. The cars, the start and the view radius are content in this pack, so a driving experiment changes none of them in code; see `starts.jsonnet`. The cars stand at the head of a straight long enough to pass 100 km/h and stop again, because what breaks at speed shows only there; beside its far half lies rough ground with low hills, to leave the road onto without slowing. See `layouts.jsonnet`, `straightEnd` and `roughHill`.
 

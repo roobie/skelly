@@ -9,6 +9,7 @@ read_if:
   - you pick a real vehicle as the reference for a new one
   - you change what a fuel tank holds, or fill a parked vehicle's tank
   - you park a vehicle in a layout or change the ground a parked vehicle stands on
+  - you change how the player sits in, rides in or gets out of a vehicle
 ---
 
 # Content vehicles
@@ -285,6 +286,15 @@ cell that turned solid around a body would trap it, so a build that stopped arou
 stands, stays passable until the body has left, as a door shuts only on a clear doorway
 (`packages/engine/src/game/vehicleStanding.ts`, `vehicleStanding`).
 
+The player rides a build in one of its seats, and the seat holds the body: it sits at the seat's hips wherever the
+build is, so it is hit, heard and reaches from there, and nothing of the player stays where they got in
+(`packages/engine/src/game/playerSeat.ts`, `PlayerSeat`). A seated body is among no other bodies, because its build
+is the obstacle where it sits: actors pass through it, and a build, a door or a part shuts without waiting for it, or
+a build that stopped with its driver aboard would never stand. Getting out stands the body on free floor beside the
+build, on the seat's side first, and is refused when no such floor can be seen from the seat, so a body never gets out
+into a wall. A driver takes the seat nearest a steering control
+(`packages/engine/src/core/vehicleSeat.ts`, `driverSeatOf`).
+
 A carry is not saved, because its only mover is a debug bench that saves nothing; driving as a simulation system
 saves where a build is (#322). A load therefore finds every build where it is placed, where a body may have walked in
 since the build left. So a save does name the builds that did not stand where they are placed, those carried off and
@@ -292,7 +302,8 @@ those waiting, and a load has each of them wait at its placement, passable until
 bodies (`packages/engine/src/core/vehicleInstances.ts`, `VehicleInstancesState`). A build that stood when saved stands
 again at once. Making every build wait on a load would be simpler, but a build that stood around a body when saved
 would then come back passable, and a resumed game must go on exactly as the saved one would have; see
-`docs/decisions/0002-saves.md`, "Decision".
+`docs/decisions/0002-saves.md`, "Decision". The seat is saved, so a load seats the player in their build where it is
+placed.
 
 ### Opening parts
 

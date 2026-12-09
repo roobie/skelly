@@ -1,6 +1,5 @@
-import { placedFittings } from '@skelly/engine/vehicles';
+import { driverSeatOf, placedFittings } from '@skelly/engine/vehicles';
 import { describe, expect, it } from 'vitest';
-import { driverEyeOf } from '../src/debug/driveSpike/driveCamera.ts';
 import { axlesOf } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { steersByTracks } from '../src/debug/driveSpike/wheelDrive.ts';
 import { driveSpikeRegistry, parkedCars } from './driveSpikeSupport.ts';
@@ -44,7 +43,7 @@ describe('the builds the drive spike parks on its pad', () => {
         `${blueprint} is driven`,
       ).toBe(true);
       expect(steersByTracks(model) || model.wheels.some(({ steered }) => steered), `${blueprint} steers`).toBe(true);
-      expect(driverEyeOf(content, vehicle), `${blueprint} has a driver seat`).toBeDefined();
+      expect(driverSeatOf(content, vehicle), `${blueprint} has a driver seat`).toBeDefined();
     }
   });
 
@@ -108,11 +107,11 @@ describe('the driver seat', () => {
         .filter(({ capabilities }) => capabilities.includes('seat'))
         .map((seat) => seat.datums.hips ?? seat.centreOfMass)
         .map(([x, , z]) => ({ x, z, away: Math.hypot(x - wheel.centreOfMass[0], z - wheel.centreOfMass[2]) }));
-      const eye = driverEyeOf(registry, vehicle);
-      if (seats.length < 2 || !eye) {
+      const hips = driverSeatOf(registry, vehicle)?.hips;
+      if (seats.length < 2 || !hips) {
         continue;
       }
-      const driver = seats.find(({ x, z }) => x === eye[0] && z === eye[2])!;
+      const driver = seats.find(({ x, z }) => x === hips[0] && z === hips[2])!;
       expect(driver.away, blueprint).toBeLessThanOrEqual(Math.min(...seats.map(({ away }) => away)));
       checked += 1;
     }
