@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
-import { REVERSE_GEAR } from '@skelly/engine/vehicles';
+import { REVERSE_GEAR, steeringOf, type WheelBrake } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { ARCADE_TUNING } from '../src/debug/driveSpike/arcadeModel.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
-import type { ContactContext } from '../src/debug/driveSpike/contactModel.ts';
+import { type ContactContext, MAX_STEER_RADIANS } from '../src/debug/driveSpike/contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { sinCosOf } from '../src/debug/driveSpike/exactTrig.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import {
@@ -18,6 +19,7 @@ import {
   staticLoadShares,
   wheelbaseOf,
 } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { fixtureCar, pedalDecel, RADIUS_METRES } from './driveSpikeFixtureCar.ts';
 import {
   api,
   cruise,
@@ -37,8 +39,11 @@ const BRAKE_LIMIT_SECONDS = 10;
 const STOPPED_SPEED = 0.05;
 const SURFACES: readonly SurfaceKind[] = ['voxels', 'heightfield'];
 
+/** A car to put down in the spike: a shipped build parked, or a test's own. */
+type SpikeCar = Pick<ParkedCar, 'blueprint' | 'model' | 'placement'>;
+
 interface Trial {
-  readonly car: ParkedCar;
+  readonly car: SpikeCar;
   readonly contact: ContactModelName;
   readonly ground?: Ground;
   readonly surface?: SurfaceKind;
@@ -626,7 +631,7 @@ describe('a parked car on a slope', () => {
 const groundSpeed = ({ velocity }: CarPose): number => Math.hypot(velocity.x, velocity.z);
 
 /** The car under the raycast model on flat ground, driven up to `speed`. */
-const rollingAt = (car: ParkedCar, speed: number): SpikeWorld => {
+const rollingAt = (car: SpikeCar, speed: number): SpikeWorld => {
   const runUpSeconds = 30;
   const spike = park({ car, contact: 'raycast', surface: 'ramps' });
   spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
@@ -641,7 +646,23 @@ const rollingAt = (car: ParkedCar, speed: number): SpikeWorld => {
 
 describe('braking', () => {
   const speed = 15;
-  const cars = new Map(parkedCars(driveSpikeRegistry()).map((car) => [car.blueprint, car]));
+  /**
+   * Brakes that stop the fixture well inside its tyres' grip, harder at the front, and a handbrake at the rear that
+   * holds more than a rear tyre can turn its wheel with, so it locks that axle.
+   */
+  const front: WheelBrake = { pedal: 500, handbrake: 0 };
+  const rear: WheelBrake = { pedal: 300, handbrake: 2000 };
+  /** A front-driven car whose handbrake holds only its rear axle, which the engine does not reach. */
+  const hatch = (massKg: number) =>
+    fixtureCar({
+      name: `fixture hatch of ${massKg} kg`,
+      massKg,
+      axles: [
+        { z: 1.3, steered: true, driven: true, brake: front },
+        { z: -1.3, brake: rear },
+      ],
+    });
+  const empty = hatch(1200);
 
   it('arcade: stops within a factor of two of the distance its own deceleration implies', () => {
     const [car] = extremes();
@@ -653,7 +674,7 @@ describe('braking', () => {
   });
 
   /** How far the car goes from `speed` to rest with the brake pedal down. */
-  const stoppingMetres = (car: ParkedCar): number => {
+  const stoppingMetres = (car: SpikeCar): number => {
     const spike = rollingAt(car, speed);
     const start = positionOf(spike.carPose()!);
     spike.driveInput = { ...IDLE_INPUT, brake: 1 };
@@ -673,14 +694,16 @@ describe('braking', () => {
   };
 
   it('raycast: takes a build further to stop from the same speed with a load aboard, on the same brakes', () => {
-    const [empty, loaded] = [cars.get('classic_4x4')!, cars.get('classic_4x4_loaded')!];
-    expect(loaded.model.massKg).toBeGreaterThan(empty.model.massKg);
-    expect(loaded.model.brakes).toEqual(empty.model.brakes);
-    expect(stoppingMetres(loaded)).toBeGreaterThan(stoppingMetres(empty) * 1.1);
+    const loadedShare = 1.5;
+    const loaded = hatch(empty.model.massKg * loadedShare);
+    expect(pedalDecel(empty), 'stops within grip').toBeLessThan(GRAVITY / 2);
+    // Brakes that hold the wheels by torque stop a load further in proportion to its mass, and ones that slid the tyres
+    // would stop it no further at all, so a load must take it well past half that way.
+    expect(stoppingMetres(loaded)).toBeGreaterThan((stoppingMetres(empty) * (1 + loadedShare)) / 2);
   });
 
   /** The speed the car loses over a second from `speed` under `input`. */
-  const slowedBy = (car: ParkedCar, input: Partial<DriveInput>): number => {
+  const slowedBy = (car: SpikeCar, input: Partial<DriveInput>): number => {
     const spike = rollingAt(car, speed);
     const start = groundSpeed(spike.carPose()!);
     spike.driveInput = { ...IDLE_INPUT, ...input };
@@ -693,23 +716,16 @@ describe('braking', () => {
   };
 
   it('raycast: lets a car coast with every pedal released, losing far less speed than on its brake', () => {
-    const car = cars.get('classic_4x4')!;
-    const coasting = slowedBy(car, {});
+    const coasting = slowedBy(empty, {});
     expect(coasting).toBeGreaterThan(0);
-    expect(coasting).toBeLessThan(slowedBy(car, { brake: 1 }) / 3);
+    // The pedal adds its own deceleration to what the car loses coasting; a brake that came on by itself would leave
+    // less than half of it between the two.
+    expect(slowedBy(empty, { brake: 1 }) - coasting).toBeGreaterThan(pedalDecel(empty) / 2);
   });
 
   it('raycast: stops the wheels of the axle whose part has the handbrake, and leaves the driven wheels it does not reach rolling', () => {
     const watchedSeconds = 0.25;
-    const car = parkedCars().find(
-      (each) =>
-        steerable(each) &&
-        each.model.wheels.every(
-          ({ leg }, index) => (leg === undefined) !== (each.model.brakes[index]!.handbrake === 0),
-        ),
-    );
-    expect(car, 'a build whose handbrake is on the axle its engine does not drive').toBeDefined();
-    const spike = rollingAt(car!, speed);
+    const spike = rollingAt(empty, speed);
     spike.driveInput = { ...IDLE_INPUT, handbrake: true };
     for (let tick = 0; tick < 1 / STEP_SECONDS; tick++) {
       spike.step();
@@ -722,37 +738,45 @@ describe('braking', () => {
     const moving = groundSpeed(spike.carPose()!);
     spike.dispose();
     expect(moving, 'still under way').toBeGreaterThan(speed / 2);
-    car!.model.wheels.forEach(({ rollingRadiusMetres }, index) => {
-      const rolled = (moving * watchedSeconds) / rollingRadiusMetres;
-      if (car!.model.brakes[index]!.handbrake > 0) {
+    const rolled = (moving * watchedSeconds) / RADIUS_METRES;
+    empty.model.wheels.forEach(({ leg }, index) => {
+      if (empty.model.brakes[index]!.handbrake > 0) {
         expect(turned[index], `wheel ${index} is held`).toBeLessThan(rolled / 10);
       } else {
+        expect(leg, `wheel ${index} is driven`).toBeDefined();
         expect(turned[index], `wheel ${index} rolls`).toBeGreaterThan(rolled / 2);
       }
     });
   });
-
 });
 
 describe('the raycast model steers about one turn centre', () => {
-  it('turns the inner wheel of a steered axle further than the outer, both the same way', () => {
-    for (const car of [...extremes(), ...multiAxle()]) {
-      const spike = park({ car, contact: 'raycast' });
-      spike.driveInput = { ...IDLE_INPUT, steer: 1 };
-      spike.step();
-      const steers = spike.wheelPoses().map(({ steer }) => Math.atan2(steer.sin, steer.cos));
-      spike.dispose();
-      const steeredAxles = axlesOf(car.model).filter((axle) => car.model.wheels[axle[0]!]!.steered);
-      expect(steeredAxles.length, car.blueprint).toBeGreaterThan(0);
-      for (const axle of steeredAxles) {
-        // Steering right, the wheels on the right are the inner ones, and the vehicle's x runs to its left.
-        const side = (inner: boolean) => axle.filter((index) => car.model.wheels[index]!.axle[0] < 0 === inner);
-        const least = (wheels: number[]) => Math.min(...wheels.map((index) => -steers[index]!));
-        const most = (wheels: number[]) => Math.max(...wheels.map((index) => -steers[index]!));
-        expect(most(side(false)), `${car.blueprint} outer wheel turns right`).toBeGreaterThan(0);
-        expect(least(side(true)), `${car.blueprint} inner wheel`).toBeGreaterThan(most(side(false)));
+  it("turns each steered wheel to the heading the build's steering gives it, to the right for a right steer", () => {
+    const unbraked: WheelBrake = { pedal: 0, handbrake: 0 };
+    const car = fixtureCar({
+      name: 'fixture with two steered axles and a tandem',
+      massKg: 4000,
+      axles: [
+        { z: 2.4, steered: true, brake: unbraked },
+        { z: 1.2, steered: true, brake: unbraked },
+        { z: -1.2, driven: true, brake: unbraked },
+        { z: -2.4, driven: true, brake: unbraked },
+      ],
+    });
+    const spike = park({ car, contact: 'raycast' });
+    spike.driveInput = { ...IDLE_INPUT, steer: 1 };
+    spike.step();
+    const poses = spike.wheelPoses();
+    spike.dispose();
+    const asked = sinCosOf(-MAX_STEER_RADIANS);
+    const expected = steeringOf(car.model.wheels)(asked.sin / asked.cos);
+    car.model.wheels.forEach(({ steered }, index) => {
+      expect(poses[index]!.steer, `wheel ${index}`).toEqual(expected[index]);
+      if (steered) {
+        // Right is negative about up.
+        expect(poses[index]!.steer.sin, `wheel ${index} turns right`).toBeLessThan(0);
       }
-    }
+    });
   });
 
   it('slides the first and the last unsteered axle of a tandem opposite ways through a slow turn', () => {
