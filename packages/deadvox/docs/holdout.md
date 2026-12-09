@@ -126,7 +126,8 @@ than one way in. Its fences, walls and gates come from one kit, so every site cl
 follow #2350. `test/holdoutCompounds.test.ts` proves of every large site that it takes one whole cell,
 that its perimeter and every inner barrier are shut but for their openings, and that every building's
 entrance is reachable through each gate alone; and of the run that each great prize stands exactly
-once, in its large site.
+once, in its large site. It walks each plan alone on one cell; the whole-cell check needs the whole
+land composed, so it runs only under the sweep gate (`AGENTS.md`, "Tests").
 
 The military complex is the army's camp behind a chain-link fence. Its plan follows how garrison
 compounds are laid out: a living half by the main gate, with a guardhouse beside the road in and
@@ -162,8 +163,8 @@ fit; and the start must sit mid-sheet so its kit map covers the land around it. 
 centre of the bounds. A cell grid aligned to the bounds puts that centre on four cell corners, and a placement's
 position is its building's corner, so the home lies within one of the four middle cells rather than across them. Map
 size and cell size are content. See `packages/engine/src/core/schema/scenarios.ts`,
-`PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/holdoutStart.test.ts` for the property that the start
-lies on its kit sheet.
+`PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/composedHoldout.test.ts` for the properties that the
+home stands at the centre and the start lies on its kit sheet.
 
 The start offers a worn 4x4 parked beside the shelter on a few litres of fuel. It is a resource made to fail: it
 carries the player out and back a few times rather than becoming the run's transport. Its fuel runs out once engines
