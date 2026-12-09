@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import { StressCity } from '@skelly/engine/internal/core/city.ts';
+import { ColumnIndex } from '@skelly/engine/internal/core/columnIndex.ts';
 import type { Registry } from '@skelly/engine/internal/core/content.ts';
 import { CHUNK } from '@skelly/engine/internal/core/coords.ts';
 import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
@@ -155,4 +156,27 @@ it('answers every column of a city exactly as a whole-site scan does, in the sam
     z1: Math.max(...pieces.map(({ pos, size }) => pos[2] + size[2])),
   };
   expectPlacementScan(city, columnsOf(extent), extent);
+});
+
+it('yields only the items filed under the queried columns, on the narrow and the wide path alike', () => {
+  const items = [
+    { id: 'west', columns: { x0: -3, z0: 0, x1: -2, z1: 1 } },
+    { id: 'seam', columns: { x0: 0, z0: 0, x1: 2, z1: 1 } },
+    { id: 'east', columns: { x0: 5, z0: 0, x1: 6, z1: 2 } },
+  ];
+  const index = new ColumnIndex(items, ({ columns }) => columns);
+  // Two columns take the narrow path; the far-reaching range spans more columns than are filed, taking the wide one.
+  for (const range of [
+    { x0: 0, z0: 0, x1: 2, z1: 1 },
+    { x0: 1, z0: -64, x1: 64, z1: 64 },
+  ]) {
+    const expected = items.flatMap((item) => {
+      const x = Math.max(0, Math.min(range.x1, item.columns.x1) - Math.max(range.x0, item.columns.x0));
+      const z = Math.max(0, Math.min(range.z1, item.columns.z1) - Math.max(range.z0, item.columns.z0));
+      return Array.from({ length: x * z }, () => item.id);
+    });
+    expect([...index.across(range)].map(({ id }) => id).sort(), `across ${JSON.stringify(range)}`).toEqual(
+      expected.sort(),
+    );
+  }
 });
