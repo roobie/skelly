@@ -25,6 +25,10 @@ type Box = Look['panel'][number];
 type SlotAnchor = NonNullable<FurnitureDef['slotAnchors']>[number];
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
+/** The gauge needle's angle for a grid load: along the scale up to full load, and at the overload stop beyond it. */
+const needleDegrees = (gauge: NonNullable<Look['gauge']>, load: number): number =>
+  load > 1 ? gauge.overloadDegrees : gauge.emptyDegrees + (gauge.fullDegrees - gauge.emptyDegrees) * load;
+
 /** Places a slot's flag on its anchor's mount, in the frame of the panel that stands at `offset`. */
 const mountFlag = (frame: Group, { position, orientationDegrees, flagMount }: SlotAnchor, offset: Look['offset']) => {
   const anchor = anchorTurn(orientationDegrees);
@@ -134,6 +138,28 @@ export function createPlantInstrument(look: Look, bands: readonly ConditionBand[
     on: pose('switch:on', look.switch.on),
     off: pose('switch:off', look.switch.off),
   };
+  const { gauge } = look;
+  let needle: Group | undefined;
+  if (gauge) {
+    boxes(gauge.plate, group);
+    for (const [index, mark] of gauge.marks.entries()) {
+      const tick = new Mesh(new BoxGeometry(...mark.size), material(mark.color));
+      tick.name = `gauge-mark:${index}`;
+      // The face looks toward -Z, so its viewer's right is local -X.
+      tick.position.set(
+        gauge.pivot[0] - Math.sin(radians(mark.degrees)) * gauge.markRadius,
+        gauge.pivot[1] + Math.cos(radians(mark.degrees)) * gauge.markRadius,
+        gauge.pivot[2],
+      );
+      tick.rotation.z = radians(mark.degrees);
+      group.add(tick);
+    }
+    needle = new Group();
+    needle.name = 'gauge-needle';
+    needle.position.set(...gauge.pivot);
+    boxes(gauge.pin, needle);
+    group.add(needle);
+  }
   return {
     group,
     run,
@@ -150,6 +176,9 @@ export function createPlantInstrument(look: Look, bands: readonly ConditionBand[
         ? Math.sin((time * 2 * Math.PI) / dial.swayPeriodSimSeconds) * dial.swayAmplitudeDegrees
         : 0;
       pin.rotation.z = radians(dial.steps[step]! + sway);
+      if (gauge && needle) {
+        needle.rotation.z = radians(needleDegrees(gauge, reading.load));
+      }
       for (const flag of flags) {
         const failed = reading.failures.some(({ slot }) => slot === flag.slot);
         flag.raised.visible = !failed;

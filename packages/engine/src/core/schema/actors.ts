@@ -192,15 +192,15 @@ const AgentSchema = strictObject({
     release: nullable(union([literal(0), PositiveSimSeconds])),
     investigate: nullable(union([literal(0), PositiveSimSeconds])),
   }),
-  /** How near a horde of this type must come to a sound it follows to have arrived; arrival is near the sound, not at its source. */
+  /** How near a horde of this type must come to a source it follows to have arrived; arrival is near the source, not at it. */
   hordeArrivalRadiusMetres: Positive,
   /** How long a horde within its arrival radius may gain no ground before it has arrived. */
   hordeArrivalStallSimSeconds: Positive,
-  /** The least gain toward a followed sound that counts as progress, so shuffling in place is no approach. */
+  /** The least gain toward a followed source that counts as progress, so shuffling in place is no approach. */
   hordeArrivalProgressMetres: Positive,
   /** How long blows that do a piece in the way no harm still hold a horde at it before stall time runs. */
   hordeResistedBashHoldSimSeconds: Positive,
-  /** How long a sound the horde got used to must stay silent before the horde forgets it. */
+  /** How long a source the horde got used to must stay silent or dark before the horde forgets it. */
   hordeHabituationCoolOffSimSeconds: Positive,
   wander: strictObject({
     obstacleWanderChance: Fraction,

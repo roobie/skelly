@@ -142,6 +142,7 @@ export const targetForPackedFloorDrop = (
 
 import type { ChargerPanel } from './chargerPanel.ts';
 import type { HousingFault } from './housingFaults.ts';
+import type { PowerControlPanel } from './powerControlPanel.ts';
 import type { VehicleInspectionViewModel, VehicleServiceAction, VehicleWorkPayload } from './vehicleInspection.ts';
 
 export interface ScreenHooks {
@@ -152,6 +153,7 @@ export interface ScreenHooks {
   /** The active external panel's Find owner, if it has one. */
   activeFind?: () => FindActions | undefined;
   charger?: (entity: BlockEntity) => ChargerPanel | undefined;
+  powerControl?: (entity: BlockEntity) => PowerControlPanel | undefined;
   housingFaults?: (entity: BlockEntity) => readonly HousingFault[];
   chargerRevision?: () => number;
   /** The vehicle the player opened by interacting with it, while it stays in reach. */
@@ -264,6 +266,7 @@ interface PileViewModel {
 
 interface FurnitureViewModel {
   readonly charger?: ChargerPanel | undefined;
+  readonly powerControl?: PowerControlPanel | undefined;
   readonly housingFaults: readonly HousingFault[];
   readonly storage: boolean;
   readonly uid: number;
@@ -567,6 +570,15 @@ const vehicleOptionTemplate = (
           <span>${option.label}</span><span class="inv-reason">${option.reason}</span>
         </div>
       `;
+
+const powerControlTemplate = (
+  uid: number,
+  panel: PowerControlPanel,
+  dispatch: (payload: ReplayActionPayload) => void,
+): TemplateResult => html`<div class="inv-power-control" data-power-control=${uid}>
+  ${panel.status === undefined ? nothing : html`<div>${panel.status}</div>`}
+  <button type="button" class="inv-option" @click=${() => dispatch(panel.payload)}>${panel.label}</button>
+</div>`;
 
 const vehicleTemplate = (
   vehicle: VehicleViewModel,
@@ -882,6 +894,7 @@ const inventoryTemplate = (
             }${conditionMark(furniture.condition)}${furniture.label}</label>
             ${furnitureBodyTemplate(furniture, search, text, keys)}
             ${furniture.housingFaults.map((fault) => html`<div data-housing-fault=${fault.slot}><span>${fault.name}</span> ${fault.detail ? factDetail(fault.label, fault.detail) : fault.label}</div>`)}
+            ${furniture.powerControl ? powerControlTemplate(furniture.uid, furniture.powerControl, attachmentAction) : nothing}
             ${
               furniture.charger
                 ? html`<div class="inv-charger" data-charger=${furniture.uid}>
@@ -1331,6 +1344,12 @@ export class InventoryScreen {
     document.body.classList.toggle('inventory-tab-repair', this.tabs.active === 'repair');
   }
 
+  /** What an opened consumer's switch and supply line show, so a change to either redraws the screen. */
+  private powerControlSignature(entity: BlockEntity): string {
+    const panel = this.hooks.powerControl?.(entity);
+    return panel ? `${panel.label}|${panel.status ?? ''}` : '';
+  }
+
   private cellTargetLost(): boolean {
     const cell = this.cellWorld;
     const identity =
@@ -1374,7 +1393,7 @@ export class InventoryScreen {
       .containers()
       .map(
         (entity) =>
-          `${entity.uid}:${entity.searched ? 1 : 0}:${this.hooks.searching(entity) ? 1 : 0}:${conditionBand(this.inv.registry, this.inv.entities.conditionOf(entity)).from}`,
+          `${entity.uid}:${entity.searched ? 1 : 0}:${this.hooks.searching(entity) ? 1 : 0}:${conditionBand(this.inv.registry, this.inv.entities.conditionOf(entity)).from}:${this.powerControlSignature(entity)}`,
       )
       .join(',');
     const view = this.hooks.reach();
@@ -2118,6 +2137,7 @@ export class InventoryScreen {
       return {
         uid: entity.uid,
         charger: this.hooks.charger?.(entity),
+        powerControl: this.hooks.powerControl?.(entity),
         housingFaults: this.hooks.housingFaults?.(entity) ?? [],
         storage: def.container !== undefined,
         label: fillText(text.furniture, { name: def.name, distance: decimalText(this.hooks.entityDistance(entity)) }),
