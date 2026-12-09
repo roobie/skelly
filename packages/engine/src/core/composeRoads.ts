@@ -743,14 +743,19 @@ export const roadRouter = (grid: RoadGrid, { width, maxGrade, closed }: RoadRout
 
 /** What a search aims at: the far exit's node, or else any node the network passes, and the straight distance there. */
 const aimOf = (
-  grid: RoadGrid,
+  passage: Passage,
   network: RoadNetwork,
   last: number | undefined,
 ): { goal: (node: number) => boolean; guess: (node: number) => number } => {
+  const { grid } = passage;
   if (last === undefined) {
     network.distance ??= markDistance(grid, network.marks);
     const { distance, marks } = network;
-    return { goal: (node) => marks[node] === 1, guess: (node) => distance[node]! };
+    // A node beside the network ends a route only where its run onto the laid road's line is open.
+    return {
+      goal: (node) => marks[node] === 1 && ontoNetwork(passage, network, grid.point(node)) !== undefined,
+      guess: (node) => distance[node]!,
+    };
   }
   // Any route to the far exit is at least as long as the straight line there and climbs at least the height between.
   const [ax, az] = grid.point(last);
@@ -764,14 +769,23 @@ const aimOf = (
   };
 };
 
-/** A route's last straight run onto the nearest laid road's centre line, where it is clear and within the grade. */
-const ontoNetwork = ({ grid, maxGrade, clear }: Passage, network: RoadNetwork, end: RoadPoint): RoadPoint[] => {
+/**
+ * A route's last straight run onto the nearest laid road's centre line: none when its end is on it already, or no run
+ * at all when the way there is closed or steeper than the grade, since a road that stops short of the line can stop
+ * short of the laid road's surface too.
+ */
+const ontoNetwork = (
+  { grid, maxGrade, clear }: Passage,
+  network: RoadNetwork,
+  end: RoadPoint,
+): RoadPoint[] | undefined => {
   const onto = network.lines
     .map((points) => nearestOnLine(points, end))
     .reduce((best, next) => (next.distance < best.distance ? next : best));
-  return onto.distance > 0 && clear(end, onto.point) && grid.climb(end, onto.point, maxGrade) !== undefined
-    ? [onto.point]
-    : [];
+  if (onto.distance === 0) {
+    return [];
+  }
+  return clear(end, onto.point) && grid.climb(end, onto.point, maxGrade) !== undefined ? [onto.point] : undefined;
 };
 
 /** A road over a request's passage: its stub, its route, and its end on the network or at the far exit. */
@@ -788,12 +802,13 @@ const routeWith = (
   if (last === undefined && !network.marks.includes(1)) {
     return 'no network';
   }
-  const nodes = searchRoute(passage, { start: first, ...aimOf(grid, network, last) });
+  const nodes = searchRoute(passage, { start: first, ...aimOf(passage, network, last) });
   if (!nodes) {
     return 'no route';
   }
   const routed: RoadPoint[] = [start.from, ...nodes.map((node) => grid.point(node))];
-  routed.push(...(to ? [to.from] : ontoNetwork(passage, network, routed.at(-1)!)));
+  // The goal took only a node whose run onto the network is open, so the run is there.
+  routed.push(...(to ? [to.from] : ontoNetwork(passage, network, routed.at(-1)!)!));
   return [...start.stub, ...pullTight(passage, routed), ...(to ? [...to.stub].reverse() : [])];
 };
 

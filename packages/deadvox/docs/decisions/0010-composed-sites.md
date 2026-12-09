@@ -211,7 +211,9 @@ the way round. A link stays the way to join two asks with a road whose shape is 
 The router searches a coarse grid of the shaped land, relief and every lot placed before the ask, for the least-cost
 route from a target to any laid road, pricing climb above length so a road follows the contours. A step is refused
 when any piece of it no longer than a grid step is steeper than the class's grade, and so is a straight run when the
-route is pulled tight, because a step's ends alone would let a road cross a ridge narrower than the step. A road keeps
+route is pulled tight, because a step's ends alone would let a road cross a ridge narrower than the step. A route
+ends only at a grid point from which a straight run onto a laid road's centre line is open and within the grade, so it
+meets that road's surface rather than stopping beside it, as a grid point near a narrow road can. A road keeps
 off every reservation but the tracks, which it may meet, and off its own target's footprint or plan, reaching its door
 or gate by a stub; each laid road reserves its surface as a track, so what is placed after it keeps clear. See
 `packages/engine/src/core/composeRoads.ts`, `roadRouter`.
