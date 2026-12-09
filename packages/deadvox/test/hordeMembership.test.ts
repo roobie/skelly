@@ -2,11 +2,13 @@ import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
 import type { Actor } from '@skelly/engine/internal/core/actorState.ts';
 import type { AgentHorde } from '@skelly/engine/internal/core/agentHorde.ts';
 import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
+import { simRate, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { Rng } from '@skelly/engine/math';
 import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
+import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -21,7 +23,7 @@ class IndexedActorSystem extends ActorSystem {
   }
 }
 
-/** What each horde query would find by scanning the whole store, as horde queries did before #2366. */
+/** What each horde query finds by scanning the whole store. */
 const scanned = (system: IndexedActorSystem, hordeId: string) => {
   const members = [...system.store.entries()].filter(([, actor]) => actor.agent?.hordeId === hordeId);
   const actors = members.map(([, actor]) => actor);
@@ -149,3 +151,81 @@ it.each(rows.map((row, seed) => ({ ...row, seed })))(
     expect(sawChase).toBe(near);
   },
 );
+
+/** A lone calm member, then the player steps into its view; `shot` sends a cast bolt into its face on that tick. */
+const firstSighting = (shot: boolean) => {
+  const player: PlayerSense = {
+    pos: [4000, 1, 0],
+    facing: [-1, 0, 0],
+    movement: 'walking',
+    lit: true,
+    lightSeenFrom: 40,
+    eyeHeightMetres: 1.3,
+    stance: 'standing',
+  };
+  const system = new IndexedActorSystem({
+    player: () => player,
+    isSolid: (_x: number, cellY: number) => cellY === 0,
+    isOpaque: () => false,
+    dayPhase: () => dayPhaseAt(requireDayCycle(registry), 12 * 3600),
+    blockSize: scale.blockSize,
+    physics: physicsFor(scale),
+    tuning: TEST_SENSE_TUNING,
+    actorFigureFiles: stackActorFigureFiles(registry),
+    activeActorRadiusMetres: 20,
+    hurtPlayer: () => undefined,
+  });
+  system.addHorde('lone', type, [0, 1, 0], 1);
+  const [[id, member]] = [...system.horde.members('lone')] as [[number, Actor]];
+  const calmTicks = 4;
+  for (let i = 1; i <= calmTicks; i += 1) {
+    system.tickActive(0.25, i * 0.25);
+  }
+  const calmMode = member.agent!.mode;
+  const [x, y, z] = member.body.pos;
+  const [fx, , fz] = member.facing;
+  player.pos = [x + fx * 6, 1, z + fz * 6];
+  // The middle of the heights at which a level ray from in front meets the head, so a kill needs no figure numbers.
+  const front: Vec3 = [x + fx * 3, y, z + fz * 3];
+  const headLifts = Array.from(
+    { length: 200 },
+    (_, i) => (i * 2 * type.eyeHeightMetres) / scale.blockSize / 200,
+  ).filter((height) => system.aimAt([front[0], y + height, front[2]], [-fx, 0, -fz], FISTS_MELEE)?.region === 'head');
+  const lift = headLifts[Math.floor(headLifts.length / 2)]!;
+  if (shot) {
+    system.scheduleCastVolleys(
+      [
+        {
+          verb: 'projectileVolley',
+          casterId: 'player',
+          abilityId: 'fixture_bolt',
+          sourceItemUid: 1,
+          hand: 'right',
+          abilityLevel: 0,
+          origin: { x: front[0], y: y + lift, z: front[2] },
+          aim: { x: -fx, y: 0, z: -fz },
+          count: 1,
+          intervalSimSeconds: simSeconds(0.25),
+          speedMetresPerSimSecond: simRate(200),
+          rangeMetres: 20,
+          damage: 1e6,
+          damageKind: 'pierce',
+        },
+      ],
+      0,
+    );
+  }
+  system.tickActive(0.25, (calmTicks + 1) * 0.25);
+  return { system, id, member, calmMode };
+};
+
+it('leaves a member a cast shot kills out of its horde’s chase on the tick it first sees the player', () => {
+  const unshot = firstSighting(false);
+  expect(unshot.calmMode).not.toBe('chase');
+  expect(unshot.member.agent!.mode).toBe('chase');
+  const { system, id } = firstSighting(true);
+  expect(system.store.get(id)).toBeUndefined();
+  for (const { id: hordeId, index, scan } of compared(system)) {
+    expect(index, `horde ${hordeId}`).toEqual(scan);
+  }
+});

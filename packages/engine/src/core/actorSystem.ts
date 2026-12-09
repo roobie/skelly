@@ -2107,15 +2107,17 @@ export class ActorSystem {
     }
     const player = this.options.player();
     const classified = this.classifyTiers(player);
-    const entries = selection === 'active' ? classified.filter(([, actor]) => actor.tier === 'active') : classified;
+    const selected = selection === 'active' ? classified.filter(([, actor]) => actor.tier === 'active') : classified;
     if (this.frozen) {
-      this.tickFrozen(dt, entries);
+      this.tickFrozen(dt, selected);
       return;
     }
     this.syncObstructionChanges();
     this.tickAcidPuddles(dt, player);
     this.tickAcidGlobs(dt, player);
     this.tickCastVolleys(dt, player);
+    // Acid and shots can kill; a dead actor must not go on to perceive, chase, move, attack or push bodies aside.
+    const entries = selected.filter(([id, actor]) => this.store.get(id) === actor);
     const dayState = this.options.dayPhase();
     const { blockSize, isSolid } = this.options;
     const groundedAtTickStart = new Map<Actor, boolean>();
