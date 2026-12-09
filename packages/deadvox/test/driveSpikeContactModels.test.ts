@@ -298,6 +298,50 @@ describe('the raycast model climbs a bare one-block step', () => {
   );
 });
 
+describe('the raycast model pushes every wheel against the same motion', () => {
+  /** The same build with its wheels listed the other way round, its beams and bars naming them by their new places. */
+  const reversed = (model: CarModel): CarModel => {
+    const moved = (index: number) => model.wheels.length - 1 - index;
+    const ends = ([first, second]: readonly [number, number]) => [moved(first), moved(second)] as const;
+    return {
+      ...model,
+      wheels: [...model.wheels].reverse(),
+      beams: model.beams.map((beam) => ({ ...beam, ends: ends(beam.ends) })),
+      bars: model.bars.map((bar) => ({ ...bar, ends: ends(bar.ends) })),
+    };
+  };
+
+  // Only the solver's rounding differs with the order; a push that changed what the next wheel read moved the car by
+  // millimetres within two seconds.
+  const agreement = 1e-5;
+
+  // Driven from the drop, so neither car sleeps: when a parked car falls asleep turns on rounding, and a sleeping car
+  // wakes to a different step than a waking one.
+  it('drives a build the same whichever way round its wheels are listed', () => {
+    const [car] = parkedCars()
+      .filter(({ model }) => model.wheels.length >= 4)
+      .sort((a, b) => a.model.massKg - b.model.massKg);
+    const spikes = [car!.model, reversed(car!.model)].map((model) => {
+      const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
+      spike.addCar(model, { ...car!.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS.raycast);
+      spike.driveInput = { ...IDLE_INPUT, throttle: 1, steer: 0.5 };
+      return spike;
+    });
+    for (let tick = 0; tick < 2 / STEP_SECONDS; tick++) {
+      for (const spike of spikes) {
+        spike.step();
+      }
+    }
+    const [listed, turned] = spikes.map((spike) => {
+      const { position, velocity } = spike.carPose()!;
+      spike.dispose();
+      return { position: new Vector3().copy(position), velocity: new Vector3().copy(velocity) };
+    });
+    expect(listed!.position.distanceTo(turned!.position), 'where it ends').toBeLessThan(agreement);
+    expect(listed!.velocity.distanceTo(turned!.velocity), 'how it moves').toBeLessThan(agreement);
+  });
+});
+
 describe('the raycast model beside a wall', () => {
   const wallBlocks = 6;
   const gapMetres = 0.1;
