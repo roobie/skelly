@@ -3222,7 +3222,7 @@ Otherwise a fixture would keep drawing an obstruction that the reading-light rul
 restarts every lamp's sight rays: they read the vehicles' sight channel, whose changes the light boxes do not show,
 and the vehicles publish one revision for every channel. Rays restart within the per-frame sight budget, so a
 restart costs latency, not a frame. Every reader of vehicle occluder changes, the light caches and the actor
-obstruction sync alike, reads them through one cursor, so none keeps its own diff that could drift from the others.
+obstruction sync alike, reads them through one cursor type, so none keeps its own diff that could drift from the others.
 See `packages/engine/src/core/collision.ts`, `worldLightBlocking` and `withLightVehicles`;
 `packages/engine/src/core/lampReach.ts`, `LampReachCache`; `packages/engine/src/core/occluderBounds.ts`,
 `OccluderBoundsView`; `packages/engine/src/core/illumination.ts`, `reaches`;
@@ -3872,8 +3872,7 @@ so a closing route cannot delay the first blow, while contact changes alone do n
 invalidate it. Collision owners report their changes; losing that history requires
 invalidating the waits rather than trusting stale geometry. Vehicles that already stand
 when the actor system is built are no change: otherwise every wait a loaded save holds
-beside a parked vehicle would end on the first tick. The occluder cursor records them
-as its baseline. See
+beside a parked vehicle would end on the first tick. See
 `packages/engine/src/core/occluderBounds.ts`, `OccluderBoundsView.record`;
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `wander`;
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`;
