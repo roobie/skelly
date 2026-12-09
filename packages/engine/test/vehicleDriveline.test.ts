@@ -11,6 +11,7 @@ import {
   peakRevsOf,
   REVERSE_GEAR,
   REVS_PER_RADIAN,
+  type StepWheels,
 } from '../src/core/vehicleDriveline.ts';
 
 const ENGINE: VehicleEngine = {
@@ -70,6 +71,13 @@ const rolling = (metresPerSecond: number, wheels = 2) =>
   Array.from({ length: wheels }, () => metresPerSecond / WHEEL_RADIUS);
 
 const ahead = (wheels = 2) => Array.from({ length: wheels }, () => 1);
+
+/** The wheels at `speeds` as a step finds them, answering to no drive: they end the step as they start it. */
+const unmoved = (
+  speeds: readonly number[],
+  weights: readonly number[],
+  grounded?: (wheel: number) => boolean,
+): StepWheels => ({ speeds, weights, answer: () => speeds, ...(grounded ? { grounded } : {}) });
 
 describe('the drive links', () => {
   it('reach the wheels from the engine through the gearbox, shaft and axle', () => {
@@ -246,7 +254,7 @@ describe('the powertrain', () => {
   it('keeps the engine between idle and its redline, at a standstill and far past the speed it can drive at', () => {
     const powertrain = powertrainOf(2);
     for (const metresPerSecond of [0, 0.5, 5, 20, 60, 400]) {
-      const { revs } = powertrain.step(THROTTLE, rolling(metresPerSecond), ahead());
+      const { revs } = powertrain.step(THROTTLE, unmoved(rolling(metresPerSecond), ahead()));
       expect(revs).toBeGreaterThanOrEqual(ENGINE.idleRevs);
       expect(revs).toBeLessThanOrEqual(ENGINE.redlineRevs);
     }
@@ -256,7 +264,7 @@ describe('the powertrain', () => {
     const powertrain = powertrainOf(2);
     const gears: number[] = [];
     for (let metresPerSecond = 0; metresPerSecond <= 60; metresPerSecond += 0.5) {
-      gears.push(powertrain.step(THROTTLE, rolling(metresPerSecond), ahead()).gear);
+      gears.push(powertrain.step(THROTTLE, unmoved(rolling(metresPerSecond), ahead())).gear);
     }
     expect(gears[0]).toBe(1);
     expect(gears.at(-1)).toBeGreaterThan(1);
@@ -266,16 +274,16 @@ describe('the powertrain', () => {
   it('gives a wheel in the air the torque its differential gives the wheel on the ground', () => {
     const powertrain = powertrainOf(2);
     const grounded = 8 / WHEEL_RADIUS;
-    const [onGround, inAir] = powertrain.step(THROTTLE, [grounded, 1.2 * grounded], ahead()).torques;
+    const [onGround, inAir] = powertrain.step(THROTTLE, unmoved([grounded, 1.2 * grounded], ahead())).torques;
     expect(onGround).toBeGreaterThan(0);
     expect(inAir).toBe(onGround);
   });
 
   it('keeps its gear while a wheel in the air spins up and the ground speed stays low, though the revs race', () => {
     const [crawl, onNear] = [rolling(CRAWL, 1)[0]!, (wheel: number) => wheel === 0];
-    const held = powertrainOf(2).step(THROTTLE, [crawl, crawl], ahead(), onNear);
+    const held = powertrainOf(2).step(THROTTLE, unmoved([crawl, crawl], ahead(), onNear));
     for (const metresPerSecond of [20, 40, 80]) {
-      const spun = powertrainOf(2).step(THROTTLE, [crawl, rolling(metresPerSecond, 1)[0]!], ahead(), onNear);
+      const spun = powertrainOf(2).step(THROTTLE, unmoved([crawl, rolling(metresPerSecond, 1)[0]!], ahead(), onNear));
       expect(spun.gear, `wheel in the air at ${metresPerSecond} m/s`).toBe(held.gear);
       expect(spun.revs).toBeGreaterThan(held.revs);
     }
@@ -285,10 +293,15 @@ describe('the powertrain', () => {
     const powertrain = powertrainOf(2);
     let cruising = 0;
     for (let step = 0; step < 6; step++) {
-      cruising = powertrain.step(THROTTLE, rolling(15), ahead()).gear;
+      cruising = powertrain.step(THROTTLE, unmoved(rolling(15), ahead())).gear;
     }
     expect(cruising, 'a gear above the first').toBeGreaterThan(1);
-    expect(powertrain.step(THROTTLE, [0, 0], ahead(), () => false).gear).toBe(cruising);
+    expect(
+      powertrain.step(
+        THROTTLE,
+        unmoved([0, 0], ahead(), () => false),
+      ).gear,
+    ).toBe(cruising);
   });
 
   it('lets a wheel in the air take in no more energy than the engine makes, however long the other wheel holds still', () => {
@@ -297,7 +310,10 @@ describe('the powertrain', () => {
     const peakWatts = Math.max(...ENGINE.torqueCurve.map(([revs, torque]) => (torque * revs * 2 * Math.PI) / 60));
     let rate = 0;
     for (let tick = 0; tick < seconds / step; tick++) {
-      const { torques } = powertrain.step(THROTTLE, [0, rate], ahead(), (wheel) => wheel === 0);
+      const { torques } = powertrain.step(
+        THROTTLE,
+        unmoved([0, rate], ahead(), (wheel) => wheel === 0),
+      );
       rate += (torques[1]! * step) / inertia;
     }
     expect((inertia * rate * rate) / 2).toBeLessThanOrEqual(peakWatts * seconds);
@@ -306,45 +322,45 @@ describe('the powertrain', () => {
   it('holds the car back off the throttle, as the engine drags against the wheels', () => {
     const powertrain = powertrainOf(2);
     for (const metresPerSecond of [10, 25]) {
-      const forward = powertrain.step(LIFTED, rolling(metresPerSecond), ahead());
+      const forward = powertrain.step(LIFTED, unmoved(rolling(metresPerSecond), ahead()));
       expect(forward.torques.every((torque) => torque < 0)).toBe(true);
       expect(powertrain.shift(REVERSE_GEAR, rolling(-metresPerSecond))).toBe(true);
-      const backward = powertrain.step(LIFTED, rolling(-metresPerSecond), ahead());
+      const backward = powertrain.step(LIFTED, unmoved(rolling(-metresPerSecond), ahead()));
       expect(backward.torques.every((torque) => torque > 0)).toBe(true);
       expect(powertrain.shift(1, rolling(metresPerSecond))).toBe(true);
     }
   });
 
   it('fades its drag away as the car crawls, so it does not creep backwards and forwards', () => {
-    const { torques } = powertrainOf(2).step(LIFTED, rolling(CRAWL), ahead());
+    const { torques } = powertrainOf(2).step(LIFTED, unmoved(rolling(CRAWL), ahead()));
     for (const torque of torques) {
       expect(torque).toBeCloseTo(0, 6);
     }
   });
 
   it('pulls the car on at a crawl under a light throttle, as a slipping clutch passes no engine braking', () => {
-    const { torques } = powertrainOf(2).step({ throttle: 0.05, starter: false }, rolling(CRAWL), ahead());
+    const { torques } = powertrainOf(2).step({ throttle: 0.05, starter: false }, unmoved(rolling(CRAWL), ahead()));
     expect(torques.every((torque) => torque > 0)).toBe(true);
   });
 
   it('drives astern in reverse gear, as the game asks it with a positive weight', () => {
     const powertrain = powertrainOf(2);
     powertrain.shift(REVERSE_GEAR, rolling(0));
-    const { gear, torques } = powertrain.step(THROTTLE, rolling(0), ahead());
+    const { gear, torques } = powertrain.step(THROTTLE, unmoved(rolling(0), ahead()));
     expect(gear).toBe(REVERSE_GEAR);
     expect(powertrain.astern).toBe(true);
     expect(torques.every((torque) => torque < 0)).toBe(true);
   });
 
   it('drives the two sides of a build against each other when their shares run opposite ways', () => {
-    const [left, right] = powertrainOf(2).step(THROTTLE, rolling(0), [1, -1]).torques;
+    const [left, right] = powertrainOf(2).step(THROTTLE, unmoved(rolling(0), [1, -1])).torques;
     expect(left).toBeGreaterThan(0);
     expect(right).toBe(-left!);
   });
 
   it('gives a wheel on no leg none of the drive', () => {
     const plan = drivePlanOf(rearDrive())!;
-    const { torques } = new Powertrain(plan, [0, undefined], STEP).step(THROTTLE, rolling(5), ahead());
+    const { torques } = new Powertrain(plan, [0, undefined], STEP).step(THROTTLE, unmoved(rolling(5), ahead()));
     expect(torques[0]).toBeGreaterThan(0);
     expect(torques[1]).toBe(0);
   });
@@ -357,7 +373,7 @@ describe('what a coupled case passes between its axles', () => {
   const plan = drivePlanOf(fourWheelDrive({ coupled: true }))!;
   const coupled = couplingsOf(plan, Legs)!;
   const drivenAt = (speeds: readonly number[]) =>
-    new Powertrain(plan, Legs, STEP).step(THROTTLE, speeds, ahead(4)).torques;
+    new Powertrain(plan, Legs, STEP).step(THROTTLE, unmoved(speeds, ahead(4))).torques;
   /** Wheels in the air: each turns by its own inertia alone. */
   const inAir = (speeds: readonly number[]) => (wheel: number, torque: number) =>
     speeds[wheel]! + (torque * stepSeconds) / inertia;
@@ -467,7 +483,7 @@ describe('the energy a coupling leaves in the wheels', () => {
       return [leg, leg];
     });
     const speeds = legs.map((_, wheel) => (wheel < 2 ? 0 : racing));
-    const driven = new Powertrain(plan, legs, STEP).step(THROTTLE, speeds, ahead(legs.length)).torques;
+    const driven = new Powertrain(plan, legs, STEP).step(THROTTLE, unmoved(speeds, ahead(legs.length))).torques;
     const holding = Math.max(...driven.map(Math.abs));
     // A tyre that holds whatever it is given, one that the coupling's torque breaks loose, and one already sliding.
     return [1000, 2, 0.5].flatMap((grip) =>
@@ -579,47 +595,47 @@ describe('a low range', () => {
   const inLow = (powertrain: Powertrain): Powertrain => {
     powertrain.changeRange(rolling(0, 4));
     for (let tick = 0; tick < (2 * MANUAL.shiftSimSeconds) / STEP; tick++) {
-      powertrain.step(LIFTED, rolling(0, 4), ahead(4));
+      powertrain.step(LIFTED, unmoved(rolling(0, 4), ahead(4)));
     }
     return powertrain;
   };
 
   it('gears the whole drive down: every wheel is driven harder by its ratio, and the engine turns faster by it', () => {
     const [high, low] = [ranged(), inLow(ranged())];
-    const pulling = (powertrain: Powertrain) => powertrain.step(THROTTLE, rolling(CRAWL, 4), ahead(4));
+    const pulling = (powertrain: Powertrain) => powertrain.step(THROTTLE, unmoved(rolling(CRAWL, 4), ahead(4)));
     const [highPull, lowPull] = [pulling(high), pulling(low)];
     expect(highPull.torques.every((torque) => torque > 0)).toBe(true);
     lowPull.torques.forEach((torque, wheel) => {
       expect(torque / highPull.torques[wheel]!, `wheel ${wheel}`).toBeCloseTo(LOW_RANGE, 9);
     });
-    const turning = (powertrain: Powertrain) => powertrain.step(LIFTED, rolling(ROLLING, 4), ahead(4)).revs;
+    const turning = (powertrain: Powertrain) => powertrain.step(LIFTED, unmoved(rolling(ROLLING, 4), ahead(4))).revs;
     expect(turning(low) / turning(high)).toBeCloseTo(LOW_RANGE, 9);
   });
 
   it('is refused at speed and taken near a standstill, either way', () => {
     const powertrain = ranged();
     expect(powertrain.changeRange(rolling(ROLLING, 4)), 'into low at speed').toBe(false);
-    expect(powertrain.step(LIFTED, rolling(ROLLING, 4), ahead(4)).range).toBe('high');
+    expect(powertrain.step(LIFTED, unmoved(rolling(ROLLING, 4), ahead(4))).range).toBe('high');
     expect(powertrain.changeRange(rolling(-ROLLING, 4)), 'into low rolling back').toBe(false);
     expect(powertrain.changeRange(rolling(0, 4)), 'into low at a standstill').toBe(true);
-    expect(powertrain.step(LIFTED, rolling(0, 4), ahead(4)).range).toBe('low');
+    expect(powertrain.step(LIFTED, unmoved(rolling(0, 4), ahead(4))).range).toBe('low');
     expect(powertrain.changeRange(rolling(ROLLING, 4)), 'out of low at speed').toBe(false);
-    expect(powertrain.step(LIFTED, rolling(ROLLING, 4), ahead(4)).range).toBe('low');
+    expect(powertrain.step(LIFTED, unmoved(rolling(ROLLING, 4), ahead(4))).range).toBe('low');
     expect(powertrain.changeRange(rolling(0, 4)), 'out of low at a standstill').toBe(true);
-    expect(powertrain.step(LIFTED, rolling(0, 4), ahead(4)).range).toBe('high');
+    expect(powertrain.step(LIFTED, unmoved(rolling(0, 4), ahead(4))).range).toBe('high');
   });
 
   it('leaves the drive of a box shifted by hand open while the range changes', () => {
     const powertrain = ranged();
     powertrain.changeRange(rolling(0, 4));
-    expect(powertrain.step(THROTTLE, rolling(0, 4), ahead(4)).torques).toEqual([0, 0, 0, 0]);
+    expect(powertrain.step(THROTTLE, unmoved(rolling(0, 4), ahead(4))).torques).toEqual([0, 0, 0, 0]);
   });
 
   it('drives a build in its high range exactly as one whose case has none', () => {
     const [withLow, without] = [ranged(), plain()];
     for (const metresPerSecond of [0, CRAWL, ROLLING, 20]) {
       const [high, only] = [withLow, without].map((powertrain) =>
-        powertrain.step(THROTTLE, rolling(metresPerSecond, 4), ahead(4)),
+        powertrain.step(THROTTLE, unmoved(rolling(metresPerSecond, 4), ahead(4))),
       );
       expect(high!.torques).toEqual(only!.torques);
       expect(high!.revs).toBe(only!.revs);
@@ -629,7 +645,7 @@ describe('a low range', () => {
   it('is not there to change to on a build with no part that offers one', () => {
     const powertrain = plain();
     expect(powertrain.changeRange(rolling(0, 4))).toBe(false);
-    expect(powertrain.step(LIFTED, rolling(0, 4), ahead(4)).range).toBeUndefined();
+    expect(powertrain.step(LIFTED, unmoved(rolling(0, 4), ahead(4))).range).toBeUndefined();
   });
 });
 
@@ -637,9 +653,9 @@ describe('an automatic box as a selector', () => {
   it('gives no drive in neutral and takes any forward gear as drive', () => {
     const powertrain = powertrainOf(2);
     powertrain.shift(NEUTRAL_GEAR, rolling(0));
-    expect(powertrain.step(THROTTLE, rolling(0), ahead()).torques).toEqual([0, 0]);
+    expect(powertrain.step(THROTTLE, unmoved(rolling(0), ahead())).torques).toEqual([0, 0]);
     expect(powertrain.shift(TOP_GEAR, rolling(0))).toBe(true);
-    const { gear, torques } = powertrain.step(THROTTLE, rolling(0), ahead());
+    const { gear, torques } = powertrain.step(THROTTLE, unmoved(rolling(0), ahead()));
     expect(gear).toBe(1);
     expect(torques.every((torque) => torque > 0)).toBe(true);
   });
@@ -655,12 +671,62 @@ describe('an automatic box as a selector', () => {
 
   it('never stalls, however long it is held still under the throttle', () => {
     const powertrain = powertrainOf(2);
-    let reading = powertrain.step(THROTTLE, rolling(0), ahead());
+    let reading = powertrain.step(THROTTLE, unmoved(rolling(0), ahead()));
     for (let tick = 0; tick < 10 / STEP; tick++) {
-      reading = powertrain.step(THROTTLE, rolling(0), ahead());
+      reading = powertrain.step(THROTTLE, unmoved(rolling(0), ahead()));
     }
     expect(reading.stalled).toBe(false);
     expect(reading.torques.every((torque) => torque > 0)).toBe(true);
+  });
+});
+
+describe('the redline', () => {
+  /** How fast the wheels turn the engine in first gear, in revolutions a minute. */
+  const revsOf = (speeds: readonly number[]) =>
+    (speeds.reduce((sum, speed) => sum + speed, 0) / speeds.length) * RATIOS.ratios[0]! * FINAL_DRIVE * REVS_PER_RADIAN;
+  /** Each wheel's speed for the wheels to turn the engine at `revs` in first gear. */
+  const turningAt = (revs: number) =>
+    rolling(0, 2).map(() => revs / (RATIOS.ratios[0]! * FINAL_DRIVE * REVS_PER_RADIAN));
+  /** Wheels of `inertia` that the drive spins up, after their tyres have taken them to `from` of their speed. */
+  const spunUp =
+    (speeds: readonly number[], inertia: number, from = 1) =>
+    (torques: readonly number[]) =>
+      speeds.map((speed, wheel) => speed * from + (torques[wheel]! * STEP) / inertia);
+  const LightWheel = 1;
+  const closedIn = () => powertrainOf(2, MANUAL);
+
+  it('passes the share of the drive that ends the step with the engine at its redline, where all of it would pass it', () => {
+    const speeds = turningAt(ENGINE.redlineRevs * 0.95);
+    const answer = spunUp(speeds, LightWheel);
+    const whole = closedIn().step(THROTTLE, unmoved(speeds, ahead())).torques;
+    expect(revsOf(answer(whole)), 'the whole drive would pass the redline').toBeGreaterThan(ENGINE.redlineRevs);
+    const { torques, revs } = closedIn().step(THROTTLE, { speeds, weights: ahead(), answer });
+    const ended = revsOf(answer(torques));
+    expect(ended).toBeLessThanOrEqual(ENGINE.redlineRevs);
+    expect(ENGINE.redlineRevs - ended, 'short of the redline').toBeLessThan(
+      (revsOf(answer(whole)) - revsOf(speeds)) / 100,
+    );
+    expect(torques[0]).toBeLessThan(whole[0]!);
+    expect(revs, 'the engine is on its limiter').toBe(ENGINE.redlineRevs);
+  });
+
+  it('drives wheels that start past the redline where their tyres would take them back below it', () => {
+    const speeds = turningAt(ENGINE.redlineRevs * 1.1);
+    const answer = spunUp(speeds, LightWheel, 1 / 2);
+    const { torques } = closedIn().step(THROTTLE, { speeds, weights: ahead(), answer });
+    expect(torques.every((torque) => torque > 0)).toBe(true);
+    expect(revsOf(answer(torques))).toBeLessThanOrEqual(ENGINE.redlineRevs);
+  });
+
+  it('gives no drive to wheels that would end past the redline without it', () => {
+    const speeds = turningAt(ENGINE.redlineRevs * 1.1);
+    const { torques, revs } = closedIn().step(THROTTLE, {
+      speeds,
+      weights: ahead(),
+      answer: spunUp(speeds, LightWheel),
+    });
+    expect(torques).toEqual([0, 0]);
+    expect(revs).toBe(ENGINE.redlineRevs);
   });
 });
 
@@ -668,9 +734,9 @@ describe('a manual box', () => {
   const manual = () => powertrainOf(2, MANUAL);
   /** Steps `powertrain` for `seconds` with the wheels at one speed, and returns the last reading. */
   const held = (powertrain: Powertrain, demand: typeof THROTTLE, metresPerSecond: number, seconds: number) => {
-    let reading = powertrain.step(demand, rolling(metresPerSecond), ahead());
+    let reading = powertrain.step(demand, unmoved(rolling(metresPerSecond), ahead()));
     for (let tick = 1; tick < seconds / STEP; tick++) {
-      reading = powertrain.step(demand, rolling(metresPerSecond), ahead());
+      reading = powertrain.step(demand, unmoved(rolling(metresPerSecond), ahead()));
     }
     return reading;
   };
@@ -680,16 +746,16 @@ describe('a manual box', () => {
   it('stays in the gear the driver chose, whatever the speed', () => {
     const powertrain = manual();
     for (const metresPerSecond of [0, 5, 10]) {
-      expect(powertrain.step(LIFTED, rolling(metresPerSecond), ahead()).gear).toBe(1);
+      expect(powertrain.step(LIFTED, unmoved(rolling(metresPerSecond), ahead())).gear).toBe(1);
     }
     powertrain.shift(3, rolling(10));
-    expect(powertrain.step(LIFTED, rolling(2), ahead()).gear).toBe(3);
+    expect(powertrain.step(LIFTED, unmoved(rolling(2), ahead())).gear).toBe(3);
   });
 
   it('leaves the drive open while a shift lasts and takes it up after', () => {
     const powertrain = manual();
     expect(powertrain.shift(2, rolling(10))).toBe(true);
-    expect(powertrain.step(THROTTLE, rolling(10), ahead()).torques).toEqual([0, 0]);
+    expect(powertrain.step(THROTTLE, unmoved(rolling(10), ahead())).torques).toEqual([0, 0]);
     const { torques } = held(powertrain, THROTTLE, 10, PastShift);
     expect(torques.every((torque) => torque > 0)).toBe(true);
   });
@@ -697,8 +763,8 @@ describe('a manual box', () => {
   it('gives neither drive nor engine braking in neutral', () => {
     const powertrain = manual();
     powertrain.shift(NEUTRAL_GEAR, rolling(10));
-    expect(powertrain.step(THROTTLE, rolling(10), ahead()).torques).toEqual([0, 0]);
-    expect(powertrain.step(LIFTED, rolling(10), ahead()).torques).toEqual([0, 0]);
+    expect(powertrain.step(THROTTLE, unmoved(rolling(10), ahead())).torques).toEqual([0, 0]);
+    expect(powertrain.step(LIFTED, unmoved(rolling(10), ahead())).torques).toEqual([0, 0]);
   });
 
   it('refuses a gear the box lacks, one past the redline, and one against the roll', () => {
@@ -707,7 +773,7 @@ describe('a manual box', () => {
     powertrain.shift(TOP_GEAR, rolling(30));
     expect(powertrain.shift(1, rolling(30)), 'first at speed').toBe(false);
     expect(powertrain.shift(REVERSE_GEAR, rolling(30)), 'reverse while rolling forward').toBe(false);
-    expect(powertrain.step(LIFTED, rolling(30), ahead()).gear).toBe(TOP_GEAR);
+    expect(powertrain.step(LIFTED, unmoved(rolling(30), ahead())).gear).toBe(TOP_GEAR);
     expect(powertrain.shift(REVERSE_GEAR, rolling(0)), 'reverse at a standstill').toBe(true);
   });
 
@@ -715,7 +781,7 @@ describe('a manual box', () => {
     const [powertrain, massKg] = [manual(), 1200];
     let [metresPerSecond, stalled] = [0, false];
     for (let tick = 0; tick < 5 / STEP; tick++) {
-      const reading = powertrain.step(THROTTLE, rolling(metresPerSecond), ahead());
+      const reading = powertrain.step(THROTTLE, unmoved(rolling(metresPerSecond), ahead()));
       const force = reading.torques.reduce((sum, torque) => sum + torque / WHEEL_RADIUS, 0);
       metresPerSecond += (force / massKg) * STEP;
       stalled ||= reading.stalled;
@@ -732,7 +798,7 @@ describe('a manual box', () => {
     /** Between idle and the peak torque's revs: where the clutch bites decides how fast the engine turns there. */
     const lugging = (ENGINE.idleRevs + peakRevs) / 2;
     const revsAt = (powertrain: Powertrain, revs: number, gear = 1, demand = THROTTLE) =>
-      powertrain.step(demand, rolling(speedFor(revs, gear)), ahead()).revs;
+      powertrain.step(demand, unmoved(rolling(speedFor(revs, gear)), ahead())).revs;
 
     it('lets the clutch in only once the wheels turn the engine at its peak torque, and slips again below idle', () => {
       const powertrain = manual();
@@ -767,7 +833,7 @@ describe('a manual box', () => {
       const powertrain = manual();
       revsAt(powertrain, 0);
       expect(revsAt(powertrain, lugging), 'still pulling away').toBe(peakRevs);
-      const lifted = powertrain.step(LIFTED, rolling(speedFor(lugging)), ahead());
+      const lifted = powertrain.step(LIFTED, unmoved(rolling(speedFor(lugging)), ahead()));
       expect(lifted.revs).toBeCloseTo(lugging, 6);
       expect(lifted.torques.every((torque) => torque < 0)).toBe(true);
       expect(revsAt(powertrain, lugging), 'the throttle again').toBeCloseTo(lugging, 6);

@@ -306,6 +306,27 @@ export interface DriveReading {
   readonly torques: readonly number[];
 }
 
+/**
+ * How a model's wheels answer to the drive: the speed each wheel ends the step at, in radians a second along the nose,
+ * if the powertrain drives the wheels with `torques`, with the tyres, the brakes and any couplings at work.
+ */
+export type DriveAnswer = (torques: readonly number[]) => readonly number[];
+
+/** A build's wheels as a powertrain's step finds them. */
+export interface StepWheels {
+  /** How fast each wheel turns, in radians a second along the nose. */
+  readonly speeds: readonly number[];
+  /**
+   * How much of the asked drive each wheel takes, from -1 to 1 along the gear's own direction: a track run against the
+   * other turns the build. The engine's own braking is not weighted: it holds back whatever way the wheels turn.
+   */
+  readonly weights: readonly number[];
+  /** How the wheels answer to the drive, which the redline holds them to. */
+  readonly answer: DriveAnswer;
+  /** The wheels an automatic box chooses its gear from; every wheel when left out. */
+  readonly grounded?: (wheel: number) => boolean;
+}
+
 /** Revolutions per minute for one radian a second. */
 export const REVS_PER_RADIAN = 30 / Math.PI;
 
@@ -317,6 +338,28 @@ export const curveAt = (curve: VehicleEngine['torqueCurve'], revs: number): numb
   }
   const [[lowRevs, low], [highRevs, high]] = [curve[next - 1]!, curve[next]!];
   return low + ((high - low) * (revs - lowRevs)) / (highRevs - lowRevs);
+};
+
+/** How many times a share is halved in the search for the most of it that keeps a bound. */
+const SHARE_HALVINGS = 8;
+
+/**
+ * The most of a whole that `keeps` a bound: `whole` where that keeps it, and otherwise the most a fixed count of
+ * halvings finds that does, or none. Every share it settles on has been tried, so the bound holds whatever the wheels
+ * do.
+ */
+const shareKept = (keeps: (share: number) => boolean, whole: number): number => {
+  if (keeps(whole)) {
+    return whole;
+  }
+  let [share, step] = [0, 1 / 2];
+  for (let halving = 0; halving < SHARE_HALVINGS; halving++) {
+    if (keeps(share + step)) {
+      share += step;
+    }
+    step /= 2;
+  }
+  return share;
 };
 
 /** Where the engine pulls hardest: the revs of its torque curve's peak. */
@@ -361,6 +404,12 @@ interface Output {
  * Either box refuses a gear the wheels would turn the engine backwards in faster than its idle, and a manual box one
  * that would turn it past its redline. Reverse is a gear of the box, so its speed follows from the redline and the
  * reverse ratio, with no limit of its own.
+ *
+ * The redline holds the engine there, as a rev limiter does: no step's drive takes the wheels past turning the engine
+ * at its redline. Where the whole drive would, the step gives the most of it that does not, as the model's wheels
+ * answer to it, and none where even none would. A limiter cuts the fuel or the spark many times a step, so over a
+ * step it gives the torque that holds the revs at the limit; a drive cut for whole steps would let the wheels race
+ * past the redline on one and drop to the road's speed on the next, and a tyre spun at its grip would lose its slip.
  *
  * A build with a part that offers a low range starts in the high one, and `changeRange` moves it to the other. The low
  * range gears down everything behind the box, so every gear pulls harder and runs out sooner. Its dogs have no
@@ -515,10 +564,14 @@ export class Powertrain {
     return true;
   }
 
-  /** The engine's torque at `revs` with the throttle open, and none past the redline, where it cuts out. */
+  /** The torque an automatic box's engine makes at `revs` with the throttle open: never slower than its peak torque. */
+  private torqueAt(revs: number): number {
+    return curveAt(this.plan.engine.torqueCurve, Math.max(revs, this.launchRevs));
+  }
+
+  /** The torque a gear would pull with at `revs`, for an automatic box choosing one: none past the redline. */
   private pullAt(revs: number): number {
-    const { redlineRevs, torqueCurve } = this.plan.engine;
-    return revs > redlineRevs ? 0 : curveAt(torqueCurve, Math.max(revs, this.launchRevs));
+    return revs > this.plan.engine.redlineRevs ? 0 : this.torqueAt(revs);
   }
 
   /** The speed of an engine the wheels do not turn: it follows the pedal from idle to the redline. */
@@ -561,7 +614,7 @@ export class Powertrain {
     const rev = (coupled - engine.idleRevs) / (engine.redlineRevs - engine.idleRevs);
     return {
       revs: throttle > 0 ? Math.min(Math.max(coupled, this.launchRevs), engine.redlineRevs) : coupled,
-      drive: throttle * this.pullAt(raw) * ratio,
+      drive: throttle * this.torqueAt(raw) * ratio,
       braking: -Math.sign(output) * (1 - throttle) * engine.brakingNm * rev * ratio,
     };
   }
@@ -581,7 +634,7 @@ export class Powertrain {
       const rev = (revs - engine.idleRevs) / (engine.redlineRevs - engine.idleRevs);
       return {
         revs,
-        drive: throttle * (turning > engine.redlineRevs ? 0 : curveAt(engine.torqueCurve, turning)) * ratio,
+        drive: throttle * curveAt(engine.torqueCurve, turning) * ratio,
         braking: -Math.sign(output) * (1 - throttle) * engine.brakingNm * rev * ratio,
       };
     }
@@ -639,18 +692,21 @@ export class Powertrain {
   }
 
   /**
-   * One step: the torque at each wheel, given each wheel's speed in radians a second along the nose and its `weight`,
-   * how much of the asked drive it takes from -1 to 1 along the gear's own direction (a track run against the other
-   * turns the build). The engine's own braking is not weighted: it holds back whatever way the wheels turn. `grounded`
-   * names the wheels an automatic box chooses its gear from.
+   * The share of a step's drive the redline lets through: all of it where `torquesAt` the whole of it leaves the
+   * wheels turning the engine no faster than its redline as `answer` has them end the step, otherwise the most of it
+   * that does, or none.
    */
-  step(
-    demand: DriveDemand,
-    speeds: readonly number[],
-    weights: readonly number[],
-    grounded: (wheel: number) => boolean = () => true,
-  ): DriveReading {
-    const { legs } = this.plan;
+  private redlineShare(torquesAt: (share: number) => readonly number[], answer: DriveAnswer): number {
+    const { redlineRevs } = this.plan.engine;
+    return shareKept(
+      (share) => this.turningIn(this.gear, this.outputSpeed(answer(torquesAt(share))) ?? 0) <= redlineRevs,
+      1,
+    );
+  }
+
+  /** One step: the torque at each wheel, given what the driver asks and the `wheels` as the step finds them. */
+  step(demand: DriveDemand, { speeds, weights, answer, grounded = () => true }: StepWheels): DriveReading {
+    const { legs, engine } = this.plan;
     const { revs, drive, braking } = this.outputOf(
       demand,
       this.outputSpeed(speeds) ?? 0,
@@ -658,17 +714,22 @@ export class Powertrain {
     );
     const along = this.astern ? -drive : drive;
     const { rangeRatio } = this;
-    return {
-      ...this.selected,
-      revs,
-      stalled: this.cranked !== undefined,
-      torques: this.legOf.map((leg, wheel) => {
+    const torquesAt = (passed: number) =>
+      this.legOf.map((leg, wheel) => {
         if (leg === undefined) {
           return 0;
         }
         const { share, finalDrive } = legs[leg]!;
-        return (share * finalDrive * rangeRatio * (along * weights[wheel]! + braking)) / this.wheelsOnLeg[leg]!;
-      }),
+        return (
+          (share * finalDrive * rangeRatio * (passed * along * weights[wheel]! + braking)) / this.wheelsOnLeg[leg]!
+        );
+      });
+    const through = drive > 0 ? this.redlineShare(torquesAt, answer) : 1;
+    return {
+      ...this.selected,
+      revs: through < 1 ? engine.redlineRevs : revs,
+      stalled: this.cranked !== undefined,
+      torques: torquesAt(through),
     };
   }
 }
@@ -729,29 +790,6 @@ const passesBetween = (turning: readonly TurningShaft[]): readonly number[] => {
  */
 const WHOLE_PASS = 1 - 1 / 4_294_967_296;
 
-/** How many times the share of the passes is halved in the search for one that keeps the shafts in order. */
-const PASS_HALVINGS = 8;
-
-/**
- * The share of its passes a coupling makes: all of them where that keeps the shafts in order, and otherwise the most a
- * fixed count of halvings finds that does, or none. The passes are worked out from how each shaft answers at the
- * torque it has, and a tyre or a brake that holds a shaft lets go under enough more, so the shaft would run past the
- * ones that gave to it. Every share it settles on has been tried on the wheels, so the order holds whatever they do.
- */
-const shareKept = (keeps: (share: number) => boolean): number => {
-  if (keeps(WHOLE_PASS)) {
-    return WHOLE_PASS;
-  }
-  let [share, step] = [0, 1 / 2];
-  for (let halving = 0; halving < PASS_HALVINGS; halving++) {
-    if (keeps(share + step)) {
-      share += step;
-    }
-    step /= 2;
-  }
-  return share;
-};
-
 /** Adds to `torques` what one coupling passes between its outputs. */
 const settle = (outputs: readonly (readonly ShaftWheel[])[], torques: number[], turned: Parameters<Coupled>[1]) => {
   const turning = outputs.map((wheels) => measured(wheels, torques, turned));
@@ -774,7 +812,7 @@ const settle = (outputs: readonly (readonly ShaftWheel[])[], torques: number[], 
     });
     return fastestSped <= slowestSlowed;
   };
-  const share = shareKept(keepsOrder);
+  const share = shareKept(keepsOrder, WHOLE_PASS);
   turning.forEach(({ wheels }, at) => {
     for (const { wheel, gain } of wheels) {
       torques[wheel]! += gain * (share * passes[at]!);
