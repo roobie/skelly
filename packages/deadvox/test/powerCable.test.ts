@@ -368,7 +368,7 @@ describe('placed consumers and cable', () => {
 
   it('takes a ruined built floodlight out of the network', () => {
     const f = fixture(undefined, builder);
-    const ids = () => new Set(f.power.snapshot().devices.map(({ id }) => id));
+    const ids = () => new Set(f.power.network.snapshot().devices.map(({ id }) => id));
     const before = ids();
     const floodlight = f.build([7, 1, 4]);
     const [joined] = [...ids()].filter((id) => !before.has(id));
@@ -392,15 +392,38 @@ describe('placed consumers and cable', () => {
 
   it('fuels a piece content furnishes outside every placement as its type says', () => {
     const f = fixture();
-    const ids = () => new Set(f.power.snapshot().devices.map(({ id }) => id));
+    const ids = () => new Set(f.power.network.snapshot().devices.map(({ id }) => id));
     const before = ids();
     f.arrive(1, 0);
-    const joined = f.power.snapshot().devices.filter(({ id }) => !before.has(id));
+    const joined = f.power.network.snapshot().devices.filter(({ id }) => !before.has(id));
     expect(joined).toEqual([
       expect.objectContaining({
         fuelUnits: exactUnits(registry.furniture.get(FUELLED)!.power!.fuelLitres, POWER_UNITS.amount),
       }),
     ]);
+  });
+
+  it('saves no power record for a furnished or built piece until it differs from what loading derives', async () => {
+    const f = fixture(undefined, builder);
+    // Built in the shed, which has no source, the floodlight asks for power it cannot get, as a city's fridges do.
+    const floodlight = f.build([7, 1, 4]);
+    // Arriving after the build's work, the furnished generator has burnt none of its fuel yet.
+    f.arrive(1, 0);
+    const furnished = f.session.entities.atOrigin([20, 1, 4])!;
+    expect(f.power.control(floodlight)?.supply).toBe('noSupply');
+    const saved = () => new Set(f.power.snapshot().devices.map(({ id }) => id));
+    const untouched = saved();
+    const decoded = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
+    const restored = fixture(decoded.snapshot);
+    expect(restored.power.network.snapshot()).toEqual(f.power.network.snapshot());
+    const [generatorId, floodlightId] = [furnished, floodlight].map((piece) => f.power.control(piece)!.id);
+    expect(untouched.has(generatorId!) || untouched.has(floodlightId!)).toBe(false);
+    arrange(f.session.powerControl(floodlight.uid, false), 'switch the floodlight off');
+    expect(saved().has(floodlightId!)).toBe(true);
+    expect(saved().has(generatorId!)).toBe(false);
+    // The generator stands on no grid but runs, burning its fuel.
+    f.session.sim.scheduler.advance(60);
+    expect(saved().has(generatorId!)).toBe(true);
   });
 
   it('cuts what a ruined breaker fed, and a piece of another type built where it stood does not close it', () => {

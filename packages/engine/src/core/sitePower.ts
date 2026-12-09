@@ -307,15 +307,20 @@ export class SitePower {
       }
     }
     const members = [...this.members.values()];
-    if (saved) {
-      const ids = new Set(saved.devices.map(({ id }) => id));
-      if (members.some(({ id, uid }) => uid !== undefined && !ids.has(id))) {
-        throw new Error('Saved power is missing a built piece');
-      }
-    }
     const links = this.relink();
+    const kept = new Set(saved?.devices.map(({ id }) => id));
+    // A piece's record is left out of the save while loading derives it; see `SitePower.snapshot`.
     const state: PowerState = saved
-      ? { ...saved, links }
+      ? {
+          ...saved,
+          devices: [
+            ...saved.devices,
+            ...members
+              .filter(({ id, uid }) => uid !== undefined && !kept.has(id))
+              .map((member) => this.initialState(member)),
+          ],
+          links,
+        }
       : { atGameMilliseconds: 0, devices: members.map((member) => this.initialState(member)), links };
     const endpoints = members
       .filter(({ type }) => registry.furniture.get(type)!.charger)
@@ -890,9 +895,33 @@ export class SitePower {
     this.network.advance(at);
   }
 
+  /**
+   * What a save keeps of site power. A piece without an authored device keeps a record only once it differs from what
+   * loading derives for it, so exploring a city's furnished pieces adds nothing to the save until the player changes
+   * one (`packages/deadvox/docs/electricity.md`, "Links and state").
+   */
   snapshot(): SavedSitePower {
-    const { links: _, ...saved } = this.network.snapshot();
-    return saved;
+    const { links: _, devices, ...saved } = this.network.snapshot();
+    return { ...saved, devices: devices.filter((state) => !this.derivedOnLoad(state)) };
+  }
+
+  /**
+   * Whether loading derives a piece's state without its record: its type's initial state, unpowered, and restart-blocked
+   * only while it asks for power, since the balance on load blocks every consumer it cannot serve.
+   */
+  private derivedOnLoad(state: PowerDeviceState): boolean {
+    const member = this.members.get(state.id);
+    if (member?.uid === undefined) {
+      return false;
+    }
+    const initial = this.initialState(member);
+    return (
+      state.enabled === initial.enabled &&
+      state.fuelUnits === initial.fuelUnits &&
+      state.storedMicrojoules === initial.storedMicrojoules &&
+      !state.powered &&
+      (!state.restartBlocked || this.network.requests(state.id))
+    );
   }
 
   isPowered(device: PlacedPowerDevice): boolean {

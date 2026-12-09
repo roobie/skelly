@@ -233,3 +233,10 @@ through a blackout. Topology membership is derived rather than saved, preventing
 stale networks after restoration. Snapshots are detached from their owner so a
 caller cannot edit live energy through saved data. See `packages/engine/src/core/power.ts`,
 `PowerNetwork.snapshot`, and `packages/engine/src/core/powerGraph.ts`, `PowerGraph`.
+
+A piece without an authored device is saved only once its state differs from what loading derives for it, as
+untouched housing parts are (`docs/decisions/0011-lazy-part-state.md`, "Scope"). Every powered piece a column
+furnishes joins the network, so saving each would grow the save with every explored building rather than with what
+the player changed, against the explored-area save budget (`DESIGN.md`, "Edits persist"). An authored device is
+always saved: the site's placements fix how many there are, so they do not grow with exploration. See `packages/engine/src/core/sitePower.ts`,
+`SitePower.snapshot`.
