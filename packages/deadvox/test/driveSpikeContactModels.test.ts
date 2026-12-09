@@ -793,7 +793,7 @@ describe('a raycast car tapped off its line at speed on level block ground', () 
     );
   };
 
-  const outcome = { reached: 0, heldYawRate: 0, sink: Number.NEGATIVE_INFINITY, railsTurn: 0, turn: 0, endYawRate: 0 };
+  const outcome = { reached: 0, heldYawRate: 0, touched: 0, sink: 0, railsTurn: 0, turn: 0, endYawRate: 0 };
 
   // Cruises the car up to speed straight along the block grid, holds it hands off, taps the right key, and lets go.
   beforeAll(() => {
@@ -824,7 +824,9 @@ describe('a raycast car tapped off its line at speed on level block ground', () 
     const wheelbase = wheelbaseOf(car);
     for (let tick = 0; tick < (tapSeconds + afterSeconds) / STEP_SECONDS; tick++) {
       const { pose, steer } = drive(tick < tapSeconds / STEP_SECONDS);
-      outcome.sink = Math.max(outcome.sink, deepestSink(pose, spike.wheelPoses()));
+      const wheels = spike.wheelPoses();
+      outcome.touched += wheels.filter(({ inContact }) => inContact).length;
+      outcome.sink = Math.max(outcome.sink, deepestSink(pose, wheels));
       // A car on rails turns its nose by the steered wheels' angle over the wheelbase for each metre it travels.
       outcome.railsTurn += (pose.speed * Math.tan(steer * MAX_STEER_RADIANS) * STEP_SECONDS) / wheelbase;
     }
@@ -839,6 +841,7 @@ describe('a raycast car tapped off its line at speed on level block ground', () 
   });
 
   it('keeps every wheel on top of the ground while the tap rolls and yaws it across the block grid', () => {
+    expect(outcome.touched, 'wheels stayed on the ground').toBeGreaterThan(0);
     expect(outcome.sink).toBeLessThan(sinkMetres);
   });
 
