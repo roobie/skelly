@@ -13,6 +13,7 @@ read_if:
   - you change content-owned sound selections or weapon audio presentation
   - you change the selected physics build for driving or parked collision
   - you change terrain strikes, block material breakability, block damage persistence, authored supply publication or destructive furniture admission
+  - you change how a site files its furniture, spawn anchors or supply footprints by column
   - you change shared item-instance presentation, fuel visibility or material wear
   - you change salvage, non-destructive disassembly, intact part recovery or physical settling after vehicle removal
   - you author recipes or item take-apart yields
@@ -567,6 +568,17 @@ much of the world is explored. See `packages/engine/src/core/columnSupply.ts`,
 `createColumnSupply`; `packages/engine/src/core/inventory.ts`, `Inventory.projectAt`;
 `packages/engine/src/game/session.ts`, `rolledColumns`; and
 `packages/engine/src/core/saveState.ts`, `SaveSnapshot`.
+
+A site's own size must not make an arrival dearer, so a site files its placement furniture,
+spawn anchors and supply footprints under their columns once, when it is built, and an
+arrival or supply check reads only the columns it asks about. Authored sites and cities
+share that index, so both kinds of site scale alike. A piece is delivered by the column its
+origin lies in, while its footprint is filed under every column it reaches, so a check on a
+neighbouring column still finds the piece's source without delivering the piece twice. Each
+column keeps the site's placement and piece order, because that order fixes the identities
+a column's supply takes in saves and replays. See `packages/engine/src/core/columnIndex.ts`,
+`ColumnIndex`; `packages/engine/src/core/placementColumns.ts`, `PlacementColumns`; and
+`packages/engine/src/core/site.ts`, `SupplyFootprints`.
 
 Voluntary removal protects what relies on a piece rather than stranding or losing it.
 Stale handles must fail loudly instead of corrupting occupancy, and removing a work
