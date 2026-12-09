@@ -48,6 +48,15 @@ const buildWallAt = (world: World, x: number): void => {
   }
 };
 
+/** Every cell within `radius` of `centre` along each axis. */
+const cube = (centre: Readonly<Vec3>, radius: number): Vec3[] =>
+  Array.from({ length: (2 * radius + 1) ** 3 }, (_, index) => {
+    const side = 2 * radius + 1;
+    return [index % side, Math.floor(index / side) % side, Math.floor(index / side ** 2)].map(
+      (offset, axis) => centre[axis]! + offset - radius,
+    ) as Vec3;
+  });
+
 const referenceReaches = (light: PoweredLight, to: Vec3, solid: SolidAt): boolean => {
   const delta = to.map((value, axis) => value - light.pos[axis]!) as Vec3;
   const length = Math.hypot(...delta);
@@ -292,6 +301,61 @@ describe('lamp reach', () => {
     expect(cache.isCurrent(lamp)).toBe(false);
     expect(cache.reachOf(lamp)!.at(behind)).toBe(0);
     expect(cache.isCurrent(lamp)).toBe(true);
+  });
+
+  it('rebuilds a cached reach once its vehicle owner opens a part that blocked the lamp', () => {
+    const { inventory } = createRuntime();
+    const id = inventory.registerVehicle({
+      placementKey: 'reach_vehicle',
+      blueprint: 'hatchback',
+      origin: [4, 1, 4],
+      facing: 'w',
+    });
+    const blocks = (type: string) => Number(registry.items.get(type)?.vehicle?.obstruction.light ?? 0) > 0;
+    const lid = inventory.vehicles
+      .get(id)!
+      .fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.opening && blocks(item.type))!;
+    const occluders = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize, 'light');
+    const world = new World();
+    for (const [cx, cy, cz] of cube([0, 0, 0], 3)) {
+      world.addChunk(new Chunk(cx, cy, cz));
+    }
+    const blocking = withLightVehicles((x, y, z) => world.getBlock(x, y, z) !== 0, occluders);
+    const cacheOf = () =>
+      new LampReachCache(
+        { world, entities: new BlockEntities(registry), occluders },
+        blocking,
+        scale.blockSize,
+        TUNING,
+      );
+    // The lamp hangs beside the shut part: the free cell nearest the middle of the boxes opening it gives up.
+    const key = ({ min, max }: { min: Vec3; max: Vec3 }) => `${min},${max}`;
+    const shutBoxes = occluders.boxes();
+    inventory.vehicles.setOpen(registry, id, lid.id, true);
+    const opened = new Set(occluders.boxes().map(key));
+    inventory.vehicles.setOpen(registry, id, lid.id, false);
+    const left = shutBoxes.filter((box) => !opened.has(key(box)));
+    const middle = [0, 1, 2].map(
+      (axis) => left.reduce((sum, { min, max }) => sum + min[axis]! + max[axis]!, 0) / (2 * left.length),
+    ) as Vec3;
+    const distance = (cell: Vec3) => Math.hypot(...cell.map((value, axis) => value + 0.5 - middle[axis]!));
+    const [lampCell] = cube(middle.map(Math.floor) as Vec3, 3)
+      .filter(([x, y, z]) => !blocking(x, y, z))
+      .sort((a, b) => distance(a) - distance(b));
+    const partLamp = lampAt(lampCell!.map((value) => value + 0.5) as Vec3);
+    const cache = cacheOf();
+    try {
+      const shut = cache.reachOf(partLamp)!.cells.slice();
+      inventory.vehicles.setOpen(registry, id, lid.id, true);
+      expect(cache.isCurrent(partLamp)).toBe(false);
+      const fresh = cacheOf();
+      const open = fresh.reachOf(partLamp)!.cells;
+      fresh.dispose();
+      expect(open).not.toEqual(shut);
+      expect(cache.reachOf(partLamp)!.cells).toEqual(open);
+    } finally {
+      cache.dispose();
+    }
   });
 
   it('rebuilds only the lamps within range of the changed block', () => {
