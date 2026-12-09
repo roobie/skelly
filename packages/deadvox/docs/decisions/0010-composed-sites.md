@@ -6,6 +6,7 @@ read_if:
   - you add or change a compound ask, or how a large site's plan takes its cell
   - you change what happens when a place ask cannot be placed
   - you add or change a link that joins two asks with a road
+  - you change how a roads ask routes a site's road network, or where a road may run
   - you decide whether a world feature belongs in the city planner or authored layout
   - you change supply guarantees or the boundary between wave content and runtime events
   - you change Holdout's starting building or decide whether it should force a base location
@@ -171,12 +172,14 @@ Each child stands on the land by the rule every placed building follows, under "
 own levelled floor, and ground that stays a walk among its neighbours' lots and every lot placed
 before it. Only the land or a full grid can refuse a compound, so the composer tries the drawn turn
 and then the others in each free cell, in the cells' drawn order, and passes over a cell only when no
-turn stands every child there. When none does, or everything placed before it has reached into every
-cell, the site refuses as a place ask's would, because a large site is a landmark and not redundancy.
-See `packages/engine/src/core/composeLayout.ts`, `placeCompound` and `compoundCandidate`.
+turn stands every child there with a gate opening onto the land, a road's width of ground past its
+mouth, since a gate against the bounds' edge is a way in no road can reach. When none does, or
+everything placed before it has reached into every cell, the site refuses as a place ask's would,
+because a large site is a landmark and not redundancy. See
+`packages/engine/src/core/composeLayout.ts`, `placeCompound`, `compoundCandidate` and `gateOnLand`.
 
 A compound's ways in are the road ports of its gate children, because a road joining the compound
-(#2351) docks on a port, as a link docks on a place ask's gate: authoring each gate once on its piece
+docks on a port, as a link docks on a place ask's gate: authoring each gate once on its piece
 makes one value serve the road, the start and the review map, where a gate listed on the compound
 would be a second copy of the opening that could drift from the fence. A gate child is therefore an
 assembly, since only a kit piece carries ports. The compound records each gate where its child stands
@@ -191,6 +194,30 @@ open ground is its parade square and its vehicle park, not woodland. See
 `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`, `yards`. Its occupants stand
 anywhere on that open ground between its children; markers in the children's own buildings stay the
 way to put occupants inside.
+
+## Road networks
+
+A roads ask lays a site's road network: road classes, each a road profile with the steepest grade it climbs, laid in
+order. A class lays at most one through road, between exits drawn on opposite sides of the bounds, and joins each of
+its targets to the network laid so far: a place ask's building at its front door, a compound at a gate whose road port
+is the class's profile, or a share of a fill's buildings. The network is routed rather than authored link by link,
+because the land under it is drawn per seed: a link's fixed road can cross a ridge or a pond, where a routed road takes
+the way round. A link stays the way to join two asks with a road whose shape is authored. See
+`packages/engine/src/core/composeLayout.ts`, `layRoads`.
+
+The router searches a coarse grid of the shaped land, relief and every lot placed before the ask, for the least-cost
+route from a target to any laid road, refusing a step steeper than the class's grade and pricing climb above length,
+so a road follows the contours; then it pulls the route tight into straight runs that keep the grade. The road's ground
+is the land's own: a road keeps off steep ground only by its grade, since the land is walkable everywhere it runs. A
+road keeps off every reservation but the tracks, which it may meet, and off its own target's footprint or plan,
+reaching its door or gate by a stub; each laid road reserves its surface as a track, so what is placed after it keeps
+clear. See `packages/engine/src/core/composeRoads.ts`, `routeRoad`.
+
+A target no road can reach is recorded unjoined, with why, and never refuses the site, because the destination still
+stands and can be walked to, where refusing would throw away a land for one track; the map's seed sweep flags the seed.
+A roads ask may come after a fill, so tracks can reach buildings the fill placed. An exit anchor stands where a through
+road leaves the bounds, so a wave can arrive by the road; it is left unresolved, as any anchor with no room is, when its
+road was not laid. See `packages/engine/src/core/composeLayout.ts`, `composedSiteIssues` and `anchorColumns`.
 
 ## Relief
 

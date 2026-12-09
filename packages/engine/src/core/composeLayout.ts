@@ -29,13 +29,22 @@ import {
   occupantSpawns,
 } from './composeFill.ts';
 import { composeRelief, overlookStand, type Relief, type ReliefRowRecord, reliefIssues } from './composeRelief.ts';
+import {
+  drawThrough,
+  RoadGrid,
+  type RoadPoint,
+  type RoadRoute,
+  type RouteRefusal,
+  roadPieces,
+  routeRoad,
+  startAt,
+} from './composeRoads.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import { frontDoorstep, NORMAL } from './lotApproach.ts';
 import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { drawOnPlacementGrid, placementGridBetween, snapToPlacementGrid } from './placementGrid.ts';
 import { pickWeighted, Rng } from './random.ts';
-import { drawThrough, RoadGrid, type RoadLand, type RoadPoint, roadPieces, routeRoad, startAt } from './composeRoads.ts';
 import type {
   ComposedSiteDef,
   CompoundAskDef,
@@ -703,17 +712,52 @@ const cellGridIssues = (scenario: ComposedSiteDef): Issue[] => {
 const throughRoads = (scenario: ComposedSiteDef): Set<string> =>
   new Set(
     scenario.asks.flatMap((ask) =>
-      ask.kind === 'roads' ? ask.roads.filter(({ joins }) => joins.some(({ kind }) => kind === 'through')).map(({ id }) => id) : [],
+      ask.kind === 'roads'
+        ? ask.roads.filter(({ joins }) => joins.some(({ kind }) => kind === 'through')).map(({ id }) => id)
+        : [],
     ),
   );
 
+/** Why one join of a road class names nothing it can reach, among the asks before its roads ask; none when it can. */
+const roadJoinIssue = (
+  { registry, compile }: Pick<LinkContext, 'registry' | 'compile'>,
+  {
+    earlier,
+    ask,
+    row,
+  }: { earlier: ReadonlyMap<string, ComposedSiteDef['asks'][number]>; ask: string; row: RoadsAskDef['roads'][number] },
+  join: Exclude<RoadsAskDef['roads'][number]['joins'][number], { kind: 'through' }>,
+): string[] => {
+  const target = earlier.get(join.ask);
+  if (join.kind === 'fill') {
+    return target?.kind === 'fill' ? [] : [`no fill ask "${join.ask}" before roads ask "${ask}"`];
+  }
+  if (target?.kind === 'compound') {
+    const types = target.children
+      .filter(({ part }) => part === 'gate')
+      .flatMap((child) => {
+        const assembly = child.template === undefined ? undefined : registry.mapAssemblies.get(child.template);
+        const compiled = assembly && compile(assembly);
+        return compiled ? roadPorts(registry, compiled).map(({ type }) => type) : [];
+      });
+    return types.includes(row.profile) ? [] : [`compound "${join.ask}" has no gate onto road profile "${row.profile}"`];
+  }
+  if (target?.kind !== 'place') {
+    return [`no place or compound ask "${join.ask}" before roads ask "${ask}"`];
+  }
+  return askDraws(registry, target).flatMap(({ source, row: drawn }) =>
+    source?.definition.access ? [] : [`ask "${join.ask}" building "${drawn}" has no front for a road to reach`],
+  );
+};
+
 /**
  * A roads ask answers for every class: its profile exists, its row id is unique across the site's roads asks, it
- * lays at most one through road, so an exit anchor names one pair of exits, and each join names what it can reach: a place ask before it whose building has a front, a compound before it with a
- * gate onto the class's profile, or a fill before it.
+ * lays at most one through road, so an exit anchor names one pair of exits, and each join names what it can reach: a
+ * place ask before it whose building has a front, a compound before it with a gate onto the class's profile, or a
+ * fill before it.
  */
 const roadsIssues = (
-  { registry, compile }: Pick<LinkContext, 'registry' | 'compile'>,
+  context: Pick<LinkContext, 'registry' | 'compile'>,
   { scenario, index, path }: { scenario: ComposedSiteDef; index: number; path: string },
 ): Issue[] => {
   const ask = scenario.asks[index] as RoadsAskDef;
@@ -728,44 +772,16 @@ const roadsIssues = (
       issues.push([`${rowPath}.id`, `duplicate road class "${row.id}"`]);
     }
     rowIds.push(row.id);
-    if (!registry.roadProfiles.has(row.profile)) {
+    if (!context.registry.roadProfiles.has(row.profile)) {
       issues.push([`${rowPath}.profile`, `no road profile "${row.profile}"`]);
     }
     if (row.joins.filter(({ kind }) => kind === 'through').length > 1) {
       issues.push([`${rowPath}.joins`, `road class "${row.id}" lays at most one through road`]);
     }
     row.joins.forEach((join, joinIndex) => {
-      const joinPath = `${rowPath}.joins[${joinIndex}].ask`;
-      if (join.kind === 'through') {
-        return;
-      }
-      const target = earlier.get(join.ask);
-      if (join.kind === 'fill') {
-        if (target?.kind !== 'fill') {
-          issues.push([joinPath, `no fill ask "${join.ask}" before roads ask "${ask.id}"`]);
-        }
-        return;
-      }
-      if (target?.kind === 'compound') {
-        const types = target.children
-          .filter(({ part }) => part === 'gate')
-          .flatMap((child) => {
-            const assembly = child.template === undefined ? undefined : registry.mapAssemblies.get(child.template);
-            const compiled = assembly && compile(assembly);
-            return compiled ? roadPorts(registry, compiled).map(({ type }) => type) : [];
-          });
-        if (!types.includes(row.profile)) {
-          issues.push([joinPath, `compound "${join.ask}" has no gate onto road profile "${row.profile}"`]);
-        }
-        return;
-      }
-      if (target?.kind !== 'place') {
-        issues.push([joinPath, `no place or compound ask "${join.ask}" before roads ask "${ask.id}"`]);
-        return;
-      }
-      for (const { source, row: drawn } of askDraws(registry, target)) {
-        if (!source?.definition.access) {
-          issues.push([joinPath, `ask "${join.ask}" building "${drawn}" has no front for a road to reach`]);
+      if (join.kind !== 'through') {
+        for (const message of roadJoinIssue(context, { earlier, ask: ask.id, row }, join)) {
+          issues.push([`${rowPath}.joins[${joinIndex}].ask`, message]);
         }
       }
     });
@@ -2060,20 +2076,34 @@ const compoundCandidate = (
 };
 
 /**
+ * Whether a gate opens onto the land: a road of its port's profile, a width out from its mouth, has a further width of
+ * land on every side within the bounds. A gate facing the bounds' edge leads nowhere, so a compound needs one that does
+ * not.
+ */
+const gateOnLand = (
+  { registry, scenario: { bounds } }: Pick<PlacementState, 'registry' | 'scenario'>,
+  { type, at: [x, z], side }: CompoundRecord['gates'][number],
+): boolean => {
+  const width = registry.roadProfiles.get(type)!.widthMetres;
+  const [nx, nz] = NORMAL[side];
+  return rectContains(grow(bounds, -width), {
+    x0: x + nx * width,
+    z0: z + nz * width,
+    x1: x + nx * width,
+    z1: z + nz * width,
+  });
+};
+
+/**
  * A gate child's ways in: its road ports as the site compiles the child, at the middle of each mouth, with the width
  * its clearance opens along the edge.
  */
 const childGates = (
-  { seed, registry, scenario, buildings }: Pick<PlacementState, 'seed' | 'registry' | 'scenario' | 'buildings'>,
+  { seed, registry, scenario }: Pick<PlacementState, 'seed' | 'registry' | 'scenario'>,
   child: CompoundAskDef['children'][number],
-  index: number,
+  { building, index }: { building: LayoutBuilding; index: number },
 ): CompoundRecord['gates'] => {
-  const placement = placementOf(
-    registry,
-    buildings[index]!,
-    scenario.lootContext,
-    layoutBuildingSite(seed, scenario, index),
-  );
+  const placement = placementOf(registry, building, scenario.lootContext, layoutBuildingSite(seed, scenario, index));
   return roadPorts(registry, placement.template).map((port) => {
     const mouth = placedPort(placement, port);
     const along = mouth.facing === 'n' || mouth.facing === 's' ? 0 : 2;
@@ -2086,6 +2116,47 @@ const childGates = (
       widthMetres: mouth.clearance.size[along]! * TEMPLATE_BLOCK_SIZE,
     };
   });
+};
+
+/** Stands a compound's accepted candidate: its children, their lots, its whole cell reserved, and its occupants. */
+const standCompound = (
+  state: PlacementState,
+  {
+    ask,
+    cell,
+    turn,
+    gates,
+    candidate: { rect, children, lots },
+  }: {
+    ask: CompoundAskDef;
+    cell: FillCell;
+    turn: CompoundTurn;
+    gates: CompoundRecord['gates'];
+    candidate: Extract<ReturnType<typeof compoundCandidate>, { rect: Rect }>;
+  },
+  occupied: OccupantSpot[],
+): void => {
+  const { seed, scenario, buildings, origins, reservations, compounds } = state;
+  ask.children.forEach((child, index) => {
+    buildings.push(children[index]!.building);
+    origins.push({
+      role: 'compound',
+      ask: ask.id,
+      child: child.id,
+      part: child.part,
+      ...(child.pool === undefined ? {} : { pool: child.pool }),
+    });
+  });
+  state.lots.push(...lots);
+  // The whole cell, not the plan, so nothing placed after it shares its cell.
+  reservations.push(askReservation(scenario, ask, cell.rect, 0));
+  compounds.push({ ask: ask.id, rect, turn, gates });
+  if (ask.occupants) {
+    const stream = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:occupants`);
+    // Off each child by the placement apron, as a fill's occupants keep off reservations, so no body grazes a wall.
+    const taken = children.map((placed) => grow(placed.rect, scenario.placement.apronMetres));
+    occupied.push(...occupantSpawns(stream, ask.occupants, { area: rect, taken }).spawns);
+  }
 };
 
 /**
@@ -2101,7 +2172,7 @@ const placeCompound = (
   ask: CompoundAskDef,
   occupied: OccupantSpot[],
 ): RefusedAsk | undefined => {
-  const { seed, scenario, buildings, origins, reservations, compounds } = state;
+  const { seed, scenario, buildings } = state;
   const rng = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}`);
   const drawnTurn = rng.int(0, TURNS.length - 1);
   const cells = compoundCells(state, ask, rng);
@@ -2121,31 +2192,17 @@ const placeCompound = (
         refusal = { ask: ask.id, reason: candidate.failure, rect: cell.rect };
         continue;
       }
-      const { rect, children } = candidate;
-      const gates: CompoundRecord['gates'] = [];
-      ask.children.forEach((child, index) => {
-        buildings.push(children[index]!.building);
-        origins.push({
-          role: 'compound',
-          ask: ask.id,
-          child: child.id,
-          part: child.part,
-          ...(child.pool === undefined ? {} : { pool: child.pool }),
-        });
-        if (child.part === 'gate') {
-          gates.push(...childGates(state, child, buildings.length - 1));
-        }
-      });
-      state.lots.push(...candidate.lots);
-      // The whole cell, not the plan, so nothing placed after it shares its cell.
-      reservations.push(askReservation(scenario, ask, cell.rect, 0));
-      compounds.push({ ask: ask.id, rect, turn, gates });
-      if (ask.occupants) {
-        const stream = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:occupants`);
-        // Off each child by the placement apron, as a fill's occupants keep off reservations, so no body grazes a wall.
-        const taken = children.map((placed) => grow(placed.rect, scenario.placement.apronMetres));
-        occupied.push(...occupantSpawns(stream, ask.occupants, { area: rect, taken }).spawns);
+      const { children } = candidate;
+      const gates = ask.children.flatMap((child, index) =>
+        child.part === 'gate'
+          ? childGates(state, child, { building: children[index]!.building, index: buildings.length + index })
+          : [],
+      );
+      if (gates.length > 0 && !gates.some((gate) => gateOnLand(state, gate))) {
+        refusal = { ask: ask.id, reason: 'every gate opens off the land', rect: cell.rect };
+        continue;
       }
+      standCompound(state, { ask, cell, turn, gates, candidate }, occupied);
       return undefined;
     }
   }
@@ -2244,17 +2301,23 @@ const roadTargets = (
   rng: Rng,
 ): RoadTarget[] => {
   if (join.kind === 'fill') {
-    const cells = state.origins.flatMap((origin, index) =>
-      origin.role === 'cell' && origin.ask === join.ask ? [{ index, cell: origin.cell }] : [],
+    const cells = state.origins.flatMap((origin, building) =>
+      origin.role === 'cell' && origin.ask === join.ask ? [{ building, at: origin.cell }] : [],
     );
     const drawn = Math.round(join.share * cells.length);
     for (let i = cells.length - 1; i > 0; i--) {
       const j = rng.int(0, i);
       [cells[i], cells[j]] = [cells[j]!, cells[i]!];
     }
-    return cells
-      .slice(0, drawn)
-      .map(({ index, cell }) => buildingTarget(state, { ask: join.ask, index, name: `${join.ask} cell ${cell[0]},${cell[1]}` }));
+    return (
+      cells
+        .slice(0, drawn)
+        // A cell's building reserves under the id its fill gives the cell's place, see `placeFill`.
+        .map(({ building, at }) => {
+          const id = `${join.ask}:${at[0]},${at[1]}`;
+          return buildingTarget(state, { ask: id, index: building, name: id });
+        })
+    );
   }
   const compound = state.compounds.find(({ ask }) => ask === join.ask);
   if (compound) {
@@ -2273,6 +2336,85 @@ const roadTargets = (
   return index === undefined ? [] : [buildingTarget(state, { ask: join.ask, index, name: join.ask })];
 };
 
+/** One road class being laid: the land its roads route over, what they keep off, and the record they fill. */
+interface ClassLaying {
+  readonly state: PlacementState;
+  readonly ask: RoadsAskDef;
+  readonly row: RoadsAskDef['roads'][number];
+  readonly grid: RoadGrid;
+  /** Every road laid so far, which a new road ends on. */
+  readonly network: RoadPoint[][];
+  readonly parked: readonly Rect[];
+  readonly width: number;
+  readonly surface: string;
+  readonly record: RoadRecord;
+}
+
+/** What a road of the class may not enter, as its centre line sees it: every reservation but the tracks, and for a
+ * target, its footprint or plan in place of its own reservation. */
+const roadRoute = ({ state, row, parked, width }: ClassLaying, target?: RoadTarget): RoadRoute => ({
+  width,
+  maxGrade: row.maxGrade,
+  closed: [
+    ...state.reservations.filter(
+      (other) => other.kind !== 'track' && !(target && other.ask === target.ask && rectContains(other, target.rect)),
+    ),
+    ...(target ? [target.rect] : []),
+    ...parked,
+  ].map((rect) => grow(rect, width / 2)),
+});
+
+/** Lays a routed road: a layout track the network grows by, its surface reserved. */
+const layRoad = (laying: ClassLaying, target: string, points: RoadPoint[]): void => {
+  const { state, ask, width, surface, record, network } = laying;
+  record.joins.push({ target, outcome: 'joined', track: state.tracks.length });
+  state.tracks.push({ points: points.map(([x, z]): [number, number] => [x, z]), width, surface });
+  network.push(points);
+  for (const rect of roadPieces(points, width / 2, ask.gridMetres)) {
+    state.reservations.push({ ask: ask.id, kind: 'track', ...rect });
+  }
+};
+
+/** The class's through road, between exits drawn again until a route joins them or the attempts run out. */
+const layThrough = (
+  laying: ClassLaying,
+  join: Extract<RoadsAskDef['roads'][number]['joins'][number], { kind: 'through' }>,
+  rng: Rng,
+): void => {
+  const { state, grid, width, network, record } = laying;
+  let refusal: RouteRefusal = 'no route';
+  for (let attempt = 0; attempt < state.scenario.placement.attempts; attempt++) {
+    const [from, to] = drawThrough(rng, grid.land, width, join);
+    const routed = routeRoad(grid, roadRoute(laying), { start: from, network, to });
+    if (typeof routed !== 'string') {
+      record.exits = [from, to].map(({ stub }) => [stub[0]![0], stub[0]![1]]);
+      layRoad(laying, 'through', routed);
+      return;
+    }
+    refusal = routed;
+  }
+  record.joins.push({ target: 'through', outcome: 'unjoined', reason: refusal });
+};
+
+/** A road from the first of the target's ways a route leaves by, or the target recorded unjoined. */
+const joinTarget = (laying: ClassLaying, target: RoadTarget): void => {
+  const { grid, width, network, record } = laying;
+  const route = roadRoute(laying, target);
+  let refusal = 'no door or gate';
+  for (const way of target.ways) {
+    const routed = routeRoad(grid, route, {
+      start: startAt(grid.land, width, { ...way, leaving: target.rect }),
+      network,
+    });
+    if (typeof routed !== 'string') {
+      layRoad(laying, target.name, routed);
+      return;
+    }
+    refusal = routed;
+  }
+  record.joins.push({ target: target.name, outcome: 'unjoined', reason: refusal });
+};
+
 /**
  * Lays one roads ask: each class in order, its through road first, between exits drawn on opposite sides, then a
  * road from each target to the network laid so far. A road keeps off every reservation but the tracks, which it may
@@ -2281,87 +2423,43 @@ const roadTargets = (
  * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Road networks".
  */
 const layRoads = (state: PlacementState, ask: RoadsAskDef): void => {
-  const { seed, registry, scenario, reservations, tracks, vehicles } = state;
+  const { seed, registry, scenario, tracks, vehicles } = state;
   const shaped = groundIndex(
     { bounds: scenario.bounds, ground: scenario.ground, terrain: state.terrain },
     state.lots,
     CHUNK * TEMPLATE_BLOCK_SIZE,
   );
-  const land: RoadLand = {
+  const grid = new RoadGrid({
     bounds: scenario.bounds,
     gridMetres: ask.gridMetres,
     height: (x, z) => shaped.height([x, z], scenario.ground),
-  };
-  const grid = new RoadGrid(land);
+  });
   const network: RoadPoint[][] = tracks.map(({ points }) => points);
   const parked = vehicles.map((vehicle) => parkedOutline(registry, vehicle));
   for (const row of ask.roads) {
     const profile = registry.roadProfiles.get(row.profile)!;
-    const width = profile.widthMetres;
+    const laying: ClassLaying = {
+      state,
+      ask,
+      row,
+      grid,
+      network,
+      parked,
+      width: profile.widthMetres,
+      surface: profile.surface,
+      record: { ask: ask.id, road: row.id, profile: row.profile, maxGrade: row.maxGrade, exits: [], joins: [] },
+    };
     const rng = Rng.stream(seed, `site:${scenario.id}:roads:${ask.id}:${row.id}`);
-    const record: RoadRecord = {
-      ask: ask.id,
-      road: row.id,
-      profile: row.profile,
-      maxGrade: row.maxGrade,
-      exits: [],
-      joins: [],
-    };
-    const closed = (target?: RoadTarget): Rect[] =>
-      [
-        ...reservations.filter(
-          (other) =>
-            other.kind !== 'track' && !(target && other.ask === target.ask && rectContains(other, target.rect)),
-        ),
-        ...(target ? [target.rect] : []),
-        ...parked,
-      ].map((rect) => grow(rect, width / 2));
-    const lay = (target: string, points: RoadPoint[]): void => {
-      record.joins.push({ target, outcome: 'joined', track: tracks.length });
-      tracks.push({ points: points.map(([x, z]): [number, number] => [x, z]), width, surface: profile.surface });
-      network.push(points);
-      for (const rect of roadPieces(points, width / 2, ask.gridMetres)) {
-        reservations.push({ ask: ask.id, kind: 'track', ...rect });
-      }
-    };
     for (const join of row.joins) {
       if (join.kind === 'through') {
-        let refusal = '';
-        for (let attempt = 0; attempt < scenario.placement.attempts && record.exits.length === 0; attempt++) {
-          const [from, to] = drawThrough(rng, land, width, join);
-          const routed = routeRoad(grid, { width, maxGrade: row.maxGrade, closed: closed() }, { start: from, network, to });
-          if (typeof routed === 'string') {
-            refusal = routed;
-          } else {
-            record.exits = [from, to].map(({ stub }) => [stub[0]![0], stub[0]![1]]);
-            lay('through', routed);
-          }
-        }
-        if (record.exits.length === 0) {
-          record.joins.push({ target: 'through', outcome: 'unjoined', reason: refusal });
-        }
-        continue;
-      }
-      for (const target of roadTargets(state, row, join, rng)) {
-        const route: Parameters<typeof routeRoad>[1] = { width, maxGrade: row.maxGrade, closed: closed(target) };
-        let refusal = 'no door or gate';
-        let joined = false;
-        for (const way of target.ways) {
-          const routed = routeRoad(grid, route, { start: startAt(land, width, way.at, way.normal), network });
-          if (typeof routed === 'string') {
-            refusal = routed;
-            continue;
-          }
-          lay(target.name, routed);
-          joined = true;
-          break;
-        }
-        if (!joined) {
-          record.joins.push({ target: target.name, outcome: 'unjoined', reason: refusal });
+        layThrough(laying, join, rng);
+      } else {
+        for (const target of roadTargets(state, row, join, rng)) {
+          joinTarget(laying, target);
         }
       }
     }
-    state.roads.push(record);
+    state.roads.push(laying.record);
   }
 };
 

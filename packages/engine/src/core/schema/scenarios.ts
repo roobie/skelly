@@ -361,8 +361,8 @@ const Share = pipe(NonnegativeFinite, maxValue(1));
 
 /**
  * What one road class joins to the network: two exits on opposite sides of the bounds, drawn per seed, with a road
- * through between them; a placed ask, at its building's front or, for a compound, at each gate of the class's profile;
- * or a seeded share of a fill ask's placed buildings, at their fronts.
+ * through between them; a placed ask, at its building's front or, for a compound, at the first of its gates onto the
+ * class's profile a road reaches; or a seeded share of a fill ask's placed buildings, at their fronts.
  */
 const RoadJoinSchema = variant('kind', [
   strictObject({

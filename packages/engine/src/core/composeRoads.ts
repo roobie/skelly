@@ -30,7 +30,9 @@ const CLIMB_COST = 8;
  * Neighbour steps in grid cells: every step of up to three cells whose two counts share no factor, so a route can
  * bend gently and cross a slope at a shallow angle where a straight climb would break its grade.
  */
-const STEPS: readonly (readonly [number, number])[] = [-3, -2, -1, 0, 1, 2, 3].flatMap((dx) =>
+type Step = readonly [dx: number, dz: number];
+
+const STEPS: readonly Step[] = [-3, -2, -1, 0, 1, 2, 3].flatMap((dx) =>
   [-3, -2, -1, 0, 1, 2, 3]
     .filter((dz) => (dx !== 0 || dz !== 0) && gcd(Math.abs(dx), Math.abs(dz)) === 1)
     .map((dz) => [dx, dz] as const),
@@ -40,61 +42,54 @@ function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b);
 }
 
-/** A binary heap of node indices by cost. */
-class NodeHeap {
-  private readonly nodes: number[] = [];
-  private readonly costs: number[] = [];
+/** A binary heap of node indices by cost, kept in two parallel arrays. */
+interface NodeHeap {
+  readonly nodes: number[];
+  readonly costs: number[];
+}
 
-  get size(): number {
-    return this.nodes.length;
-  }
-
-  push(node: number, cost: number): void {
-    const { nodes, costs } = this;
-    let i = nodes.length;
-    nodes.push(node);
-    costs.push(cost);
-    while (i > 0) {
-      const parent = (i - 1) >> 1;
-      if (costs[parent]! <= cost) {
-        break;
-      }
-      nodes[i] = nodes[parent]!;
-      costs[i] = costs[parent]!;
-      i = parent;
+const pushNode = ({ nodes, costs }: NodeHeap, node: number, cost: number): void => {
+  let i = nodes.length;
+  nodes.push(node);
+  costs.push(cost);
+  while (i > 0) {
+    const parent = (i - 1) >> 1;
+    if (costs[parent]! <= cost) {
+      break;
     }
-    nodes[i] = node;
-    costs[i] = cost;
+    nodes[i] = nodes[parent]!;
+    costs[i] = costs[parent]!;
+    i = parent;
   }
+  nodes[i] = node;
+  costs[i] = cost;
+};
 
-  pop(): number {
-    const { nodes, costs } = this;
-    const top = nodes[0]!;
-    const lastNode = nodes.pop()!;
-    const lastCost = costs.pop()!;
-    if (nodes.length > 0) {
-      let i = 0;
-      while (true) {
-        let child = 2 * i + 1;
-        if (child >= nodes.length) {
-          break;
-        }
-        if (child + 1 < nodes.length && costs[child + 1]! < costs[child]!) {
-          child += 1;
-        }
-        if (costs[child]! >= lastCost) {
-          break;
-        }
-        nodes[i] = nodes[child]!;
-        costs[i] = costs[child]!;
-        i = child;
-      }
-      nodes[i] = lastNode;
-      costs[i] = lastCost;
-    }
+const popNode = ({ nodes, costs }: NodeHeap): number => {
+  const top = nodes[0]!;
+  const lastNode = nodes.pop()!;
+  const lastCost = costs.pop()!;
+  if (nodes.length === 0) {
     return top;
   }
-}
+  let i = 0;
+  let child = 1;
+  while (child < nodes.length) {
+    if (child + 1 < nodes.length && costs[child + 1]! < costs[child]!) {
+      child += 1;
+    }
+    if (costs[child]! >= lastCost) {
+      break;
+    }
+    nodes[i] = nodes[child]!;
+    costs[i] = costs[child]!;
+    i = child;
+    child = 2 * i + 1;
+  }
+  nodes[i] = lastNode;
+  costs[i] = lastCost;
+  return top;
+};
 
 /** A roads ask's grid over its land, each node's ground read once and kept. */
 export class RoadGrid {
@@ -125,7 +120,9 @@ export class RoadGrid {
     const { bounds, gridMetres } = this.land;
     const column = Math.round((x - bounds.x0) / gridMetres);
     const row = Math.round((z - bounds.z0) / gridMetres);
-    return column < 0 || row < 0 || column >= this.columns || row >= this.rows ? undefined : row * this.columns + column;
+    return column < 0 || row < 0 || column >= this.columns || row >= this.rows
+      ? undefined
+      : row * this.columns + column;
   }
 
   height(node: number): number {
@@ -152,7 +149,12 @@ export class RoadGrid {
   }
 }
 
-const grown = (rect: Rect, by: number): Rect => ({ x0: rect.x0 - by, z0: rect.z0 - by, x1: rect.x1 + by, z1: rect.z1 + by });
+const grown = (rect: Rect, by: number): Rect => ({
+  x0: rect.x0 - by,
+  z0: rect.z0 - by,
+  x1: rect.x1 + by,
+  z1: rect.z1 + by,
+});
 
 /** The bounds a road's centre may reach, so its surface stays on the land. */
 const inside = (land: RoadLand, width: number): Rect => grown(land.bounds, -width / 2);
@@ -163,10 +165,43 @@ const at = (rect: Rect, [x, z]: RoadPoint): boolean => x >= rect.x0 && x <= rect
 const grade = (land: RoadLand, a: RoadPoint, b: RoadPoint): number =>
   Math.abs(land.height(...b) - land.height(...a)) / Math.hypot(b[0] - a[0], b[1] - a[1]);
 
-/** Whether a road's centre may run straight from one point to another: on the land and clear of every closed rect. */
-const segmentClear = (land: RoadLand, route: RoadRoute, a: RoadPoint, b: RoadPoint): boolean => {
+/** Metres on a side of the buckets a route's closed rectangles are filed in, so a short run checks only its own. */
+const BUCKET_METRES = 32;
+
+/** Whether a road's centre may run straight between two points: on the land and clear of every closed rectangle. */
+type Clearance = (a: RoadPoint, b: RoadPoint) => boolean;
+
+/** The buckets a rectangle touches, each by its key; keys stay unique for land within a million metres of the origin. */
+const bucketsOf = (rect: Rect): number[] => {
+  const keys: number[] = [];
+  for (let bx = Math.floor(rect.x0 / BUCKET_METRES); bx <= Math.floor(rect.x1 / BUCKET_METRES); bx++) {
+    for (let bz = Math.floor(rect.z0 / BUCKET_METRES); bz <= Math.floor(rect.z1 / BUCKET_METRES); bz++) {
+      keys.push(bx * 100_003 + bz);
+    }
+  }
+  return keys;
+};
+
+const clearanceOf = (land: RoadLand, route: RoadRoute): Clearance => {
   const within = inside(land, route.width);
-  return at(within, a) && at(within, b) && !route.closed.some((rect) => segmentEntersRect(a, b, rect));
+  const buckets = new Map<number, Rect[]>();
+  for (const rect of route.closed) {
+    for (const key of bucketsOf(rect)) {
+      buckets.set(key, [...(buckets.get(key) ?? []), rect]);
+    }
+  }
+  return (a, b) => {
+    if (!(at(within, a) && at(within, b))) {
+      return false;
+    }
+    const span: Rect = {
+      x0: Math.min(a[0], b[0]),
+      z0: Math.min(a[1], b[1]),
+      x1: Math.max(a[0], b[0]),
+      z1: Math.max(a[1], b[1]),
+    };
+    return !bucketsOf(span).some((key) => buckets.get(key)?.some((rect) => segmentEntersRect(a, b, rect)));
+  };
 };
 
 /** The nodes a road's centre may stand on: on the land and clear of the closed ground. */
@@ -203,59 +238,65 @@ const networkNodes = (grid: RoadGrid, open: Uint8Array, network: readonly (reado
   return marked;
 };
 
-/**
- * The cheapest grid route from a start node to any goal node, over open nodes only, each cell a long step passes open
- * too so it cuts no closed corner, refusing any step steeper than the grade; none when no goal can be reached.
- */
-const searchRoute = (
+/** What a search may cross and must reach. */
+interface Search {
+  readonly open: Uint8Array;
+  readonly goal: Uint8Array;
+  readonly maxGrade: number;
+  readonly clearance: Clearance;
+}
+
+/** What one step from a node to its neighbour costs, or none when the step leaves the grid, is closed or too steep. */
+const stepCost = (
   grid: RoadGrid,
-  { open, goal, maxGrade }: { open: Uint8Array; goal: Uint8Array; maxGrade: number },
-  start: number,
-): number[] | undefined => {
+  { open, maxGrade, clearance }: Search,
+  node: number,
+  [dx, dz]: Step,
+): number | undefined => {
+  const c = (node % grid.columns) + dx;
+  const r = Math.floor(node / grid.columns) + dz;
+  const next = r * grid.columns + c;
+  if (c < 0 || r < 0 || c >= grid.columns || r >= grid.rows || open[next] !== 1) {
+    return undefined;
+  }
+  const length = Math.hypot(dx, dz) * grid.land.gridMetres;
+  const climb = Math.abs(grid.height(next) - grid.height(node));
+  return climb > maxGrade * length || !clearance(grid.point(node), grid.point(next))
+    ? undefined
+    : length + CLIMB_COST * climb;
+};
+
+/** The path back to the start through each node's predecessor. */
+const pathTo = (from: Int32Array, node: number): number[] => {
+  const path = [node];
+  while (from[path.at(-1)!]! >= 0) {
+    path.push(from[path.at(-1)!]!);
+  }
+  return path.reverse();
+};
+
+/**
+ * The cheapest grid route from a start node to any goal node, over open nodes by clear steps only, so no step cuts a
+ * closed corner, refusing any step steeper than the grade; none when no goal can be reached.
+ */
+const searchRoute = (grid: RoadGrid, search: Search, start: number): number[] | undefined => {
   const cost = new Float64Array(grid.count).fill(Number.POSITIVE_INFINITY);
   const from = new Int32Array(grid.count).fill(-1);
-  const heap = new NodeHeap();
-  const { gridMetres } = grid.land;
+  const heap: NodeHeap = { nodes: [], costs: [] };
   cost[start] = 0;
-  heap.push(start, 0);
-  while (heap.size > 0) {
-    const node = heap.pop();
-    if (goal[node]) {
-      const path = [node];
-      while (from[path.at(-1)!]! >= 0) {
-        path.push(from[path.at(-1)!]!);
-      }
-      return path.reverse();
+  pushNode(heap, start, 0);
+  while (heap.nodes.length > 0) {
+    const node = popNode(heap);
+    if (search.goal[node]) {
+      return pathTo(from, node);
     }
-    const column = node % grid.columns;
-    const row = Math.floor(node / grid.columns);
-    const here = cost[node]!;
-    const height = grid.height(node);
-    for (const [dx, dz] of STEPS) {
-      const c = column + dx;
-      const r = row + dz;
-      if (c < 0 || r < 0 || c >= grid.columns || r >= grid.rows) {
-        continue;
-      }
-      const next = r * grid.columns + c;
-      const cells = Math.max(Math.abs(dx), Math.abs(dz));
-      let clear = open[next] === 1;
-      for (let k = 1; k < cells && clear; k++) {
-        clear = open[(row + Math.round((k * dz) / cells)) * grid.columns + column + Math.round((k * dx) / cells)] === 1;
-      }
-      if (!clear) {
-        continue;
-      }
-      const length = Math.hypot(dx, dz) * gridMetres;
-      const climb = Math.abs(grid.height(next) - height);
-      if (climb > maxGrade * length) {
-        continue;
-      }
-      const total = here + length + CLIMB_COST * climb;
-      if (total < cost[next]!) {
-        cost[next] = total;
+    for (const step of STEPS) {
+      const added = stepCost(grid, search, node, step);
+      const next = node + step[1] * grid.columns + step[0];
+      if (added !== undefined && cost[node]! + added < cost[next]!) {
+        cost[next] = cost[node]! + added;
         from[next] = node;
-        heap.push(next, total);
+        pushNode(heap, next, cost[next]!);
       }
     }
   }
@@ -266,9 +307,13 @@ const searchRoute = (
  * A grid route pulled tight: from each point the route runs straight to the furthest later point it can reach clear
  * and within the grade, its points kept a grid step apart so the grade holds between every two of them.
  */
-const pullTight = (land: RoadLand, route: RoadRoute, points: readonly RoadPoint[]): RoadPoint[] => {
+const pullTight = (
+  land: RoadLand,
+  { route, clearance }: { route: RoadRoute; clearance: Clearance },
+  points: readonly RoadPoint[],
+): RoadPoint[] => {
   const straight = (a: RoadPoint, b: RoadPoint): RoadPoint[] | undefined => {
-    if (!segmentClear(land, route, a, b)) {
+    if (!clearance(a, b)) {
       return undefined;
     }
     const pieces = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / land.gridMetres));
@@ -347,6 +392,7 @@ export const routeRoad = (
 ): RoadPoint[] | RouteRefusal => {
   const { land } = grid;
   const open = openNodes(grid, route);
+  const clearance = clearanceOf(land, route);
   const entry = (point: RoadPoint): number | undefined => {
     const node = grid.nearest(point);
     if (node === undefined) {
@@ -361,7 +407,7 @@ export const routeRoad = (
           n >= 0 &&
           n < grid.count &&
           open[n] === 1 &&
-          segmentClear(land, route, point, grid.point(n)) &&
+          clearance(point, grid.point(n)) &&
           (Math.hypot(grid.point(n)[0] - point[0], grid.point(n)[1] - point[1]) === 0 ||
             grade(land, point, grid.point(n)) <= route.maxGrade),
       );
@@ -380,7 +426,7 @@ export const routeRoad = (
   } else {
     goal[last] = 1;
   }
-  const nodes = searchRoute(grid, { open, goal, maxGrade: route.maxGrade }, first);
+  const nodes = searchRoute(grid, { open, goal, maxGrade: route.maxGrade, clearance }, first);
   if (!nodes) {
     return 'no route';
   }
@@ -392,11 +438,11 @@ export const routeRoad = (
     const onto = network
       .map((points) => nearestOnLine(points, end))
       .reduce((best, next) => (next.distance < best.distance ? next : best));
-    if (onto.distance > 0 && grade(land, end, onto.point) <= route.maxGrade) {
+    if (onto.distance > 0 && grade(land, end, onto.point) <= route.maxGrade && clearance(end, onto.point)) {
       routed.push(onto.point);
     }
   }
-  return [...start.stub, ...pullTight(land, route, routed), ...(to ? [...to.stub].reverse() : [])];
+  return [...start.stub, ...pullTight(land, { route, clearance }, routed), ...(to ? [...to.stub].reverse() : [])];
 };
 
 /** The ground a road takes, as rectangles to reserve: its pieces no longer than `piece` metres, each grown by `reach`. */
@@ -411,7 +457,9 @@ export const roadPieces = (points: readonly RoadPoint[], reach: number, piece: n
       const z0 = az + ((bz - az) * p) / parts;
       const x1 = ax + ((bx - ax) * (p + 1)) / parts;
       const z1 = az + ((bz - az) * (p + 1)) / parts;
-      rects.push(grown({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1) }, reach));
+      rects.push(
+        grown({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1) }, reach),
+      );
     }
   }
   return rects;
@@ -424,25 +472,48 @@ const INWARD: Record<Side, RoadPoint> = { n: [0, 1], s: [0, -1], w: [1, 0], e: [
 
 type ThroughJoin = Extract<RoadsAskDef['roads'][number]['joins'][number], { kind: 'through' }>;
 
-/** The start of a road that leaves a point along a normal, out past half its width and half a grid step. */
-export const startAt = (land: RoadLand, width: number, point: RoadPoint, normal: RoadPoint): RoadStart => {
-  const by = width / 2 + land.gridMetres / 2;
-  return { stub: [point], from: [point[0] + normal[0] * by, point[1] + normal[1] * by] };
+/**
+ * The start of a road that leaves a point along a normal: out past the edge of what it leaves, a footprint its door
+ * may stand within or a plan its gate stands on, then past half its width and half a grid step.
+ */
+export const startAt = (
+  land: RoadLand,
+  width: number,
+  { at: point, normal, leaving }: { at: RoadPoint; normal: RoadPoint; leaving?: Rect },
+): RoadStart => {
+  const [nx, nz] = normal;
+  // How far the point stands inside what it leaves, measured along the normal.
+  const past = (n: number, p: number, low: number, high: number): number => Math.abs(n) * (n > 0 ? high - p : p - low);
+  const within = leaving
+    ? Math.max(0, past(nx, point[0], leaving.x0, leaving.x1), past(nz, point[1], leaving.z0, leaving.z1))
+    : 0;
+  const by = within + width / 2 + land.gridMetres / 2;
+  return { stub: [point], from: [point[0] + nx * by, point[1] + nz * by] };
 };
 
 /**
  * A through road's two ends: an exit on a drawn side and one on the side opposite, each a drawn share of the way
  * along its side, each carried in from the bounds.
  */
-export const drawThrough = (rng: Rng, land: RoadLand, width: number, { along }: ThroughJoin): [RoadStart, RoadStart] => {
+export const drawThrough = (
+  rng: Rng,
+  land: RoadLand,
+  width: number,
+  { along }: ThroughJoin,
+): [RoadStart, RoadStart] => {
   const { bounds } = land;
   const side = SIDES[rng.int(0, SIDES.length - 1)]!;
   const end = (on: Side): RoadStart => {
     const share = rng.range(along[0], along[1]);
     const x = bounds.x0 + share * (bounds.x1 - bounds.x0);
     const z = bounds.z0 + share * (bounds.z1 - bounds.z0);
-    const exits: Record<Side, RoadPoint> = { n: [x, bounds.z0], s: [x, bounds.z1], w: [bounds.x0, z], e: [bounds.x1, z] };
-    return startAt(land, width, exits[on], INWARD[on]);
+    const exits: Record<Side, RoadPoint> = {
+      n: [x, bounds.z0],
+      s: [x, bounds.z1],
+      w: [bounds.x0, z],
+      e: [bounds.x1, z],
+    };
+    return startAt(land, width, { at: exits[on], normal: INWARD[on] });
   };
   return [end(side), end(OPPOSITE[side])];
 };

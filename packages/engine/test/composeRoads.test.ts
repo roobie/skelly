@@ -23,7 +23,7 @@ describe('routeRoad', () => {
   const routed = routeRoad(
     new RoadGrid(land),
     { width, maxGrade, closed },
-    { start: startAt(land, width, [20, 100], [1, 0]), network },
+    { start: startAt(land, width, { at: [20, 100], normal: [1, 0] }), network },
   );
 
   it('reaches the network from its start', () => {
@@ -48,7 +48,7 @@ describe('routeRoad', () => {
       routeRoad(
         new RoadGrid(land),
         { width, maxGrade, closed: walled },
-        { start: startAt(land, width, [20, 100], [1, 0]), network },
+        { start: startAt(land, width, { at: [20, 100], normal: [1, 0] }), network },
       ),
     ).toBe('no route');
   });
