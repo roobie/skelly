@@ -113,6 +113,21 @@ export const fixtureCar = ({
   };
 };
 
+/**
+ * A front-driven car of `massKg` whose pedal brakes stop it well inside its tyres' grip, harder at the front, and whose
+ * handbrake holds only its rear axle, which the engine does not reach, with more than a rear tyre can turn its wheel
+ * with, so it locks that axle.
+ */
+export const fixtureHatch = (massKg: number): Pick<ParkedCar, 'blueprint' | 'model' | 'placement'> =>
+  fixtureCar({
+    name: `fixture hatch of ${massKg} kg`,
+    massKg,
+    axles: [
+      { z: 1.3, steered: true, driven: true, brake: { pedal: 500, handbrake: 0 } },
+      { z: -1.3, brake: { pedal: 300, handbrake: 2000 } },
+    ],
+  });
+
 /** The deceleration the car's pedal brakes give it on their own, in metres a second squared. */
 export const pedalDecel = ({ model }: Pick<ParkedCar, 'model'>): number =>
   model.brakes.reduce((sum, { pedal }) => sum + pedal, 0) / RADIUS_METRES / model.massKg;

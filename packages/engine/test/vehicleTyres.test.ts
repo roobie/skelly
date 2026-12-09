@@ -106,7 +106,8 @@ const HELD_PULL = 0.3 * LOAD;
 
 describe('a standing tyre', () => {
   it('holds a pull within its grip by the same strain whatever the step', () => {
-    const heldAt = (step: number) => pulled(() => HELD_PULL, 5, step).at(-1)!.moved;
+    // Long enough for the slower-settling finer step to come to rest well inside the comparison's digits.
+    const heldAt = (step: number) => pulled(() => HELD_PULL, 10, step).at(-1)!.moved;
     expect(heldAt(STEP)).toBeGreaterThan(0);
     expect(heldAt(STEP)).toBeLessThan(TYRE.longitudinal.peakSlip * TYRE.longitudinal.relaxationMetres);
     expect(heldAt(STEP / 2)).toBeCloseTo(heldAt(STEP), 9);

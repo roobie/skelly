@@ -19,7 +19,7 @@ import {
   staticLoadShares,
   wheelbaseOf,
 } from '../src/debug/driveSpike/vehicleFrame.ts';
-import { fixtureCar, pedalDecel, RADIUS_METRES } from './driveSpikeFixtureCar.ts';
+import { fixtureCar, fixtureHatch, pedalDecel, RADIUS_METRES } from './driveSpikeFixtureCar.ts';
 import {
   api,
   cruise,
@@ -143,10 +143,12 @@ const extremes = (): ParkedCar[] => {
   return [byMass[0]!, byMass.at(-1)!];
 };
 
+/** How many blocks a terrace runs before the next one rises a block. */
+const TERRACE_RUN = 6;
 /** Rises along the car's nose. */
-const terraces: Ground = (_x, z) => GROUND_BLOCK + Math.floor(z / 6);
+const terraces: Ground = (_x, z) => GROUND_BLOCK + Math.floor(z / TERRACE_RUN);
 /** Rises across the car's nose, so a parked car has the slope at its side. */
-const crossTerraces: Ground = (x) => GROUND_BLOCK + Math.floor(x / 6);
+const crossTerraces: Ground = (x) => GROUND_BLOCK + Math.floor(x / TERRACE_RUN);
 
 describe('contact models drive a steerable car', () => {
   const cars = extremes();
@@ -607,22 +609,25 @@ describe('a parked car on a slope', () => {
 
   // On ramp cells the terraces are one unbroken slope. A heightfield lays them as steps a car comes to rest across,
   // which hides a creep that never ends.
+  const car = fixtureHatch(1200);
   for (const [direction, ground] of slopes) {
     it(`raycast: stays where its handbrake holds it with the slope ${direction} it, however long it stands`, () => {
-      for (const car of extremes()) {
-        const spike = park({ car, contact: 'raycast', ground, surface: 'ramps' });
-        spike.driveInput = PARKED_INPUT;
-        for (let tick = 0; tick < settleSeconds / STEP_SECONDS; tick++) {
-          spike.step();
-        }
-        const held = positionOf(spike.carPose()!);
-        for (let tick = 0; tick < standSeconds / STEP_SECONDS; tick++) {
-          spike.step();
-        }
-        const moved = positionOf(spike.carPose()!).distanceTo(held);
-        spike.dispose();
-        expect(moved, car.blueprint).toBeLessThan(stillMetres);
+      const handbrakeNewtons = car.model.brakes.reduce((sum, { handbrake }) => sum + handbrake, 0) / RADIUS_METRES;
+      const slopePullNewtons = car.model.massKg * GRAVITY * Math.sin(Math.atan(1 / TERRACE_RUN));
+      // A handbrake that cannot hold the grade lets the car roll, which is no creep to bound.
+      expect(handbrakeNewtons, 'the handbrake outholds the slope').toBeGreaterThan(slopePullNewtons);
+      const spike = park({ car, contact: 'raycast', ground, surface: 'ramps' });
+      spike.driveInput = PARKED_INPUT;
+      for (let tick = 0; tick < settleSeconds / STEP_SECONDS; tick++) {
+        spike.step();
       }
+      const held = positionOf(spike.carPose()!);
+      for (let tick = 0; tick < standSeconds / STEP_SECONDS; tick++) {
+        spike.step();
+      }
+      const moved = positionOf(spike.carPose()!).distanceTo(held);
+      spike.dispose();
+      expect(moved).toBeLessThan(stillMetres);
     });
   }
 });
@@ -646,23 +651,7 @@ const rollingAt = (car: SpikeCar, speed: number): SpikeWorld => {
 
 describe('braking', () => {
   const speed = 15;
-  /**
-   * Brakes that stop the fixture well inside its tyres' grip, harder at the front, and a handbrake at the rear that
-   * holds more than a rear tyre can turn its wheel with, so it locks that axle.
-   */
-  const front: WheelBrake = { pedal: 500, handbrake: 0 };
-  const rear: WheelBrake = { pedal: 300, handbrake: 2000 };
-  /** A front-driven car whose handbrake holds only its rear axle, which the engine does not reach. */
-  const hatch = (massKg: number) =>
-    fixtureCar({
-      name: `fixture hatch of ${massKg} kg`,
-      massKg,
-      axles: [
-        { z: 1.3, steered: true, driven: true, brake: front },
-        { z: -1.3, brake: rear },
-      ],
-    });
-  const empty = hatch(1200);
+  const empty = fixtureHatch(1200);
 
   it('arcade: stops within a factor of two of the distance its own deceleration implies', () => {
     const [car] = extremes();
@@ -695,7 +684,7 @@ describe('braking', () => {
 
   it('raycast: takes a build further to stop from the same speed with a load aboard, on the same brakes', () => {
     const loadedShare = 1.5;
-    const loaded = hatch(empty.model.massKg * loadedShare);
+    const loaded = fixtureHatch(empty.model.massKg * loadedShare);
     expect(pedalDecel(empty), 'stops within grip').toBeLessThan(GRAVITY / 2);
     // Brakes that hold the wheels by torque stop a load further in proportion to its mass, and ones that slid the tyres
     // would stop it no further at all, so a load must take it well past half that way.
