@@ -16,6 +16,7 @@ import {
   stepBody,
   type Vec3,
   World,
+  worldBricks,
   worldMeleeBlocker,
   worldOpaque,
   worldSolid,
@@ -159,6 +160,7 @@ const nearest = standing.reduce((best, cell) => (away(cell) < away(best) ? cell 
 const cagedSystem = (playerPos: Vec3) => {
   const system = new ActorSystem({
     isSolid: solid,
+    solidBricks: worldBricks(pen.world, registry, entities),
     isOpaque: worldOpaque(pen.world, registry, entities),
     meleeBlocker: worldMeleeBlocker(pen.world, registry, { entities }),
     player: () => ({
