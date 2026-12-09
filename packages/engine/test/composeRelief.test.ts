@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { profileHeight } from '../src/core/authoredTerrain.mjs';
+import { LOT_REACH_M, profileHeight } from '../src/core/authoredTerrain.mjs';
 import { composeRelief, overlookStand, type Relief, reliefIssues } from '../src/core/composeRelief.ts';
 import type { ReliefDef } from '../src/core/schema/scenarios.ts';
 
@@ -152,6 +152,8 @@ describe('relief admission', () => {
   // A square of empty land, 200 m across, and one row at a time whose every draw is the same size: the refused row's
   // short radius alone would fit many times over, so only its long radius, its shore and its margins refuse it.
   const square = { x0: 0, z0: 0, x1: 200, z1: 200 };
+  const Radius = 30;
+  const Shore = 2;
   const only = (row: Partial<Pick<ReliefDef, 'forms' | 'water'>>): ReliefDef => ({
     maxGrade: 0.4,
     edgeMetres: 0,
@@ -168,7 +170,7 @@ describe('relief admission', () => {
           kind: 'hill',
           id: 'hill',
           count: [1, 1],
-          radiusMetres: [30, 30],
+          radiusMetres: [Radius, Radius],
           aspect: [aspect, aspect],
           riseMetres: [1, 1],
         },
@@ -180,12 +182,12 @@ describe('relief admission', () => {
         {
           id: 'pond',
           count: [1, 1],
-          radiusMetres: [30, 30],
+          radiusMetres: [Radius, Radius],
           aspect: [aspect, aspect],
           depthMetres: [3, 3],
           leastDepthMetres: 0.5,
           freeboardMetres: 0.25,
-          shoreMetres: 2,
+          shoreMetres: Shore,
         },
       ],
     });
@@ -200,18 +202,34 @@ describe('relief admission', () => {
       blockMetres: 0.5,
     });
 
+  // Half the square's span, past which no claim may reach from its centre.
+  const half = (square.x1 - square.x0) / 2;
+
   it('refuses an elongated hill whose long radius never fits, and draws one that just does', () => {
-    expect(reliefIssues(hill(3.4), square, 0.5).map(([path]) => path)).toEqual(['.relief.forms[0]']);
-    expect(reliefIssues(hill(3.2), square, 0.5)).toEqual([]);
-    expect(drawnOn(hill(3.2)).rows).toEqual([{ row: 'hill', asked: 1, drawn: 1 }]);
+    // A hill reaches its radii, so its long radius fits within half the span.
+    const limit = half / Radius;
+    expect(reliefIssues(hill(limit * 1.02), square, 0.5).map(([path]) => path)).toEqual(['.relief.forms[0]']);
+    expect(reliefIssues(hill(limit * 0.98), square, 0.5)).toEqual([]);
+    expect(drawnOn(hill(limit * 0.98)).rows).toEqual([{ row: 'hill', asked: 1, drawn: 1 }]);
   });
 
   it('refuses an elongated body of water whose shore and margins never fit, and draws one that just does', () => {
-    // Its long radius plus the margins fits, and its outline alone fits; the outline's spread past the rim plus the
-    // margins does not.
-    expect(reliefIssues(pond(3.05), square, 0.5).map(([path]) => path)).toEqual(['.relief.water[0]']);
-    expect(reliefIssues(pond(2.9), square, 0.5)).toEqual([]);
-    expect(drawnOn(pond(2.9)).rows).toEqual([{ row: 'pond', asked: 1, drawn: 1 }]);
+    // How far a body's outline stands past its rim, read from a round body the drawing places.
+    const [round] = drawnOn(pond(1)).water;
+    expect(round).toBeDefined();
+    const xs = round!.water.polygon.map(([x]) => x);
+    const spread = (Math.max(...xs) - Math.min(...xs)) / (2 * Radius);
+    const margins = Shore + LOT_REACH_M;
+    const limit = (half - margins) / (Radius * spread);
+    // Dropping the outline's spread, or the shore and the lot's reach, admits a longer body; the refused aspect lies
+    // between the true limit and the nearer of those, so either mistake fails this case.
+    const looser = Math.min((half - margins) / Radius, half / (Radius * spread));
+    expect(spread).toBeGreaterThan(1);
+    expect(margins).toBeGreaterThan(0);
+    const refused = (limit + looser) / 2;
+    expect(reliefIssues(pond(refused), square, 0.5).map(([path]) => path)).toEqual(['.relief.water[0]']);
+    expect(reliefIssues(pond(limit * 0.98), square, 0.5)).toEqual([]);
+    expect(drawnOn(pond(limit * 0.98)).rows).toEqual([{ row: 'pond', asked: 1, drawn: 1 }]);
   });
 });
 
