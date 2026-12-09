@@ -219,8 +219,15 @@ export class AgentHorde {
   readonly hordes = new Map<string, { state: Omit<HordeState, 'rng'>; rng: Rng }>();
   private readonly groups = new Map<string, HordeGroup>();
 
-  /** Adds a stored actor to its horde; it must be the newest entity, so members stay in store order. */
+  /** Adds the newest stored actor to its horde; only the newest keeps members in store order. */
   join(id: EntityId, actor: Actor): void {
+    if (id !== this.store.nextId - 1 || this.store.get(id) !== actor) {
+      throw new Error(`Horde member ${id} is not the newest stored actor`);
+    }
+    this.addMember(id, actor);
+  }
+
+  private addMember(id: EntityId, actor: Actor): void {
     const hordeId = actor.agent?.hordeId;
     if (hordeId === undefined) {
       return;
@@ -247,7 +254,7 @@ export class AgentHorde {
   indexMembers(): void {
     this.groups.clear();
     for (const [id, actor] of this.store.entries()) {
-      this.join(id, actor);
+      this.addMember(id, actor);
     }
   }
 

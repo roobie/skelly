@@ -699,7 +699,6 @@ export class ActorSystem {
     }
   }
 
-  /** Protected so a test can check horde membership against the store; see `packages/deadvox/test/hordeMembership.test.ts`. */
   protected readonly agentHorde: AgentHorde;
 
   private readonly agent: AgentController;
