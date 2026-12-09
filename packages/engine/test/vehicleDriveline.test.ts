@@ -735,14 +735,16 @@ describe('the redline', () => {
     expect(gear).toBe(2);
   });
 
-  it('gives no drive to wheels that would end past the redline without it', () => {
+  it('drags with the closed engine wheels that would end past the redline without drive', () => {
     const speeds = turningAt(ENGINE.redlineRevs * 1.1);
     const { torques, revs } = closedIn().step(THROTTLE, {
       speeds,
       weights: ahead(),
       answer: spunUp(speeds, LightWheel),
     });
-    expect(torques).toEqual([0, 0]);
+    for (const torque of torques) {
+      expect(torque).toBeLessThan(0);
+    }
     expect(revs).toBe(ENGINE.redlineRevs);
   });
 });

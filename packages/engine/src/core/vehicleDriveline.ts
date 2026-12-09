@@ -410,6 +410,9 @@ interface Output {
  * answer to it, and none where even none would. A limiter cuts the fuel or the spark many times a step, so over a
  * step it gives the torque that holds the revs at the limit; a drive cut for whole steps would let the wheels race
  * past the redline on one and drop to the road's speed on the next, and a tyre spun at its grip would lose its slip.
+ * For the share of the step the fuel is cut, the wheels turn a closed engine at its redline, which drags them by its
+ * braking torque, so wheels that would race past the redline even with no drive are held back as an engine holds a
+ * car down a hill.
  *
  * A build with a part that offers a low range starts in the high one, and `changeRange` moves it to the other. The low
  * range gears down everything behind the box, so every gear pulls harder and runs out sooner. Its dogs have no
@@ -722,12 +725,11 @@ export class Powertrain {
   /** One step: the torque at each wheel, given what the driver asks and the `wheels` as the step finds them. */
   step(demand: DriveDemand, { speeds, weights, answer, grounded = () => true }: StepWheels): DriveReading {
     const { legs, engine } = this.plan;
-    const { revs, drive, braking } = this.outputOf(
-      demand,
-      this.outputSpeed(speeds) ?? 0,
-      this.outputSpeed(speeds, grounded),
-    );
+    const output = this.outputSpeed(speeds) ?? 0;
+    const { revs, drive, braking } = this.outputOf(demand, output, this.outputSpeed(speeds, grounded));
     const along = this.astern ? -drive : drive;
+    // What the share of the step the limiter cuts the fuel for gives instead: the engine's drag at the redline.
+    const overrun = drive > 0 ? -Math.sign(output) * engine.brakingNm * this.ratioOf(this.gear) : 0;
     const { rangeRatio } = this;
     const torquesAt = (passed: number) =>
       this.legOf.map((leg, wheel) => {
@@ -735,9 +737,8 @@ export class Powertrain {
           return 0;
         }
         const { share, finalDrive } = legs[leg]!;
-        return (
-          (share * finalDrive * rangeRatio * (passed * along * weights[wheel]! + braking)) / this.wheelsOnLeg[leg]!
-        );
+        const geared = passed * (along * weights[wheel]! + braking) + (1 - passed) * overrun;
+        return (share * finalDrive * rangeRatio * geared) / this.wheelsOnLeg[leg]!;
       });
     this.redlinedOnGround &&= drive > 0;
     const through = drive > 0 ? this.redlineShare(torquesAt, answer, grounded) : 1;
