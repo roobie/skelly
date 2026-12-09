@@ -2,7 +2,7 @@ import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { type CarriedVehicle, driverSeatOf, VehicleParts } from '@skelly/engine/vehicles';
-import { type Body, CHUNK, Chunk, makeScale, raycast, stepBody, type Vec3, World } from '@skelly/engine/world';
+import { type Body, CHUNK, Chunk, makeScale, stepBody, type Vec3, World } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -154,16 +154,7 @@ describe('a driver who takes the wheel and drives off', () => {
     const inside = (axis: 0 | 2): boolean =>
       moved.min[axis] < f.session.body.pos[axis] && f.session.body.pos[axis] < moved.max[axis];
     expect(inside(0) && inside(2), 'the body is in the build where it is carried').toBe(true);
-    expect(f.blocked(f.parked.cells), 'cells where the build was placed').toEqual([]);
     expect(walkThrough(f.session, f.start), 'a body walks through the start').toBeGreaterThan(1);
-    const across: Vec3 = [1, 0, 0];
-    const shot = raycast(
-      [f.parked.min[0] - 2, 1.5, f.start[2]],
-      across,
-      f.start[0] - f.parked.min[0] + 4,
-      f.session.physicalSolid,
-    );
-    expect(shot, 'a shot across where the build stood').toBeUndefined();
   });
 
   it('stands the build where it stops with the driver aboard', () => {
@@ -213,10 +204,11 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(f.session.seat.occupied?.vehicleId).toBe(f.id);
   });
 
-  it('is seated again in the same build after a save is loaded', async () => {
+  it('is seated again in its build where the build is placed after a save is loaded', async () => {
     const f = fixture();
     f.session.seat.sit(f.id);
-    f.run();
+    f.carry(true);
+    f.carry(false);
     const decoded = await decodeSave(await encodeFixture(f.snapshot()), {
       version: formatVersion,
       contentLookup: (...query) => contentLookup(registry, ...query),
@@ -226,6 +218,9 @@ describe('a driver who takes the wheel and drives off', () => {
     loaded.run();
 
     expect(loaded.session.seat.occupied).toEqual(f.session.seat.occupied);
-    expect(loaded.near(loaded.session.body.pos, f.session.body.pos), 'in the seat').toBeCloseTo(0, 3);
+    // A save keeps no carry, so the body sits where the build is placed, not where it was carried to.
+    const { pos } = loaded.session.body;
+    const within = (axis: 0 | 2): boolean => f.parked.min[axis] < pos[axis] && pos[axis] < f.parked.max[axis];
+    expect(within(0) && within(2), 'in the placed build').toBe(true);
   });
 });

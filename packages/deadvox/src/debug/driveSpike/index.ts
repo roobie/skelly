@@ -466,9 +466,12 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
   };
 
-  /** Lets go of a dead player's view, so the game's menus get the input back, and takes up a seat a load restored. */
+  /**
+   * Lets go of the view once the player no longer drives, as when they die or the seat's build is gone, so the game gets
+   * the input back, and takes up a seat a load restored.
+   */
   const followSeat = (): void => {
-    if (hooks.sim.dead && view) {
+    if (!driving() && view) {
       letGo();
     }
     const { occupied } = hooks.seat;

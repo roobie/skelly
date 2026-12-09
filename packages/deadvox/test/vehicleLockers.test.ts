@@ -19,6 +19,12 @@ const [blueprint, locker] = [...registry.vehicleBlueprints.values()].flatMap((ca
   candidate.fittings.filter(({ stowed, behind }) => stowed && behind).map((fitting) => [candidate, fitting] as const),
 )[0]!;
 
+/** The locker part's pocket for slot `id`. */
+const pocketOf = (id: string) =>
+  registry.items.get(locker.part)!.container!.pockets.findIndex((pocket) => pocket.slot === id);
+/** The locker's first stowed slot and the item type it comes holding. */
+const [stowedSlot, stowedType] = Object.entries(locker.stowed!)[0]!;
+
 const spawned = () => {
   const inventory = new Inventory(registry);
   const vehicleId = inventory.registerVehicle({
@@ -28,16 +34,13 @@ const spawned = () => {
     facing: 'n',
   });
   const fitting = (id: string) => inventory.vehicles.get(vehicleId)!.fittings.find((candidate) => candidate.id === id)!;
-  const pocketOf = (id: string) =>
-    registry.items.get(locker.part)!.container!.pockets.findIndex((pocket) => pocket.slot === id);
-  const [slot, type] = Object.entries(locker.stowed!)[0]!;
-  const stowedItem = () => fitting(locker.id).item.pockets![pocketOf(slot)]![0]!.item;
-  return { inventory, vehicleId, fitting, pocketOf, slot, type, stowedItem };
+  const stowedItem = () => fitting(locker.id).item.pockets![pocketOf(stowedSlot)]![0]!.item;
+  return { inventory, vehicleId, fitting, stowedItem };
 };
 
 describe('vehicle lockers', () => {
   it('spawn each slot of a load-out holding its item', () => {
-    const { fitting, pocketOf } = spawned();
+    const { fitting } = spawned();
     for (const def of blueprint.fittings.filter(({ stowed }) => stowed)) {
       const { item } = fitting(def.id);
       for (const [slot, type] of Object.entries(def.stowed!)) {
@@ -75,13 +78,12 @@ describe('vehicle lockers', () => {
       origin: [0, 0, 0],
       facing: 'n',
     });
-    const { pocketOf, slot, type } = spawned();
     const decoded = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
     const vehicle = createRuntime(decoded.snapshot).inventory.vehicles.get(vehicleId)!;
     const kept = vehicle.fittings.find(({ id }) => id === locker.id)!;
     expect(kept.behind).toBe(locker.behind);
     expect(vehicle.sites.find(({ id }) => id === locker.id)!.behind).toBe(locker.behind);
-    expect(kept.item.pockets![pocketOf(slot)]!.map((placed) => placed.item.type)).toEqual([type]);
+    expect(kept.item.pockets![pocketOf(stowedSlot)]!.map((placed) => placed.item.type)).toEqual([stowedType]);
   });
 });
 

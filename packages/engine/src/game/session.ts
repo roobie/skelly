@@ -2045,6 +2045,13 @@ export const createSession = (options: SessionOptions) => {
       : physicalSolid(x, y, z)) ||
     entities.isSolid(x, y, z) ||
     vehicleOccupancy.isSolid(x, y, z);
+  /**
+   * A crushed body that is neither pushed out nor buried: an actor the blow killed, or the player's body in a seat, which
+   * the build it rides in holds where the seat is.
+   */
+  const staysPut = (victim: Body, actorId: EntityId | undefined): boolean =>
+    (actorId !== undefined && !actorSystem.store.get(actorId)) ||
+    (victim === body && playerSeat.occupied !== undefined);
   const crushBodies = (path: Vec3, pathSize: Vec3, landing: Vec3, size: Vec3): void => {
     const tuning = claimed(registry.supportTuning, 'support');
     if (!tuning) {
@@ -2059,7 +2066,7 @@ export const createSession = (options: SessionOptions) => {
       } else {
         sim.hit(tuning.crushDamage, tuning.crushCause, 'torso', { kind: 'crush' });
       }
-      if (actor && !actorSystem.store.get(actor[0])) {
+      if (staysPut(victim, actor?.[0])) {
         continue;
       }
       const exit =
@@ -3255,8 +3262,8 @@ export const createSession = (options: SessionOptions) => {
     tick: (dt, time) => {
       lastPlayerStep = time;
       const tuning = claimed(registry.supportTuning, 'support');
-      // The seat places the body inside its build, where terrain does not bury it.
-      if (!playerSeat.follow(body) && refreshBurial(body, collapseSolid)) {
+      playerSeat.follow(body);
+      if (refreshBurial(body, collapseSolid)) {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
       const step = preparePlayerStep(dt, time);
