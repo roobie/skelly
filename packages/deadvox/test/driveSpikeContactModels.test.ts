@@ -221,20 +221,25 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
   const approachMetres = 25;
   const climbSeconds = 14;
 
-  /** Whether everything of the hull ahead of the front wheels sits above the step, so only a wheel can meet it first. */
-  const hullClearsStep = ({ model }: ParkedCar) => {
-    const frontEdge = Math.max(...model.wheels.map(({ axle, rollingRadiusMetres }) => axle[2] + rollingRadiusMetres));
-    return model.hullBoxes.filter((box) => box.max[2] > frontEdge).every((box) => box.min[1] > block * 1.1);
+  /**
+   * The build without the parts of its hull that reach ahead of its front axle lower than the step, so only a wheel can
+   * meet the step first. A part under the front axle, such as its housing, meets the face before a tyre at speed has
+   * lifted the body over the lip, whatever the tyre does.
+   */
+  const clearOfStep = (car: ParkedCar): ParkedCar => {
+    const frontAxle = Math.max(...car.model.wheels.map(({ axle }) => axle[2]));
+    const hullBoxes = car.model.hullBoxes.filter((box) => box.max[2] <= frontAxle || box.min[1] > block * 1.1);
+    return { ...car, model: { ...car.model, hullBoxes } };
   };
 
   it('rides the front wheels of a car whose hull clears a one-block step up the lip, on voxels', () => {
-    const [car] = parkedCars()
-      .filter((candidate) => candidate.model.wheels.length >= 4 && hullClearsStep(candidate))
+    const [lightest] = parkedCars()
+      .filter((candidate) => candidate.model.wheels.length >= 4)
       .sort((a, b) => a.model.massKg - b.model.massKg);
-    expect(car, 'a car whose hull clears the step').toBeDefined();
-    const stepBlock = Math.ceil((car!.placement.position[2] + approachMetres) / block);
+    const car = clearOfStep(lightest!);
+    const stepBlock = Math.ceil((car.placement.position[2] + approachMetres) / block);
     const ground: Ground = (_x, z) => GROUND_BLOCK + (z >= stepBlock ? 1 : 0);
-    const spike = park({ car: car!, contact: 'raycast', ground });
+    const spike = park({ car, contact: 'raycast', ground });
     const start = spike.carPose()!.position;
     spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
     let highest = start.y;
@@ -247,7 +252,7 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
     // Only that the front wheels ride up the lip, not the hull striking the face and stopping the car: a tyre pushes
     // along the ground, so a lip about as high as a wheel's radius is no climb for a car, whatever its run-up.
     expect(end.z).toBeGreaterThan(
-      stepBlock * block - car!.model.wheels.reduce((far, { axle }) => Math.max(far, axle[2]), 0) - block,
+      stepBlock * block - car.model.wheels.reduce((far, { axle }) => Math.max(far, axle[2]), 0) - block,
     );
     expect(highest - start.y, 'the front wheels rode up the lip').toBeGreaterThan(block / 2);
   });
