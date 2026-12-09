@@ -6,7 +6,6 @@ import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
 import type { Rect } from '@skelly/engine/internal/core/site.ts';
 import { describe, expect, it } from 'vitest';
 import { startupContent } from './baseRegistry.ts';
-import { sweepGroup } from './sweeps.ts';
 
 type Point = readonly [number, number];
 
@@ -37,7 +36,7 @@ const distanceToLine = (points: readonly Point[], point: Point): number =>
 
 type Composed = ReturnType<typeof composeLayout>;
 
-/** The grid the roads route on, within which a road's end lies of the road it meets. */
+/** The grid the roads route on: a road ends on the nearest grid point to the road it meets, within half a diagonal. */
 const gridMetres = scenario.asks.flatMap((ask) => (ask.kind === 'roads' ? [ask.gridMetres] : []))[0]!;
 
 /** The paved road leaves by two exits on the bounds, and every dirt road joins. */
@@ -79,7 +78,7 @@ const trackBreaks = ({ layout, composition, reservations }: Composed, laid: read
     // Every road but the first through road ends on one laid before it.
     const earlier = laid.filter((other) => other < index);
     const reach = Math.min(...earlier.map((other) => distanceToLine(layout.tracks[other]!.points, points.at(-1)!)));
-    if (earlier.length > 0 && reach > width / 2 + gridMetres) {
+    if (earlier.length > 0 && reach > width / 2 + gridMetres * Math.SQRT1_2) {
       breaks.push(`track ${index} ends ${reach.toFixed(1)} m from the network`);
     }
     return breaks;
@@ -95,15 +94,9 @@ const roadBreaks = (seed: number): string[] => {
   return [...classBreaks(composed), ...(laid.length === 0 ? ['no road laid'] : trackBreaks(composed, laid))];
 };
 
-describe('Holdout roads', () => {
-  it('joins the home and each large site to a paved road that leaves the land, clear of water and buildings', () => {
-    expect(roadBreaks(1)).toEqual([]);
-  });
-});
-
-sweepGroup('Holdout roads across seeds', () => {
+describe('Holdout roads across seeds', () => {
   it('keeps every seed’s network joined and clear', () => {
-    const broken = Array.from({ length: 16 }, (_, i) => i + 2).flatMap((seed) =>
+    const broken = Array.from({ length: 17 }, (_, i) => i + 1).flatMap((seed) =>
       roadBreaks(seed).map((line) => `seed ${seed}: ${line}`),
     );
     expect(broken).toEqual([]);

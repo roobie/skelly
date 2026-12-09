@@ -71,9 +71,11 @@ export const load = (
   scenario: ComposedSiteDef,
   pools: ReturnType<typeof pool>[] = [pool('huts', [{ id: HUT, weight: 1 }])],
   templates: ReturnType<typeof hall>[] = [],
+  roadProfiles: NonNullable<ContentFile['roadProfiles']> = [],
 ) => {
   const sources = fixtureScenarioSources();
   const data = sources[0]!.data as ContentFile;
+  data.roadProfiles = [...(data.roadProfiles ?? []), ...roadProfiles];
   data.scenarios = [scenario];
   data.starts = [fixtureStartRow(null, { site: scenario.id })];
   data.templates!.push(hall(HUT, [3, 4]), hall(BARN, [6, 8]), ...templates);
