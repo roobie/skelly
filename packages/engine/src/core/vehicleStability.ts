@@ -24,7 +24,7 @@ type Foot = readonly [x: number, z: number];
 
 const cross = (o: Foot, a: Foot, b: Foot): number => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
 
-/** The feet's convex hull, anticlockwise seen from above, without points on its edges. */
+/** The feet's convex hull, anticlockwise in the (x, z) plane, without points on its edges. */
 const hullOf = (feet: readonly Foot[]): Foot[] => {
   const sorted = [...feet].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const half = (points: readonly Foot[]): Foot[] => {
@@ -44,19 +44,35 @@ const hullOf = (feet: readonly Foot[]): Foot[] => {
 const reachOf = (hull: readonly Foot[], centre: Foot, direction: Foot): number =>
   hull.reduce((nearest, from, index) => {
     const to = hull[(index + 1) % hull.length]!;
-    // The edge's outward normal, scaled by its length: the hull runs anticlockwise, so outward is to its right.
+    // The edge's outward normal, scaled by its length: the hull runs anticlockwise in (x, z), so outward is to its right.
     const outward: Foot = [to[1] - from[1], from[0] - to[0]];
     const toward = outward[0] * direction[0] + outward[1] * direction[1];
     return toward > 0 ? Math.min(nearest, cross(from, to, centre) / toward) : nearest;
   }, Number.POSITIVE_INFINITY);
 
 /**
+ * How far `centre` lies from the end of feet in a line along `direction`, a unit vector: nowhere unless the line runs
+ * along it, since such feet hold nothing up across them.
+ */
+const reachAlongLine = (feet: readonly Foot[], centre: Foot, direction: Foot): number => {
+  const along = (foot: Foot) => foot[0] * direction[0] + foot[1] * direction[1];
+  const across = (foot: Foot) => foot[0] * direction[1] - foot[1] * direction[0];
+  const offsets = feet.map(across);
+  const inLine = feet.length > 1 && Math.max(...offsets) === Math.min(...offsets) && offsets[0] === across(centre);
+  return inLine ? Math.max(0, Math.max(...feet.map(along)) - along(centre)) : 0;
+};
+
+/**
  * The stance of a build whose centre of mass is `centreOfMass` in the vehicle frame (+x left, +y up, +z forward). It
  * stands on the wheels that stand at rest (`standingAtRest`), each on the ground under its axle, and a slope leaning
  * it one way tips it once its centre of mass, carried that way by the slope times its height, leaves the ground those
- * wheels cover. Feet in a line cover no ground across it, so such a build tips sideways at once.
+ * wheels cover. Feet in a line cover no ground, so they hold the build up only along the line. A build with no wheels
+ * has no stance.
  */
 export const stanceOf = (wheels: readonly RestingWheel[], centreOfMass: Vec3): Stance => {
+  if (wheels.length === 0) {
+    throw new Error('a build with no wheels has no stance');
+  }
   const stands = standingAtRest(wheels);
   const standing = wheels.filter((_, index) => stands[index]);
   const ground = Math.min(...standing.map(({ axle, rollingRadiusMetres }) => axle[1] - rollingRadiusMetres));
@@ -64,16 +80,8 @@ export const stanceOf = (wheels: readonly RestingWheel[], centreOfMass: Vec3): S
   const feet = standing.map(({ axle }) => [axle[0], axle[2]] as const);
   const hull = hullOf(feet);
   const centre: Foot = [centreOfMass[0], centreOfMass[2]];
-  const reach = (direction: Foot): number => reachOf(hull, centre, direction) / heightMetres;
-  if (hull.length < 3) {
-    const along = feet.map(([, z]) => z);
-    return {
-      heightMetres,
-      sideways: 0,
-      noseUp: (centre[1] - Math.min(...along)) / heightMetres,
-      noseDown: (Math.max(...along) - centre[1]) / heightMetres,
-    };
-  }
+  const reach = (direction: Foot): number =>
+    (hull.length < 3 ? reachAlongLine(hull, centre, direction) : reachOf(hull, centre, direction)) / heightMetres;
   return {
     heightMetres,
     sideways: Math.min(reach([1, 0]), reach([-1, 0])),

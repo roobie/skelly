@@ -112,8 +112,8 @@ interface BodyFrame {
  * (`packages/engine/src/core/vehicleTyres.ts`, `tyreForce`); every force acts at its contact, as a real tyre's does. The
  * spring and impulse bookkeeping follow Rapier's own ray-cast vehicle controller, which can only cast rays: its side
  * impulse from start-of-step velocities and its rolling stop shared among the wheels on the ground, which here bound
- * what a tyre's force may take out of the slip in one step. A wall beside a wheel is not ground, so the cylinder's hits
- * on one give way to a ray under the hub, which finds the ground the wheel really stands on.
+ * what a tyre's force may take out of the slip in one step. A ray under the hub finds the ground the wheel really
+ * stands on where the cylinder meets a wall beside it, or slides through a seam between the terrain's cells.
  */
 export const createRaycastModel = ({ api, world, body, car, powertrain }: ContactContext): ContactModel => {
   const shares = restingLoadShares(car.wheels, car.centreOfMass);

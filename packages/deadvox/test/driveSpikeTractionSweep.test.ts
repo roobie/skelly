@@ -58,7 +58,9 @@ sweepGroup('traction probe', () => {
   });
 
   it('holds every build’s rollover on the tilt table to its stance', () => {
-    const builds = parkedCars(driveSpikeRegistry());
+    // A build with no wheels fitted has no stance to stand on.
+    const builds = parkedCars(driveSpikeRegistry()).filter(({ model }) => model.wheels.length > 0);
+    expect(builds.length, 'builds on wheels').toBeGreaterThan(0);
     const report = [
       '| build | side slope predicted | short of it, left, right | past it, left, right |',
       '| --- | --- | --- | --- |',

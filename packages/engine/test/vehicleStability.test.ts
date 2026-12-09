@@ -40,6 +40,17 @@ describe('stanceOf', () => {
     expect(stance.noseDown).toBeCloseTo(1.25 / 0.75);
   });
 
+  it('has no stance without wheels', () => {
+    expect(() => stanceOf([], [0, 0.5, 0])).toThrow();
+  });
+
+  it('holds a build on a single axle up only across it', () => {
+    const stance = stanceOf([wheel(0.75, 0), wheel(-0.75, 0)], [0.25, 0.5, 0]);
+    expect(stance.sideways).toBeCloseTo(0.5 / 0.5);
+    expect(stance.noseUp).toBe(0);
+    expect(stance.noseDown).toBe(0);
+  });
+
   it('tips sideways at once on feet in a line', () => {
     const stance = stanceOf([wheel(0, 1), wheel(0, -1)], [0, 0.5, 0.2]);
     expect(stance.sideways).toBe(0);
