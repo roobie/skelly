@@ -1,5 +1,5 @@
 import type { MoveStart } from '@skelly/engine/internal/core/handling.ts';
-import { vehicleCells } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { vehicleCells } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { caseLandingCue, handlingMoveCompleteCue } from '@skelly/engine/sound';
 import { World } from '@skelly/engine/world';

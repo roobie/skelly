@@ -5,7 +5,7 @@ import { CHUNK } from './coords.ts';
 import type { SolidAt } from './raycast.ts';
 import { type ChunkRead, NOT_LOADED, type TerrainRead } from './terrainRead.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
-import { vehicleCells } from './vehicleProjection.ts';
+import { vehicleCells } from './vehicleOccupancy.ts';
 
 // Solid blocks grouped into 4×4×4 bricks, so an exact body shape rejects an empty brick, or a wall's slice of
 // one, in a few box tests instead of block by block (#563). A brick is a 64-bit solid mask, as two 32-bit words.

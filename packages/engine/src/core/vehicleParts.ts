@@ -91,11 +91,11 @@ export class VehicleParts {
   }
 
   private refresh(): void {
-    const { geometry } = this.vehicles;
+    const { revision: geometry } = this.vehicles;
     if (this.seen === geometry) {
       return;
     }
-    const changed = this.vehicles.geometryChangesSince(this.seen);
+    const changed = this.vehicles.changesSince(this.seen);
     if (!changed) {
       this.builds.clear();
       this.index.clear();

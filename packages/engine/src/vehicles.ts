@@ -22,6 +22,7 @@ export {
   vehicleName,
   vehicleSiteName,
 } from './core/vehicleInstances.ts';
+export { VehicleOccupancy } from './core/vehicleOccupancy.ts';
 export { fittedOpening } from './core/vehicleOpening.ts';
 export { VehicleParts } from './core/vehicleParts.ts';
 export { composePoses, invertPose, type RigidPose } from './core/vehiclePose.ts';
@@ -29,7 +30,6 @@ export {
   placedFittings,
   projectVehicleParts,
   savedClock,
-  VehicleOccupancy,
   type VehiclePartProjection,
   vehiclePartPoses,
   yawForFacing,

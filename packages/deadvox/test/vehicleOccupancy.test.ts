@@ -2,7 +2,7 @@ import { settleCell } from '@skelly/engine/internal/core/itemThrow.ts';
 import { type BrickOut, brickHas } from '@skelly/engine/internal/core/solidBricks.ts';
 import { spawnOverlappingSolidBlock } from '@skelly/engine/internal/core/spawnClearance.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
-import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { projectVehicleParts } from '@skelly/engine/vehicles';

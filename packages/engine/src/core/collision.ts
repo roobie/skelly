@@ -5,7 +5,7 @@ import type { MeleeMotion } from './meleeMotion.ts';
 import type { SolidAt } from './raycast.ts';
 import { type ChunkRead, NOT_LOADED, type TerrainRead } from './terrainRead.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
-import { type VehicleObstructionChannel, VehicleOccupancy } from './vehicleProjection.ts';
+import { type VehicleObstructionChannel, VehicleOccupancy } from './vehicleOccupancy.ts';
 
 /** Solid terrain blocks alone, for checks that track furniture themselves. */
 export const terrainSolid =

@@ -1,5 +1,5 @@
 import { cellsOf, placedPieces } from '@skelly/engine/internal/core/templates.ts';
-import { vehicleCells } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { vehicleCells } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { CHUNK, footprint, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';

@@ -2,7 +2,7 @@ import type { ItemDef, Registry } from '@skelly/engine/content';
 import { type ActorRegions, posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegions.ts';
 import { HUMANOID_REGION_NAMES } from '@skelly/engine/internal/core/humanoidRegionNames.ts';
 import { type PelletShot, projectileShot } from '@skelly/engine/internal/core/pellets.ts';
-import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import {
   FirearmMechanics,
   type FirearmShotInput,

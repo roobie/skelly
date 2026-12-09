@@ -3,7 +3,7 @@ import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type BlockRead, NOT_LOADED } from './terrainRead.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
-import { vehiclePartAt } from './vehicleProjection.ts';
+import { vehiclePartAt } from './vehicleOccupancy.ts';
 
 type Table = Readonly<Record<string, string>>;
 type Report = (section: 'blocks' | 'furnitureMaterials' | 'items', id: string, path: string, message: string) => void;

@@ -351,7 +351,7 @@ export class VehicleInstances {
    * Goes up when a build's parts may stand elsewhere or differ: added, rebuilt (a part opened or shut among them),
    * ended, or carried. Coming to stand leaves it, since a build stands where it already is.
    */
-  get geometry(): number {
+  get revision(): number {
     return this.journal.stamp;
   }
 
@@ -359,7 +359,7 @@ export class VehicleInstances {
    * The builds whose parts may have changed since `geometry` had the given value, repeats included; undefined when
    * the journal no longer reaches back that far, so the reader must look at every build.
    */
-  geometryChangesSince(geometry: number): readonly number[] | undefined {
+  changesSince(geometry: number): readonly number[] | undefined {
     return this.journal.since(geometry);
   }
 
