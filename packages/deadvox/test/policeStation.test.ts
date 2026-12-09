@@ -167,7 +167,8 @@ it('keeps every authored building furnishing pose clear of walls, furniture and 
   }
 });
 
-// Each case plans a production city; `test/cityLots.test.ts` keeps an authored lot's building once in a fixture plan.
+// Each case plans a production city. `test/cityLots.test.ts`, "places an authored lot's building exactly once among the plan's
+// placements, beside the row fill", keeps the lot's building once in a fixture plan.
 sweepGroup('police armoury in production city plans', () => {
   it('places exactly one police armoury in each gauntlet plan', () => {
     const { registry } = content;
@@ -355,8 +356,8 @@ const atLowestLadder = (registry: Registry, station: CompiledTemplate) => {
   return { session, entities, bottom, spawn, scale };
 };
 
-// Each climb runs a session frame by frame up a production station; `test/ladders.test.ts` keeps the climb onto a
-// roof on a fixture ladder.
+// Each climb runs a session frame by frame up a production station. `test/ladders.test.ts`, "is climbed once grabbed,
+// not when walked into, and stepped off at its top onto the roof", keeps the climb onto a roof on a fixture ladder.
 sweepGroup('police key climb in production stations', () => {
   it('lets a player climb to the fixed matching key beside the roof corpse in the base station and gauntlet', () => {
     const { registry } = content;

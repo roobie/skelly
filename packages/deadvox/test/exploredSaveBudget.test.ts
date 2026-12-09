@@ -12,7 +12,6 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { startedOn } from './fixtures/startupContent.ts';
-import { sweepGroup } from './sweeps.ts';
 
 // Save size and save time are held to these bounds against explored area (`DESIGN.md`, "Edits persist").
 // A failing bound is not fixed by raising a constant: ask the maintainer in an issue to reconsider
@@ -125,23 +124,20 @@ const sample = async (side: number) => {
   };
 };
 
-// Each sample builds the generated city and explores it column by column, so the bound is checked on demand.
-sweepGroup('explored save budget on the generated city', () => {
-  it('keeps decompressed save growth per explored column inside the target-area size budget', async () => {
-    const [small, large] = await Promise.all(SAMPLED_SIDES.map(sample));
-    expect(large!.snapshot.world.rolledColumns.length).toBe(large!.columns);
-    // Without furnished columns in the samples the bound below would pass vacuously.
-    expect(large!.pieces).toBeGreaterThan(small!.pieces);
-    expect(small!.pieces).toBeGreaterThan(0);
-    const perColumn = (large!.inflatedBytes - small!.inflatedBytes) / (large!.columns - small!.columns);
-    expect(perColumn * TARGET_EXPLORED_COLUMNS).toBeLessThan(EXPLORED_SAVE_BUDGET_BYTES);
-  });
+it('keeps decompressed save growth per explored column inside the target-area size budget', async () => {
+  const [small, large] = await Promise.all(SAMPLED_SIDES.map(sample));
+  expect(large!.snapshot.world.rolledColumns.length).toBe(large!.columns);
+  // Without furnished columns in the samples the bound below would pass vacuously.
+  expect(large!.pieces).toBeGreaterThan(small!.pieces);
+  expect(small!.pieces).toBeGreaterThan(0);
+  const perColumn = (large!.inflatedBytes - small!.inflatedBytes) / (large!.columns - small!.columns);
+  expect(perColumn * TARGET_EXPLORED_COLUMNS).toBeLessThan(EXPLORED_SAVE_BUDGET_BYTES);
+});
 
-  it('round-trips the save of each sampled explored area to an equal snapshot', async () => {
-    for (const { snapshot, decoded } of await Promise.all(SAMPLED_SIDES.map(sample))) {
-      expect(decoded).toEqual(snapshot);
-    }
-  });
+it('round-trips the save of each sampled explored area to an equal snapshot', async () => {
+  for (const { snapshot, decoded } of await Promise.all(SAMPLED_SIDES.map(sample))) {
+    expect(decoded).toEqual(snapshot);
+  }
 });
 
 // Exploring the target area through the column path takes seconds, so only the bench runs it.

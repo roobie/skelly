@@ -388,8 +388,9 @@ sweepGroup('building support across opt-in packs', () => {
   it('holds every building an opt-in pack adds or restyles, intact on natural ground, under the support rule', () => {
     const added = briefedBuilds(optInSelections(), new Set(defaultBuilds().keys()));
     expect(added.size, 'some opt-in pack adds or restyles a briefed building').toBeGreaterThan(0);
-    const { failing, errors } = supportReport(added);
+    const { unskipped, failing, errors } = supportReport(added);
     expect(errors, 'support proofs that threw, by building and style').toEqual({});
+    expect(unskipped.length, 'some added build that is not skipped is checked').toBeGreaterThan(0);
     expect(failing).toEqual({});
   });
 });

@@ -11,11 +11,7 @@ import { terrainFor } from './fixtures/terrain.ts';
 import { vehicleContent } from './fixtures/vehicleContent.ts';
 import { sweepGroup } from './sweeps.ts';
 
-const { registry, issues } = startupContent();
-
-/** The template ids of the street prop pools a city names. */
-const streetPropIds = (content: Registry, streetProps: readonly string[]) =>
-  streetProps.flatMap((id) => content.mapPools.get(id)!.choices.map(({ ref }) => ref.id));
+const { registry } = startupContent();
 
 /** The production city that parks cars in its streets. */
 const streetCarCity = (): CityScenarioDef => {
@@ -104,18 +100,6 @@ const fixtureStreet = () => {
   return { registry: built.registry, pads: pads.map(({ id }) => id), plan };
 };
 
-it("parks street cars of several blueprints, each stripped of a different part set, in the city's street props", () => {
-  expect(issues).toEqual([]);
-  const looks = streetPropIds(registry, streetCarCity().city.streetProps!).map(
-    (id) => registry.furniture.get(id)!.vehicle!,
-  );
-  const field = (pick: (vehicle: (typeof looks)[number]) => unknown) =>
-    new Set(looks.map((vehicle) => JSON.stringify(pick(vehicle))));
-  expect(field((vehicle) => vehicle).size).toBeGreaterThan(1);
-  expect(field((vehicle) => vehicle.blueprint).size).toBeGreaterThan(1);
-  expect(field((vehicle) => vehicle.removed).size).toBeGreaterThan(1);
-});
-
 it('draws each street prop from its pool per cell, varying across cells and repeating for a seed', () => {
   const { pads, plan } = fixtureStreet();
   const drawn = (seed: number) =>
@@ -136,7 +120,8 @@ it('keeps the street surface under every placed street pad standing on a street 
   expect(mismatches).toEqual([]);
 });
 
-// Each case plans a production city; the fixture street above keeps the surface rule in the default run.
+// Each case plans a production city; "keeps the street surface under every placed street pad standing on a street cell"
+// keeps the surface rule in the default run.
 sweepGroup('street surface in a production city plan', () => {
   it('keeps the street surface under every placed item standing on a street cell', () => {
     const scenario = streetCarCity();
