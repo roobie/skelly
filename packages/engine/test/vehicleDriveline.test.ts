@@ -305,6 +305,21 @@ describe('the drive admission', () => {
     expect(idsOf(issuesOf(fitted))).toEqual(['second']);
   });
 
+  it('refuses an output name a split only inherits, as it declares no such output', () => {
+    const inherited = dividedBy({ front: 0.5, rear: 0.5 }).map((fitting) =>
+      fitting.id === 'front' ? { ...fitting, drive: { from: 'gearbox', output: 'constructor' } } : fitting,
+    );
+    expect(idsOf(issuesOf(inherited))).toEqual(['front']);
+  });
+
+  it('keeps an admitted drive as admitted when the fittings it was read from are rewired', () => {
+    const fitted = rearDrive();
+    const topology = admitted(fitted);
+    Object.assign(fitted.find(({ id }) => id === 'engine')!, { drive: { from: 'axle' } });
+    expect(drivePlanOf(topology)?.legs).toHaveLength(1);
+    expect(() => Object.assign(topology[0]!, { drive: { from: 'axle' } })).toThrow();
+  });
+
   it('holds a fitted part to the outputs its vacant dependants name, and takes a vacant source as drive cut', () => {
     const sites = dividedBy({ front: 0.5, rear: 0.5 });
     const unsplit = dividedBy().filter(({ id }) => id === 'engine' || id === 'gearbox');

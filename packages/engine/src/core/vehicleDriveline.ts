@@ -7,7 +7,8 @@
  * says what torque each wheel is driven with. It is free of Rapier and uses only exactly rounded arithmetic
  * (`packages/deadvox/docs/decisions/0008-deterministic-world.md`, "Decision").
  */
-import type { VehicleDriveLink, VehicleEngine, VehicleGearbox } from './schema.ts';
+import type { VehicleDriveLink, VehicleEngine, VehicleGearbox, VehicleSplit } from './schema.ts';
+import { freezeSnapshot } from './snapshotData.ts';
 import type { PlacedFitting } from './vehicleBlueprint.ts';
 import { restingOn } from './vehicleSuspension.ts';
 
@@ -219,6 +220,10 @@ export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
     : undefined;
 };
 
+/** Whether a split declares `output` itself, so a name an object inherits, such as `constructor`, is none. */
+const hasOutput = (split: VehicleSplit | undefined, output: string | undefined): boolean =>
+  split !== undefined && output !== undefined && Object.hasOwn(split, output);
+
 /** Why the links wired at `sites` are unsound whatever is fitted: see `admitDrive`. */
 const linkIssues = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]): DriveIssue[] => {
   const siteOf = new Map(sites.map((site) => [site.id, site]));
@@ -261,7 +266,7 @@ const partIssues = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]
     if (!source) {
       return [];
     }
-    if (source.split && (drive.output === undefined || source.split[drive.output] === undefined)) {
+    if (source.split && !hasOutput(source.split, drive.output)) {
       return [[id, `must name one of the outputs of "${drive.from}"`]];
     }
     return !source.split && drive.output !== undefined
@@ -270,7 +275,7 @@ const partIssues = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]
   });
   const feeds = new Set(sites.flatMap(({ drive }) => drive?.from ?? []));
   const unsplit = fitted.flatMap(({ id, finalDrive, split }): DriveIssue[] =>
-    finalDrive !== undefined && (split || feeds.has(id)) && split?.[OWN_WHEELS] === undefined
+    finalDrive !== undefined && (split || feeds.has(id)) && !hasOutput(split, OWN_WHEELS)
       ? [[id, `shares the drive with its own wheels, so its split needs a "${OWN_WHEELS}" output`]]
       : [],
   );
@@ -316,11 +321,32 @@ const partIssues = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]
  * goes round one with a low range. A vacant site gives nothing, so a link from it interrupts the drive and is no fault:
  * taking a part off never makes a sound build unsound, and only fitting one can.
  */
+/**
+ * A fitting's drive data as a copy nothing else holds, frozen through, so a drive stays as it was admitted whatever
+ * becomes of the fittings it was read from.
+ */
+const ownedDrive = ({ id, supportedBy, engine, gearbox, finalDrive, split, coupled, lowRange, drive }: DriveFitting) =>
+  freezeSnapshot(
+    structuredClone({
+      id,
+      supportedBy,
+      ...(engine ? { engine } : {}),
+      ...(gearbox ? { gearbox } : {}),
+      ...(finalDrive === undefined ? {} : { finalDrive }),
+      ...(split ? { split } : {}),
+      ...(coupled === undefined ? {} : { coupled }),
+      ...(lowRange === undefined ? {} : { lowRange }),
+      ...(drive ? { drive } : {}),
+    }),
+  );
+
 export const admitDrive = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]): DriveAdmission => {
   const wiring = linkIssues(sites, fitted);
   // The part rules follow links back towards the engine, which only ends on links that are sound.
   const issues = wiring.length > 0 ? wiring : partIssues(sites, fitted);
-  return issues.length > 0 ? { ok: false, issues } : { ok: true, topology: fitted as DriveTopology };
+  return issues.length > 0
+    ? { ok: false, issues }
+    : { ok: true, topology: freezeSnapshot(fitted.map(ownedDrive)) as DriveTopology };
 };
 
 /** Reverse, as a gear of the box; the forward gears count up from one. */
