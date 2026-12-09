@@ -45,7 +45,7 @@ const GRIP_EDGE = 0.1;
 /**
  * Whether a gear's pull on the level is within `GRIP_EDGE` of what its tyres hold. Which of its driven tyres spin
  * is then settled by what the prediction leaves out, such as the drive's torque leaning the body onto one of them, so
- * a manual box's clutch may close by wheelspin or slip on until it stalls.
+ * wheelspin may bring a manual box's shaft to idle speed in time or leave its clutch slipping until the engine stalls.
  */
 const atEdgeOfGrip = ({ pullNewtons, gripNewtons }: GearTraction): boolean =>
   Math.abs(pullNewtons / gripNewtons - 1) < GRIP_EDGE;
