@@ -22,10 +22,14 @@ export const registerLayoutVehicles = (
   vehicles: readonly LayoutVehicle[],
   blockSize: number,
 ): void => {
-  for (const { wear, liquids, ...placement } of layoutVehiclePlacements(vehicles, blockSize)) {
+  for (const { wear, liquids, open, ...placement } of layoutVehiclePlacements(vehicles, blockSize)) {
     // A build whose last part left has ended, so its placement stays empty rather than being built anew.
     if (!inventory.vehicles.hasEnded(placement.placementKey)) {
-      inventory.registerVehicle(placement, [], { ...(wear && { wear }), ...(liquids && { liquids }) });
+      inventory.registerVehicle(placement, [], {
+        ...(wear && { wear }),
+        ...(liquids && { liquids }),
+        ...(open && { open }),
+      });
     }
   }
 };

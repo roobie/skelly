@@ -69,7 +69,6 @@ export const BODY_TUNING_FIXTURE: BodyTuningDef = {
   knockoutRefusal: 'Fixture knockout',
   resources: { exertion: 'fixture_exertion' },
   exertion: { sprintPerSimSecond: simRate(5), windedBelow: 10 },
-  proneEyeHeightMetres: 0.2,
   fragmentRegionHeights: { head: 0.85, torso: 0.45 },
   shockPerDamage: responses(2, 0, 0, 1),
   outerWearMultiplier: responses(1, 1, 1, 4),
