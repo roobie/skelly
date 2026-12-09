@@ -1,5 +1,6 @@
 import {
   barDamping,
+  beltGain,
   beltHeld,
   beltRate,
   brakeTorque,
@@ -140,6 +141,8 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   // share whatever the others have to grip with.
   let reading: DriveReading | undefined;
   let torques: readonly number[] = [];
+  /** How many times the torque it is given each wheel passes to the ground this step: a track's, through its band. */
+  let gains: readonly number[] = [];
   const idle = idleFor(car);
   const sideDamping = SIDE_SLIP_SHARE / car.wheels.length;
   const trackSides = car.wheels.map(({ trackSide }) => trackSide);
@@ -401,16 +404,19 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   };
 
   /**
-   * The torque the drive turns one wheel with, and the torque of its rolling resistance and brakes that holds it back, in
+   * The torque `drive` turns one wheel with, and the torque of its rolling resistance and brakes that holds it back, in
    * newton metres. The brakes hold what their parts state, whatever the build weighs
-   * (`packages/engine/src/core/vehicleBrakes.ts`, `brakesOf`).
+   * (`packages/engine/src/core/vehicleBrakes.ts`, `brakesOf`). A sprocket drives and brakes its track's band, which
+   * passes the whole of both to the ground through the wheels it rests on (`packages/engine/src/core/vehicleWheel.ts`,
+   * `beltGain`).
    */
-  const wheelTorques = (input: DriveInput, index: number): WheelTorques => {
+  const wheelTorques = (input: DriveInput, index: number, drive = torques[index] ?? 0): WheelTorques => {
     // Rolling resistance is a deceleration: a force on the car's whole weight at this wheel's share, held at the rim.
     const rolling = driveline.rollingDecel * shares[index]! * car.massKg * radii[index]!;
+    const gain = gains[index] ?? 1;
     return {
-      drive: torques[index] ?? 0,
-      held: rolling + brakeTorque(car.brakes[index]!, input.brake, input.handbrake),
+      drive: drive * gain,
+      held: rolling + brakeTorque(car.brakes[index]!, input.brake, input.handbrake) * gain,
     };
   };
 
@@ -603,6 +609,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       const isGrounded = (index: number) => contacts.some((contact) => contact.index === index);
       // A wheel the belt holds is on the ground as far as the gearbox is concerned: the belt is.
       const onBelt = (index: number) => beltHeld(trackSides, index, isGrounded);
+      gains = car.wheels.map((_, index) => beltGain(trackSides, radii, index, isGrounded));
       reading = powertrain?.step(demand, spinRates, weights, onBelt);
       torques = reading?.torques ?? [];
       const grabs = contacts.map(
@@ -617,8 +624,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
         const driven = reading.torques;
         torques = coupled(driven, (index, drive) => {
           const belt = grounds[index] ? undefined : beltOf(index, isGrounded);
-          const { held } = wheelTorques(input, index);
-          return belt ?? stepWheel(index, grounds[index], { drive, held }).rate;
+          return belt ?? stepWheel(index, grounds[index], wheelTorques(input, index, drive)).rate;
         });
       }
       spinFreeWheels(input, isGrounded);

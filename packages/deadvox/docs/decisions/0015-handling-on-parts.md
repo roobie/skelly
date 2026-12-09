@@ -126,7 +126,12 @@ The part a wheel rests on carries the brake, and only that part
 (`packages/engine/src/core/vehicleBrakes.ts`, `brakesOf`): a brake further down the chain
 would hold a bogie's beam, not a wheel. The handbrake is a second torque on the same part,
 so it holds the axle whose part states it and no other; a rule that reads the driven
-wheels instead would put a front-driven car's handbrake on its front. Which parts a build
+wheels instead would put a front-driven car's handbrake on its front. A sprocket's brake
+holds its track's band as one, so the band carries all of it to the ground through the
+wheels it rests on, as it carries the drive (`packages/engine/src/core/vehicleWheel.ts`,
+`beltGain`): shared out to every wheel the band runs under and kept only where each touches,
+it would stop a tracked build by how much of its band touched, not by what its parts
+state. Which parts a build
 carries is the build's to say, so a build that drives is checked whole for a pedal brake and
 a handbrake on parts its wheels or tracks rest on
 (`packages/engine/src/core/vehicleBlueprint.ts`, `brakeIssues`): one without could not

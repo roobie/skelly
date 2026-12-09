@@ -63,6 +63,7 @@ export {
   tyreSlip,
 } from './core/vehicleTyres.ts';
 export {
+  beltGain,
   beltHeld,
   beltRate,
   groundedTrackMates,

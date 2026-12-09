@@ -1,6 +1,6 @@
 import { simSeconds } from '@skelly/engine/sim';
-import type { DrivePlan, WheelBrake } from '@skelly/engine/vehicles';
-import type { CarModel, WheelFitting } from '../src/debug/driveSpike/carModel.ts';
+import { brakesOf, type DrivePlan, type WheelBrake } from '@skelly/engine/vehicles';
+import { type CarModel, laidTrack, type WheelFitting } from '../src/debug/driveSpike/carModel.ts';
 import type { ParkedCar } from './driveSpikeSupport.ts';
 import { GROUND_BLOCK } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
@@ -46,6 +46,45 @@ const POWERTRAIN: Pick<DrivePlan, 'engine' | 'gearbox'> = {
 };
 const FINAL_DRIVE = 9;
 
+/** What a fixture's hull gives its model: one box over its running gear, its mass and inertia spread over it. */
+const hullOf = (massKg: number, zs: readonly number[], reachMetres: number) => {
+  const halfLength = (Math.max(...zs) - Math.min(...zs)) / 2 + reachMetres;
+  const middle = (Math.max(...zs) + Math.min(...zs)) / 2;
+  const hull = [{ min: [-0.85, 0.35, middle - halfLength], max: [0.85, 1.4, middle + halfLength] }] as const;
+  const [width, height, length] = [1.7, 1.05, 2 * halfLength];
+  return {
+    massKg,
+    centreOfMass: [0, 0.6, middle],
+    inertiaDiagonal: [
+      (massKg / 12) * (height * height + length * length),
+      (massKg / 12) * (width * width + length * length),
+      (massKg / 12) * (width * width + height * height),
+    ],
+    hullBoxes: hull,
+    boxes: hull,
+    beams: [],
+    bars: [],
+  } satisfies Partial<CarModel>;
+};
+
+/** The fixture's powertrain driving `legs` legs, each with an equal share of the drive through its own differential. */
+const driveOf = (legs: number): DrivePlan | undefined =>
+  legs === 0
+    ? undefined
+    : {
+        ...POWERTRAIN,
+        legs: Array.from({ length: legs }, (_, leg) => ({
+          fittingId: `leg-${leg}`,
+          share: 1 / legs,
+          finalDrive: FINAL_DRIVE,
+          carries: new Set<string>(),
+        })),
+        couplings: [],
+      };
+
+/** Where a fixture is parked: on the flat ground of `GROUND_BLOCK`. */
+const PLACEMENT: ParkedCar['placement'] = { position: [0, (GROUND_BLOCK + 1) * scale.blockSize, 0], yaw: 0 };
+
 /**
  * A car of one hull box and a wheel at each end of each axle, its mass and inertia spread over the hull, parked on the
  * flat ground of `GROUND_BLOCK`. Every driven axle takes an equal share of the drive through its own differential.
@@ -55,6 +94,8 @@ export const fixtureCar = ({
   massKg,
   axles,
 }: FixtureCar): Pick<ParkedCar, 'blueprint' | 'model' | 'placement'> => {
+  const driven = axles.flatMap(({ driven: isDriven }, index) => (isDriven ? [index] : []));
+  const legOf = new Map(driven.map((axle, leg) => [axle, leg]));
   const wheels = axles.flatMap(({ z, steered = false }, index) =>
     [HALF_TRACK_METRES, -HALF_TRACK_METRES].map(
       (x, side): WheelFitting => ({
@@ -66,51 +107,87 @@ export const fixtureCar = ({
         tyre: TYRE,
         spins: true,
         steered,
-        leg: undefined,
+        leg: legOf.get(index),
         sprung: true,
       }),
     ),
   );
-  const driven = axles.flatMap(({ driven: isDriven }, index) => (isDriven ? [index] : []));
-  const legOf = new Map(driven.map((axle, leg) => [axle, leg]));
-  const zs = axles.map(({ z }) => z);
-  const halfLength = (Math.max(...zs) - Math.min(...zs)) / 2 + RADIUS_METRES;
-  const middle = (Math.max(...zs) + Math.min(...zs)) / 2;
-  const hull = [{ min: [-0.85, 0.35, middle - halfLength], max: [0.85, 1.4, middle + halfLength] }] as const;
-  const [width, height, length] = [1.7, 1.05, 2 * halfLength];
   const model: CarModel = {
-    massKg,
-    centreOfMass: [0, 0.6, middle],
-    inertiaDiagonal: [
-      (massKg / 12) * (height * height + length * length),
-      (massKg / 12) * (width * width + length * length),
-      (massKg / 12) * (width * width + height * height),
-    ],
-    hullBoxes: hull,
-    boxes: hull,
-    wheels: wheels.map((wheel, index) => ({ ...wheel, leg: legOf.get(Math.floor(index / 2)) })),
-    drive:
-      driven.length === 0
-        ? undefined
-        : {
-            ...POWERTRAIN,
-            legs: driven.map((axle) => ({
-              fittingId: `axle-${axle}`,
-              share: 1 / driven.length,
-              finalDrive: FINAL_DRIVE,
-              carries: new Set<string>(),
-            })),
-            couplings: [],
-          },
-    beams: [],
-    bars: [],
+    ...hullOf(
+      massKg,
+      axles.map(({ z }) => z),
+      RADIUS_METRES,
+    ),
+    wheels,
+    drive: driveOf(driven.length),
     brakes: wheels.map((_, index) => axles[Math.floor(index / 2)]!.brake),
   };
-  return {
-    blueprint: name,
-    model,
-    placement: { position: [0, (GROUND_BLOCK + 1) * scale.blockSize, 0], yaw: 0 },
+  return { blueprint: name, model, placement: PLACEMENT };
+};
+
+/** How a fixture's tracks are braked: the torque each sprocket's brakes hold its band with, as a part states it. */
+export interface FixtureSprocket {
+  readonly torqueNewtonMetres: number;
+  readonly handbrakeNewtonMetres: number;
+}
+
+/** A track's road wheels along the car, which stand on the ground, and its sprocket and idler, raised clear of it. */
+const ROAD_WHEEL_ZS = [-1.6, -0.8, 0, 0.8, 1.6] as const;
+const SPROCKET_Z = 2.3;
+const RAISED_METRES = 0.3;
+const SPROCKET_RADIUS_METRES = 0.25;
+
+/**
+ * A build on two tracks, one each side, each driven by its own sprocket, its mass and inertia spread over the hull,
+ * parked on the flat ground of `GROUND_BLOCK`. Each band runs under five road wheels on the ground and rises to a
+ * sprocket ahead and an idler behind, smaller and raised clear of it, so the band rests on only some of the wheels it
+ * runs under (`packages/deadvox/src/debug/driveSpike/carModel.ts`, `laidTrack`). The sprocket's brakes hold the band as
+ * one, shared among its wheels as a build's are (`packages/engine/src/core/vehicleBrakes.ts`, `brakesOf`).
+ */
+export const fixtureTracked = (
+  massKg: number,
+  sprocket: FixtureSprocket,
+): Pick<ParkedCar, 'blueprint' | 'model' | 'placement'> => {
+  const sides = [
+    { x: HALF_TRACK_METRES, trackSide: 1 },
+    { x: -HALF_TRACK_METRES, trackSide: -1 },
+  ] as const;
+  /** A wheel the band runs under: a road wheel on the ground, or a sprocket or an idler raised clear of it. */
+  const rim = (axle: WheelFitting['axle'], radius: number, sprung: boolean) => ({
+    axle,
+    rollingRadiusMetres: radius,
+    widthMetres: 0.4,
+    massKg: 20,
+    tyre: TYRE,
+    spins: true,
+    steered: false,
+    sprung,
+  });
+  const bands = sides.map(({ x, trackSide }, leg) =>
+    laidTrack(
+      [
+        rim([x, RADIUS_METRES + RAISED_METRES, SPROCKET_Z], SPROCKET_RADIUS_METRES, false),
+        ...ROAD_WHEEL_ZS.map((z) => rim([x, RADIUS_METRES, z], RADIUS_METRES, true)),
+        rim([x, RADIUS_METRES + RAISED_METRES, -SPROCKET_Z], SPROCKET_RADIUS_METRES, false),
+      ].map((wheel, at): WheelFitting => ({ ...wheel, fittingId: `track-${leg}-${at}`, leg, trackSide })),
+      60,
+    ),
+  );
+  const wheels = bands.flat();
+  const placed = sides.flatMap((_, leg) => [
+    { id: `sprocket-${leg}`, supportedBy: [], brake: sprocket },
+    { id: `track-${leg}`, supportedBy: [`sprocket-${leg}`] },
+  ]);
+  const model: CarModel = {
+    ...hullOf(massKg, [SPROCKET_Z, -SPROCKET_Z], SPROCKET_RADIUS_METRES),
+    wheels,
+    drive: driveOf(sides.length),
+    brakes: brakesOf(
+      placed,
+      bands.flatMap((stations, leg) => stations.map(() => `track-${leg}`)),
+    ),
   };
+  return { blueprint: `fixture tracked build of ${massKg} kg`, model, placement: PLACEMENT };
 };
 
 /**
@@ -128,6 +205,10 @@ export const fixtureHatch = (massKg: number): Pick<ParkedCar, 'blueprint' | 'mod
     ],
   });
 
-/** The deceleration the car's pedal brakes give it on their own, in metres a second squared. */
-export const pedalDecel = ({ model }: Pick<ParkedCar, 'model'>): number =>
-  model.brakes.reduce((sum, { pedal }) => sum + pedal, 0) / RADIUS_METRES / model.massKg;
+/**
+ * The deceleration the car's brakes give it on their own, the pedal fully down or the handbrake on, in metres a second
+ * squared: the force they hold its wheels with at their rims over its mass.
+ */
+export const brakeDecel = ({ model }: Pick<ParkedCar, 'model'>, applied: keyof WheelBrake): number =>
+  model.brakes.reduce((sum, brake, index) => sum + brake[applied] / model.wheels[index]!.rollingRadiusMetres, 0) /
+  model.massKg;

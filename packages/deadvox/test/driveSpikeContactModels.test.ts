@@ -19,7 +19,7 @@ import {
   staticLoadShares,
   wheelbaseOf,
 } from '../src/debug/driveSpike/vehicleFrame.ts';
-import { fixtureCar, fixtureHatch, pedalDecel, RADIUS_METRES } from './driveSpikeFixtureCar.ts';
+import { brakeDecel, fixtureCar, fixtureHatch, fixtureTracked, RADIUS_METRES } from './driveSpikeFixtureCar.ts';
 import {
   api,
   cruise,
@@ -688,7 +688,7 @@ describe('braking', () => {
   it('raycast: takes a build further to stop from the same speed with a load aboard, on the same brakes', () => {
     const loadedShare = 1.5;
     const loaded = fixtureHatch(empty.model.massKg * loadedShare);
-    expect(pedalDecel(empty), 'stops within grip').toBeLessThan(GRAVITY / 2);
+    expect(brakeDecel(empty, 'pedal'), 'stops within grip').toBeLessThan(GRAVITY / 2);
     // Brakes that hold the wheels by torque stop a load further in proportion to its mass, and ones that slid the tyres
     // would stop it no further at all, so a load must take it well past half that way.
     expect(stoppingMetres(loaded)).toBeGreaterThan((stoppingMetres(empty) * (1 + loadedShare)) / 2);
@@ -712,7 +712,29 @@ describe('braking', () => {
     expect(coasting).toBeGreaterThan(0);
     // The pedal adds its own deceleration to what the car loses coasting; a brake that came on by itself would leave
     // less than half of it between the two.
-    expect(slowedBy(empty, { brake: 1 }) - coasting).toBeGreaterThan(pedalDecel(empty) / 2);
+    expect(slowedBy(empty, { brake: 1 }) - coasting).toBeGreaterThan(brakeDecel(empty, 'pedal') / 2);
+  });
+
+  it('raycast: brakes a tracked build as hard as its sprockets hold its bands, though the bands rest on only some of their wheels', () => {
+    const tracked = fixtureTracked(6000, { torqueNewtonMetres: 3600, handbrakeNewtonMetres: 2400 });
+    const parked = park({ car: tracked, contact: 'raycast', surface: 'ramps' });
+    const lifted = parked.wheelPoses().filter(({ inContact }) => !inContact).length;
+    parked.dispose();
+    expect(lifted, 'wheels of the bands off the ground at rest').toBeGreaterThan(0);
+    const coasting = slowedBy(tracked, {});
+    // The brakes act on the band, which carries their whole force to the ground through the wheels it rests on; a brake
+    // shared out to the wheels in the air would lose their part of it. The tenth allowed below the figure covers what the
+    // wheels' own spin takes of the brakes; the share of the wheels in the air is far more than that.
+    for (const [applied, input] of [
+      ['pedal', { brake: 1 }],
+      ['handbrake', { handbrake: true }],
+    ] as const) {
+      const figure = brakeDecel(tracked, applied);
+      expect(figure, `the ${applied} stops it within grip`).toBeLessThan(GRAVITY / 2);
+      const braked = slowedBy(tracked, input) - coasting;
+      expect(braked, applied).toBeGreaterThan(figure * 0.9);
+      expect(braked, applied).toBeLessThan(figure * 1.1);
+    }
   });
 
   it('raycast: stops the wheels of the axle whose part has the handbrake, and leaves the driven wheels it does not reach rolling', () => {

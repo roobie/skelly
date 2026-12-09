@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  beltGain,
   beltHeld,
   beltRate,
   groundedTrackMates,
@@ -55,6 +56,25 @@ describe('wheelStep', () => {
     expect(beltHeld(sides, 2, onlyFirst), 'a lifted wheel of a wholly lifted track').toBe(false);
     expect(beltHeld(sides, 4, onlyFirst), 'a lifted wheel of no track').toBe(false);
     expect(groundedTrackMates(sides, 1, onlyFirst)).toEqual([0]);
+  });
+
+  it("passes a track's whole force to the ground through the wheels its band rests on, whichever of them touch", () => {
+    // One track of four wheels of unlike radius, a wheel of no track and a track of two in the air.
+    const sides = [1, 1, 1, 1, undefined, -1, -1];
+    const radii = [0.25, 0.4, 0.4, 0.3, 0.35, 0.4, 0.4];
+    const share = 100;
+    const trackForce = [0, 1, 2, 3].reduce((sum, wheel) => sum + share / radii[wheel]!, 0);
+    for (const resting of [[0], [1, 2], [0, 3], [0, 1, 2, 3]]) {
+      const grounded = (index: number) => resting.includes(index) || index === 4;
+      const gains = sides.map((_, index) => beltGain(sides, radii, index, grounded));
+      const force = [0, 1, 2, 3].reduce((sum, wheel) => sum + (share * gains[wheel]!) / radii[wheel]!, 0);
+      expect(force, `resting on ${resting}`).toBeCloseTo(trackForce);
+      for (const wheel of [0, 1, 2, 3].filter((index) => !resting.includes(index))) {
+        expect(gains[wheel], `lifted wheel ${wheel}`).toBe(0);
+      }
+      expect(gains[4], 'a wheel of no track').toBe(1);
+      expect(gains.slice(5), 'a track wholly in the air').toEqual([1, 1]);
+    }
   });
 
   it('never adds energy to the wheel and the car beyond what the drive puts in', () => {

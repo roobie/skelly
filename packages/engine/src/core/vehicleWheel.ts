@@ -111,6 +111,34 @@ export const groundedTrackMates = (
     ? []
     : trackSides.flatMap((side, other) => (side === trackSides[index] && grounded(other) ? [other] : []));
 
+/**
+ * How many times the torque it is given a wheel of a track passes to the ground. A track's sprocket drives and brakes
+ * the band, not a wheel, and the drive and the brakes give every wheel the band runs under the same share of it; the
+ * band carries the whole of that to the ground as one force along it, through the wheels it rests on there. Each of
+ * those passes an even part of the band's force, which at its own radius is this many times its share, and a wheel the
+ * band has lifted passes none, so the band pushes as hard whichever of its wheels touch. A wheel of no track, or of a
+ * track wholly in the air, passes what it is given.
+ */
+export const beltGain = (
+  trackSides: readonly (number | undefined)[],
+  radii: readonly number[],
+  index: number,
+  grounded: (index: number) => boolean,
+): number => {
+  const resting = groundedTrackMates(trackSides, index, grounded).length;
+  if (resting === 0) {
+    return 1;
+  }
+  if (!grounded(index)) {
+    return 0;
+  }
+  const leverage = trackSides.reduce<number>(
+    (sum, side, wheel) => (side === trackSides[index] ? sum + 1 / radii[wheel]! : sum),
+    0,
+  );
+  return (radii[index]! * leverage) / resting;
+};
+
 /** Whether the ground holds a wheel, directly or through the belt of its track: the belt is on the ground if any of its wheels is. */
 export const beltHeld = (
   trackSides: readonly (number | undefined)[],

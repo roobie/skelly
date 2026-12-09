@@ -20,7 +20,8 @@ type Fitting = Pick<PlacedFitting, 'id' | 'supportedBy' | 'brake'>;
  * Each wheel's brakes. `turning` names, per wheel, the fitting that turns with it: itself, or for a wheel or a belt
  * station of a track, the track, which a brake on its sprocket holds as one band. A brake works at the hub, so it holds
  * what rests on its part itself and nothing further down the chain: a braked axle that carries braked struts does not
- * brake their wheels twice. A part's brake is shared evenly among the wheels it holds.
+ * brake their wheels twice. A part's brake is shared evenly among the wheels it holds; a track's band passes the whole
+ * of it to the ground through the wheels it rests on (`packages/engine/src/core/vehicleWheel.ts`, `beltGain`).
  */
 export const brakesOf = (placed: readonly Fitting[], turning: readonly (string | undefined)[]): WheelBrake[] => {
   const supports = new Map(placed.map(({ id, supportedBy }) => [id, supportedBy]));
