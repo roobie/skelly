@@ -38,10 +38,11 @@ local occupants = {
 // A class's cells lean away from the shelter, so the first days' trips are short and the best finds are far.
 local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800, 1]] };
 {
+  beyond:: beyond,
   pools: [
-    // The one armoury and the one closed laboratory are the land's two great prizes, so every run has each once.
+    // The one closed laboratory is one of the land's two great prizes, so every run has it once; the other, the one
+    // armoury, stands in the military complex.
     pool('holdout_very_high_value', [
-      { ref: site('military_armoury'), weight: 1, atLeast: 1, atMost: 1 },
       { ref: site('laboratory_research_block'), weight: 1, atLeast: 1, atMost: 1 },
       { ref: site('military_supply_depot'), weight: 2, atMost: 1 },
       { ref: site('medical_health_centre'), weight: 2, atMost: 1 },
@@ -78,12 +79,14 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
       { ref: outbuilding('outhouse'), weight: 1 },
     ]),
   ],
+  // The edge of the land's grid of destination cells, which the fill fills and a large site takes whole cells of.
+  cellMetres:: 100,
   fill: {
     kind: 'fill',
     id: 'land',
-    cellMetres: 100,
+    cellMetres: $.cellMetres,
     mix: [
-      { pool: 'holdout_very_high_value', count: 5, distance: beyond(250, 350), occupants: occupants.intense },
+      { pool: 'holdout_very_high_value', count: 4, distance: beyond(250, 350), occupants: occupants.intense },
       { pool: 'holdout_high_value', count: 10, distance: beyond(150, 250), occupants: occupants.busy },
       { pool: 'holdout_small_works', count: 9, occupants: occupants.posts },
       { pool: 'rural_plots', count: 16, occupants: occupants.moderate },

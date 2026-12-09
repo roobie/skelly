@@ -11,6 +11,7 @@ read_if:
   - you're changing where building materials come from, or what the scenario guarantees
   - you're changing Holdout's home compound, or what shares the plant's grid
   - you're changing the destination classes, their counts, occupants or the destinations-look fixture
+  - you're designing or changing a large site, such as the military complex, or its look fixture
   - you're changing Holdout's relief, its water or the overlook-look fixture
   - you're selecting Holdout phase questions or designing modular plant repair
   - you're changing the plant's housing slots, part-gated modules, housing ruin or part service, or their fixture starts
@@ -55,7 +56,8 @@ its trade used, so where to go depends on what the player lacks; see
 `docs/building-pathway.md`, "Worked example: work sites". A site keeps its tier and the tiers
 beneath it wherever it stands, so a prize far out holds the trade's best stock and not the
 land's ordinary one. The land has one armoury and one closed laboratory in every run: they are
-its two great prizes, and a run without either would have no far goal. Every other site,
+its two great prizes, and a run without either would have no far goal. The armoury stands in the
+military complex, under "Large sites", and the laboratory is drawn by a fill row's quota. Every other site,
 small posts included, is drawn by weight under a cap, so no run is all of one trade.
 
 The trades' small posts are a class of their own beside the homes, with the homes' crowd less
@@ -79,6 +81,36 @@ Keep the same landmark kinds across runs while varying their placement, contents
 approaches. Familiar functions reward learning; changed routes and circumstances keep
 that knowledge from becoming a memorised itinerary. The unique power plant remains a
 landmark rather than a random substitute for another kind of home resource.
+
+## Large sites
+
+A large site is one compound that takes a whole fill cell: a perimeter round a couple of big
+buildings and some small ones, on one authored plan. It keeps cell containment: it takes a cell
+nothing else reaches into and stays inside it, so it never consumes a neighbour, and the fill builds
+nothing else there. Its cell is the fill's, one cell size authored once for both; see
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `cellMetres`. Its buildings are
+the trades' own work sites, so their loot and spawn markers are those sites' own, and its yard stands
+occupants of its own. Each building is its own layout building on its own levelled lot, by the rule
+under "Relief"; how the site finds land that takes them all is
+`docs/decisions/0010-composed-sites.md`, "Compound asks".
+
+Every large site's plan starts from references, real places and games alike, taken as patterns and
+never as a copy of one base or one level: references make a site plausible, and its play comes from
+choosing which patterns to keep. The other large sites follow #2350.
+
+The military complex is the first: the army's camp behind a chain-link fence. Its plan follows how
+garrison compounds are laid out: a living half by the main gate, with a guardhouse beside the road in
+and barracks round an open square; a working half at the back, with the motor pool's shed, its
+vehicle park and fuel point, and the depot; the arms behind a fence of their own in the corner
+farthest from the barracks; and a vehicle gate of its own into the motor pool. Those patterns are
+chosen for play. The sight line from the main gate crosses open ground to the armoury's inner fence,
+so the prize is seen before it is reached. The parked vehicles give cover on the way in from the
+motor-pool gate, so there is more than one way in. The one armoury stands in the complex rather than
+alone in a cell, so the great prize sits behind the complex's garrison. See
+`mods/skelly.deadvox.scenario.holdout/holdout-military-complex.libsonnet`, and
+`test/militaryComplex.test.ts` for the properties that it takes one whole cell, that its perimeter is
+shut but for its gates, and that every building's entrance is reachable through each gate alone. To review it by eye, use
+`mods/skelly.deadvox.scenario.holdout.military-complex-look/README.md`, "Holdout military complex look".
 
 ## Site placement and the start
 

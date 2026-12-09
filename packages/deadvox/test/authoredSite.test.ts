@@ -1032,6 +1032,11 @@ describe('authored layout acceptance', () => {
       'outside site bounds',
     );
   });
+  it('rejects a yard reaching outside the bounds', () => {
+    const fixture = acceptedSiteFixture();
+    const { x0, z0, x1, z1 } = fixture.bounds;
+    invalid({ ...fixture, yards: [{ x0, z0, x1: x1 + 1, z1 }] }, 'outside site bounds');
+  });
   it('checks the track width, not only its centreline, against bounds', () => {
     const fixture = acceptedSiteFixture();
     const { x1, z0, z1 } = fixture.bounds;
@@ -1202,6 +1207,51 @@ it('keeps trees out of an authored building covered by woodland', () => {
   expect(rectsOverlap(buildingInBlocks, witness.bounds)).toBe(true);
   expect(site.trees.length).toBeGreaterThan(0);
   expect(site.trees.some((tree) => rectsOverlap(buildingInBlocks, tree.bounds))).toBe(false);
+});
+
+it("keeps trees off a layout's yard while the woodland round it still grows", () => {
+  const ridge = registry.layouts.get('hunting_cabins')!;
+  const { bounds } = ridge;
+  const woodland: SiteLayoutDef = {
+    ...ridge,
+    id: 'yard-in-woodland-fixture',
+    buildings: [],
+    tracks: [],
+    actors: [],
+    woodlands: [
+      {
+        polygon: [
+          [bounds.x0, bounds.z0],
+          [bounds.x1, bounds.z0],
+          [bounds.x1, bounds.z1],
+          [bounds.x0, bounds.z1],
+        ],
+        profile: 'woodland',
+      },
+    ],
+  };
+  // The middle half of the land each way, so trees can stand both inside and around it.
+  const quarterX = (bounds.x1 - bounds.x0) / 4;
+  const quarterZ = (bounds.z1 - bounds.z0) / 4;
+  const yard = {
+    x0: bounds.x0 + quarterX,
+    z0: bounds.z0 + quarterZ,
+    x1: bounds.x1 - quarterX,
+    z1: bounds.z1 - quarterZ,
+  };
+  const yardInBlocks = {
+    x0: yard.x0 / scale.blockSize,
+    x1: yard.x1 / scale.blockSize,
+    z0: yard.z0 / scale.blockSize,
+    z1: yard.z1 / scale.blockSize,
+  };
+  const seed = 73;
+  const inYard = (grown: AuthoredSite) => grown.trees.filter((tree) => rectsOverlap(yardInBlocks, tree.bounds));
+  // Without the yard the woodland grows there, so the yard alone clears it.
+  expect(inYard(new AuthoredSite(seed, registry, scale, woodland)).length).toBeGreaterThan(0);
+  const site = new AuthoredSite(seed, registry, scale, { ...woodland, yards: [yard] });
+  expect(site.trees.length).toBeGreaterThan(0);
+  expect(inYard(site)).toEqual([]);
 });
 
 it('grounds the exported ridge lots, track and slope trees with order-independent overlapping profiles', () => {
