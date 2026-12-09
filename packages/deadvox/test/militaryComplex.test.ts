@@ -69,10 +69,13 @@ type Gate = World['record']['gates'][number];
 
 type Mark = (x: number, z: number) => void;
 
-/** Every block of the children that stands in a body's courses. Furniture is air, doors and parked hulks alike. */
+/**
+ * Every block of the children that stands in a body's courses over the child's own levelled floor. Furniture is air,
+ * doors and parked hulks alike.
+ */
 const markChildren = ({ children }: World, mark: Mark) => {
-  const groundCourse = scenario.ground * PER_METRE;
   for (const { building } of children) {
+    const groundCourse = building.position[1] * PER_METRE;
     const { template, origin, turn } = placementOf(registry, building);
     const [sx, sy, sz] = template.size;
     // The template's layers that stand in a body's courses above the ground course.

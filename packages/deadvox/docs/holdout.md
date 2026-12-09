@@ -2,6 +2,7 @@
 read_if:
   - you're designing or implementing Holdout's world, encounters or progression
   - you're changing Holdout's power plant, wave attention or high-ground threats
+  - you're changing Holdout's wave pacing, its wave roster or where waves arrive
   - you're changing group-level light sensing or source habituation
   - you're changing the floodlight, how far it draws waves or where the home compound mounts it
   - you're authoring Holdout PoIs or deciding what varies between runs
@@ -11,6 +12,7 @@ read_if:
   - you're changing Holdout's home compound, or what shares the plant's grid
   - you're changing the destination classes, their counts, occupants or the destinations-look fixture
   - you're designing or changing a large site, such as the military complex, or its look fixture
+  - you're changing Holdout's relief, its water or the overlook-look fixture
   - you're selecting Holdout phase questions or designing modular plant repair
   - you're changing a P1 mechanism (housing slots, part-gated modules, ruin, part service) or its fixture start
   - you're authoring part condition gates, seeded failures or plant service jobs
@@ -89,8 +91,10 @@ nothing else reaches into and stays inside it, so it never consumes a neighbour,
 nothing else there. Its cell is the fill's, one cell size authored once for both; see
 `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `cellMetres`. Its buildings are
 the trades' own work sites, so their loot and spawn markers are those sites' own, and its yard stands
-occupants of its own. Each building is its own layout building, so each keeps its own lot once the
-ground has relief (#481). See `docs/decisions/0010-composed-sites.md`, "Compound asks".
+occupants of its own. Each building is its own layout building on its own levelled lot, by the rule
+under "Relief", so the plan needs no cell-wide pad; where the land will not take every building, the
+site tries another turn and then another cell. See
+`docs/decisions/0010-composed-sites.md`, "Compound asks".
 
 Every large site's plan starts from references, real places and games alike, taken as patterns and
 never as a copy of one base or one level: references make a site plausible, and its play comes from
@@ -135,6 +139,30 @@ lies inside the destination's envelope and not in the road between destinations.
 A literal joins the destination catalogue only once the support proof holds it, because
 an unheld cell falls in a later cascade. Rural eligibility is a second gate, not permission
 to bypass that proof. `test/buildingSupport.test.ts`, "reports support and rural eligibility for every Holdout admission candidate", keeps the evidence current.
+
+## Relief
+
+The land is rolling hills cut by a valley or two, with a ridge line or two, about ten to twenty metres from valley
+floor to crest, with ponds and a small lake in its hollows. Relief shapes the routes and views between destinations, and
+what is placed later, large sites, roads and land cover, is fitted to it rather than fighting it. All open ground stays
+a walk, the slopes where a building's level lot meets the land included, because the player and the waves both cross
+the land on foot; climbing belongs to what is built on it, see "Contested height".
+
+The relief is drawn per seed into the layout's terrain, so each run's land differs and the site's one terrain consumer
+reads it. The home and the bounds' edge band keep calm ground, so the start's spot always levels and edge arrivals and
+the land's meeting with the world around it stay level. Every building and its parked vehicles stand on a floor levelled
+from the land within the foundation tolerance, with ground round the lot a walker can climb: the same test layout
+validation applies, so a composed site never fails its own validation, and a building that would need deeper cut or
+fill or a steeper blend finds another spot or leaves its cell empty. The plant stores, a place ask with no calm ground
+of their own, keep a distance band from the shelter that reaches into the shelter's calm ground, so some of their tries
+always fall on level land.
+
+The shape, its counts, its steepness and its water are content; see
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `relief`; why a composed site draws it
+this way is `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Relief". A form or body that finds no place is
+left out, and the map's seed sweep flags the seed. The landforms are sized to Holdout's land, so a look that shrinks
+its bounds leaves the relief out. The `skelly.deadvox.scenario.holdout.overlook-look` fixture starts on
+a crest over water, and `test/holdoutRelief.test.ts` sweeps the properties across seeds.
 
 ## Shelter plot
 
@@ -298,6 +326,31 @@ housing failed: both would replace a shared, understandable consequence with a s
 rule.
 
 ## Waves and attention
+
+Holdout's waves come from a seeded wave director: a small probe most nights and a big wave
+every few days, each spending a share of a threat that grows with the run; see
+`docs/decisions/0010-composed-sites.md`, "Wave director", and
+`mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
+
+- **Night first, then any time.** For the first five days every wave waits for night and
+  lands on the night of its own day. After that a wave is due at any hour, small hours
+  included, and arrives when due, day or night. Daylight starts as a break from new
+  arrivals for scavenging and building, and its ending makes a defended home meet pressure
+  during excursions too. Surviving waves and local enemies keep the early days from being
+  safe.
+- **Probes from the first night, big waves later.** The first probe comes on the first
+  night, and the first big wave no earlier than three days into the run, so the pressure
+  starts at once while a preparation window before a real threat remains.
+- **Mixed waves move per kind.** Each kind in a wave moves as its own group from one shared
+  release point towards one shared target, so fast kinds arrive ahead of slow ones. This
+  reuses the horde model unchanged and gives a wave a vanguard.
+- **Loot-bearing shamblers join waves.** The military, medic, worker and farmer shamblers
+  come with their pockets, priced like shamblers because they fight like them; military
+  ones unlock later. Their pockets reward fighting a wave, but must not make defending
+  home an easier replacement for specialist-site raids.
+- **Arrival sides are drawn uniformly.** Holdout has an arrival anchor on each side of its
+  land, and each wave draws one independently, so a side may repeat. This is provisional,
+  kept simple until a procedural pattern of sides replaces it (#2340).
 
 The plant anchors both the player's investment and wave attraction. Waves remain the
 forcing function because they come regardless of optional PoI fights, and the plant
@@ -596,4 +649,4 @@ and enemy capabilities belong in content. Code supplies the validated mechanisms
 than selecting behaviour by Holdout-specific IDs; see `PILLARS.md`, "Content forward compatibility".
 For the scenario and wave authoring boundaries, see
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`, and
-`mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`.
+`mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.

@@ -1,7 +1,8 @@
 import { buildRegistry, type ContentSource } from '@skelly/engine/content';
+import { authoredLayoutIssues } from '@skelly/engine/internal/core/authoredLayout.ts';
 import { buildingFootprint, layoutBuildingSite, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
-import { lotOf } from '@skelly/engine/internal/core/authoredTerrain.mjs';
+import { lotOf, profileHeight } from '@skelly/engine/internal/core/authoredTerrain.mjs';
 import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import {
@@ -433,6 +434,22 @@ it('resolves anchors once and gives each wave a named anchor cell without append
   expect(appended.eventRules.slice(0, resolved.eventRules.length)).toEqual(resolved.eventRules);
 });
 
+it('keeps each side-constrained arrival anchor on its authored edge', () => {
+  const scenario = scenarioFixture();
+  scenario.anchors = (['n', 'e', 's', 'w'] as const).map((side) => ({
+    ...edgeAnchor(side),
+    kind: 'edge',
+    side,
+  }));
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const { anchors } = composeLayout(11, registry, scenario);
+  expect(anchors.n![2] * 0.5).toBe(scenario.bounds.z0);
+  expect(anchors.e![0] * 0.5).toBe(scenario.bounds.x1 - 0.5);
+  expect(anchors.s![2] * 0.5).toBe(scenario.bounds.z1 - 0.5);
+  expect(anchors.w![0] * 0.5).toBe(scenario.bounds.x0);
+});
+
 it('enforces cell-anchor clearance classes and distance rather than silently relocating it', () => {
   const scenario = scenarioFixture();
   const { registry } = load(scenario);
@@ -623,6 +640,26 @@ it.each([
     {},
     ['.waves.beats[0].within.toGameHours', 'inside the slot'],
   ],
+  [
+    'a phase deadline on a beat with no phases',
+    { beats: [{ ...wavesFixture().beats[0]!, phasesUntilGameHours: 24 }] },
+    {},
+    ['.waves.beats[0].phasesUntilGameHours', 'needs phases'],
+  ],
+  [
+    'a held window on a beat with no phases',
+    { beats: [{ ...wavesFixture().beats[0]!, heldWithin: { fromGameHours: 1, toGameHours: 2 } }] },
+    {},
+    ['.waves.beats[0].heldWithin', 'needs phases'],
+  ],
+  [
+    'a held arrival past its slot',
+    {
+      beats: [{ ...wavesFixture().beats[0]!, phases: ['night'], heldWithin: { fromGameHours: 12, toGameHours: 30 } }],
+    },
+    {},
+    ['.waves.beats[0].heldWithin.toGameHours', 'inside the slot'],
+  ],
 ] as const)('rejects a wave director with %s', (_label, change, scenarioChange, [pathEnd, message]) => {
   const scenario = withWaves(wavesFixture(change), scenarioChange);
   const { registry, issues } = load(scenario);
@@ -651,7 +688,7 @@ const roadScenario = (links: ComposedSiteDef['links']): ComposedSiteDef => {
   return {
     ...base,
     id: 'fixture_roads',
-    start: { ask: 'homestead' },
+    start: { ask: 'homestead', stand: 'door' },
     asks: [
       { kind: 'place', id: 'homestead', template: 'fixture_homestead', supplies: [] },
       {
@@ -1422,6 +1459,38 @@ it("stands a compound's plan whole in one cell in every quarter turn, a gate on 
     turns.add(record.turn);
   }
   expect(turns.size).toBe(4);
+});
+
+it("levels each of a compound's children on its own lot on a relief, as validation of its layout requires", () => {
+  // Hills steep enough across a small cell that a child left on the site's ground would need more than the tolerance.
+  const scenario = parse(ComposedSiteSchema, {
+    ...withAsks([yardAsk()], 'yard'),
+    relief: {
+      maxGrade: 0.4,
+      edgeMetres: 10,
+      aroundFixedMetres: 5,
+      attempts: 32,
+      forms: [
+        { kind: 'hill', id: 'hills', count: [4, 4], radiusMetres: [20, 30], aspect: [1, 1.3], riseMetres: [3, 5] },
+      ],
+      water: [],
+    },
+  });
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  let offGround = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const { layout, composition } = composeLayout(seed, registry, scenario);
+    expect(authoredLayoutIssues(layout, registry), `seed ${seed}`).toEqual([]);
+    layout.buildings.forEach((building, index) => {
+      const { x0, z0, x1, z1 } = buildingFootprint(registry, building);
+      const land = profileHeight(layout, (x0 + x1) / 2, (z0 + z1) / 2);
+      if (composition.buildings[index]?.role === 'compound' && Math.abs(land - scenario.ground) > 1) {
+        offGround += 1;
+      }
+    });
+  }
+  expect(offGround, 'some child stands where the site ground would not level it').toBeGreaterThan(0);
 });
 
 it.each([
