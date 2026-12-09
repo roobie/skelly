@@ -163,8 +163,8 @@ and no ask, count or guarantee depends on it, while a refused site would lose a 
 smallest draw has no room even on empty land is different: it is an authoring mistake that would leave its scenery
 missing on every seed, so validation refuses it. Validation reads the same room the drawing places a form in, so it
 admits no hill or water row that has no room. See `packages/engine/src/core/composeRelief.ts`, `roundClaim` and
-`reliefIssues`. The edge band
-keeps edge arrivals level and stops the blend to natural ground making a wall; the calm ground keeps a fixed spot level
+`reliefIssues`. It does not judge a water row's depth, because the level a body settles at reads the drawn terrain and
+the ground's noise, which only a draw has. The edge band keeps edge arrivals level and stops the blend to natural ground making a wall; the calm ground keeps a fixed spot level
 on every seed. A cell anchor names its height, which ground drawn per seed cannot be held to, so a site with a relief
 refuses one.
 
