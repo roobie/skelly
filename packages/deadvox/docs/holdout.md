@@ -22,8 +22,7 @@ read_if:
 ## Design contract
 
 Holdout is an endurance scenario about building a home worth returning to and defending.
-These rules own its intended experience. P1, the plant restoration, is built; later phases
-remain intent until their own build.
+These rules own its intended experience.
 The construction playtest belongs to `SLICE-5.md`, "Settled base-building playtest rules";
 the composition architecture belongs to `docs/decisions/0010-composed-sites.md`, "Decision".
 
@@ -175,14 +174,14 @@ around, and a guaranteed pile would make every run's first days the same. The pl
 stores are guaranteed because restoring the plant needs a reachable spare; see
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
 
-The unique thermal electric power plant is the home anchor. It starts broken but is
-repairable, making restoration part of progression. Its fixed resource gives the player
-an unusually valuable reason to build around it rather than relocate. Repaired, it
-provides inexhaustible energy for increasingly ambitious electrical equipment, with
-automated laser turrets an end-game example. Inexhaustible energy does not settle output
-capacity or equipment requirements; content must define those without equating energy
-with unlimited instantaneous output. The value of the installation, not an arbitrary home designation,
-makes defending it worthwhile.
+The unique thermal electric power plant is the home anchor. It starts broken but is repairable,
+making restoration part of progression. Its fixed resource gives the player an unusually
+valuable reason to build around it rather than relocate. Repaired, it provides inexhaustible
+energy for increasingly ambitious electrical equipment, with automated laser turrets an
+end-game example. Inexhaustible energy does not settle output capacity or equipment
+requirements; content must define those without equating energy with unlimited instantaneous
+output. The value of the installation, not an arbitrary home designation, makes defending it
+worthwhile.
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.
@@ -194,14 +193,14 @@ The cross-kind rule and phased adoption belong to
 `docs/decisions/0011-lazy-part-state.md`, "Scope". Its lazy-state constraint keeps
 inspection from making every component permanent save data.
 
-Housing slots belong to the block entity, not to a pocket, so a plant's parts have one
-owner and a pocket rule can never refuse a housing its own service; see
-`packages/engine/src/core/blockEntities.ts`, `BlockEntities.housingView`, `takeHousingPart`
-and `fitHousingPart`. The blueprint, slot compatibility and initial parts are validated
-content on the kind; see `packages/engine/src/core/schema/furniture.ts`, `PartBlueprintSchema`.
-A housing's parts are lazy as `docs/decisions/0011-lazy-part-state.md`, "Decision", requires,
-and a slot a simulation event changed stays stored even once it matches its baseline again,
-because the event happened; see `packages/engine/src/core/housing.ts`, `baselinePart`. Parts
+Housing slots belong to the block entity, not to a pocket, so a plant's parts have one owner
+and a pocket rule can never refuse a housing its own service; see
+`packages/engine/src/core/blockEntities.ts`, `BlockEntities.housingView`, `takeHousingPart` and
+`fitHousingPart`. The blueprint, slot compatibility and initial parts are validated content on
+the kind; see `packages/engine/src/core/schema/furniture.ts`, `PartBlueprintSchema`. A
+housing's parts are lazy as `docs/decisions/0011-lazy-part-state.md`, "Decision", requires, and
+a slot a simulation event changed stays stored even once it matches its baseline again, because
+the event happened; see `packages/engine/src/core/blockEntities.ts`, `overrideHousing`. Parts
 move between a slot and an owner only through `packages/engine/src/core/inventory.ts`,
 `Inventory.housingTransfer`, which admits the destination before either owner changes: a
 refused fit changes neither owner and allocates nothing, and an accepted transfer leaves
@@ -216,8 +215,10 @@ fictitious generator fuel, and it joins the ordinary network rather than a plant
 `packages/engine/src/core/sitePower.ts`, `SitePower`, which wires each placement's grid
 (`holdout.md`, "Home compound"). Do not average part conditions into output: a pristine
 casing must not compensate for a ruined controller. Modules convert energy from the shared
-heat source. Whether that source caps their combined output is open, so no code caps it and
-no rule claims it unlimited; any such ceiling belongs in content. Temperature will become part of the plant's simulation, so no mechanism may assume it never will: the heat source stays a quantity a later phase can model, not a constant built into code.
+heat source. No code caps their combined output and no rule claims it unlimited; any such
+ceiling belongs in content. No mechanism may assume temperature stays outside the plant's
+simulation: the heat source stays a quantity the simulation can model, not a constant built
+into code.
 
 Each requirement has a content-authored minimum condition; omitting it means the part
 stops working only at ruin. Ruin is the lowest threshold of the same predicate, not a
@@ -229,10 +230,9 @@ condition through `packages/engine/src/math.ts` and writes nothing, preserving l
 state. A part's condition does not drop while its module runs: there is no wear by use. So
 neither inspecting nor running the plant can alter it.
 
-A module produces only while its switch is on and its parts allow it: its housing stands as
-placed, unruined and with no service job, and fails no requirement; see
-`packages/engine/src/core/sitePower.ts`, `SitePower.available`. Why that is derived
-and never saved, and why every parts, service, move or ruin change settles power at its
+Whether a module's parts let it produce is derived; see
+`packages/engine/src/core/sitePower.ts`, `SitePower.available`. Why it is derived and never
+saved, and why every parts, service, move or ruin change settles power at its
 timestamp first, belongs to `docs/electricity.md`, "Authored building wiring".
 
 Plant service takes the parts path in `DESIGN.md`, "World repair selection": one job
@@ -246,15 +246,13 @@ Start; there is no separate instant mode, and it is done at Start, so it never s
 job its review called instant. Service time is Holdout's core tension: work exposes the
 player during a lull before the next wave, while per-part times keep trivial swaps from
 inheriting heavy maintenance costs. While a service job is under way, its module does not
-run: service is a maintenance window. The playable surface is the piece's Work on review,
-`packages/presentation/src/ui/inventoryScreen.ts`, `InventoryScreen.openWorldWork`, and
-`packages/deadvox/test/partService.test.ts` walks the loop from obtaining a spare to power
-after reload.
+run: service is a maintenance window. The playable surface is the piece's Work on review;
+see `packages/presentation/src/ui/inventoryScreen.ts`, `InventoryScreen.openWorldWork`.
 
 A fit takes the spare the player picks in the review, which lists every fitting spare in
 reach; see `docs/crafting-layout.md`, "Slots are the parts review's subject". An
-automatically chosen spare hid which part went in, so a part just removed to the feet stayed
-there while another went in, and looked duplicated.
+automatically chosen spare would hide which part went in, so a part just removed to the feet
+could stay there while another went in, and look duplicated.
 
 The spare a fit takes may be held in hand at Start, which takes it from the hand; any
 other held item still refuses the job for full hands. A player naturally picks up the
@@ -304,7 +302,9 @@ understandable consequence with a second rule. See
 
 ## Plant instruments
 
-World-mounted instruments make plant state discoverable without a temporary plant screen.
+Plant instruments reflect real simulated state, and the simulation is never constrained to fit
+an invented display. World-mounted instruments make plant state discoverable without a
+temporary plant screen.
 Each housing needs its own reading because a fault in one module is not a fault in every
 source on the pooled grid. The period industrial look makes the housing read as maintainable
 machinery; its enamel, brass, ivory and incandescent treatment belongs in
@@ -362,11 +362,11 @@ comparison fallback into a claimed content value. Text belongs in
 Service review must not repeat condition words already seen on the selected card; its
 accessible blip follows `INTERFACE.md`, "Condition".
 
-The module panel's load gauge reads its grid, not the module, so it stands on its own plate beside the
-condition dial rather than replacing it; its reasons are in `docs/electricity.md`, "Authored building wiring".
-Visual acceptance uses the isolated starts in
-`mods/skelly.deadvox.scenario.test-house.plant-instruments-look/README.md`, "Plant-instrument look",
-so BR judges mounting and readability without completing the restoration loop.
+The module panel's load gauge reads its grid, not the module, so it stands on its own plate
+beside the condition dial rather than replacing it; its reasons are in `docs/electricity.md`,
+"Authored building wiring". Visual acceptance uses the isolated starts in
+
+`mods/skelly.deadvox.scenario.test-house.plant-instruments-look/README.md`, "Plant-instrument look", so BR judges mounting and readability without completing the restoration loop.
 
 ## Waves and attention
 
@@ -506,10 +506,10 @@ Card only the active phase's choices. Earlier play can reshape later questions, 
 an up-front card queue for every phase would prematurely constrain the design. P1
 restores the plant; P2 turns that investment into a defence loop.
 
-P10's fliers are parked: flying actors need real three-dimensional movement, the
-largest cost for the smallest part of the vision. Revisit after P6–P9 establish whether
-height is contested enough without flight. This keeps the high-ground goal without
-committing to an unnecessary movement system.
+P10's fliers are not built: flying actors need real three-dimensional movement, the
+largest cost for the smallest part of the vision, while contested height may hold without
+flight. This keeps the high-ground goal without committing to an unnecessary movement
+system.
 
 ## Content ownership
 
