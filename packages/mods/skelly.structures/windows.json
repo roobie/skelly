@@ -29,7 +29,7 @@
         },
         "handlingSimSeconds": 0.5,
         "hardwareColor": "#a8976a",
-        "hardwareSizeBlocks": 0.080000000000000002,
+        "hardwareSizeBlocks": 0.08,
         "hinge": "low",
         "impactSound": "glass_impact",
         "initialLatched": true,
@@ -39,7 +39,7 @@
         "openTurnRadians": -1.5707963267948966,
         "passageLeewayMetres": 0.01,
         "remnantHeightBlocks": 0.16,
-        "sashWidthBlocks": 0.10000000000000001,
+        "sashWidthBlocks": 0.1,
         "shards": {
           "count": 4,
           "item": "glass_shards"
@@ -77,7 +77,7 @@
         },
         "handlingSimSeconds": 0.5,
         "hardwareColor": "#a8976a",
-        "hardwareSizeBlocks": 0.080000000000000002,
+        "hardwareSizeBlocks": 0.08,
         "hinge": "low",
         "impactSound": "glass_impact",
         "initialLatched": true,
@@ -87,7 +87,7 @@
         "openTurnRadians": -1.5707963267948966,
         "passageLeewayMetres": 0.01,
         "remnantHeightBlocks": 0.16,
-        "sashWidthBlocks": 0.10000000000000001,
+        "sashWidthBlocks": 0.1,
         "shards": {
           "count": 4,
           "item": "glass_shards"
@@ -125,7 +125,7 @@
         },
         "handlingSimSeconds": 0.5,
         "hardwareColor": "#a8976a",
-        "hardwareSizeBlocks": 0.080000000000000002,
+        "hardwareSizeBlocks": 0.08,
         "hinge": "low",
         "impactSound": "glass_impact",
         "initialLatched": true,
@@ -135,7 +135,7 @@
         "openTurnRadians": -1.5707963267948966,
         "passageLeewayMetres": 0.01,
         "remnantHeightBlocks": 0.16,
-        "sashWidthBlocks": 0.10000000000000001,
+        "sashWidthBlocks": 0.1,
         "shards": {
           "count": 4,
           "item": "glass_shards"
@@ -173,7 +173,7 @@
         },
         "handlingSimSeconds": 0.5,
         "hardwareColor": "#a8976a",
-        "hardwareSizeBlocks": 0.080000000000000002,
+        "hardwareSizeBlocks": 0.08,
         "hinge": "low",
         "impactSound": "glass_impact",
         "initialLatched": true,
@@ -183,7 +183,7 @@
         "openTurnRadians": -1.5707963267948966,
         "passageLeewayMetres": 0.01,
         "remnantHeightBlocks": 0.16,
-        "sashWidthBlocks": 0.10000000000000001,
+        "sashWidthBlocks": 0.1,
         "shards": {
           "count": 4,
           "item": "glass_shards"
@@ -197,15 +197,15 @@
     {
       "category": "world",
       "description": "Strike a glass pane.",
-      "gain": 0.69999999999999996,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.7,
+      "gainJitter": [0.9, 1.1],
       "id": "glass_impact",
       "minIntervalSimSeconds": 0,
       "noise": {
         "enabled": true,
         "radiusMetres": 18
       },
-      "pitchJitter": [0.93999999999999995, 1.0600000000000001],
+      "pitchJitter": [0.94, 1.06],
       "variants": [
         {
           "jfxr": {
@@ -216,8 +216,8 @@
             "attack": 0,
             "bitCrush": 16,
             "bitCrushSweep": 0,
-            "compression": 0.90000000000000002,
-            "decay": 0.070000000000000007,
+            "compression": 0.9,
+            "decay": 0.07,
             "flangerOffset": 0,
             "flangerOffsetSweep": 0,
             "frequency": 6200,
@@ -239,7 +239,7 @@
             "sampleRate": 44100,
             "squareDuty": 50,
             "squareDutySweep": 0,
-            "sustain": 0.014999999999999999,
+            "sustain": 0.015,
             "sustainPunch": 60,
             "tremoloDepth": 0,
             "tremoloFrequency": 0,
@@ -254,15 +254,15 @@
     {
       "category": "world",
       "description": "Shatter a glass pane.",
-      "gain": 0.69999999999999996,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.7,
+      "gainJitter": [0.9, 1.1],
       "id": "glass_shatter",
       "minIntervalSimSeconds": 0,
       "noise": {
         "enabled": true,
         "radiusMetres": 45
       },
-      "pitchJitter": [0.93999999999999995, 1.0600000000000001],
+      "pitchJitter": [0.94, 1.06],
       "variants": [
         {
           "jfxr": {
@@ -273,7 +273,7 @@
             "attack": 0,
             "bitCrush": 16,
             "bitCrushSweep": 0,
-            "compression": 0.90000000000000002,
+            "compression": 0.9,
             "decay": 0.5,
             "flangerOffset": 0,
             "flangerOffsetSweep": 0,
@@ -296,7 +296,7 @@
             "sampleRate": 44100,
             "squareDuty": 50,
             "squareDutySweep": 0,
-            "sustain": 0.089999999999999997,
+            "sustain": 0.09,
             "sustainPunch": 60,
             "tremoloDepth": 0,
             "tremoloFrequency": 0,

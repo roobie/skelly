@@ -16,12 +16,12 @@
           },
           {
             "grid": [1, 2],
-            "handlingSimSeconds": 0.59999999999999998,
+            "handlingSimSeconds": 0.6,
             "name": "back left"
           },
           {
             "grid": [1, 2],
-            "handlingSimSeconds": 0.59999999999999998,
+            "handlingSimSeconds": 0.6,
             "name": "back right"
           }
         ],
@@ -77,7 +77,7 @@
         "encumbrance": 10,
         "slot": "legs",
         "warmth": 10,
-        "wearPerDamage": 0.0011999999999999999
+        "wearPerDamage": 0.0012
       },
       "workInProgress": false
     },
@@ -142,7 +142,7 @@
         "imperviousTo": ["acid"],
         "slot": "feet",
         "warmth": 5,
-        "wearPerDamage": 0.0011999999999999999
+        "wearPerDamage": 0.0012
       },
       "workInProgress": false
     },
@@ -206,7 +206,7 @@
         "encumbrance": 4,
         "slot": "feet",
         "warmth": 2,
-        "wearPerDamage": 0.0011999999999999999
+        "wearPerDamage": 0.0012
       },
       "workInProgress": false
     },
@@ -226,12 +226,12 @@
           },
           {
             "grid": [2, 2],
-            "handlingSimSeconds": 0.80000000000000004,
+            "handlingSimSeconds": 0.8,
             "name": "cargo left"
           },
           {
             "grid": [2, 2],
-            "handlingSimSeconds": 0.80000000000000004,
+            "handlingSimSeconds": 0.8,
             "name": "cargo right"
           }
         ],
@@ -245,7 +245,7 @@
         "encumbrance": 12,
         "slot": "legs",
         "warmth": 12,
-        "wearPerDamage": 0.0011999999999999999
+        "wearPerDamage": 0.0012
       },
       "workInProgress": false
     },
@@ -270,7 +270,7 @@
         "figureFit": "jacket",
         "slot": "torso",
         "warmth": 3,
-        "wearPerDamage": 0.0011999999999999999
+        "wearPerDamage": 0.0012
       },
       "workInProgress": false
     },
@@ -373,7 +373,7 @@
           },
           {
             "grid": [1, 2],
-            "handlingSimSeconds": 0.69999999999999996,
+            "handlingSimSeconds": 0.7,
             "name": "inner"
           }
         ],
@@ -523,9 +523,9 @@
         "encumbrance": 8,
         "protects": {
           "acid": 0,
-          "blunt": 0.10000000000000001,
-          "cut": 0.80000000000000004,
-          "pierce": 0.69999999999999996
+          "blunt": 0.1,
+          "cut": 0.8,
+          "pierce": 0.7
         },
         "slot": "vest",
         "warmth": 3,
@@ -543,13 +543,13 @@
         "yields": [
           {
             "count": 2,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+            "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
             "item": "paperback",
             "rounding": "floor"
           },
           {
             "count": 1,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+            "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
             "item": "duct_tape",
             "rounding": "floor"
           }
@@ -575,13 +575,13 @@
         "encumbrance": 10,
         "protects": {
           "acid": 0,
-          "blunt": 0.050000000000000003,
-          "cut": 0.34999999999999998,
+          "blunt": 0.05,
+          "cut": 0.35,
           "pierce": 0.25
         },
         "slot": "vest",
         "warmth": 2,
-        "wearPerDamage": 0.0030000000000000001
+        "wearPerDamage": 0.003
       },
       "workInProgress": false
     },
@@ -603,16 +603,16 @@
       "wearable": {
         "encumbrance": 3,
         "protects": {
-          "acid": 0.29999999999999999,
-          "blunt": 0.59999999999999998,
-          "cut": 0.59999999999999998,
+          "acid": 0.3,
+          "blunt": 0.6,
+          "cut": 0.6,
           "pierce": 0.5
         },
         "slot": "head",
         "viewModel": {
-          "darkening": 0.84999999999999998,
+          "darkening": 0.85,
           "model": "riot_helmet_view",
-          "tint": 0.035000000000000003
+          "tint": 0.035
         },
         "warmth": 1,
         "wearPerDamage": 0.0015
@@ -623,7 +623,7 @@
       "category": "clothing",
       "figureModels": [
         {
-          "at": [0, 0.10000000000000001, 0],
+          "at": [0, 0.1, 0],
           "frame": "head",
           "model": "baseball_cap",
           "pivot": [0, 0, 0],

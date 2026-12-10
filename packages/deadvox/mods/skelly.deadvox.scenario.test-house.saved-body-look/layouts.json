@@ -9,12 +9,12 @@
         },
         {
           "outfitMix": "saved_body_clothed",
-          "position": [-3.3999999999999999, 22.5, 13],
+          "position": [-3.4, 22.5, 13],
           "type": "saved_body_shambler"
         },
         {
           "outfitMix": "saved_body_clothed",
-          "position": [0.80000000000000004, 22.5, 13],
+          "position": [0.8, 22.5, 13],
           "type": "saved_body_shambler"
         },
         {
@@ -144,7 +144,7 @@
       },
       "player": {
         "bearing": 180,
-        "position": [-6, 21, 10.800000000000001]
+        "position": [-6, 21, 10.8]
       },
       "showroom": {
         "capacity": 3,

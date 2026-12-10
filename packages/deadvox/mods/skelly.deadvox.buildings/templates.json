@@ -34,7 +34,7 @@
         },
         "^": "roof",
         "z": {
-          "chance": 0.29999999999999999,
+          "chance": 0.3,
           "spawn": "shambler"
         }
       },

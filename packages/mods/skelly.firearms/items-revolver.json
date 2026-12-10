@@ -7,29 +7,29 @@
         "dryFireSound": "revolver_dry_click",
         "handling": {},
         "pelletSpreadScale": 1,
-        "recoilKickRadians": 0.035000000000000003,
+        "recoilKickRadians": 0.035,
         "revolver": {
-          "closeSimSeconds": 0.40000000000000002,
-          "cockSimSeconds": 0.29999999999999999,
+          "closeSimSeconds": 0.4,
+          "cockSimSeconds": 0.3,
           "doubleActionDispersionRadians": 0.024,
-          "doubleActionPullSimSeconds": 0.14999999999999999,
-          "ejectSimSeconds": 0.59999999999999998,
+          "doubleActionPullSimSeconds": 0.15,
+          "ejectSimSeconds": 0.6,
           "loadPose": {
-            "approachEnd": 0.69999999999999996,
+            "approachEnd": 0.7,
             "palmBack": 0.055,
             "palmBelow": 0,
-            "pickupBack": 0.10000000000000001,
-            "pickupBelow": 0.10000000000000001,
-            "pickupEnd": 0.20000000000000001,
-            "pickupSide": 0.050000000000000003,
-            "thumbEnd": 0.83999999999999997,
+            "pickupBack": 0.1,
+            "pickupBelow": 0.1,
+            "pickupEnd": 0.2,
+            "pickupSide": 0.05,
+            "thumbEnd": 0.84,
             "thumbLift": 0.01,
-            "thumbTravel": 0.044999999999999998
+            "thumbTravel": 0.045
           },
           "loadSimSeconds": 1,
           "openSimSeconds": 0.5,
-          "pickSimSeconds": 0.69999999999999996,
-          "recoverySimSeconds": 0.29999999999999999,
+          "pickSimSeconds": 0.7,
+          "recoverySimSeconds": 0.3,
           "sounds": {
             "close": "revolver_crane_close",
             "cock": "revolver_hammer_cock",
@@ -43,12 +43,12 @@
         "skillZeroHandling": {
           "automaticFollowup": {
             "recoilKickScale": 20,
-            "recoilRecoveryScale": 0.17999999999999999,
+            "recoilRecoveryScale": 0.18,
             "variance": 60
           },
           "singleShot": {
             "recoilKickScale": 10,
-            "recoilRecoveryScale": 0.29999999999999999,
+            "recoilRecoveryScale": 0.3,
             "variance": 30
           }
         },
@@ -66,9 +66,9 @@
         "calibre": "357-magnum",
         "damage": 70,
         "damageKind": "pierce",
-        "diameterMm": 9.0700000000000003,
+        "diameterMm": 9.07,
         "impulse": 4,
-        "loadSimSeconds": 0.69999999999999996,
+        "loadSimSeconds": 0.7,
         "loadSound": "magazine_round_insert",
         "pellets": 1,
         "rangeMetres": 100,

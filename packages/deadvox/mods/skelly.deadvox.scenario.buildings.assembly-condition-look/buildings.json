@@ -145,9 +145,9 @@
       },
       "brief": "condition_pavilion",
       "condition": {
-        "mean": 0.20000000000000001,
+        "mean": 0.2,
         "paneThreshold": 0.5,
-        "spread": 0.10000000000000001
+        "spread": 0.1
       },
       "eligibility": {
         "settlementKinds": ["condition_fixture"]

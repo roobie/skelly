@@ -25,7 +25,7 @@
             {
               "gainDb": 6,
               "hz": 100,
-              "q": 0.80000000000000004
+              "q": 0.8
             },
             {
               "gainDb": 3,
@@ -34,53 +34,53 @@
             }
           ],
           "cabin": {
-            "gain": 0.55000000000000004,
+            "gain": 0.55,
             "lowpassHz": 1200
           },
           "cylinders": 8,
           "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
-          "inertiaRealSeconds": 0.45000000000000001,
+          "inertiaRealSeconds": 0.45,
           "intake": {
             "gain": {
-              "full": 0.17999999999999999,
-              "off": 0.040000000000000001
+              "full": 0.18,
+              "off": 0.04
             },
             "hz": 900,
-            "valveDepth": 0.59999999999999998
+            "valveDepth": 0.6
           },
           "knock": {
             "decayDegrees": 10,
             "gain": {
-              "full": 0.29999999999999999,
+              "full": 0.3,
               "off": 0.25
             },
             "hz": 600,
-            "q": 0.80000000000000004
+            "q": 0.8
           },
           "level": 0.5,
-          "loadExponent": 0.69999999999999996,
+          "loadExponent": 0.7,
           "mechanical": {
             "gain": {
-              "full": 0.029999999999999999,
-              "off": 0.025000000000000001
+              "full": 0.03,
+              "off": 0.025
             },
             "hz": 1800,
-            "q": 0.90000000000000002
+            "q": 0.9
           },
           "noiseMakeup": 3,
           "overrun": {
-            "airflow": 0.080000000000000002,
+            "airflow": 0.08,
             "airflowHz": 500,
-            "closedThrottle": 0.10000000000000001,
-            "tone": 0.050000000000000003,
+            "closedThrottle": 0.1,
+            "tone": 0.05,
             "toneOrder": 1.5
           },
           "pipe": {
-            "bankLengthMetres": 0.59999999999999998,
+            "bankLengthMetres": 0.6,
             "dampingHz": 450,
-            "feedback": 0.55000000000000004,
-            "lengthsMetres": [2.6399999999999997, 1.7951999999999999],
-            "mix": 0.69999999999999996
+            "feedback": 0.55,
+            "lengthsMetres": [2.6399999999999997, 1.7952],
+            "mix": 0.7
           },
           "pulse": {
             "attackDegrees": {
@@ -93,21 +93,21 @@
             },
             "gain": {
               "full": 1,
-              "off": 0.29999999999999999
+              "off": 0.3
             },
             "lowCutHz": 50
           },
           "subCutHz": 28,
           "turbulence": {
-            "depth": 0.40000000000000002,
+            "depth": 0.4,
             "hz": 2000,
             "max": 1.5,
             "surge": 3,
-            "surgeRealSeconds": 0.29999999999999999
+            "surgeRealSeconds": 0.3
           },
           "unevenness": {
-            "gain": 0.10000000000000001,
-            "timing": 0.070000000000000007
+            "gain": 0.1,
+            "timing": 0.07
           },
           "virtualBass": {
             "drive": 4,
@@ -119,7 +119,7 @@
             {
               "gain": {
                 "full": 0.02,
-                "off": 0.0050000000000000001
+                "off": 0.005
               },
               "kind": "gear",
               "order": 18
@@ -132,18 +132,18 @@
               "hz": 2200,
               "kind": "turbo",
               "lagRealSeconds": 1.2,
-              "spoolFloor": 0.14999999999999999
+              "spoolFloor": 0.15
             }
           ],
           "wobble": {
-            "gain": 0.10000000000000001,
+            "gain": 0.1,
             "hz": 20,
-            "timing": 0.050000000000000003
+            "timing": 0.05
           }
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -164,7 +164,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -185,7 +185,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -206,7 +206,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -248,7 +248,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -269,7 +269,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -290,7 +290,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -311,7 +311,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -332,7 +332,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -351,10 +351,10 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "finalDrive": 5.7999999999999998,
+        "finalDrive": 5.8,
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -374,10 +374,10 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "finalDrive": 5.7999999999999998,
+        "finalDrive": 5.8,
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         },
@@ -404,13 +404,13 @@
         "lowRange": 1.6538461538461537,
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         },
         "split": {
-          "front": 0.40000000000000002,
-          "rear": 0.59999999999999998
+          "front": 0.4,
+          "rear": 0.6
         }
       },
       "workInProgress": false
@@ -429,7 +429,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -450,7 +450,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -471,7 +471,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -499,13 +499,13 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         },
         "tyre": {
           "lateral": {
-            "friction": 0.69999999999999996,
+            "friction": 0.7,
             "peakSlip": 0.16
           },
           "longitudinal": {
@@ -517,53 +517,53 @@
           "fullSpeedMetresPerSimSecond": 18,
           "ground": {
             "bandHz": 160,
-            "gain": 0.69999999999999996,
-            "q": 0.59999999999999998,
+            "gain": 0.7,
+            "q": 0.6,
             "riseHz": 90,
-            "squeal": 0.69999999999999996
+            "squeal": 0.7
           },
           "grounds": {
             "footstep_grass": {
               "bandHz": 130,
-              "gain": 0.65000000000000002,
-              "q": 0.59999999999999998,
+              "gain": 0.65,
+              "q": 0.6,
               "riseHz": 70,
-              "squeal": 0.10000000000000001
+              "squeal": 0.1
             },
             "footstep_leaves": {
               "bandHz": 150,
-              "gain": 0.59999999999999998,
-              "q": 0.59999999999999998,
+              "gain": 0.6,
+              "q": 0.6,
               "riseHz": 70,
-              "squeal": 0.080000000000000002
+              "squeal": 0.08
             },
             "footstep_mud": {
               "bandHz": 90,
-              "gain": 0.80000000000000004,
-              "q": 0.59999999999999998,
+              "gain": 0.8,
+              "q": 0.6,
               "riseHz": 60,
-              "squeal": 0.029999999999999999
+              "squeal": 0.03
             },
             "footstep_sand": {
               "bandHz": 110,
-              "gain": 0.69999999999999996,
+              "gain": 0.7,
               "q": 0.5,
               "riseHz": 70,
               "squeal": 0
             },
             "footstep_wood": {
               "bandHz": 300,
-              "gain": 0.59999999999999998,
-              "q": 0.69999999999999996,
+              "gain": 0.6,
+              "q": 0.7,
               "riseHz": 150,
-              "squeal": 0.40000000000000002
+              "squeal": 0.4
             }
           },
           "squeal": {
             "fullSlip": 0.75,
-            "gain": 0.40000000000000002,
+            "gain": 0.4,
             "hz": 800,
-            "onsetSlip": 0.34999999999999998,
+            "onsetSlip": 0.35,
             "q": 12
           }
         }
@@ -590,7 +590,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.6,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -614,7 +614,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -635,7 +635,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -656,7 +656,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -677,7 +677,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -698,13 +698,13 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         },
         "opening": {
           "closeSound": "vehicle_lid_close",
-          "handlingSimSeconds": 0.80000000000000004,
+          "handlingSimSeconds": 0.8,
           "openSound": "vehicle_lid_open",
           "verbs": {
             "close": "Drop",
@@ -728,7 +728,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         }
@@ -749,7 +749,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.34999999999999998,
+          "light": 0.35,
           "sight": true,
           "sound": true
         },
@@ -766,8 +766,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.50000000000000011, 0.875, 0.50000000000000011],
-        "min": [-0.50000000000000011, 0, -0.50000000000000011]
+        "max": [0.5000000000000001, 0.875, 0.5000000000000001],
+        "min": [-0.5000000000000001, 0, -0.5000000000000001]
       },
       "file": "assets/models/engine_v8_diesel.glb",
       "id": "engine_v8_diesel",
@@ -812,7 +812,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [2.0816681711721685e-17, 0.9375, 0.093750000000000042],
+        "max": [0.000000000000000020816681711721685, 0.9375, 0.09375000000000004],
         "min": [-0.18750000000000003, -0.09375, -0.09375]
       },
       "file": "assets/models/exhaust_side_high.glb",
@@ -826,7 +826,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [-0.10382296954314719, 0.39181472081218272, 0],
+          "centreOfMass": [-0.1038229695431472, 0.3918147208121827, 0],
           "collision": [
             {
               "max": [0, 0.09375, 0.09375],
@@ -873,7 +873,7 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [0.10038455839893019, 1.0351881857277452, -0.64163554615080698],
+          "centreOfMass": [0.1003845583989302, 1.0351881857277452, -0.641635546150807],
           "collision": [
             {
               "max": [0.4375, 1.15625, -3.25],
@@ -1034,7 +1034,7 @@
       "anchors": {},
       "drawnBounds": {
         "max": [1.0312500000000004, 2.6875, 1.6875000000000002],
-        "min": [-1.03125, 1.09375, 0.34374999999999978]
+        "min": [-1.03125, 1.09375, 0.3437499999999998]
       },
       "file": "assets/models/military_truck_cab.glb",
       "id": "military_truck_cab",
@@ -1140,8 +1140,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.96875000000000033, 2.59375, 1.6250000000000002],
-        "min": [-0.96874999999999989, 1.90625, 0.37499999999999978]
+        "max": [0.9687500000000003, 2.59375, 1.6250000000000002],
+        "min": [-0.9687499999999999, 1.90625, 0.3749999999999998]
       },
       "file": "assets/models/military_truck_windscreen.glb",
       "id": "military_truck_windscreen",
@@ -1154,7 +1154,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 2.2294996803069052, 1.0763666879795397],
+          "centreOfMass": [0, 2.229499680306905, 1.0763666879795397],
           "collision": [
             {
               "max": [-0.03125, 2.59375, 1.625],
@@ -1182,8 +1182,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.96875000000000033, 2.09375, 1.5625000000000002],
-        "min": [-0.96874999999999967, 1.625, 1.3124999999999998]
+        "max": [0.9687500000000003, 2.09375, 1.5625000000000002],
+        "min": [-0.9687499999999997, 1.625, 1.3124999999999998]
       },
       "file": "assets/models/military_truck_dashboard.glb",
       "id": "military_truck_dashboard",
@@ -1216,8 +1216,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.56250000000000067, 2.03125, 3.1875],
-        "min": [-0.56249999999999967, 1.09375, 1.6249999999999998]
+        "max": [0.5625000000000007, 2.03125, 3.1875],
+        "min": [-0.5624999999999997, 1.09375, 1.6249999999999998]
       },
       "file": "assets/models/military_truck_bonnet.glb",
       "id": "military_truck_bonnet",
@@ -1295,8 +1295,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.59375000000000078, 1.96875, 3.28125],
-        "min": [-0.59374999999999933, 1.03125, 3.15625]
+        "max": [0.5937500000000008, 1.96875, 3.28125],
+        "min": [-0.5937499999999993, 1.03125, 3.15625]
       },
       "file": "assets/models/military_truck_grille.glb",
       "id": "military_truck_grille",
@@ -1431,7 +1431,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 0.76978396487985212, -3.3589128927911274],
+          "centreOfMass": [0, 0.7697839648798521, -3.3589128927911274],
           "collision": [
             {
               "max": [1.09375, 0.84375, -3.3125],
@@ -1469,7 +1469,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 0.52705320247933884, 0],
+          "centreOfMass": [0, 0.5270532024793388, 0],
           "collision": [
             {
               "max": [0.9375, 0.625, 0.09375],
@@ -1527,7 +1527,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 0.52638278753993606, 0],
+          "centreOfMass": [0, 0.5263827875399361, 0],
           "collision": [
             {
               "max": [0.9375, 0.625, 0.09375],
@@ -1593,8 +1593,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.031250000000000187, 0.03125, 0.84375],
-        "min": [-0.031250000000000187, -0.03125, -0.84375]
+        "max": [0.03125000000000019, 0.03125, 0.84375],
+        "min": [-0.03125000000000019, -0.03125, -0.84375]
       },
       "file": "assets/models/military_truck_front_shaft.glb",
       "id": "military_truck_front_shaft",
@@ -1623,7 +1623,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.37500000000000072, 0.9375, 3.375],
+        "max": [0.3750000000000007, 0.9375, 3.375],
         "min": [-0.37499999999999933, 0.53125, 2.8125]
       },
       "file": "assets/models/military_truck_winch.glb",
@@ -1673,8 +1673,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.25000000000000011, 0.5625, 0.43750000000000006],
-        "min": [-0.25000000000000011, 0, -0.43750000000000006]
+        "max": [0.2500000000000001, 0.5625, 0.43750000000000006],
+        "min": [-0.2500000000000001, 0, -0.43750000000000006]
       },
       "file": "assets/models/military_truck_fuel_tank.glb",
       "id": "military_truck_fuel_tank",
@@ -1688,7 +1688,7 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [0, 0.26606744887257472, 0.00051619035133717878],
+          "centreOfMass": [0, 0.2660674488725747, 0.0005161903513371788],
           "collision": [
             {
               "max": [0.25, 0.53125, 0.4375],
@@ -1710,8 +1710,8 @@
         "hub": [0, 0, 0]
       },
       "drawnBounds": {
-        "max": [0.15625000000000011, 0.53125, 0.53125],
-        "min": [-0.15625000000000011, -0.53125, -0.53125]
+        "max": [0.1562500000000001, 0.53125, 0.53125],
+        "min": [-0.1562500000000001, -0.53125, -0.53125]
       },
       "file": "assets/models/military_truck_wheel.glb",
       "id": "military_truck_wheel",
@@ -1852,8 +1852,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-0.96874999999999967, 2.53125, 1.4375000000000002],
-        "min": [-1.09375, 1.21875, 0.43750000000000022]
+        "max": [-0.9687499999999997, 2.53125, 1.4375000000000002],
+        "min": [-1.09375, 1.21875, 0.4375000000000002]
       },
       "file": "assets/models/military_truck_door.glb",
       "id": "military_truck_door",
@@ -1869,8 +1869,8 @@
           {
             "angle": -65,
             "axis": {
-              "from": [-1.05125, 1.8099999999999998, 1.4199999999999999],
-              "to": [-1.05125, 1.3699999999999999, 1.4199999999999999]
+              "from": [-1.05125, 1.8099999999999998, 1.42],
+              "to": [-1.05125, 1.3699999999999999, 1.42]
             },
             "kind": "hinge",
             "share": 1
@@ -1939,7 +1939,7 @@
       "anchors": {},
       "drawnBounds": {
         "max": [-0.43749999999999983, 1.53125, 3.2500000000000004],
-        "min": [-1.1875, 0.65625, 0.37500000000000022]
+        "min": [-1.1875, 0.65625, 0.3750000000000002]
       },
       "file": "assets/models/military_truck_wing.glb",
       "id": "military_truck_wing",
@@ -1953,7 +1953,7 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [-0.86663058259375891, 1.2937616304036643, 1.9843660535356427],
+          "centreOfMass": [-0.8666305825937589, 1.2937616304036643, 1.9843660535356427],
           "collision": [
             {
               "max": [-0.5625, 1.53125, 2.90625],
@@ -2005,7 +2005,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-0.59375000000000011, 1.40625, -0.65624999999999978],
+        "max": [-0.5937500000000001, 1.40625, -0.6562499999999998],
         "min": [-1.1562500000000007, 0.3125, -3.3125]
       },
       "file": "assets/models/military_truck_rear_mudguard.glb",
@@ -2020,7 +2020,7 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [-0.87470042885973764, 1.1087443239152373, -2.1024848637739657],
+          "centreOfMass": [-0.8747004288597376, 1.1087443239152373, -2.1024848637739657],
           "collision": [
             {
               "max": [-0.59375, 1.1875, -0.78125],
@@ -2056,7 +2056,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [1.1875, 1.46875, 0.25000000000000028],
+        "max": [1.1875, 1.46875, 0.2500000000000003],
         "min": [-1.1875000000000007, 1.40625, -3.3750000000000004]
       },
       "file": "assets/models/military_cargo_truck_bed_floor.glb",
@@ -2086,7 +2086,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [1.21875, 1.96875, 0.25000000000000028],
+        "max": [1.21875, 1.96875, 0.2500000000000003],
         "min": [-1.2187500000000007, 1.375, -3.3750000000000004]
       },
       "file": "assets/models/military_cargo_truck_bed.glb",
@@ -2210,8 +2210,8 @@
           {
             "angle": -90,
             "axis": {
-              "from": [-1.1187499999999999, 1.3999999999999999, -3.4312499999999999],
-              "to": [1.1187499999999999, 1.3999999999999999, -3.4312499999999999]
+              "from": [-1.11875, 1.4, -3.43125],
+              "to": [1.11875, 1.4, -3.43125]
             },
             "kind": "hinge",
             "share": 1
@@ -2231,7 +2231,7 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [0, 1.670473046309696, -3.3911676917510851],
+          "centreOfMass": [0, 1.670473046309696, -3.391167691751085],
           "collision": [
             {
               "max": [1.15625, 1.9375, -3.375],
@@ -2267,7 +2267,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [1.25, 3.03125, 0.25000000000000028],
+        "max": [1.25, 3.03125, 0.2500000000000003],
         "min": [-1.2500000000000007, 1.84375, -3.4062500000000004]
       },
       "file": "assets/models/military_cargo_truck_tilt.glb",
@@ -2281,7 +2281,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 2.6572663419739171, -1.5418964337465786],
+          "centreOfMass": [0, 2.657266341973917, -1.5418964337465786],
           "collision": [
             {
               "max": [0.8125, 3, 0.25],
@@ -2559,7 +2559,7 @@
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 0.0020000000000000018, 2.2000000000000002],
+          "at": [0, 0.0020000000000000018, 2.2],
           "drive": {
             "from": "front_shaft"
           },
@@ -2569,7 +2569,7 @@
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 0.0020000000000000018, -1.3799999999999999],
+          "at": [0, 0.0020000000000000018, -1.38],
           "drive": {
             "from": "prop_shaft"
           },
@@ -2579,7 +2579,7 @@
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 0.0020000000000000018, -2.5499999999999998],
+          "at": [0, 0.0020000000000000018, -2.55],
           "drive": {
             "from": "inter_axle_shaft"
           },
@@ -2596,7 +2596,7 @@
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 0.94000000000000006, 1.5249999999999999],
+          "at": [0, 0.9400000000000001, 1.525],
           "drive": {
             "from": "engine"
           },
@@ -2606,7 +2606,7 @@
           "supportedBy": ["engine"]
         },
         {
-          "at": [0, 0.42000000000000004, 0.099999999999999978],
+          "at": [0, 0.42000000000000004, 0.09999999999999998],
           "drive": {
             "from": "gearbox"
           },
@@ -2616,7 +2616,7 @@
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 0.59999999999999998, 1.1899999999999999],
+          "at": [0, 0.6, 1.19],
           "drive": {
             "from": "transfer_case",
             "output": "front"
@@ -2645,7 +2645,7 @@
           "supportedBy": ["transfer_case", "rear_axle_0"]
         },
         {
-          "at": [0, 0.66200000000000003, -1.9649999999999999],
+          "at": [0, 0.662, -1.9649999999999999],
           "drive": {
             "from": "rear_axle_0",
             "output": "through"
@@ -2656,14 +2656,14 @@
           "supportedBy": ["rear_axle_0", "rear_axle_1"]
         },
         {
-          "at": [0, 0.97999999999999998, 3.0600000000000001],
+          "at": [0, 0.98, 3.06],
           "finish": "paint-olive",
           "id": "radiator",
           "part": "radiator_truck",
           "supportedBy": ["chassis"]
         },
         {
-          "at": [-0.76000000000000001, 0.55000000000000004, -0.080000000000000002],
+          "at": [-0.76, 0.55, -0.08],
           "finish": "paint-olive",
           "id": "fuel_tank",
           "part": "military_truck_fuel_tank",
@@ -2677,7 +2677,7 @@
           "supportedBy": ["engine", "chassis"]
         },
         {
-          "at": [0.52000000000000002, 2.0499999999999998, 1.3],
+          "at": [0.52, 2.05, 1.3],
           "finish": "paint-olive",
           "id": "steering_wheel",
           "part": "steering_wheel",
@@ -2691,21 +2691,21 @@
           "supportedBy": ["cab"]
         },
         {
-          "at": [0, 0.95999999999999996, -0.074999999999999734],
+          "at": [0, 0.96, -0.07499999999999973],
           "finish": "paint-olive",
           "id": "battery_tray",
           "part": "truck_battery_tray",
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 0.98999999999999999, -0.074999999999999734],
+          "at": [0, 0.99, -0.07499999999999973],
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",
           "supportedBy": ["battery_tray"]
         },
         {
-          "at": [-0.95999999999999996, 0.52200000000000002, 2.2000000000000002],
+          "at": [-0.96, 0.522, 2.2],
           "finish": "paint-olive",
           "id": "front_wheel_near",
           "part": "military_truck_wheel",
@@ -2713,7 +2713,7 @@
           "supportedBy": ["front_axle"]
         },
         {
-          "at": [0.95999999999999996, 0.52200000000000002, 2.2000000000000002],
+          "at": [0.96, 0.522, 2.2],
           "finish": "paint-olive",
           "id": "front_wheel_far",
           "mirror": true,
@@ -2722,7 +2722,7 @@
           "supportedBy": ["front_axle"]
         },
         {
-          "at": [-0.95999999999999996, 0.52200000000000002, -1.3799999999999999],
+          "at": [-0.96, 0.522, -1.38],
           "finish": "paint-olive",
           "id": "middle_wheel_near",
           "part": "military_truck_wheel",
@@ -2730,7 +2730,7 @@
           "supportedBy": ["rear_axle_0"]
         },
         {
-          "at": [0.95999999999999996, 0.52200000000000002, -1.3799999999999999],
+          "at": [0.96, 0.522, -1.38],
           "finish": "paint-olive",
           "id": "middle_wheel_far",
           "mirror": true,
@@ -2739,7 +2739,7 @@
           "supportedBy": ["rear_axle_0"]
         },
         {
-          "at": [-0.95999999999999996, 0.52200000000000002, -2.5499999999999998],
+          "at": [-0.96, 0.522, -2.55],
           "finish": "paint-olive",
           "id": "rear_wheel_near",
           "part": "military_truck_wheel",
@@ -2747,7 +2747,7 @@
           "supportedBy": ["rear_axle_1"]
         },
         {
-          "at": [0.95999999999999996, 0.52200000000000002, -2.5499999999999998],
+          "at": [0.96, 0.522, -2.55],
           "finish": "paint-olive",
           "id": "rear_wheel_far",
           "mirror": true,
@@ -2756,14 +2756,14 @@
           "supportedBy": ["rear_axle_1"]
         },
         {
-          "at": [-0.52000000000000002, 1.22, 0.87],
+          "at": [-0.52, 1.22, 0.87],
           "finish": "paint-olive",
           "id": "seat_near",
           "part": "front_seat",
           "supportedBy": ["cab"]
         },
         {
-          "at": [0.52000000000000002, 1.22, 0.87],
+          "at": [0.52, 1.22, 0.87],
           "finish": "paint-olive",
           "id": "seat_far",
           "mirror": true,
@@ -2816,14 +2816,14 @@
           "supportedBy": ["bed_floor"]
         },
         {
-          "at": [-1.02, 1.9199999999999999, 1.46],
+          "at": [-1.02, 1.92, 1.46],
           "finish": "paint-olive",
           "id": "mirror_near",
           "part": "door_mirror_large",
           "supportedBy": ["cab"]
         },
         {
-          "at": [1.02, 1.9199999999999999, 1.46],
+          "at": [1.02, 1.92, 1.46],
           "finish": "paint-olive",
           "id": "mirror_far",
           "mirror": true,
@@ -2831,14 +2831,14 @@
           "supportedBy": ["cab"]
         },
         {
-          "at": [-0.38, 1.4550000000000001, 3.27],
+          "at": [-0.38, 1.455, 3.27],
           "finish": "paint-olive",
           "id": "headlamp_near",
           "part": "headlamp_military",
           "supportedBy": ["grille"]
         },
         {
-          "at": [0.38, 1.4550000000000001, 3.27],
+          "at": [0.38, 1.455, 3.27],
           "finish": "paint-olive",
           "id": "headlamp_far",
           "mirror": true,
@@ -2846,14 +2846,14 @@
           "supportedBy": ["grille"]
         },
         {
-          "at": [-0.99999999999999989, 1.52, 2.7000000000000002],
+          "at": [-0.9999999999999999, 1.52, 2.7],
           "finish": "paint-olive",
           "id": "side_lamp_near",
           "part": "marker_lamp",
           "supportedBy": ["wing_near"]
         },
         {
-          "at": [0.99999999999999989, 1.52, 2.7000000000000002],
+          "at": [0.9999999999999999, 1.52, 2.7],
           "finish": "paint-olive",
           "id": "side_lamp_far",
           "mirror": true,
@@ -2861,14 +2861,14 @@
           "supportedBy": ["wing_far"]
         },
         {
-          "at": [-0.82999999999999996, 0.71999999999999997, -3.4099999999999997],
+          "at": [-0.83, 0.72, -3.4099999999999997],
           "finish": "paint-olive",
           "id": "tail_lamp_near",
           "part": "tail_lamp_small",
           "supportedBy": ["rear_bumper"]
         },
         {
-          "at": [0.82999999999999996, 0.71999999999999997, -3.4099999999999997],
+          "at": [0.83, 0.72, -3.4099999999999997],
           "finish": "paint-olive",
           "id": "tail_lamp_far",
           "mirror": true,
@@ -2966,7 +2966,7 @@
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 0.0020000000000000018, 2.2000000000000002],
+          "at": [0, 0.0020000000000000018, 2.2],
           "drive": {
             "from": "front_shaft"
           },
@@ -2976,7 +2976,7 @@
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 0.0020000000000000018, -1.3799999999999999],
+          "at": [0, 0.0020000000000000018, -1.38],
           "drive": {
             "from": "prop_shaft"
           },
@@ -2986,7 +2986,7 @@
           "supportedBy": ["bogie"]
         },
         {
-          "at": [0, 0.0020000000000000018, -2.5499999999999998],
+          "at": [0, 0.0020000000000000018, -2.55],
           "drive": {
             "from": "inter_axle_shaft"
           },
@@ -3003,7 +3003,7 @@
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 0.94000000000000006, 1.5249999999999999],
+          "at": [0, 0.9400000000000001, 1.525],
           "drive": {
             "from": "engine"
           },
@@ -3013,7 +3013,7 @@
           "supportedBy": ["engine"]
         },
         {
-          "at": [0, 0.42000000000000004, 0.099999999999999978],
+          "at": [0, 0.42000000000000004, 0.09999999999999998],
           "drive": {
             "from": "gearbox"
           },
@@ -3023,7 +3023,7 @@
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 0.59999999999999998, 1.1899999999999999],
+          "at": [0, 0.6, 1.19],
           "drive": {
             "from": "transfer_case",
             "output": "front"
@@ -3052,7 +3052,7 @@
           "supportedBy": ["transfer_case", "rear_axle_0"]
         },
         {
-          "at": [0, 0.66200000000000003, -1.9649999999999999],
+          "at": [0, 0.662, -1.9649999999999999],
           "drive": {
             "from": "rear_axle_0",
             "output": "through"
@@ -3063,14 +3063,14 @@
           "supportedBy": ["rear_axle_0", "rear_axle_1"]
         },
         {
-          "at": [0, 0.97999999999999998, 3.0600000000000001],
+          "at": [0, 0.98, 3.06],
           "finish": "paint-olive",
           "id": "radiator",
           "part": "radiator_truck",
           "supportedBy": ["chassis"]
         },
         {
-          "at": [-0.76000000000000001, 0.55000000000000004, -0.080000000000000002],
+          "at": [-0.76, 0.55, -0.08],
           "finish": "paint-olive",
           "id": "fuel_tank",
           "part": "military_truck_fuel_tank",
@@ -3084,7 +3084,7 @@
           "supportedBy": ["engine", "chassis"]
         },
         {
-          "at": [0.52000000000000002, 2.0499999999999998, 1.3],
+          "at": [0.52, 2.05, 1.3],
           "finish": "paint-olive",
           "id": "steering_wheel",
           "part": "steering_wheel",
@@ -3098,21 +3098,21 @@
           "supportedBy": ["cab"]
         },
         {
-          "at": [0, 0.95999999999999996, -0.074999999999999734],
+          "at": [0, 0.96, -0.07499999999999973],
           "finish": "paint-olive",
           "id": "battery_tray",
           "part": "truck_battery_tray",
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 0.98999999999999999, -0.074999999999999734],
+          "at": [0, 0.99, -0.07499999999999973],
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",
           "supportedBy": ["battery_tray"]
         },
         {
-          "at": [-0.95999999999999996, 0.52200000000000002, 2.2000000000000002],
+          "at": [-0.96, 0.522, 2.2],
           "finish": "paint-olive",
           "id": "front_wheel_near",
           "part": "military_truck_wheel",
@@ -3120,7 +3120,7 @@
           "supportedBy": ["front_axle"]
         },
         {
-          "at": [0.95999999999999996, 0.52200000000000002, 2.2000000000000002],
+          "at": [0.96, 0.522, 2.2],
           "finish": "paint-olive",
           "id": "front_wheel_far",
           "mirror": true,
@@ -3129,7 +3129,7 @@
           "supportedBy": ["front_axle"]
         },
         {
-          "at": [-0.95999999999999996, 0.52200000000000002, -1.3799999999999999],
+          "at": [-0.96, 0.522, -1.38],
           "finish": "paint-olive",
           "id": "middle_wheel_near",
           "part": "military_truck_wheel",
@@ -3137,7 +3137,7 @@
           "supportedBy": ["rear_axle_0"]
         },
         {
-          "at": [0.95999999999999996, 0.52200000000000002, -1.3799999999999999],
+          "at": [0.96, 0.522, -1.38],
           "finish": "paint-olive",
           "id": "middle_wheel_far",
           "mirror": true,
@@ -3146,7 +3146,7 @@
           "supportedBy": ["rear_axle_0"]
         },
         {
-          "at": [-0.95999999999999996, 0.52200000000000002, -2.5499999999999998],
+          "at": [-0.96, 0.522, -2.55],
           "finish": "paint-olive",
           "id": "rear_wheel_near",
           "part": "military_truck_wheel",
@@ -3154,7 +3154,7 @@
           "supportedBy": ["rear_axle_1"]
         },
         {
-          "at": [0.95999999999999996, 0.52200000000000002, -2.5499999999999998],
+          "at": [0.96, 0.522, -2.55],
           "finish": "paint-olive",
           "id": "rear_wheel_far",
           "mirror": true,
@@ -3163,14 +3163,14 @@
           "supportedBy": ["rear_axle_1"]
         },
         {
-          "at": [-0.52000000000000002, 1.22, 0.87],
+          "at": [-0.52, 1.22, 0.87],
           "finish": "paint-olive",
           "id": "seat_near",
           "part": "front_seat",
           "supportedBy": ["cab"]
         },
         {
-          "at": [0.52000000000000002, 1.22, 0.87],
+          "at": [0.52, 1.22, 0.87],
           "finish": "paint-olive",
           "id": "seat_far",
           "mirror": true,
@@ -3223,14 +3223,14 @@
           "supportedBy": ["bed_floor"]
         },
         {
-          "at": [-1.02, 1.9199999999999999, 1.46],
+          "at": [-1.02, 1.92, 1.46],
           "finish": "paint-olive",
           "id": "mirror_near",
           "part": "door_mirror_large",
           "supportedBy": ["cab"]
         },
         {
-          "at": [1.02, 1.9199999999999999, 1.46],
+          "at": [1.02, 1.92, 1.46],
           "finish": "paint-olive",
           "id": "mirror_far",
           "mirror": true,
@@ -3238,14 +3238,14 @@
           "supportedBy": ["cab"]
         },
         {
-          "at": [-0.38, 1.4550000000000001, 3.27],
+          "at": [-0.38, 1.455, 3.27],
           "finish": "paint-olive",
           "id": "headlamp_near",
           "part": "headlamp_military",
           "supportedBy": ["grille"]
         },
         {
-          "at": [0.38, 1.4550000000000001, 3.27],
+          "at": [0.38, 1.455, 3.27],
           "finish": "paint-olive",
           "id": "headlamp_far",
           "mirror": true,
@@ -3253,14 +3253,14 @@
           "supportedBy": ["grille"]
         },
         {
-          "at": [-0.99999999999999989, 1.52, 2.7000000000000002],
+          "at": [-0.9999999999999999, 1.52, 2.7],
           "finish": "paint-olive",
           "id": "side_lamp_near",
           "part": "marker_lamp",
           "supportedBy": ["wing_near"]
         },
         {
-          "at": [0.99999999999999989, 1.52, 2.7000000000000002],
+          "at": [0.9999999999999999, 1.52, 2.7],
           "finish": "paint-olive",
           "id": "side_lamp_far",
           "mirror": true,
@@ -3268,14 +3268,14 @@
           "supportedBy": ["wing_far"]
         },
         {
-          "at": [-0.82999999999999996, 0.71999999999999997, -3.4099999999999997],
+          "at": [-0.83, 0.72, -3.4099999999999997],
           "finish": "paint-olive",
           "id": "tail_lamp_near",
           "part": "tail_lamp_small",
           "supportedBy": ["rear_bumper"]
         },
         {
-          "at": [0.82999999999999996, 0.71999999999999997, -3.4099999999999997],
+          "at": [0.83, 0.72, -3.4099999999999997],
           "finish": "paint-olive",
           "id": "tail_lamp_far",
           "mirror": true,
@@ -3311,7 +3311,7 @@
           "supportedBy": ["bed"]
         },
         {
-          "at": [0, 0.52200000000000002, -1.9649999999999999],
+          "at": [0, 0.522, -1.9649999999999999],
           "id": "bogie",
           "part": "tandem_bogie",
           "supportedBy": ["chassis"]

@@ -9,19 +9,19 @@
         "yields": [
           {
             "count": 1,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+            "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
             "item": "stick",
             "rounding": "floor"
           },
           {
             "count": 2,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+            "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
             "item": "rag",
             "rounding": "floor"
           },
           {
             "count": 1,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+            "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
             "item": "wax",
             "rounding": "floor"
           }
@@ -39,12 +39,12 @@
           "stow": "refuse"
         },
         "color": "#ffb36b",
-        "emissive": 0.59999999999999998,
+        "emissive": 0.6,
         "flame": {
-          "heightMetres": 0.14000000000000001,
-          "radiusMetres": 0.035000000000000003
+          "heightMetres": 0.14,
+          "radiusMetres": 0.035
         },
-        "intensity": 3.1000000000000001,
+        "intensity": 3.1,
         "radius": 6,
         "seenFrom": 60
       },
@@ -63,13 +63,13 @@
         "yields": [
           {
             "count": 2,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+            "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
             "item": "wax",
             "rounding": "floor"
           },
           {
             "count": 1,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+            "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
             "item": "rag",
             "rounding": "floor"
           }
@@ -88,8 +88,8 @@
         },
         "color": "#ffd28a",
         "flame": {
-          "heightMetres": 0.029999999999999999,
-          "radiusMetres": 0.0070000000000000001
+          "heightMetres": 0.03,
+          "radiusMetres": 0.007
         },
         "intensity": 1.5,
         "radius": 3,
@@ -106,7 +106,7 @@
       "description": "A table lamp that burns lamp oil. It keeps burning where it is set down.",
       "disassembly": {
         "liquidRecovery": {
-          "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+          "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
           "rounding": "floor"
         },
         "skill": "crafting",
@@ -114,7 +114,7 @@
         "yields": [
           {
             "count": 2,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+            "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
             "item": "scrap_metal",
             "rounding": "floor"
           }
@@ -132,7 +132,7 @@
         },
         "color": "#ffc477",
         "flame": {
-          "heightMetres": 0.050000000000000003,
+          "heightMetres": 0.05,
           "radiusMetres": 0.02
         },
         "intensity": 2,
@@ -171,7 +171,7 @@
       "light": {
         "color": "#ffd28a",
         "fuelPerGameHour": 10,
-        "intensity": 0.32000000000000001,
+        "intensity": 0.32,
         "radius": 2,
         "seenFrom": 10
       },

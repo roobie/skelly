@@ -217,7 +217,7 @@
       "weatherable": false,
       "wireMesh": {
         "cellsPerBlock": 4,
-        "wireFraction": 0.080000000000000002
+        "wireFraction": 0.08
       }
     },
     {
@@ -234,7 +234,7 @@
       "name": "Weathered woodland camouflage",
       "pattern": "camo",
       "patternPalette": ["#53694d", "#78634d", "#9b8a6b", "#3b4039"],
-      "patternWashout": 0.41999999999999998,
+      "patternWashout": 0.42,
       "solid": true,
       "weatherable": true
     }

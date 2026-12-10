@@ -5,7 +5,7 @@ description: >-
 
 inputs:
   jsonnet:
-    description: Cache the pinned go-jsonnet binaries, for jobs that run `jsonnet:setup`.
+    description: Cache the pinned jrsonnet binaries, for jobs that run `jsonnet:setup`.
     default: 'false'
   submodule-jsonnet:
     description: Cache the submodule's go-jsonnet binaries, for jobs that run `npm ci`, whose postinstall installs them.
@@ -20,7 +20,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Cache go-jsonnet
+    - name: Cache jrsonnet
       if: ${{ inputs.jsonnet == 'true' }}
       uses: actions/cache@v4
       with:

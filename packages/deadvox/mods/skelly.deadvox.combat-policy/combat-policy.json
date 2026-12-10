@@ -2,15 +2,15 @@
   "combatPolicy": [
     {
       "aim": {
-        "lookLagPerRadian": 0.035000000000000003,
+        "lookLagPerRadian": 0.035,
         "lookSettleSimSeconds": 0.22,
         "maxOffsetRadians": 0.12,
-        "moveYawPerSpeed": 0.0044999999999999997,
-        "recoilRecoverySimSeconds": 0.34000000000000002
+        "moveYawPerSpeed": 0.0045,
+        "recoilRecoverySimSeconds": 0.34
       },
       "capability": "player",
       "firearms": {
-        "adsAcquisitionMaximumSimSeconds": 0.55000000000000004,
+        "adsAcquisitionMaximumSimSeconds": 0.55,
         "breathHold": {
           "painWeakeningPerRatio": 0.5,
           "recoverySimSeconds": 3,
@@ -19,9 +19,9 @@
           "steadyingMinimum": 0.5
         },
         "expertHandling": {
-          "recoilKickScale": 0.58999999999999997,
-          "recoilRecoveryScale": 1.4099999999999999,
-          "variance": 0.050000000000000003
+          "recoilKickScale": 0.59,
+          "recoilRecoveryScale": 1.41,
+          "variance": 0.05
         },
         "longGunSkills": {
           "automaticFollowup": {
@@ -48,9 +48,9 @@
           }
         },
         "longGunSteadinessRole": "longGunSteadiness",
-        "loweredPitchRadians": 0.29999999999999999,
-        "raiseSimSeconds": 0.69999999999999996,
-        "readyMovementMinimum": 0.45000000000000001,
+        "loweredPitchRadians": 0.3,
+        "raiseSimSeconds": 0.7,
+        "readyMovementMinimum": 0.45,
         "skillZeroHandling": {
           "automaticFollowup": {
             "recoilKickScale": 12,
@@ -66,8 +66,8 @@
         "skills": {
           "attachment": {
             "firearmsCombat": {
-              "expert": 0.10000000000000001,
-              "halfLifeLevels": 1.1000000000000001
+              "expert": 0.1,
+              "halfLifeLevels": 1.1
             }
           },
           "automaticFollowup": {
@@ -98,25 +98,25 @@
           },
           "rack": {
             "firearmsCombat": {
-              "expert": 0.34999999999999998,
+              "expert": 0.35,
               "halfLifeLevels": 3
             }
           },
           "raise": {
             "firearmsCombat": {
-              "expert": 0.59999999999999998,
+              "expert": 0.6,
               "halfLifeLevels": 5
             }
           },
           "readyMovement": {
             "firearmsCombat": {
-              "expert": 1.5111111111111111,
+              "expert": 1.511111111111111,
               "halfLifeLevels": 5
             }
           },
           "reload": {
             "firearmsCombat": {
-              "expert": 0.34999999999999998,
+              "expert": 0.35,
               "halfLifeLevels": 5
             }
           },
@@ -141,28 +141,28 @@
             }
           }
         },
-        "wobbleLimitRadians": 0.14000000000000001,
+        "wobbleLimitRadians": 0.14,
         "wobbleLuneArchPower": 2,
-        "wobbleLunePhaseOffsetRadians": 0.080000000000000002,
-        "wobbleNoiseReversionRatePerSimSecond": 2.3999999999999999,
+        "wobbleLunePhaseOffsetRadians": 0.08,
+        "wobbleNoiseReversionRatePerSimSecond": 2.4,
         "wobbleNoiseSigmaRadiansPerSqrtSecond": 0.002,
         "wobbleNoiseSmoothingSimSeconds": 0.12,
         "wobbleStanceDriftScale": {
-          "crouching": 0.80000000000000004,
-          "prone": 0.59999999999999998,
+          "crouching": 0.8,
+          "prone": 0.6,
           "standing": 1
         },
-        "wobbleVerticalToHorizontalRatio": 0.22500000000000001
+        "wobbleVerticalToHorizontalRatio": 0.225
       },
       "id": "deadvox",
       "melee": {
-        "blockChanceMinimum": 0.050000000000000003,
-        "deflectRealSeconds": 0.34999999999999998,
-        "deflectRiseFloor": 0.59999999999999998,
-        "deflectRiseMetres": 0.14000000000000001,
-        "joltPerAbsorbedPoint": 0.080000000000000002,
-        "joltRealSeconds": 0.080000000000000002,
-        "mitigationMinimum": 0.29999999999999999,
+        "blockChanceMinimum": 0.05,
+        "deflectRealSeconds": 0.35,
+        "deflectRiseFloor": 0.6,
+        "deflectRiseMetres": 0.14,
+        "joltPerAbsorbedPoint": 0.08,
+        "joltRealSeconds": 0.08,
+        "mitigationMinimum": 0.3,
         "skills": {
           "blockChance": {
             "meleeCombat": {
@@ -172,7 +172,7 @@
           },
           "mitigation": {
             "meleeCombat": {
-              "expert": 2.3999999999999999,
+              "expert": 2.4,
               "halfLifeLevels": 3
             }
           },

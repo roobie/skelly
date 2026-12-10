@@ -6,7 +6,7 @@ local references(value) =
   else if std.isArray(value) then std.flattenArrays([references(entry) for entry in value])
   else if std.isObject(value) then std.flattenArrays([references(value[key]) for key in std.objectFields(value)])
   else [];
-// Membership by object key: go-jsonnet's set and list membership tests scan, and these lists run to thousands.
+// Membership by object key: a list test scans and a set test searches by comparison, and these lists run to thousands.
 local lookup(values) = { [value]: true for value in std.set(values) };
 {
   consumed(id, consumers, release=built)::
