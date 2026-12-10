@@ -3,11 +3,17 @@
   powerDevices: [
     { id: 'main_breaker', kind: 'switch', priority: 0 },
     { id: 'house_fridge', kind: 'consumer', priority: 1, demandWatts: 100 },
-    { id: 'lab_generator', kind: 'generator', priority: 0, outputWatts: 20000, burnLitresPerGameHour: 1 },
+    {
+      id: 'lab_generator', kind: 'generator', priority: 0, outputWatts: 20000, burnLitresPerGameHour: 1,
+      hum: { sound: 'fuel_generator_hum', radiusMetres: 50 },
+    },
     { id: 'lab_light', kind: 'consumer', priority: 1, demandWatts: 10 },
     { id: 'floodlight', kind: 'consumer', priority: 1, demandWatts: 500 },
     { id: 'lab_machine', kind: 'consumer', priority: 2, demandWatts: 100 },
-    { id: 'fuel_generator', kind: 'generator', priority: 0, outputWatts: 1000, burnLitresPerGameHour: 1 },
+    {
+      id: 'fuel_generator', kind: 'generator', priority: 0, outputWatts: 1000, burnLitresPerGameHour: 1,
+      hum: { sound: 'fuel_generator_hum', radiusMetres: 40 },
+    },
     {
       id: 'solar_panel', kind: 'solar', priority: 0,
       outputWatts: { night: 0, dawn: 50, day: 250, dusk: 50 },

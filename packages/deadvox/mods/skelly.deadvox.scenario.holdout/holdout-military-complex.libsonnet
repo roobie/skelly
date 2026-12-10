@@ -3,7 +3,7 @@
 // "Large sites".
 //
 // The plan follows how garrison compounds are laid out, without copying any one:
-// - an admin and living half on the gate side, with barracks round an open square;
+// - an admin and living half on the gate side, with barracks round an open square and the command post at its head;
 // - a utilitarian half at the back: the motor pool's shed, its vehicle park and fuel point, and the depot;
 // - one main gate with a guardhouse beside the road in, and a separate vehicle gate into the motor pool;
 // - the arms behind a fence of their own, in the corner farthest from the barracks;
@@ -189,6 +189,8 @@ local child(id, template, at, rotation, style=null) =
       child('watch_post', 'military_checkpoint_build', [84, 82], 270, 'work_site_block'),
       child('barrack_west', 'military_barrack_block_build', [16, 48], 90, 'work_site_block'),
       child('barrack_east', 'military_barrack_block_build', [72.5, 48], 270, 'work_site_block'),
+      // The command post at the head of the square, facing down it to the main gate, over its bunker.
+      child('command_post', 'military_command_post', [42, 34], 180),
       // The working half at the back: the vehicle shed opening onto the vehicle park inside the motor-pool gate, the
       // fuel point at the shed's end, and the depot facing the square.
       child('vehicle_shed', 'military_vehicle_shed', [5, 5], 90),

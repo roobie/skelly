@@ -2953,18 +2953,28 @@ export class ActorSystem {
     const incapacitated =
       actor.type.model !== 'fused-mass' && region === 'torso' && healthAfter === 0 && actor.regions.head! > 0;
     if (incapacitated && !actor.incapacitated) {
-      actor.incapacitated = true;
-      actor.horizontalSpeed = 0;
-      actor.attackWait = 0;
-      actor.attackWindup = 0;
-      actor.body.vel[0] = 0;
-      actor.body.vel[2] = 0;
-      this.options.onIncapacitated?.(id, actor);
+      this.incapacitate(id, actor);
     }
     if (killed) {
       this.die(id, actor);
     }
     return incapacitated;
+  }
+
+  /**
+   * The one way play puts an actor down; the debug ragdoll sweep sets the flag on its hordeless props itself. The
+   * body stays in the store with its identity and kit, but stops and leaves its horde's decisions, which a restore
+   * rebuilds by the same rule.
+   */
+  private incapacitate(id: EntityId, actor: Actor): void {
+    actor.incapacitated = true;
+    actor.horizontalSpeed = 0;
+    actor.attackWait = 0;
+    actor.attackWindup = 0;
+    actor.body.vel[0] = 0;
+    actor.body.vel[2] = 0;
+    this.agentHorde.leave(id, actor);
+    this.options.onIncapacitated?.(id, actor);
   }
 
   /**

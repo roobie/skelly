@@ -373,6 +373,16 @@ export const footprint = ({
   readonly turn: Turn;
 }): [number, number] => (turn % 2 === 0 ? [template.size[0], template.size[2]] : [template.size[2], template.size[0]]);
 
+/** The world box a placement fills: its lowest corner and the corner past its highest, in blocks. */
+export const placementBounds = (placement: Placement): { min: Vec3; max: Vec3 } => {
+  const [width, depth] = footprint(placement);
+  const { origin } = placement;
+  return {
+    min: [...origin] as Vec3,
+    max: [origin[0] + width, origin[1] + placement.template.size[1], origin[2] + depth],
+  };
+};
+
 /** Where a template cell's (x, z) lands, relative to the origin. */
 export const turned = (size: Vec3, turn: Turn, x: number, z: number): [number, number] => {
   const [sx, , sz] = size;
