@@ -1,7 +1,7 @@
 {
   "body": [
     {
-      "advancedInfectionHealthLossPerSimSecond": 0.0005,
+      "advancedInfectionHealthLossPerSimSecond": 0.00050000000000000001,
       "aimSwayPerDamage": 0.01,
       "antisepticWindowGameHours": 12,
       "bleeding": {
@@ -11,19 +11,19 @@
           {
             "bloodLossPerSimSecond": 0.002,
             "chancePerDamage": {
-              "acid": 0.006,
+              "acid": 0.0060000000000000001,
               "blast": 0.012,
               "blunt": 0.012,
               "breach": 0.012,
               "crush": 0.012,
-              "cut": 0.05,
-              "fragment": 0.04,
-              "heat": 0.006,
-              "pierce": 0.04
+              "cut": 0.050000000000000003,
+              "fragment": 0.040000000000000001,
+              "heat": 0.0060000000000000001,
+              "pierce": 0.040000000000000001
             },
             "closeSimSeconds": 180,
             "drip": {
-              "rate": 0.2,
+              "rate": 0.20000000000000001,
               "size": 0.75
             },
             "id": "scratch",
@@ -34,17 +34,17 @@
             "warn": false
           },
           {
-            "bloodLossPerSimSecond": 0.015,
+            "bloodLossPerSimSecond": 0.014999999999999999,
             "chancePerDamage": {
-              "acid": 0.0025,
-              "blast": 0.004,
-              "blunt": 0.004,
-              "breach": 0.004,
-              "crush": 0.004,
-              "cut": 0.04,
-              "fragment": 0.05,
-              "heat": 0.0025,
-              "pierce": 0.05
+              "acid": 0.0025000000000000001,
+              "blast": 0.0040000000000000001,
+              "blunt": 0.0040000000000000001,
+              "breach": 0.0040000000000000001,
+              "crush": 0.0040000000000000001,
+              "cut": 0.040000000000000001,
+              "fragment": 0.050000000000000003,
+              "heat": 0.0025000000000000001,
+              "pierce": 0.050000000000000003
             },
             "closeSimSeconds": 7200,
             "drip": {
@@ -63,10 +63,10 @@
             "bloodLossPerSimSecond": 0.12,
             "chancePerDamage": {
               "acid": 0,
-              "blast": 0.0012,
-              "blunt": 0.0012,
-              "breach": 0.0012,
-              "crush": 0.0012,
+              "blast": 0.0011999999999999999,
+              "blunt": 0.0011999999999999999,
+              "breach": 0.0011999999999999999,
+              "crush": 0.0011999999999999999,
               "cut": 0.02,
               "fragment": 0.02,
               "heat": 0,
@@ -86,22 +86,22 @@
             "warn": true
           },
           {
-            "bloodLossPerSimSecond": 1.67,
+            "bloodLossPerSimSecond": 1.6699999999999999,
             "chancePerDamage": {
               "acid": 0,
-              "blast": 0.00025,
-              "blunt": 0.00025,
-              "breach": 0.00025,
-              "crush": 0.00025,
-              "cut": 0.006,
-              "fragment": 0.004,
+              "blast": 0.00025000000000000001,
+              "blunt": 0.00025000000000000001,
+              "breach": 0.00025000000000000001,
+              "crush": 0.00025000000000000001,
+              "cut": 0.0060000000000000001,
+              "fragment": 0.0040000000000000001,
               "heat": 0,
-              "pierce": 0.004
+              "pierce": 0.0040000000000000001
             },
             "closeSimSeconds": 86400,
             "drip": {
               "rate": 6,
-              "size": 1.6
+              "size": 1.6000000000000001
             },
             "id": "arterial",
             "label": "Arterial bleeding",
@@ -133,8 +133,8 @@
       "exposureRefusal": "You're burning",
       "fatigueRisePerGameHour": 4,
       "fragmentRegionHeights": {
-        "head": 0.85,
-        "torso": 0.45
+        "head": 0.84999999999999998,
+        "torso": 0.45000000000000001
       },
       "healthRecoveryFatigueCeiling": {
         "awake": 80
@@ -145,7 +145,7 @@
       },
       "healthRecoveryPerGameHour": 2,
       "heartbeat": {
-        "exhaustedGain": 0.8,
+        "exhaustedGain": 0.80000000000000004,
         "exhaustedHz": 3,
         "sounds": {
           "fast": "player_heartbeat_fast",
@@ -162,10 +162,10 @@
       "knockoutSimSeconds": 20,
       "landing": {
         "cause": "a fall",
-        "damagePerSquaredSpeed": 0.368196,
+        "damagePerSquaredSpeed": 0.36819600000000002,
         "damageSpread": {
           "max": 2,
-          "min": 0.2
+          "min": 0.20000000000000001
         },
         "kind": "blunt",
         "regions": [
@@ -178,7 +178,7 @@
             "weight": 1
           }
         ],
-        "safeSpeedMetresPerSimSecond": 6.807
+        "safeSpeedMetresPerSimSecond": 6.8070000000000004
       },
       "linger": {
         "acid": {
@@ -186,7 +186,7 @@
         }
       },
       "minimumMovementSpeed": 0.5,
-      "movementSlowdownPerDamage": 0.005,
+      "movementSlowdownPerDamage": 0.0050000000000000001,
       "needs": {
         "badlyHurt": {
           "below": 25,
@@ -244,7 +244,7 @@
         "pierce": 1
       },
       "pain": {
-        "acuteFadePerSimSecond": 0.05,
+        "acuteFadePerSimSecond": 0.050000000000000003,
         "acuteFadeSharePerSimSecond": 0.01,
         "aimSway": {
           "max": 1,
@@ -259,7 +259,7 @@
         },
         "handlingSlowdown": {
           "max": 0.5,
-          "perShare": 0.6
+          "perShare": 0.59999999999999998
         },
         "infection": {
           "advanced": 20,
@@ -268,10 +268,10 @@
         "knockoutAt": 100,
         "perDamage": {
           "acid": 3,
-          "blast": 1.6,
-          "blunt": 1.6,
-          "breach": 1.6,
-          "crush": 1.6,
+          "blast": 1.6000000000000001,
+          "blunt": 1.6000000000000001,
+          "breach": 1.6000000000000001,
+          "crush": 1.6000000000000001,
           "cut": 2,
           "fragment": 2,
           "heat": 3,
@@ -288,28 +288,28 @@
         },
         "tiers": [
           {
-            "desaturation": 0.1,
-            "from": 0.1,
+            "desaturation": 0.10000000000000001,
+            "from": 0.10000000000000001,
             "id": "mild",
             "pulseIntervalRealSeconds": 30
           },
           {
-            "desaturation": 0.2,
-            "from": 0.3,
+            "desaturation": 0.20000000000000001,
+            "from": 0.29999999999999999,
             "id": "moderate",
             "notice": "That really hurts.",
             "pulseIntervalRealSeconds": 15
           },
           {
-            "desaturation": 0.35,
-            "from": 0.6,
+            "desaturation": 0.34999999999999998,
+            "from": 0.59999999999999998,
             "id": "severe",
             "notice": "You're in a lot of pain.",
             "pulseIntervalRealSeconds": 8
           },
           {
             "desaturation": 0.5,
-            "from": 0.85,
+            "from": 0.84999999999999998,
             "id": "excruciating",
             "notice": "The pain is unbearable.",
             "pulseIntervalRealSeconds": 4
@@ -320,7 +320,7 @@
         "exertion": "stamina"
       },
       "restFatigueRecoveryPerGameHour": 3.75,
-      "roughSleepShare": 0.6,
+      "roughSleepShare": 0.59999999999999998,
       "shockPerDamage": {
         "acid": 1,
         "blast": 2,
@@ -332,7 +332,7 @@
         "heat": 1,
         "pierce": 0
       },
-      "shockRecoveryPerSimSecond": 0.1,
+      "shockRecoveryPerSimSecond": 0.10000000000000001,
       "sleepFatigueRecoveryPerGameHour": 12.5,
       "sleepOnset": {
         "fatigueAtMinimum": 100,
@@ -628,7 +628,7 @@
       "id": "exertionworn",
       "kit": [
         {
-          "condition": 0.7,
+          "condition": 0.69999999999999996,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -637,7 +637,7 @@
           "item": "jeans"
         },
         {
-          "condition": 0.8,
+          "condition": 0.80000000000000004,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -646,7 +646,7 @@
           "item": "sneakers"
         },
         {
-          "condition": 0.8,
+          "condition": 0.80000000000000004,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -768,7 +768,7 @@
         "id": "debug_reentry",
         "kit": [
           {
-            "condition": 0.7,
+            "condition": 0.69999999999999996,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -777,7 +777,7 @@
             "item": "jeans"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -786,7 +786,7 @@
             "item": "sneakers"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"

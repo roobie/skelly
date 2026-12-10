@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 export const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const TOOLS_DIR = fileURLToPath(new URL('./', import.meta.url));
-/** @type {{ version: string, release: string }} */
+/** @type {{ version: string }} */
 const RUNTIME_PIN = JSON.parse(readFileSync(resolve(TOOLS_DIR, 'runtime.json'), 'utf8'));
 export const JSONNET_VERSION = RUNTIME_PIN.version;
 const EXECUTABLE_SUFFIX = process.platform === 'win32' ? '.exe' : '';
@@ -42,9 +42,9 @@ export const LIBRARY_ROOT = 'tools/jsonnet/lib';
  */
 /** @typedef {{ inputs: string[], unknown: number }} RecordedContentInputs */
 
-/** @param {'jrsonnet' | 'jrsonnet-deps'} name */
+/** @param {'jsonnet' | 'jsonnet-deps'} name */
 function pinnedExecutable(name) {
-  const executable = resolve(TOOLS_DIR, 'bin', RUNTIME_PIN.release, `${name}${EXECUTABLE_SUFFIX}`);
+  const executable = resolve(TOOLS_DIR, 'bin', JSONNET_VERSION, `${name}${EXECUTABLE_SUFFIX}`);
   if (!existsSync(executable)) {
     try {
       execFileSync(process.execPath, [SETUP_SCRIPT], { cwd: REPOSITORY_ROOT, stdio: 'inherit' });
@@ -81,7 +81,7 @@ function compileFailure(error, repositoryRoot, absoluteSource) {
 export function compileJsonnetFile(sourcePath, repositoryRoot = REPOSITORY_ROOT) {
   const absoluteSource = resolve(repositoryRoot, sourcePath);
   try {
-    return execFileSync(pinnedExecutable('jrsonnet'), ['-J', repositoryRoot, absoluteSource], {
+    return execFileSync(pinnedExecutable('jsonnet'), ['-J', repositoryRoot, absoluteSource], {
       cwd: repositoryRoot,
       encoding: 'utf8',
       maxBuffer: 16 * 1024 * 1024,
@@ -135,7 +135,7 @@ export function runProcess(executable, args, { cwd = process.cwd(), input = '', 
 export async function evaluateJsonnetFile(sourcePath, repositoryRoot = REPOSITORY_ROOT) {
   const absoluteSource = resolve(repositoryRoot, sourcePath);
   try {
-    return await runProcess(pinnedExecutable('jrsonnet'), ['-J', repositoryRoot, absoluteSource], {
+    return await runProcess(pinnedExecutable('jsonnet'), ['-J', repositoryRoot, absoluteSource], {
       cwd: repositoryRoot,
     });
   } catch (error) {
@@ -154,7 +154,7 @@ export async function evaluateJsonnetFile(sourcePath, repositoryRoot = REPOSITOR
  */
 export async function jsonnetDependencies(sourcePath, repositoryRoot = REPOSITORY_ROOT, fallbackPaths = []) {
   const absoluteSource = resolve(repositoryRoot, sourcePath);
-  const executable = pinnedExecutable('jrsonnet-deps');
+  const executable = pinnedExecutable('jsonnet-deps');
   // The right-most search path wins, so the compile's own path goes last.
   const searchPaths = [...fallbackPaths, repositoryRoot].flatMap((path) => ['-J', path]);
   try {

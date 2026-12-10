@@ -114,7 +114,7 @@
       },
       "player": {
         "bearing": 90,
-        "position": [3.2, 21, -19.25]
+        "position": [3.2000000000000002, 21, -19.25]
       },
       "showroom": {
         "capacity": 4,

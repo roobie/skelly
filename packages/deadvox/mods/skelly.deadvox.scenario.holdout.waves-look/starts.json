@@ -9,7 +9,7 @@
           "minDistance": 12,
           "side": "n",
           "spawnMarginMetres": 10,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["building"],
@@ -18,7 +18,7 @@
           "minDistance": 12,
           "side": "e",
           "spawnMarginMetres": 10,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["building"],
@@ -27,7 +27,7 @@
           "minDistance": 12,
           "side": "s",
           "spawnMarginMetres": 10,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["building"],
@@ -36,7 +36,7 @@
           "minDistance": 12,
           "side": "w",
           "spawnMarginMetres": 10,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         }
       ],
       "asks": [
@@ -89,10 +89,10 @@
               }
             ],
             "id": "look",
-            "share": [0.8, 1],
+            "share": [0.80000000000000004, 1],
             "within": {
-              "fromGameHours": 0.05,
-              "toGameHours": 0.1
+              "fromGameHours": 0.050000000000000003,
+              "toGameHours": 0.10000000000000001
             }
           }
         ],
@@ -175,7 +175,7 @@
       "id": "holdout_waves_look",
       "kit": [
         {
-          "condition": 0.7,
+          "condition": 0.69999999999999996,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -184,7 +184,7 @@
           "item": "jeans"
         },
         {
-          "condition": 0.8,
+          "condition": 0.80000000000000004,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -193,7 +193,7 @@
           "item": "sneakers"
         },
         {
-          "condition": 0.8,
+          "condition": 0.80000000000000004,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -284,7 +284,7 @@
         "id": "debug_reentry",
         "kit": [
           {
-            "condition": 0.7,
+            "condition": 0.69999999999999996,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -293,7 +293,7 @@
             "item": "jeans"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -302,7 +302,7 @@
             "item": "sneakers"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"

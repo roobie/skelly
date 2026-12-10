@@ -243,13 +243,13 @@
               "at": [19, 1, 1],
               "items": [
                 {
-                  "condition": 0.2717391304347826,
+                  "condition": 0.27173913043478259,
                   "count": 1,
                   "item": "kabar",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.2934782608695652,
+                  "condition": 0.29347826086956519,
                   "count": 1,
                   "item": "kitchen_knife",
                   "placement": "container"
@@ -267,13 +267,13 @@
                   "placement": "container"
                 },
                 {
-                  "condition": 0.358695652173913,
+                  "condition": 0.35869565217391303,
                   "count": 1,
                   "item": "kitchen_knife",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.3804347826086957,
+                  "condition": 0.38043478260869568,
                   "count": 1,
                   "item": "machete",
                   "placement": "container"
@@ -309,61 +309,61 @@
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5108695652173914,
+                  "condition": 0.51086956521739135,
                   "count": 1,
                   "item": "hammer",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5326086956521738,
+                  "condition": 0.53260869565217384,
                   "count": 1,
                   "item": "hiking_backpack",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5543478260869565,
+                  "condition": 0.55434782608695654,
                   "count": 1,
                   "item": "hoodie",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5760869565217391,
+                  "condition": 0.57608695652173914,
                   "count": 1,
                   "item": "jacket",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5978260869565217,
+                  "condition": 0.59782608695652173,
                   "count": 1,
                   "item": "jeans",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.6195652173913043,
+                  "condition": 0.61956521739130432,
                   "count": 1,
                   "item": "kabar",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.6413043478260869,
+                  "condition": 0.64130434782608692,
                   "count": 1,
                   "item": "machete",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.6630434782608696,
+                  "condition": 0.66304347826086962,
                   "count": 1,
                   "item": "riot_helmet",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.6847826086956521,
+                  "condition": 0.68478260869565211,
                   "count": 1,
                   "item": "stab_vest",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.7282608695652174,
+                  "condition": 0.72826086956521741,
                   "count": 1,
                   "item": "utility_vest",
                   "placement": "container"
@@ -459,7 +459,7 @@
               "at": [21, 1, 5],
               "items": [
                 {
-                  "condition": 0.7065217391304348,
+                  "condition": 0.70652173913043481,
                   "count": 1,
                   "item": "steel_pipe",
                   "placement": "container"
@@ -1220,13 +1220,13 @@
               "at": [19, 1, 1],
               "items": [
                 {
-                  "condition": 0.2717391304347826,
+                  "condition": 0.27173913043478259,
                   "count": 1,
                   "item": "kabar",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.2934782608695652,
+                  "condition": 0.29347826086956519,
                   "count": 1,
                   "item": "kitchen_knife",
                   "placement": "container"
@@ -1244,13 +1244,13 @@
                   "placement": "container"
                 },
                 {
-                  "condition": 0.358695652173913,
+                  "condition": 0.35869565217391303,
                   "count": 1,
                   "item": "kitchen_knife",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.3804347826086957,
+                  "condition": 0.38043478260869568,
                   "count": 1,
                   "item": "machete",
                   "placement": "container"
@@ -1286,61 +1286,61 @@
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5108695652173914,
+                  "condition": 0.51086956521739135,
                   "count": 1,
                   "item": "hammer",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5326086956521738,
+                  "condition": 0.53260869565217384,
                   "count": 1,
                   "item": "hiking_backpack",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5543478260869565,
+                  "condition": 0.55434782608695654,
                   "count": 1,
                   "item": "hoodie",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5760869565217391,
+                  "condition": 0.57608695652173914,
                   "count": 1,
                   "item": "jacket",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5978260869565217,
+                  "condition": 0.59782608695652173,
                   "count": 1,
                   "item": "jeans",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.6195652173913043,
+                  "condition": 0.61956521739130432,
                   "count": 1,
                   "item": "kabar",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.6413043478260869,
+                  "condition": 0.64130434782608692,
                   "count": 1,
                   "item": "machete",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.6630434782608696,
+                  "condition": 0.66304347826086962,
                   "count": 1,
                   "item": "riot_helmet",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.6847826086956521,
+                  "condition": 0.68478260869565211,
                   "count": 1,
                   "item": "stab_vest",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.7282608695652174,
+                  "condition": 0.72826086956521741,
                   "count": 1,
                   "item": "utility_vest",
                   "placement": "container"
@@ -1436,7 +1436,7 @@
               "at": [21, 1, 5],
               "items": [
                 {
-                  "condition": 0.7065217391304348,
+                  "condition": 0.70652173913043481,
                   "count": 1,
                   "item": "steel_pipe",
                   "placement": "container"
@@ -2192,13 +2192,13 @@
               "at": [19, 1, 1],
               "items": [
                 {
-                  "condition": 0.2717391304347826,
+                  "condition": 0.27173913043478259,
                   "count": 1,
                   "item": "kabar",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.2934782608695652,
+                  "condition": 0.29347826086956519,
                   "count": 1,
                   "item": "kitchen_knife",
                   "placement": "container"
@@ -2216,13 +2216,13 @@
                   "placement": "container"
                 },
                 {
-                  "condition": 0.358695652173913,
+                  "condition": 0.35869565217391303,
                   "count": 1,
                   "item": "kitchen_knife",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.3804347826086957,
+                  "condition": 0.38043478260869568,
                   "count": 1,
                   "item": "machete",
                   "placement": "container"
@@ -2258,61 +2258,61 @@
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5108695652173914,
+                  "condition": 0.51086956521739135,
                   "count": 1,
                   "item": "hammer",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5326086956521738,
+                  "condition": 0.53260869565217384,
                   "count": 1,
                   "item": "hiking_backpack",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5543478260869565,
+                  "condition": 0.55434782608695654,
                   "count": 1,
                   "item": "hoodie",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5760869565217391,
+                  "condition": 0.57608695652173914,
                   "count": 1,
                   "item": "jacket",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.5978260869565217,
+                  "condition": 0.59782608695652173,
                   "count": 1,
                   "item": "jeans",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.6195652173913043,
+                  "condition": 0.61956521739130432,
                   "count": 1,
                   "item": "kabar",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.6413043478260869,
+                  "condition": 0.64130434782608692,
                   "count": 1,
                   "item": "machete",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.6630434782608696,
+                  "condition": 0.66304347826086962,
                   "count": 1,
                   "item": "riot_helmet",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.6847826086956521,
+                  "condition": 0.68478260869565211,
                   "count": 1,
                   "item": "stab_vest",
                   "placement": "container"
                 },
                 {
-                  "condition": 0.7282608695652174,
+                  "condition": 0.72826086956521741,
                   "count": 1,
                   "item": "utility_vest",
                   "placement": "container"
@@ -2408,7 +2408,7 @@
               "at": [21, 1, 5],
               "items": [
                 {
-                  "condition": 0.7065217391304348,
+                  "condition": 0.70652173913043481,
                   "count": 1,
                   "item": "steel_pipe",
                   "placement": "container"

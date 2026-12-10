@@ -130,7 +130,7 @@
           "blueprint": "cv9040",
           "facing": "n",
           "placementKey": "driveSpike.cv9040",
-          "position": [-8, 21, 17.4]
+          "position": [-8, 21, 17.399999999999999]
         },
         {
           "blueprint": "light_tactical_vehicle",
