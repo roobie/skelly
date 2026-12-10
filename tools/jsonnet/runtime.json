@@ -4,5 +4,12 @@
   "released": "2026-05-05",
   "rust": "1.90.0",
   "release": "jrsonnet-0.5.0-pre98-2",
-  "sha256": {}
+  "sha256": {
+    "darwin_amd64": "d99e745c8ba6c6a1bc3371ee89d43bf3bdb3f3008271eebbc8dcfa247aeb9599",
+    "darwin_arm64": "b086b338aceb47afa8bb59fbc6ca1f32d914eb0953f1c71157a9a3c99f8bdd1f",
+    "linux_amd64": "ddcc9b96be80c2cee82eebfa1e89a4d9ddf10bd7558c8e053f3fbec761ade53a",
+    "linux_arm64": "ef3b3a6e3b2740bc5d52bdfba620428393fe5c01795a44289e116abb299069b7",
+    "windows_amd64": "ddf5eba8319008a0dcbc804ca06334c74a62bcdafd1cca0f12121789755abaae",
+    "windows_arm64": "a80f13febbde20734fd7edbca53630fc7719760eb54e78ba0380448733d2be41"
+  }
 }
