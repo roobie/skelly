@@ -288,7 +288,7 @@ select:disabled {
   line-height: 1.4;
   text-align: left;
   color: var(--text);
-  background: var(--bg);
+  background: var(--control);
   border: 1px solid var(--line);
   border-radius: 6px;
 }
