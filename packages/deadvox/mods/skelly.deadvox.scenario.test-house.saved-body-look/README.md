@@ -30,7 +30,7 @@ into a canonical prone pose; it must not change the engine place or the item tre
 The authored officer nearby must obey the same search and take contract.
 
 The ground-level subjects provide further deaths for eviction. Check the raised
-bodies before killing those reserves: budget eviction removes an old body and its
-kit together, never leaving invisible searchable stock. The fixture owns its budget
+bodies before killing those reserves: budget eviction rots the oldest body at once,
+so its kit drops to the ground as rot's does and no invisible searchable stock remains. The fixture owns its budget
 in `bodies.jsonnet`, `inventory`; production tuning is untouched. See
 `packages/deadvox/DESIGN.md`, "Dead humans", and `packages/deadvox/DESIGN.md`, "Equipment ownership".

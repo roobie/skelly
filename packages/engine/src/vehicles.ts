@@ -8,6 +8,7 @@ export {
   type DrivePlan,
   type DriveRange,
   type DriveReading,
+  type DriveTopology,
   drivePlanOf,
   NEUTRAL_GEAR,
   Powertrain,
@@ -15,6 +16,7 @@ export {
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
 export {
+  buildDrive,
   type CarriedVehicle,
   copyVehicleWorkPlacement,
   type VehicleInstance,

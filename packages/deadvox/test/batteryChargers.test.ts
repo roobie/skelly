@@ -73,8 +73,8 @@ const initial = (): PowerState => ({
     deviceState('charger', 'load'),
   ],
   links: [
-    { from: 'generator', to: 'charger', itemUid: 1 },
-    { from: 'generator', to: 'store', itemUid: 2 },
+    { from: 'generator', to: 'charger' },
+    { from: 'generator', to: 'store' },
   ],
 });
 const setup = (count = 2, condition = 0.6) => {
@@ -180,8 +180,10 @@ describe('portable battery charging owner', () => {
     const battery = owned(f);
     f.owner.beforeRemove(at(101), 'charger');
     f.owner.beforeRemove(at(101), 'charger');
-    expect(f.owner.network.snapshot().devices.some(({ id }) => id === 'charger')).toBe(false);
-    expect(f.owner.network.snapshot().links.some(({ from, to }) => from === 'charger' || to === 'charger')).toBe(false);
+    // The job stops, but the charger stays a consumer: a moved one draws wherever it stands, and site power, not the
+    // charger owner, takes a gone piece out of the network.
+    expect(f.entity.charging).toBeUndefined();
+    expect(f.owner.network.snapshot().devices.some(({ id }) => id === 'charger')).toBe(true);
     expect(
       ruinFurniture(
         {

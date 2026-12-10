@@ -1906,18 +1906,42 @@ try {
     assert.equal(await newCharacter.isVisible(), true);
     assert.equal(await page.evaluate(() => globalThis.deathMenuPointerLockRequests), 0);
 
+    const generationBeforeSuccessor = await page.evaluate(() => globalThis.skellySaveTest.saveState().savedGeneration);
     await newCharacter.click();
     await page.waitForFunction(() => globalThis.skellyPlayTest.session.sim.dead === undefined);
+    const successor = await page.evaluate(() => {
+      const snapshot = globalThis.skellyPlayTest.captureSnapshot();
+      return { worldId: snapshot.world.id, characterId: snapshot.character.id };
+    });
     await page.evaluate(() => globalThis.resolveWorldReplacedMap());
     assert.equal(
       await page.locator('#reading').isVisible(),
       false,
       'a map read pending at death does not open for the next character',
     );
+    await page.waitForFunction((generation) => {
+      const { savedGeneration, writing, queued } = globalThis.skellySaveTest.saveState();
+      return savedGeneration > generation && !(writing || queued);
+    }, generationBeforeSuccessor);
+    assert.equal(await page.evaluate(() => globalThis.skellySaveTest.saveState().failure), '');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
-    assert.equal(await page.locator('#continue').isVisible(), false);
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const snapshot = globalThis.skellySaveTest.controller.restored;
+        return {
+          worldId: snapshot?.world.id,
+          characterId: snapshot?.character.id,
+          alive: snapshot?.character.simulation.dead === undefined,
+        };
+      }),
+      { ...successor, alive: true },
+      'the title offers the saved living successor, not an unrelated world or the death checkpoint',
+    );
+    assert.equal(await page.locator('#continue').isVisible(), true);
     await page.locator('#go').click();
+    await page.locator('#save-confirmation').waitFor({ state: 'visible' });
+    await page.locator('#save-replace-confirm').click();
     await page.waitForFunction(
       () => {
         const loading = document.querySelector('#world-loading');
@@ -1932,6 +1956,12 @@ try {
       { timeout: 60_000 },
     );
     assert.equal(await page.locator('#save-confirmation').isVisible(), false);
+    assert.notEqual(
+      await page.evaluate(() => globalThis.skellyPlayTest.captureSnapshot().world.id),
+      successor.worldId,
+      'skipping Continue and confirming replacement launches a different world',
+    );
+    assert.equal(await page.locator('#reading').isVisible(), false, 'replacement does not reopen the pending map read');
     proof = { sizes, endVisible, deathMenuOpened, feedbackHref: deathFeedbackHref };
   }
   assert.deepEqual(triggeredErrors, mode === 'consumer' ? ['Browser-stage game-loop failure'] : []);

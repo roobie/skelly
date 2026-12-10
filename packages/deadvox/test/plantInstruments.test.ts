@@ -143,6 +143,7 @@ const powered = ({ registry, definition }: ReturnType<typeof fixture>) => {
     inventory,
     clock: BASE_CLOCK,
     cycle: BASE_DAY_CYCLE,
+    blockSize: 0.5,
     arrived: () => true,
     devices: [
       {
