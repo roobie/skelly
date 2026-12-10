@@ -265,17 +265,6 @@ const spinFor = (read: readonly (readonly CoupledWheel[])[], whole: number): num
   return rate > 0 ? last + (whole - total(last)) / rate : undefined;
 };
 
-/**
- * How fast a coupled wheel's rim speeds up beyond the ground's with `past` newtons beyond what its tyre lets go at. A
- * massless wheel takes none, unless the group can put its push nowhere else (`endless`) and it spins without end.
- */
-const spunOff = (past: number, halfKg: number, endless: boolean): number => {
-  if (halfKg > 0) {
-    return Math.max(0, past) / halfKg;
-  }
-  return endless && past >= 0 ? Number.POSITIVE_INFINITY : 0;
-};
-
 /** What a group of coupled shafts does with its drive; see `groupDrive`. */
 interface GroupDrive {
   /** The push on the ground, in newtons. */
@@ -316,19 +305,31 @@ const groupDrive = (
   if (whole <= holds) {
     return { push: whole - losses, spin: new Map() };
   }
-  const found = spinFor(read, whole);
-  const endless = found === undefined;
-  const pushes = read.map((wheels) => shaftPushAt(wheels, found ?? Number.POSITIVE_INFINITY));
+  // None where the shafts cannot take the drive, as when each spins a massless wheel: they spin without end.
+  const spin = spinFor(read, whole) ?? Number.POSITIVE_INFINITY;
   const spins = new Map<number, number>();
   let push = 0;
   shafts.forEach((shaft, at) => {
+    const shaftPush = shaftPushAt(read[at]!, spin);
+    const free: number[] = [];
+    let [freeParts, spun] = [0, 0];
     shaft.forEach((index, wheel) => {
       const { part, letsGo } = read[at]![wheel]!;
-      // What the wheel's part of its shaft's push gives past what its tyre lets go at; none for a wheel it does not drive.
-      const past = part > 0 ? part * (pushes[at]! - letsGo) : Number.NEGATIVE_INFINITY;
-      push += past > 0 ? grip[index]! : part * pushes[at]! - lost(index);
-      spins.set(index, spunOff(past, halfMass[index]!, endless));
+      const letGo = part > 0 && shaftPush >= letsGo;
+      push += letGo ? grip[index]! : part * shaftPush - lost(index);
+      if (letGo && halfMass[index] === 0) {
+        free.push(index);
+        freeParts += part;
+      } else {
+        const wheelSpin = letGo ? (part * (shaftPush - letsGo)) / halfMass[index]! : 0;
+        spins.set(index, wheelSpin);
+        spun += part * wheelSpin;
+      }
     });
+    // A massless wheel that has let go takes none of the push, so it spins as the shaft's speed asks of it.
+    for (const index of free) {
+      spins.set(index, Math.max(0, spin - spun) / freeParts);
+    }
   });
   return { push, spin: spins };
 };

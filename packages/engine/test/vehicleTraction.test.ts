@@ -32,11 +32,11 @@ const wheel = (
   x: number,
   z: number,
   leg: number | undefined,
-  { lift = 0, tyre = TYRE }: { lift?: number; tyre?: VehicleTyre } = {},
+  { lift = 0, tyre = TYRE, massKg = 20 }: { lift?: number; tyre?: VehicleTyre; massKg?: number } = {},
 ): TractionWheel => ({
   axle: [x, 0.3 + lift, z],
   rollingRadiusMetres: 0.3,
-  massKg: 20,
+  massKg,
   tyre,
   leg,
 });
@@ -62,6 +62,7 @@ const car = (
     tyres = [TYRE, TYRE, TYRE, TYRE],
     finalDrives = [4, 4],
     shares,
+    frontWheelKg = 20,
   }: {
     gearbox?: VehicleGearbox;
     coupled?: boolean;
@@ -73,6 +74,7 @@ const car = (
     finalDrives?: readonly [number, number];
     /** Each driven axle's share of the drive, in `driven`'s order; even by default. */
     shares?: readonly number[];
+    frontWheelKg?: number;
   } = {},
 ): TractionBuild => {
   const legs = driven.map((axle) =>
@@ -90,8 +92,8 @@ const car = (
     massKg: 1200,
     centreOfMass: [0, 0.6, 0],
     wheels: [
-      wheel(0.75, 1.3, legOf(FRONT), { tyre: tyres[0]! }),
-      wheel(-0.75, 1.3, legOf(FRONT), { tyre: tyres[1]! }),
+      wheel(0.75, 1.3, legOf(FRONT), { tyre: tyres[0]!, massKg: frontWheelKg }),
+      wheel(-0.75, 1.3, legOf(FRONT), { tyre: tyres[1]!, massKg: frontWheelKg }),
       wheel(0.75, -1.3, legOf(REAR), { tyre: tyres[2]! }),
       wheel(-0.75, -1.3, legOf(REAR), { tyre: tyres[3]! }),
     ],
@@ -196,12 +198,35 @@ describe('tractionOf', () => {
   it('evens a coupling’s drive out by spin once every shaft has a wheel spinning, whatever its first split', () => {
     // One wheel of each axle on ice and the low range's torque: both shafts spin a wheel, and the coupling turns them
     // at one speed, so the drive settles where they spin up alike, and with it the push and the wheelspin.
-    const split = { coupled: true, lowRange: 4, tyres: [onFriction(0.1), TYRE, onFriction(0.1), TYRE] };
+    const split = {
+      coupled: true,
+      lowRange: 4,
+      gearbox: { ...MANUAL, ratios: RATIOS.ratios.slice(0, 1) },
+      tyres: [onFriction(0.1), TYRE, onFriction(0.1), TYRE],
+    };
     const even = lowOf(car([FRONT, REAR], split));
     const frontHeavy = lowOf(car([FRONT, REAR], { ...split, shares: [0.99, 0.01] }));
     expect(even.launchLimit).toBe('grip');
     expect(frontHeavy.launchAcceleration).toBeCloseTo(even.launchAcceleration, 6);
     expect(frontHeavy.startGrade).toBeCloseTo(even.startGrade, 6);
+  });
+
+  it('spins a coupled massless wheel that has let go as its shaft’s share of the group’s spin asks', () => {
+    // Massless front wheels let go and take no more push; the rear takes the rest and spins, and the coupling turns the
+    // front as fast, so the clutch closes on the same wheelspin whatever the split.
+    const slippery = onFriction(0.1);
+    const second = {
+      coupled: true,
+      frontWheelKg: 0,
+      gearbox: { ...MANUAL, ratios: RATIOS.ratios.slice(1, 2) },
+      tyres: [slippery, slippery, slippery, slippery],
+    };
+    const [even] = tractionOf(car([FRONT, REAR], second), WORLD);
+    const [frontHeavy] = tractionOf(car([FRONT, REAR], { ...second, shares: [0.99, 0.01] }), WORLD);
+    expect(even!.launchLimit).toBe('grip');
+    expect(even!.startGrade).toBeGreaterThan(0);
+    expect(frontHeavy!.gradeLimit).toBe(even!.gradeLimit);
+    expect(frontHeavy!.startGrade).toBeCloseTo(even!.startGrade, 6);
   });
 
   it('predicts nothing for a coupling whose outputs are geared unlike, which winds up', () => {
