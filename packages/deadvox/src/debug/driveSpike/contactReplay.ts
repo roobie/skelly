@@ -239,7 +239,9 @@ const shiftStallRestart: Drive = (tick) => {
 const LOW_FROM_TICK = 60;
 // Soon after the car pulls away, so it is still short of the step, which stops some models' cars.
 const RANGE_ASKED_AT_SPEED_TICK = 120;
-const RANGE_BRAKE_FROM_TICK = 240;
+// Long enough before high is asked for that a car at speed stops on every surface, even where its wheels leave the
+// ground over a rise and cannot brake.
+const RANGE_BRAKE_FROM_TICK = 200;
 const HIGH_FROM_TICK = 330;
 
 /**

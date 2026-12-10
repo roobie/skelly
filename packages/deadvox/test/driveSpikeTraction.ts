@@ -88,7 +88,8 @@ const CLIMB_SECONDS = 6;
 /**
  * The build in `gear` of `range`, its driver shifting, on level ground or one leaned to `grade`, after its first step
  * from the brake at full throttle. A model may hold a braked build still without driving it, so the gear is read from
- * that step.
+ * that step. An automatic box picks its own gear on that step, and a build whose first gear flares its wheels to the
+ * redline within it may already be in second, so only its range is held to the ask.
  */
 const pullingAway = (
   car: ProbedCar,
@@ -117,7 +118,7 @@ const pullingAway = (
   spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
   spike.step();
   const { gear: geared, range: ranged = 'high' } = spike.driveReading() ?? {};
-  if (geared !== gear || ranged !== range) {
+  if ((gearbox.shift === 'manual' && geared !== gear) || ranged !== range) {
     throw new Error(`the bench could not put the build in gear ${gear} of its ${range} range`);
   }
   return spike;
@@ -133,9 +134,18 @@ const pullingAway = (
  * slips. An automatic box picks its own gears, so it is read throughout. Every launch is read only up to a
  * share of the redline speed of the gear it pulled away in (`LAUNCH_UP_TO_REDLINE`).
  */
-export const launchOf = (car: ProbedCar, contact: PowertrainModel, traction: GearTraction): number | undefined => {
+export const launchOf = (car: ProbedCar, contact: PowertrainModel, traction: GearTraction): number | undefined =>
+  readLaunch(car, contact, traction).acceleration;
+
+/** A launch as `launchOf` reads it, and whether the engine was at its redline on any step it read. */
+export const readLaunch = (
+  car: ProbedCar,
+  contact: PowertrainModel,
+  traction: GearTraction,
+): { readonly acceleration: number | undefined; readonly redlined: boolean } => {
   const spike = pullingAway(car, contact, traction);
-  const peakRevs = peakRevsOf(car.model.drive!.engine);
+  const { engine } = car.model.drive!;
+  const peakRevs = peakRevsOf(engine);
   const speedOf = () => spike.carPose()!.velocity.z;
   const [from, until] = [LAUNCH_FROM_SECONDS / STEP_SECONDS, (LAUNCH_FROM_SECONDS + LAUNCH_FOR_SECONDS) / STEP_SECONDS];
   const manual = car.model.drive!.gearbox.shift === 'manual';
@@ -149,6 +159,7 @@ export const launchOf = (car: ProbedCar, contact: PowertrainModel, traction: Gea
   };
   let start: { tick: number; speed: number } | undefined;
   let end: { tick: number; speed: number } | undefined;
+  let redlined = false;
   for (let tick = 2; tick <= until; tick++) {
     spike.step();
     if (tick < from) {
@@ -159,11 +170,16 @@ export const launchOf = (car: ProbedCar, contact: PowertrainModel, traction: Gea
     }
     start ??= { tick, speed: speedOf() };
     end = { tick, speed: speedOf() };
+    redlined ||= spike.driveReading()?.revs === engine.redlineRevs;
   }
   spike.dispose();
-  return start && end && end.tick > start.tick
-    ? (end.speed - start.speed) / ((end.tick - start.tick) * STEP_SECONDS)
-    : undefined;
+  return {
+    acceleration:
+      start && end && end.tick > start.tick
+        ? (end.speed - start.speed) / ((end.tick - start.tick) * STEP_SECONDS)
+        : undefined,
+    redlined,
+  };
 };
 
 /** Whether the build pulls away from rest up `grade` in one range and gear, and keeps climbing without stalling. */

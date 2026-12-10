@@ -521,8 +521,6 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       const isGrounded = (index: number) => contacts.some((contact) => contact.index === index);
       // A wheel the belt holds is on the ground as far as the gearbox is concerned: the belt is.
       const onBelt = (index: number) => beltHeld(trackSides, index, isGrounded);
-      reading = powertrain?.step(demand, spinRates, weights, onBelt);
-      torques = reading?.torques ?? [];
       const grabs = contacts.map(
         (_, at): TyreGrab => ({
           ...slides[at]!,
@@ -531,19 +529,24 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
           pedal: demand.throttle,
         }),
       );
-      if (coupled && reading) {
-        // Every wheel's answer is measured against the velocities of the start of the step, before any tyre has pushed.
-        const grounds = car.wheels.map((): WheelGround | undefined => undefined);
-        contacts.forEach((contact, at) => {
-          grounds[contact.index] = groundUnder(frame, contact, grabs[at]!);
-        });
-        const driven = reading.torques;
-        torques = coupled(driven, (index, drive) => {
-          const belt = grounds[index] ? undefined : beltOf(index, isGrounded);
-          const { held } = wheelTorques(input, car.wheels[index]!, index, demand.throttle);
-          return belt ?? stepWheel(index, grounds[index], { drive, held }).rate;
-        });
-      }
+      // Every wheel's answer is measured against the velocities of the start of the step, before any tyre has pushed.
+      const grounds = car.wheels.map((): WheelGround | undefined => undefined);
+      contacts.forEach((contact, at) => {
+        grounds[contact.index] = groundUnder(frame, contact, grabs[at]!);
+      });
+      const turned = (index: number, drive: number): number => {
+        const belt = grounds[index] ? undefined : beltOf(index, isGrounded);
+        const { held } = wheelTorques(input, car.wheels[index]!, index, demand.throttle);
+        return belt ?? stepWheel(index, grounds[index], { drive, held }).rate;
+      };
+      const dealt = (driven: readonly number[]) => (coupled ? coupled(driven, turned) : driven);
+      reading = powertrain?.step(demand, {
+        speeds: spinRates,
+        weights,
+        answer: (driven) => dealt(driven).map((drive, index) => turned(index, drive)),
+        grounded: onBelt,
+      });
+      torques = reading ? dealt(reading.torques) : [];
       spinFreeWheels(input, isGrounded, demand.throttle);
       const pushes = contacts.map((contact, at) => {
         touching[contact.index] = true;
