@@ -26,7 +26,7 @@ import {
 
 /**
  * Mounts a launcher page: its state, its render and the handlers every page's controls share.
- * @param {(state: PageState, page: LauncherPage) => import('lit-html').TemplateResult} view
+ * @param {(state: PageState, page: LauncherPage) => ReturnType<typeof html>} view
  * @param {Partial<LinkState>} [start] the page's own defaults
  */
 export const launcherPage = (view, start = {}) => {

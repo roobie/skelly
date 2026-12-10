@@ -42,9 +42,9 @@ export const linkDefaults = () => ({
 });
 
 // The site of the product default start, which a link without a start runs.
-export const DEFAULT_SITE = 'gauntlet';
+const DEFAULT_SITE = 'gauntlet';
 // Starts that play a committed scenario pack at the pack's own time.
-/** @type {Partial<Record<string, string>>} */
+/** @internal @type {Partial<Record<string, string>>} */
 export const SCENARIO_PACKS = {
   tutorial: 'skelly.deadvox.scenario.tutorial.play',
   holdout: 'skelly.deadvox.scenario.holdout.play',
@@ -180,7 +180,7 @@ const launcherStartMod = (site, time) => ({
   ],
 });
 /** @param {string} v */
-export const parsePlan = (v) => {
+const parsePlan = (v) => {
   const rows = v.split(',').map((x) => x.split(':'));
   return rows.length > 0 &&
     rows.every(
@@ -214,8 +214,11 @@ const startSite = (d) => {
   }
   return DEFAULT_SITE;
 };
-/** The start time a link has when nobody picked one: the chosen site's own, or the benchmark's. */
-/** @param {LinkState} d */
+/**
+ * The start time a link has when nobody picked one: the chosen site's own, or the benchmark's.
+ * @internal
+ * @param {LinkState} d
+ */
 export const defaultTime = (d) => {
   if (d.bench === 'shamblers') {
     return '23:30';
@@ -264,7 +267,10 @@ const BARE_HASH_TEXT = /^[A-Za-z0-9_.+#-]+$/;
 /** @param {string | number | boolean} value */
 const hashScalar = (value) =>
   typeof value !== 'string' || BARE_HASH_TEXT.test(value) ? String(value) : JSON.stringify(value);
-/** @param {DeveloperHash} hash */
+/**
+ * @internal
+ * @param {DeveloperHash} hash
+ */
 export const hashText = (hash) => {
   const entries = Object.entries(hash).map(
     ([key, value]) => `${key}:${Array.isArray(value) ? `[${value.map(hashScalar).join(',')}]` : hashScalar(value)}`,
@@ -458,7 +464,10 @@ const SCENARIO_PREFIX = 'skelly.deadvox.scenario.';
 const PACK_PREFIX = /^skelly\.(?:deadvox\.)?/;
 const LOOK_SUFFIX = / look$/;
 // A pack's group comes from its id until pack manifests carry names and audiences (#2540).
-/** @param {string} id */
+/**
+ * @internal
+ * @param {string} id
+ */
 export const packGroup = (id) => {
   if (!id.startsWith(SCENARIO_PREFIX)) {
     return id.replace(PACK_PREFIX, '').split('.').includes('magic') ? 'Magic' : 'World';
@@ -467,7 +476,7 @@ export const packGroup = (id) => {
   return PACK_GROUPS.find(([, segment]) => segment !== '' && segment === area)?.[0] ?? 'Scenario starts';
 };
 /** @param {string} id */
-export const packName = (id) => {
+const packName = (id) => {
   const segments = id.replace(PACK_PREFIX, '').replace('scenario.', '').split('.');
   const area = PACK_GROUPS.find(([group]) => group === packGroup(id))?.[1];
   const named = segments.length > 1 && segments[0] === area ? segments.slice(1) : segments;
