@@ -12,8 +12,19 @@ const footstepEvents = {
 };
 // Loose ground eases its one-block rises into slopes; rock keeps its edges.
 const rampLengths: Record<string, number> = { soil: 8 };
-const block = (id: string, name: string, color: string, material: string, surface: keyof typeof footstepEvents, extra: object = {}) => ({
-  id, material, name, color, solid: true,
+const block = (
+  id: string,
+  name: string,
+  color: string,
+  material: string,
+  surface: keyof typeof footstepEvents,
+  extra: object = {},
+) => ({
+  id,
+  material,
+  name,
+  color,
+  solid: true,
   drops: { default: 'item_drop_wood', ...landings.forBlock(material) },
   footsteps: footstepEvents[surface],
   ...(Object.hasOwn(rampLengths, material) ? { rampLength: rampLengths[material] } : {}),
@@ -27,6 +38,11 @@ export default {
     block('stone', 'Stone', '#8a8d91', 'masonry', 'stone', { pattern: 'rough', weatherable: true }),
     block('rock', 'Natural stone', '#8a8d91', 'masonry', 'stone', { pattern: 'rough', weatherable: false }),
     block('sand', 'Sand', '#d6c68f', 'soil', 'sand', { pattern: 'noise', weatherable: false }),
-    block('water', 'Water', '#3b6e8f', 'liquid', 'wade', { solid: false, opaque: false, liquid: true, weatherable: false }),
+    block('water', 'Water', '#3b6e8f', 'liquid', 'wade', {
+      solid: false,
+      opaque: false,
+      liquid: true,
+      weatherable: false,
+    }),
   ],
 };

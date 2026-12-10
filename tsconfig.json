@@ -30,6 +30,8 @@
   // code, so the browser stages' program checks it.
   "exclude": [
     "tools/lit-check",
+    // The TypeScript content spike's twins have their own program, `tools/content/tsconfig.json` (#2536).
+    "tools/content/lib",
     "tools/.build",
     "test/actors-deadvox-contract.test.mjs",
     "packages/deadvox/tools/building-sheet.mjs"

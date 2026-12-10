@@ -34,6 +34,6 @@ export const struts = (materials: StrutRow[]) =>
       fallsTo: { yields: row.yields },
       drops: { default: 'item_drop_wood', ...landings.forBlock(row.material) },
       footsteps: { player: row.footstep },
-      ...(row.burnsTo !== undefined ? { burnsTo: row.burnsTo + '_strut_' + direction.suffix } : {}),
+      ...(row.burnsTo === undefined ? {} : { burnsTo: row.burnsTo + '_strut_' + direction.suffix }),
     })),
   );

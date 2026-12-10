@@ -75,9 +75,19 @@ export const breakable = <P extends Piece>(pieces: P[]) =>
       ...(has(piece, 'massKg') ? {} : { massKg: estimatedMassKg(piece) }),
       ...(has(piece, 'moveSounds') ? {} : { moveSounds: { lift: 'furniture_scrape', drag: 'furniture_drag' } }),
       ...(has(piece, 'door')
-        ? { door: { openSound: 'door_open', closeSound: 'door_close', blockedCloseSound: 'door_blocked_close', ...piece.door } }
+        ? {
+            door: {
+              openSound: 'door_open',
+              closeSound: 'door_close',
+              blockedCloseSound: 'door_blocked_close',
+              ...piece.door,
+            },
+          }
         : {}),
     };
   });
 
-export const breaking = <D extends { furniture: Piece[] }>(document: D) => ({ ...document, furniture: breakable(document.furniture) });
+export const breaking = <D extends { furniture: Piece[] }>(document: D) => ({
+  ...document,
+  furniture: breakable(document.furniture),
+});

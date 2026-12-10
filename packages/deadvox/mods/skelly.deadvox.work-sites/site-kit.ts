@@ -42,10 +42,7 @@
 // in the open. The ground storey stands on the terrain where no cellar is under it. Ways and slabs under the open sky
 // are the ground storey's, and a cellar has no doors, no window bays and nothing in the open. A thing set in a wall's
 // line is no taller than its storey, so it never reaches the slab of the storey above, whose legend may lack its mark.
-import standingBody from '../../../engine/src/core/standing-body.json' with { type: 'json' };
-import { context as storeyLoot } from '../../../../tools/content/lib/storey-loot.ts';
-import { windowSlots } from '../../../../tools/content/lib/window-slots.ts';
-import type { WindowBays, WindowKind } from '../../../../tools/content/lib/window-slots.ts';
+
 import type {
   Face,
   LootContext,
@@ -59,6 +56,10 @@ import type {
   Tier,
   Vec3,
 } from '../../../../tools/content/lib/map-types.ts';
+import { context as storeyLoot } from '../../../../tools/content/lib/storey-loot.ts';
+import type { WindowBays, WindowKind } from '../../../../tools/content/lib/window-slots.ts';
+import { windowSlots } from '../../../../tools/content/lib/window-slots.ts';
+import standingBody from '../../../engine/src/core/standing-body.json' with { type: 'json' };
 
 export type Point = [number, number];
 
@@ -146,7 +147,8 @@ const courses = Math.ceil(standingBody.height);
 const footRows = Math.ceil(2 * standingBody.halfWidth);
 check(doorTall >= courses, 'a door is lower than a standing body');
 const across = (face: string): boolean => face === 'e' || face === 'w';
-const range = (from: number, to: number): number[] => Array.from({ length: Math.max(0, to - from + 1) }, (_, n) => from + n);
+const range = (from: number, to: number): number[] =>
+  Array.from({ length: Math.max(0, to - from + 1) }, (_, n) => from + n);
 const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
 const sortedSet = (values: number[]): number[] => [...new Set(values)].sort((a, b) => a - b);
 const cellKey = (x: number, z: number): string => `${x},${z}`;
@@ -158,30 +160,36 @@ const builtin: Legend = {
   '+': { kind: 'ground', pad: true },
   '#': { kind: 'wall' },
   '.': { kind: 'floor' },
-  '_': { kind: 'aisle' },
+  _: { kind: 'aisle' },
   o: { kind: 'gap' },
   s: { kind: 'stair' },
   '*': { kind: 'deck' },
   '|': { kind: 'void' },
 };
 const kindOf = (entry: LegendEntry): EntryKind =>
-  'kind' in entry ? entry.kind
-  : 'door' in entry ? 'door'
-  : 'window' in entry ? 'window'
-  : 'thing' in entry ? 'thing'
-  : 'block';
+  'kind' in entry
+    ? entry.kind
+    : 'door' in entry
+      ? 'door'
+      : 'window' in entry
+        ? 'window'
+        : 'thing' in entry
+          ? 'thing'
+          : 'block';
 const isThing = (entry: LegendEntry): entry is ThingEntry => kindOf(entry) === 'thing';
 const isDoor = (entry: LegendEntry): entry is DoorEntry => kindOf(entry) === 'door';
 const isWindow = (entry: LegendEntry): entry is WindowEntry => kindOf(entry) === 'window';
-const flag = (entry: LegendEntry, name: 'yard' | 'pad' | 'wall'): boolean => (entry as Partial<Placement>)[name] ?? false;
+const flag = (entry: LegendEntry, name: 'yard' | 'pad' | 'wall'): boolean =>
+  (entry as Partial<Placement>)[name] ?? false;
 const tallOf = (entry: LegendEntry): number => {
   if (!('tall' in entry)) throw new Error('Field does not exist: tall');
   return entry.tall;
 };
 const open = (entry: LegendEntry): boolean => flag(entry, 'yard');
-const roofed = (entry: LegendEntry): boolean => !['ground', 'way', 'deck'].includes(kindOf(entry)) && !open(entry);
+const roofed = (entry: LegendEntry): boolean => !(['ground', 'way', 'deck'].includes(kindOf(entry)) || open(entry));
 // A way or a poured slab under the open sky: the yard's ground.
-const yardGround = (entry: LegendEntry): boolean => kindOf(entry) === 'way' || (kindOf(entry) === 'ground' && flag(entry, 'pad'));
+const yardGround = (entry: LegendEntry): boolean =>
+  kindOf(entry) === 'way' || (kindOf(entry) === 'ground' && flag(entry, 'pad'));
 
 // The mark one plan cell shows on course `y` of its storey, where `h` is the room's clear height: the footing at 0,
 // the room from 1 to `h`, and over the top storey the roof slab at `h + 1` and its felt at `h + 2`. `kind` is the
@@ -217,10 +225,7 @@ function markAt(mark: string, entry: LegendEntry, kind: CellKind, covered: boole
 }
 
 const claim = (mark: string, spawns: Set<string>): string =>
-  mark === '_' ? 'R'
-  : mark === ',' || mark === '-' ? '.'
-  : mark === '.' || spawns.has(mark) ? 'A'
-  : 'S';
+  mark === '_' ? 'R' : mark === ',' || mark === '-' ? '.' : mark === '.' || spawns.has(mark) ? 'A' : 'S';
 
 // One look: the blocks a site's walls, footing, roof slab and roofing are built of.
 export const style = (id: string, walls: string, roofing = 'bitumen_felt'): MapStyle => ({
@@ -292,8 +297,10 @@ export function site(spec: SiteSpec): Site {
   // `lowerTiers` makes the assembly hand its tier range to its pieces, so the site keeps its tier wherever it stands.
   const context: LootContext = { usage: spec.usage, tier: spec.tier, lowerTiers: true };
   const storeyContexts = storeys.map((storey) => storeyLoot(context, storey.tier ?? spec.tier));
-  check(spec.styles.length >= 1 && new Set(spec.styles).size === spec.styles.length,
-    `site "${spec.id}": its styles are one or more, each once`);
+  check(
+    spec.styles.length >= 1 && new Set(spec.styles).size === spec.styles.length,
+    `site "${spec.id}": its styles are one or more, each once`,
+  );
   // The pieces are built in the first style; a wrapper builds the whole site in any of them.
   const base: PieceBase = { style: spec.styles[0], lootContext: context };
   const inside = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < width && z < depth;
@@ -306,20 +313,32 @@ export function site(spec: SiteSpec): Site {
   const tag = (i: number): string => (i === ground ? '' : '_' + storeys[i].id);
   check(ground >= 0 && ground < count, `site "${spec.id}": its cellars leave no ground storey`);
   check(new Set(storeys.map((storey) => storey.id)).size === count, `site "${spec.id}": storey ids repeat`);
-  check(storeys.every((storey) => storey.plan.length === depth && storey.plan.every((row) => row.length === width)),
-    `site "${spec.id}": every storey plan needs the same width and depth in every row`);
-  check(levels.every((i) => storeys[i].plan.every((row) => [...row].every((mark) => Object.hasOwn(legends[i], mark)))),
-    `site "${spec.id}": a plan mark has no legend entry`);
-  check(ownLegends.every((legend) => Object.keys(legend).every((mark) => !['-', '=', '%', '^', '~'].includes(mark) && !Object.hasOwn(builtin, mark))),
-    `site "${spec.id}": a legend mark is a plan mark of the kit or one it draws with`);
+  check(
+    storeys.every((storey) => storey.plan.length === depth && storey.plan.every((row) => row.length === width)),
+    `site "${spec.id}": every storey plan needs the same width and depth in every row`,
+  );
+  check(
+    levels.every((i) => storeys[i].plan.every((row) => [...row].every((mark) => Object.hasOwn(legends[i], mark)))),
+    `site "${spec.id}": a plan mark has no legend entry`,
+  );
+  check(
+    ownLegends.every((legend) =>
+      Object.keys(legend).every((mark) => !(['-', '=', '%', '^', '~'].includes(mark) || Object.hasOwn(builtin, mark))),
+    ),
+    `site "${spec.id}": a legend mark is a plan mark of the kit or one it draws with`,
+  );
   // Each cell's kind on its storey, read once: an 's' over the flight below is a well, any other 's' a flight.
   const kinds: CellKind[][][] = [];
   for (const i of levels) {
-    kinds.push(zs.map((z) => xs.map((x): CellKind => {
-      const kind = kindOf(entryAt(i, x, z));
-      if (kind !== 'stair') return kind;
-      return i > 0 && kinds[i - 1][z][x] === 'flight' ? 'well' : 'flight';
-    })));
+    kinds.push(
+      zs.map((z) =>
+        xs.map((x): CellKind => {
+          const kind = kindOf(entryAt(i, x, z));
+          if (kind !== 'stair') return kind;
+          return i > 0 && kinds[i - 1][z][x] === 'flight' ? 'well' : 'flight';
+        }),
+      ),
+    );
   }
   const kindAt = (i: number, x: number, z: number): CellKind => (inside(x, z) ? kinds[i][z][x] : 'ground');
   const covered = levels.map((i) => zs.map((z) => xs.map((x) => roofed(entryAt(i, x, z)))));
@@ -328,24 +347,60 @@ export function site(spec: SiteSpec): Site {
   const where = (test: (i: number, x: number, z: number) => boolean): string[] =>
     levels.filter((i) => cells.some(([x, z]) => test(i, x, z))).map((i) => storeys[i].id);
   const slabbed = where((i, x, z) => i !== ground && yardGround(entryAt(i, x, z)));
-  check(slabbed.length === 0, `site "${spec.id}": storey ${slabbed.join(', ')} has a way or a slab under the open sky; those are the ground storey's`);
+  check(
+    slabbed.length === 0,
+    `site "${spec.id}": storey ${slabbed.join(', ')} has a way or a slab under the open sky; those are the ground storey's`,
+  );
   const overGround = where((i, x, z) => i <= ground && ['deck', 'void'].includes(kindAt(i, x, z)));
-  check(overGround.length === 0, `site "${spec.id}": storey ${overGround.join(', ')} has '*' or '|', which stand above the ground storey`);
-  const buried = where((i, x, z) => i < ground && (open(entryAt(i, x, z)) || ['door', 'window'].includes(kindAt(i, x, z))));
-  check(buried.length === 0, `site "${spec.id}": cellar ${buried.join(', ')} has a door, a window bay or something in the open`);
+  check(
+    overGround.length === 0,
+    `site "${spec.id}": storey ${overGround.join(', ')} has '*' or '|', which stand above the ground storey`,
+  );
+  const buried = where(
+    (i, x, z) => i < ground && (open(entryAt(i, x, z)) || ['door', 'window'].includes(kindAt(i, x, z))),
+  );
+  check(
+    buried.length === 0,
+    `site "${spec.id}": cellar ${buried.join(', ')} has a door, a window bay or something in the open`,
+  );
   const reaching = where((i, x, z) => flag(entryAt(i, x, z), 'wall') && tallOf(entryAt(i, x, z)) > heights[i]);
-  check(reaching.length === 0, `site "${spec.id}": storey ${reaching.join(', ')} has a thing in a wall's line taller than the storey`);
+  check(
+    reaching.length === 0,
+    `site "${spec.id}": storey ${reaching.join(', ')} has a thing in a wall's line taller than the storey`,
+  );
   // Above the ground storey nothing overhangs the storey below; the ground storey stands on the terrain beside a cellar.
   const overhung = where((i, x, z) => i > ground && coveredAt(i, x, z) && !coveredAt(i - 1, x, z));
-  check(overhung.length === 0, `site "${spec.id}": storey ${overhung.join(', ')} roofs a cell the storey below does not`);
-  const unroofed = where((i, x, z) => i > 0 && coveredAt(i - 1, x, z) && !coveredAt(i, x, z) && kindAt(i, x, z) !== 'deck' && !open(entryAt(i, x, z)));
-  check(unroofed.length === 0, `site "${spec.id}": storey ${unroofed.join(', ')} leaves part of the roof below as neither room, '*' nor open`);
-  const adrift = where((i, x, z) => i > ground && (kindAt(i, x, z) === 'deck' || open(entryAt(i, x, z))) && !coveredAt(i - 1, x, z));
+  check(
+    overhung.length === 0,
+    `site "${spec.id}": storey ${overhung.join(', ')} roofs a cell the storey below does not`,
+  );
+  const unroofed = where(
+    (i, x, z) =>
+      i > 0 && coveredAt(i - 1, x, z) && !coveredAt(i, x, z) && kindAt(i, x, z) !== 'deck' && !open(entryAt(i, x, z)),
+  );
+  check(
+    unroofed.length === 0,
+    `site "${spec.id}": storey ${unroofed.join(', ')} leaves part of the roof below as neither room, '*' nor open`,
+  );
+  const adrift = where(
+    (i, x, z) => i > ground && (kindAt(i, x, z) === 'deck' || open(entryAt(i, x, z))) && !coveredAt(i - 1, x, z),
+  );
   check(adrift.length === 0, `site "${spec.id}": storey ${adrift.join(', ')} has '*' or an open thing over no roof`);
   // A double-height room's drop is walled, glazed or railed all round, so no floor of the storey stops at it.
-  const steps: Point[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  const unrailed = where((i, x, z) => kindAt(i, x, z) === 'void' && steps.some(([dx, dz]) =>
-    !['void', 'wall', 'window', 'block'].includes(kindAt(i, x + dx, z + dz)) || open(entryAt(i, x + dx, z + dz))));
+  const steps: Point[] = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+  const unrailed = where(
+    (i, x, z) =>
+      kindAt(i, x, z) === 'void' &&
+      steps.some(
+        ([dx, dz]) =>
+          !['void', 'wall', 'window', 'block'].includes(kindAt(i, x + dx, z + dz)) || open(entryAt(i, x + dx, z + dz)),
+      ),
+  );
   check(unrailed.length === 0, `site "${spec.id}": storey ${unrailed.join(', ')} has a '|' cell beside a floor`);
   // A flight: one rectangle of 's' cells on its storey, rising a row at a time along its climb.
   const flights = levels.map((i): Flight | null => {
@@ -361,22 +416,32 @@ export function site(spec: SiteSpec): Site {
     const climb = storeys[i].stair?.climb ?? '';
     const row = (x: number, z: number): number | null => {
       switch (climb) {
-        case 'n': return z1 - z;
-        case 's': return z - z0;
-        case 'e': return x - x0;
-        case 'w': return x1 - x;
-        default: return null;
+        case 'n':
+          return z1 - z;
+        case 's':
+          return z - z0;
+        case 'e':
+          return x - x0;
+        case 'w':
+          return x1 - x;
+        default:
+          return null;
       }
     };
     const foot: Point[] = [];
     for (const x of range(x0 - footRows, x1 + footRows)) {
       for (const z of range(z0 - footRows, z1 + footRows)) {
         const r = row(x, z);
-        if (r !== null && r >= -footRows && r <= -1 && (across(climb) ? z >= z0 && z <= z1 : x >= x0 && x <= x1)) foot.push([x, z]);
+        if (r !== null && r >= -footRows && r <= -1 && (across(climb) ? z >= z0 && z <= z1 : x >= x0 && x <= x1))
+          foot.push([x, z]);
       }
     }
     return {
-      x0, x1, z0, z1, size,
+      x0,
+      x1,
+      z0,
+      z1,
+      size,
       cells: own.length,
       climb,
       long: across(climb) ? size[0] : size[2],
@@ -392,42 +457,70 @@ export function site(spec: SiteSpec): Site {
     if (flight === null) throw new Error(`site "${spec.id}": storey ${storeys[i].id} has no flight`);
     return flight;
   };
-  const stairless = levels.filter((i) => (flights[i] === null) !== (storeys[i].stair === undefined)).map((i) => storeys[i].id);
-  check(stairless.length === 0, `site "${spec.id}": storey ${stairless.join(', ')} needs both a stair and its flight, or neither`);
+  const stairless = levels
+    .filter((i) => (flights[i] === null) !== (storeys[i].stair === undefined))
+    .map((i) => storeys[i].id);
+  check(
+    stairless.length === 0,
+    `site "${spec.id}": storey ${stairless.join(', ')} needs both a stair and its flight, or neither`,
+  );
   const flightIssues = (i: number, flight: Flight): string[] => [
     ...(['n', 's', 'e', 'w'].includes(flight.climb) ? [] : ['climbs no way']),
     ...(i < top ? [] : ['has no storey to reach']),
     ...(flight.cells === flight.size[0] * flight.size[2] ? [] : ['is no rectangle']),
     ...(flight.long === heights[i] + 1 ? [] : ['is not one longer than its storey is high']),
     ...(flight.wide >= 2 ? [] : ['is narrower than two']),
-    ...(heights[i] >= footRows + courses ? [] : ['rises in a storey too low for a climbing head to clear the floor over its foot']),
+    ...(heights[i] >= footRows + courses
+      ? []
+      : ['rises in a storey too low for a climbing head to clear the floor over its foot']),
     ...(flight.foot.every(([x, z]) => kindAt(i, x, z) === 'aisle') ? [] : ['has no reserved way at its foot']),
-    ...(i === top || flight.landing.every(([x, z]) => kindAt(i + 1, x, z) === 'aisle') ? [] : ['has no reserved way at its landing']),
+    ...(i === top || flight.landing.every(([x, z]) => kindAt(i + 1, x, z) === 'aisle')
+      ? []
+      : ['has no reserved way at its landing']),
   ];
   const badFlights = stairs
     .map((i) => ({ i, issues: flightIssues(i, flightOf(i)) }))
     .filter(({ issues }) => issues.length > 0)
     .map(({ i, issues }) => `${storeys[i].id} ${issues.join(', ')}`);
   check(badFlights.length === 0, `site "${spec.id}": the flight on storey ${badFlights.join('; ')}`);
-  const neighbours = (x: number, z: number): Point[] => [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]];
+  const neighbours = (x: number, z: number): Point[] => [
+    [x + 1, z],
+    [x - 1, z],
+    [x, z + 1],
+    [x, z - 1],
+  ];
   const guards = (i: number, x: number, z: number, guarding: CellKind[]): boolean =>
     inside(x, z) && guarding.includes(kindAt(i, x, z)) && !open(entryAt(i, x, z));
   // A well's sides are guarded as a double-height room's are, but over the flight's last tread, a step below the floor.
   const exposedWells = stairs
-    .filter((i) => i < top && cells.some(([x, z]) => {
-      const row = flightOf(i).row(x, z);
-      return kindAt(i + 1, x, z) === 'well' && row !== null && row < heights[i] - 1
-        && !neighbours(x, z).every(([nx, nz]) => guards(i + 1, nx, nz, ['well', 'wall', 'window', 'block']));
-    }))
+    .filter(
+      (i) =>
+        i < top &&
+        cells.some(([x, z]) => {
+          const row = flightOf(i).row(x, z);
+          return (
+            kindAt(i + 1, x, z) === 'well' &&
+            row !== null &&
+            row < heights[i] - 1 &&
+            !neighbours(x, z).every(([nx, nz]) => guards(i + 1, nx, nz, ['well', 'wall', 'window', 'block']))
+          );
+        }),
+    )
     .map((i) => storeys[i + 1].id);
-  check(exposedWells.length === 0, `site "${spec.id}": storey ${exposedWells.join(', ')} has a well beside a floor deeper than a step`);
+  check(
+    exposedWells.length === 0,
+    `site "${spec.id}": storey ${exposedWells.join(', ')} has a well beside a floor deeper than a step`,
+  );
   // The stair head: the roofed room a flight's landing opens into, found by spreading from the landing through roofed
   // cells short of walls, doors, windows, things set in a wall's line and blocks as tall as the room. Where it meets
   // an unroofed cell, its roof would hang over the open.
   const walled = (i: number, x: number, z: number): boolean => {
     const entry = entryAt(i, x, z);
-    return ['wall', 'door', 'window', 'gap'].includes(kindAt(i, x, z)) || flag(entry, 'wall')
-      || (kindAt(i, x, z) === 'block' && !open(entry) && tallOf(entry) >= heights[i]);
+    return (
+      ['wall', 'door', 'window', 'gap'].includes(kindAt(i, x, z)) ||
+      flag(entry, 'wall') ||
+      (kindAt(i, x, z) === 'block' && !open(entry) && tallOf(entry) >= heights[i])
+    );
   };
   const within = (i: number, x: number, z: number): boolean => coveredAt(i, x, z) && !walled(i, x, z);
   const key = (x: number, z: number): number => z * width + x;
@@ -438,7 +531,11 @@ export function site(spec: SiteSpec): Site {
     for (;;) {
       const grown = sortedSet([
         ...current,
-        ...current.flatMap((k) => neighbours(...cellOf(k)).filter(([x, z]) => joins(x, z)).map(([x, z]) => key(x, z))),
+        ...current.flatMap((k) =>
+          neighbours(...cellOf(k))
+            .filter(([x, z]) => joins(x, z))
+            .map(([x, z]) => key(x, z)),
+        ),
       ]);
       if (grown.length === current.length) return current;
       current = grown;
@@ -446,13 +543,22 @@ export function site(spec: SiteSpec): Site {
   };
   const head = (i: number, region: number[]): number[] => spread(region, (x, z) => within(i, x, z));
   const openHeads = stairs
-    .filter((i) => i < top && head(i + 1, sortedSet(flightOf(i).landing.map(([x, z]) => key(x, z))))
-      .some((k) => neighbours(...cellOf(k)).some(([x, z]) => !coveredAt(i + 1, x, z))))
+    .filter(
+      (i) =>
+        i < top &&
+        head(i + 1, sortedSet(flightOf(i).landing.map(([x, z]) => key(x, z)))).some((k) =>
+          neighbours(...cellOf(k)).some(([x, z]) => !coveredAt(i + 1, x, z)),
+        ),
+    )
     .map((i) => storeys[i + 1].id);
-  check(openHeads.length === 0, `site "${spec.id}": storey ${openHeads.join(', ')} has a stair head open to the sky; wall it in`);
+  check(
+    openHeads.length === 0,
+    `site "${spec.id}": storey ${openHeads.join(', ')} has a stair head open to the sky; wall it in`,
+  );
   // A thing taller than its storey, a scaffold or a raised barrier, is a piece of its own standing from the storey's
   // floor through the courses above, one per run of its mark. Each run is a rectangle, so it splits into whole pieces.
-  const tallAt = (i: number, x: number, z: number): boolean => kindAt(i, x, z) === 'thing' && tallOf(entryAt(i, x, z)) > heights[i];
+  const tallAt = (i: number, x: number, z: number): boolean =>
+    kindAt(i, x, z) === 'thing' && tallOf(entryAt(i, x, z)) > heights[i];
   const run = (i: number, region: number[]): number[] => {
     const mark = at(i, ...cellOf(region[0]));
     return spread(region, (x, z) => inside(x, z) && at(i, x, z) === mark);
@@ -473,7 +579,10 @@ export function site(spec: SiteSpec): Site {
         storey: i,
         index: n,
         entry,
-        x0, x1, z0, z1,
+        x0,
+        x1,
+        z0,
+        z1,
         cells: region.length,
         top: floors[i] + entry.tall - 1,
         size: [x1 - x0 + 1, entry.tall, z1 - z0 + 1],
@@ -481,20 +590,33 @@ export function site(spec: SiteSpec): Site {
       };
     });
   });
-  const ragged = talls.filter((tall) => tall.cells !== tall.size[0] * tall.size[2]).map((tall) => storeys[tall.storey].id);
-  check(ragged.length === 0, `site "${spec.id}": storey ${ragged.join(', ')} has a thing taller than its storey in a run that is no rectangle`);
+  const ragged = talls
+    .filter((tall) => tall.cells !== tall.size[0] * tall.size[2])
+    .map((tall) => storeys[tall.storey].id);
+  check(
+    ragged.length === 0,
+    `site "${spec.id}": storey ${ragged.join(', ')} has a thing taller than its storey in a run that is no rectangle`,
+  );
   // It rises through the storeys above only where nothing is built over it: a double-height room or open
   // sky. A slab, a deck or the roof over it would be pierced.
   const clearAbove = (j: number, x: number, z: number): boolean =>
-    kindAt(j, x, z) === 'void' || (!coveredAt(j - 1, x, z) && !coveredAt(j, x, z) && kindAt(j, x, z) !== 'deck');
-  const footprint = (tall: Tall): Point[] => range(tall.x0, tall.x1).flatMap((x) => range(tall.z0, tall.z1).map((z): Point => [x, z]));
+    kindAt(j, x, z) === 'void' || (!(coveredAt(j - 1, x, z) || coveredAt(j, x, z)) && kindAt(j, x, z) !== 'deck');
+  const footprint = (tall: Tall): Point[] =>
+    range(tall.x0, tall.x1).flatMap((x) => range(tall.z0, tall.z1).map((z): Point => [x, z]));
   const pierced = talls
-    .filter((tall) =>
-      levels.some((j) => j > tall.storey && floors[j] - 1 <= tall.top && footprint(tall).some(([x, z]) => !clearAbove(j, x, z)))
-      || (footprint(tall).some(([x, z]) => coveredAt(top, x, z)) && tall.top >= floors[top] + heights[top])
-      || tall.top >= floors[top] + heights[top] + (roofedStorey[top] ? 2 : 0))
+    .filter(
+      (tall) =>
+        levels.some(
+          (j) => j > tall.storey && floors[j] - 1 <= tall.top && footprint(tall).some(([x, z]) => !clearAbove(j, x, z)),
+        ) ||
+        (footprint(tall).some(([x, z]) => coveredAt(top, x, z)) && tall.top >= floors[top] + heights[top]) ||
+        tall.top >= floors[top] + heights[top] + (roofedStorey[top] ? 2 : 0),
+    )
     .map((tall) => storeys[tall.storey].id);
-  check(pierced.length === 0, `site "${spec.id}": storey ${pierced.join(', ')} has a thing taller than its storey under a slab or a roof; stand it in a double-height room or the open`);
+  check(
+    pierced.length === 0,
+    `site "${spec.id}": storey ${pierced.join(', ')} has a thing taller than its storey under a slab or a roof; stand it in a double-height room or the open`,
+  );
   // The courses a tall thing fills are left to its piece in every storey it rises through.
   const reached = (i: number, x: number, z: number, y: number): boolean => {
     const course = floors[i] - 1 + y;
@@ -506,19 +628,30 @@ export function site(spec: SiteSpec): Site {
   // it.
   const rooms = levels.flatMap((i) => {
     const own = storeys[i].rooms ?? {};
-    return Object.keys(own).sort().map((name) => ({ name, storey: i, at: own[name] }));
+    return Object.keys(own)
+      .sort()
+      .map((name) => ({ name, storey: i, at: own[name] }));
   });
   check(new Set(rooms.map((room) => room.name)).size === rooms.length, `site "${spec.id}": room names repeat`);
   const points = [{ name: 'entrance', storey: ground, at: spec.entrance }, ...rooms];
   const bodyAt = ([cx, cz]: Point): Point[] =>
     range(cx - reach, cx + reach - 1).flatMap((x) => range(cz - reach, cz + reach - 1).map((z): Point => [x, z]));
   const reservedWay = (i: number, x: number, z: number): boolean => ['aisle', 'way'].includes(kindAt(i, x, z));
-  const floored = (i: number, x: number, z: number): boolean => inside(x, z) && (covered[i][z][x] || flag(entryAt(i, x, z), 'pad'));
+  const floored = (i: number, x: number, z: number): boolean =>
+    inside(x, z) && (covered[i][z][x] || flag(entryAt(i, x, z), 'pad'));
   const offStanding = points
-    .filter((point) => !bodyAt(point.at).every(([x, z]) => reservedWay(point.storey, x, z))
-      || !bodyAt(point.at).some(([x, z]) => floored(point.storey, x, z)))
+    .filter(
+      (point) =>
+        !(
+          bodyAt(point.at).every(([x, z]) => reservedWay(point.storey, x, z)) &&
+          bodyAt(point.at).some(([x, z]) => floored(point.storey, x, z))
+        ),
+    )
     .map((point) => point.name);
-  check(offStanding.length === 0, `site "${spec.id}": ${offStanding.join(', ')} not where a body stands: the cells its body spans must be an aisle or a way, one with a floor`);
+  check(
+    offStanding.length === 0,
+    `site "${spec.id}": ${offStanding.join(', ')} not where a body stands: the cells its body spans must be an aisle or a way, one with a floor`,
+  );
   // Each run of a door or window mark starts where the cell before it along its wall is another mark.
   const bays = <E extends DoorEntry | WindowEntry>(i: number, is: (entry: LegendEntry) => entry is E): Bay<E>[] =>
     cells.flatMap(([x, z]): Bay<E>[] => {
@@ -529,19 +662,35 @@ export function site(spec: SiteSpec): Site {
     });
   const doors = levels.map((i) => bays(i, isDoor));
   const windows = levels.map((i) => bays(i, isWindow));
-  const spawns = new Set(legends.flatMap((legend) => Object.keys(legend).filter((mark) => {
-    const entry = legend[mark];
-    return isThing(entry) && 'spawn' in entry.thing;
-  })));
+  const spawns = new Set(
+    legends.flatMap((legend) =>
+      Object.keys(legend).filter((mark) => {
+        const entry = legend[mark];
+        return isThing(entry) && 'spawn' in entry.thing;
+      }),
+    ),
+  );
   // A body stepping onto the flight stands on a tread while its back is still over the foot, so the foot is as many
   // rows as the body's width spans and reserved the room's whole height.
   const feet = levels.map((i) => new Set((flights[i]?.foot ?? []).map(([x, z]) => cellKey(x, z))));
   // A body stands at a spawn marker's corner, so under the open sky the site owns the air over every cell the body
   // spans, which the template would otherwise leave to the terrain.
-  const markerBodies = levels.map((i) =>
-    new Set(cells.filter(([x, z]) => spawns.has(at(i, x, z))).flatMap(bodyAt).map(([x, z]) => cellKey(x, z))));
-  const strayMarkers = where((i, x, z) => spawns.has(at(i, x, z)) && !bodyAt([x, z]).every(([bx, bz]) => inside(bx, bz)));
-  check(strayMarkers.length === 0, `site "${spec.id}": storey ${strayMarkers.join(', ')} has a spawn marker whose body reaches past the plan`);
+  const markerBodies = levels.map(
+    (i) =>
+      new Set(
+        cells
+          .filter(([x, z]) => spawns.has(at(i, x, z)))
+          .flatMap(bodyAt)
+          .map(([x, z]) => cellKey(x, z)),
+      ),
+  );
+  const strayMarkers = where(
+    (i, x, z) => spawns.has(at(i, x, z)) && !bodyAt([x, z]).every(([bx, bz]) => inside(bx, bz)),
+  );
+  check(
+    strayMarkers.length === 0,
+    `site "${spec.id}": storey ${strayMarkers.join(', ')} has a spawn marker whose body reaches past the plan`,
+  );
   const cellMark = (i: number, x: number, z: number, y: number): string => {
     const mark = markAt(at(i, x, z), entryAt(i, x, z), kinds[i][z][x], covered[i][z][x], y, heights[i]);
     if (y >= 1 && y <= heights[i] && feet[i].has(cellKey(x, z))) return '_';
@@ -559,8 +708,11 @@ export function site(spec: SiteSpec): Site {
     return cellMark(i - 1, x, z, heights[i - 1] + 1);
   };
   const layers = (i: number, from: number, to: number): string[][] =>
-    range(from, to).map((y) => zs.map((z) => xs.map((x) =>
-      reached(i, x, z, y) ? '-' : y === 0 ? baseMark(i, x, z) : cellMark(i, x, z, y)).join('')));
+    range(from, to).map((y) =>
+      zs.map((z) =>
+        xs.map((x) => (reached(i, x, z, y) ? '-' : y === 0 ? baseMark(i, x, z) : cellMark(i, x, z, y))).join(''),
+      ),
+    );
   const palette = (i: number): Record<string, PaletteEntry> => {
     const own: Record<string, PaletteEntry> = {};
     for (const [mark, entry] of Object.entries(legends[i])) {
@@ -568,7 +720,7 @@ export function site(spec: SiteSpec): Site {
       else if ('block' in entry) own[mark] = { role: entry.role, material: entry.block };
     }
     return {
-      '_': { role: 'opening', material: 'opening' },
+      _: { role: 'opening', material: 'opening' },
       ',': { role: 'opening', material: 'opening' },
       '-': { role: 'opening', material: 'opening' },
       '.': { role: 'opening', material: 'opening' },
@@ -606,16 +758,21 @@ export function site(spec: SiteSpec): Site {
   const stairPiece = (i: number): MapPiece => {
     const flight = flightOf(i);
     const rows = range(0, heights[i] - 1).map((c) =>
-      range(flight.z0, flight.z1).map((z) => range(flight.x0, flight.x1).map((x) => {
-        const row = flight.row(x, z);
-        return row !== null && row < c ? '_' : 'p';
-      }).join('')));
+      range(flight.z0, flight.z1).map((z) =>
+        range(flight.x0, flight.x1)
+          .map((x) => {
+            const row = flight.row(x, z);
+            return row !== null && row < c ? '_' : 'p';
+          })
+          .join(''),
+      ),
+    );
     return {
       ...base,
       id: `${spec.id}_stair${tag(i)}`,
       lootContext: storeyContexts[i],
       size: flight.size,
-      palette: { '_': { role: 'opening', material: 'opening' }, p: { role: 'support', material: 'footing' } },
+      palette: { _: { role: 'opening', material: 'opening' }, p: { role: 'support', material: 'footing' } },
       layers: rows,
       ownership: { layers: claims(rows) },
       anchors: {},
@@ -662,11 +819,19 @@ export function site(spec: SiteSpec): Site {
   });
   const allWindows = windows.flat();
   const glassKinds = [...new Set(allWindows.map((window) => window.entry.window))].sort();
-  const glazing = new Map(glassKinds.map((kind): [WindowKind, WindowBays] => [
-    kind,
-    windowSlots(`${spec.id}_${kind}`, base,
-      [...new Set(allWindows.filter((window) => window.entry.window === kind).map((window) => window.entry.face))].sort(), kind),
-  ]));
+  const glazing = new Map(
+    glassKinds.map((kind): [WindowKind, WindowBays] => [
+      kind,
+      windowSlots(
+        `${spec.id}_${kind}`,
+        base,
+        [
+          ...new Set(allWindows.filter((window) => window.entry.window === kind).map((window) => window.entry.face)),
+        ].sort(),
+        kind,
+      ),
+    ]),
+  );
   const glazed = (kind: WindowKind): WindowBays => {
     const bays = glazing.get(kind);
     if (bays === undefined) throw new Error(`site "${spec.id}": no ${kind} glazing`);
@@ -677,7 +842,9 @@ export function site(spec: SiteSpec): Site {
     ...roofs,
     ...stairs.map(stairPiece),
     ...talls.map(tallPiece),
-    ...levels.flatMap((i) => doors[i].flatMap((door, index) => [doorPiece(i, door, index, false), doorPiece(i, door, index, true)])),
+    ...levels.flatMap((i) =>
+      doors[i].flatMap((door, index) => [doorPiece(i, door, index, false), doorPiece(i, door, index, true)]),
+    ),
     ...glassKinds.flatMap((kind) => glazed(kind).mapPieces),
   ];
   // The site as its brief sees it, shared by the build and its wrapper; each has its own id and slots.
@@ -688,7 +855,12 @@ export function site(spec: SiteSpec): Site {
     size,
     joins: [] as [],
     ports: [] as [],
-    anchors: Object.fromEntries(rooms.map((room) => [room.name, { kind: 'standing' as const, at: [room.at[0], floors[room.storey], room.at[1]] as Vec3 }])),
+    anchors: Object.fromEntries(
+      rooms.map((room) => [
+        room.name,
+        { kind: 'standing' as const, at: [room.at[0], floors[room.storey], room.at[1]] as Vec3 },
+      ]),
+    ),
     // The flights are owned geometry with reserved air over their treads, as the village shop's, so the walk climbs
     // them without a declared flight.
     access: {
@@ -711,45 +883,55 @@ export function site(spec: SiteSpec): Site {
     return [
       whole(shells[i], [0, y(floors[i] - 1), 0]),
       ...(flight === null ? [] : [whole(stairPiece(i), [flight.x0, y(floors[i]), flight.z0])]),
-      ...talls.filter((tall) => tall.storey === i).map((tall) => whole(tallPiece(tall), [tall.x0, y(floors[tall.storey]), tall.z0])),
-      ...doors[i].map((door, index): Slot => ({
-        id: `door${tag(i)}_${index}`,
-        at: [door.x, y(floors[i]), door.z],
-        size: doorSize(door.entry.face),
-        turn: 0,
-        doorway: true,
-        choices: [
-          { ref: { kind: 'piece', id: doorPiece(i, door, index, false).id }, weight: door.entry.kept ?? 4 },
-          { ref: { kind: 'piece', id: doorPiece(i, door, index, true).id }, weight: 1 },
-        ],
-      })),
-      ...windows[i].map((window, index) => glazed(window.entry.window).slot(
-        `window${tag(i)}_${index}`,
-        [window.x, y(floors[i] + (window.entry.sill ?? 2) - 1), window.z],
-        window.entry.face,
-      )),
+      ...talls
+        .filter((tall) => tall.storey === i)
+        .map((tall) => whole(tallPiece(tall), [tall.x0, y(floors[tall.storey]), tall.z0])),
+      ...doors[i].map(
+        (door, index): Slot => ({
+          id: `door${tag(i)}_${index}`,
+          at: [door.x, y(floors[i]), door.z],
+          size: doorSize(door.entry.face),
+          turn: 0,
+          doorway: true,
+          choices: [
+            { ref: { kind: 'piece', id: doorPiece(i, door, index, false).id }, weight: door.entry.kept ?? 4 },
+            { ref: { kind: 'piece', id: doorPiece(i, door, index, true).id }, weight: 1 },
+          ],
+        }),
+      ),
+      ...windows[i].map((window, index) =>
+        glazed(window.entry.window).slot(
+          `window${tag(i)}_${index}`,
+          [window.x, y(floors[i] + (window.entry.sill ?? 2) - 1), window.z],
+          window.entry.face,
+        ),
+      ),
     ];
   };
-  const storeyAssemblies = levels.map((i): MapAssembly => ({
-    id: `${spec.id}_storey_${storeys[i].id}`,
-    size: [width, storeyTop(i) - storeyBase(i) + 1, depth],
-    lootContext: storeyContexts[i],
-    slots: storeySlots(i),
-    joins: [],
-    ports: [],
-    anchors: {},
-  }));
+  const storeyAssemblies = levels.map(
+    (i): MapAssembly => ({
+      id: `${spec.id}_storey_${storeys[i].id}`,
+      size: [width, storeyTop(i) - storeyBase(i) + 1, depth],
+      lootContext: storeyContexts[i],
+      slots: storeySlots(i),
+      joins: [],
+      ports: [],
+      anchors: {},
+    }),
+  );
   const build: MapAssembly = {
     ...shared,
     id: spec.styles.length === 1 ? spec.id : spec.id + '_build',
     slots: [
-      ...levels.map((i): Slot => ({
-        id: 'storey_' + storeys[i].id,
-        at: [0, storeyBase(i), 0],
-        size: storeyAssemblies[i].size,
-        turn: 0,
-        choices: [{ ref: { kind: 'assembly', id: storeyAssemblies[i].id }, weight: 1 }],
-      })),
+      ...levels.map(
+        (i): Slot => ({
+          id: 'storey_' + storeys[i].id,
+          at: [0, storeyBase(i), 0],
+          size: storeyAssemblies[i].size,
+          turn: 0,
+          choices: [{ ref: { kind: 'assembly', id: storeyAssemblies[i].id }, weight: 1 }],
+        }),
+      ),
       ...roofs.map((roof) => whole(roof, [0, floors[top] + heights[top], 0])),
     ],
   };
@@ -758,13 +940,15 @@ export function site(spec: SiteSpec): Site {
   const wrapper: MapAssembly = {
     ...shared,
     id: spec.id,
-    slots: [{
-      id: 'build',
-      at: [0, 0, 0],
-      size,
-      turn: 0,
-      choices: spec.styles.map((style) => ({ ref: { kind: 'assembly', id: build.id, style }, weight: 1 })),
-    }],
+    slots: [
+      {
+        id: 'build',
+        at: [0, 0, 0],
+        size,
+        turn: 0,
+        choices: spec.styles.map((style) => ({ ref: { kind: 'assembly', id: build.id, style }, weight: 1 })),
+      },
+    ],
   };
   return {
     styles: spec.styles,

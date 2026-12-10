@@ -1,10 +1,10 @@
-import * as kit from './site-kit.ts';
 import * as construction from './construction.ts';
-import * as sharedBriefs from './shared-briefs.ts';
-import * as military from './military.ts';
-import * as medical from './medical.ts';
-import * as laboratory from './laboratory.ts';
 import * as industry from './industry.ts';
+import * as laboratory from './laboratory.ts';
+import * as medical from './medical.ts';
+import * as military from './military.ts';
+import * as sharedBriefs from './shared-briefs.ts';
+import * as kit from './site-kit.ts';
 
 const families = [sharedBriefs, construction, military, medical, laboratory, industry];
 const sites = families.flatMap((family) => family.sites);
@@ -18,7 +18,8 @@ const offBrief = sites
     return site.styles.some((style) => !allowed.has(style));
   })
   .map((site) => site.assembly.id);
-if (offBrief.length > 0) throw new Error(`work sites built in a style their brief does not allow: ${offBrief.join(', ')}`);
+if (offBrief.length > 0)
+  throw new Error(`work sites built in a style their brief does not allow: ${offBrief.join(', ')}`);
 
 export default {
   mapStyles: [

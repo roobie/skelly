@@ -6,21 +6,28 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { performance } from 'node:perf_hooks';
+import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+import { sortKeys } from './canonical.mjs';
 
 const [source, twin, runsArgument = '10'] = process.argv.slice(2);
-if (!source || !twin) throw new Error('usage: node tools/content/bench.mjs <source.jsonnet> <twin.ts> [runs]');
+if (!(source && twin)) {
+  throw new Error('usage: node tools/content/bench.mjs <source.jsonnet> <twin.ts> [runs]');
+}
 const RUNS = Number(runsArgument);
 const { version } = JSON.parse(readFileSync('tools/jsonnet/runtime.json', 'utf8'));
 const JSONNET = resolve('tools/jsonnet/bin', version, 'jsonnet');
 const BUFFER = 1 << 28;
 
+/** @param {number[]} values */
 const stats = (values) => {
   const sorted = [...values].sort((a, b) => a - b);
-  return { median: sorted[Math.floor(sorted.length / 2)], min: sorted[0], max: sorted.at(-1) };
+  const at = (/** @type {number} */ index) => /** @type {number} */ (sorted.at(index));
+  return { median: at(Math.floor(sorted.length / 2)), min: at(0), max: at(-1) };
 };
-const format = ({ median, min, max }) => `median ${median.toFixed(1)} ms (min ${min.toFixed(1)}, max ${max.toFixed(1)})`;
+/** @param {{ median: number; min: number; max: number }} stat */
+const format = ({ median, min, max }) =>
+  `median ${median.toFixed(1)} ms (min ${min.toFixed(1)}, max ${max.toFixed(1)})`;
 
 // GNU time is not installed everywhere, so a Python wrapper times the child and reads its peak RSS (kB on Linux) from
 // the children's rusage; the wrapper's own start-up stays outside the timing.
@@ -31,29 +38,34 @@ r = subprocess.run(sys.argv[1:], stdout=subprocess.DEVNULL)
 t1 = time.perf_counter()
 print((t1 - t0) * 1000, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss, r.returncode)
 `;
+/** @param {string} command @param {string[]} args */
 function processRuns(command, args) {
+  /** @type {number[]} */
   const times = [];
+  /** @type {number[]} */
   const rss = [];
   for (let run = 0; run < RUNS; run++) {
     const result = spawnSync('python3', ['-c', MEASURE, command, ...args], { encoding: 'utf8' });
     const [ms, kb, code] = result.stdout.trim().split(' ').map(Number);
-    if (result.status !== 0 || code !== 0) throw new Error(`${command} failed: ${result.stderr}`);
+    if (result.status !== 0 || code !== 0 || ms === undefined || kb === undefined) {
+      throw new Error(`${command} failed: ${result.stderr}`);
+    }
     times.push(ms);
     rss.push(kb / 1024);
   }
   return { time: stats(times), rssMB: stats(rss).median };
 }
 
-const sortKeys = (value) =>
-  Array.isArray(value) ? value.map(sortKeys)
-  : value !== null && typeof value === 'object'
-    ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortKeys(value[key])]))
-    : value;
+/** @param {string} text */
 const canonical = (text) => JSON.stringify(sortKeys(JSON.parse(text)));
 const expected = canonical(execFileSync(JSONNET, ['-J', '.', source], { maxBuffer: BUFFER }).toString());
-const actual = canonical(execFileSync(process.execPath, ['tools/content/eval.mjs', twin], { maxBuffer: BUFFER }).toString());
+const actual = canonical(
+  execFileSync(process.execPath, ['tools/content/eval.mjs', twin], { maxBuffer: BUFFER }).toString(),
+);
 console.log(`outputs equal: ${expected === actual} (${expected.length} bytes canonical)`);
-if (expected !== actual) process.exit(1);
+if (expected !== actual) {
+  process.exit(1);
+}
 
 const results = {
   'node start-up (node -e 0)': processRuns(process.execPath, ['-e', '0']),
@@ -90,6 +102,10 @@ for (let generation = 0; generation < ${RUNS + 3}; generation++) {
 console.log(JSON.stringify({ evaluate, stringify }));
 `;
 const child = spawnSync(process.execPath, ['--input-type=module', '-e', inProcess], { encoding: 'utf8' });
-if (child.status !== 0) throw new Error(`in-process run failed: ${child.stderr}`);
-const { evaluate, stringify } = JSON.parse(child.stdout.trim().split('\n').at(-1));
-console.log(`${'node + TS, warm in-process'.padEnd(28)} evaluate ${format(stats(evaluate))}; stringify ${format(stats(stringify))}`);
+if (child.status !== 0) {
+  throw new Error(`in-process run failed: ${child.stderr}`);
+}
+const { evaluate, stringify } = JSON.parse(child.stdout.trim().split('\n').at(-1) ?? '');
+console.log(
+  `${'node + TS, warm in-process'.padEnd(28)} evaluate ${format(stats(evaluate))}; stringify ${format(stats(stringify))}`,
+);

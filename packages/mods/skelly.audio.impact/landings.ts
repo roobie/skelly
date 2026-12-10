@@ -13,7 +13,13 @@ export interface Take {
 // Sound family -> the released object whose takes it plays.
 const objects: Record<string, string> = { brass_case: 'brass_case_9mm' };
 // Block material -> the released surface it sounds like; a material left out keeps the any-item drop.
-const blockSurfaces: Record<string, string> = { masonry: 'concrete', reinforced_concrete: 'concrete', metal: 'metal', timber: 'wood', soil: 'dirt' };
+const blockSurfaces: Record<string, string> = {
+  masonry: 'concrete',
+  reinforced_concrete: 'concrete',
+  metal: 'metal',
+  timber: 'wood',
+  soil: 'dirt',
+};
 // Furniture material -> the released surface it sounds like.
 const furnitureSurfaces: Record<string, string> = { wood: 'wood', steel: 'metal' };
 

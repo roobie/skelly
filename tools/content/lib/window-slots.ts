@@ -61,24 +61,26 @@ export function windowSlots(prefix: string, base: PieceBase, faces: Face[], kind
   const pieceId = (face: Face, pane: Pane): string => `${prefix}_${face}_${pane.id}`;
   return {
     mapPieces: faces.flatMap((face) =>
-      panes[kind].map((pane): MapPiece => ({
-        ...base,
-        id: pieceId(face, pane),
-        size: size(face),
-        palette: {
-          W: {
-            furniture: pane.furniture,
-            facing: face,
-            fixed: true,
-            ...(pane.boarding === undefined ? {} : { boarding: pane.boarding }),
+      panes[kind].map(
+        (pane): MapPiece => ({
+          ...base,
+          id: pieceId(face, pane),
+          size: size(face),
+          palette: {
+            W: {
+              furniture: pane.furniture,
+              facing: face,
+              fixed: true,
+              ...(pane.boarding === undefined ? {} : { boarding: pane.boarding }),
+            },
           },
-        },
-        layers: cells(size(face), 'W'),
-        ownership: { layers: cells(size(face), 'S') },
-        anchors: {},
-        ports: [],
-        ...(pane.aftermath === undefined ? {} : { aftermath: pane.aftermath }),
-      })),
+          layers: cells(size(face), 'W'),
+          ownership: { layers: cells(size(face), 'S') },
+          anchors: {},
+          ports: [],
+          ...(pane.aftermath === undefined ? {} : { aftermath: pane.aftermath }),
+        }),
+      ),
     ),
     slot: (id, at, face) => ({
       id,

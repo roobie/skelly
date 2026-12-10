@@ -3,284 +3,812 @@
 //
 // The release's manifest, models and placements and the finish library are not this repo's sources, so this reads
 // their built JSON.
-import manifest from '../../skelly-assets/built/manifest.json' with { type: 'json' };
-import finishLibrary from '../../skelly-assets/models/finishes.json' with { type: 'json' };
-import itemMaterials from './presentation/item-materials.json' with { type: 'json' };
-import tacticalPlacements from '../../skelly-assets/built/skelly.ground-vehicles/vehicles/light_tactical_vehicle.placements.json' with { type: 'json' };
-import fightingVehiclePlacements from '../../skelly-assets/built/skelly.ground-vehicles/vehicles/cv9040.placements.json' with { type: 'json' };
-import classic4x4Placements from '../../skelly-assets/built/skelly.ground-vehicles/vehicles/classic_4x4.placements.json' with { type: 'json' };
-import saloonPlacements from '../../skelly-assets/built/skelly.ground-vehicles/vehicles/saloon.placements.json' with { type: 'json' };
+
+import airBoxHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/air_box_heavy.model.json' with {
+  type: 'json',
+};
+import airBoxLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/air_box_light.model.json' with {
+  type: 'json',
+};
+import alternatorHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/alternator_heavy.model.json' with {
+  type: 'json',
+};
+import alternatorLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/alternator_light.model.json' with {
+  type: 'json',
+};
+import apcAppliqueModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_applique.model.json' with {
+  type: 'json',
+};
+import apcAxleDrivenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_axle_driven.model.json' with {
+  type: 'json',
+};
+import apcAxleSteeredModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_axle_steered.model.json' with {
+  type: 'json',
+};
+import apcBenchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_bench.model.json' with {
+  type: 'json',
+};
+import apcCupolaModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_cupola.model.json' with {
+  type: 'json',
+};
+import apcDriverPanelModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_driver_panel.model.json' with {
+  type: 'json',
+};
+import apcEngineDeckModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_engine_deck.model.json' with {
+  type: 'json',
+};
+import apcFuelTankModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_fuel_tank.model.json' with {
+  type: 'json',
+};
+import apcHatchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hatch.model.json' with {
+  type: 'json',
+};
+import apcHullBellyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hull_belly.model.json' with {
+  type: 'json',
+};
+import apcHullNoseModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hull_nose.model.json' with {
+  type: 'json',
+};
+import apcHullRearModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hull_rear.model.json' with {
+  type: 'json',
+};
+import apcHullRoofModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hull_roof.model.json' with {
+  type: 'json',
+};
+import apcHullSideModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hull_side.model.json' with {
+  type: 'json',
+};
+import apcPeriscopeModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_periscope.model.json' with {
+  type: 'json',
+};
+import apcRampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_ramp.model.json' with {
+  type: 'json',
+};
+import apcTurretCoreModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_turret_core.model.json' with {
+  type: 'json',
+};
+import apcTurretRingModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_turret_ring.model.json' with {
+  type: 'json',
+};
+import batteryTrayModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/battery_tray.model.json' with {
+  type: 'json',
+};
+import beaconBlueModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/beacon_blue.model.json' with {
+  type: 'json',
+};
+import beamAxleLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/beam_axle_light.model.json' with {
+  type: 'json',
+};
+import beamAxleTruckBareModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/beam_axle_truck_bare.model.json' with {
+  type: 'json',
+};
+import benchSeat2Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/bench_seat_2.model.json' with {
+  type: 'json',
+};
+import benchSeat3Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/bench_seat_3.model.json' with {
+  type: 'json',
+};
+import bofors40mmL70AutocannonModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/bofors_40mm_l70_autocannon.model.json' with {
+  type: 'json',
+};
+import boxVanFloorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/box_van_floor.model.json' with {
+  type: 'json',
+};
+import boxVanFrontModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/box_van_front.model.json' with {
+  type: 'json',
+};
+import boxVanRoofModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/box_van_roof.model.json' with {
+  type: 'json',
+};
+import boxVanSideModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/box_van_side.model.json' with {
+  type: 'json',
+};
+import brakeCaliperHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/brake_caliper_heavy.model.json' with {
+  type: 'json',
+};
+import brakeCaliperLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/brake_caliper_light.model.json' with {
+  type: 'json',
+};
+import brakeDiscHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/brake_disc_heavy.model.json' with {
+  type: 'json',
+};
+import brakeDiscLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/brake_disc_light.model.json' with {
+  type: 'json',
+};
+import carBatteryModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/car_battery.model.json' with {
+  type: 'json',
+};
+import carHeadlampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/car_headlamp.model.json' with {
+  type: 'json',
+};
+import cargoSpaceModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cargo_space.model.json' with {
+  type: 'json',
+};
+import catalyticConverterLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/catalytic_converter_light.model.json' with {
+  type: 'json',
+};
+import classic4x4BonnetModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_bonnet.model.json' with {
+  type: 'json',
+};
+import classic4x4DashboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_dashboard.model.json' with {
+  type: 'json',
+};
+import classic4x4FrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_front_bumper.model.json' with {
+  type: 'json',
+};
+import classic4x4FrontDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_front_door.model.json' with {
+  type: 'json',
+};
+import classic4x4FrontWingModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_front_wing.model.json' with {
+  type: 'json',
+};
+import classic4x4RearBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_rear_bumper.model.json' with {
+  type: 'json',
+};
+import classic4x4ShellModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_shell.model.json' with {
+  type: 'json',
+};
+import classic4x4TailLampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_tail_lamp.model.json' with {
+  type: 'json',
+};
+import classic4x4TailgateModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_tailgate.model.json' with {
+  type: 'json',
+};
+import classic4x4WindscreenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_windscreen.model.json' with {
+  type: 'json',
+};
+import coolingFanLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cooling_fan_light.model.json' with {
+  type: 'json',
+};
+import cv9040AmmoRackModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_ammo_rack.model.json' with {
+  type: 'json',
+};
+import cv9040DriverHatchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_driver_hatch.model.json' with {
+  type: 'json',
+};
+import cv9040EngineDeckModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_engine_deck.model.json' with {
+  type: 'json',
+};
+import cv9040FuelTankModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_fuel_tank.model.json' with {
+  type: 'json',
+};
+import cv9040HullBellyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_hull_belly.model.json' with {
+  type: 'json',
+};
+import cv9040HullNoseModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_hull_nose.model.json' with {
+  type: 'json',
+};
+import cv9040HullRearModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_hull_rear.model.json' with {
+  type: 'json',
+};
+import cv9040HullRoofModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_hull_roof.model.json' with {
+  type: 'json',
+};
+import cv9040HullSideModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_hull_side.model.json' with {
+  type: 'json',
+};
+import cv9040RearDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_rear_door.model.json' with {
+  type: 'json',
+};
+import cv9040RoadArmModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_road_arm.model.json' with {
+  type: 'json',
+};
+import cv9040SideSkirtModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_side_skirt.model.json' with {
+  type: 'json',
+};
+import cv9040TrackBandModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_track_band.model.json' with {
+  type: 'json',
+};
+import cv9040TransmissionModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_transmission.model.json' with {
+  type: 'json',
+};
+import cv9040TroopHatchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_troop_hatch.model.json' with {
+  type: 'json',
+};
+import cv9040TroopSeatModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_troop_seat.model.json' with {
+  type: 'json',
+};
+import cv9040TurretCoreModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_turret_core.model.json' with {
+  type: 'json',
+};
+import cv9040TurretRingModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_turret_ring.model.json' with {
+  type: 'json',
+};
+import doorMirrorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/door_mirror.model.json' with {
+  type: 'json',
+};
+import doorMirrorLargeModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/door_mirror_large.model.json' with {
+  type: 'json',
+};
+import driveBeltHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/drive_belt_heavy.model.json' with {
+  type: 'json',
+};
+import driveBeltLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/drive_belt_light.model.json' with {
+  type: 'json',
+};
+import engineI4PetrolModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i4_petrol.model.json' with {
+  type: 'json',
+};
+import engineI4PetrolCoreModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i4_petrol_core.model.json' with {
+  type: 'json',
+};
+import engineI6DieselModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i6_diesel.model.json' with {
+  type: 'json',
+};
+import engineI6HeavyDieselModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i6_heavy_diesel.model.json' with {
+  type: 'json',
+};
+import engineV8DieselHeavyCoreModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_v8_diesel_heavy_core.model.json' with {
+  type: 'json',
+};
+import engineV8PetrolModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_v8_petrol.model.json' with {
+  type: 'json',
+};
+import engineV8PetrolCoreModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_v8_petrol_core.model.json' with {
+  type: 'json',
+};
+import engineV8TurboDieselModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_v8_turbo_diesel.model.json' with {
+  type: 'json',
+};
+import exhaustCarModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_car.model.json' with {
+  type: 'json',
+};
+import exhaustLongModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_long.model.json' with {
+  type: 'json',
+};
+import exhaustMilitaryModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_military.model.json' with {
+  type: 'json',
+};
+import exhaustSaloonFrontPipeModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_saloon_front_pipe.model.json' with {
+  type: 'json',
+};
+import exhaustSaloonMidPipeModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_saloon_mid_pipe.model.json' with {
+  type: 'json',
+};
+import exhaustSaloonTailpipeModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_saloon_tailpipe.model.json' with {
+  type: 'json',
+};
+import exhaustSmallModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_small.model.json' with {
+  type: 'json',
+};
+import frontSeatModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/front_seat.model.json' with {
+  type: 'json',
+};
+import frontStrutModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/front_strut.model.json' with {
+  type: 'json',
+};
+import fuelFillerNeckLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_filler_neck_light.model.json' with {
+  type: 'json',
+};
+import fuelPumpHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_pump_heavy.model.json' with {
+  type: 'json',
+};
+import fuelPumpLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_pump_light.model.json' with {
+  type: 'json',
+};
+import fuelTankCarModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_car.model.json' with {
+  type: 'json',
+};
+import fuelTankCarBodyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_car_body.model.json' with {
+  type: 'json',
+};
+import fuelTankCarStrapModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_car_strap.model.json' with {
+  type: 'json',
+};
+import fuelTankTruckModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_truck.model.json' with {
+  type: 'json',
+};
+import fuelTankVanModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_van.model.json' with {
+  type: 'json',
+};
+import galixLauncher76mmModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/galix_launcher_76mm.model.json' with {
+  type: 'json',
+};
+import gearLeverModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/gear_lever.model.json' with {
+  type: 'json',
+};
+import gearboxHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/gearbox_heavy.model.json' with {
+  type: 'json',
+};
+import gearboxInlineModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/gearbox_inline.model.json' with {
+  type: 'json',
+};
+import gearboxTransaxleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/gearbox_transaxle.model.json' with {
+  type: 'json',
+};
+import gearboxTruckModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/gearbox_truck.model.json' with {
+  type: 'json',
+};
+import hatchbackBonnetModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_bonnet.model.json' with {
+  type: 'json',
+};
+import hatchbackDashboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_dashboard.model.json' with {
+  type: 'json',
+};
+import hatchbackEngineModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_engine.model.json' with {
+  type: 'json',
+};
+import hatchbackExhaustModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_exhaust.model.json' with {
+  type: 'json',
+};
+import hatchbackFrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_front_bumper.model.json' with {
+  type: 'json',
+};
+import hatchbackFrontDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_front_door.model.json' with {
+  type: 'json',
+};
+import hatchbackFrontStrutModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_front_strut.model.json' with {
+  type: 'json',
+};
+import hatchbackFrontWingModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_front_wing.model.json' with {
+  type: 'json',
+};
+import hatchbackFuelTankModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_fuel_tank.model.json' with {
+  type: 'json',
+};
+import hatchbackGearboxModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_gearbox.model.json' with {
+  type: 'json',
+};
+import hatchbackRadiatorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_radiator.model.json' with {
+  type: 'json',
+};
+import hatchbackRearAxleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_rear_axle.model.json' with {
+  type: 'json',
+};
+import hatchbackRearBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_rear_bumper.model.json' with {
+  type: 'json',
+};
+import hatchbackRearDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_rear_door.model.json' with {
+  type: 'json',
+};
+import hatchbackRearSeatModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_rear_seat.model.json' with {
+  type: 'json',
+};
+import hatchbackShellModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_shell.model.json' with {
+  type: 'json',
+};
+import hatchbackTailLampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_tail_lamp.model.json' with {
+  type: 'json',
+};
+import hatchbackTailgateModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_tailgate.model.json' with {
+  type: 'json',
+};
+import hatchbackWindscreenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_windscreen.model.json' with {
+  type: 'json',
+};
+import headlampMilitaryModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/headlamp_military.model.json' with {
+  type: 'json',
+};
+import headlampRoundModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/headlamp_round.model.json' with {
+  type: 'json',
+};
+import hoistAPostModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_a_post.model.json' with {
+  type: 'json',
+};
+import hoistBenchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_bench.model.json' with {
+  type: 'json',
+};
+import hoistBoomModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_boom.model.json' with {
+  type: 'json',
+};
+import hoistBoomExtensionModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_boom_extension.model.json' with {
+  type: 'json',
+};
+import hoistBoomRestModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_boom_rest.model.json' with {
+  type: 'json',
+};
+import hoistCabBackModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_cab_back.model.json' with {
+  type: 'json',
+};
+import hoistCabFloorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_cab_floor.model.json' with {
+  type: 'json',
+};
+import hoistCabSkirtModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_cab_skirt.model.json' with {
+  type: 'json',
+};
+import hoistCraneBaseModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_crane_base.model.json' with {
+  type: 'json',
+};
+import hoistCraneColumnModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_crane_column.model.json' with {
+  type: 'json',
+};
+import hoistCrossmemberModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_crossmember.model.json' with {
+  type: 'json',
+};
+import hoistDashboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_dashboard.model.json' with {
+  type: 'json',
+};
+import hoistDeckFloorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_deck_floor.model.json' with {
+  type: 'json',
+};
+import hoistDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_door.model.json' with {
+  type: 'json',
+};
+import hoistEngineModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_engine.model.json' with {
+  type: 'json',
+};
+import hoistEngineCoverModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_engine_cover.model.json' with {
+  type: 'json',
+};
+import hoistExhaustModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_exhaust.model.json' with {
+  type: 'json',
+};
+import hoistFrameRailModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_frame_rail.model.json' with {
+  type: 'json',
+};
+import hoistFrontAxleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_front_axle.model.json' with {
+  type: 'json',
+};
+import hoistFrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_front_bumper.model.json' with {
+  type: 'json',
+};
+import hoistFrontPanelModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_front_panel.model.json' with {
+  type: 'json',
+};
+import hoistFuelTankModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_fuel_tank.model.json' with {
+  type: 'json',
+};
+import hoistGearboxModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_gearbox.model.json' with {
+  type: 'json',
+};
+import hoistHeadboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_headboard.model.json' with {
+  type: 'json',
+};
+import hoistHookBlockModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_hook_block.model.json' with {
+  type: 'json',
+};
+import hoistLuffRamModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_luff_ram.model.json' with {
+  type: 'json',
+};
+import hoistMudguardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_mudguard.model.json' with {
+  type: 'json',
+};
+import hoistPropShaftModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_prop_shaft.model.json' with {
+  type: 'json',
+};
+import hoistRadiatorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_radiator.model.json' with {
+  type: 'json',
+};
+import hoistRearAxleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_rear_axle.model.json' with {
+  type: 'json',
+};
+import hoistRearUnderrunModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_rear_underrun.model.json' with {
+  type: 'json',
+};
+import hoistRoofModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_roof.model.json' with {
+  type: 'json',
+};
+import hoistStabiliserModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_stabiliser.model.json' with {
+  type: 'json',
+};
+import hoistTailLampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_tail_lamp.model.json' with {
+  type: 'json',
+};
+import hoistWheelModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_wheel.model.json' with {
+  type: 'json',
+};
+import hoistWinchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_winch.model.json' with {
+  type: 'json',
+};
+import hoistWindscreenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_windscreen.model.json' with {
+  type: 'json',
+};
+import ifvCommanderSightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/ifv_commander_sight.model.json' with {
+  type: 'json',
+};
+import ifvGunnerSightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/ifv_gunner_sight.model.json' with {
+  type: 'json',
+};
+import ifvTurretHatchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/ifv_turret_hatch.model.json' with {
+  type: 'json',
+};
+import ifvTurretPeriscopeModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/ifv_turret_periscope.model.json' with {
+  type: 'json',
+};
+import instrumentBinnacleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/instrument_binnacle.model.json' with {
+  type: 'json',
+};
+import kpvtHeavyMachineGunModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/kpvt_heavy_machine_gun.model.json' with {
+  type: 'json',
+};
+import kspM39MachineGunModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/ksp_m39_machine_gun.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleBedFloorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_bed_floor.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleBonnetModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_bonnet.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleBrushGuardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_brush_guard.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleDashboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_dashboard.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleFrameModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_frame.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleFrontDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_front_door.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleGrilleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_grille.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleHeadlampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_headlamp.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleHullModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_hull.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehiclePortalAxleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_portal_axle.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleRearDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_rear_door.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleRearPropShaftModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_rear_prop_shaft.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleRoofHatchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_roof_hatch.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleSteeringBoxModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_steering_box.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleTailgateModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_tailgate.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleWheelModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_wheel.model.json' with {
+  type: 'json',
+};
+import lightTacticalVehicleWindscreenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_windscreen.model.json' with {
+  type: 'json',
+};
+import markerLampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/marker_lamp.model.json' with {
+  type: 'json',
+};
+import mountingPlateModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/mounting_plate.model.json' with {
+  type: 'json',
+};
+import mufflerLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muffler_light.model.json' with {
+  type: 'json',
+};
+import muscleCarBonnetModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_bonnet.model.json' with {
+  type: 'json',
+};
+import muscleCarDashboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_dashboard.model.json' with {
+  type: 'json',
+};
+import muscleCarFrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_front_bumper.model.json' with {
+  type: 'json',
+};
+import muscleCarFrontDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_front_door.model.json' with {
+  type: 'json',
+};
+import muscleCarFrontWingModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_front_wing.model.json' with {
+  type: 'json',
+};
+import muscleCarRearBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_rear_bumper.model.json' with {
+  type: 'json',
+};
+import muscleCarShellModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_shell.model.json' with {
+  type: 'json',
+};
+import muscleCarTailLampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_tail_lamp.model.json' with {
+  type: 'json',
+};
+import muscleCarWindscreenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_windscreen.model.json' with {
+  type: 'json',
+};
+import pickupBatteryTrayModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/pickup_battery_tray.model.json' with {
+  type: 'json',
+};
+import pickupBedFloorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/pickup_bed_floor.model.json' with {
+  type: 'json',
+};
+import pickupBedFrontModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/pickup_bed_front.model.json' with {
+  type: 'json',
+};
+import pickupBedSideModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/pickup_bed_side.model.json' with {
+  type: 'json',
+};
+import pktMachineGunModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/pkt_machine_gun.model.json' with {
+  type: 'json',
+};
+import policeCarFrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/police_car_front_bumper.model.json' with {
+  type: 'json',
+};
+import policeCarLightBarModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/police_car_light_bar.model.json' with {
+  type: 'json',
+};
+import policeCarPushBarModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/police_car_push_bar.model.json' with {
+  type: 'json',
+};
+import policeCarRearBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/police_car_rear_bumper.model.json' with {
+  type: 'json',
+};
+import policeCarShellModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/police_car_shell.model.json' with {
+  type: 'json',
+};
+import propShaftLongModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/prop_shaft_long.model.json' with {
+  type: 'json',
+};
+import propShaftShortModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/prop_shaft_short.model.json' with {
+  type: 'json',
+};
+import radiatorCarModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/radiator_car.model.json' with {
+  type: 'json',
+};
+import radiatorCarCoreModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/radiator_car_core.model.json' with {
+  type: 'json',
+};
+import radiatorHoseLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/radiator_hose_light.model.json' with {
+  type: 'json',
+};
+import radiatorTruckModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/radiator_truck.model.json' with {
+  type: 'json',
+};
+import radiatorVanModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/radiator_van.model.json' with {
+  type: 'json',
+};
+import roadWheelArmouredModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/road_wheel_armoured.model.json' with {
+  type: 'json',
+};
+import saloonBonnetModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_bonnet.model.json' with {
+  type: 'json',
+};
+import saloonBootLidModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_boot_lid.model.json' with {
+  type: 'json',
+};
+import saloonDashboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_dashboard.model.json' with {
+  type: 'json',
+};
+import saloonFrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_front_bumper.model.json' with {
+  type: 'json',
+};
+import saloonFrontDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_front_door.model.json' with {
+  type: 'json',
+};
+import saloonFrontWingModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_front_wing.model.json' with {
+  type: 'json',
+};
+import saloonRearBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_rear_bumper.model.json' with {
+  type: 'json',
+};
+import saloonRearDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_rear_door.model.json' with {
+  type: 'json',
+};
+import saloonShellModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_shell.model.json' with {
+  type: 'json',
+};
+import saloonTailLampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_tail_lamp.model.json' with {
+  type: 'json',
+};
+import saloonWindscreenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_windscreen.model.json' with {
+  type: 'json',
+};
+import seatRiserModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/seat_riser.model.json' with {
+  type: 'json',
+};
+import smokeLauncher81mmModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/smoke_launcher_81mm.model.json' with {
+  type: 'json',
+};
+import spareWheelCarrierModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/spare_wheel_carrier.model.json' with {
+  type: 'json',
+};
+import starterMotorHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/starter_motor_heavy.model.json' with {
+  type: 'json',
+};
+import starterMotorLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/starter_motor_light.model.json' with {
+  type: 'json',
+};
+import steeredAxleHeavyBareModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/steered_axle_heavy_bare.model.json' with {
+  type: 'json',
+};
+import steeringWheelModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/steering_wheel.model.json' with {
+  type: 'json',
+};
+import tailLampSmallModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/tail_lamp_small.model.json' with {
+  type: 'json',
+};
+import taxiFrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/taxi_front_bumper.model.json' with {
+  type: 'json',
+};
+import taxiFrontDoorBandModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/taxi_front_door_band.model.json' with {
+  type: 'json',
+};
+import taxiRearBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/taxi_rear_bumper.model.json' with {
+  type: 'json',
+};
+import taxiRearDoorBandModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/taxi_rear_door_band.model.json' with {
+  type: 'json',
+};
+import taxiRoofSignModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/taxi_roof_sign.model.json' with {
+  type: 'json',
+};
+import towHitchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/tow_hitch.model.json' with {
+  type: 'json',
+};
+import trackIdlerArmouredModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/track_idler_armoured.model.json' with {
+  type: 'json',
+};
+import trackSprocketArmouredModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/track_sprocket_armoured.model.json' with {
+  type: 'json',
+};
+import truckBatteryTrayModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/truck_battery_tray.model.json' with {
+  type: 'json',
+};
+import turretDaySightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/turret_day_sight.model.json' with {
+  type: 'json',
+};
+import turretHatchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/turret_hatch.model.json' with {
+  type: 'json',
+};
+import twistBeamModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/twist_beam.model.json' with {
+  type: 'json',
+};
+import wheel20555r16Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/wheel_205_55r16.model.json' with {
+  type: 'json',
+};
+import wheel23575r15Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/wheel_235_75r15.model.json' with {
+  type: 'json',
+};
+import wheel26575r16Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/wheel_265_75r16.model.json' with {
+  type: 'json',
+};
+import wheel29580r225Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/wheel_295_80r22_5.model.json' with {
+  type: 'json',
+};
+import wheelMilitary225Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/wheel_military_22_5.model.json' with {
+  type: 'json',
+};
 import { itemPack } from '../../../tools/content/lib/item-policy.ts';
 import { itemPresentation } from '../../../tools/content/lib/item-presentation.ts';
-import * as vehicles from './vehicles.ts';
+import manifest from '../../skelly-assets/built/manifest.json' with { type: 'json' };
+import classic4x4Placements from '../../skelly-assets/built/skelly.ground-vehicles/vehicles/classic_4x4.placements.json' with {
+  type: 'json',
+};
+import fightingVehiclePlacements from '../../skelly-assets/built/skelly.ground-vehicles/vehicles/cv9040.placements.json' with {
+  type: 'json',
+};
+import tacticalPlacements from '../../skelly-assets/built/skelly.ground-vehicles/vehicles/light_tactical_vehicle.placements.json' with {
+  type: 'json',
+};
+import saloonPlacements from '../../skelly-assets/built/skelly.ground-vehicles/vehicles/saloon.placements.json' with {
+  type: 'json',
+};
+import finishLibrary from '../../skelly-assets/models/finishes.json' with { type: 'json' };
+import itemMaterials from './presentation/item-materials.json' with { type: 'json' };
 import type { Drive, EngineData, EngineVoice, Fitting, Gearbox, Service, VehiclePart } from './vehicles.ts';
-import lightTacticalVehicleFrameModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_frame.model.json' with { type: 'json' };
-import lightTacticalVehicleHullModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_hull.model.json' with { type: 'json' };
-import lightTacticalVehicleBonnetModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_bonnet.model.json' with { type: 'json' };
-import lightTacticalVehicleGrilleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_grille.model.json' with { type: 'json' };
-import lightTacticalVehicleBrushGuardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_brush_guard.model.json' with { type: 'json' };
-import lightTacticalVehicleBedFloorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_bed_floor.model.json' with { type: 'json' };
-import lightTacticalVehicleTailgateModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_tailgate.model.json' with { type: 'json' };
-import lightTacticalVehicleWindscreenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_windscreen.model.json' with { type: 'json' };
-import lightTacticalVehicleDashboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_dashboard.model.json' with { type: 'json' };
-import lightTacticalVehicleRoofHatchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_roof_hatch.model.json' with { type: 'json' };
-import lightTacticalVehicleSteeringBoxModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_steering_box.model.json' with { type: 'json' };
-import lightTacticalVehiclePortalAxleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_portal_axle.model.json' with { type: 'json' };
-import lightTacticalVehicleRearPropShaftModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_rear_prop_shaft.model.json' with { type: 'json' };
-import lightTacticalVehicleWheelModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_wheel.model.json' with { type: 'json' };
-import lightTacticalVehicleFrontDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_front_door.model.json' with { type: 'json' };
-import lightTacticalVehicleRearDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_rear_door.model.json' with { type: 'json' };
-import lightTacticalVehicleHeadlampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/light_tactical_vehicle_headlamp.model.json' with { type: 'json' };
-import engineI6DieselModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i6_diesel.model.json' with { type: 'json' };
-import gearboxTruckModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/gearbox_truck.model.json' with { type: 'json' };
-import radiatorVanModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/radiator_van.model.json' with { type: 'json' };
-import exhaustMilitaryModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_military.model.json' with { type: 'json' };
-import markerLampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/marker_lamp.model.json' with { type: 'json' };
-import tailLampSmallModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/tail_lamp_small.model.json' with { type: 'json' };
-import truckBatteryTrayModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/truck_battery_tray.model.json' with { type: 'json' };
-import carBatteryModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/car_battery.model.json' with { type: 'json' };
-import carHeadlampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/car_headlamp.model.json' with { type: 'json' };
-import batteryTrayModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/battery_tray.model.json' with { type: 'json' };
-import pickupBatteryTrayModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/pickup_battery_tray.model.json' with { type: 'json' };
-import wheel20555r16Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/wheel_205_55r16.model.json' with { type: 'json' };
-import frontSeatModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/front_seat.model.json' with { type: 'json' };
-import doorMirrorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/door_mirror.model.json' with { type: 'json' };
-import steeringWheelModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/steering_wheel.model.json' with { type: 'json' };
-import gearLeverModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/gear_lever.model.json' with { type: 'json' };
-import hatchbackShellModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_shell.model.json' with { type: 'json' };
-import hatchbackFrontDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_front_door.model.json' with { type: 'json' };
-import hatchbackRearDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_rear_door.model.json' with { type: 'json' };
-import hatchbackTailgateModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_tailgate.model.json' with { type: 'json' };
-import hatchbackWindscreenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_windscreen.model.json' with { type: 'json' };
-import hatchbackBonnetModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_bonnet.model.json' with { type: 'json' };
-import hatchbackFrontWingModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_front_wing.model.json' with { type: 'json' };
-import hatchbackFrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_front_bumper.model.json' with { type: 'json' };
-import hatchbackRearBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_rear_bumper.model.json' with { type: 'json' };
-import hatchbackTailLampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_tail_lamp.model.json' with { type: 'json' };
-import hatchbackFrontStrutModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_front_strut.model.json' with { type: 'json' };
-import hatchbackRearAxleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_rear_axle.model.json' with { type: 'json' };
-import hatchbackEngineModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_engine.model.json' with { type: 'json' };
-import hatchbackGearboxModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_gearbox.model.json' with { type: 'json' };
-import hatchbackRadiatorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_radiator.model.json' with { type: 'json' };
-import hatchbackFuelTankModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_fuel_tank.model.json' with { type: 'json' };
-import hatchbackExhaustModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_exhaust.model.json' with { type: 'json' };
-import hatchbackDashboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_dashboard.model.json' with { type: 'json' };
-import hatchbackRearSeatModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_rear_seat.model.json' with { type: 'json' };
-import hoistFrameRailModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_frame_rail.model.json' with { type: 'json' };
-import hoistCrossmemberModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_crossmember.model.json' with { type: 'json' };
-import hoistWheelModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_wheel.model.json' with { type: 'json' };
-import hoistFrontAxleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_front_axle.model.json' with { type: 'json' };
-import hoistRearAxleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_rear_axle.model.json' with { type: 'json' };
-import hoistEngineModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_engine.model.json' with { type: 'json' };
-import hoistGearboxModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_gearbox.model.json' with { type: 'json' };
-import hoistPropShaftModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_prop_shaft.model.json' with { type: 'json' };
-import hoistFuelTankModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_fuel_tank.model.json' with { type: 'json' };
-import hoistExhaustModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_exhaust.model.json' with { type: 'json' };
-import hoistRadiatorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_radiator.model.json' with { type: 'json' };
-import hoistCabFloorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_cab_floor.model.json' with { type: 'json' };
-import hoistCabSkirtModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_cab_skirt.model.json' with { type: 'json' };
-import hoistCabBackModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_cab_back.model.json' with { type: 'json' };
-import hoistFrontPanelModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_front_panel.model.json' with { type: 'json' };
-import hoistAPostModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_a_post.model.json' with { type: 'json' };
-import hoistWindscreenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_windscreen.model.json' with { type: 'json' };
-import hoistRoofModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_roof.model.json' with { type: 'json' };
-import hoistDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_door.model.json' with { type: 'json' };
-import hoistFrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_front_bumper.model.json' with { type: 'json' };
-import hoistDashboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_dashboard.model.json' with { type: 'json' };
-import hoistEngineCoverModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_engine_cover.model.json' with { type: 'json' };
-import hoistBenchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_bench.model.json' with { type: 'json' };
-import hoistDeckFloorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_deck_floor.model.json' with { type: 'json' };
-import hoistHeadboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_headboard.model.json' with { type: 'json' };
-import hoistMudguardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_mudguard.model.json' with { type: 'json' };
-import hoistRearUnderrunModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_rear_underrun.model.json' with { type: 'json' };
-import hoistTailLampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_tail_lamp.model.json' with { type: 'json' };
-import hoistCraneBaseModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_crane_base.model.json' with { type: 'json' };
-import hoistStabiliserModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_stabiliser.model.json' with { type: 'json' };
-import hoistCraneColumnModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_crane_column.model.json' with { type: 'json' };
-import hoistBoomModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_boom.model.json' with { type: 'json' };
-import hoistBoomExtensionModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_boom_extension.model.json' with { type: 'json' };
-import hoistLuffRamModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_luff_ram.model.json' with { type: 'json' };
-import hoistWinchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_winch.model.json' with { type: 'json' };
-import hoistHookBlockModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_hook_block.model.json' with { type: 'json' };
-import hoistBoomRestModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_boom_rest.model.json' with { type: 'json' };
-import cargoSpaceModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cargo_space.model.json' with { type: 'json' };
-import mountingPlateModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/mounting_plate.model.json' with { type: 'json' };
-import pickupBedFloorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/pickup_bed_floor.model.json' with { type: 'json' };
-import pickupBedSideModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/pickup_bed_side.model.json' with { type: 'json' };
-import pickupBedFrontModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/pickup_bed_front.model.json' with { type: 'json' };
-import boxVanFloorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/box_van_floor.model.json' with { type: 'json' };
-import boxVanSideModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/box_van_side.model.json' with { type: 'json' };
-import boxVanFrontModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/box_van_front.model.json' with { type: 'json' };
-import boxVanRoofModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/box_van_roof.model.json' with { type: 'json' };
-import beaconBlueModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/beacon_blue.model.json' with { type: 'json' };
-import beamAxleLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/beam_axle_light.model.json' with { type: 'json' };
-import benchSeat2Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/bench_seat_2.model.json' with { type: 'json' };
-import benchSeat3Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/bench_seat_3.model.json' with { type: 'json' };
-import engineI4PetrolModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i4_petrol.model.json' with { type: 'json' };
-import engineV8PetrolModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_v8_petrol.model.json' with { type: 'json' };
-import exhaustCarModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_car.model.json' with { type: 'json' };
-import exhaustSmallModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_small.model.json' with { type: 'json' };
-import frontStrutModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/front_strut.model.json' with { type: 'json' };
-import fuelTankCarModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_car.model.json' with { type: 'json' };
-import gearboxInlineModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/gearbox_inline.model.json' with { type: 'json' };
-import gearboxTransaxleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/gearbox_transaxle.model.json' with { type: 'json' };
-import muscleCarBonnetModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_bonnet.model.json' with { type: 'json' };
-import muscleCarDashboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_dashboard.model.json' with { type: 'json' };
-import muscleCarFrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_front_bumper.model.json' with { type: 'json' };
-import muscleCarFrontDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_front_door.model.json' with { type: 'json' };
-import muscleCarFrontWingModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_front_wing.model.json' with { type: 'json' };
-import muscleCarRearBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_rear_bumper.model.json' with { type: 'json' };
-import muscleCarShellModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_shell.model.json' with { type: 'json' };
-import muscleCarTailLampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_tail_lamp.model.json' with { type: 'json' };
-import muscleCarWindscreenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_windscreen.model.json' with { type: 'json' };
-import policeCarFrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/police_car_front_bumper.model.json' with { type: 'json' };
-import policeCarLightBarModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/police_car_light_bar.model.json' with { type: 'json' };
-import policeCarPushBarModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/police_car_push_bar.model.json' with { type: 'json' };
-import policeCarRearBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/police_car_rear_bumper.model.json' with { type: 'json' };
-import policeCarShellModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/police_car_shell.model.json' with { type: 'json' };
-import propShaftShortModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/prop_shaft_short.model.json' with { type: 'json' };
-import radiatorCarModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/radiator_car.model.json' with { type: 'json' };
-import saloonBonnetModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_bonnet.model.json' with { type: 'json' };
-import saloonDashboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_dashboard.model.json' with { type: 'json' };
-import saloonFrontDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_front_door.model.json' with { type: 'json' };
-import saloonFrontWingModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_front_wing.model.json' with { type: 'json' };
-import saloonRearDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_rear_door.model.json' with { type: 'json' };
-import saloonShellModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_shell.model.json' with { type: 'json' };
-import saloonTailLampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_tail_lamp.model.json' with { type: 'json' };
-import saloonWindscreenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_windscreen.model.json' with { type: 'json' };
-import taxiFrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/taxi_front_bumper.model.json' with { type: 'json' };
-import taxiFrontDoorBandModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/taxi_front_door_band.model.json' with { type: 'json' };
-import taxiRearBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/taxi_rear_bumper.model.json' with { type: 'json' };
-import taxiRearDoorBandModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/taxi_rear_door_band.model.json' with { type: 'json' };
-import taxiRoofSignModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/taxi_roof_sign.model.json' with { type: 'json' };
-import twistBeamModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/twist_beam.model.json' with { type: 'json' };
-import wheel23575r15Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/wheel_235_75r15.model.json' with { type: 'json' };
-import cv9040HullBellyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_hull_belly.model.json' with { type: 'json' };
-import cv9040HullNoseModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_hull_nose.model.json' with { type: 'json' };
-import cv9040HullRoofModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_hull_roof.model.json' with { type: 'json' };
-import cv9040HullSideModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_hull_side.model.json' with { type: 'json' };
-import cv9040HullRearModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_hull_rear.model.json' with { type: 'json' };
-import cv9040EngineDeckModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_engine_deck.model.json' with { type: 'json' };
-import cv9040RearDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_rear_door.model.json' with { type: 'json' };
-import cv9040SideSkirtModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_side_skirt.model.json' with { type: 'json' };
-import cv9040TurretRingModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_turret_ring.model.json' with { type: 'json' };
-import cv9040TurretCoreModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_turret_core.model.json' with { type: 'json' };
-import bofors40mmL70AutocannonModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/bofors_40mm_l70_autocannon.model.json' with { type: 'json' };
-import kspM39MachineGunModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/ksp_m39_machine_gun.model.json' with { type: 'json' };
-import ifvGunnerSightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/ifv_gunner_sight.model.json' with { type: 'json' };
-import ifvCommanderSightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/ifv_commander_sight.model.json' with { type: 'json' };
-import ifvTurretPeriscopeModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/ifv_turret_periscope.model.json' with { type: 'json' };
-import ifvTurretHatchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/ifv_turret_hatch.model.json' with { type: 'json' };
-import galixLauncher76mmModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/galix_launcher_76mm.model.json' with { type: 'json' };
-import engineV8DieselHeavyCoreModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_v8_diesel_heavy_core.model.json' with { type: 'json' };
-import alternatorHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/alternator_heavy.model.json' with { type: 'json' };
-import starterMotorHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/starter_motor_heavy.model.json' with { type: 'json' };
-import airBoxHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/air_box_heavy.model.json' with { type: 'json' };
-import fuelPumpHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_pump_heavy.model.json' with { type: 'json' };
-import driveBeltHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/drive_belt_heavy.model.json' with { type: 'json' };
-import radiatorTruckModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/radiator_truck.model.json' with { type: 'json' };
-import cv9040TransmissionModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_transmission.model.json' with { type: 'json' };
-import cv9040FuelTankModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_fuel_tank.model.json' with { type: 'json' };
-import cv9040AmmoRackModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_ammo_rack.model.json' with { type: 'json' };
-import cv9040DriverHatchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_driver_hatch.model.json' with { type: 'json' };
-import cv9040TroopHatchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_troop_hatch.model.json' with { type: 'json' };
-import apcPeriscopeModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_periscope.model.json' with { type: 'json' };
-import cv9040TroopSeatModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_troop_seat.model.json' with { type: 'json' };
-import headlampMilitaryModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/headlamp_military.model.json' with { type: 'json' };
-import cv9040RoadArmModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_road_arm.model.json' with { type: 'json' };
-import roadWheelArmouredModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/road_wheel_armoured.model.json' with { type: 'json' };
-import trackSprocketArmouredModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/track_sprocket_armoured.model.json' with { type: 'json' };
-import trackIdlerArmouredModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/track_idler_armoured.model.json' with { type: 'json' };
-import cv9040TrackBandModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_track_band.model.json' with { type: 'json' };
-import classic4x4ShellModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_shell.model.json' with { type: 'json' };
-import classic4x4WindscreenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_windscreen.model.json' with { type: 'json' };
-import classic4x4TailgateModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_tailgate.model.json' with { type: 'json' };
-import classic4x4BonnetModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_bonnet.model.json' with { type: 'json' };
-import classic4x4FrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_front_bumper.model.json' with { type: 'json' };
-import classic4x4RearBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_rear_bumper.model.json' with { type: 'json' };
-import classic4x4DashboardModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_dashboard.model.json' with { type: 'json' };
-import classic4x4FrontWingModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_front_wing.model.json' with { type: 'json' };
-import classic4x4FrontDoorModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_front_door.model.json' with { type: 'json' };
-import classic4x4TailLampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_tail_lamp.model.json' with { type: 'json' };
-import engineV8PetrolCoreModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_v8_petrol_core.model.json' with { type: 'json' };
-import alternatorLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/alternator_light.model.json' with { type: 'json' };
-import starterMotorLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/starter_motor_light.model.json' with { type: 'json' };
-import airBoxLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/air_box_light.model.json' with { type: 'json' };
-import fuelPumpLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_pump_light.model.json' with { type: 'json' };
-import driveBeltLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/drive_belt_light.model.json' with { type: 'json' };
-import fuelTankVanModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_van.model.json' with { type: 'json' };
-import spareWheelCarrierModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/spare_wheel_carrier.model.json' with { type: 'json' };
-import towHitchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/tow_hitch.model.json' with { type: 'json' };
-import wheel26575r16Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/wheel_265_75r16.model.json' with { type: 'json' };
-import headlampRoundModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/headlamp_round.model.json' with { type: 'json' };
-import saloonBootLidModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_boot_lid.model.json' with { type: 'json' };
-import saloonFrontBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_front_bumper.model.json' with { type: 'json' };
-import saloonRearBumperModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/saloon_rear_bumper.model.json' with { type: 'json' };
-import engineI4PetrolCoreModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i4_petrol_core.model.json' with { type: 'json' };
-import radiatorCarCoreModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/radiator_car_core.model.json' with { type: 'json' };
-import coolingFanLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/cooling_fan_light.model.json' with { type: 'json' };
-import radiatorHoseLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/radiator_hose_light.model.json' with { type: 'json' };
-import fuelTankCarBodyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_car_body.model.json' with { type: 'json' };
-import fuelFillerNeckLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_filler_neck_light.model.json' with { type: 'json' };
-import fuelTankCarStrapModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_car_strap.model.json' with { type: 'json' };
-import exhaustSaloonFrontPipeModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_saloon_front_pipe.model.json' with { type: 'json' };
-import exhaustSaloonMidPipeModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_saloon_mid_pipe.model.json' with { type: 'json' };
-import exhaustSaloonTailpipeModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_saloon_tailpipe.model.json' with { type: 'json' };
-import catalyticConverterLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/catalytic_converter_light.model.json' with { type: 'json' };
-import mufflerLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/muffler_light.model.json' with { type: 'json' };
-import brakeDiscLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/brake_disc_light.model.json' with { type: 'json' };
-import brakeCaliperLightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/brake_caliper_light.model.json' with { type: 'json' };
-import apcHullBellyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hull_belly.model.json' with { type: 'json' };
-import apcHullNoseModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hull_nose.model.json' with { type: 'json' };
-import apcHullRoofModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hull_roof.model.json' with { type: 'json' };
-import apcHullRearModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hull_rear.model.json' with { type: 'json' };
-import apcHullSideModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hull_side.model.json' with { type: 'json' };
-import apcRampModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_ramp.model.json' with { type: 'json' };
-import apcTurretRingModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_turret_ring.model.json' with { type: 'json' };
-import apcTurretCoreModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_turret_core.model.json' with { type: 'json' };
-import kpvtHeavyMachineGunModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/kpvt_heavy_machine_gun.model.json' with { type: 'json' };
-import pktMachineGunModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/pkt_machine_gun.model.json' with { type: 'json' };
-import turretDaySightModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/turret_day_sight.model.json' with { type: 'json' };
-import turretHatchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/turret_hatch.model.json' with { type: 'json' };
-import smokeLauncher81mmModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/smoke_launcher_81mm.model.json' with { type: 'json' };
-import apcCupolaModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_cupola.model.json' with { type: 'json' };
-import apcHatchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hatch.model.json' with { type: 'json' };
-import apcEngineDeckModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_engine_deck.model.json' with { type: 'json' };
-import engineV8TurboDieselModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_v8_turbo_diesel.model.json' with { type: 'json' };
-import gearboxHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/gearbox_heavy.model.json' with { type: 'json' };
-import apcDriverPanelModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_driver_panel.model.json' with { type: 'json' };
-import apcAxleSteeredModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_axle_steered.model.json' with { type: 'json' };
-import apcAxleDrivenModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_axle_driven.model.json' with { type: 'json' };
-import wheelMilitary225Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/wheel_military_22_5.model.json' with { type: 'json' };
-import apcAppliqueModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_applique.model.json' with { type: 'json' };
-import apcBenchModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_bench.model.json' with { type: 'json' };
-import apcFuelTankModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/apc_fuel_tank.model.json' with { type: 'json' };
-import steeredAxleHeavyBareModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/steered_axle_heavy_bare.model.json' with { type: 'json' };
-import beamAxleTruckBareModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/beam_axle_truck_bare.model.json' with { type: 'json' };
-import engineI6HeavyDieselModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i6_heavy_diesel.model.json' with { type: 'json' };
-import fuelTankTruckModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_truck.model.json' with { type: 'json' };
-import exhaustLongModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_long.model.json' with { type: 'json' };
-import propShaftLongModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/prop_shaft_long.model.json' with { type: 'json' };
-import wheel29580r225Model from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/wheel_295_80r22_5.model.json' with { type: 'json' };
-import brakeDiscHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/brake_disc_heavy.model.json' with { type: 'json' };
-import brakeCaliperHeavyModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/brake_caliper_heavy.model.json' with { type: 'json' };
-import seatRiserModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/seat_riser.model.json' with { type: 'json' };
-import instrumentBinnacleModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/instrument_binnacle.model.json' with { type: 'json' };
-import doorMirrorLargeModel from '../../../packages/skelly-assets/built/skelly.ground-vehicles/things/door_mirror_large.model.json' with { type: 'json' };
+import * as vehicles from './vehicles.ts';
 
 const { part, opens, voices, tyres, tyred, withVehicle, releasedFittings, linked, pileSize } = vehicles;
 type Site = NonNullable<Fitting['site']>;
 type Position = NonNullable<Site['position']>;
 
-function fitting(id: string, part: string, at: number[], supportedBy: string[] = [], service: Service | null = null, site: Site | null = null): Fitting {
+function fitting(
+  id: string,
+  part: string,
+  at: number[],
+  supportedBy: string[] = [],
+  service: Service | null = null,
+  site: Site | null = null,
+): Fitting {
   return {
-    id, part, at, supportedBy,
+    id,
+    part,
+    at,
+    supportedBy,
     ...(service === null ? {} : { service }),
     ...(site === null ? {} : { site }),
   };
 }
-const service = (mount: string, durationSimSeconds: number, qualities: Record<string, number> = {}): Service =>
-  ({ mount, durationSimSeconds, qualities });
+const service = (mount: string, durationSimSeconds: number, qualities: Record<string, number> = {}): Service => ({
+  mount,
+  durationSimSeconds,
+  qualities,
+});
 // Which part-provided site a fitting is. The providing part names it (its item's `vehicle.sites`); the blueprint
 // only places parts, so it says which site and, on a pair, which side, but carries no site text.
 const site = (provider: string, key: string): Site => ({ provider, key });
@@ -291,27 +819,57 @@ interface Supports {
 }
 // A near-side fitting and its far-side twin, reflected across the centre plane. `0 - x` rather than `-x`
 // keeps a centred twin at 0: -0 doesn't survive a JSON round trip, so the admitted registry would differ.
-const pair = (id: string, part: string, at: number[], supportedBy: Supports, service: Service | null = null, site: Site | null = null): Fitting[] => [
-  fitting(id + '_near', part, at, [...supportedBy.paired.map((support) => support + '_near'), ...supportedBy.shared], service, sided(site, 'near')),
-  { ...fitting(id + '_far', part, [0 - at[0], at[1], at[2]], [...supportedBy.paired.map((support) => support + '_far'), ...supportedBy.shared], service, sided(site, 'far')), mirror: true },
+const pair = (
+  id: string,
+  part: string,
+  at: number[],
+  supportedBy: Supports,
+  service: Service | null = null,
+  site: Site | null = null,
+): Fitting[] => [
+  fitting(
+    id + '_near',
+    part,
+    at,
+    [...supportedBy.paired.map((support) => support + '_near'), ...supportedBy.shared],
+    service,
+    sided(site, 'near'),
+  ),
+  {
+    ...fitting(
+      id + '_far',
+      part,
+      [0 - at[0], at[1], at[2]],
+      [...supportedBy.paired.map((support) => support + '_far'), ...supportedBy.shared],
+      service,
+      sided(site, 'far'),
+    ),
+    mirror: true,
+  },
 ];
 const on = (shared: string[] = [], paired: string[] = []): Supports => ({ shared, paired });
 const batteryBay = (tray: string, at: number[], supportedBy: string[] = []): Fitting[] => [
   fitting('battery_tray', tray, at, supportedBy),
   fitting('battery', 'car_battery', [at[0], at[1] + 0.03, at[2]], ['battery_tray']),
 ];
-const headlamps = (x: number, y: number, z: number, supportedBy: string[] = []): Fitting[] => pair('headlamp', 'car_headlamp', [x, y, z], on(supportedBy));
+const headlamps = (x: number, y: number, z: number, supportedBy: string[] = []): Fitting[] =>
+  pair('headlamp', 'car_headlamp', [x, y, z], on(supportedBy));
 // A factory cargo space: `at` is the centre of its footprint on the load floor, `cells` its size in inventory
 // cells along x, y and z (`packages/engine/src/core/cargoSpace.ts`).
-const cargoSpace = (id: string, at: number[], cells: vehicles.Vec3, floor: string): Fitting => ({ ...fitting(id, 'cargo_space', at, [floor]), cargo: cells });
+const cargoSpace = (id: string, at: number[], cells: vehicles.Vec3, floor: string): Fitting => ({
+  ...fitting(id, 'cargo_space', at, [floor]),
+  cargo: cells,
+});
 // A wheel turns about its axle, the model's x axis through its place, as the vehicle travels.
 const rolling = (fittings: Fitting[]): Fitting[] => fittings.map((fitting) => ({ ...fitting, spin: true }));
 // The hatchback's own panels are pressed for its body and authored where they sit on it, so they fit at
 // its origin; shared parts are placed by their own frames.
 const origin = [0, 0, 0];
-const frontStrut = withVehicle(part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']), { finalDrive: 4.1 });
+const frontStrut = withVehicle(part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']), {
+  finalDrive: 4.1,
+});
 // A car axle's bar, as stiff at the wheels as a road car's.
-const carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPerMetre: 1000 };
+const carAntiRoll = { stiffnessNewtonsPerMetre: 20_000, dampingNewtonSimSecondsPerMetre: 1000 };
 // What an engine and a gearbox give the drive (`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`,
 // `VehicleGearboxSchema`).
 const engine = (id: string, name: string, size: [number, number], voice: EngineVoice, data: EngineData): VehiclePart =>
@@ -329,26 +887,52 @@ function gearboxOf(box: VehiclePart): Gearbox {
   return data;
 }
 // The same box with an automatic shift, in the box's own model, as the release has none for it.
-const automatic = (box: VehiclePart): VehiclePart => withVehicle(
-  { ...box, id: box.id + '_automatic', name: 'Automatic ' + box.name.toLowerCase() },
-  { gearbox: { ratios: gearboxOf(box).ratios, reverseRatio: gearboxOf(box).reverseRatio, ...byItself } },
-);
+const automatic = (box: VehiclePart): VehiclePart =>
+  withVehicle(
+    { ...box, id: box.id + '_automatic', name: 'Automatic ' + box.name.toLowerCase() },
+    { gearbox: { ratios: gearboxOf(box).ratios, reverseRatio: gearboxOf(box).reverseRatio, ...byItself } },
+  );
 // A four-wheel-drive build's gearbox also divides the drive between its front and rear shafts, in the gearbox's own
 // model, as the release has no transfer case for it. The case has no differential, so the two shafts turn together and
 // an axle that loses its grip cannot take the drive from the one that holds. `lowRange` is for a build whose real case
 // has two speeds. It is the real low gear over the real high one, not the low gear itself, because the high range is
 // direct here and the final drives already carry what a real case's high gear adds.
-const withTransferCase = (box: VehiclePart, lowRange: number | null = null): VehiclePart => withVehicle(
-  { ...box, id: box.id + '_4wd', name: box.name + ' with transfer case' },
-  { split: { front: 0.5, rear: 0.5 }, coupled: true, ...(lowRange === null ? {} : { lowRange }) },
-);
-const gearboxInline = gearbox('gearbox_inline', 'Inline gearbox', [4, 3], { ratios: [2.9, 1.9, 1.4, 1.0, 0.8], reverseRatio: 2.6, ...byHand });
-const gearboxTruck = gearbox('gearbox_truck', 'Truck gearbox', [4, 3], { ratios: [4.8, 2.7, 1.6, 1.0, 0.75], reverseRatio: 4.4, ...byHandHeavy });
-const gearboxTransaxle = gearbox('gearbox_transaxle', 'Transaxle gearbox', [4, 3], { ratios: [3.6, 2.1, 1.4, 1.0, 0.8], reverseRatio: 3.3, ...byHand });
-const gearboxHeavy = gearbox('gearbox_heavy', 'Heavy gearbox', [6, 4], { ratios: [6.5, 3.8, 2.4, 1.55, 1.0, 0.75], reverseRatio: 6.0, ...byHandHeavy });
+const withTransferCase = (box: VehiclePart, lowRange: number | null = null): VehiclePart =>
+  withVehicle(
+    { ...box, id: box.id + '_4wd', name: box.name + ' with transfer case' },
+    { split: { front: 0.5, rear: 0.5 }, coupled: true, ...(lowRange === null ? {} : { lowRange }) },
+  );
+const gearboxInline = gearbox('gearbox_inline', 'Inline gearbox', [4, 3], {
+  ratios: [2.9, 1.9, 1.4, 1.0, 0.8],
+  reverseRatio: 2.6,
+  ...byHand,
+});
+const gearboxTruck = gearbox('gearbox_truck', 'Truck gearbox', [4, 3], {
+  ratios: [4.8, 2.7, 1.6, 1.0, 0.75],
+  reverseRatio: 4.4,
+  ...byHandHeavy,
+});
+const gearboxTransaxle = gearbox('gearbox_transaxle', 'Transaxle gearbox', [4, 3], {
+  ratios: [3.6, 2.1, 1.4, 1.0, 0.8],
+  reverseRatio: 3.3,
+  ...byHand,
+});
+const gearboxHeavy = gearbox('gearbox_heavy', 'Heavy gearbox', [6, 4], {
+  ratios: [6.5, 3.8, 2.4, 1.55, 1.0, 0.75],
+  reverseRatio: 6.0,
+  ...byHandHeavy,
+});
 // A car's drive: the engine feeds the gearbox, which feeds either the front struts or, by a prop shaft, the rear axle.
-const frontDriven: Record<string, string | Drive> = { gearbox: 'engine', front_strut_near: 'gearbox', front_strut_far: 'gearbox' };
-const rearDriven: Record<string, string | Drive> = { gearbox: 'engine', prop_shaft: 'gearbox', rear_axle: 'prop_shaft' };
+const frontDriven: Record<string, string | Drive> = {
+  gearbox: 'engine',
+  front_strut_near: 'gearbox',
+  front_strut_far: 'gearbox',
+};
+const rearDriven: Record<string, string | Drive> = {
+  gearbox: 'engine',
+  prop_shaft: 'gearbox',
+  rear_axle: 'prop_shaft',
+};
 const hatchback: Fitting[] = [
   fitting('shell', 'hatchback_shell', origin),
   fitting('windscreen', 'hatchback_windscreen', origin, ['shell']),
@@ -357,7 +941,14 @@ const hatchback: Fitting[] = [
   fitting('front_bumper', 'hatchback_front_bumper', origin, ['shell']),
   fitting('rear_bumper', 'hatchback_rear_bumper', origin, ['shell']),
   // The rear has no struts: one beam axle carries both wheels, so it is the rear's serviceable suspension part.
-  fitting('rear_axle', 'hatchback_rear_axle', origin, ['shell'], service('hatchback_rear_axle', 45, { wrenching: 1 }), site('hatchback_shell', 'rear_axle')),
+  fitting(
+    'rear_axle',
+    'hatchback_rear_axle',
+    origin,
+    ['shell'],
+    service('hatchback_rear_axle', 45, { wrenching: 1 }),
+    site('hatchback_shell', 'rear_axle'),
+  ),
   fitting('engine', 'hatchback_engine', origin, ['shell']),
   fitting('gearbox', 'hatchback_gearbox', origin, ['engine']),
   fitting('radiator', 'hatchback_radiator', origin, ['shell']),
@@ -371,9 +962,34 @@ const hatchback: Fitting[] = [
   ...pair('rear_door', 'hatchback_rear_door', origin, on(['shell'])),
   ...pair('front_wing', 'hatchback_front_wing', origin, on(['shell'])),
   ...pair('tail_lamp', 'hatchback_tail_lamp', origin, on(['shell'])),
-  ...pair('front_strut', 'hatchback_front_strut', origin, on(['shell']), service('hatchback_front_strut', 30, { wrenching: 1 }), site('hatchback_shell', 'front_strut')),
-  ...rolling(pair('front_wheel', 'wheel_205_55r16', [-0.75, 0.316, 1.24], on([], ['front_strut']), service('hatchback_wheel', 30, { wrenching: 1 }), site('hatchback_front_strut', 'wheel'))),
-  ...rolling(pair('rear_wheel', 'wheel_205_55r16', [-0.75, 0.316, -1.27], on(['rear_axle']), service('hatchback_wheel', 30, { wrenching: 1 }), site('hatchback_rear_axle', 'wheel'))),
+  ...pair(
+    'front_strut',
+    'hatchback_front_strut',
+    origin,
+    on(['shell']),
+    service('hatchback_front_strut', 30, { wrenching: 1 }),
+    site('hatchback_shell', 'front_strut'),
+  ),
+  ...rolling(
+    pair(
+      'front_wheel',
+      'wheel_205_55r16',
+      [-0.75, 0.316, 1.24],
+      on([], ['front_strut']),
+      service('hatchback_wheel', 30, { wrenching: 1 }),
+      site('hatchback_front_strut', 'wheel'),
+    ),
+  ),
+  ...rolling(
+    pair(
+      'rear_wheel',
+      'wheel_205_55r16',
+      [-0.75, 0.316, -1.27],
+      on(['rear_axle']),
+      service('hatchback_wheel', 30, { wrenching: 1 }),
+      site('hatchback_rear_axle', 'wheel'),
+    ),
+  ),
   ...pair('front_seat', 'front_seat', [-0.37, 0.3, 0], on(['shell'])),
   ...pair('door_mirror', 'door_mirror', [-0.8675, 0.98, 0.66], on(['shell'])),
   ...headlamps(-0.56, 0.64, 1.95, ['shell']),
@@ -384,10 +1000,10 @@ const hatchback: Fitting[] = [
 const rails = ['frame_rail_near', 'frame_rail_far'];
 const hoist: Fitting[] = [
   ...pair('frame_rail', 'hoist_frame_rail', origin, on()),
-  fitting('crossmember_rear', 'hoist_crossmember', [0.4375, 0.40625, -2.875], rails),
-  fitting('crossmember_mid', 'hoist_crossmember', [0.4375, 0.40625, -2.125], rails),
-  fitting('crossmember_gearbox', 'hoist_crossmember', [0.4375, 0.40625, 0.8125], rails),
-  fitting('crossmember_front', 'hoist_crossmember', [0.4375, 0.40625, 2.6875], rails),
+  fitting('crossmember_rear', 'hoist_crossmember', [0.4375, 0.406_25, -2.875], rails),
+  fitting('crossmember_mid', 'hoist_crossmember', [0.4375, 0.406_25, -2.125], rails),
+  fitting('crossmember_gearbox', 'hoist_crossmember', [0.4375, 0.406_25, 0.8125], rails),
+  fitting('crossmember_front', 'hoist_crossmember', [0.4375, 0.406_25, 2.6875], rails),
   fitting('front_axle', 'hoist_front_axle', origin, rails),
   fitting('rear_axle', 'hoist_rear_axle', origin, rails),
   fitting('engine', 'hoist_engine', origin, rails),
@@ -405,7 +1021,7 @@ const hoist: Fitting[] = [
   fitting('dashboard', 'hoist_dashboard', origin, ['front_panel']),
   fitting('steering_wheel', 'steering_wheel', [-0.4375, 1.55, 2.51], ['dashboard']),
   fitting('engine_cover', 'hoist_engine_cover', origin, ['cab_floor']),
-  fitting('gear_lever', 'gear_lever', [0, 1.25, 2.09375], ['engine_cover']),
+  fitting('gear_lever', 'gear_lever', [0, 1.25, 2.093_75], ['engine_cover']),
   fitting('bench', 'hoist_bench', origin, ['cab_floor']),
   fitting('deck_floor', 'hoist_deck_floor', origin, rails),
   fitting('headboard', 'hoist_headboard', origin, ['deck_floor']),
@@ -418,8 +1034,8 @@ const hoist: Fitting[] = [
   fitting('luff_ram', 'hoist_luff_ram', origin, ['crane_column']),
   fitting('winch', 'hoist_winch', origin, ['crane_column']),
   fitting('hook_block', 'hoist_hook_block', origin, ['boom_extension']),
-  ...rolling(pair('rear_wheel', 'hoist_wheel', [-0.703125, 0.375, -1.5], on(['rear_axle']))),
-  ...rolling(pair('front_wheel', 'hoist_wheel', [-0.703125, 0.375, 1.90625], on(['front_axle']))),
+  ...rolling(pair('rear_wheel', 'hoist_wheel', [-0.703_125, 0.375, -1.5], on(['rear_axle']))),
+  ...rolling(pair('front_wheel', 'hoist_wheel', [-0.703_125, 0.375, 1.906_25], on(['front_axle']))),
   ...pair('cab_skirt', 'hoist_cab_skirt', origin, on(['cab_floor'])),
   ...pair('a_post', 'hoist_a_post', origin, on(['front_panel'])),
   ...pair('door', 'hoist_door', origin, on([], ['a_post'])),
@@ -427,7 +1043,7 @@ const hoist: Fitting[] = [
   ...pair('tail_lamp', 'hoist_tail_lamp', origin, on(['rear_underrun'])),
   ...pair('stabiliser', 'hoist_stabiliser', origin, on(['crane_base'])),
   ...headlamps(-0.64, 1.125, 2.88, ['front_panel']),
-  ...batteryBay('pickup_battery_tray', [-0.6825, 0.40625, 1.3125], ['frame_rail_near']),
+  ...batteryBay('pickup_battery_tray', [-0.6825, 0.406_25, 1.3125], ['frame_rail_near']),
 ];
 // The bed's factory cargo space runs between the wheel tubs; the strips beside them stay free floor.
 const pickup: Fitting[] = [
@@ -486,10 +1102,10 @@ const policeCar: Fitting[] = [
   fitting('front_strut_near', 'front_strut', [-0.745, 0.28, 1.4], ['shell']),
   fitting('front_strut_far', 'front_strut', [0.745, 0.28, 1.4], ['shell']),
   ...rolling([
-  fitting('front_wheel_near', 'wheel_205_55r16', [-0.795, 0.316, 1.4], ['front_strut_near']),
-  fitting('front_wheel_far', 'wheel_205_55r16', [0.795, 0.316, 1.4], ['front_strut_far']),
-  fitting('rear_wheel_near', 'wheel_205_55r16', [-0.795, 0.316, -1.35], ['rear_axle']),
-  fitting('rear_wheel_far', 'wheel_205_55r16', [0.795, 0.316, -1.35], ['rear_axle']),
+    fitting('front_wheel_near', 'wheel_205_55r16', [-0.795, 0.316, 1.4], ['front_strut_near']),
+    fitting('front_wheel_far', 'wheel_205_55r16', [0.795, 0.316, 1.4], ['front_strut_far']),
+    fitting('rear_wheel_near', 'wheel_205_55r16', [-0.795, 0.316, -1.35], ['rear_axle']),
+    fitting('rear_wheel_far', 'wheel_205_55r16', [0.795, 0.316, -1.35], ['rear_axle']),
   ]),
   fitting('front_seat_near', 'front_seat', [-0.37, 0.3, 0.05], ['shell']),
   fitting('front_seat_far', 'front_seat', [0.37, 0.3, 0.05], ['shell']),
@@ -532,10 +1148,10 @@ const taxi: Fitting[] = [
   fitting('front_strut_near', 'front_strut', [-0.745, 0.28, 1.4], ['shell']),
   fitting('front_strut_far', 'front_strut', [0.745, 0.28, 1.4], ['shell']),
   ...rolling([
-  fitting('front_wheel_near', 'wheel_205_55r16', [-0.795, 0.316, 1.4], ['front_strut_near']),
-  fitting('front_wheel_far', 'wheel_205_55r16', [0.795, 0.316, 1.4], ['front_strut_far']),
-  fitting('rear_wheel_near', 'wheel_205_55r16', [-0.795, 0.316, -1.35], ['rear_axle']),
-  fitting('rear_wheel_far', 'wheel_205_55r16', [0.795, 0.316, -1.35], ['rear_axle']),
+    fitting('front_wheel_near', 'wheel_205_55r16', [-0.795, 0.316, 1.4], ['front_strut_near']),
+    fitting('front_wheel_far', 'wheel_205_55r16', [0.795, 0.316, 1.4], ['front_strut_far']),
+    fitting('rear_wheel_near', 'wheel_205_55r16', [-0.795, 0.316, -1.35], ['rear_axle']),
+    fitting('rear_wheel_far', 'wheel_205_55r16', [0.795, 0.316, -1.35], ['rear_axle']),
   ]),
   fitting('front_seat_near', 'front_seat', [-0.37, 0.3, 0.05], ['shell']),
   fitting('front_seat_far', 'front_seat', [0.37, 0.3, 0.05], ['shell']),
@@ -573,10 +1189,10 @@ const muscleCar: Fitting[] = [
   fitting('front_strut_near', 'front_strut', [-0.76, 0.331, 1.55], ['shell']),
   fitting('front_strut_far', 'front_strut', [0.76, 0.331, 1.55], ['shell']),
   ...rolling([
-  fitting('front_wheel_near', 'wheel_235_75r15', [-0.81, 0.367, 1.55], ['front_strut_near']),
-  fitting('front_wheel_far', 'wheel_235_75r15', [0.81, 0.367, 1.55], ['front_strut_far']),
-  fitting('rear_wheel_near', 'wheel_235_75r15', [-0.81, 0.367, -1.2], ['rear_axle']),
-  fitting('rear_wheel_far', 'wheel_235_75r15', [0.81, 0.367, -1.2], ['rear_axle']),
+    fitting('front_wheel_near', 'wheel_235_75r15', [-0.81, 0.367, 1.55], ['front_strut_near']),
+    fitting('front_wheel_far', 'wheel_235_75r15', [0.81, 0.367, 1.55], ['front_strut_far']),
+    fitting('rear_wheel_near', 'wheel_235_75r15', [-0.81, 0.367, -1.2], ['rear_axle']),
+    fitting('rear_wheel_far', 'wheel_235_75r15', [0.81, 0.367, -1.2], ['rear_axle']),
   ]),
   fitting('front_seat_near', 'front_seat', [-0.37, 0.26, -0.02], ['shell']),
   fitting('front_seat_far', 'front_seat', [0.37, 0.26, -0.02], ['shell']),
@@ -624,13 +1240,17 @@ const tacticalSupports: Record<string, string[]> = {
   battery_tray: ['frame'],
   battery: ['battery_tray'],
 };
-const lightTacticalVehicle = releasedFittings(tacticalSites, tacticalSupports, 'paint-fde', { spins: ['front_wheel', 'rear_wheel'], drives: {
-  gearbox: { from: 'engine' },
-  rear_prop_shaft: { from: 'gearbox', output: 'rear' },
-  front_prop_shaft: { from: 'gearbox', output: 'front' },
-  rear_axle: { from: 'rear_prop_shaft' },
-  front_axle: { from: 'front_prop_shaft' },
-}, parts: { gearbox: 'gearbox_truck_4wd', fuel_tank: 'light_tactical_vehicle_fuel_tank' } });
+const lightTacticalVehicle = releasedFittings(tacticalSites, tacticalSupports, 'paint-fde', {
+  spins: ['front_wheel', 'rear_wheel'],
+  drives: {
+    gearbox: { from: 'engine' },
+    rear_prop_shaft: { from: 'gearbox', output: 'rear' },
+    front_prop_shaft: { from: 'gearbox', output: 'front' },
+    rear_axle: { from: 'rear_prop_shaft' },
+    front_axle: { from: 'front_prop_shaft' },
+  },
+  parts: { gearbox: 'gearbox_truck_4wd', fuel_tank: 'light_tactical_vehicle_fuel_tank' },
+});
 // The tracked fighting vehicle's hull is welded plate, so its panels rest on the belly; the running gear hangs from
 // the hull on each side, and each track rests on the sprocket, idler and road wheels it wraps. What a track rests on is
 // what it runs round, and resting on the driven sprocket is what makes it driven, so the supports say how the vehicle
@@ -681,10 +1301,13 @@ const fightingVehicleSupports: Record<string, string[]> = {
   track: ['sprocket', 'idler', 'road_wheel'],
 };
 // The links do not scroll, so the track band stays put while the wheels it wraps turn.
-const fightingVehicle = releasedFittings(fightingVehicleSites, fightingVehicleSupports, 'paint-olive', { spins: ['sprocket', 'idler', 'road_wheel'], drives: {
-  transmission: { from: 'engine' },
-  sprocket: { from: 'transmission' },
-} });
+const fightingVehicle = releasedFittings(fightingVehicleSites, fightingVehicleSupports, 'paint-olive', {
+  spins: ['sprocket', 'idler', 'road_wheel'],
+  drives: {
+    transmission: { from: 'engine' },
+    sprocket: { from: 'transmission' },
+  },
+});
 // The classic 4×4 is body-on-axles here: the release has no separate chassis, so the shell carries both beam axles.
 const classic4x4Sites = classic4x4Placements.sites;
 const classic4x4Supports: Record<string, string[]> = {
@@ -726,13 +1349,17 @@ const classic4x4Supports: Record<string, string[]> = {
   battery_tray: ['shell'],
   battery: ['battery_tray'],
 };
-const classic4x4 = releasedFittings(classic4x4Sites, classic4x4Supports, 'paint-sand', { spins: ['front_wheel', 'rear_wheel'], drives: {
-  gearbox: { from: 'engine' },
-  prop_shaft: { from: 'gearbox', output: 'rear' },
-  front_prop_shaft: { from: 'gearbox', output: 'front' },
-  rear_axle: { from: 'prop_shaft' },
-  front_axle: { from: 'front_prop_shaft' },
-}, parts: { gearbox: 'gearbox_inline_4wd' } });
+const classic4x4 = releasedFittings(classic4x4Sites, classic4x4Supports, 'paint-sand', {
+  spins: ['front_wheel', 'rear_wheel'],
+  drives: {
+    gearbox: { from: 'engine' },
+    prop_shaft: { from: 'gearbox', output: 'rear' },
+    front_prop_shaft: { from: 'gearbox', output: 'front' },
+    rear_axle: { from: 'prop_shaft' },
+    front_axle: { from: 'front_prop_shaft' },
+  },
+  parts: { gearbox: 'gearbox_inline_4wd' },
+});
 // The fuel tank hangs in its straps; the exhaust runs pipe to pipe from the engine, each section on the one before.
 const saloonSites = saloonPlacements.sites;
 const saloonSupports: Record<string, string[]> = {
@@ -785,10 +1412,13 @@ const saloonSupports: Record<string, string[]> = {
   battery: ['battery_tray'],
 };
 // A brake disc turns with its wheel; the caliper that grips it stays put.
-const saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', { spins: ['front_wheel', 'rear_wheel', 'front_wheel_brake_disc', 'rear_wheel_brake_disc'], drives: {
-  gearbox: { from: 'engine' },
-  front_strut: { from: 'gearbox' },
-} });
+const saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', {
+  spins: ['front_wheel', 'rear_wheel', 'front_wheel_brake_disc', 'rear_wheel_brake_disc'],
+  drives: {
+    gearbox: { from: 'engine' },
+    front_strut: { from: 'gearbox' },
+  },
+});
 const models = [
   lightTacticalVehicleFrameModel,
   lightTacticalVehicleHullModel,
@@ -1045,20 +1675,33 @@ const models = [
   doorMirrorLargeModel,
 ];
 const items: VehiclePart[] = [
-  part('car_battery', 'Car battery', [3, 2], ['electricity'], { description: 'Twelve volts, if it still holds a charge.' }),
+  part('car_battery', 'Car battery', [3, 2], ['electricity'], {
+    description: 'Twelve volts, if it still holds a charge.',
+  }),
   part('car_headlamp', 'Headlamp unit', [2, 2], ['light', 'glazing'], { description: 'A sealed lamp and its lens.' }),
   part('battery_tray', 'Battery tray', [3, 2], ['structure'], { description: 'A pressed steel shelf for a battery.' }),
-  part('pickup_battery_tray', 'Pickup battery tray', [4, 3], ['structure'], { description: 'A heavy steel shelf for a battery.' }),
-  withVehicle(tyred(part('wheel_205_55r16', 'Wheel 205/55 R16', [6, 6], ['wheel'], { tyreVoice: voices.tyres.road }), tyres.road), { mount: 'hatchback_wheel' }),
+  part('pickup_battery_tray', 'Pickup battery tray', [4, 3], ['structure'], {
+    description: 'A heavy steel shelf for a battery.',
+  }),
+  withVehicle(
+    tyred(part('wheel_205_55r16', 'Wheel 205/55 R16', [6, 6], ['wheel'], { tyreVoice: voices.tyres.road }), tyres.road),
+    { mount: 'hatchback_wheel' },
+  ),
   part('front_seat', 'Front seat', [5, 10], ['seat']),
   part('door_mirror', 'Door mirror', [2, 2], []),
   part('steering_wheel', 'Steering wheel', [4, 4], ['steering_control']),
   part('gear_lever', 'Gear lever', [1, 3], []),
   // A body panel is larger than a floor pile; until carrying one is designed, panels take the pile's whole size.
   // A part names the work sites it provides, per side where a site has a twin.
-  withVehicle(part('hatchback_shell', 'Hatchback body shell', pileSize, ['structure', 'protection', 'storage']), { sites: { front_strut: { near: 'Near front strut', far: 'Far front strut' }, rear_axle: 'Rear axle' } }),
-  part('hatchback_front_door', 'Hatchback front door', pileSize, ['entry', 'glazing', 'protection'], { opening: opens.door }),
-  part('hatchback_rear_door', 'Hatchback rear door', pileSize, ['entry', 'glazing', 'protection'], { opening: opens.door }),
+  withVehicle(part('hatchback_shell', 'Hatchback body shell', pileSize, ['structure', 'protection', 'storage']), {
+    sites: { front_strut: { near: 'Near front strut', far: 'Far front strut' }, rear_axle: 'Rear axle' },
+  }),
+  part('hatchback_front_door', 'Hatchback front door', pileSize, ['entry', 'glazing', 'protection'], {
+    opening: opens.door,
+  }),
+  part('hatchback_rear_door', 'Hatchback rear door', pileSize, ['entry', 'glazing', 'protection'], {
+    opening: opens.door,
+  }),
   part('hatchback_tailgate', 'Hatchback tailgate', pileSize, ['entry', 'glazing'], { opening: opens.lid }),
   part('hatchback_windscreen', 'Hatchback windscreen', pileSize, ['glazing']),
   part('hatchback_bonnet', 'Hatchback bonnet', pileSize, ['protection'], { opening: opens.lid }),
@@ -1066,7 +1709,11 @@ const items: VehiclePart[] = [
   part('hatchback_front_bumper', 'Hatchback front bumper', pileSize, ['protection']),
   part('hatchback_rear_bumper', 'Hatchback rear bumper', pileSize, ['protection']),
   part('hatchback_tail_lamp', 'Hatchback tail lamp', [3, 2], ['light']),
-  withVehicle(part('hatchback_front_strut', 'Hatchback front strut', [4, 6], ['steered', 'structure']), { mount: 'hatchback_front_strut', finalDrive: 4.4, sites: { wheel: { near: 'Near front wheel', far: 'Far front wheel' } } }),
+  withVehicle(part('hatchback_front_strut', 'Hatchback front strut', [4, 6], ['steered', 'structure']), {
+    mount: 'hatchback_front_strut',
+    finalDrive: 4.4,
+    sites: { wheel: { near: 'Near front wheel', far: 'Far front wheel' } },
+  }),
   // A twist beam, like the saloons': its twist is the axle's anti-roll bar.
   withVehicle(part('hatchback_rear_axle', 'Hatchback rear axle', [12, 4], ['structure']), {
     mount: 'hatchback_rear_axle',
@@ -1076,12 +1723,22 @@ const items: VehiclePart[] = [
   engine('hatchback_engine', 'Hatchback engine', [6, 5], voices.engines.petrolSmall, {
     idleRevs: 850,
     redlineRevs: 6000,
-    torqueCurve: [[850, 80], [2000, 100], [3500, 118], [5000, 110], [6000, 90]],
+    torqueCurve: [
+      [850, 80],
+      [2000, 100],
+      [3500, 118],
+      [5000, 110],
+      [6000, 90],
+    ],
     brakingNm: 30,
     startSimSeconds: 0.8,
     fuel: 'gasoline',
   }),
-  gearbox('hatchback_gearbox', 'Hatchback gearbox', [3, 3], { ratios: [3.6, 2.05, 1.36, 1.0, 0.8], reverseRatio: 3.3, ...byHand }),
+  gearbox('hatchback_gearbox', 'Hatchback gearbox', [3, 3], {
+    ratios: [3.6, 2.05, 1.36, 1.0, 0.8],
+    reverseRatio: 3.3,
+    ...byHand,
+  }),
   part('hatchback_radiator', 'Hatchback radiator', [10, 4], []),
   // A hatchback's tank, 40 to 50 L.
   { ...part('hatchback_fuel_tank', 'Hatchback fuel tank', [5, 4], ['fuel']), ...vehicles.fuelTank(45, 'gasoline') },
@@ -1096,12 +1753,22 @@ const items: VehiclePart[] = [
   engine('hoist_engine', 'Truck diesel engine', [8, 6], voices.engines.dieselSix, {
     idleRevs: 700,
     redlineRevs: 2900,
-    torqueCurve: [[700, 380], [1200, 560], [1800, 640], [2400, 580], [2900, 430]],
+    torqueCurve: [
+      [700, 380],
+      [1200, 560],
+      [1800, 640],
+      [2400, 580],
+      [2900, 430],
+    ],
     brakingNm: 110,
     startSimSeconds: 1.2,
     fuel: 'diesel',
   }),
-  gearbox('hoist_gearbox', 'Hoist truck gearbox', [4, 3], { ratios: [6.2, 3.5, 2.1, 1.35, 1.0, 0.78], reverseRatio: 5.6, ...byItself }),
+  gearbox('hoist_gearbox', 'Hoist truck gearbox', [4, 3], {
+    ratios: [6.2, 3.5, 2.1, 1.35, 1.0, 0.78],
+    reverseRatio: 5.6,
+    ...byItself,
+  }),
   part('hoist_prop_shaft', 'Truck prop shaft', [12, 1], []),
   // A truck-mounted crane's tank, 250 to 400 L.
   { ...part('hoist_fuel_tank', 'Truck fuel tank', [8, 4], ['fuel']), ...vehicles.fuelTank(300, 'diesel') },
@@ -1134,15 +1801,20 @@ const items: VehiclePart[] = [
   part('hoist_winch', 'Crane winch', [4, 3], []),
   part('hoist_hook_block', 'Crane hook block', [2, 3], []),
   part('hoist_boom_rest', 'Crane boom rest', [3, 4], ['structure']),
-  withVehicle(part('cargo_space', 'Cargo space', [1, 1], ['storage'], { description: 'Room marked out on a load floor for what the vehicle carries.' }), {
-    mount: 'cargo_space',
-    service: { mount: 'cargo_space', durationSimSeconds: 10, qualities: {} },
-    addon: { requires: 'load_floor', openClearanceCells: 20 },
-    cargoSpace: {
-      handlingSimSeconds: 1.2,
-      wideReason: 'A cargo space is as wide as the floor it covers, not a carried bag.',
+  withVehicle(
+    part('cargo_space', 'Cargo space', [1, 1], ['storage'], {
+      description: 'Room marked out on a load floor for what the vehicle carries.',
+    }),
+    {
+      mount: 'cargo_space',
+      service: { mount: 'cargo_space', durationSimSeconds: 10, qualities: {} },
+      addon: { requires: 'load_floor', openClearanceCells: 20 },
+      cargoSpace: {
+        handlingSimSeconds: 1.2,
+        wideReason: 'A cargo space is as wide as the floor it covers, not a carried bag.',
+      },
     },
-  }),
+  ),
   withVehicle(part('mounting_plate', 'Mounting plate', [5, 5], ['structure', 'load_floor']), {
     mount: 'mounting_plate',
     service: { mount: 'mounting_plate', durationSimSeconds: 10, qualities: {} },
@@ -1168,7 +1840,13 @@ const items: VehiclePart[] = [
   engine('engine_i4_petrol', 'Four-cylinder petrol engine', [6, 5], voices.engines.petrolFour, {
     idleRevs: 800,
     redlineRevs: 6500,
-    torqueCurve: [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]],
+    torqueCurve: [
+      [800, 110],
+      [2000, 150],
+      [4000, 180],
+      [5500, 165],
+      [6500, 130],
+    ],
     brakingNm: 40,
     startSimSeconds: 0.8,
     fuel: 'gasoline',
@@ -1176,7 +1854,13 @@ const items: VehiclePart[] = [
   engine('engine_v8_petrol', 'V8 petrol engine', [8, 6], voices.engines.petrolV8, {
     idleRevs: 750,
     redlineRevs: 6200,
-    torqueCurve: [[750, 300], [2000, 400], [3500, 460], [5000, 430], [6200, 330]],
+    torqueCurve: [
+      [750, 300],
+      [2000, 400],
+      [3500, 460],
+      [5000, 430],
+      [6200, 330],
+    ],
     brakingNm: 75,
     startSimSeconds: 0.8,
     fuel: 'gasoline',
@@ -1187,7 +1871,11 @@ const items: VehiclePart[] = [
   // A full-size car's tank, 55 to 70 L; only full-size cars may share it.
   { ...part('fuel_tank_car', 'Car fuel tank', [6, 3], ['fuel']), ...vehicles.fuelTank(65, 'gasoline') },
   // A light tactical vehicle's tank, 80 to 100 L, holding more in the car tank's model.
-  { ...part('light_tactical_vehicle_fuel_tank', 'Tactical vehicle fuel tank', [6, 3], ['fuel']), ...vehicles.fuelTank(95, 'diesel'), model: 'fuel_tank_car' },
+  {
+    ...part('light_tactical_vehicle_fuel_tank', 'Tactical vehicle fuel tank', [6, 3], ['fuel']),
+    ...vehicles.fuelTank(95, 'diesel'),
+    model: 'fuel_tank_car',
+  },
   gearboxInline,
   // The classic 4x4's case, after the LT230 of the upright British 4x4s it is drawn from.
   withTransferCase(gearboxInline, 3.32 / 1.22),
@@ -1196,7 +1884,9 @@ const items: VehiclePart[] = [
   part('muscle_car_bonnet', 'Muscle car bonnet', pileSize, ['protection'], { opening: opens.lid }),
   part('muscle_car_dashboard', 'Muscle car dashboard', pileSize, ['structure']),
   part('muscle_car_front_bumper', 'Muscle car front bumper', pileSize, ['protection']),
-  part('muscle_car_front_door', 'Muscle car front door', pileSize, ['entry', 'glazing', 'protection'], { opening: opens.door }),
+  part('muscle_car_front_door', 'Muscle car front door', pileSize, ['entry', 'glazing', 'protection'], {
+    opening: opens.door,
+  }),
   part('muscle_car_front_wing', 'Muscle car front wing', pileSize, ['protection']),
   part('muscle_car_rear_bumper', 'Muscle car rear bumper', pileSize, ['protection']),
   part('muscle_car_shell', 'Muscle car body shell', pileSize, ['structure', 'protection', 'storage']),
@@ -1224,7 +1914,10 @@ const items: VehiclePart[] = [
   part('taxi_rear_door_band', 'Taxi rear door band', pileSize, []),
   // The beam joining the two trailing arms twists as they part, so it is the axle's anti-roll bar.
   withVehicle(part('twist_beam', 'Twist beam axle', [12, 3], ['structure']), { antiRoll: carAntiRoll }),
-  tyred(part('wheel_235_75r15', 'Wheel 235/75 R15', [6, 6], ['wheel'], { tyreVoice: voices.tyres.road }), tyres.allTerrain),
+  tyred(
+    part('wheel_235_75r15', 'Wheel 235/75 R15', [6, 6], ['wheel'], { tyreVoice: voices.tyres.road }),
+    tyres.allTerrain,
+  ),
   part('light_tactical_vehicle_frame', 'Tactical vehicle frame', pileSize, ['structure']),
   part('light_tactical_vehicle_hull', 'Tactical vehicle hull', pileSize, ['structure', 'protection', 'storage']),
   part('light_tactical_vehicle_bonnet', 'Tactical vehicle bonnet', pileSize, ['protection']),
@@ -1238,14 +1931,31 @@ const items: VehiclePart[] = [
   part('light_tactical_vehicle_steering_box', 'Tactical vehicle steering box', [4, 3], ['steered']),
   withVehicle(part('light_tactical_vehicle_portal_axle', 'Portal axle', [12, 4], ['structure']), { finalDrive: 4.6 }),
   part('light_tactical_vehicle_rear_prop_shaft', 'Tactical vehicle rear prop shaft', [12, 1], []),
-  tyred(part('light_tactical_vehicle_wheel', 'Tactical vehicle wheel', [6, 6], ['wheel'], { tyreVoice: voices.tyres.road }), tyres.allTerrain),
-  part('light_tactical_vehicle_front_door', 'Tactical vehicle front door', pileSize, ['entry', 'glazing', 'protection'], { opening: opens.door }),
-  part('light_tactical_vehicle_rear_door', 'Tactical vehicle rear door', pileSize, ['entry', 'glazing', 'protection'], { opening: opens.door }),
+  tyred(
+    part('light_tactical_vehicle_wheel', 'Tactical vehicle wheel', [6, 6], ['wheel'], { tyreVoice: voices.tyres.road }),
+    tyres.allTerrain,
+  ),
+  part(
+    'light_tactical_vehicle_front_door',
+    'Tactical vehicle front door',
+    pileSize,
+    ['entry', 'glazing', 'protection'],
+    { opening: opens.door },
+  ),
+  part('light_tactical_vehicle_rear_door', 'Tactical vehicle rear door', pileSize, ['entry', 'glazing', 'protection'], {
+    opening: opens.door,
+  }),
   part('light_tactical_vehicle_headlamp', 'Tactical vehicle headlamp', [2, 2], ['light', 'glazing']),
   engine('engine_i6_diesel', 'Six-cylinder diesel engine', [8, 6], voices.engines.dieselSix, {
     idleRevs: 750,
     redlineRevs: 3600,
-    torqueCurve: [[750, 260], [1400, 380], [2200, 420], [3000, 360], [3600, 280]],
+    torqueCurve: [
+      [750, 260],
+      [1400, 380],
+      [2200, 420],
+      [3000, 360],
+      [3600, 280],
+    ],
     brakingNm: 90,
     startSimSeconds: 1.2,
     fuel: 'diesel',
@@ -1278,7 +1988,13 @@ const items: VehiclePart[] = [
   engine('engine_v8_diesel_heavy_core', 'Heavy V8 diesel engine', pileSize, voices.engines.dieselV8, {
     idleRevs: 700,
     redlineRevs: 2600,
-    torqueCurve: [[700, 1400], [1200, 2100], [1800, 2400], [2200, 2200], [2600, 1700]],
+    torqueCurve: [
+      [700, 1400],
+      [1200, 2100],
+      [1800, 2400],
+      [2200, 2200],
+      [2600, 1700],
+    ],
     brakingNm: 300,
     startSimSeconds: 1.2,
     fuel: 'diesel',
@@ -1289,7 +2005,11 @@ const items: VehiclePart[] = [
   part('fuel_pump_heavy', 'Heavy fuel pump', [2, 2], []),
   part('drive_belt_heavy', 'Heavy drive belt', [8, 6], []),
   part('radiator_truck', 'Heavy radiator', [9, 6], []),
-  gearbox('cv9040_transmission', 'Fighting vehicle transmission', pileSize, { ratios: [4.2, 2.5, 1.6, 1.0], reverseRatio: 4.0, ...byItself }),
+  gearbox('cv9040_transmission', 'Fighting vehicle transmission', pileSize, {
+    ratios: [4.2, 2.5, 1.6, 1.0],
+    reverseRatio: 4.0,
+    ...byItself,
+  }),
   // One of a tracked fighting vehicle's pair of tanks, 450 to 600 L between them.
   { ...part('cv9040_fuel_tank', 'Fighting vehicle fuel tank', [10, 3], ['fuel']), ...vehicles.fuelTank(260, 'diesel') },
   part('cv9040_ammo_rack', 'Fighting vehicle ammo rack', [6, 6], ['storage']),
@@ -1311,12 +2031,20 @@ const items: VehiclePart[] = [
   part('classic_4x4_rear_bumper', '4×4 rear bumper', pileSize, ['protection']),
   part('classic_4x4_dashboard', '4×4 dashboard', pileSize, ['structure']),
   part('classic_4x4_front_wing', '4×4 front wing', pileSize, ['protection']),
-  part('classic_4x4_front_door', '4×4 front door', pileSize, ['entry', 'glazing', 'protection'], { opening: opens.door }),
+  part('classic_4x4_front_door', '4×4 front door', pileSize, ['entry', 'glazing', 'protection'], {
+    opening: opens.door,
+  }),
   part('classic_4x4_tail_lamp', '4×4 tail lamp', [3, 2], ['light']),
   engine('engine_v8_petrol_core', 'V8 petrol engine block', [8, 6], voices.engines.petrolV8, {
     idleRevs: 700,
     redlineRevs: 5200,
-    torqueCurve: [[700, 280], [1800, 360], [3000, 400], [4200, 370], [5200, 290]],
+    torqueCurve: [
+      [700, 280],
+      [1800, 360],
+      [3000, 400],
+      [4200, 370],
+      [5200, 290],
+    ],
     brakingNm: 70,
     startSimSeconds: 0.8,
     fuel: 'gasoline',
@@ -1330,7 +2058,10 @@ const items: VehiclePart[] = [
   { ...part('fuel_tank_van', 'Van fuel tank', [8, 4], ['fuel']), ...vehicles.fuelTank(75, 'gasoline') },
   part('spare_wheel_carrier', 'Spare wheel carrier', [6, 6], []),
   part('tow_hitch', 'Tow hitch', [3, 2], []),
-  tyred(part('wheel_265_75r16', 'Wheel 265/75 R16', [6, 6], ['wheel'], { tyreVoice: voices.tyres.road }), tyres.allTerrain),
+  tyred(
+    part('wheel_265_75r16', 'Wheel 265/75 R16', [6, 6], ['wheel'], { tyreVoice: voices.tyres.road }),
+    tyres.allTerrain,
+  ),
   part('headlamp_round', 'Round headlamp', [2, 2], ['light', 'glazing']),
   part('saloon_boot_lid', 'Saloon boot lid', pileSize, ['protection'], { opening: opens.lid }),
   part('saloon_front_bumper', 'Saloon front bumper', pileSize, ['protection']),
@@ -1338,7 +2069,13 @@ const items: VehiclePart[] = [
   engine('engine_i4_petrol_core', 'Four-cylinder petrol engine block', [6, 5], voices.engines.petrolFour, {
     idleRevs: 800,
     redlineRevs: 6500,
-    torqueCurve: [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]],
+    torqueCurve: [
+      [800, 110],
+      [2000, 150],
+      [4000, 180],
+      [5500, 165],
+      [6500, 130],
+    ],
     brakingNm: 40,
     startSimSeconds: 0.8,
     fuel: 'gasoline',
@@ -1377,7 +2114,13 @@ const items: VehiclePart[] = [
   engine('engine_v8_turbo_diesel', 'V8 turbo diesel engine', pileSize, voices.engines.dieselV8, {
     idleRevs: 700,
     redlineRevs: 3200,
-    torqueCurve: [[700, 600], [1300, 900], [2000, 1000], [2700, 900], [3200, 700]],
+    torqueCurve: [
+      [700, 600],
+      [1300, 900],
+      [2000, 1000],
+      [2700, 900],
+      [3200, 700],
+    ],
     brakingNm: 160,
     startSimSeconds: 1.2,
     fuel: 'diesel',
@@ -1388,7 +2131,10 @@ const items: VehiclePart[] = [
   part('apc_driver_panel', 'Troop carrier driver panel', pileSize, ['structure']),
   part('apc_axle_steered', 'Steered axle', [12, 4], ['steered', 'structure']),
   withVehicle(part('apc_axle_driven', 'Driven axle', [12, 4], ['structure']), { finalDrive: 5.8 }),
-  tyred(part('wheel_military_22_5', 'Military wheel 22.5 in', [6, 6], ['wheel'], { tyreVoice: voices.tyres.heavy }), tyres.heavy),
+  tyred(
+    part('wheel_military_22_5', 'Military wheel 22.5 in', [6, 6], ['wheel'], { tyreVoice: voices.tyres.heavy }),
+    tyres.heavy,
+  ),
   part('apc_applique', 'Appliqué armour plate', pileSize, ['protection']),
   part('apc_bench', 'Troop bench', pileSize, ['seat']),
   // A wheeled troop carrier's tank, 250 to 400 L.
@@ -1398,7 +2144,13 @@ const items: VehiclePart[] = [
   engine('engine_i6_heavy_diesel', 'Heavy six-cylinder diesel engine', pileSize, voices.engines.dieselSix, {
     idleRevs: 650,
     redlineRevs: 2800,
-    torqueCurve: [[650, 700], [1200, 1100], [1700, 1250], [2300, 1050], [2800, 800]],
+    torqueCurve: [
+      [650, 700],
+      [1200, 1100],
+      [1700, 1250],
+      [2300, 1050],
+      [2800, 800],
+    ],
     brakingNm: 220,
     startSimSeconds: 1.2,
     fuel: 'diesel',
@@ -1407,20 +2159,26 @@ const items: VehiclePart[] = [
   { ...part('fuel_tank_truck', 'Heavy truck fuel tank', [9, 6], ['fuel']), ...vehicles.fuelTank(300, 'diesel') },
   part('exhaust_long', 'Long exhaust', [12, 2], []),
   part('prop_shaft_long', 'Long prop shaft', [12, 1], []),
-  tyred(part('wheel_295_80r22_5', 'Wheel 295/80 R22.5', [6, 6], ['wheel'], { tyreVoice: voices.tyres.heavy }), tyres.heavy),
+  tyred(
+    part('wheel_295_80r22_5', 'Wheel 295/80 R22.5', [6, 6], ['wheel'], { tyreVoice: voices.tyres.heavy }),
+    tyres.heavy,
+  ),
   part('brake_disc_heavy', 'Heavy brake disc', [4, 4], []),
   part('brake_caliper_heavy', 'Heavy brake caliper', [2, 4], []),
   part('seat_riser', 'Seat riser', [4, 5], ['structure']),
   part('instrument_binnacle', 'Instrument binnacle', [4, 3], []),
-  part('door_mirror_large', 'Large door mirror', [3, 4], []),];
+  part('door_mirror_large', 'Large door mirror', [3, 4], []),
+];
 // The release's whole finish library: a vehicle site or an item's label may name any entry. Each is the model
 // material its glTF names, because a surface such as a sheen is in the material and not in the glTF.
 const surfaces: Record<string, { colour: number[] }> = finishLibrary;
-const finishes = Object.keys(manifest.finishes).sort().map((id) => {
-  const extras = manifest.finishes[id as keyof typeof manifest.finishes].extras;
-  const surface = surfaces[extras.materialId];
-  return { ...surface, id, colour: [0, 1, 2].map((axis) => surface.colour[axis] * extras.colourMultiplier[axis]) };
-});
+const finishes = Object.keys(manifest.finishes)
+  .sort()
+  .map((id) => {
+    const extras = manifest.finishes[id as keyof typeof manifest.finishes].extras;
+    const surface = surfaces[extras.materialId];
+    return { ...surface, id, colour: [0, 1, 2].map((axis) => surface.colour[axis] * extras.colourMultiplier[axis]) };
+  });
 const vehicleBlueprints = [
   { id: 'hatchback', name: 'Hatchback', fittings: linked(hatchback, frontDriven) },
   { id: 'pickup', name: 'Pickup', fittings: pickup },

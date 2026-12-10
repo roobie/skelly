@@ -8,15 +8,31 @@ const footstepEvents = {
 };
 
 const materials = {
-  asphalt: 'masonry', concrete: 'masonry',
-  siding_red: 'timber', siding_blue: 'timber',
-  galvanized: 'metal', bitumen_felt: 'masonry',
-  hazard_yellow: 'metal', chain_link: 'metal', camo_woodland: 'timber',
+  asphalt: 'masonry',
+  concrete: 'masonry',
+  siding_red: 'timber',
+  siding_blue: 'timber',
+  galvanized: 'metal',
+  bitumen_felt: 'masonry',
+  hazard_yellow: 'metal',
+  chain_link: 'metal',
+  camo_woodland: 'timber',
   steel_joist: 'metal',
-  slab_floor: 'reinforced_concrete', slab_deck: 'reinforced_concrete',
+  slab_floor: 'reinforced_concrete',
+  slab_deck: 'reinforced_concrete',
 };
-const block = (id: keyof typeof materials, name: string, color: string, surface: keyof typeof footstepEvents, extra: object = {}) => ({
-  id, material: materials[id], name, color, solid: true,
+const block = (
+  id: keyof typeof materials,
+  name: string,
+  color: string,
+  surface: keyof typeof footstepEvents,
+  extra: object = {},
+) => ({
+  id,
+  material: materials[id],
+  name,
+  color,
+  solid: true,
   drops: { default: 'item_drop_wood', ...landings.forBlock(materials[id]) },
   footsteps: footstepEvents[surface],
   ...extra,
@@ -36,7 +52,10 @@ export default {
     laidAsphalt,
     block('concrete', 'Concrete', '#b5b3ad', 'stone', { pattern: 'noise', weatherable: true }),
     block('siding_red', 'Painted siding (faded red)', '#8f4b4b', 'stone', { pattern: 'siding', weatherable: true }),
-    block('siding_blue', 'Painted siding (faded blue-grey)', '#7a8d94', 'stone', { pattern: 'siding', weatherable: true }),
+    block('siding_blue', 'Painted siding (faded blue-grey)', '#7a8d94', 'stone', {
+      pattern: 'siding',
+      weatherable: true,
+    }),
     block('galvanized', 'Galvanized sheet', '#aab4b8', 'stone', { pattern: 'corrugated', weatherable: false }),
     // The felt is laid over a slab, so a cell of it breaks and falls as the masonry it covers.
     block('bitumen_felt', 'Bitumen roofing felt', '#3a3a3c', 'stone', { pattern: 'noise', weatherable: true }),

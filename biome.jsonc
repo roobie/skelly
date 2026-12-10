@@ -198,6 +198,34 @@
       "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
     },
     {
+      // The TypeScript content spike's compile and benchmarks are Node CLIs that print reports. They await in loops on
+      // purpose: sources evaluate one after another so later ones reuse the module cache, and timed runs must not overlap.
+      "includes": ["tools/content/*.mjs"],
+      "linter": {
+        "rules": {
+          "correctness": { "noNodejsModules": "off" },
+          "suspicious": { "noConsole": "off" },
+          "performance": { "noAwaitInLoops": "off" }
+        }
+      }
+    },
+    {
+      // The spike's TypeScript twins stay line for line with their Jsonnet, so the two compare. Content keys are game
+      // ids and plan marks, and the compile reads a default export, so the code profile does not fit them; #2536 settles
+      // a content lint profile before any twin replaces its Jsonnet.
+      "includes": [
+        "**/*.content.ts",
+        "tools/content/lib/*.ts",
+        "packages/deadvox/mods/skelly.deadvox.work-sites/*.ts",
+        "packages/mods/skelly.audio.impact/landings.ts",
+        "packages/mods/skelly.ground-vehicles/vehicles.ts",
+        "packages/mods/skelly.natural-world/beam-calibration.ts",
+        "packages/mods/skelly.natural-world/beams.ts",
+        "packages/mods/skelly.natural-world/struts.ts"
+      ],
+      "linter": { "enabled": false }
+    },
+    {
       // Vite and Vitest require a default export.
       "includes": ["**/vite.config.ts", "**/vitest.config.ts"],
       "linter": { "rules": { "style": { "noDefaultExport": "off" } } }

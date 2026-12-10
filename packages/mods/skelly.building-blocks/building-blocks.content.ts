@@ -12,14 +12,26 @@ const footstepEvents = {
 type Surface = keyof typeof footstepEvents;
 
 const materials = {
-  planks: 'timber', brick: 'masonry', plaster: 'masonry', tiles: 'masonry',
-  fabric: 'textile', roof: 'masonry', carpet: 'textile', window_frame: 'timber',
-  cobblestone_mossy: 'masonry', dressed_stone: 'masonry', sandbag: 'soil',
+  planks: 'timber',
+  brick: 'masonry',
+  plaster: 'masonry',
+  tiles: 'masonry',
+  fabric: 'textile',
+  roof: 'masonry',
+  carpet: 'textile',
+  window_frame: 'timber',
+  cobblestone_mossy: 'masonry',
+  dressed_stone: 'masonry',
+  sandbag: 'soil',
 };
 type BlockId = keyof typeof materials;
 
 const block = (id: BlockId, name: string, color: string, surface: Surface, extra: object = {}) => ({
-  id, material: materials[id], name, color, solid: true,
+  id,
+  material: materials[id],
+  name,
+  color,
+  solid: true,
   drops: { default: 'item_drop_wood', ...landings.forBlock(materials[id]) },
   footsteps: footstepEvents[surface],
   ...extra,

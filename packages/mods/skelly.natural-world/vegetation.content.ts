@@ -1,7 +1,8 @@
 // Vegetation blocks select their own ground-contact events (`PILLARS.md`, "Content forward compatibility");
 // branches and trunks share the wood surface, foliage and litter the leaves surface.
-import * as landings from '../skelly.audio.impact/landings.ts';
+
 import { breaking } from '../../../tools/content/lib/furniture-breach.ts';
+import * as landings from '../skelly.audio.impact/landings.ts';
 
 type Vec3 = [number, number, number];
 const wood = { player: 'footstep_wood' };
@@ -17,7 +18,8 @@ const withDrops = <B extends { material: string }>(block: B) => ({
 export default breaking({
   blocks: [
     withDrops({
-      id: 'tree_trunk', material: 'timber',
+      id: 'tree_trunk',
+      material: 'timber',
       tree: 'trunk',
       name: 'Tree trunk',
       color: '#62503b',
@@ -28,7 +30,8 @@ export default breaking({
       footsteps: wood,
     }),
     withDrops({
-      id: 'tree_branch', material: 'timber',
+      id: 'tree_branch',
+      material: 'timber',
       tree: 'canopy',
       name: 'Tree branch',
       color: '#705941',
@@ -39,7 +42,8 @@ export default breaking({
       footsteps: wood,
     }),
     {
-      id: 'leaves', material: 'textile',
+      id: 'leaves',
+      material: 'textile',
       tree: 'canopy',
       name: 'Leaves',
       color: '#526b3d',
@@ -51,7 +55,8 @@ export default breaking({
       footsteps: leaves,
     },
     withDrops({
-      id: 'leaf_litter', material: 'soil',
+      id: 'leaf_litter',
+      material: 'soil',
       name: 'Leaf litter',
       color: '#766047',
       solid: true,
@@ -61,7 +66,8 @@ export default breaking({
       footsteps: leaves,
     }),
     {
-      id: 'tall_grass', material: 'textile',
+      id: 'tall_grass',
+      material: 'textile',
       name: 'Tall grass',
       color: '#7b8444',
       solid: false,
@@ -75,24 +81,51 @@ export default breaking({
   // Overgrowth furniture is passable and does not hide anyone; the dense, sight-blocking kind is the `leaves` block.
   furniture: [
     {
-      id: 'shrub_small', name: 'Small shrub', size: [2, 1, 2], color: '#5a7040', solid: false,
+      id: 'shrub_small',
+      name: 'Small shrub',
+      size: [2, 1, 2],
+      color: '#5a7040',
+      solid: false,
       shape: [box([0.1, 0, 0.2], [1.8, 0.8, 1.5]), box([0.5, 0.6, 0.4], [1, 0.4, 1])],
     },
     {
-      id: 'shrub_tall', name: 'Tall shrub', size: [2, 3, 2], color: '#47603a', solid: false,
-      shape: [box([0.85, 0, 0.85], [0.3, 1, 0.3]), box([0.1, 0.8, 0.15], [1.8, 1.3, 1.7]), box([0.4, 2, 0.4], [1.2, 0.9, 1.2])],
-    },
-    {
-      id: 'weed_tuft', name: 'Weeds', size: [1, 1, 1], color: '#6f7a3a', solid: false,
+      id: 'shrub_tall',
+      name: 'Tall shrub',
+      size: [2, 3, 2],
+      color: '#47603a',
+      solid: false,
       shape: [
-        box([0.15, 0, 0.15], [0.7, 0.25, 0.7]), box([0.3, 0.25, 0.3], [0.4, 0.2, 0.4]),
-        box([0.2, 0.2, 0.3], [0.05, 0.45, 0.05]), box([0.5, 0.2, 0.5], [0.05, 0.6, 0.05]),
-        box([0.7, 0.2, 0.2], [0.05, 0.4, 0.05]), box([0.35, 0.2, 0.7], [0.05, 0.5, 0.05]),
+        box([0.85, 0, 0.85], [0.3, 1, 0.3]),
+        box([0.1, 0.8, 0.15], [1.8, 1.3, 1.7]),
+        box([0.4, 2, 0.4], [1.2, 0.9, 1.2]),
       ],
     },
     {
-      id: 'creeper_strip', name: 'Creeper', size: [2, 2, 1], color: '#3f5a30', solid: false,
-      shape: [box([0, 0, 0.4], [1.1, 1.4, 0.2]), box([0.9, 0.5, 0.35], [1.1, 1.5, 0.3]), box([0.3, 1.2, 0.45], [0.8, 0.8, 0.15])],
+      id: 'weed_tuft',
+      name: 'Weeds',
+      size: [1, 1, 1],
+      color: '#6f7a3a',
+      solid: false,
+      shape: [
+        box([0.15, 0, 0.15], [0.7, 0.25, 0.7]),
+        box([0.3, 0.25, 0.3], [0.4, 0.2, 0.4]),
+        box([0.2, 0.2, 0.3], [0.05, 0.45, 0.05]),
+        box([0.5, 0.2, 0.5], [0.05, 0.6, 0.05]),
+        box([0.7, 0.2, 0.2], [0.05, 0.4, 0.05]),
+        box([0.35, 0.2, 0.7], [0.05, 0.5, 0.05]),
+      ],
+    },
+    {
+      id: 'creeper_strip',
+      name: 'Creeper',
+      size: [2, 2, 1],
+      color: '#3f5a30',
+      solid: false,
+      shape: [
+        box([0, 0, 0.4], [1.1, 1.4, 0.2]),
+        box([0.9, 0.5, 0.35], [1.1, 1.5, 0.3]),
+        box([0.3, 1.2, 0.45], [0.8, 0.8, 0.15]),
+      ],
     },
   ],
   sounds: [

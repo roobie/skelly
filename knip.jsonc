@@ -1,8 +1,19 @@
 {
   "$schema": "./node_modules/knip/schema.json",
   "treatConfigHintsAsErrors": true,
-  // Pipeline dependency checks belong to the submodule's own install and CI.
-  "ignore": ["packages/skelly-assets/**"],
+  "ignore": [
+    // Pipeline dependency checks belong to the submodule's own install and CI.
+    "packages/skelly-assets/**",
+    // The TypeScript content spike's twins sit outside the import graph: its compile loads each by path, and they
+    // export types for the twins ported later (#2536).
+    "**/*.content.ts",
+    "tools/content/lib/*.ts",
+    "packages/mods/skelly.audio.impact/landings.ts",
+    "packages/mods/skelly.ground-vehicles/vehicles.ts",
+    "packages/mods/skelly.natural-world/beam-calibration.ts",
+    "packages/mods/skelly.natural-world/beams.ts",
+    "packages/mods/skelly.natural-world/struts.ts"
+  ],
   "workspaces": {
     ".": {
       "entry": ["site/launcher.js!", "test/**/*.mjs", "testPool.ts", "tools/**/*.mjs"],

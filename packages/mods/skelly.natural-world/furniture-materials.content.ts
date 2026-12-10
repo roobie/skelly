@@ -1,5 +1,5 @@
-import * as landings from '../skelly.audio.impact/landings.ts';
 import { resistance } from '../../../tools/content/lib/damage-resistance.ts';
+import * as landings from '../skelly.audio.impact/landings.ts';
 
 // A furniture material's drops name its own landings, as the Jsonnet's `self.id` does.
 const withDrops = <M extends { id: string }>(material: M) => ({
@@ -13,7 +13,10 @@ const withDrops = <M extends { id: string }>(material: M) => ({
 export default {
   furnitureMaterials: [
     withDrops({
-      id: 'wood', blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' }, methods: ['pry', 'hammer'], broken: { tint: '#d8c9a6', strength: 0.6 },
+      id: 'wood',
+      blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' },
+      methods: ['pry', 'hammer'],
+      broken: { tint: '#d8c9a6', strength: 0.6 },
       resistance: resistance(0, 0, 0, 0, 0, 0, 0, 0, 1),
       damaged: [
         { from: 0.01, tint: '#3a2a1c', strength: 0.2 },
@@ -22,7 +25,10 @@ export default {
       ],
     }),
     withDrops({
-      id: 'steel', blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' }, methods: ['pry', 'cut', 'hammer'], broken: { tint: '#9a4a28', strength: 0.55 },
+      id: 'steel',
+      blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' },
+      methods: ['pry', 'cut', 'hammer'],
+      broken: { tint: '#9a4a28', strength: 0.55 },
       resistance: resistance(0.4, 0.7, 0.6, 0, 0, 0, 0, 0, 0.1),
       damaged: [
         { from: 0.01, tint: '#2a2a2e', strength: 0.2 },
@@ -31,7 +37,8 @@ export default {
       ],
     }),
     withDrops({
-      id: 'textile', blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' },
+      id: 'textile',
+      blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' },
       resistance: resistance(0, 0, 0, 0, 0, 0, 0, 0, 1),
       damaged: [
         { from: 0.01, tint: '#2e2c22', strength: 0.15 },

@@ -3,8 +3,24 @@
 import * as landings from '../skelly.audio.impact/landings.ts';
 
 export type Capability =
-  | 'electricity' | 'light' | 'glazing' | 'structure' | 'wheel' | 'seat' | 'steering_control' | 'protection' | 'storage'
-  | 'entry' | 'steered' | 'power' | 'transmission' | 'fuel' | 'stabiliser' | 'lift' | 'load_floor' | 'track';
+  | 'electricity'
+  | 'light'
+  | 'glazing'
+  | 'structure'
+  | 'wheel'
+  | 'seat'
+  | 'steering_control'
+  | 'protection'
+  | 'storage'
+  | 'entry'
+  | 'steered'
+  | 'power'
+  | 'transmission'
+  | 'fuel'
+  | 'stabiliser'
+  | 'lift'
+  | 'load_floor'
+  | 'track';
 export type Fuel = 'gasoline' | 'diesel';
 export type Vec3 = [number, number, number];
 
@@ -30,13 +46,22 @@ interface Whine {
 interface EngineFamily {
   unevenness: { timing: number; gain: number };
   wobble: { timing: number; gain: number; hz: number };
-  pulse: { attackDegrees: { idle: number; redline: number }; decayDegrees: { idle: number; redline: number }; gain: Level; lowCutHz: number };
+  pulse: {
+    attackDegrees: { idle: number; redline: number };
+    decayDegrees: { idle: number; redline: number };
+    gain: Level;
+    lowCutHz: number;
+  };
   turbulence: { depth: number; surge: number; surgeRealSeconds: number; hz: number; max: number };
   intake: { gain: Level; hz: number; valveDepth: number };
   mechanical: { gain: Level; hz: number; q: number };
   knock?: { gain: Level; hz: number; q: number; decayDegrees: number };
   overrun: {
-    closedThrottle: number; airflow: number; airflowHz: number; tone: number; toneOrder: number;
+    closedThrottle: number;
+    airflow: number;
+    airflowHz: number;
+    tone: number;
+    toneOrder: number;
     pops?: { chance: number; thinning: number; gain: number; decayRealSeconds: number };
   };
   pipe: { feedback: number; dampingHz: number; bankLengthMetres: number; mix: number };
@@ -245,11 +270,23 @@ export const opens = {
 const petrol: EngineFamily = {
   unevenness: { timing: 0.04, gain: 0.05 },
   wobble: { timing: 0.03, gain: 0.06, hz: 20 },
-  pulse: { attackDegrees: { idle: 3, redline: 14 }, decayDegrees: { idle: 16, redline: 70 }, gain: { off: 0.35, full: 1 }, lowCutHz: 55 },
+  pulse: {
+    attackDegrees: { idle: 3, redline: 14 },
+    decayDegrees: { idle: 16, redline: 70 },
+    gain: { off: 0.35, full: 1 },
+    lowCutHz: 55,
+  },
   turbulence: { depth: 0.4, surge: 3, surgeRealSeconds: 0.3, hz: 2000, max: 1.5 },
   intake: { gain: { off: 0.04, full: 0.18 }, hz: 900, valveDepth: 0.6 },
   mechanical: { gain: { off: 0.05, full: 0.02 }, hz: 2500, q: 1.2 },
-  overrun: { closedThrottle: 0.1, airflow: 0.06, airflowHz: 700, tone: 0.04, toneOrder: 1.5, pops: { chance: 0.15, thinning: 0.6, gain: 0.6, decayRealSeconds: 0.004 } },
+  overrun: {
+    closedThrottle: 0.1,
+    airflow: 0.06,
+    airflowHz: 700,
+    tone: 0.04,
+    toneOrder: 1.5,
+    pops: { chance: 0.15, thinning: 0.6, gain: 0.6, decayRealSeconds: 0.004 },
+  },
   pipe: { feedback: 0.5, dampingHz: 700, bankLengthMetres: 0.4, mix: 0.7 },
   virtualBass: { hz: 120, gain: 0.6, drive: 4, reach: 4 },
   subCutHz: 28,
@@ -264,7 +301,12 @@ const diesel: EngineFamily = {
   ...petrol,
   unevenness: { timing: 0.07, gain: 0.1 },
   wobble: { timing: 0.05, gain: 0.1, hz: 20 },
-  pulse: { attackDegrees: { idle: 2, redline: 8 }, decayDegrees: { idle: 12, redline: 50 }, gain: { off: 0.3, full: 1 }, lowCutHz: 50 },
+  pulse: {
+    attackDegrees: { idle: 2, redline: 8 },
+    decayDegrees: { idle: 12, redline: 50 },
+    gain: { off: 0.3, full: 1 },
+    lowCutHz: 50,
+  },
   mechanical: { gain: { off: 0.025, full: 0.03 }, hz: 1800, q: 0.9 },
   knock: { gain: { off: 0.25, full: 0.3 }, hz: 600, q: 0.8, decayDegrees: 10 },
   overrun: { closedThrottle: 0.1, airflow: 0.08, airflowHz: 500, tone: 0.05, toneOrder: 1.5 },
@@ -277,7 +319,12 @@ const diesel: EngineFamily = {
 const crossPlane = { firingBanks: [0, 0, 1, 0, 1, 1, 0, 1] };
 // An engine is authored by its displacement in litres and its family. A bigger engine is louder, and its pipes and
 // body ring lower and wider, so a mod sets one number to size a voice.
-function engine(litres: number, cylinders: number, family: EngineFamily, extra: Partial<Omit<EngineFamily, 'pipe'>> = {}): EngineVoice {
+function engine(
+  litres: number,
+  cylinders: number,
+  family: EngineFamily,
+  extra: Partial<Omit<EngineFamily, 'pipe'>> = {},
+): EngineVoice {
   const pipeMetres = 1.2 + 0.12 * litres;
   const bodyHz = 90 + 120 / litres;
   return {
@@ -294,7 +341,13 @@ function engine(litres: number, cylinders: number, family: EngineFamily, extra: 
 }
 // A tyre reads as a rumble that deepens with weight, and a loose ground is lower still. The grounds are named by the
 // footstep event of their block, and a ground not named sounds as the road does.
-const ground = (gain: number, bandHz: number, q: number, riseHz: number, squeal: number): Ground => ({ gain, bandHz, q, riseHz, squeal });
+const ground = (gain: number, bandHz: number, q: number, riseHz: number, squeal: number): Ground => ({
+  gain,
+  bandHz,
+  q,
+  riseHz,
+  squeal,
+});
 export const voices = {
   engines: {
     petrolSmall: engine(1.2, 4, petrol),
@@ -354,8 +407,10 @@ export const tyres = {
 } satisfies Record<string, Tyre>;
 
 // A part with more vehicle data merged into its own, as Jsonnet's `vehicle+:` does.
-export const withVehicle = (item: VehiclePart, vehicle: Partial<VehicleData>): VehiclePart =>
-  ({ ...item, vehicle: { ...item.vehicle, ...vehicle } });
+export const withVehicle = (item: VehiclePart, vehicle: Partial<VehicleData>): VehiclePart => ({
+  ...item,
+  vehicle: { ...item.vehicle, ...vehicle },
+});
 // The part a tyre family gives to a wheel or track.
 export const tyred = (item: VehiclePart, tyre: Tyre): VehiclePart => withVehicle(item, { tyre });
 
@@ -363,7 +418,7 @@ export const tyred = (item: VehiclePart, tyre: Tyre): VehiclePart => withVehicle
 // tanks, so their volume is not the measure. It takes the one fuel its vehicle's engine burns, and leaves the factory
 // empty; a placement fills it.
 export const fuelTank = (litres: number, fuel: Fuel): { vessel: Vessel } => ({
-  vessel: { capacityMicrolitres: litres * 1000000, accepts: [fuel], initialContents: { kind: 'empty' } },
+  vessel: { capacityMicrolitres: litres * 1_000_000, accepts: [fuel], initialContents: { kind: 'empty' } },
 });
 
 // A hand-authored build's drive links: fittings by id, each taking its drive from the fitting (and output) `links`
@@ -384,7 +439,13 @@ export interface PartOptions {
 
 // A vehicle part: an item whose exported model carries its physics. A part whose model moves names how it opens
 // (`opens`); content validation refuses one that moves without it.
-export function part(id: string, name: string, size: [number, number], capabilities: Capability[], options: PartOptions = {}): VehiclePart {
+export function part(
+  id: string,
+  name: string,
+  size: [number, number],
+  capabilities: Capability[],
+  options: PartOptions = {},
+): VehiclePart {
   const glazed = capabilities.includes('glazing');
   return {
     id,
@@ -435,7 +496,12 @@ export function stowageContainer(model: { stowage: { slots: { id: string; accept
     maxCount: slots.length,
     pockets: slots.map((slot) => {
       if (!Object.hasOwn(names, slot.accepts[0])) throw new Error(`name the stowage pocket for "${slot.accepts[0]}"`);
-      return { name: names[slot.accepts[0]], layout: 'pile', slot: slot.id, handlingSimSeconds: stowagePockets.handlingSimSeconds };
+      return {
+        name: names[slot.accepts[0]],
+        layout: 'pile',
+        slot: slot.id,
+        handlingSimSeconds: stowagePockets.handlingSimSeconds,
+      };
     }),
   };
 }
@@ -464,7 +530,9 @@ export function releasedFittings(
     const name = siteName(site.id);
     const driveKey = Object.hasOwn(drives, site.id) ? site.id : name.stem;
     const own = (support: string): string[] => {
-      const found = [support + name.suffix, support + name.row, support + name.side].filter((candidate) => idSet.has(candidate));
+      const found = [support + name.suffix, support + name.row, support + name.side].filter((candidate) =>
+        idSet.has(candidate),
+      );
       const row = ids.filter((id) => siteName(id).stem === support && siteName(id).side === name.side);
       if (found.length > 0) return [found[0]];
       return idSet.has(support) || row.length === 0 ? [support] : row;

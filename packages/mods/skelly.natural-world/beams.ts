@@ -18,10 +18,10 @@ export const beams = (materials: BeamRow[]) =>
       name: row.name,
       color: row.color,
       solid: true,
-      loadPath: { kind: 'beam', axis, ...(row.span !== undefined ? { span: row.span } : {}) },
+      loadPath: { kind: 'beam', axis, ...(row.span === undefined ? {} : { span: row.span }) },
       weatherable: false,
       drops: { default: 'item_drop_wood', ...landings.forBlock(row.material) },
       footsteps: { player: row.footstep },
-      ...(row.burnsTo !== undefined ? { burnsTo: row.burnsTo } : {}),
+      ...(row.burnsTo === undefined ? {} : { burnsTo: row.burnsTo }),
     })),
   );

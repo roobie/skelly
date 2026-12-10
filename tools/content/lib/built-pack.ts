@@ -45,7 +45,9 @@ function references(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap(references);
   if (value !== null && typeof value === 'object') {
     const object = value as Record<string, unknown>;
-    return Object.keys(object).sort().flatMap((key) => references(object[key]));
+    return Object.keys(object)
+      .sort()
+      .flatMap((key) => references(object[key]));
   }
   return [];
 }
@@ -72,7 +74,9 @@ export function consumed(id: string, consumers: { models?: { id: string }[] }[],
     ...from.sounds
       .filter((row) => row.pack === id)
       .flatMap((row) =>
-        row.variants.filter((variant) => selectedFiles.has(variant.path)).map((variant) => ({ path: variant.path, credits: row.credits })),
+        row.variants
+          .filter((variant) => selectedFiles.has(variant.path))
+          .map((variant) => ({ path: variant.path, credits: row.credits })),
       ),
   ];
   return {
@@ -97,7 +101,8 @@ export const figures = (id: string): ActorFigure[] =>
   rows(id)
     .filter((row) => Object.hasOwn(row, 'body'))
     .map((row) => {
-      if (row.body === undefined || row.clips === undefined) throw new Error(`Field does not exist: ${row.body === undefined ? 'body' : 'clips'}`);
+      if (row.body === undefined || row.clips === undefined)
+        throw new Error(`Field does not exist: ${row.body === undefined ? 'body' : 'clips'}`);
       return { id: row.id, body: row.body, clips: row.clips, mesh: row.path };
     });
 

@@ -13,8 +13,15 @@ export interface Resistance {
 }
 
 export function resistance(
-  blunt: number, cut: number, pierce: number, blast: number, fragment: number, breach: number, crush: number,
-  acid: number, heat: number,
+  blunt: number,
+  cut: number,
+  pierce: number,
+  blast: number,
+  fragment: number,
+  breach: number,
+  crush: number,
+  acid: number,
+  heat: number,
 ): Resistance {
   return { blunt, cut, pierce, blast, fragment, breach, crush, acid, heat };
 }

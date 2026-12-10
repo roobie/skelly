@@ -1,7 +1,7 @@
 // The fittings work sites share, by the mark's meaning rather than by site: each is a legend entry for `site-kit.ts`.
 import type { Face, FurnitureThing } from '../../../../tools/content/lib/map-types.ts';
-import type { BlockEntry, DoorEntry, LegendEntry, ThingEntry, WindowEntry } from './site-kit.ts';
 import type { WindowKind } from '../../../../tools/content/lib/window-slots.ts';
+import type { BlockEntry, DoorEntry, LegendEntry, ThingEntry, WindowEntry } from './site-kit.ts';
 
 type Extra = Omit<FurnitureThing, 'furniture' | 'facing'>;
 
@@ -12,8 +12,13 @@ export function thing(furniture: string, tall: number, facing: Face | null = nul
   };
 }
 
-export const stocked = (furniture: string, tall: number, loot: string, facing: Face | null = null, extra: Extra = {}): ThingEntry =>
-  thing(furniture, tall, facing, { loot, ...extra });
+export const stocked = (
+  furniture: string,
+  tall: number,
+  loot: string,
+  facing: Face | null = null,
+  extra: Extra = {},
+): ThingEntry => thing(furniture, tall, facing, { loot, ...extra });
 
 export const door = (furniture = 'wood_door', face: Face = 'n', extra: DoorEntry['with'] = {}): DoorEntry => ({
   door: furniture,
@@ -21,7 +26,11 @@ export const door = (furniture = 'wood_door', face: Face = 'n', extra: DoorEntry
   ...(Object.keys(extra).length === 0 ? {} : { with: extra }),
 });
 
-export const window = (face: Face = 'n', kind: WindowKind = 'casement', sill = 2): WindowEntry => ({ window: kind, face, sill });
+export const window = (face: Face = 'n', kind: WindowKind = 'casement', sill = 2): WindowEntry => ({
+  window: kind,
+  face,
+  sill,
+});
 export const shelf = (loot: string, facing: Face = 'n'): ThingEntry => stocked('shelf', 4, loot, facing);
 export const crate = (loot: string): ThingEntry => stocked('crate', 2, loot);
 export const desk = (loot = 'desk', facing: Face = 'n'): ThingEntry => stocked('desk', 2, loot, facing);
