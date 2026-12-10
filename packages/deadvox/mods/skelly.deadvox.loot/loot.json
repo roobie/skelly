@@ -1192,6 +1192,11 @@
           "weight": 2
         },
         {
+          "id": "power_cable",
+          "item": "power_cable",
+          "weight": 1
+        },
+        {
           "id": "duct_tape",
           "item": "duct_tape",
           "weight": 3

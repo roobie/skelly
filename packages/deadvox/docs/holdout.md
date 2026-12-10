@@ -4,18 +4,23 @@ read_if:
   - you're changing Holdout's power plant, wave attention or high-ground threats
   - you're changing Holdout's wave pacing, its wave roster or where waves arrive
   - you're changing group-level light sensing or source habituation
+  - you're changing whether a found generator starts running, or which authored generator runs from arrival
   - you're changing the floodlight, how far it draws waves or where the home compound mounts it
-  - you're authoring Holdout PoIs or deciding what varies between runs
+  - you're authoring Holdout PoIs, balancing small discoveries against compounds or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
   - you're changing the start's parked 4x4, its fuel or its wear
   - you're changing where building materials come from, or what the scenario guarantees
   - you're changing Holdout's home compound, or what shares the plant's grid
   - you're changing the destination classes, their counts, occupants or the destinations-look fixture
+  - you're designing or changing a large site, such as the military complex or the research campus, or its look fixture
   - you're changing Holdout's relief, its water or the overlook-look fixture
+  - you're changing Holdout's land cover, its classes, their rules or their tree densities and mixes
+  - you're changing Holdout's roads, their classes or the roads-look fixture
   - you're selecting Holdout phase questions or designing modular plant repair
   - you're changing the plant's housing slots, part-gated modules, housing ruin or part service, or their fixture starts
   - you're authoring part condition gates, seeded failures or plant service jobs
   - you're building or authoring plant instruments, such as the RUN lamp, module dial, load gauge, slot fault flags or fault labels
+  - you're designing Holdout's powered equipment, new enemies or advanced-defence supplies
 ---
 
 # Holdout
@@ -26,6 +31,8 @@ Holdout is an endurance scenario about building a home worth returning to and de
 These rules own its intended experience.
 The construction playtest belongs to `SLICE-5.md`, "Settled base-building playtest rules";
 the composition architecture belongs to `docs/decisions/0010-composed-sites.md`, "Decision".
+A paragraph tagged PROVISIONAL with an issue holds a ruling for work that issue owns and
+that is not yet built; building it confirms or replaces the paragraph.
 
 ## A landscape of destinations
 
@@ -54,9 +61,8 @@ construction and industry buildings from the shared work-sites pack, each stocke
 its trade used, so where to go depends on what the player lacks; see
 `docs/building-pathway.md`, "Worked example: work sites". A site keeps its tier and the tiers
 beneath it wherever it stands, so a prize far out holds the trade's best stock and not the
-land's ordinary one. The land has one armoury and one closed laboratory in every run: they are
-its two great prizes, and a run without either would have no far goal. Every other site,
-small posts included, is drawn by weight under a cap, so no run is all of one trade.
+land's ordinary one. The land's two great prizes stand in its large sites, under "Large sites". Every
+other site, small posts included, is drawn by weight under a cap, so no run is all of one trade.
 
 The trades' small posts are a class of their own beside the homes, with the homes' crowd less
 its farmers, who belong to the farms. No class brings workers: the busy and intense classes
@@ -67,6 +73,23 @@ markers, so a class-wide worker crowd would put labourers around an armoury. See
 A PoI can be a lone shack in the woods with a rusty knife or a large construction
 site with abundant materials and enemies. Small discoveries matter alongside ambitious
 raids; not every destination needs to be a building complex.
+
+The fill asks more of its cells for small finds than for all its compound rows, the small
+posts among them, but a seed need not place a small find in most cells: forcing a majority
+of all cells would mean cutting worthwhile compounds, and the quiet stops between raids come
+from the allocation anyway. See `test/holdoutFindAllocation.test.ts`. Each small find holds
+one find fitting its kind in a fixed slot, so a quiet stop still rewards the visit, and the
+rest row's occupants keep it to a few; which find is content. See
+`mods/skelly.deadvox.small-finds/finds.jsonnet`, `templates`.
+
+A small find reads as its kind from how it is built and furnished, not from its loot alone,
+because the player judges a stop before opening anything. The forest shack and the hunting
+hut share one timber shell; the hut is a hide, with shooting slits a standing player can use
+and its crate kept clear of them. The army tent is thin canvas on poles: furniture pieces
+from `mods/skelly.deadvox.camp/army-tent.libsonnet`, fixed in place, that stand on the ground
+and on each other. Canvas blocks span one cell, so a tent built of them holds only when
+walled into narrow bays, which reads as bunkers rather than canvas. The support proof in
+`test/buildingSupport.test.ts` still covers every block a find stamps.
 
 Danger follows the same shape: each class stands its own occupants around its buildings,
 so most sites are quiet and the few great prizes are intense. The contrast gives
@@ -80,6 +103,100 @@ approaches. Familiar functions reward learning; changed routes and circumstances
 that knowledge from becoming a memorised itinerary. The unique power plant remains a
 landmark rather than a random substitute for another kind of home resource.
 
+## Large sites
+
+A large site is one compound that takes a whole fill cell: a perimeter round a couple of big
+buildings and some small ones, on one authored plan. It keeps cell containment: it takes a cell
+nothing else reaches into and stays inside it, so it never consumes a neighbour, and the fill builds
+nothing else there. Its cell is the fill's, one cell size authored once for both; see
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `cellMetres`. Its buildings are
+the trades' own work sites, so their loot and spawn markers are those sites' own, and its yard stands
+occupants of its own. Each building is its own layout building on its own levelled lot, by the rule
+under "Relief"; how the site finds land that takes them all is
+`docs/decisions/0010-composed-sites.md`, "Compound asks".
+
+The land has one armoury and one closed laboratory in every run: they are its two great prizes, and a
+run without either would have no far goal. Each stands in a large site, the armoury in the military
+complex and the laboratory in the research campus, behind a barrier of its own, rather than alone in a
+cell, so the prize sits behind the site's occupants. A large site is asked for once, so a run has
+exactly one of each, and nothing else Holdout places holds either: no pool its asks draw from, and no
+slot of a building it places, however deeply nested. The guarantee covers only what Holdout can place,
+because a prize is an ordinary briefed building: another scenario may draw armouries from a pool of
+its own, and briefed buildings nest by design, as a rural plot holds its house; see
+`docs/building-pathway.md`, "Worked example: rural plot". Both large sites lean to the far cells, as the
+prizes in them do, and the military complex, asked first, takes its cell first; see
+`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
+
+Every large site's plan starts from references, real places and games alike, taken as patterns and
+never as a copy of one base or one level: references make a site plausible, and its play comes from
+choosing which patterns to keep. Each plan gives a sight line to its prize, cover on the way, and more
+than one way in. Its fences, walls and gates come from one kit, so every site closes the same way; see
+`mods/skelly.deadvox.scenario.holdout/holdout-perimeter.libsonnet`, `ring`. The other large sites
+follow #2350. `test/holdoutCompounds.test.ts` proves of every large site that it takes one whole cell,
+that its perimeter and every inner barrier are shut but for their openings, and that every building's
+entrance is reachable through each gate alone; and of the run that each great prize stands exactly
+once, in its large site, and ranks a tier above any other building there, so the prize stays the
+find worth the crossing. The once-only check walks what Holdout can place from its asks' pools and
+named buildings down through every slot; see `test/holdoutCompounds.test.ts`, `unnamedPlacements`. The
+test walks each plan alone, in one cell of a small empty land so that its gates open onto land as in
+play; the whole-cell check needs the whole land composed, so it runs only under the sweep gate
+(`AGENTS.md`, "Tests").
+
+The military complex is the army's camp behind a chain-link fence. Its plan follows how garrison
+compounds are laid out: a living half by the main gate, with a guardhouse beside the road in,
+barracks round an open square and the command post at its head; a working half at the back, with the motor pool's shed, its vehicle
+park and fuel point, and the depot; the arms behind a fence of their own in the corner farthest from
+the barracks; and a vehicle gate of its own into the motor pool. The sight line from the main gate
+crosses open ground to the armoury's inner fence, so the prize is seen before it is reached. The parked
+vehicles give cover on the way in from the motor-pool gate. The command post is a blockhouse over a
+bunker of two levels: the operations room, with lamps on a generator of its own that is found off,
+and the strongroom below it.
+Its tiers rise going down, by the rule in `docs/building-pathway.md`, "Loot tiers by storey", so the
+strongroom is the complex's second find; the first is the armoury's magazine, the cellar under its
+ready store. The magazine ranks a tier above every other building of the complex, but the deepest tier stays empty
+until #1128 accepts its first item, so until then it rolls the same stock as the store over it. See
+`mods/skelly.deadvox.scenario.holdout/holdout-military-complex.libsonnet`. To review it by eye, use
+`mods/skelly.deadvox.scenario.holdout.military-complex-look/README.md`, "Holdout military complex look".
+
+The research campus is an institute's grounds behind a chain-link fence, quieter and stranger than the
+complex: few occupants, mostly its own staff, and what the laboratories let out. Its plan follows
+research stations and containment laboratories: zones of rising hazard from the gate inwards, with the
+lodge and staff houses by the gate, the open laboratories round a green and the closed laboratory at
+the back; a service gate of its own into a utility yard with the generator, workshop and stores; and
+specimen pens set apart in a far corner. The closed laboratory stands behind a concrete wall, the
+second barrier, that hides it from the grounds but for its gate, which stands on the axis from the main
+gate, so the laboratory's steel door is seen down the length of the campus before it is reached. A
+service door in the wall from the utility yard is the other way to the prize: the separate route for
+supplies and waste that containment laboratories keep apart from the staff's. Each building carries
+its own work site's loot; the pens hold no loot, only what was kept in them. The holding pen at the end
+of their lane cages an amalgam on purpose, too big for its gateway: a horror seen through the mesh rather
+than a fight, so the campus stays stranger than the complex and quieter. A thrust passes chain-link, so
+a stand-off rail round the cage keeps every place a player stands beyond the amalgam's reach, and the
+fight starts only when a player shoots over it. See
+`mods/skelly.deadvox.scenario.holdout/holdout-research-campus.libsonnet`. To review it by eye, use
+`mods/skelly.deadvox.scenario.holdout.research-campus-look/README.md`, "Holdout research campus look",
+and for the holding pen's stand-off by play,
+`mods/skelly.deadvox.scenario.holdout.holding-pen-look/README.md`, "Holdout holding pen look".
+
+## Roads
+
+The land has a road network, because roads are how a run's destinations read as places people went: one paved road
+crosses the land and leaves it by two sides, a dirt road joins the home and each large site to it, and tracks run out to
+some of the small destinations. A large site's dirt road docks at a gate, since its gates are its ways in. The roads
+follow the land rather than cutting through it: each class keeps to a grade, the paved road's the gentlest, so a road
+climbs along a slope rather than up it, and on a slope the ground across the road is levelled into a shelf. Roads are
+laid after the large sites and before the fill, so the destinations stand clear of them and the buildings near a road
+face it, and the tracks after the fill, so they reach buildings already standing; no road crosses a large site's plan,
+a building or water.
+
+A small destination no track reaches is left off the network rather than refusing the seed, since it still stands and
+can be walked to. The home and each large site must be joined on every seed; the map's seed sweep counts a seed that
+leaves one off as disconnected. The classes, their grades and the share of destinations the tracks reach are content;
+see `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-roads.libsonnet`. How a composed site routes them is
+`packages/deadvox/docs/decisions/0010-composed-sites.md`, "Road networks". The slow sweep `test/holdoutRoads.test.ts`
+checks across seeds that the network is joined and clear. To review the roads by eye and by driving, use
+`mods/skelly.deadvox.scenario.holdout.roads-look/README.md`, "Holdout roads look".
+
 ## Site placement and the start
 
 The home is the hub of the site and takes a fixed spot in the middle of the map, for two reasons: the
@@ -88,8 +205,8 @@ fit; and the start must sit mid-sheet so its kit map covers the land around it. 
 centre of the bounds. A cell grid aligned to the bounds puts that centre on four cell corners, and a placement's
 position is its building's corner, so the home lies within one of the four middle cells rather than across them. Map
 size and cell size are content. See `packages/engine/src/core/schema/scenarios.ts`,
-`PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/holdoutStart.test.ts` for the property that the start
-lies on its kit sheet.
+`PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/composedHoldout.test.ts` for the properties that the
+home stands at the centre and the start lies on its kit sheet.
 
 The start offers a worn 4x4 parked beside the shelter on a few litres of fuel. It is a resource made to fail: it
 carries the player out and back a few times rather than becoming the run's transport. Its fuel runs out once engines
@@ -130,6 +247,26 @@ left out, and the map's seed sweep flags the seed. The landforms are sized to Ho
 its bounds leaves the relief out. The `skelly.deadvox.scenario.holdout.overlook-look` fixture starts on
 a crest over water, and `test/holdoutRelief.test.ts` sweeps the properties across seeds.
 
+## Land cover
+
+Land cover follows the relief, so each seed's land has its own woods and fields and reads at a glance: forest,
+dense and mostly conifer, on high, steep ground; mixed broadleaf woodland on the lower slopes; scrub and heath on high,
+gentle ground below the crests, the hill shoulders and upland flats; pasture and fallow fields on the flat low land;
+wetland by the water; and rock on the crests and the steepest slopes. Scrub and heath take high, gentle ground because
+thin, exposed upland soil is the poor ground they grow on, not the foot of a slope or a seeded patch of poor soil.
+Each named pair is two classes on one rule, split per seed by a field of its own, so the land reads as a patchwork
+rather than one blend. Rock and wetland only thin the trees: rock shows as ground patches with #2377, and the
+wetland's reeds wait for #2349. Cover does not steer where sites go, so placement never trades a destination for a
+wood.
+
+The ground round the home and the edge arrivals is always open land, so the player sees waves coming. No code places
+it: that calm ground lies flat at the site's ground, which the last rule takes as fields, and
+`test/holdoutCover.test.ts` sweeps it as a property with the rest of the rules. The rules are in
+`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`, and each class's density and tree mix in
+`mods/skelly.deadvox.site-generation/site-generation.jsonnet`, `vegetation`; the mechanism is
+`DESIGN.md`, "A world that feels real". The overlook look shows the cover from the ground and the review map shows the
+whole land's woodland tone; see `packages/deadvox/docs/review-map.md`.
+
 ## Shelter plot
 
 The shelter is a whole damaged rural home plot, not an isolated house. Its yard and
@@ -168,8 +305,9 @@ so judging the breach and condition does not require a supply trip or surviving 
 The plant is the home: the shelter plot and the plant's hall stand together as one home compound, which the start ask
 places as one building. A home apart from its most valuable installation would split what the player defends between
 two places a trip apart, and the waves the plant draws would come to a spot the player does not live in. One building
-is also one grid, so the plant powers the home's equipment with no cable, and nothing beyond the compound draws on it;
-see `docs/electricity.md`, "Authored building wiring", for the grid rule and what carries power between grids.
+is also one grid, so the plant powers the home's equipment with no cable, and nothing beyond the compound draws on it
+until the player carries power out. A powered piece set down elsewhere in the compound stays on its grid, and the
+plant's stores carry a cable for reaching beyond it; see `docs/electricity.md`, "Wiring", and `docs/electricity.md`, "Cable".
 
 The compound is its own assembly of the shared breached plot and the plant's hall, not a Holdout fork of the plot, so
 the plot stays the shared building the condition look compares with its intact twin. The hall stands beside the
@@ -179,8 +317,10 @@ home. See `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet` and
 
 A floodlight stands in the open by the hall's door, on the plant's grid, so the restored plant lights the ground the
 player defends. It also draws waves, so lighting the yard trades seeing for being seen; see
-`holdout.md`, "Waves and attention". It is mounted fixed, and the player cannot build one until #2337: only an
-authored placement is wired, so a moved or built floodlight would stand dark. See
+`holdout.md`, "Waves and attention". It is mounted fixed, so the yard always has its light. The player can build
+more; one set down in the open stands outside every building and takes a cable to light, as any piece does; see
+`docs/electricity.md`, "Cable", and `packages/mods/skelly.electric-power/electric-power-items.jsonnet`,
+`build_floodlight`. See
 `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet`, `floodlight`, for where it stands, and
 `mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `floodlightPad`, for the piece.
 
@@ -199,6 +339,9 @@ around, and a guaranteed pile would make every run's first days the same. The pl
 stores are guaranteed because restoring the plant needs a reachable spare; see
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
 
+**PROVISIONAL (#2282).** Advanced-defence supplies come only from high-tier sites, so the
+far and dangerous trips are the route to the home's strongest defences.
+
 The unique thermal electric power plant is the home anchor. It starts broken but is repairable,
 making restoration part of progression. Its fixed resource gives the player an unusually
 valuable reason to build around it rather than relocate. Repaired, it provides inexhaustible
@@ -207,6 +350,13 @@ end-game example. Inexhaustible energy does not settle output capacity or equipm
 requirements; content must define those without equating energy with unlimited instantaneous
 output. The value of the installation, not an arbitrary home designation, makes defending it
 worthwhile.
+
+**PROVISIONAL (#2279).** Six powered consumers serve the home, in this order: floodlights,
+a siren decoy, an electric fence, powered workshop machines, a fridge and turrets. Each is
+one the player can obtain in play and run from the plant, so restoring the plant changes
+how the player defends and lives. Floodlights and fridges already are: the compound has a
+floodlight, and a found fridge moved into the compound runs on its grid; see `holdout.md`,
+"Home compound". The other four are to build.
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.
@@ -258,7 +408,7 @@ neither inspecting nor running the plant can alter it.
 Whether a module's parts let it produce is derived; see
 `packages/engine/src/core/sitePower.ts`, `SitePower.available`. Why it is derived and never
 saved, and why every parts, service, move or ruin change settles power at its
-timestamp first, belongs to `docs/electricity.md`, "Authored building wiring".
+timestamp first, belongs to `docs/electricity.md`, "Wiring".
 
 Plant service takes the parts path in `DESIGN.md`, "World repair selection": one job
 removes or fits one part and lives in the piece's work slot, so the shared review, explicit
@@ -389,7 +539,7 @@ accessible blip follows `INTERFACE.md`, "Condition".
 
 The module panel's load gauge reads its grid, not the module, so it stands on its own plate
 beside the condition dial rather than replacing it; its reasons are in `docs/electricity.md`,
-"Authored building wiring". Visual acceptance uses the isolated starts in
+"Wiring". Visual acceptance uses the isolated starts in
 
 `mods/skelly.deadvox.scenario.test-house.plant-instruments-look/README.md`, "Plant-instrument look", so BR judges mounting and readability without completing the restoration loop.
 
@@ -417,8 +567,10 @@ every few days, each spending a share of a threat that grows with the run; see
   ones unlock later. Their pockets reward fighting a wave, but must not make defending
   home an easier replacement for specialist-site raids.
 - **Arrival sides are drawn uniformly.** Holdout has an arrival anchor on each side of its
-  land, and each wave draws one independently, so a side may repeat. This is provisional,
-  kept simple until a procedural pattern of sides replaces it (#2340).
+  land and one at each end of the paved road where it leaves the land, and each wave draws
+  one independently, so a side or a road end may repeat. The road ends are there because
+  waves walk the roads in as anyone would. This is provisional, kept simple until a
+  procedural pattern of sides replaces it (#2340).
 
 The plant anchors both the player's investment and wave attraction. Waves remain the
 forcing function because they come regardless of optional PoI fights, and the plant
@@ -439,8 +591,19 @@ Each producing module makes its own authored loudness, a synthesized hum, whatev
 output, so the plant's noise follows the modules the player runs: more modules, more
 sources, and a module that stops producing falls silent at once. A running module's
 output never varies, so deriving loudness from it would compute one constant from
-another; authoring it on the module is the honest model with one value. See
+another; authoring it on the module is the honest model with one value. A running fuel
+generator hums the same way, so power away from the plant costs noise too; see
+`docs/electricity.md`, "Wiring", and
 `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
+
+A found generator starts off. Restoring power costs noise, so the noise is always the player's choice: a generator
+running from arrival would draw attention and burn fuel before the player chose either. A fixture that needs one
+running switches it on itself. The gauntlet lab is the authored exception: its generator runs from arrival on a small
+fuel reserve, because its temporary lights are the scenario's design; see `DESIGN.md`, "Gauntlet", and
+`mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab.libsonnet`, `gauntlet_lab_generator`.
+The Holdout plant's turbo-generator is found with its switch on and still fits the rule: the plant starts broken, so
+it produces nothing and makes no noise until the player repairs it, and that repair is the player's choice; see
+`holdout.md`, "Supplies and progression", and `packages/mods/skelly.electric-power/thermal-plant.jsonnet`, `turbo_generator`.
 
 Sound and light both give a wave a target. Every light the player is not carrying
 draws a group: a powered fixture, a dropped flare or glowstick. What feeds
@@ -512,6 +675,12 @@ see `packages/engine/src/core/schema/actors.ts`, `ActorSchema`. One radius is co
 is a place to walk to, so it counts as reached that close, and a group that close to a
 followed source has arrived without waiting out the stall time.
 
+**PROVISIONAL (#2280).** The first new enemies are the night stalker, which is quiet,
+avoids light and attacks the lone and the unlit, and the bloater, which is slow and bursts
+on death, harming structures and people near it. Each brings a capability no existing enemy
+has, so the defences are contested in new ways rather than by more of the same; the stalker
+gives floodlights another reason to matter.
+
 Do not confuse this target contract with arrival placement. See
 `packages/engine/src/core/eventRules.ts`, `advanceEventRules`, for event execution, and
 `packages/engine/src/core/composeLayout.ts`, `composeLayout`, for compiled arrival anchors.
@@ -535,6 +704,13 @@ P10's fliers are not built: flying actors need real three-dimensional movement, 
 largest cost for the smallest part of the vision, while contested height may hold without
 flight. This keeps the high-ground goal without committing to an unnecessary movement
 system.
+
+**PROVISIONAL (#2287).** Options not chosen first are deferred, not rejected, and follow the
+first Holdout work: sparse or graded destination density, roaming groups that are out only
+at night and a noise-driven wave trickle (#2283); carried batteries as a route home (#2284);
+electrical, agricultural and quarry industry (#2285); and a climber, a screamer and a
+wrecker of cables and machines (#2286). Playing the chosen set first decides which of them
+is worth building.
 
 ## Content ownership
 

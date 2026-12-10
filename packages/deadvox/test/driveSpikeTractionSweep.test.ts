@@ -36,7 +36,12 @@ sweepGroup('traction probe', () => {
     ];
     for (const car of driven) {
       const probed: ProbedCar = { model: car.model, placement: car.placement, liftMetres: LIFT_METRES };
-      for (const traction of heldGears(car)) {
+      const gears = heldGears(car);
+      if (gears.length === 0) {
+        report.push(`| ${car.blueprint} | none | none | none | no prediction | | | | |`);
+        continue;
+      }
+      for (const traction of gears) {
         const { range, gear, pullNewtons, launchAcceleration, launchLimit, gradeability, gradeLimit } = traction;
         const cell = `${car.blueprint} | ${range} | ${gear}`;
         const raycast = launchOf(probed, 'raycast', traction);

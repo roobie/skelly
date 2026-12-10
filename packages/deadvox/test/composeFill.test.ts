@@ -1,88 +1,31 @@
 // A fill ask's contract: `docs/decisions/0010-composed-sites.md`, "Fill asks".
-import { buildRegistry } from '@skelly/engine/content';
-import { fillCells } from '@skelly/engine/internal/core/composeFill.ts';
+import { fillCells, occupantSpawns } from '@skelly/engine/internal/core/composeFill.ts';
 import { composeLayout, type SiteReservation } from '@skelly/engine/internal/core/composeLayout.ts';
+import { Rng } from '@skelly/engine/internal/core/random.ts';
+import type { FillAskDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import {
-  type ComposedSiteDef,
-  ComposedSiteSchema,
-  type FillAskDef,
-} from '@skelly/engine/internal/core/schema/scenarios.ts';
-import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
-import { parse } from 'valibot';
+  footprintsTouch,
+  rectFootprint,
+  type SpawnBody,
+  type SpawnFootprint,
+  spawnFootprint,
+} from '@skelly/engine/internal/core/spawnClearance.ts';
 import { expect, it } from 'vitest';
-import { fixtureLootContext } from './economyFixtures.ts';
-import { fixtureScenario, fixtureScenarioSources, fixtureStartRow } from './fixtures/scenario.ts';
+import {
+  BARN,
+  BOUNDS,
+  CELL,
+  fill,
+  HUT,
+  hall,
+  load,
+  NEAR_METRES,
+  nearHuts,
+  pool,
+  scenarioWith,
+} from './fixtures/fillSite.ts';
 
-const CELL = 40;
-const BOUNDS = { x0: -80, z0: -80, x1: 80, z1: 80 };
-const HUT = 'fixture_hut';
-const BARN = 'fixture_barn';
 const OCCUPANT = 'fixture_settlement_actor';
-
-type PoolRows = { id: string; weight: number; atLeast?: number; atMost?: number }[];
-const pool = (id: string, rows: PoolRows) => ({
-  id,
-  choices: rows.map(({ id: template, ...row }) => ({ ref: { kind: 'template' as const, id: template }, ...row })),
-});
-
-const fill = (ask: Partial<FillAskDef> = {}) => ({
-  kind: 'fill' as const,
-  id: 'land',
-  cellMetres: CELL,
-  rest: { pool: 'huts' },
-  ...ask,
-});
-
-const scenarioWith = (asks: unknown[], patch: Record<string, unknown> = {}): ComposedSiteDef => {
-  const city = fixtureScenario();
-  return parse(ComposedSiteSchema, {
-    id: 'fixture_filled',
-    kind: 'composedSite',
-    outbreakAgeGameHours: city.outbreakAgeGameHours,
-    decalLimit: city.decalLimit,
-    body: city.body,
-    compression: city.compression,
-    lootContext: fixtureLootContext(),
-    bounds: BOUNDS,
-    ground: 0,
-    settlementKind: 'fixture_city',
-    start: { ask: 'home' },
-    placement: { apronMetres: 2, attempts: 100 },
-    // The home's apron reaches past its cell's east edge, so that neighbour must still take a building beside it.
-    asks: [{ kind: 'place', id: 'home', template: HUT, at: [-42, -60] }, ...asks],
-    guarantee: {},
-    population: { authoredMarkers: false },
-    ...patch,
-  });
-};
-
-const hall = (id: string, [along, depth]: [number, number]) => ({
-  id,
-  lootContext: fixtureLootContext(),
-  size: [along, 2, depth] as [number, number, number],
-  palette: { '=': 'fixture_solid', '.': 'air' },
-  layers: ['=', '.'].map((block) => Array.from({ length: depth }, () => block.repeat(along))),
-  access: {
-    ground: 'ground',
-    entrance: [1, 1, 1] as [number, number, number],
-    storeys: [{ id: 'ground', floor: 1 }],
-    stairs: [],
-  },
-});
-
-const load = (
-  scenario: ComposedSiteDef,
-  pools: ReturnType<typeof pool>[] = [pool('huts', [{ id: HUT, weight: 1 }])],
-  templates: ReturnType<typeof hall>[] = [],
-) => {
-  const sources = fixtureScenarioSources();
-  const data = sources[0]!.data as ContentFile;
-  data.scenarios = [scenario];
-  data.starts = [fixtureStartRow(null, { site: scenario.id })];
-  data.templates!.push(hall(HUT, [3, 4]), hall(BARN, [6, 8]), ...templates);
-  data.mapPools = [...(data.mapPools ?? []), ...pools];
-  return buildRegistry(sources);
-};
 
 const cellOf = ({ ask }: SiteReservation) => {
   const [column, row] = ask.split(':')[1]!.split(',').map(Number) as [number, number];
@@ -139,35 +82,17 @@ it('places the mix rows before the rest, forcing their pool rows atLeast', () =>
 });
 
 it("claims a mix row's cells only where its distance curve has weight", () => {
-  const reach = 60;
-  const scenario = scenarioWith([
-    fill({
-      mix: [
-        {
-          pool: 'huts',
-          count: 16,
-          distance: {
-            from: 'home',
-            curve: [
-              [0, 1],
-              [reach, 1],
-            ],
-          },
-        },
-      ],
-      rest: { pool: 'huts', emptyShare: 1 },
-    }),
-  ]);
+  const scenario = scenarioWith([fill({ mix: [nearHuts], rest: { pool: 'huts', emptyShare: 1 } })]);
   const { registry } = load(scenario);
   const { layout, reservations } = composeLayout(11, registry, scenario);
   const [home] = layout.buildings;
   const cells = filled(reservations);
   expect(cells.length).toBeGreaterThan(0);
-  expect(cells.length).toBeLessThan(16);
+  expect(cells.length).toBeLessThan(nearHuts.count);
   for (const reserved of cells) {
     const { x0, z0, x1, z1 } = cellOf(reserved);
     const distance = Math.hypot((x0 + x1) / 2 - home!.position[0], (z0 + z1) / 2 - home!.position[2]);
-    expect(distance, `${reserved.ask} centre from home`).toBeLessThanOrEqual(reach);
+    expect(distance, `${reserved.ask} centre from home`).toBeLessThanOrEqual(NEAR_METRES);
   }
 });
 
@@ -182,13 +107,55 @@ it('stands occupants near their building, inside its cell and off every reservat
   expect(layout.actors.length).toBeLessThanOrEqual(4 * cells.length);
   for (const { type, position } of layout.actors) {
     expect(type).toBe(OCCUPANT);
-    const spot = { x0: position[0], z0: position[2], x1: position[0] + 0.5, z1: position[2] + 0.5 };
-    const owner = cells.find((reserved) => inside(spot, cellOf(reserved)))!;
+    const column = { x0: position[0], z0: position[2], x1: position[0], z1: position[2] };
+    const owner = cells.find((reserved) => inside(column, cellOf(reserved)))!;
     expect(owner, `occupant at ${position} stands in a filled cell`).toBeDefined();
     const reach = { x0: owner.x0 - 6, z0: owner.z0 - 6, x1: owner.x1 + 6, z1: owner.z1 + 6 };
-    expect(inside(spot, reach), `occupant at ${position} within reach of ${owner.ask}`).toBe(true);
-    expect(reservations.some((reserved) => overlap(spot as SiteReservation, reserved))).toBe(false);
+    expect(inside(column, reach), `occupant at ${position} within reach of ${owner.ask}`).toBe(true);
+    const body = spawnFootprint(registry.actors.get(type)!, 1, position[0], position[2]);
+    expect(reservations.some((reserved) => footprintsTouch(body, rectFootprint(reserved)))).toBe(false);
   }
+});
+
+/** Every pair of bodies, by index, that could touch. */
+const touchingPairs = (bodies: readonly SpawnFootprint[]) =>
+  bodies.flatMap((one, i) => bodies.flatMap((other, j) => (j > i && footprintsTouch(one, other) ? [[i, j]] : [])));
+
+it('keeps occupants of neighbouring cells apart by their bodies', () => {
+  // Small cells crowded with occupants that may stand anywhere in their cell, so bodies meet across cell edges.
+  const cellMetres = 8;
+  const bounds = { x0: -48, z0: -64, x1: 0, z1: -16 };
+  const occupants = { actors: [{ actor: OCCUPANT, weight: 1 }], count: [40, 40], withinMetres: cellMetres };
+  const scenario = scenarioWith(
+    [fill({ cellMetres, rest: { pool: 'huts', occupants, emptyShare: 0 } } as Partial<FillAskDef>)],
+    { bounds },
+  );
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const { layout } = composeLayout(11, registry, scenario);
+  const cellOfActor = ({ position }: (typeof layout.actors)[number]) =>
+    `${Math.floor((position[0] - bounds.x0) / cellMetres)},${Math.floor((position[2] - bounds.z0) / cellMetres)}`;
+  expect(new Set(layout.actors.map(cellOfActor)).size, 'occupants stand in several cells').toBeGreaterThan(1);
+  const bodies = layout.actors.map(({ type, position }) =>
+    spawnFootprint(registry.actors.get(type)!, 1, position[0], position[2]),
+  );
+  expect(touchingPairs(bodies)).toEqual([]);
+});
+
+it("keeps a large occupant's whole body off the others, however wide it is", () => {
+  // A fused mass two metres across, drawn along a strip with room for a few such bodies but many one-metre spacings.
+  const mass: SpawnBody = {
+    id: 'fixture_mass',
+    model: 'fused-mass',
+    spawnEnvelope: { halfWidthMetres: 1, halfDepthMetres: 1, heightMetres: 2 },
+  };
+  const { spawns } = occupantSpawns(
+    Rng.stream(11, 'large-occupant'),
+    { actors: [{ actor: mass.id, weight: 1 }], count: [6, 6] },
+    { area: { x0: 0, z0: 0, x1: 8, z1: 0.5 }, taken: [], standing: [], actors: new Map([[mass.id, mass]]) },
+  );
+  expect(spawns.length, 'several masses stand, so their separation is checked').toBeGreaterThan(1);
+  expect(touchingPairs(spawns.map(({ at }) => spawnFootprint(mass, 1, ...at)))).toEqual([]);
 });
 
 // A building that fills its cell with its apron, with no room to spare along its longest side: one grid spot fits.
@@ -341,7 +308,7 @@ it('adds its buildings after the placed asks without moving them, the same on ev
 it('refuses a fill ask that a place ask follows', () => {
   const scenario = scenarioWith([fill(), { kind: 'place', id: 'late', template: HUT }]);
   expect(load(scenario).issues).toContainEqual(
-    expect.objectContaining({ message: expect.stringContaining('must follow every place ask') }),
+    expect.objectContaining({ message: expect.stringContaining('must follow every place and compound ask') }),
   );
 });
 

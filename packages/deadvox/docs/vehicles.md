@@ -8,7 +8,9 @@ read_if:
   - you change the crane truck, its lifting rule or the troop carrier's crew space or stowage
   - you pick a real vehicle as the reference for a new one
   - you change what a fuel tank holds, or fill a parked vehicle's tank
-  - you park a vehicle in a layout or change the ground a parked vehicle stands on
+  - you stow a vessel in a vehicle's load-out, or change how full a stowed vessel comes
+  - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
+  - you change how a vehicle's stowed kit is drawn or where it sits in its slot
 ---
 
 # Content vehicles
@@ -141,6 +143,36 @@ because items keep no bounds yet. The factory load-out is the game's own, since 
 (`packages/mods/skelly.ground-vehicles/fire-engine.jsonnet`, `fireEngineStowed`), and a slot that will not seat it
 stops the spawn, as required furniture stock does.
 
+A vessel the load-out stows comes as full as a draw from its fitting's spread, so a found vehicle's jerry can holds
+whatever it was left with rather than a factory-full can. Every stowed vessel that leaves its factory holding liquid
+needs a spread, and validation refuses a load-out without one, so no new vehicle gets a full can by forgetting the rule
+(`packages/engine/src/core/vehicleBlueprint.ts`, `stowedFillIssues`). The draw is keyed by the world seed and by the
+vehicle's placement, the fitting and the slot, never by build order, so one world always builds the same load-out and
+adding a fitting shifts no other can (`packages/engine/src/core/fill.ts`, `loadOutFillStreamId`). The drawn level is
+the can's own state from then on, kept by the save like a fill the player pours. A parked vehicle's placement sets what
+its own fittings hold, such as the Holdout 4×4's low tank, and never what its load-out stows: the placement sets the
+vehicle's state, and the kit in its pockets follows the blueprint. A start that needs a known can level puts the can in
+its own kit, whose fill it sets.
+
+Kit in a slot is drawn with its own look, its seat mated to the slot as ports mate
+(`packages/skelly-assets/docs/decisions/0017-stowage-slots.md`), inside its part's posing group, so a part that swings
+or is carried takes its kit with it. A far twin's kit stands at the reflected slot turned half a turn, never reflected,
+because an item is a real thing rather than a mirrored part. Where kit sits is the engine's, so whatever later places or
+reaches kit by its slot reads the same pose (`packages/engine/src/core/stowage.ts`, `seatedPose` and `stowedKit`). Kit
+behind a shut closure is drawn too. A swing starts with a rebuild and kit is in view for the whole of it, so leaving out
+kit behind a shut closure would take a second rebuild as each shutting swing ends; the cost is the draws the closure
+hides. A vehicle prop draws its blueprint's load-out the same way, or a prop of a stowing vehicle would stand with its
+slots empty (`packages/presentation/src/render/workshopVehicle.ts`, `contentDisplay`). See `test/stowedKit.test.ts`.
+
+Kit in a slot weighs where it is seated, with everything it holds at its own mass centre, in the build's mass, centre
+of mass and inertia, because a loaded locker or a stowed spare is real weight out on the body
+(`packages/engine/src/core/stowage.ts`, `stowedMasses`). A stowable item must have model parts, since they are what
+place its mass in the slot. Mass is read from a build as it stands, so it follows kit stowed or taken out
+(`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`); a blueprint claims none, because its load-out is
+filled when it spawns. A car being driven reads its mass once, when it is taken, until #2391 moves driving out of the
+spike. A tank's liquid, what a fitted container holds outside its slots, a cargo space's contents and the people
+aboard do not count until #2436, since none has a seat to place it by. See `test/stowedMass.test.ts`.
+
 A fitted container is opened from the inventory's surroundings like a bag in a pile, because what is in reach is one
 list however it got there (`packages/engine/src/core/reach.ts`, `vehicleContainers`). A site `behind` a closure keeps
 its contents out of reach while that closure stands shut, and a missing closure hides nothing, since taking the shutter
@@ -242,6 +274,10 @@ another vehicle, off a supported floor, or on a lot levelled further than a buil
 sunk in a wall or parked on a spawn is caught before anyone plays it. A parked vehicle stands rigid where it is placed,
 so one nosed into a building must stand level with that building's lot, or one end would float or sink. See
 `packages/engine/src/core/authoredLayout.ts`, `vehicleClearanceIssues`.
+
+A parked vehicle may stand with parts open, such as a locker's shutters up, so a site or a look fixture can show what a
+closure hides without a play step. Validation refuses a fitting its blueprint lacks or a part that does not open; see
+`packages/engine/src/core/parkedVehicles.ts`, `parkedVehicleIssues`.
 
 ### Moving parts carry what rests on them
 

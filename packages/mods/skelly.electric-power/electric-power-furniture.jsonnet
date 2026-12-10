@@ -4,7 +4,7 @@ breach.breaking(shape.colliding({
   furniture: [
     {
       id: 'fuel_generator', name: 'Generator', size: [2, 2, 2], color: '#79694b', material: 'steel',
-      power: { device: 'fuel_generator', fuelLitres: 20, enabled: true },
+      power: { device: 'fuel_generator', fuelLitres: 20, enabled: false },
     },
     {
       id: 'storage_battery', name: 'Storage battery', size: [1, 2, 1], color: '#343a45', material: 'steel',

@@ -1,4 +1,4 @@
-import type { BlockEntities } from '../core/blockEntities.ts';
+import { BlockEntities } from '../core/blockEntities.ts';
 import { worldOpaque, worldSolid } from '../core/collision.ts';
 import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
@@ -22,24 +22,29 @@ export const registerLayoutVehicles = (
   vehicles: readonly LayoutVehicle[],
   blockSize: number,
 ): void => {
-  for (const { wear, liquids, ...placement } of layoutVehiclePlacements(vehicles, blockSize)) {
+  for (const { wear, liquids, open, ...placement } of layoutVehiclePlacements(vehicles, blockSize)) {
     // A build whose last part left has ended, so its placement stays empty rather than being built anew.
     if (!inventory.vehicles.hasEnded(placement.placementKey)) {
-      inventory.registerVehicle(placement, [], { ...(wear && { wear }), ...(liquids && { liquids }) });
+      inventory.registerVehicle(placement, [], {
+        ...(wear && { wear }),
+        ...(liquids && { liquids }),
+        ...(open && { open }),
+      });
     }
   }
 };
 
 /**
  * Each parked vehicle's whole envelope in blocks, as a sky field box, so it shades wherever the layout parks it. A
- * vehicle with no parts blocks nothing and gets no box.
+ * vehicle with no parts blocks nothing and gets no box. The world seed builds each vehicle as the session will.
  */
 export const layoutVehicleSkyBoxes = (
   registry: Registry,
   vehicles: readonly LayoutVehicle[],
   blockSize: number,
+  seed: number,
 ): SkyBounds[] => {
-  const inventory = new Inventory(registry);
+  const inventory = new Inventory(registry, undefined, new BlockEntities(registry, seed));
   registerLayoutVehicles(inventory, vehicles, blockSize);
   return [...inventory.vehicles.records].flatMap(([vehicleId, vehicle]) => {
     const boxes = projectVehicleParts(registry, vehicleId, vehicle, blockSize).flatMap((part) => part.boxes);

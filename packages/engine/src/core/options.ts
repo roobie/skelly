@@ -148,6 +148,16 @@ export const playerPockets = (
     })),
   );
 
+/** Where an item taken back onto the player goes: the first pocket with room, else a hand, dominant first. */
+export const takeBackTarget = (
+  inv: Pick<Inventory, 'carried' | 'registry' | 'name' | 'planAdd' | 'character'>,
+  item: Item,
+) =>
+  [
+    ...playerPockets(inv).map(({ owner, pocket }): Target => ({ kind: 'pocket', owner, pocket })),
+    ...[dominantSide(inv.character), offSide(inv.character)].map((side): Target => ({ kind: 'hand', side })),
+  ].find((target) => inv.planAdd(item, target).ok);
+
 type DropInventory = Pick<Inventory, 'locate' | 'planAdd' | 'plan' | 'landing' | 'registry'>;
 
 /** The first spot with room on the ground below it, else the first with ground; undefined with no ground at all. */

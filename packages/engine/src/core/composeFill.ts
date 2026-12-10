@@ -6,10 +6,19 @@ import { pickWeighted, type Rng } from './random.ts';
 import type { ComposedSiteDef, FillAskDef } from './schema/scenarios.ts';
 import type { MapPoolDef } from './schema.ts';
 import type { Rect } from './site.ts';
-import { rectsOverlap } from './site.ts';
+import { footprintsTouch, rectFootprint, type SpawnBody, spawnFootprint } from './spawnClearance.ts';
 
 type PoolRef = MapPoolDef['choices'][number]['ref'];
 type Issue = [path: string, message: string];
+
+/**
+ * A distance curve that measures from no place ask before its ask: a place, compound or fill row's curve is weighed
+ * from where that place ask stood, so it must stand first.
+ */
+export const distanceOrderIssue = (path: string, from: string, ask: string): Issue => [
+  `${path}.distance.from`,
+  `place ask "${from}" must precede "${ask}"`,
+];
 /** What a mix row and the rest row share: the pool a cell draws from and who stands around its building. */
 export type FillRow = Pick<FillAskDef['rest'], 'pool' | 'occupants'>;
 type Curve = NonNullable<FillAskDef['mix'][number]['distance']>['curve'];
@@ -123,38 +132,59 @@ export interface OccupantSpot {
   readonly at: readonly [x: number, z: number];
 }
 
+/** Where a fill row's occupants may stand: within the row's reach of the building's reserved rectangle, in its cell. */
+export const occupantArea = (
+  { withinMetres: reach }: Pick<NonNullable<FillRow['occupants']>, 'withinMetres'>,
+  reserved: Rect,
+  cell: Rect,
+): Rect => ({
+  x0: Math.max(cell.x0, reserved.x0 - reach),
+  z0: Math.max(cell.z0, reserved.z0 - reach),
+  x1: Math.min(cell.x1, reserved.x1 + reach),
+  z1: Math.min(cell.z1, reserved.z1 + reach),
+});
+
 /**
- * Where a building's occupants stand: on the placement grid within the row's reach of its reserved rectangle, inside
- * its cell, off every reservation and apart from each other. One that finds no such spot is left out, and `wanted`
- * keeps how many were drawn, so the shortfall can be reported.
+ * Where occupants stand: each body centred on the placement grid inside `area`, its footprint off every rectangle
+ * `taken` and off every body already `standing`, whichever cell or ask stood it, by the check a release's
+ * spread shares (`src/core/spawnClearance.ts`, `footprintsTouch`). One that finds no such spot is left out, and `wanted` keeps how many were
+ * drawn, so the shortfall can be reported.
  */
 export const occupantSpawns = (
   rng: Rng,
-  occupants: NonNullable<FillRow['occupants']>,
-  { reserved, cell, taken }: { reserved: Rect; cell: Rect; taken: readonly Rect[] },
+  occupants: Pick<NonNullable<FillRow['occupants']>, 'actors' | 'count'>,
+  {
+    area,
+    taken,
+    standing,
+    actors,
+  }: {
+    area: Rect;
+    taken: readonly Rect[];
+    standing: readonly OccupantSpot[];
+    actors: ReadonlyMap<string, SpawnBody>;
+  },
 ): { spawns: OccupantSpot[]; wanted: number } => {
-  const reach = occupants.withinMetres;
-  const area: Rect = {
-    x0: Math.max(cell.x0, reserved.x0 - reach),
-    z0: Math.max(cell.z0, reserved.z0 - reach),
-    x1: Math.min(cell.x1, reserved.x1 + reach),
-    z1: Math.min(cell.z1, reserved.z1 + reach),
-  };
+  const footprintOf = (actor: string, [x, z]: readonly [number, number]) =>
+    spawnFootprint(actors.get(actor)!, METRES, x, z);
+  const bodies = standing.map(({ type, at }) => footprintOf(type, at));
+  const walls = taken.map(rectFootprint);
   const spawns: OccupantSpot[] = [];
   const wanted = rng.int(occupants.count[0], occupants.count[1]);
   for (let n = 0; n < wanted; n++) {
     const { actor } = pickWeighted(occupants.actors, rng)!;
     for (let attempt = 0; attempt < OCCUPANT_ATTEMPTS; attempt++) {
+      // The area is half-open, as cells tile, so its far edge is the next cell's.
       const x = drawOnPlacementGrid(rng, area.x0, area.x1 - PLACEMENT_GRID_METRES);
       const z = drawOnPlacementGrid(rng, area.z0, area.z1 - PLACEMENT_GRID_METRES);
       if (x === undefined || z === undefined) {
         break;
       }
-      const spot: Rect = { x0: x, z0: z, x1: x + PLACEMENT_GRID_METRES, z1: z + PLACEMENT_GRID_METRES };
-      const crowded = spawns.some(({ at }) => Math.hypot(at[0] - x, at[1] - z) < OCCUPANT_SPACING_METRES);
-      if (crowded || taken.some((other) => rectsOverlap(spot, other))) {
+      const body = footprintOf(actor, [x, z]);
+      if (bodies.some((other) => footprintsTouch(body, other)) || walls.some((wall) => footprintsTouch(body, wall))) {
         continue;
       }
+      bodies.push(body);
       spawns.push({ type: actor, at: [x, z] });
       break;
     }
@@ -164,10 +194,14 @@ export const occupantSpawns = (
 
 /** Tries one occupant gets at a free spot. A building's surroundings are mostly open, so a miss is a crowded corner. */
 const OCCUPANT_ATTEMPTS = 16;
-/** Occupants stand at least a body's width apart, so two never start inside each other. */
-const OCCUPANT_SPACING_METRES = 1;
+/** Occupant spots are in metres, so bodies are measured with a one-metre block. */
+const METRES = 1;
 
-const occupantIssues = (registry: Registry, row: FillRow, path: string): Issue[] =>
+export const occupantIssues = (
+  registry: Registry,
+  row: { occupants?: Pick<NonNullable<FillRow['occupants']>, 'actors'> | undefined },
+  path: string,
+): Issue[] =>
   (row.occupants?.actors ?? []).flatMap(({ actor }, index): Issue[] =>
     registry.actors.has(actor) ? [] : [[`${path}.occupants.actors[${index}].actor`, `no actor "${actor}"`]],
   );
@@ -201,7 +235,7 @@ export const fillShapeIssues = (
   for (const [row, rowPath] of rows) {
     issues.push(...occupantIssues(registry, row, rowPath));
     if (row.distance && !earlier.has(row.distance.from)) {
-      issues.push([`${rowPath}.distance.from`, `ask "${row.distance.from}" must precede "${ask.id}"`]);
+      issues.push(distanceOrderIssue(rowPath, row.distance.from, ask.id));
     }
     const pool = registry.mapPools.get(row.pool);
     if (!pool) {

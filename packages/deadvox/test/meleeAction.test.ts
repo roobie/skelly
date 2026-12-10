@@ -26,6 +26,7 @@ import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { swungMeleeClass } from './fixtures/swungMeleeClass.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
@@ -87,6 +88,7 @@ const blockedPlayer = {
   lit: false,
   lightSeenFrom: 40,
   eyeHeightMetres: 1.3,
+  chestHeightMetres: FIXTURE_CHEST_METRES,
 };
 const playerCombats = new WeakMap<ActorSystem, PlayerCombat>();
 const combatFor = (system: ActorSystem): PlayerCombat => playerCombats.get(system)!;

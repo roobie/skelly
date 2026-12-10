@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { VehicleEngine, VehicleGearbox } from '../src/core/schema.ts';
 import { simSeconds } from '../src/core/time.ts';
 import {
+  admitDrive,
   couplingsOf,
+  type DriveIssue,
   type DrivePlan,
-  driveLinkIssues,
+  type DriveSite,
+  type DriveTopology,
   drivePlanOf,
   NEUTRAL_GEAR,
   Powertrain,
@@ -44,6 +47,23 @@ const STARTER = { throttle: 0, starter: true };
 /** Slow enough that the wheels turn the engine below idle. */
 const CRAWL = 0.05;
 
+type Fitting = Parameters<typeof admitDrive>[1][number];
+
+/** What admission finds wrong with `fitted` at `sites`, which are its own unless some stand vacant. */
+const issuesOf = (fitted: readonly Fitting[], sites: readonly DriveSite[] = fitted): readonly DriveIssue[] => {
+  const admission = admitDrive(sites, fitted);
+  return admission.ok ? [] : admission.issues;
+};
+
+/** `fitted` at `sites` admitted, for a case that builds a sound drive. */
+const admitted = (fitted: readonly Fitting[], sites: readonly DriveSite[] = fitted): DriveTopology => {
+  const admission = admitDrive(sites, fitted);
+  if (!admission.ok) {
+    throw new Error(`Unsound fixture drive: ${JSON.stringify(admission.issues)}`);
+  }
+  return admission.topology;
+};
+
 /** A rear-drive car: engine, gearbox, prop shaft and an axle carrying two wheels. */
 const rearDrive = (without: readonly string[] = [], gearbox: VehicleGearbox = GEARBOX) =>
   [
@@ -58,7 +78,7 @@ const rearDrive = (without: readonly string[] = [], gearbox: VehicleGearbox = GE
 
 /** A powertrain on a plan with `wheels` wheels on one leg, so its first wheel is wheel 0. */
 const powertrainOf = (wheels: number, gearbox: VehicleGearbox = GEARBOX) => {
-  const plan = drivePlanOf(rearDrive([], gearbox))!;
+  const plan = drivePlanOf(admitted(rearDrive([], gearbox)))!;
   return new Powertrain(
     plan,
     Array.from({ length: wheels }, () => 0),
@@ -81,16 +101,16 @@ const unmoved = (
 
 describe('the drive links', () => {
   it('reach the wheels from the engine through the gearbox, shaft and axle', () => {
-    const plan = drivePlanOf(rearDrive());
+    const plan = drivePlanOf(admitted(rearDrive()));
     expect(plan?.legs).toHaveLength(1);
     expect(plan?.legs[0]?.carries.has('wheel_near')).toBe(true);
     expect(plan?.legs[0]?.carries.has('wheel_far')).toBe(true);
   });
 
-  it('leave the wheels undriven once a shaft on the way is stripped', () => {
-    expect(drivePlanOf(rearDrive(['shaft']))).toBeUndefined();
-    expect(drivePlanOf(rearDrive(['gearbox']))).toBeUndefined();
-    expect(drivePlanOf(rearDrive(['engine']))).toBeUndefined();
+  it('leave the wheels undriven once a part on the way is stripped, its site left vacant', () => {
+    for (const stripped of ['shaft', 'gearbox', 'engine']) {
+      expect(drivePlanOf(admitted(rearDrive([stripped]), rearDrive()))).toBeUndefined();
+    }
   });
 
   it('give every axle a share of the drive that together makes the whole, however the drive is divided', () => {
@@ -102,7 +122,7 @@ describe('the drive links', () => {
       { id: 'front_axle', supportedBy: ['body'], finalDrive: 5, drive: { from: 'case', output: 'front' } },
       { id: 'rear_axle', supportedBy: ['body'], finalDrive: 5, drive: { from: 'case', output: 'rear' } },
     ];
-    const shares = drivePlanOf(placed)!.legs.map(({ share }) => share);
+    const shares = drivePlanOf(admitted(placed))!.legs.map(({ share }) => share);
     expect(shares).toHaveLength(2);
     expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1, 12);
     expect(Math.max(...shares)).toBeGreaterThan(Math.min(...shares));
@@ -121,7 +141,7 @@ describe('the drive links', () => {
       },
       { id: 'second', supportedBy: [], finalDrive: 5, drive: { from: 'first', output: 'through' } },
     ];
-    const shares = drivePlanOf(placed)!.legs.map(({ share }) => share);
+    const shares = drivePlanOf(admitted(placed))!.legs.map(({ share }) => share);
     expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1, 12);
     expect(shares[0]).toBeCloseTo(shares[1]!, 12);
   });
@@ -133,7 +153,7 @@ describe('the drive links', () => {
       { id: 'case', supportedBy: [], drive: { from: 'gearbox' }, split: { front: 0.4, rear: 0.6 } },
       { id: 'rear_axle', supportedBy: [], finalDrive: 5, drive: { from: 'case', output: 'rear' } },
     ];
-    expect(drivePlanOf(placed)!.legs.map(({ share }) => share)).toEqual([1]);
+    expect(drivePlanOf(admitted(placed))!.legs.map(({ share }) => share)).toEqual([1]);
   });
 });
 
@@ -182,8 +202,8 @@ const fourWheelDrive = ({
 ];
 
 describe('the couplings', () => {
-  const legsOf = (placed: Parameters<typeof drivePlanOf>[0]) => {
-    const plan = drivePlanOf(placed)!;
+  const legsOf = (placed: readonly Fitting[], sites: readonly DriveSite[] = placed) => {
+    const plan = drivePlanOf(admitted(placed, sites))!;
     return plan.couplings.map(({ outputs }) => outputs.map((legs) => legs.map((leg) => plan.legs[leg]!.fittingId)));
   };
 
@@ -210,43 +230,112 @@ describe('the couplings', () => {
   });
 
   it('leave a coupled case with one axle left nothing to couple', () => {
-    const stripped = fourWheelDrive({ coupled: true }).filter(({ id }) => id !== 'front_shaft');
-    expect(legsOf(stripped)).toEqual([]);
+    const whole = fourWheelDrive({ coupled: true });
+    expect(
+      legsOf(
+        whole.filter(({ id }) => id !== 'front_shaft'),
+        whole,
+      ),
+    ).toEqual([]);
   });
 });
 
-describe('the drive link issues', () => {
+describe('the drive admission', () => {
   const dividedBy = (split?: Record<string, number>) => [
     { id: 'engine', supportedBy: [], engine: ENGINE },
     { id: 'gearbox', supportedBy: [], gearbox: GEARBOX, drive: { from: 'engine' }, ...(split ? { split } : {}) },
     { id: 'front', supportedBy: [], drive: { from: 'gearbox', ...(split ? { output: 'front' } : {}) } },
     { id: 'rear', supportedBy: [], drive: { from: 'gearbox', ...(split ? { output: 'rear' } : {}) } },
   ];
+  const idsOf = (issues: readonly DriveIssue[]) => issues.map(([id]) => id);
 
-  it('refuse a part that divides the drive between shafts without saying how', () => {
-    expect(driveLinkIssues(dividedBy()).map(([id]) => id)).toEqual(['gearbox']);
-    expect(driveLinkIssues(dividedBy({ front: 0.5, rear: 0.5 }))).toEqual([]);
+  it('refuses a part that divides the drive between shafts without saying how', () => {
+    expect(idsOf(issuesOf(dividedBy()))).toEqual(['gearbox']);
+    expect(issuesOf(dividedBy({ front: 0.5, rear: 0.5 }))).toEqual([]);
   });
 
-  it('leave the two wheel ends of an axle to its open differential', () => {
+  it('leaves the two wheel ends of an axle to its open differential', () => {
     const ends = [
-      { id: 'gearbox', gearbox: GEARBOX },
-      { id: 'near', finalDrive: 4, drive: { from: 'gearbox' } },
-      { id: 'far', finalDrive: 4, drive: { from: 'gearbox' } },
+      { id: 'gearbox', supportedBy: [], gearbox: GEARBOX },
+      { id: 'near', supportedBy: [], finalDrive: 4, drive: { from: 'gearbox' } },
+      { id: 'far', supportedBy: [], finalDrive: 4, drive: { from: 'gearbox' } },
     ];
-    expect(driveLinkIssues(ends)).toEqual([]);
+    expect(issuesOf(ends)).toEqual([]);
   });
 
-  it('refuse a low range that the drive to an axle goes round, and take one every axle is fed through', () => {
-    expect(driveLinkIssues(fourWheelDrive({ lowRange: 2 }))).toEqual([]);
+  it('refuses a low range that the drive to an axle goes round, and takes one every axle is fed through', () => {
+    expect(issuesOf(fourWheelDrive({ lowRange: 2 }))).toEqual([]);
     const reducedRear = [
-      { id: 'engine', engine: ENGINE },
-      { id: 'gearbox', gearbox: GEARBOX, drive: { from: 'engine' }, split: { front: 0.5, rear: 0.5 } },
-      { id: 'reduction', lowRange: 2, drive: { from: 'gearbox', output: 'rear' } },
-      { id: 'front_axle', finalDrive: FINAL_DRIVE, drive: { from: 'gearbox', output: 'front' } },
-      { id: 'rear_axle', finalDrive: FINAL_DRIVE, drive: { from: 'reduction' } },
+      { id: 'engine', supportedBy: [], engine: ENGINE },
+      { id: 'gearbox', supportedBy: [], gearbox: GEARBOX, drive: { from: 'engine' }, split: { front: 0.5, rear: 0.5 } },
+      { id: 'reduction', supportedBy: [], lowRange: 2, drive: { from: 'gearbox', output: 'rear' } },
+      { id: 'front_axle', supportedBy: [], finalDrive: FINAL_DRIVE, drive: { from: 'gearbox', output: 'front' } },
+      { id: 'rear_axle', supportedBy: [], finalDrive: FINAL_DRIVE, drive: { from: 'reduction' } },
     ];
-    expect(driveLinkIssues(reducedRear).map(([id]) => id)).toEqual(['reduction']);
+    expect(idsOf(issuesOf(reducedRear))).toEqual(['reduction']);
+  });
+
+  it('refuses a link from no other site and links round a loop, which the plan would walk without end', () => {
+    const astray = rearDrive().map((fitting) =>
+      fitting.id === 'axle' ? { ...fitting, drive: { from: 'nowhere' } } : fitting,
+    );
+    expect(idsOf(issuesOf(astray))).toEqual(['axle']);
+    const looped = rearDrive().map((fitting) =>
+      fitting.id === 'shaft' ? { ...fitting, drive: { from: 'axle' } } : fitting,
+    );
+    expect(idsOf(issuesOf(looped))).toEqual(['shaft', 'axle']);
+  });
+
+  it('refuses a part wired other than its site, or wired at no site', () => {
+    const rewired = rearDrive().map((site) => (site.id === 'axle' ? { ...site, drive: { from: 'gearbox' } } : site));
+    expect(idsOf(issuesOf(rearDrive(), rewired))).toEqual(['axle']);
+    const unsited = rearDrive().filter(({ id }) => id !== 'axle');
+    expect(idsOf(issuesOf(rearDrive(), unsited))).toEqual(['axle']);
+  });
+
+  it('refuses a part with a final drive that shares the drive without its wheels’ share, which would read as none', () => {
+    const through = (split: Record<string, number>, feeds: boolean) => [
+      { id: 'engine', supportedBy: [], engine: ENGINE },
+      { id: 'gearbox', supportedBy: [], gearbox: GEARBOX, drive: { from: 'engine' } },
+      { id: 'first', supportedBy: [], finalDrive: 5, split, drive: { from: 'gearbox' } },
+      ...(feeds ? [{ id: 'second', supportedBy: [], finalDrive: 5, drive: { from: 'first', output: 'through' } }] : []),
+    ];
+    expect(idsOf(issuesOf(through({ through: 1 }, true)))).toEqual(['first']);
+    expect(idsOf(issuesOf(through({ through: 1 }, false)))).toEqual(['first']);
+    expect(issuesOf(through({ wheels: 0.5, through: 0.5 }, true))).toEqual([]);
+  });
+
+  it('refuses a link that names a part’s own wheels as an output', () => {
+    const fitted = [
+      { id: 'engine', supportedBy: [], engine: ENGINE },
+      { id: 'gearbox', supportedBy: [], gearbox: GEARBOX, drive: { from: 'engine' } },
+      { id: 'first', supportedBy: [], finalDrive: 5, split: { wheels: 0.5, through: 0.5 }, drive: { from: 'gearbox' } },
+      { id: 'second', supportedBy: [], finalDrive: 5, drive: { from: 'first', output: 'wheels' } },
+    ];
+    expect(idsOf(issuesOf(fitted))).toEqual(['second']);
+  });
+
+  it('refuses an output name a split only inherits, as it declares no such output', () => {
+    const inherited = dividedBy({ front: 0.5, rear: 0.5 }).map((fitting) =>
+      fitting.id === 'front' ? { ...fitting, drive: { from: 'gearbox', output: 'constructor' } } : fitting,
+    );
+    expect(idsOf(issuesOf(inherited))).toEqual(['front']);
+  });
+
+  it('keeps an admitted drive as admitted when the fittings it was read from are rewired', () => {
+    const fitted = rearDrive();
+    const topology = admitted(fitted);
+    Object.assign(fitted.find(({ id }) => id === 'engine')!, { drive: { from: 'axle' } });
+    expect(drivePlanOf(topology)?.legs).toHaveLength(1);
+    expect(() => Object.assign(topology[0]!, { drive: { from: 'axle' } })).toThrow();
+  });
+
+  it('holds a fitted part to the outputs its vacant dependants name, and takes a vacant source as drive cut', () => {
+    const sites = dividedBy({ front: 0.5, rear: 0.5 });
+    const unsplit = dividedBy().filter(({ id }) => id === 'engine' || id === 'gearbox');
+    expect(idsOf(issuesOf(unsplit, sites))).toEqual(['front', 'rear']);
+    const split = dividedBy({ front: 0.5, rear: 0.5 }).filter(({ id }) => id !== 'gearbox');
+    expect(issuesOf(split, sites)).toEqual([]);
   });
 });
 
@@ -359,7 +448,7 @@ describe('the powertrain', () => {
   });
 
   it('gives a wheel on no leg none of the drive', () => {
-    const plan = drivePlanOf(rearDrive())!;
+    const plan = drivePlanOf(admitted(rearDrive()))!;
     const { torques } = new Powertrain(plan, [0, undefined], STEP).step(THROTTLE, unmoved(rolling(5), ahead()));
     expect(torques[0]).toBeGreaterThan(0);
     expect(torques[1]).toBe(0);
@@ -370,7 +459,7 @@ describe('what a coupled case passes between its axles', () => {
   const [inertia, stepSeconds] = [1.5, STEP];
   /** Wheels 0 and 1 on the front axle, 2 and 3 on the rear. */
   const Legs = [0, 0, 1, 1];
-  const plan = drivePlanOf(fourWheelDrive({ coupled: true }))!;
+  const plan = drivePlanOf(admitted(fourWheelDrive({ coupled: true })))!;
   const coupled = couplingsOf(plan, Legs)!;
   const drivenAt = (speeds: readonly number[]) =>
     new Powertrain(plan, Legs, STEP).step(THROTTLE, unmoved(speeds, ahead(4))).torques;
@@ -381,7 +470,7 @@ describe('what a coupled case passes between its axles', () => {
   const total = (torques: readonly number[]) => torques.reduce((sum, torque) => sum + torque, 0);
 
   it('is nothing on a build whose case is open, or once a coupled case has one axle left with wheels', () => {
-    expect(couplingsOf(drivePlanOf(fourWheelDrive())!, Legs)).toBeUndefined();
+    expect(couplingsOf(drivePlanOf(admitted(fourWheelDrive()))!, Legs)).toBeUndefined();
     expect(couplingsOf(plan, [0, 0, undefined, undefined])).toBeUndefined();
   });
 
@@ -477,7 +566,7 @@ describe('the energy a coupling leaves in the wheels', () => {
       axles: ['rear_axle', 'front_axle', 'last_axle'],
     },
   ].flatMap(({ name, placed, axles }): Case[] => {
-    const plan = drivePlanOf(placed)!;
+    const plan = drivePlanOf(admitted(placed))!;
     const legs = axles.flatMap((axle) => {
       const leg = plan.legs.findIndex(({ fittingId }) => fittingId === axle);
       return [leg, leg];
@@ -588,7 +677,11 @@ const ROLLING = 3;
 describe('a low range', () => {
   /** A four-wheel-drive build shifted by hand, whose case has a low range or, `plain`, has none. */
   const build = (range: { lowRange?: number }) =>
-    new Powertrain(drivePlanOf(fourWheelDrive({ coupled: true, gearbox: MANUAL, ...range }))!, FOUR_WHEEL_LEGS, STEP);
+    new Powertrain(
+      drivePlanOf(admitted(fourWheelDrive({ coupled: true, gearbox: MANUAL, ...range })))!,
+      FOUR_WHEEL_LEGS,
+      STEP,
+    );
   const ranged = () => build({ lowRange: LOW_RANGE });
   const plain = () => build({});
   /** `powertrain` in its low range, with the open drive of the change behind it. */
@@ -718,31 +811,71 @@ describe('the redline', () => {
     expect(revsOf(answer(torques))).toBeLessThanOrEqual(ENGINE.redlineRevs);
   });
 
-  it('lets an automatic box shift up once the limiter holds its wheels on the ground at the redline', () => {
-    const [powertrain, massKg] = [powertrainOf(2), 1200];
+  it('lets an automatic box shift up as its car speeds up, however hard its engine brakes and however far its throttle is open', () => {
+    const massKg = 1200;
     /** Gripping wheels on a car of `massKg`: the drive's pull speeds the car, and the wheels roll with it. */
-    const rollingWith = (speeds: readonly number[]) => (torques: readonly number[]) => {
+    const rollingWith = (from: readonly number[]) => (torques: readonly number[]) => {
       const pull = torques.reduce((sum, torque) => sum + torque / WHEEL_RADIUS, 0);
-      return speeds.map((speed) => speed + (pull / massKg / WHEEL_RADIUS) * STEP);
+      return from.map((speed) => speed + (pull / massKg / WHEEL_RADIUS) * STEP);
     };
-    let speeds = rolling(0);
-    let gear = 1;
-    for (let tick = 0; tick < 10 / STEP && gear === 1; tick++) {
-      const reading = powertrain.step(THROTTLE, { speeds, weights: ahead(), answer: rollingWith(speeds) });
-      speeds = [...rollingWith(speeds)(reading.torques)];
-      ({ gear } = reading);
+    const plan = drivePlanOf(admitted(rearDrive()))!;
+    // The harder the engine brakes, the more of the drive the limiter passes to outweigh that braking, though a gear it
+    // holds at the redline still pulls no more than holds the wheels there. A part-open throttle brakes with the rest of
+    // the pedal, more in a gear that turns the engine faster, so the car can settle short of the redline in first.
+    const [, redlineTorque] = ENGINE.torqueCurve.at(-1)!;
+    const cases = [
+      { brakingNm: ENGINE.brakingNm, throttle: 1 },
+      { brakingNm: 10 * redlineTorque, throttle: 1 },
+      { brakingNm: ENGINE.brakingNm, throttle: 0.3 },
+    ];
+    for (const { brakingNm, throttle } of cases) {
+      const powertrain = new Powertrain({ ...plan, engine: { ...plan.engine, brakingNm } }, [0, 0], STEP);
+      let speeds = rolling(0);
+      let gear = 1;
+      for (let tick = 0; tick < 30 / STEP && gear === 1; tick++) {
+        const demand = { ...THROTTLE, throttle };
+        const reading = powertrain.step(demand, { speeds, weights: ahead(), answer: rollingWith(speeds) });
+        speeds = [...rollingWith(speeds)(reading.torques)];
+        ({ gear } = reading);
+      }
+      expect(gear, `braking ${brakingNm} Nm, throttle ${throttle}`).toBe(2);
     }
-    expect(gear).toBe(2);
   });
 
-  it('gives no drive to wheels that would end past the redline without it', () => {
+  it('holds an automatic box at the redline in a gear where the gear above cannot hold the wheels, not hunting', () => {
+    const powertrain = powertrainOf(2);
+    const launching = powertrain.step(THROTTLE, unmoved(rolling(0), ahead())).torques[0]!;
+    const peak = Math.max(...ENGINE.torqueCurve.map(([, torque]) => torque));
+    const firstAtRedline = (launching * ENGINE.torqueCurve.at(-1)![1]) / peak;
+    const secondAtLaunch = (launching * RATIOS.ratios[1]!) / RATIOS.ratios[0]!;
+    // The wheels are held back, by a grade or by tyres that spin, with less torque than first gear puts on them even at
+    // the redline, and more than second puts on them at its strongest.
+    const held = (firstAtRedline + secondAtLaunch) / 2;
+    const gripping = (from: readonly number[]) => (torques: readonly number[]) =>
+      from.map((speed, wheel) => Math.max(0, speed + ((torques[wheel]! - held) * STEP) / LightWheel));
+    let speeds = rolling(0);
+    const gears = new Set<number>();
+    for (let tick = 0; tick < 4 / STEP; tick++) {
+      const reading = powertrain.step(THROTTLE, { speeds, weights: ahead(), answer: gripping(speeds) });
+      speeds = [...gripping(speeds)(reading.torques)];
+      if (tick >= 2 / STEP) {
+        gears.add(reading.gear);
+      }
+    }
+    expect(revsOf(speeds), 'the tyres spin at the redline').toBeCloseTo(ENGINE.redlineRevs, -2);
+    expect([...gears]).toEqual([1]);
+  });
+
+  it('drags with the closed engine wheels that would end past the redline without drive', () => {
     const speeds = turningAt(ENGINE.redlineRevs * 1.1);
     const { torques, revs } = closedIn().step(THROTTLE, {
       speeds,
       weights: ahead(),
       answer: spunUp(speeds, LightWheel),
     });
-    expect(torques).toEqual([0, 0]);
+    for (const torque of torques) {
+      expect(torque).toBeLessThan(0);
+    }
     expect(revs).toBe(ENGINE.redlineRevs);
   });
 });
@@ -854,6 +987,13 @@ describe('a manual box', () => {
       expect(lifted.revs).toBeCloseTo(lugging, 6);
       expect(lifted.torques.every((torque) => torque < 0)).toBe(true);
       expect(revsAt(powertrain, lugging), 'the throttle again').toBeCloseTo(lugging, 6);
+    });
+
+    it('ends pulling away on a lift below idle, so the clutch goes in at the wheels’ speed once they pass idle', () => {
+      const powertrain = manual();
+      expect(revsAt(powertrain, ENGINE.idleRevs / 2), 'pulling away below idle').toBe(peakRevs);
+      revsAt(powertrain, ENGINE.idleRevs / 2, 1, LIFTED);
+      expect(revsAt(powertrain, lugging), 'the throttle again past idle').toBeCloseTo(lugging, 6);
     });
   });
 

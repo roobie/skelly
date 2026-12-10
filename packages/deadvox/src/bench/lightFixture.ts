@@ -1,6 +1,6 @@
 import { requireDayCycle } from '@skelly/engine/content';
 import { claimed, HandlingQueue, Inventory, toggleLight } from '@skelly/engine/inventory';
-import { bindReach, Simulation, Survival } from '@skelly/engine/sim';
+import { bindReach, Simulation, Survival, standingChestMetres } from '@skelly/engine/sim';
 import type { RenderedEngine } from '@skelly/presentation/play';
 import { type HeldItems, LightPool, PileMeshes } from '@skelly/presentation/render';
 import type { PerspectiveCamera } from 'three';
@@ -61,7 +61,13 @@ export const createBenchLightFixture = (engine: RenderedEngine, calendar: number
   });
   const queue = new HandlingQueue(inventory);
   const survival = new Survival(simulation, inventory, queue, {
-    reach: bindReach({ inventory, position: spawn.pos, blockSize, clock: simulation.clock }),
+    reach: bindReach({
+      inventory,
+      position: spawn.pos,
+      blockSize,
+      chestHeightMetres: standingChestMetres(registry),
+      clock: simulation.clock,
+    }),
     feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
     notice: () => undefined,
     readingLight: () => undefined,

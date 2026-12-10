@@ -5,7 +5,7 @@
       "authoredMarkers": false,
       "bounds": {
         "x0": -12,
-        "x1": 271,
+        "x1": 278,
         "z0": -16,
         "z1": 58
       },
@@ -29,30 +29,40 @@
         {
           "position": [51, 21, 0],
           "rotation": 0,
+          "template": "military_command_post"
+        },
+        {
+          "position": [69, 21, 0],
+          "rotation": 0,
           "template": "construction_building_site"
         },
         {
-          "position": [73, 21, 0],
+          "position": [91, 21, 0],
           "rotation": 0,
           "template": "military_supply_depot"
         },
         {
-          "position": [96, 21, 0],
+          "position": [114, 21, 0],
           "rotation": 0,
           "template": "medical_health_centre"
         },
         {
-          "position": [119, 21, 0],
+          "position": [137, 21, 0],
           "rotation": 0,
           "template": "construction_contractors_depot"
         },
         {
-          "position": [142, 21, 0],
+          "position": [160, 21, 0],
+          "rotation": 0,
+          "template": "military_armoury"
+        },
+        {
+          "position": [185, 21, 0],
           "rotation": 0,
           "template": "laboratory_research_block"
         },
         {
-          "position": [168, 21, 0],
+          "position": [211, 21, 0],
           "rotation": 0,
           "template": "industry_freight_warehouse"
         },
@@ -131,7 +141,7 @@
         {
           "position": [234, 21, 29],
           "rotation": 0,
-          "template": "military_armoury"
+          "template": "military_vehicle_shed"
         }
       ],
       "demo": true,
@@ -148,12 +158,12 @@
       "terrain": [],
       "tracks": [
         {
-          "points": [[-8, -5], [267, -5]],
+          "points": [[-8, -5], [274, -5]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 24], [267, 24]],
+          "points": [[-8, 24], [274, 24]],
           "surface": "asphalt",
           "width": 6
         },

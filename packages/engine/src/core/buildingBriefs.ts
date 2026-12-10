@@ -2,6 +2,7 @@ import { boardableDoor } from './blockEntities.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { RegistryReadMemo } from './registryReads.ts';
+import type { ComposedSiteDef } from './schema/scenarios.ts';
 import type { BuildingBriefDef, KitRef, MapAssemblyDef } from './schema.ts';
 import { eligibilityExclusion } from './settlementPools.ts';
 import { ownershipCell } from './templateOwnership.ts';
@@ -33,6 +34,16 @@ type Free = (cell: Vec3) => boolean;
 
 type FitReport = (rule: FitRule, path: string, detail: string, choice?: string) => void;
 
+/** What an ask stands by name: a place ask its own building, a compound its children, and a fill none. */
+const askBuildings = (
+  ask: ComposedSiteDef['asks'][number],
+): { template?: string | undefined; style?: string | undefined }[] => {
+  if (ask.kind === 'compound') {
+    return ask.children;
+  }
+  return ask.kind === 'place' ? [ask] : [];
+};
+
 /** The styles an assembly is placed in from outside: unstyled, and every ref elsewhere that names it with a style. */
 export const rootStyles = (registry: Registry, assembly: MapAssemblyDef): (string | undefined)[] => {
   const refs = [
@@ -45,10 +56,9 @@ export const rootStyles = (registry: Registry, assembly: MapAssemblyDef): (strin
       .map(({ template: id, style }) => ({ kind: 'assembly' as const, id, style })),
     ...[...registry.scenarios.values()]
       .flatMap((scenario) => (scenario.kind === 'composedSite' ? scenario.asks : []))
-      .flatMap((ask) =>
-        ask.kind !== 'place' || ask.template === undefined
-          ? []
-          : [{ kind: 'assembly' as const, id: ask.template, style: ask.style }],
+      .flatMap(askBuildings)
+      .flatMap(({ template, style }) =>
+        template === undefined ? [] : [{ kind: 'assembly' as const, id: template, style }],
       ),
   ];
   const styled = refs.filter((ref) => ref.kind === 'assembly' && ref.id === assembly.id && ref.style !== undefined);

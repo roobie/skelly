@@ -32,7 +32,7 @@ local half = std.floor(reach / (2 * std.sqrt(2)) * 2) / 2;
     // Half the square's side from the door: always resolvable, since a square's farthest corner from any point in it
     // is farther, and far enough that the wave walks in rather than appearing at the door.
     // Unsided and with a spawn-sized margin: Holdout keeps its side anchors apart with a margin wider than this square.
-    anchors: [std.objectRemoveKey(only(super.anchors, 'north_road'), 'side') + {
+    anchors: [std.objectRemoveKey(only(super.anchors, 'north_side'), 'side') + {
       id: 'within_hum', minDistance: half, spawnMarginMetres: 2,
     }],
     // One wave, a minute in, spending its whole threat so the group is big enough that its path reads as the readout.

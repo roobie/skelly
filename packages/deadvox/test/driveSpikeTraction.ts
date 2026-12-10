@@ -50,24 +50,29 @@ const GRIP_EDGE = 0.1;
 const atEdgeOfGrip = ({ pullNewtons, gripNewtons }: GearTraction): boolean =>
   Math.abs(pullNewtons / gripNewtons - 1) < GRIP_EDGE;
 
+/** How far from a predicted grade the probe's grades stand. */
+const marginOf = (grade: number): number => grade * GRADE_BAND + GRADE_SLACK;
+
 /**
  * The grades the probe holds a gear to: one it must climb, and one it must not. It holds none it must climb where the
- * prediction says it climbs none, or where the tyres bind the climb in a gear at the edge of its grip.
+ * prediction says it climbs none, or where the tyres bind the climb in a gear at the edge of its grip. A gear the
+ * clutch binds may stall on a band of grades past its gradeability and pull away again up steeper ones, on which its
+ * tyres spin, so where the prediction pulls it away up the grade just past its gradeability, the one it must not
+ * climb lies past the steepest it keeps climbing.
  */
 export const gradesAround = (traction: GearTraction): { readonly climbed?: number; readonly failed: number } => {
-  const { gradeability, gradeLimit } = traction;
-  const margin = gradeability * GRADE_BAND + GRADE_SLACK;
+  const { gradeability, gradeLimit, holdGrade, pullsAwayUp } = traction;
+  const margin = marginOf(gradeability);
   const unsettled = gradeLimit === 'grip' && atEdgeOfGrip(traction);
+  const past = gradeability + margin;
   return {
     ...(gradeability > 0 && !unsettled ? { climbed: Math.max(0, gradeability - margin) } : {}),
-    failed: gradeability + margin,
+    failed: pullsAwayUp(past) ? holdGrade + marginOf(holdGrade) : past,
   };
 };
 
 /** Long enough on the brake for the build to come down. */
 const SETTLE_SECONDS = 1;
-/** Longer than any build's shift leaves its drive open. */
-const SHIFT_SECONDS = 0.5;
 /** The tyres take a few steps to build their slip and the body to pitch back, so the launch is read from after them. */
 const LAUNCH_FROM_SECONDS = 0.1;
 const LAUNCH_FOR_SECONDS = 0.8;
@@ -83,7 +88,8 @@ const CLIMB_SECONDS = 6;
 /**
  * The build in `gear` of `range`, its driver shifting, on level ground or one leaned to `grade`, after its first step
  * from the brake at full throttle. A model may hold a braked build still without driving it, so the gear is read from
- * that step.
+ * that step. An automatic box picks its own gear on that step, and a build whose first gear flares its wheels to the
+ * redline within it may already be in second, so only its range is held to the ask.
  */
 const pullingAway = (
   car: ProbedCar,
@@ -102,14 +108,17 @@ const pullingAway = (
   if (range === 'low') {
     settleInLow(spike);
   }
-  for (let tick = 0; tick < SHIFT_SECONDS / STEP_SECONDS; tick++) {
+  // A manual box leaves the drive open for its shift, so the launch waits on the brake until the shift is done.
+  const { gearbox } = car.model.drive!;
+  const shiftSeconds = gearbox.shift === 'manual' ? gearbox.shiftSimSeconds : 0;
+  for (let tick = 0; tick <= Math.ceil(shiftSeconds / STEP_SECONDS); tick++) {
     spike.driveInput = tick === 0 ? { ...braked, shift: gear } : braked;
     spike.step();
   }
   spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
   spike.step();
   const { gear: geared, range: ranged = 'high' } = spike.driveReading() ?? {};
-  if (geared !== gear || ranged !== range) {
+  if ((gearbox.shift === 'manual' && geared !== gear) || ranged !== range) {
     throw new Error(`the bench could not put the build in gear ${gear} of its ${range} range`);
   }
   return spike;

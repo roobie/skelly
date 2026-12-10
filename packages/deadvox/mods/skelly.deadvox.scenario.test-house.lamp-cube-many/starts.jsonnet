@@ -2,6 +2,8 @@ local one = (import '../skelly.deadvox.scenario.test-house.lamp-cube-one/starts.
 {
   starts: [one + {
     id: 'lampcubemany', site: 'testHouseLampCubeMany',
+    // The ceiling strips are on the house grid, so the shed generator runs to fill their light slots.
+    switchedOn: [import '../skelly.deadvox.scenario.test-house/shed-generator.libsonnet'],
     kit: one.kit + [{
       id: 'offlamp', item: 'oil_lamp', lit: true,
       destination: { kind: 'hand', role: 'off' },

@@ -203,6 +203,40 @@
           "turn": 0
         }
       ]
+    },
+    {
+      "anchors": {},
+      "id": "perimeter_gate",
+      "joins": [],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ports": [
+        {
+          "id": "gate",
+          "port": "gate",
+          "slot": "body"
+        }
+      ],
+      "size": [16, 8, 4],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "perimeter_gate_piece",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "body",
+          "size": [16, 8, 4],
+          "turn": 0
+        }
+      ]
     }
   ],
   "mapPieces": [
@@ -598,6 +632,10 @@
               "item": "fuse"
             },
             {
+              "count": 1,
+              "item": "power_cable"
+            },
+            {
               "condition": 1,
               "item": "screwdriver"
             },
@@ -624,29 +662,76 @@
       "ports": [],
       "size": [10, 4, 8],
       "style": "works_brick"
+    },
+    {
+      "anchors": {},
+      "id": "perimeter_gate_piece",
+      "layers": [
+        ["kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk"],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp............pp", "................", "................", "................"],
+        ["pp............pp", "................", "................", "................"],
+        ["pp............pp", "................", "................", "................"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ownership": {
+        "layers": [
+          ["SSSSSSSSSSSSSSSS", "SSSSSSSSSSSSSSSS", "SSSSSSSSSSSSSSSS", "SSSSSSSSSSSSSSSS"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSAAAAAAAAAAAASS", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"],
+          ["SSAAAAAAAAAAAASS", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"],
+          ["SSAAAAAAAAAAAASS", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "_": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "k": {
+          "material": "sill",
+          "role": "support"
+        },
+        "p": {
+          "material": "posts",
+          "role": "support"
+        }
+      },
+      "ports": [
+        {
+          "aperture": [8, 4],
+          "at": [8, 1, 0],
+          "clearance": {
+            "min": [2, 1, 0],
+            "size": [12, 4, 4]
+          },
+          "facing": "n",
+          "id": "gate",
+          "standing": [8, 1, 2],
+          "traversal": "walk",
+          "type": "holdout_dirt_road"
+        }
+      ],
+      "size": [16, 8, 4],
+      "style": "perimeter_gate"
     }
   ],
   "mapPools": [
     {
       "choices": [
-        {
-          "atLeast": 1,
-          "atMost": 1,
-          "ref": {
-            "id": "military_armoury",
-            "kind": "assembly"
-          },
-          "weight": 1
-        },
-        {
-          "atLeast": 1,
-          "atMost": 1,
-          "ref": {
-            "id": "laboratory_research_block",
-            "kind": "assembly"
-          },
-          "weight": 1
-        },
         {
           "atMost": 1,
           "ref": {
@@ -856,30 +941,88 @@
       "choices": [
         {
           "ref": {
-            "id": "rural_woodshed",
-            "kind": "assembly",
-            "style": "rural_outbuilding"
+            "id": "forest_shack",
+            "kind": "template"
           },
           "weight": 2
         },
         {
           "ref": {
-            "id": "rural_garage",
-            "kind": "assembly",
-            "style": "rural_outbuilding"
+            "id": "hunting_hut",
+            "kind": "template"
           },
           "weight": 2
         },
         {
           "ref": {
-            "id": "outhouse",
-            "kind": "assembly",
-            "style": "rural_outbuilding"
+            "id": "small_campsite",
+            "kind": "template"
+          },
+          "weight": 2
+        },
+        {
+          "ref": {
+            "id": "field_well",
+            "kind": "template"
+          },
+          "weight": 1
+        },
+        {
+          "ref": {
+            "id": "wayside_wreck",
+            "kind": "template"
+          },
+          "weight": 2
+        },
+        {
+          "ref": {
+            "id": "small_wood_lot",
+            "kind": "template"
+          },
+          "weight": 2
+        },
+        {
+          "ref": {
+            "id": "small_army_tent",
+            "kind": "template"
           },
           "weight": 1
         }
       ],
       "id": "holdout_small_finds"
+    },
+    {
+      "choices": [
+        {
+          "ref": {
+            "id": "rural_flat_roof_house",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "ref": {
+            "id": "rural_flat_roof_house_wc",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "ref": {
+            "id": "rural_flat_roof_house_cellar",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "ref": {
+            "id": "rural_flat_roof_house_wc_cellar",
+            "kind": "assembly"
+          },
+          "weight": 1
+        }
+      ],
+      "id": "campus_staff_houses"
     }
   ],
   "mapStyles": [
@@ -907,11 +1050,65 @@
         }
       },
       "id": "holdout_plant"
+    },
+    {
+      "bindings": {
+        "opening": {
+          "block": "air",
+          "role": "opening"
+        },
+        "posts": {
+          "block": "concrete",
+          "role": "support"
+        },
+        "sill": {
+          "block": "concrete",
+          "role": "support"
+        }
+      },
+      "id": "perimeter_gate"
+    }
+  ],
+  "roadProfiles": [
+    {
+      "id": "holdout_paved_road",
+      "surface": "laid_asphalt",
+      "widthMetres": 6
+    },
+    {
+      "id": "holdout_dirt_road",
+      "surface": "dirt",
+      "widthMetres": 4
+    },
+    {
+      "id": "holdout_track",
+      "surface": "dirt",
+      "widthMetres": 2.5
     }
   ],
   "scenarios": [
     {
       "anchors": [
+        {
+          "clearOf": [],
+          "end": 0,
+          "id": "road_in",
+          "kind": "exit",
+          "minDistance": 100,
+          "road": "paved",
+          "spawnMarginMetres": 4,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": [],
+          "end": 1,
+          "id": "road_out",
+          "kind": "exit",
+          "minDistance": 100,
+          "road": "paved",
+          "spawnMarginMetres": 4,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
         {
           "clearOf": ["woodland", "building"],
           "id": "roamers_1",
@@ -946,7 +1143,7 @@
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "north_road",
+          "id": "north_side",
           "kind": "edge",
           "minDistance": 100,
           "side": "n",
@@ -955,7 +1152,7 @@
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "east_road",
+          "id": "east_side",
           "kind": "edge",
           "minDistance": 100,
           "side": "e",
@@ -964,7 +1161,7 @@
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "south_road",
+          "id": "south_side",
           "kind": "edge",
           "minDistance": 100,
           "side": "s",
@@ -973,7 +1170,7 @@
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "west_road",
+          "id": "west_side",
           "kind": "edge",
           "minDistance": 100,
           "side": "w",
@@ -1030,11 +1227,1118 @@
         },
         {
           "cellMetres": 100,
+          "children": [
+            {
+              "at": [36, 82],
+              "id": "guardhouse",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "military_checkpoint_build"
+            },
+            {
+              "at": [84, 82],
+              "id": "watch_post",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "military_checkpoint_build"
+            },
+            {
+              "at": [16, 48],
+              "id": "barrack_west",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "military_barrack_block_build"
+            },
+            {
+              "at": [72.5, 48],
+              "id": "barrack_east",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "military_barrack_block_build"
+            },
+            {
+              "at": [42, 34],
+              "id": "command_post",
+              "rotation": 180,
+              "template": "military_command_post"
+            },
+            {
+              "at": [5, 5],
+              "id": "vehicle_shed",
+              "rotation": 90,
+              "template": "military_vehicle_shed"
+            },
+            {
+              "at": [24, 6],
+              "id": "vehicle_park",
+              "rotation": 0,
+              "template": "military_vehicle_park"
+            },
+            {
+              "at": [5, 35],
+              "id": "fuel_point",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "industry_fuel_store_build"
+            },
+            {
+              "at": [42, 6],
+              "id": "supply_depot",
+              "rotation": 180,
+              "style": "work_site_block",
+              "template": "military_supply_depot_build"
+            },
+            {
+              "at": [70, 9.5],
+              "id": "armoury",
+              "rotation": 180,
+              "template": "military_armoury"
+            },
+            {
+              "at": [71, 27],
+              "id": "arms_gate",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [67, 5],
+              "id": "arms_corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [87, 5],
+              "id": "arms_corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [87, 25],
+              "id": "arms_corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [67, 25],
+              "id": "arms_corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [71, 5],
+              "id": "arms_north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [79, 5],
+              "id": "arms_north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [79, 28.5],
+              "id": "arms_south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [67, 9],
+              "id": "arms_west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [67, 17],
+              "id": "arms_west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [90.5, 9],
+              "id": "arms_east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [90.5, 17],
+              "id": "arms_east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 94],
+              "id": "main_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [28, 0],
+              "id": "motor_pool_gate",
+              "part": "gate",
+              "rotation": 0,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [0, 0],
+              "id": "corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [92, 0],
+              "id": "corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [92, 92],
+              "id": "corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [0, 92],
+              "id": "corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [4, 0],
+              "id": "north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 0],
+              "id": "north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 0],
+              "id": "north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 0],
+              "id": "north_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 0],
+              "id": "north_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 0],
+              "id": "north_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 0],
+              "id": "north_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 0],
+              "id": "north_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 0],
+              "id": "north_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [84, 0],
+              "id": "north_11",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [4, 95.5],
+              "id": "south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 95.5],
+              "id": "south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 95.5],
+              "id": "south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 95.5],
+              "id": "south_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 95.5],
+              "id": "south_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 95.5],
+              "id": "south_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 95.5],
+              "id": "south_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 95.5],
+              "id": "south_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 95.5],
+              "id": "south_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [84, 95.5],
+              "id": "south_11",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 4],
+              "id": "west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 12],
+              "id": "west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 20],
+              "id": "west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 28],
+              "id": "west_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 36],
+              "id": "west_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 44],
+              "id": "west_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 52],
+              "id": "west_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 60],
+              "id": "west_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 68],
+              "id": "west_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 76],
+              "id": "west_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 84],
+              "id": "west_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 4],
+              "id": "east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 12],
+              "id": "east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 20],
+              "id": "east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 28],
+              "id": "east_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 36],
+              "id": "east_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 44],
+              "id": "east_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 52],
+              "id": "east_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 60],
+              "id": "east_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 68],
+              "id": "east_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 76],
+              "id": "east_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 84],
+              "id": "east_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            }
+          ],
+          "distance": {
+            "curve": [[250, 0], [350, 1], [800, 1]],
+            "from": "shelter"
+          },
+          "id": "military_complex",
+          "kind": "compound",
+          "occupants": {
+            "actors": [
+              {
+                "actor": "military_shambler",
+                "weight": 4
+              },
+              {
+                "actor": "shambler",
+                "weight": 2
+              },
+              {
+                "actor": "runner",
+                "weight": 2
+              },
+              {
+                "actor": "acid_zombie",
+                "weight": 1
+              },
+              {
+                "actor": "brute_shambler",
+                "weight": 1
+              }
+            ],
+            "count": [8, 14]
+          },
+          "size": [96, 96]
+        },
+        {
+          "cellMetres": 100,
+          "children": [
+            {
+              "at": [35, 82],
+              "id": "lodge",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "military_checkpoint_build"
+            },
+            {
+              "at": [6, 74],
+              "id": "staff_house_south",
+              "pool": "campus_staff_houses",
+              "rotation": 90
+            },
+            {
+              "at": [6, 60],
+              "id": "staff_house_north",
+              "pool": "campus_staff_houses",
+              "rotation": 90
+            },
+            {
+              "at": [66, 66],
+              "id": "clinic",
+              "rotation": 270,
+              "style": "work_site_render",
+              "template": "medical_clinic_build"
+            },
+            {
+              "at": [30, 46],
+              "id": "laboratory_west",
+              "rotation": 90,
+              "style": "work_site_render",
+              "template": "laboratory_field_station_build"
+            },
+            {
+              "at": [60, 46],
+              "id": "laboratory_east",
+              "rotation": 270,
+              "style": "work_site_render",
+              "template": "laboratory_field_station_build"
+            },
+            {
+              "at": [76, 6],
+              "id": "generator",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "industry_fuel_store_build"
+            },
+            {
+              "at": [76, 17],
+              "id": "workshop",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "industry_machine_shop_build"
+            },
+            {
+              "at": [70, 40],
+              "id": "stores",
+              "rotation": 0,
+              "style": "work_site_block",
+              "template": "industry_goods_shed_build"
+            },
+            {
+              "at": [2, 4],
+              "id": "holding_pen",
+              "rotation": 0,
+              "template": "campus_holding_pen"
+            },
+            {
+              "at": [10, 33],
+              "id": "specimen_pens",
+              "rotation": 90,
+              "template": "campus_specimen_pens"
+            },
+            {
+              "at": [38, 10],
+              "id": "closed_laboratory",
+              "rotation": 180,
+              "style": "work_site_render",
+              "template": "laboratory_research_block_build"
+            },
+            {
+              "at": [44, 35],
+              "id": "laboratory_gate",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [63.5, 17],
+              "id": "laboratory_service_door",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_doorway"
+            },
+            {
+              "at": [32, 5],
+              "id": "laboratory_corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [60, 5],
+              "id": "laboratory_corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [60, 33],
+              "id": "laboratory_corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [32, 33],
+              "id": "laboratory_corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [36, 5],
+              "id": "laboratory_north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [44, 5],
+              "id": "laboratory_north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [52, 5],
+              "id": "laboratory_north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [36, 36.5],
+              "id": "laboratory_south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [52, 36.5],
+              "id": "laboratory_south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [32, 9],
+              "id": "laboratory_west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [32, 17],
+              "id": "laboratory_west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [32, 25],
+              "id": "laboratory_west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [63.5, 9],
+              "id": "laboratory_east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [63.5, 25],
+              "id": "laboratory_east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [44, 94],
+              "id": "main_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [86, 28],
+              "id": "service_gate",
+              "part": "gate",
+              "rotation": 90,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [0, 0],
+              "id": "corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [84, 0],
+              "id": "corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [84, 92],
+              "id": "corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [0, 92],
+              "id": "corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [4, 0],
+              "id": "north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 0],
+              "id": "north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 0],
+              "id": "north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 0],
+              "id": "north_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 0],
+              "id": "north_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 0],
+              "id": "north_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 0],
+              "id": "north_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 0],
+              "id": "north_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 0],
+              "id": "north_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 0],
+              "id": "north_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [4, 95.5],
+              "id": "south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 95.5],
+              "id": "south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 95.5],
+              "id": "south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 95.5],
+              "id": "south_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 95.5],
+              "id": "south_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 95.5],
+              "id": "south_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 95.5],
+              "id": "south_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 95.5],
+              "id": "south_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 95.5],
+              "id": "south_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 4],
+              "id": "west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 12],
+              "id": "west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 20],
+              "id": "west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 28],
+              "id": "west_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 36],
+              "id": "west_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 44],
+              "id": "west_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 52],
+              "id": "west_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 60],
+              "id": "west_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 68],
+              "id": "west_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 76],
+              "id": "west_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 84],
+              "id": "west_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 4],
+              "id": "east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 12],
+              "id": "east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 20],
+              "id": "east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 36],
+              "id": "east_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 44],
+              "id": "east_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 52],
+              "id": "east_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 60],
+              "id": "east_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 68],
+              "id": "east_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 76],
+              "id": "east_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 84],
+              "id": "east_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            }
+          ],
+          "distance": {
+            "curve": [[250, 0], [350, 1], [800, 1]],
+            "from": "shelter"
+          },
+          "id": "research_campus",
+          "kind": "compound",
+          "occupants": {
+            "actors": [
+              {
+                "actor": "medic_shambler",
+                "weight": 4
+              },
+              {
+                "actor": "crawler",
+                "weight": 2
+              },
+              {
+                "actor": "shambler",
+                "weight": 1
+              },
+              {
+                "actor": "acid_zombie",
+                "weight": 1
+              }
+            ],
+            "count": [4, 8]
+          },
+          "size": [88, 96]
+        },
+        {
+          "gridMetres": 4,
+          "id": "roads",
+          "kind": "roads",
+          "roads": [
+            {
+              "id": "paved",
+              "joins": [
+                {
+                  "along": [0.25, 0.75],
+                  "kind": "through"
+                }
+              ],
+              "maxGrade": 0.10000000000000001,
+              "profile": "holdout_paved_road"
+            },
+            {
+              "id": "dirt",
+              "joins": [
+                {
+                  "ask": "shelter",
+                  "kind": "ask"
+                },
+                {
+                  "ask": "military_complex",
+                  "kind": "ask"
+                },
+                {
+                  "ask": "research_campus",
+                  "kind": "ask"
+                }
+              ],
+              "maxGrade": 0.16,
+              "profile": "holdout_dirt_road"
+            }
+          ]
+        },
+        {
+          "cellMetres": 100,
           "id": "land",
           "kind": "fill",
           "mix": [
             {
-              "count": 5,
+              "count": 3,
               "distance": {
                 "curve": [[250, 0], [350, 1], [800, 1]],
                 "from": "shelter"
@@ -1143,7 +2447,7 @@
             }
           ],
           "rest": {
-            "emptyShare": 0.29999999999999999,
+            "emptyShare": 0.10000000000000001,
             "occupants": {
               "actors": [
                 {
@@ -1160,6 +2464,25 @@
             },
             "pool": "holdout_small_finds"
           }
+        },
+        {
+          "gridMetres": 4,
+          "id": "tracks",
+          "kind": "roads",
+          "roads": [
+            {
+              "id": "tracks",
+              "joins": [
+                {
+                  "ask": "land",
+                  "kind": "fill",
+                  "share": 0.29999999999999999
+                }
+              ],
+              "maxGrade": 0.25,
+              "profile": "holdout_track"
+            }
+          ]
         }
       ],
       "body": "player",
@@ -1170,6 +2493,80 @@
         "z1": 756
       },
       "compression": "player",
+      "cover": {
+        "breakup": {
+          "heightMetres": 1.5,
+          "slope": 0.02,
+          "waterMetres": 4,
+          "wavelengthMetres": 60
+        },
+        "rules": [
+          {
+            "classes": ["wetland"],
+            "id": "shore",
+            "when": {
+              "waterMetres": {
+                "below": 12
+              }
+            }
+          },
+          {
+            "classes": ["rock"],
+            "id": "crests",
+            "when": {
+              "heightMetres": {
+                "atLeast": 9
+              }
+            }
+          },
+          {
+            "classes": ["rock"],
+            "id": "cliffs",
+            "when": {
+              "slope": {
+                "atLeast": 0.20000000000000001
+              }
+            }
+          },
+          {
+            "classes": ["forest"],
+            "id": "upland",
+            "when": {
+              "heightMetres": {
+                "atLeast": 4
+              },
+              "slope": {
+                "atLeast": 0.10000000000000001
+              }
+            }
+          },
+          {
+            "classes": ["scrub", "heath"],
+            "id": "shoulders",
+            "splitWavelengthMetres": 70,
+            "when": {
+              "heightMetres": {
+                "atLeast": 4
+              }
+            }
+          },
+          {
+            "classes": ["mixed_woodland"],
+            "id": "slopes",
+            "when": {
+              "slope": {
+                "atLeast": 0.040000000000000001
+              }
+            }
+          },
+          {
+            "classes": ["pasture", "fallow"],
+            "id": "floors",
+            "splitWavelengthMetres": 90
+          }
+        ],
+        "slopeStepMetres": 4
+      },
       "decalLimit": 48,
       "ground": 21,
       "guarantee": {
@@ -1325,7 +2722,7 @@
             }
           }
         ],
-        "edges": ["north_road", "east_road", "south_road", "west_road"],
+        "edges": ["north_side", "east_side", "south_side", "west_side", "road_in", "road_out"],
         "horizonGameHours": 8760,
         "roster": [
           {
@@ -1404,25 +2801,7 @@
             "threat": 240
           }
         ]
-      },
-      "woodlands": [
-        {
-          "polygon": [[-480, -450], [-80, -440], [40, -220], [-90, 80], [-440, 180]],
-          "profile": "woodland"
-        },
-        {
-          "polygon": [[160, -360], [470, -420], [480, 320], [240, 400], [100, 120]],
-          "profile": "woodland"
-        },
-        {
-          "polygon": [[-340, -260], [-40, -260], [-40, -40], [-340, -40]],
-          "profile": "meadow"
-        },
-        {
-          "polygon": [[200, 40], [400, 40], [400, 220], [200, 220]],
-          "profile": "meadow"
-        }
-      ]
+      }
     }
   ],
   "starts": [
@@ -1656,6 +3035,1002 @@
       "startTimeGameTimeOfDay": "10:00",
       "storeys": 1,
       "wounds": []
+    }
+  ],
+  "templates": [
+    {
+      "id": "chain_link_fence_panel",
+      "layers": [
+        ["................"],
+        ["pfffffffpfffffff"],
+        ["pfffffffpfffffff"],
+        ["pfffffffpfffffff"],
+        ["pfffffffpfffffff"],
+        ["p.......p......."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "f": "chain_link",
+        "p": "concrete"
+      },
+      "size": [16, 6, 1]
+    },
+    {
+      "id": "chain_link_fence_corner",
+      "layers": [
+        ["........", "........", "........", "........", "........", "........", "........", "........"],
+        ["pfffffff", "f.......", "f.......", "f.......", "f.......", "f.......", "f.......", "f......."],
+        ["pfffffff", "f.......", "f.......", "f.......", "f.......", "f.......", "f.......", "f......."],
+        ["pfffffff", "f.......", "f.......", "f.......", "f.......", "f.......", "f.......", "f......."],
+        ["pfffffff", "f.......", "f.......", "f.......", "f.......", "f.......", "f.......", "f......."],
+        ["p.......", "........", "........", "........", "........", "........", "........", "........"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "f": "chain_link",
+        "p": "concrete"
+      },
+      "size": [8, 6, 8]
+    },
+    {
+      "id": "concrete_wall_panel",
+      "layers": [
+        ["................"],
+        ["wwwwwwwwwwwwwwww"],
+        ["wwwwwwwwwwwwwwww"],
+        ["wwwwwwwwwwwwwwww"],
+        ["wwwwwwwwwwwwwwww"],
+        ["wwwwwwwwwwwwwwww"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "w": "concrete"
+      },
+      "size": [16, 6, 1]
+    },
+    {
+      "id": "concrete_wall_corner",
+      "layers": [
+        ["........", "........", "........", "........", "........", "........", "........", "........"],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."],
+        ["wwwwwwww", "w.......", "w.......", "w.......", "w.......", "w.......", "w.......", "w......."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "w": "concrete"
+      },
+      "size": [8, 6, 8]
+    },
+    {
+      "id": "concrete_wall_doorway",
+      "layers": [
+        ["................"],
+        ["wwwwww....wwwwww"],
+        ["wwwwww....wwwwww"],
+        ["wwwwww....wwwwww"],
+        ["wwwwww....wwwwww"],
+        ["wwwwww....wwwwww"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "w": "concrete"
+      },
+      "size": [16, 6, 1]
+    },
+    {
+      "access": {
+        "entrance": [8, 1, 20],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "id": "military_vehicle_park",
+      "layers": [
+        [
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ],
+        [
+          "..............................",
+          "..............................",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH.........HHHHHH",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          "..............................",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH..........HHHHHH.......",
+          "..............................",
+          ".............................."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "palette": {
+        ".": "air",
+        "H": {
+          "furniture": "site_hulk_cargo_truck"
+        },
+        "a": "asphalt",
+        "h": {
+          "furniture": "site_hulk_tactical"
+        }
+      },
+      "size": [30, 7, 44]
+    },
+    {
+      "access": {
+        "entrance": [22, 1, 19],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "id": "campus_specimen_pens",
+      "layers": [
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "............................................",
+          "............................................",
+          "..ccccccccccccccccccccccccccccccccccccccccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c...r...c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c...r...c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccccccccccccccccccccccccccccccccccccccccc."
+        ],
+        [
+          "............................................",
+          "............................................",
+          "..ccccccccccccccccccccccccccccccccccccccccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccccccccccccccccccccccccccccccccccccccccc."
+        ],
+        [
+          "............................................",
+          "............................................",
+          "..ccccccccccccccccccccccccccccccccccccccccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccccccccccccccccccccccccccccccccccccccccc."
+        ],
+        [
+          "............................................",
+          "............................................",
+          "..ccccccccccccccccccccccccccccccccccccccccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "............................................",
+          "..ccc...ccccc...ccccc...ccccc...ccccc...ccc.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..c.......c.......c.......c.......c.......c.",
+          "..ccccccccccccccccccccccccccccccccccccccccc."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier2",
+        "usage": ["Medical"]
+      },
+      "palette": {
+        ".": "air",
+        "c": "chain_link",
+        "k": "concrete",
+        "r": {
+          "chance": 0.5,
+          "spawn": "crawler"
+        }
+      },
+      "size": [44, 5, 32]
+    },
+    {
+      "access": {
+        "entrance": [28, 1, 56],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "id": "campus_holding_pen",
+      "layers": [
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kgggggggggggggggggggggggggggggggggggggggggggggggggggggggk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "fffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f...................ccccccccccccccccc...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c.......A.......c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................ccccccc...ccccccc...................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "fffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          ".........................................................",
+          "........................................................."
+        ],
+        [
+          "fffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f...................ccccccccccccccccc...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................ccccccc...ccccccc...................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "fffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          ".........................................................",
+          "........................................................."
+        ],
+        [
+          "fffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f...................ccccccccccccccccc...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................c...............c...................f",
+          "f...................ccccccc...ccccccc...................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "f.......................................................f",
+          "fffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          ".........................................................",
+          "........................................................."
+        ],
+        [
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          "....................ccccccccccccccccc....................",
+          "....................c...............c....................",
+          "....................c...............c....................",
+          "....................c...............c....................",
+          "....................c...............c....................",
+          "....................c...............c....................",
+          "....................c...............c....................",
+          "....................c...............c....................",
+          "....................c...............c....................",
+          "....................c...............c....................",
+          "....................c...............c....................",
+          "....................c...............c....................",
+          "....................c...............c....................",
+          "....................c...............c....................",
+          "....................ccccccc...ccccccc....................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          "........................................................."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier2",
+        "usage": ["Medical"]
+      },
+      "palette": {
+        ".": "air",
+        "A": {
+          "chance": 0.5,
+          "spawn": "amalgam"
+        },
+        "c": "chain_link",
+        "f": "chain_link",
+        "g": {
+          "ground": true
+        },
+        "k": "concrete"
+      },
+      "size": [57, 5, 57]
     }
   ]
 }

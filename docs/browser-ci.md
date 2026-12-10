@@ -5,7 +5,7 @@ read_if:
   - you change what content a browser stage page builds or the intake it calls
   - you investigate a render-progress wait, reinstate a quarantined browser case, or rename its environment gate
   - you change a pixel stage's viewport, screenshot crop, or brightness measurement
-  - you change how the Deadvox unit suite is split across CI jobs or the bound on a shard
+  - you change how the Deadvox unit suite or its gated slow suite is split across CI jobs or the bound on a shard
   - a browser step shows a time-limit warning, or you change when that warning fires
   - you change how the main first-mesh reference sets up the base revision, or its shard's bound
   - you change how browser shards install, or what `npm run setup` runs
@@ -39,6 +39,10 @@ A screenshot clip reduces the captured image, not the WebGL frame drawn by softw
 A timeout while waiting for new rendered frames does not distinguish incomplete render work from delayed observation. Preserve callback progress and elapsed time at the failure boundary, before teardown removes the evidence, and log the same observation on success for comparison. See `packages/deadvox/test/browser/stairs.mjs`, `postFrameProgress`.
 
 Camo pointer lock and route completion must also remain observable independently of the next rendered frame: software rendering can delay a poll after the work is complete. Phase entry logs identify a wait even if the enclosing stage deadline terminates the process. See `packages/deadvox/test/browser/stairs.mjs`, `timePhase`, and `packages/presentation/src/ui/skyRoutePanel.ts`, `createSkyRoutePanel`.
+
+## Slow suite shards
+
+The gated slow suite (`AGENTS.md`, "Tests") is split with the same Vitest file shards as the unit suite, because one job over it outgrew its time limit as world tests moved behind the gate (#2435), and a slow run is split rather than given a larger limit. Its cases carry no per-test timer, so the job limit is a shard's only bound, and the unit shards' rule sizes it: keep the slowest shard's measured time near half the limit and add shards rather than raise the limit. Because the hash split balances file counts, not run times, heavy files can share a shard; and no shard count can shorten a shard below its slowest file, so a file that nears half the limit on its own is split instead (#2453). Shards do not fail fast, so a red shard leaves the others' results standing. See `.github/workflows/slow-tests.yml`, `deadvox`.
 
 ## Setup install
 

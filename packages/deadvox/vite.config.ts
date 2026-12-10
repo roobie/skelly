@@ -179,9 +179,11 @@ function bundledModListPlugin() {
 // slow-test workflow; `AGENTS.md`, "Tests" says why. These files are slow throughout. A file that also holds fast
 // tests keeps them in the default run and gates its slow cases with test/sweeps.ts, `sweepGroup`.
 const SLOW_TEST_FILES = [
+  'test/exploredSaveBudget.test.ts',
   'test/gauntletHqThreat.test.ts',
   'test/gauntletLoot.test.ts',
   'test/gauntletRoutes.test.ts',
+  'test/holdoutRoads.test.ts',
   'test/holdoutSave.test.ts',
   'test/playtestLootChart.test.ts',
   'test/scenarioCertificate.test.ts',

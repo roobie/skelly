@@ -900,7 +900,7 @@ describe('session movement consequences', () => {
       eye: 1.7,
       walk: 2.4,
       movement: { sidewaysSpeedScale: 0.3, backwardSpeedScale: 0.2 },
-      crouch: { speedMetresPerSimSecond: 0.8, eyeDropMetres: 0.8, bodyHeightMetres: 1.1 },
+      crouch: { speedMetresPerSimSecond: 0.8, bodyHeightMetres: 1.1 },
     };
     const baselinePolicy = [...registry.combatPolicy.values()].find((entry) => entry.capability === 'player')!;
     const policy = { ...baselinePolicy, aim: { ...baselinePolicy.aim!, maxOffsetRadians: 0.03 } };
@@ -1681,10 +1681,12 @@ describe('clearing a downed shambler', () => {
       // Still running as it is about to end, with the body beyond reach.
       (session: Session, actor: Actor) => {
         expect(session.queue.busy).toBe(true);
+        const { blockSize } = makeScale(0.5);
         const player = {
           inventory: session.inventory,
           position: session.body.pos,
-          blockSize: makeScale(0.5).blockSize,
+          blockSize,
+          chestHeightMetres: (session.chest()[1] - session.body.pos[1]) * blockSize,
           clock: session.sim.clock,
         };
         expect(bodyDistance(player, session.inventory.downedBodyProxy(actor))).toBeGreaterThan(

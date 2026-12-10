@@ -143,9 +143,11 @@ import {
   playerHeading,
   playerHeldSeatFrame,
   playerLookPose,
+  settledEyeMetres,
 } from '../core/playerLookPose.ts';
 import type { PlayerStance, StanceToggle } from '../core/playerStance.ts';
 import type { StanceTransitionState } from '../core/playerState.ts';
+import { playerTuning } from '../core/playerTuning.ts';
 import { pryPlan } from '../core/prying.ts';
 import { RampGround, slopeRays } from '../core/rampGround.ts';
 import { Rng } from '../core/random.ts';
@@ -154,7 +156,9 @@ import {
   bindReach,
   pileDistance as distanceToPile,
   furnitureDistance,
+  reachOrigin,
   reachTuning,
+  stanceChests,
   vehicleDistance,
 } from '../core/reach.ts';
 import type { ReadRequest } from '../core/readable.ts';
@@ -172,7 +176,7 @@ import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
 import type { ColumnSource } from '../core/site.ts';
 import { siteGenerationOf } from '../core/sitePalette.ts';
-import { type PlacedPowerDevice, SitePower } from '../core/sitePower.ts';
+import { type CableOperation, type PlacedPowerDevice, type PowerControl, SitePower } from '../core/sitePower.ts';
 import {
   firearmShotPracticeSkill,
   firearmSteadinessSkill,
@@ -238,7 +242,6 @@ import {
   movementPace,
   physicsFor,
   playerSenseTuning,
-  playerTuning,
   restorePlayer,
   snapshotPlayer,
   steer,
@@ -675,9 +678,6 @@ interface RestoredLook {
   walk: boolean;
 }
 
-const resolvePlayerEyeHeight = (unconscious: boolean, proneHeight: number, eye: number): number =>
-  unconscious ? proneHeight : eye;
-
 const movementIntent = (refusal: string | undefined, intent: MoveIntent): MoveIntent => (refusal ? IDLE : intent);
 
 const playerMovementForIntent = (moving: MoveIntent, stance: PlayerStance, sprinting: boolean): PlayerMovement => {
@@ -845,6 +845,25 @@ const sessionClock = ({ restore, start }: SessionOptions, ratio: number): ClockS
   return saved ? continueClock(saved.clock, saved.time, ratio) : { ratio, start };
 };
 
+/** A cable operation at a piece the player reaches and may use. */
+const workCable = (
+  power: SitePower,
+  inventory: Inventory,
+  entity: BlockEntity,
+  operation: CableOperation,
+): string | undefined => {
+  const { registry } = inventory;
+  if (operation.operation === 'connect') {
+    return power.connectCable(entity);
+  }
+  if (operation.operation === 'payOut') {
+    // The cable is paid out from what the player carries, never from a pile or another piece.
+    const item = inventory.carriedByUid(operation.itemUid);
+    return item ? power.payOutCable(entity, item) : coreMessage(registry, 'gone');
+  }
+  return power.takeUpCable(entity, operation.itemUid);
+};
+
 const createSessionPower = (
   options: SessionOptions,
   sim: Simulation,
@@ -852,21 +871,23 @@ const createSessionPower = (
   arrived: (origin: Readonly<Vec3>) => boolean,
 ): SitePower | undefined => {
   const saved = options.restore?.world.power;
-  if (!options.powerDevices?.length) {
+  // A site without authored power still has it where its content has powered pieces, since the player can build one.
+  if (![...options.registry.furniture.values()].some((def) => def.power !== undefined)) {
     if (saved) {
-      throw new Error('Saved power has no authored devices');
+      throw new Error('Saved power has no powered pieces');
     }
     return undefined;
   }
   if (options.restore && !saved) {
-    throw new Error('Save is missing authored power state');
+    throw new Error('Save is missing power state');
   }
   const power = new SitePower({
     registry: options.registry,
     inventory,
     arrived,
-    devices: options.powerDevices,
+    devices: options.powerDevices ?? [],
     clock: sim.clock,
+    blockSize: options.scale.blockSize,
     cycle: requireDayCycle(options.registry),
     ...(saved ? { saved } : {}),
   });
@@ -935,6 +956,9 @@ export const createSession = (options: SessionOptions) => {
   const senseTuning = playerSenseTuning(registry);
   let playerStance: PlayerStance = restoredPlayer?.stance ?? 'standing';
   let body: Body = restoredPlayer?.body ?? createPlayerBody(scale, options.spawn, Player);
+  const chests = stanceChests(registry);
+  /** The chest the stance holds, resolved whenever the stance moves so every reach and noise reads it for free. */
+  let playerChestMetres = chests[playerStance];
   const createStanceController = (settled: PlayerStance, restoredTransition: StanceTransitionState | null = null) =>
     new StanceController(
       settled,
@@ -956,8 +980,9 @@ export const createSession = (options: SessionOptions) => {
           const shape = physics.shapeOf?.(candidate) ?? physics.terrainShapeOf?.(candidate);
           return !(shape?.overlapsTerrain(candidate.pos) ?? bodyOverlapsTerrain(candidate, physicalSolid));
         },
-        apply: (height) => {
+        apply: (height, at) => {
           body.height = height;
+          playerChestMetres = at((stance) => chests[stance]);
         },
         blocked: (to) =>
           (options.refusal ?? options.notice)(to === 'standing' ? text.play.noRoomToStand : text.play.noRoomToCrouch),
@@ -1099,6 +1124,9 @@ export const createSession = (options: SessionOptions) => {
     get clock() {
       return sim.clock;
     },
+    get chestHeightMetres() {
+      return playerChestMetres;
+    },
     obstacles: {
       isSolid: (x: number, y: number, z: number) => physicalSolid(x, y, z),
       isSolidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) =>
@@ -1152,11 +1180,7 @@ export const createSession = (options: SessionOptions) => {
     return undefined;
   };
   const pileDistance = (pos: Vec3) => distanceToPile(body.pos, pos, s);
-  const chest = (): Vec3 => [
-    body.pos[0],
-    body.pos[1] + reachTuning(inventory.registry).chestHeightMetres / s,
-    body.pos[2],
-  ];
+  const chest = (): Vec3 => reachOrigin(reachPlayer);
   const entityDistance = (entity: BlockEntity) => furnitureDistance(reachPlayer, entity);
 
   const bodyTuning = playerBodyTuning(registry, options.scenario?.body);
@@ -1537,12 +1561,10 @@ export const createSession = (options: SessionOptions) => {
   };
   const soleLiftMetres = (): number =>
     stanceController.value((stance) => wornSoleLiftMetres(registry, inventory.worn, stance));
+  /** Knockout drops the body prone, so it sees from the settled prone eye whatever the look last held. */
+  const unconsciousEyeMetres = settledEyeMetres(claimed(registry.figures, 'player')!, registry.models, 'prone');
   const playerEyeHeightMetres = (): number =>
-    resolvePlayerEyeHeight(
-      sim.body.unconscious,
-      sim.body.tuning.proneEyeHeightMetres,
-      (playerEye()[1] - body.pos[1]) * s,
-    );
+    sim.body.unconscious ? unconsciousEyeMetres : (playerEye()[1] - body.pos[1]) * s;
   /** Where the player's figure stands: its body's feet raised by the worn soles. */
   const figureFeet = (): Vec3 => [body.pos[0], body.pos[1] + soleLiftMetres() / s, body.pos[2]];
   /** The sampled input's look at the player tick. */
@@ -1806,6 +1828,7 @@ export const createSession = (options: SessionOptions) => {
       lit: carriedLight !== undefined,
       lightSeenFrom: carriedLight?.seenFrom ?? 40,
       eyeHeightMetres,
+      chestHeightMetres: playerChestMetres,
       sunlit: isSunExposedAt(playerLightHeight, hour),
       lightSources,
       lightPlace: lightPlaceQuery(lightSources),
@@ -2439,7 +2462,10 @@ export const createSession = (options: SessionOptions) => {
       return [x + 0.5, y + 0.25, z + 0.5];
     }
     if (
-      (location?.kind === 'furniture' || location?.kind === 'pieceWork' || location?.kind === 'housing') &&
+      (location?.kind === 'furniture' ||
+        location?.kind === 'pieceWork' ||
+        location?.kind === 'housing' ||
+        location?.kind === 'cable') &&
       !location.entity.carried
     ) {
       const [x, y, z] = location.entity.pos;
@@ -3490,6 +3516,10 @@ export const createSession = (options: SessionOptions) => {
   };
   bindCutting();
   const power = createSessionPower(options, sim, inventory, columnSupply.arrived);
+  /** Throws a piece's switch now; the player's control and a start's `switchedOn` both switch through it. */
+  const throwSwitch = (site: SitePower, control: PowerControl, enabled: boolean): void => {
+    site.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
+  };
   const lampReach = new LampReachCache(
     { world, entities, occluders: vehicleLight, isSightBlocking: isOpaque },
     isLightBlocking,
@@ -3666,8 +3696,24 @@ export const createSession = (options: SessionOptions) => {
       if (refusal) {
         return refusal;
       }
-      power.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
+      throwSwitch(power, control, enabled);
       return undefined;
+    },
+    /**
+     * Pays a cable out from a piece, connects the one being paid out at another, or takes one up at either end; each
+     * at a piece the player reaches, so connecting needs both. A cable taken up goes to the first pocket with room,
+     * else a free hand.
+     */
+    cableControl: (operation: CableOperation): string | undefined => {
+      const entity = entities.byUid(operation.entityUid);
+      if (!(entity && power && inventory.canReachEntity(entity))) {
+        return coreMessage(registry, 'tooFar');
+      }
+      const refusal = entities.useRefusal(entity) ?? sim.body.actionRefusal;
+      if (refusal) {
+        return refusal;
+      }
+      return workCable(power, inventory, entity, operation);
     },
     chargerControl: (uid: number, operation: 'start' | 'stop'): string | undefined => {
       const entity = entities.byUid(uid);
@@ -4162,6 +4208,14 @@ export const createSession = (options: SessionOptions) => {
       body: sim.body,
       damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
       igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
+      switchOn: (furniture, at) => {
+        const control = power?.placedControl({ type: furniture, pos: at });
+        if (power && control) {
+          throwSwitch(power, control, true);
+          return;
+        }
+        return `no piece with a switch stands placed as "${furniture}" at ${at.join(',')}`;
+      },
     },
     restored !== undefined,
   );

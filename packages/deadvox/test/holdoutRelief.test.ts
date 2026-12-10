@@ -35,7 +35,7 @@ const inside = (rect: Rect, x: number, z: number): boolean =>
   x >= rect.x0 && x < rect.x1 && z >= rect.z0 && z < rect.z1;
 
 const builtGround = (registry: ReturnType<typeof startupContent>['registry'], seed: number, layout: SiteLayoutDef) =>
-  createAuthoredGround(layoutGround(registry, seed, layout, layoutPieces(registry, seed, layout)).data);
+  createAuthoredGround(layoutGround(registry, seed, layout, layoutPieces(registry, seed, layout)));
 
 /**
  * Whether a point is open land: a building or parked vehicle stands on its footprint and its apron holds that floor,
@@ -90,8 +90,7 @@ sweepGroup('Holdout relief', () => {
   it.each(SEEDS)('places every ask on a level, dry lot and reports no layout issue (seed %s)', (seed) => {
     const { registry, scenario } = holdout();
     const { layout } = composeLayout(seed, registry, scenario);
-    // Holdout's woodlands reach past its bounds on purpose, into the world around it.
-    expect(authoredLayoutIssues(layout, registry).filter(([path]) => !path.startsWith('.woodlands'))).toEqual([]);
+    expect(authoredLayoutIssues(layout, registry)).toEqual([]);
   });
 
   it.each(SEEDS)('keeps the edge band and the ground around the home calm (seed %s)', (seed) => {

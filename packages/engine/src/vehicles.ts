@@ -1,5 +1,6 @@
 export type { VehicleTyre } from './core/schema.ts';
-export { assembledVehicle, type PlacedFitting, rollingRadius } from './core/vehicleBlueprint.ts';
+export { seatedPose, stowedKit } from './core/stowage.ts';
+export { type AssembledVehicle, type PlacedFitting, rollingRadius } from './core/vehicleBlueprint.ts';
 export {
   couplingsOf,
   type DriveDemand,
@@ -7,6 +8,7 @@ export {
   type DrivePlan,
   type DriveRange,
   type DriveReading,
+  type DriveTopology,
   drivePlanOf,
   NEUTRAL_GEAR,
   Powertrain,
@@ -14,6 +16,7 @@ export {
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
 export {
+  buildDrive,
   type CarriedVehicle,
   copyVehicleWorkPlacement,
   type VehicleInstance,
@@ -28,6 +31,7 @@ export { fittedOpening } from './core/vehicleOpening.ts';
 export { VehicleParts } from './core/vehicleParts.ts';
 export { composePoses, invertPose, type RigidPose } from './core/vehiclePose.ts';
 export {
+  assembledBuild,
   placedFittings,
   projectVehicleParts,
   savedClock,

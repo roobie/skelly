@@ -155,7 +155,7 @@ lighting, refrigeration demand and charging demonstrate ordinary home systems ra
 than privileged test equipment. The generator switch saves fuel; the main breaker
 makes a blackout test possible without pretending solar and storage stop with the
 generator. See `mods/skelly.deadvox.scenario.test-house/templates-test-house.jsonnet`, `templates`, and
-`docs/electricity.md`, "Authored building wiring".
+`docs/electricity.md`, "Wiring".
 
 The showroom pavilion and its slot row belong in normal mode. A look request must work
 in the profile BR plays without debug keys, and a slot holds ordinary furniture that a
@@ -282,6 +282,11 @@ The tracked fighting vehicle has its own fixture for the same reason, and stands
 is too long for a bay. Open it with
 `?start-mod=skelly.deadvox.scenario.test-house.fighting-vehicle-look#{debug:true}`. See
 `mods/skelly.deadvox.scenario.test-house.fighting-vehicle-look/layouts.jsonnet`, `layouts`.
+
+The fire engine's stowed kit has its own fixture too, the engine parked in the same lot with every locker shutter up so
+the hung tools are in view at spawn. Open it with
+`?start-mod=skelly.deadvox.scenario.test-house.fire-engine-kit-look#{debug:true}`. See
+`mods/skelly.deadvox.scenario.test-house.fire-engine-kit-look/layouts.jsonnet`, `layouts`.
 
 The building and its ordinary furnishings stay in normal mode. Shared house power makes
 its lighting part of the same home, and roof access must not cross a vehicle bay. See

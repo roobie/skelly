@@ -22,6 +22,10 @@ local worn4x4 = {
 local plant = import 'holdout-plant.libsonnet';
 local home = import 'holdout-home.libsonnet';
 local destinations = import 'holdout-destinations.libsonnet';
+local perimeter = import 'holdout-perimeter.libsonnet';
+local militaryComplex = import 'holdout-military-complex.libsonnet';
+local researchCampus = import 'holdout-research-campus.libsonnet';
+local roads = import 'holdout-roads.libsonnet';
 // A few small groups walk the land between destinations, so the open ground is not safe by default.
 local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
 // A plant hand: enough mechanics to know the spares and fit any part the plant can fail on.
@@ -44,6 +48,10 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
   home: home,
   plant: plant,
   destinations: destinations,
+  perimeter: perimeter,
+  militaryComplex: militaryComplex,
+  researchCampus: researchCampus,
+  roads: roads,
   // A null director leaves the site with no waves, for looks that must not be cut short.
   scenario(director):: {
     id: 'holdout',
@@ -56,12 +64,22 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
     ground: 21,
     lootContext: context,
     settlementKind: 'rural',
-    woodlands: [
-      { polygon: [[-480, -450], [-80, -440], [40, -220], [-90, 80], [-440, 180]], profile: 'woodland' },
-      { polygon: [[160, -360], [470, -420], [480, 320], [240, 400], [100, 120]], profile: 'woodland' },
-      { polygon: [[-340, -260], [-40, -260], [-40, -40], [-340, -40]], profile: 'meadow' },
-      { polygon: [[200, 40], [400, 40], [400, 220], [200, 220]], profile: 'meadow' },
-    ],
+    // Land cover follows the relief below, so it differs per seed; see `packages/deadvox/docs/holdout.md`, "Land cover".
+    // The bands are sized to the relief's rises, cuts and grades. The calm ground round the home and along the edge
+    // lies flat at the site's ground, so it falls to the last rule: open land.
+    cover: {
+      slopeStepMetres: 4,
+      breakup: { wavelengthMetres: 60, heightMetres: 1.5, slope: 0.02, waterMetres: 4 },
+      rules: [
+        { id: 'shore', when: { waterMetres: { below: 12 } }, classes: ['wetland'] },
+        { id: 'crests', when: { heightMetres: { atLeast: 9 } }, classes: ['rock'] },
+        { id: 'cliffs', when: { slope: { atLeast: 0.2 } }, classes: ['rock'] },
+        { id: 'upland', when: { heightMetres: { atLeast: 4 }, slope: { atLeast: 0.1 } }, classes: ['forest'] },
+        { id: 'shoulders', when: { heightMetres: { atLeast: 4 } }, classes: ['scrub', 'heath'], splitWavelengthMetres: 70 },
+        { id: 'slopes', when: { slope: { atLeast: 0.04 } }, classes: ['mixed_woodland'] },
+        { id: 'floors', classes: ['pasture', 'fallow'], splitWavelengthMetres: 90 },
+      ],
+    },
     // Rolling hills cut by a valley or two, with a ridge line or two, ponds and a small lake in the hollows; see
     // `packages/deadvox/docs/holdout.md`, "Relief". A look that shrinks these bounds hides it, since its landforms are
     // sized to this land.
@@ -93,7 +111,13 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
         kind: 'place', id: 'plant_stores', template: plant.stores.id, supplies: ['plant_spares'],
         distance: { from: 'shelter', curve: [[0, 0], [20, 2], [80, 2], [150, 0]] },
       },
+      // The large sites take their whole cells before the fill draws the rest, in the order asked, and lean to the far
+      // cells as the great prizes in them do; see `packages/deadvox/docs/holdout.md`, "Large sites".
+      militaryComplex.ask(destinations.beyond(250, 350), destinations.cellMetres),
+      researchCampus.ask(destinations.beyond(250, 350), destinations.cellMetres),
+      roads.main('shelter', ['military_complex', 'research_campus']),
       destinations.fill,
+      roads.tracks(destinations.fill.id),
     ],
     guarantee: { plant_spares: 1 },
     population: {
@@ -101,13 +125,18 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
       roaming: [{ id: id, at: id, members: [3, 6] } for id in roamers],
     },
     anchors: [
+      // One arrival where the paved road leaves by each end, so some waves come in by the road. They resolve first, on
+      // the road itself, so the side anchors' wide margins keep off them.
+      { id: exit[0], kind: 'exit', road: 'paved', end: exit[1], minDistance: 100, clearOf: [], spawnMarginMetres: 4, woodlandDensityFloor: 0.1 }
+      for exit in [['road_in', 0], ['road_out', 1]]
+    ] + [
       { id: id, kind: 'open', minDistance: 200, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 }
       for id in roamers
     ] + [
       // One arrival per side. The wide margin keeps two neighbouring sides' anchors from resolving together by a shared
       // corner, so a draw among them picks between distinct approaches.
       { id: edge[0], kind: 'edge', side: edge[1], minDistance: 100, clearOf: ['woodland', 'building'], spawnMarginMetres: 40, woodlandDensityFloor: 0.1 }
-      for edge in [['north_road', 'n'], ['east_road', 'e'], ['south_road', 's'], ['west_road', 'w']]
+      for edge in [['north_side', 'n'], ['east_side', 'e'], ['south_side', 's'], ['west_side', 'w']]
     ],
     hordeCountBudget: 64,
     [if director != null then 'waves']: director,
