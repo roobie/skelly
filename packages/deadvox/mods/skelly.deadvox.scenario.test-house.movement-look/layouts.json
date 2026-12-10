@@ -6,8 +6,8 @@
         "hearing": 1,
         "hearingModel": {
           "alertCooldownSimSeconds": 60,
-          "bearingErrorRadians": 0.60999999999999999,
-          "chainChance": 0.34999999999999998,
+          "bearingErrorRadians": 0.61,
+          "chainChance": 0.35,
           "chainRadiusMetres": 8,
           "farMultiplier": 2,
           "hesitationSimSeconds": {
@@ -41,7 +41,7 @@
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
-          "innerMetres": 0.34999999999999998,
+          "innerMetres": 0.35,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
@@ -80,7 +80,7 @@
           "leashMetres": 12,
           "lookIntervalSimSeconds": {
             "max": 1.8,
-            "min": 0.80000000000000004
+            "min": 0.8
           },
           "obstacleWanderChance": 0.25,
           "obstacleWanderDistanceMetres": 10,
@@ -161,20 +161,20 @@
         "lurchSimSeconds": 1,
         "speedMultiplier": {
           "max": 1.2,
-          "min": 0.59999999999999998
+          "min": 0.6
         },
         "stumbleChancePerSimSecond": 0.16,
         "stumbleDecelerationMetresPerSimSecondSquared": 14,
         "stumbleDurationSimSeconds": {
           "max": 0.75,
-          "min": 0.55000000000000004
+          "min": 0.55
         },
-        "stumbleEaseSimSeconds": 0.20000000000000001,
-        "stumbleSpeedFraction": 0.040000000000000001,
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
         "swayDegrees": 25,
         "swayIntervalSimSeconds": {
-          "max": 1.1000000000000001,
-          "min": 0.69999999999999996
+          "max": 1.1,
+          "min": 0.7
         }
       },
       "damageResistance": {
@@ -253,8 +253,8 @@
       },
       "deathFall": "ragdoll",
       "dismember": {
-        "chance": 0.10000000000000001,
-        "headOnKillChance": 0.20000000000000001
+        "chance": 0.1,
+        "headOnKillChance": 0.2
       },
       "downed": {
         "dismember": {
@@ -271,7 +271,7 @@
       "figure": "slim-humanoid",
       "figureSeeds": [1, 2, 3, 4, 5, 6, 7, 8],
       "id": "runner",
-      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "jumpMetresPerSimSecond": 4.6761,
       "loot": "shambler_pockets",
       "model": "humanoid",
       "motion": {
@@ -372,7 +372,7 @@
       "severedSpurt": {
         "droplets": 14,
         "lifetimeRealSeconds": 4.5,
-        "partVelocityShare": 0.80000000000000004,
+        "partVelocityShare": 0.8,
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
@@ -383,7 +383,7 @@
         },
         {
           "bone": "spine",
-          "radius": 0.17000000000000001
+          "radius": 0.17
         },
         {
           "bone": "head",
@@ -391,35 +391,35 @@
         },
         {
           "bone": "upperArm.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.L",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.L",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "upperArm.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.R",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.R",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         }
       ],
       "sounds": {
@@ -435,11 +435,11 @@
             "exponent": 1
           }
         },
-        "chaseMetresPerSimSecond": 2.7999999999999998,
-        "crawlMetresPerSimSecond": 0.40000000000000002,
-        "wanderMetresPerSimSecond": 0.80000000000000004
+        "chaseMetresPerSimSecond": 2.8,
+        "crawlMetresPerSimSecond": 0.4,
+        "wanderMetresPerSimSecond": 0.8
       },
-      "stepLength": 0.80000000000000004
+      "stepLength": 0.8
     }
   ],
   "furniture": [
@@ -740,11 +740,11 @@
     {
       "aim": {
         "freeLook": {
-          "pitchLimitRadians": 0.65000000000000002,
+          "pitchLimitRadians": 0.65,
           "returnRadiansPerRealSecond": 5,
-          "yawLimitRadians": 1.3999999999999999
+          "yawLimitRadians": 1.4
         },
-        "lookSensitivityRadiansPerPixel": 0.0022000000000000001
+        "lookSensitivityRadiansPerPixel": 0.0022
       },
       "bodyMassKg": 70,
       "capability": "player",
@@ -760,20 +760,20 @@
         "stepDurabilityFraction": 0.25
       },
       "eye": 1.707899999167025,
-      "gravityMetresPerSimSecondSquared": 9.8100000000000005,
-      "halfWidth": 0.29999999999999999,
+      "gravityMetresPerSimSecondSquared": 9.81,
+      "halfWidth": 0.3,
       "height": 1.8278999967351555,
       "id": "player",
-      "jog": 4.2999999999999998,
-      "jump": 4.6760999999999999,
+      "jog": 4.3,
+      "jump": 4.6761,
       "jumpEffects": {
-        "maximumMetresPerSimSecond": 5.5999999999999996
+        "maximumMetresPerSimSecond": 5.6
       },
       "lean": {
         "enterSimSeconds": 0.22,
-        "movementSpeedScale": 0.65000000000000002,
-        "offsetMetres": 0.10000000000000001,
-        "returnSimSeconds": 0.17999999999999999,
+        "movementSpeedScale": 0.65,
+        "offsetMetres": 0.1,
+        "returnSimSeconds": 0.18,
         "rollDegrees": 12,
         "wallMarginMetres": 0.02
       },
@@ -781,29 +781,29 @@
         "handlingScale": 0.5,
         "heavy": 40000,
         "light": 20000,
-        "slowest": 0.59999999999999998
+        "slowest": 0.6
       },
       "movement": {
         "backwardSpeedScale": 0.5,
-        "sidewaysSpeedScale": 0.69999999999999996
+        "sidewaysSpeedScale": 0.7
       },
       "prone": {
-        "bodyHeightMetres": 0.59999999999999998,
+        "bodyHeightMetres": 0.6,
         "speedMetresPerSimSecond": 0.5
       },
       "reach": 4,
       "sprint": 6.5,
       "stanceChange": {
         "crouching": {
-          "prone": 0.34999999999999998,
-          "standing": 0.23999999999999999
+          "prone": 0.35,
+          "standing": 0.24
         },
         "prone": {
           "crouching": 2
         },
         "standing": {
-          "crouching": 0.29999999999999999,
-          "prone": 0.45000000000000001
+          "crouching": 0.3,
+          "prone": 0.45
         }
       },
       "stepHeight": 0.5,

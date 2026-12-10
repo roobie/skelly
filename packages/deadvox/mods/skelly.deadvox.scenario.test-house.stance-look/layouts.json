@@ -11,22 +11,22 @@
         "closeSound": "door_close",
         "detail": {
           "fields": [1, 1],
-          "frame": 0.059999999999999998,
+          "frame": 0.06,
           "handle": {
             "along": 0.5,
-            "fromFreeEdge": 0.14000000000000001,
+            "fromFreeEdge": 0.14,
             "kind": "ring",
-            "length": 0.14000000000000001,
-            "thickness": 0.017999999999999999
+            "length": 0.14,
+            "thickness": 0.018
           },
           "hardware": "#4a5053",
           "hinges": {
             "count": 2,
-            "length": 0.20000000000000001,
-            "width": 0.050000000000000003
+            "length": 0.2,
+            "width": 0.05
           },
-          "relief": 0.0080000000000000002,
-          "seam": 0.059999999999999998
+          "relief": 0.008,
+          "seam": 0.06
         },
         "handlingSimSeconds": 0.02,
         "hatch": true,
@@ -253,11 +253,11 @@
     {
       "aim": {
         "freeLook": {
-          "pitchLimitRadians": 0.65000000000000002,
+          "pitchLimitRadians": 0.65,
           "returnRadiansPerRealSecond": 5,
-          "yawLimitRadians": 1.3999999999999999
+          "yawLimitRadians": 1.4
         },
-        "lookSensitivityRadiansPerPixel": 0.0022000000000000001
+        "lookSensitivityRadiansPerPixel": 0.0022
       },
       "bodyMassKg": 70,
       "capability": "player",
@@ -273,17 +273,17 @@
         "stepDurabilityFraction": 0.25
       },
       "eye": 1.707899999167025,
-      "gravityMetresPerSimSecondSquared": 9.8100000000000005,
-      "halfWidth": 0.29999999999999999,
+      "gravityMetresPerSimSecondSquared": 9.81,
+      "halfWidth": 0.3,
       "height": 1.8278999967351555,
       "id": "player",
-      "jog": 4.2999999999999998,
-      "jump": 4.6760999999999999,
+      "jog": 4.3,
+      "jump": 4.6761,
       "lean": {
         "enterSimSeconds": 0.22,
-        "movementSpeedScale": 0.65000000000000002,
-        "offsetMetres": 0.10000000000000001,
-        "returnSimSeconds": 0.17999999999999999,
+        "movementSpeedScale": 0.65,
+        "offsetMetres": 0.1,
+        "returnSimSeconds": 0.18,
         "rollDegrees": 12,
         "wallMarginMetres": 0.02
       },
@@ -291,29 +291,29 @@
         "handlingScale": 0.5,
         "heavy": 40000,
         "light": 20000,
-        "slowest": 0.59999999999999998
+        "slowest": 0.6
       },
       "movement": {
         "backwardSpeedScale": 0.5,
-        "sidewaysSpeedScale": 0.69999999999999996
+        "sidewaysSpeedScale": 0.7
       },
       "prone": {
-        "bodyHeightMetres": 0.59999999999999998,
+        "bodyHeightMetres": 0.6,
         "speedMetresPerSimSecond": 0.5
       },
       "reach": 4,
       "sprint": 6.5,
       "stanceChange": {
         "crouching": {
-          "prone": 0.34999999999999998,
-          "standing": 0.23999999999999999
+          "prone": 0.35,
+          "standing": 0.24
         },
         "prone": {
           "crouching": 2
         },
         "standing": {
-          "crouching": 0.29999999999999999,
-          "prone": 0.45000000000000001
+          "crouching": 0.3,
+          "prone": 0.45
         }
       },
       "stepHeight": 0.5,

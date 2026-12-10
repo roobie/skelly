@@ -7,27 +7,27 @@
       },
       "breakable": true,
       "broken": {
-        "strength": 0.59999999999999998,
+        "strength": 0.6,
         "tint": "#685744"
       },
       "cracks": {
-        "branchChance": 0.34999999999999998,
+        "branchChance": 0.35,
         "branchSegmentShare": 0.5,
-        "branchStepFactor": 0.59999999999999998,
-        "branchSwingRadians": 0.78539816339744828,
+        "branchStepFactor": 0.6,
+        "branchSwingRadians": 0.7853981633974483,
         "color": "#1c1712",
-        "jitterRadians": 0.59999999999999998,
-        "opacity": 0.90000000000000002,
-        "rootSpreadBlocks": 0.14999999999999999,
+        "jitterRadians": 0.6,
+        "opacity": 0.9,
+        "rootSpreadBlocks": 0.15,
         "segments": 5,
         "steps": [
           {
             "from": 0,
-            "reach": 0.34999999999999998
+            "reach": 0.35
           },
           {
-            "from": 0.40000000000000002,
-            "reach": 0.69999999999999996
+            "from": 0.4,
+            "reach": 0.7
           },
           {
             "from": 0.75,
@@ -37,8 +37,8 @@
         "strandLengthBlocks": 0.5,
         "strandSpacingJitter": 0.25,
         "strands": 3,
-        "tipWidthFactor": 0.40000000000000002,
-        "widthBlocks": 0.035000000000000003
+        "tipWidthFactor": 0.4,
+        "widthBlocks": 0.035
       },
       "crumblesUnderLoad": false,
       "durability": 30,
@@ -49,15 +49,15 @@
       "massKg": 180,
       "minimumStrength": 2,
       "resistance": {
-        "acid": 0.40000000000000002,
+        "acid": 0.4,
         "blast": 0,
         "blunt": 0,
         "breach": 0,
         "crush": 0,
-        "cut": 0.10000000000000001,
-        "fragment": 0.40000000000000002,
+        "cut": 0.1,
+        "fragment": 0.4,
         "heat": 1,
-        "pierce": 0.40000000000000002
+        "pierce": 0.4
       },
       "rubble": [
         {
@@ -76,27 +76,27 @@
       },
       "breakable": true,
       "broken": {
-        "strength": 0.59999999999999998,
+        "strength": 0.6,
         "tint": "#827b71"
       },
       "cracks": {
-        "branchChance": 0.34999999999999998,
+        "branchChance": 0.35,
         "branchSegmentShare": 0.5,
-        "branchStepFactor": 0.59999999999999998,
-        "branchSwingRadians": 0.78539816339744828,
+        "branchStepFactor": 0.6,
+        "branchSwingRadians": 0.7853981633974483,
         "color": "#1c1712",
-        "jitterRadians": 0.59999999999999998,
-        "opacity": 0.90000000000000002,
-        "rootSpreadBlocks": 0.14999999999999999,
+        "jitterRadians": 0.6,
+        "opacity": 0.9,
+        "rootSpreadBlocks": 0.15,
         "segments": 5,
         "steps": [
           {
             "from": 0,
-            "reach": 0.34999999999999998
+            "reach": 0.35
           },
           {
-            "from": 0.40000000000000002,
-            "reach": 0.69999999999999996
+            "from": 0.4,
+            "reach": 0.7
           },
           {
             "from": 0.75,
@@ -106,8 +106,8 @@
         "strandLengthBlocks": 0.5,
         "strandSpacingJitter": 0.25,
         "strands": 3,
-        "tipWidthFactor": 0.40000000000000002,
-        "widthBlocks": 0.035000000000000003
+        "tipWidthFactor": 0.4,
+        "widthBlocks": 0.035
       },
       "crumblesUnderLoad": false,
       "durability": 300,
@@ -118,15 +118,15 @@
       "massKg": 260,
       "minimumStrength": 9,
       "resistance": {
-        "acid": 0.80000000000000004,
-        "blast": 0.10000000000000001,
-        "blunt": 0.10000000000000001,
+        "acid": 0.8,
+        "blast": 0.1,
+        "blunt": 0.1,
         "breach": 0,
-        "crush": 0.10000000000000001,
-        "cut": 0.80000000000000004,
-        "fragment": 0.69999999999999996,
+        "crush": 0.1,
+        "cut": 0.8,
+        "fragment": 0.7,
         "heat": 1,
-        "pierce": 0.80000000000000004
+        "pierce": 0.8
       },
       "rubble": [
         {
@@ -145,27 +145,27 @@
       },
       "breakable": true,
       "broken": {
-        "strength": 0.59999999999999998,
+        "strength": 0.6,
         "tint": "#776144"
       },
       "cracks": {
-        "branchChance": 0.34999999999999998,
+        "branchChance": 0.35,
         "branchSegmentShare": 0.5,
-        "branchStepFactor": 0.59999999999999998,
-        "branchSwingRadians": 0.78539816339744828,
+        "branchStepFactor": 0.6,
+        "branchSwingRadians": 0.7853981633974483,
         "color": "#1c1712",
-        "jitterRadians": 0.59999999999999998,
-        "opacity": 0.90000000000000002,
-        "rootSpreadBlocks": 0.14999999999999999,
+        "jitterRadians": 0.6,
+        "opacity": 0.9,
+        "rootSpreadBlocks": 0.15,
         "segments": 5,
         "steps": [
           {
             "from": 0,
-            "reach": 0.34999999999999998
+            "reach": 0.35
           },
           {
-            "from": 0.40000000000000002,
-            "reach": 0.69999999999999996
+            "from": 0.4,
+            "reach": 0.7
           },
           {
             "from": 0.75,
@@ -175,8 +175,8 @@
         "strandLengthBlocks": 0.5,
         "strandSpacingJitter": 0.25,
         "strands": 3,
-        "tipWidthFactor": 0.40000000000000002,
-        "widthBlocks": 0.035000000000000003
+        "tipWidthFactor": 0.4,
+        "widthBlocks": 0.035
       },
       "crumblesUnderLoad": false,
       "durability": 100,
@@ -193,12 +193,12 @@
       "minimumStrength": 5,
       "resistance": {
         "acid": 0.5,
-        "blast": 0.10000000000000001,
-        "blunt": 0.10000000000000001,
+        "blast": 0.1,
+        "blunt": 0.1,
         "breach": 0,
-        "crush": 0.10000000000000001,
+        "crush": 0.1,
         "cut": 0,
-        "fragment": 0.40000000000000002,
+        "fragment": 0.4,
         "heat": 1,
         "pierce": 0.5
       },
@@ -219,27 +219,27 @@
       },
       "breakable": true,
       "broken": {
-        "strength": 0.59999999999999998,
+        "strength": 0.6,
         "tint": "#6e6965"
       },
       "cracks": {
-        "branchChance": 0.34999999999999998,
+        "branchChance": 0.35,
         "branchSegmentShare": 0.5,
-        "branchStepFactor": 0.59999999999999998,
-        "branchSwingRadians": 0.78539816339744828,
+        "branchStepFactor": 0.6,
+        "branchSwingRadians": 0.7853981633974483,
         "color": "#1c1712",
-        "jitterRadians": 0.59999999999999998,
-        "opacity": 0.90000000000000002,
-        "rootSpreadBlocks": 0.14999999999999999,
+        "jitterRadians": 0.6,
+        "opacity": 0.9,
+        "rootSpreadBlocks": 0.15,
         "segments": 5,
         "steps": [
           {
             "from": 0,
-            "reach": 0.34999999999999998
+            "reach": 0.35
           },
           {
-            "from": 0.40000000000000002,
-            "reach": 0.69999999999999996
+            "from": 0.4,
+            "reach": 0.7
           },
           {
             "from": 0.75,
@@ -249,8 +249,8 @@
         "strandLengthBlocks": 0.5,
         "strandSpacingJitter": 0.25,
         "strands": 3,
-        "tipWidthFactor": 0.40000000000000002,
-        "widthBlocks": 0.035000000000000003
+        "tipWidthFactor": 0.4,
+        "widthBlocks": 0.035
       },
       "crumblesUnderLoad": false,
       "durability": 400,
@@ -261,15 +261,15 @@
       "massKg": 180,
       "minimumStrength": 9,
       "resistance": {
-        "acid": 0.59999999999999998,
-        "blast": 0.20000000000000001,
-        "blunt": 0.40000000000000002,
+        "acid": 0.6,
+        "blast": 0.2,
+        "blunt": 0.4,
         "breach": 0,
-        "crush": 0.29999999999999999,
-        "cut": 0.69999999999999996,
-        "fragment": 0.59999999999999998,
-        "heat": 0.10000000000000001,
-        "pierce": 0.59999999999999998
+        "crush": 0.3,
+        "cut": 0.7,
+        "fragment": 0.6,
+        "heat": 0.1,
+        "pierce": 0.6
       },
       "rubble": [
         {
@@ -288,27 +288,27 @@
       },
       "breakable": true,
       "broken": {
-        "strength": 0.59999999999999998,
+        "strength": 0.6,
         "tint": "#68604e"
       },
       "cracks": {
-        "branchChance": 0.34999999999999998,
+        "branchChance": 0.35,
         "branchSegmentShare": 0.5,
-        "branchStepFactor": 0.59999999999999998,
-        "branchSwingRadians": 0.78539816339744828,
+        "branchStepFactor": 0.6,
+        "branchSwingRadians": 0.7853981633974483,
         "color": "#1c1712",
-        "jitterRadians": 0.59999999999999998,
-        "opacity": 0.90000000000000002,
-        "rootSpreadBlocks": 0.14999999999999999,
+        "jitterRadians": 0.6,
+        "opacity": 0.9,
+        "rootSpreadBlocks": 0.15,
         "segments": 5,
         "steps": [
           {
             "from": 0,
-            "reach": 0.34999999999999998
+            "reach": 0.35
           },
           {
-            "from": 0.40000000000000002,
-            "reach": 0.69999999999999996
+            "from": 0.4,
+            "reach": 0.7
           },
           {
             "from": 0.75,
@@ -318,8 +318,8 @@
         "strandLengthBlocks": 0.5,
         "strandSpacingJitter": 0.25,
         "strands": 3,
-        "tipWidthFactor": 0.40000000000000002,
-        "widthBlocks": 0.035000000000000003
+        "tipWidthFactor": 0.4,
+        "widthBlocks": 0.035
       },
       "crumblesUnderLoad": false,
       "durability": 15,
@@ -336,9 +336,9 @@
         "breach": 0,
         "crush": 0,
         "cut": 0,
-        "fragment": 0.10000000000000001,
+        "fragment": 0.1,
         "heat": 1,
-        "pierce": 0.10000000000000001
+        "pierce": 0.1
       },
       "rubble": [
         {
@@ -357,25 +357,25 @@
       },
       "breakable": false,
       "broken": {
-        "strength": 0.59999999999999998,
+        "strength": 0.6,
         "tint": "#52616b"
       },
       "cracks": {
-        "branchChance": 0.34999999999999998,
+        "branchChance": 0.35,
         "branchSegmentShare": 0.5,
-        "branchStepFactor": 0.59999999999999998,
-        "branchSwingRadians": 0.78539816339744828,
+        "branchStepFactor": 0.6,
+        "branchSwingRadians": 0.7853981633974483,
         "color": "#1c1712",
-        "jitterRadians": 0.59999999999999998,
-        "opacity": 0.90000000000000002,
-        "rootSpreadBlocks": 0.14999999999999999,
+        "jitterRadians": 0.6,
+        "opacity": 0.9,
+        "rootSpreadBlocks": 0.15,
         "segments": 5,
         "steps": [],
         "strandLengthBlocks": 0.5,
         "strandSpacingJitter": 0.25,
         "strands": 3,
-        "tipWidthFactor": 0.40000000000000002,
-        "widthBlocks": 0.035000000000000003
+        "tipWidthFactor": 0.4,
+        "widthBlocks": 0.035
       },
       "crumblesUnderLoad": false,
       "durability": 1,
@@ -408,27 +408,27 @@
       },
       "breakable": true,
       "broken": {
-        "strength": 0.59999999999999998,
+        "strength": 0.6,
         "tint": "#87847d"
       },
       "cracks": {
-        "branchChance": 0.34999999999999998,
+        "branchChance": 0.35,
         "branchSegmentShare": 0.5,
-        "branchStepFactor": 0.59999999999999998,
-        "branchSwingRadians": 0.78539816339744828,
+        "branchStepFactor": 0.6,
+        "branchSwingRadians": 0.7853981633974483,
         "color": "#1c1712",
-        "jitterRadians": 0.59999999999999998,
-        "opacity": 0.90000000000000002,
-        "rootSpreadBlocks": 0.14999999999999999,
+        "jitterRadians": 0.6,
+        "opacity": 0.9,
+        "rootSpreadBlocks": 0.15,
         "segments": 5,
         "steps": [
           {
             "from": 0,
-            "reach": 0.34999999999999998
+            "reach": 0.35
           },
           {
-            "from": 0.40000000000000002,
-            "reach": 0.69999999999999996
+            "from": 0.4,
+            "reach": 0.7
           },
           {
             "from": 0.75,
@@ -438,8 +438,8 @@
         "strandLengthBlocks": 0.5,
         "strandSpacingJitter": 0.25,
         "strands": 3,
-        "tipWidthFactor": 0.40000000000000002,
-        "widthBlocks": 0.035000000000000003
+        "tipWidthFactor": 0.4,
+        "widthBlocks": 0.035
       },
       "crumblesUnderLoad": false,
       "durability": 400,
@@ -450,15 +450,15 @@
       "massKg": 300,
       "minimumStrength": 9,
       "resistance": {
-        "acid": 0.80000000000000004,
-        "blast": 0.14999999999999999,
-        "blunt": 0.20000000000000001,
+        "acid": 0.8,
+        "blast": 0.15,
+        "blunt": 0.2,
         "breach": 0,
-        "crush": 0.20000000000000001,
-        "cut": 0.80000000000000004,
-        "fragment": 0.69999999999999996,
+        "crush": 0.2,
+        "cut": 0.8,
+        "fragment": 0.7,
         "heat": 1,
-        "pierce": 0.80000000000000004
+        "pierce": 0.8
       },
       "rubble": [
         {
@@ -477,27 +477,27 @@
       },
       "breakable": true,
       "broken": {
-        "strength": 0.59999999999999998,
+        "strength": 0.6,
         "tint": "#29231f"
       },
       "cracks": {
-        "branchChance": 0.34999999999999998,
+        "branchChance": 0.35,
         "branchSegmentShare": 0.5,
-        "branchStepFactor": 0.59999999999999998,
-        "branchSwingRadians": 0.78539816339744828,
+        "branchStepFactor": 0.6,
+        "branchSwingRadians": 0.7853981633974483,
         "color": "#1c1712",
-        "jitterRadians": 0.59999999999999998,
-        "opacity": 0.90000000000000002,
-        "rootSpreadBlocks": 0.14999999999999999,
+        "jitterRadians": 0.6,
+        "opacity": 0.9,
+        "rootSpreadBlocks": 0.15,
         "segments": 5,
         "steps": [
           {
             "from": 0,
-            "reach": 0.34999999999999998
+            "reach": 0.35
           },
           {
-            "from": 0.40000000000000002,
-            "reach": 0.69999999999999996
+            "from": 0.4,
+            "reach": 0.7
           },
           {
             "from": 0.75,
@@ -507,8 +507,8 @@
         "strandLengthBlocks": 0.5,
         "strandSpacingJitter": 0.25,
         "strands": 3,
-        "tipWidthFactor": 0.40000000000000002,
-        "widthBlocks": 0.035000000000000003
+        "tipWidthFactor": 0.4,
+        "widthBlocks": 0.035
       },
       "crumblesUnderLoad": true,
       "durability": 12,

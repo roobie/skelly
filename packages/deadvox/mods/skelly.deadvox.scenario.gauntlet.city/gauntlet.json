@@ -141,7 +141,7 @@
       "vehicle": {
         "blueprint": "police_car",
         "removed": [],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -162,7 +162,7 @@
       "vehicle": {
         "blueprint": "police_car",
         "removed": ["front_door_near", "front_door_far", "rear_door_near", "rear_door_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -183,7 +183,7 @@
       "vehicle": {
         "blueprint": "police_car",
         "removed": ["front_wheel_near", "front_wheel_far", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -212,7 +212,7 @@
           "front_bumper",
           "rear_bumper"
         ],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -233,7 +233,7 @@
       "vehicle": {
         "blueprint": "police_car",
         "removed": ["front_bumper", "rear_bumper", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -276,7 +276,7 @@
           "beacon_near",
           "beacon_far"
         ],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -297,7 +297,7 @@
       "vehicle": {
         "blueprint": "taxi",
         "removed": [],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -327,7 +327,7 @@
           "rear_door_band_near",
           "rear_door_band_far"
         ],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -348,7 +348,7 @@
       "vehicle": {
         "blueprint": "taxi",
         "removed": ["front_wheel_near", "front_wheel_far", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -377,7 +377,7 @@
           "front_bumper",
           "rear_bumper"
         ],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -398,7 +398,7 @@
       "vehicle": {
         "blueprint": "taxi",
         "removed": ["front_bumper", "rear_bumper", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -442,7 +442,7 @@
           "battery",
           "roof_sign"
         ],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -463,7 +463,7 @@
       "vehicle": {
         "blueprint": "muscle_car",
         "removed": [],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -484,7 +484,7 @@
       "vehicle": {
         "blueprint": "muscle_car",
         "removed": ["front_door_near", "front_door_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -505,7 +505,7 @@
       "vehicle": {
         "blueprint": "muscle_car",
         "removed": ["front_wheel_near", "front_wheel_far", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -534,7 +534,7 @@
           "front_bumper",
           "rear_bumper"
         ],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -555,7 +555,7 @@
       "vehicle": {
         "blueprint": "muscle_car",
         "removed": ["front_bumper", "rear_bumper", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -592,7 +592,7 @@
           "engine",
           "battery"
         ],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -613,7 +613,7 @@
       "vehicle": {
         "blueprint": "hatchback",
         "removed": [],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -634,7 +634,7 @@
       "vehicle": {
         "blueprint": "hatchback",
         "removed": ["front_door_near", "front_door_far", "rear_door_near", "rear_door_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -655,7 +655,7 @@
       "vehicle": {
         "blueprint": "hatchback",
         "removed": ["front_wheel_near", "front_wheel_far", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -684,7 +684,7 @@
           "front_bumper",
           "rear_bumper"
         ],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -705,7 +705,7 @@
       "vehicle": {
         "blueprint": "hatchback",
         "removed": ["tailgate", "front_bumper", "rear_bumper", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -745,7 +745,7 @@
           "engine",
           "battery"
         ],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -766,7 +766,7 @@
       "vehicle": {
         "blueprint": "light_tactical_vehicle",
         "removed": [],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -787,7 +787,7 @@
       "vehicle": {
         "blueprint": "light_tactical_vehicle",
         "removed": ["front_door_near", "front_door_far", "rear_door_near", "rear_door_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -808,7 +808,7 @@
       "vehicle": {
         "blueprint": "light_tactical_vehicle",
         "removed": ["front_wheel_near", "front_wheel_far", "rear_wheel_near", "rear_wheel_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -829,7 +829,7 @@
       "vehicle": {
         "blueprint": "light_tactical_vehicle",
         "removed": ["bonnet", "brush_guard", "grille", "headlamp_near", "headlamp_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -867,7 +867,7 @@
           "engine",
           "battery"
         ],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -888,7 +888,7 @@
       "vehicle": {
         "blueprint": "box_van",
         "removed": [],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -909,7 +909,7 @@
       "vehicle": {
         "blueprint": "box_van",
         "removed": ["box_side_near", "box_side_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -930,7 +930,7 @@
       "vehicle": {
         "blueprint": "box_van",
         "removed": ["box_front", "box_side_near", "box_side_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -951,7 +951,7 @@
       "vehicle": {
         "blueprint": "box_van",
         "removed": ["box_roof", "box_side_near", "box_side_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -972,7 +972,7 @@
       "vehicle": {
         "blueprint": "box_van",
         "removed": ["box_front", "box_roof", "box_side_near", "box_side_far"],
-        "solidFill": 0.40000000000000002
+        "solidFill": 0.4
       }
     },
     {
@@ -1014,28 +1014,28 @@
       "name": "Air conditioner",
       "shape": [
         {
-          "position": [0.20000000000000001, 0, 0.20000000000000001],
-          "size": [3.6000000000000001, 0.40000000000000002, 3.6000000000000001]
+          "position": [0.2, 0, 0.2],
+          "size": [3.6, 0.4, 3.6]
         },
         {
-          "position": [0.40000000000000002, 0.40000000000000002, 0.40000000000000002],
-          "size": [3.2000000000000002, 2.2000000000000002, 3.2000000000000002]
+          "position": [0.4, 0.4, 0.4],
+          "size": [3.2, 2.2, 3.2]
         },
         {
-          "position": [0.10000000000000001, 2.6000000000000001, 0.10000000000000001],
-          "size": [3.7999999999999998, 0.40000000000000002, 3.7999999999999998]
+          "position": [0.1, 2.6, 0.1],
+          "size": [3.8, 0.4, 3.8]
         },
         {
-          "position": [0.59999999999999998, 0.80000000000000004, 0.20000000000000001],
-          "size": [2.7999999999999998, 0.20000000000000001, 0.20000000000000001]
+          "position": [0.6, 0.8, 0.2],
+          "size": [2.8, 0.2, 0.2]
         },
         {
-          "position": [0.59999999999999998, 1.3, 0.20000000000000001],
-          "size": [2.7999999999999998, 0.20000000000000001, 0.20000000000000001]
+          "position": [0.6, 1.3, 0.2],
+          "size": [2.8, 0.2, 0.2]
         },
         {
-          "position": [0.59999999999999998, 1.8, 0.20000000000000001],
-          "size": [2.7999999999999998, 0.20000000000000001, 0.20000000000000001]
+          "position": [0.6, 1.8, 0.2],
+          "size": [2.8, 0.2, 0.2]
         }
       ],
       "size": [4, 3, 4],
@@ -1058,15 +1058,15 @@
       "shape": [
         {
           "position": [0, 0, 0],
-          "size": [4, 0.29999999999999999, 4]
+          "size": [4, 0.3, 4]
         },
         {
-          "position": [1, 0.29999999999999999, 1],
-          "size": [2, 2.1000000000000001, 2]
+          "position": [1, 0.3, 1],
+          "size": [2, 2.1, 2]
         },
         {
-          "position": [0.29999999999999999, 2.3999999999999999, 0.29999999999999999],
-          "size": [3.3999999999999999, 0.59999999999999998, 3.3999999999999999]
+          "position": [0.3, 2.4, 0.3],
+          "size": [3.4, 0.6, 3.4]
         }
       ],
       "size": [4, 3, 4],
@@ -1088,20 +1088,20 @@
       "name": "Shrub",
       "shape": [
         {
-          "position": [1.3, 0, 0.80000000000000004],
-          "size": [0.29999999999999999, 1, 0.29999999999999999]
+          "position": [1.3, 0, 0.8],
+          "size": [0.3, 1, 0.3]
         },
         {
-          "position": [0.29999999999999999, 0.5, 0.20000000000000001],
-          "size": [2.3999999999999999, 0.90000000000000002, 1.6000000000000001]
+          "position": [0.3, 0.5, 0.2],
+          "size": [2.4, 0.9, 1.6]
         },
         {
-          "position": [0, 0.69999999999999996, 0.5],
-          "size": [1.5, 0.80000000000000004, 1.2]
+          "position": [0, 0.7, 0.5],
+          "size": [1.5, 0.8, 1.2]
         },
         {
-          "position": [1.1000000000000001, 1.2, 0.40000000000000002],
-          "size": [1.5, 0.80000000000000004, 1.2]
+          "position": [1.1, 1.2, 0.4],
+          "size": [1.5, 0.8, 1.2]
         }
       ],
       "size": [3, 2, 2],
@@ -1123,20 +1123,20 @@
       "name": "Wooden fence",
       "shape": [
         {
-          "position": [0, 0, 0.29999999999999999],
-          "size": [0.40000000000000002, 3, 0.40000000000000002]
+          "position": [0, 0, 0.3],
+          "size": [0.4, 3, 0.4]
         },
         {
-          "position": [3.6000000000000001, 0, 0.29999999999999999],
-          "size": [0.40000000000000002, 3, 0.40000000000000002]
+          "position": [3.6, 0, 0.3],
+          "size": [0.4, 3, 0.4]
         },
         {
-          "position": [0.40000000000000002, 0.69999999999999996, 0.34999999999999998],
-          "size": [3.2000000000000002, 0.40000000000000002, 0.29999999999999999]
+          "position": [0.4, 0.7, 0.35],
+          "size": [3.2, 0.4, 0.3]
         },
         {
-          "position": [0.40000000000000002, 2, 0.34999999999999998],
-          "size": [3.2000000000000002, 0.40000000000000002, 0.29999999999999999]
+          "position": [0.4, 2, 0.35],
+          "size": [3.2, 0.4, 0.3]
         }
       ],
       "size": [4, 3, 1],
@@ -1166,20 +1166,20 @@
       "name": "Dead scavenger",
       "shape": [
         {
-          "position": [0.20000000000000001, 0, 0.5],
-          "size": [1.2, 0.14999999999999999, 0.40000000000000002]
+          "position": [0.2, 0, 0.5],
+          "size": [1.2, 0.15, 0.4]
         },
         {
-          "position": [0.20000000000000001, 0, 1.1000000000000001],
-          "size": [1.2, 0.14999999999999999, 0.40000000000000002]
+          "position": [0.2, 0, 1.1],
+          "size": [1.2, 0.15, 0.4]
         },
         {
-          "position": [1.3999999999999999, 0, 0.45000000000000001],
-          "size": [1.5, 0.25, 1.1000000000000001]
+          "position": [1.4, 0, 0.45],
+          "size": [1.5, 0.25, 1.1]
         },
         {
-          "position": [2.8999999999999999, 0, 0.65000000000000002],
-          "size": [0.5, 0.25, 0.69999999999999996]
+          "position": [2.9, 0, 0.65],
+          "size": [0.5, 0.25, 0.7]
         }
       ],
       "size": [4, 1, 2],
@@ -1202,8 +1202,8 @@
       "scenarioGoal": true,
       "shape": [
         {
-          "position": [0.20000000000000001, 0, 0.20000000000000001],
-          "size": [0.59999999999999998, 0.29999999999999999, 0.59999999999999998]
+          "position": [0.2, 0, 0.2],
+          "size": [0.6, 0.3, 0.6]
         }
       ],
       "size": [1, 1, 1],
@@ -1258,8 +1258,8 @@
       },
       "shape": [
         {
-          "position": [0.10000000000000001, 0.10000000000000001, 0.80000000000000004],
-          "size": [1.8, 1.8, 0.10000000000000001]
+          "position": [0.1, 0.1, 0.8],
+          "size": [1.8, 1.8, 0.1]
         }
       ],
       "size": [2, 2, 1],
@@ -1285,8 +1285,8 @@
       },
       "shape": [
         {
-          "position": [0.10000000000000001, 0.10000000000000001, 0.80000000000000004],
-          "size": [1.8, 1.8, 0.10000000000000001]
+          "position": [0.1, 0.1, 0.8],
+          "size": [1.8, 1.8, 0.1]
         }
       ],
       "size": [2, 2, 1],
@@ -1503,13 +1503,13 @@
     {
       "entries": [
         {
-          "condition": [0.40000000000000002, 0.80000000000000004],
+          "condition": [0.4, 0.8],
           "id": "pump_shotgun",
           "item": "pump_shotgun",
           "weight": 1
         },
         {
-          "condition": [0.40000000000000002, 0.80000000000000004],
+          "condition": [0.4, 0.8],
           "id": "revolver_357",
           "item": "revolver_357",
           "weight": 1
@@ -1631,7 +1631,7 @@
           "weight": 1
         },
         {
-          "condition": [0.59999999999999998, 1],
+          "condition": [0.6, 1],
           "id": "school_backpack",
           "item": "school_backpack",
           "weight": 1
@@ -1860,13 +1860,13 @@
           "weight": 2
         },
         {
-          "condition": [0.40000000000000002, 0.80000000000000004],
+          "condition": [0.4, 0.8],
           "id": "magazine_stanag_30",
           "item": "magazine_stanag_30",
           "weight": 1
         },
         {
-          "condition": [0.40000000000000002, 0.80000000000000004],
+          "condition": [0.4, 0.8],
           "id": "magazine_akm_30",
           "item": "magazine_akm_30",
           "weight": 1
@@ -2080,13 +2080,13 @@
           "weight": 2
         },
         {
-          "condition": [0.40000000000000002, 0.80000000000000004],
+          "condition": [0.4, 0.8],
           "id": "magazine_stanag_30",
           "item": "magazine_stanag_30",
           "weight": 1
         },
         {
-          "condition": [0.40000000000000002, 0.80000000000000004],
+          "condition": [0.4, 0.8],
           "id": "magazine_akm_30",
           "item": "magazine_akm_30",
           "weight": 1
@@ -12452,7 +12452,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -12719,7 +12719,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -12987,7 +12987,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -13263,7 +13263,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -13539,7 +13539,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -13803,7 +13803,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -14070,7 +14070,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -14338,7 +14338,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -14613,7 +14613,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -14883,7 +14883,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -15159,7 +15159,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -15423,7 +15423,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -15690,7 +15690,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -15958,7 +15958,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -16234,7 +16234,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -16510,7 +16510,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -16774,7 +16774,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -17042,7 +17042,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -17318,7 +17318,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -17594,7 +17594,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -17858,7 +17858,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -18125,7 +18125,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -18393,7 +18393,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -18668,7 +18668,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -18938,7 +18938,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -19214,7 +19214,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -19478,7 +19478,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -19745,7 +19745,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -20013,7 +20013,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -20289,7 +20289,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -20565,7 +20565,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -21132,7 +21132,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "p": {
@@ -21439,7 +21439,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "p": {
@@ -21746,7 +21746,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "p": {
@@ -22053,7 +22053,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "p": {
@@ -22144,7 +22144,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "p": {
@@ -22227,7 +22227,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "p": {
@@ -22310,7 +22310,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "p": {
@@ -22381,7 +22381,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "p": {
@@ -22452,7 +22452,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "p": {
@@ -22589,7 +22589,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "d": {
@@ -22734,7 +22734,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "d": {
@@ -22879,7 +22879,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "d": {
@@ -23024,7 +23024,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "d": {
@@ -23103,7 +23103,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "p": {
@@ -23178,7 +23178,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "i": {
@@ -23251,7 +23251,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "p": {
@@ -24207,7 +24207,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -24481,7 +24481,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -24763,7 +24763,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -25033,7 +25033,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -25304,7 +25304,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -25583,7 +25583,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -25862,7 +25862,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -26130,7 +26130,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -26406,7 +26406,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "a": {
@@ -27419,7 +27419,7 @@
           "role": "opening"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "brute_shambler"
         }
       },
@@ -27444,7 +27444,7 @@
           "role": "opening"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "crawler"
         }
       },
@@ -27469,7 +27469,7 @@
           "role": "opening"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "military_shambler"
         }
       },
@@ -27515,7 +27515,7 @@
           "role": "opening"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "runner"
         }
       },
@@ -27540,7 +27540,7 @@
           "role": "opening"
         },
         "Z": {
-          "chance": 0.59999999999999998,
+          "chance": 0.6,
           "spawn": "shambler"
         }
       },
@@ -27565,7 +27565,7 @@
           "role": "opening"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         }
       },
@@ -38207,58 +38207,58 @@
           "at": [12, 0, -2.5],
           "kind": "blood",
           "normal": "up",
-          "rotation": 0.10000000000000001,
+          "rotation": 0.1,
           "variants": [
             {
               "agedColor": "#34251d",
-              "agedOpacity": 0.71999999999999997,
+              "agedOpacity": 0.72,
               "ageingGameHours": 504,
               "color": "#6c2019",
-              "edgeRaggedness": 0.45000000000000001,
+              "edgeRaggedness": 0.45,
               "noiseScale": 8,
               "opacity": 0.88,
-              "sizeMetres": [0.29999999999999999, 0.55000000000000004],
+              "sizeMetres": [0.3, 0.55],
               "strokes": []
             },
             {
               "agedColor": "#34251d",
-              "agedOpacity": 0.71999999999999997,
+              "agedOpacity": 0.72,
               "ageingGameHours": 504,
               "color": "#6c2019",
-              "edgeRaggedness": 0.59999999999999998,
+              "edgeRaggedness": 0.6,
               "noiseScale": 8,
               "opacity": 0.88,
-              "sizeMetres": [0.23999999999999999, 0.41999999999999998],
+              "sizeMetres": [0.24, 0.42],
               "strokes": []
             }
           ]
         },
         {
-          "at": [11.699999999999999, 0, -1.2],
+          "at": [11.7, 0, -1.2],
           "kind": "blood",
           "normal": "up",
-          "rotation": -0.20000000000000001,
+          "rotation": -0.2,
           "variants": [
             {
               "agedColor": "#34251d",
-              "agedOpacity": 0.71999999999999997,
+              "agedOpacity": 0.72,
               "ageingGameHours": 504,
               "color": "#6c2019",
-              "edgeRaggedness": 0.45000000000000001,
+              "edgeRaggedness": 0.45,
               "noiseScale": 8,
               "opacity": 0.88,
-              "sizeMetres": [0.29999999999999999, 0.55000000000000004],
+              "sizeMetres": [0.3, 0.55],
               "strokes": []
             },
             {
               "agedColor": "#34251d",
-              "agedOpacity": 0.71999999999999997,
+              "agedOpacity": 0.72,
               "ageingGameHours": 504,
               "color": "#6c2019",
-              "edgeRaggedness": 0.59999999999999998,
+              "edgeRaggedness": 0.6,
               "noiseScale": 8,
               "opacity": 0.88,
-              "sizeMetres": [0.23999999999999999, 0.41999999999999998],
+              "sizeMetres": [0.24, 0.42],
               "strokes": []
             }
           ]
@@ -38271,90 +38271,90 @@
           "variants": [
             {
               "agedColor": "#34251d",
-              "agedOpacity": 0.71999999999999997,
+              "agedOpacity": 0.72,
               "ageingGameHours": 504,
               "color": "#6c2019",
-              "edgeRaggedness": 0.45000000000000001,
+              "edgeRaggedness": 0.45,
               "noiseScale": 8,
               "opacity": 0.88,
-              "sizeMetres": [0.29999999999999999, 0.55000000000000004],
+              "sizeMetres": [0.3, 0.55],
               "strokes": []
             },
             {
               "agedColor": "#34251d",
-              "agedOpacity": 0.71999999999999997,
+              "agedOpacity": 0.72,
               "ageingGameHours": 504,
               "color": "#6c2019",
-              "edgeRaggedness": 0.59999999999999998,
+              "edgeRaggedness": 0.6,
               "noiseScale": 8,
               "opacity": 0.88,
-              "sizeMetres": [0.23999999999999999, 0.41999999999999998],
+              "sizeMetres": [0.24, 0.42],
               "strokes": []
             }
           ]
         },
         {
-          "at": [11.800000000000001, 0, 2],
+          "at": [11.8, 0, 2],
           "kind": "blood",
           "normal": "up",
-          "rotation": -0.10000000000000001,
+          "rotation": -0.1,
           "variants": [
             {
               "agedColor": "#34251d",
-              "agedOpacity": 0.71999999999999997,
+              "agedOpacity": 0.72,
               "ageingGameHours": 504,
               "color": "#6c2019",
-              "edgeRaggedness": 0.45000000000000001,
+              "edgeRaggedness": 0.45,
               "noiseScale": 8,
               "opacity": 0.88,
-              "sizeMetres": [0.29999999999999999, 0.55000000000000004],
+              "sizeMetres": [0.3, 0.55],
               "strokes": []
             },
             {
               "agedColor": "#34251d",
-              "agedOpacity": 0.71999999999999997,
+              "agedOpacity": 0.72,
               "ageingGameHours": 504,
               "color": "#6c2019",
-              "edgeRaggedness": 0.59999999999999998,
+              "edgeRaggedness": 0.6,
               "noiseScale": 8,
               "opacity": 0.88,
-              "sizeMetres": [0.23999999999999999, 0.41999999999999998],
+              "sizeMetres": [0.24, 0.42],
               "strokes": []
             }
           ]
         },
         {
-          "at": [12.300000000000001, 0, 3.5],
+          "at": [12.3, 0, 3.5],
           "kind": "blood",
           "normal": "up",
-          "rotation": 0.29999999999999999,
+          "rotation": 0.3,
           "variants": [
             {
               "agedColor": "#34251d",
-              "agedOpacity": 0.71999999999999997,
+              "agedOpacity": 0.72,
               "ageingGameHours": 504,
               "color": "#6c2019",
-              "edgeRaggedness": 0.45000000000000001,
+              "edgeRaggedness": 0.45,
               "noiseScale": 8,
               "opacity": 0.88,
-              "sizeMetres": [0.29999999999999999, 0.55000000000000004],
+              "sizeMetres": [0.3, 0.55],
               "strokes": []
             },
             {
               "agedColor": "#34251d",
-              "agedOpacity": 0.71999999999999997,
+              "agedOpacity": 0.72,
               "ageingGameHours": 504,
               "color": "#6c2019",
-              "edgeRaggedness": 0.59999999999999998,
+              "edgeRaggedness": 0.6,
               "noiseScale": 8,
               "opacity": 0.88,
-              "sizeMetres": [0.23999999999999999, 0.41999999999999998],
+              "sizeMetres": [0.24, 0.42],
               "strokes": []
             }
           ]
         },
         {
-          "at": [12, 2.3999999999999999, 0.40999999999999998],
+          "at": [12, 2.4, 0.41],
           "door": [11, 0, 0],
           "kind": "paint",
           "normal": "n",
@@ -38362,43 +38362,25 @@
           "variants": [
             {
               "agedColor": "#91896c",
-              "agedOpacity": 0.65000000000000002,
+              "agedOpacity": 0.65,
               "ageingGameHours": 8760,
               "color": "#b5ab70",
-              "edgeRaggedness": 0.20000000000000001,
+              "edgeRaggedness": 0.2,
               "noiseScale": 9,
-              "opacity": 0.90000000000000002,
-              "sizeMetres": [0.55000000000000004, 0.55000000000000004],
-              "strokes": [
-                [
-                  0.10000000000000001, 0.10000000000000001, 0.90000000000000002, 0.90000000000000002,
-                  0.070000000000000007
-                ],
-                [
-                  0.10000000000000001, 0.90000000000000002, 0.90000000000000002, 0.10000000000000001,
-                  0.070000000000000007
-                ]
-              ]
+              "opacity": 0.9,
+              "sizeMetres": [0.55, 0.55],
+              "strokes": [[0.1, 0.1, 0.9, 0.9, 0.07], [0.1, 0.9, 0.9, 0.1, 0.07]]
             },
             {
               "agedColor": "#91896c",
-              "agedOpacity": 0.65000000000000002,
+              "agedOpacity": 0.65,
               "ageingGameHours": 8760,
               "color": "#b5ab70",
-              "edgeRaggedness": 0.20000000000000001,
+              "edgeRaggedness": 0.2,
               "noiseScale": 9,
-              "opacity": 0.90000000000000002,
-              "sizeMetres": [0.5, 0.59999999999999998],
-              "strokes": [
-                [
-                  0.10000000000000001, 0.10000000000000001, 0.90000000000000002, 0.90000000000000002,
-                  0.070000000000000007
-                ],
-                [
-                  0.10000000000000001, 0.90000000000000002, 0.90000000000000002, 0.10000000000000001,
-                  0.070000000000000007
-                ]
-              ]
+              "opacity": 0.9,
+              "sizeMetres": [0.5, 0.6],
+              "strokes": [[0.1, 0.1, 0.9, 0.9, 0.07], [0.1, 0.9, 0.9, 0.1, 0.07]]
             }
           ]
         }
@@ -43190,7 +43172,7 @@
           "furniture": "toilet"
         },
         "z": {
-          "chance": 0.69999999999999996,
+          "chance": 0.7,
           "spawn": "shambler"
         }
       },
@@ -50268,7 +50250,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -50278,9 +50260,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -50289,9 +50271,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -50324,7 +50306,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -50334,9 +50316,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -50345,9 +50327,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -50380,7 +50362,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -50390,9 +50372,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -50401,9 +50383,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -50436,7 +50418,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -50446,9 +50428,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -50457,9 +50439,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -50492,7 +50474,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -50502,9 +50484,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -50513,9 +50495,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -50548,7 +50530,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -50558,9 +50540,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -50569,9 +50551,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -50604,7 +50586,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -50614,9 +50596,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -50625,9 +50607,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -50660,7 +50642,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -50670,9 +50652,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -50681,9 +50663,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -50716,7 +50698,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -50726,9 +50708,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -50737,9 +50719,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -50772,7 +50754,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -50782,9 +50764,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -50793,9 +50775,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -50828,7 +50810,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -50838,9 +50820,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -50849,9 +50831,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -50884,7 +50866,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -50894,9 +50876,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -50905,9 +50887,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -50940,7 +50922,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -50950,9 +50932,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -50961,9 +50943,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -50996,7 +50978,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51006,9 +50988,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51017,9 +50999,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51052,7 +51034,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51062,9 +51044,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51073,9 +51055,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51108,7 +51090,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51118,9 +51100,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51129,9 +51111,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51164,7 +51146,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51174,9 +51156,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51185,9 +51167,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51220,7 +51202,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51230,9 +51212,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51241,9 +51223,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51276,7 +51258,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51286,9 +51268,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51297,9 +51279,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51332,7 +51314,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51342,9 +51324,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51353,9 +51335,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51388,7 +51370,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51398,9 +51380,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51409,9 +51391,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51444,7 +51426,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51454,9 +51436,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51465,9 +51447,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51500,7 +51482,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51510,9 +51492,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51521,9 +51503,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51556,7 +51538,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51566,9 +51548,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51577,9 +51559,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51612,7 +51594,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51622,9 +51604,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51633,9 +51615,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51669,7 +51651,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51679,9 +51661,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51690,9 +51672,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51726,7 +51708,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51736,9 +51718,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51747,9 +51729,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51783,7 +51765,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51793,9 +51775,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51804,9 +51786,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51840,7 +51822,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51850,9 +51832,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51861,9 +51843,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51897,7 +51879,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51907,9 +51889,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51918,9 +51900,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -51956,7 +51938,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -51966,9 +51948,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -51977,9 +51959,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -52015,7 +51997,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -52025,9 +52007,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -52036,9 +52018,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -52074,7 +52056,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -52084,9 +52066,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -52095,9 +52077,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -52133,7 +52115,7 @@
     {
       "decals": [
         {
-          "at": [3.6000000000000001, 1, 3],
+          "at": [3.6, 1, 3],
           "kind": "scorch",
           "normal": "up",
           "rotation": 0,
@@ -52143,9 +52125,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 6,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.8, 1.3],
               "strokes": []
             },
@@ -52154,9 +52136,9 @@
               "agedOpacity": 0.5,
               "ageingGameHours": 8760,
               "color": "#211d1a",
-              "edgeRaggedness": 0.40000000000000002,
+              "edgeRaggedness": 0.4,
               "noiseScale": 9,
-              "opacity": 0.80000000000000004,
+              "opacity": 0.8,
               "sizeMetres": [1.5, 1.7],
               "strokes": []
             }
@@ -52288,7 +52270,7 @@
           "furniture": "gauntlet_dead_special_ops"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         }
       },

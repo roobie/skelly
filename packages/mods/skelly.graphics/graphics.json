@@ -45,15 +45,15 @@
         "dropletSpawnsPerFrame": 48,
         "splatCap": 256
       },
-      "gpuLoadingRealSecondsPerFrame": 0.0080000000000000002,
+      "gpuLoadingRealSecondsPerFrame": 0.008,
       "id": "core",
       "itemPicture": {
-        "framing": 1.1000000000000001
+        "framing": 1.1
       },
       "itemPictureCacheCapacity": 128,
       "itemViewer": {
         "degreesPerPixel": 0.5,
-        "framing": 1.1000000000000001,
+        "framing": 1.1,
         "pitchLimitDegrees": 85,
         "startPitchDegrees": 26,
         "startYawDegrees": 45,
@@ -88,10 +88,10 @@
       "nearPlaneMetres": 0.01,
       "opticLens": {
         "reticleAntiAliasWidth": 0.5,
-        "rimSoftness": 0.040000000000000001
+        "rimSoftness": 0.04
       },
       "placementGhost": {
-        "opacity": 0.45000000000000001,
+        "opacity": 0.45,
         "refusedTint": "#e2837c",
         "validTint": "#9fd57a"
       },
@@ -104,7 +104,7 @@
           "max": 1,
           "min": 0.5,
           "sampleWindow": 20,
-          "step": 0.050000000000000003,
+          "step": 0.05,
           "targetRealMs": 15
         },
         "default": 1,
@@ -114,7 +114,7 @@
       },
       "siteMark": {
         "color": "#d8d0b8",
-        "edgeBlocks": 0.025000000000000001
+        "edgeBlocks": 0.025
       },
       "skyJobsInFlight": 3,
       "skyPreloadRings": 1,
@@ -128,7 +128,7 @@
         "debugReachMetres": [12, 16, 24, 36, 40, 64],
         "defaultReachMetres": 36,
         "redraw": {
-          "directionChordSquared": 1e-8,
+          "directionChordSquared": 0.00000001,
           "idleFrames": 2,
           "meshFrames": 2,
           "positionTexels": 8
@@ -150,13 +150,13 @@
         "options": [false, true]
       },
       "vehicleReflection": {
-        "coatGrazing": 0.050000000000000003,
+        "coatGrazing": 0.05,
         "cubeSize": 32,
-        "groundEdge": 0.29999999999999999,
+        "groundEdge": 0.3,
         "horizonGain": 4.5,
         "skyDrift": 0.02,
-        "strength": 0.59999999999999998,
-        "zenithHeight": 0.080000000000000002
+        "strength": 0.6,
+        "zenithHeight": 0.08
       },
       "viewRadiusM": 128
     }

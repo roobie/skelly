@@ -1,15 +1,15 @@
 {
   "meleeClasses": [
     {
-      "damageVariance": 0.050000000000000003,
+      "damageVariance": 0.05,
       "headDamageMultiplier": 1.7,
       "id": "blunt",
       "limbDamageMultiplier": 1,
       "pose": "blunt",
-      "speedMultiplier": 0.84999999999999998
+      "speedMultiplier": 0.85
     },
     {
-      "damageVariance": 0.17999999999999999,
+      "damageVariance": 0.18,
       "headDamageMultiplier": 1,
       "id": "cut",
       "limbDamageMultiplier": 2.5,
@@ -17,12 +17,12 @@
       "speedMultiplier": 1
     },
     {
-      "damageVariance": 0.40000000000000002,
+      "damageVariance": 0.4,
       "headDamageMultiplier": 1,
       "id": "pierce",
       "limbDamageMultiplier": 1,
       "pose": "pierce",
-      "speedMultiplier": 1.1499999999999999
+      "speedMultiplier": 1.15
     },
     {
       "body": {
@@ -38,11 +38,11 @@
       "pose": "fists",
       "speedMultiplier": 1,
       "unarmed": {
-        "contactFraction": 0.40000000000000002,
-        "cooldownSimSeconds": 0.80000000000000004,
+        "contactFraction": 0.4,
+        "cooldownSimSeconds": 0.8,
         "hitSound": "melee_hit_fist",
         "motion": "swing",
-        "reach": 0.10000000000000001,
+        "reach": 0.1,
         "stamina": 4,
         "swingSound": "melee_swing",
         "windupCapSimSeconds": 0.25

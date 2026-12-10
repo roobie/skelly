@@ -11,24 +11,24 @@
         "closeSound": "door_close",
         "detail": {
           "fields": [1, 2],
-          "frame": 0.059999999999999998,
+          "frame": 0.06,
           "handle": {
             "along": 0.5,
-            "fromFreeEdge": 0.14000000000000001,
+            "fromFreeEdge": 0.14,
             "kind": "ring",
-            "length": 0.14000000000000001,
-            "thickness": 0.017999999999999999
+            "length": 0.14,
+            "thickness": 0.018
           },
           "hardware": "#4a5053",
           "hinges": {
             "count": 3,
-            "length": 0.20000000000000001,
-            "width": 0.050000000000000003
+            "length": 0.2,
+            "width": 0.05
           },
-          "relief": 0.0080000000000000002,
-          "seam": 0.059999999999999998
+          "relief": 0.008,
+          "seam": 0.06
         },
-        "handlingSimSeconds": 0.80000000000000004,
+        "handlingSimSeconds": 0.8,
         "hatch": true,
         "methods": {},
         "openSound": "door_open"
@@ -48,7 +48,7 @@
     {
       "entries": [
         {
-          "condition": [0.59999999999999998, 1],
+          "condition": [0.6, 1],
           "id": "school_backpack",
           "item": "school_backpack",
           "weight": 1
@@ -60,7 +60,7 @@
     {
       "entries": [
         {
-          "condition": [0.59999999999999998, 1],
+          "condition": [0.6, 1],
           "id": "crowbar",
           "item": "crowbar",
           "weight": 1
@@ -7457,7 +7457,7 @@
           "furniture": "downspout"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         },
         "p": {
@@ -9561,7 +9561,7 @@
           "role": "opening"
         },
         "Z": {
-          "chance": 0.80000000000000004,
+          "chance": 0.8,
           "spawn": "shambler"
         }
       },

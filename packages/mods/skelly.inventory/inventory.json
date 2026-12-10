@@ -3,7 +3,7 @@
     {
       "autoPlacementTallMinFreeAreaGainCells": 4,
       "capability": "player",
-      "cellMetres": 0.10000000000000001,
+      "cellMetres": 0.1,
       "conditionBands": [
         {
           "color": "#d23c32",
@@ -12,22 +12,22 @@
         },
         {
           "color": "#e8862a",
-          "from": 0.10000000000000001,
+          "from": 0.1,
           "word": "badly damaged"
         },
         {
           "color": "#e3c832",
-          "from": 0.29999999999999999,
+          "from": 0.3,
           "word": "damaged"
         },
         {
           "color": "#6f9a5a",
-          "from": 0.59999999999999998,
+          "from": 0.6,
           "word": "worn"
         },
         {
           "color": "#3ee05a",
-          "from": 0.90000000000000002,
+          "from": 0.9,
           "word": "pristine"
         }
       ],
@@ -40,10 +40,10 @@
       },
       "furnitureMove": {
         "carriedView": {
-          "bobMetres": 0.014999999999999999,
+          "bobMetres": 0.015,
           "bobPerRealSecond": 0.5,
-          "offsetMetres": [0, -0.5, -0.90000000000000002],
-          "sizeMetres": 0.45000000000000001
+          "offsetMetres": [0, -0.5, -0.9],
+          "sizeMetres": 0.45
         },
         "deathRelease": {
           "attempts": 64,
@@ -52,15 +52,15 @@
         "fatigue": {
           "carry": {
             "basePerSimSecond": 4,
-            "perKgPerSimSecond": 0.050000000000000003
+            "perKgPerSimSecond": 0.05
           },
           "drag": {
             "base": 8,
-            "perKg": 0.10000000000000001
+            "perKg": 0.1
           },
           "lift": {
             "base": 15,
-            "perKg": 0.20000000000000001
+            "perKg": 0.2
           }
         },
         "lift": {
@@ -95,17 +95,17 @@
           }
         },
         "groundSimSeconds": 1,
-        "perCellSimSeconds": 0.050000000000000003,
+        "perCellSimSeconds": 0.05,
         "skills": {
           "inventoryManagement": {
-            "expert": 0.10000000000000001,
-            "halfLifeLevels": 1.1000000000000001
+            "expert": 0.1,
+            "halfLifeLevels": 1.1
           }
         },
         "wearSimSeconds": 2
       },
       "id": "player",
-      "keyHoldRealSeconds": 0.34999999999999998,
+      "keyHoldRealSeconds": 0.35,
       "reachMetres": 2,
       "repairCeiling": "worn",
       "search": {

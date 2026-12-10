@@ -9,7 +9,7 @@
         "yields": [
           {
             "count": 1,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+            "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
             "item": "cloth_strip",
             "rounding": "floor"
           }
@@ -35,7 +35,7 @@
       "stack": 4,
       "treatment": {
         "infection": {
-          "chance": 0.90000000000000002,
+          "chance": 0.9,
           "stages": ["early"]
         }
       },
@@ -52,7 +52,7 @@
       "stack": 4,
       "treatment": {
         "infection": {
-          "chance": 0.90000000000000002,
+          "chance": 0.9,
           "stages": ["advanced"]
         }
       },
@@ -88,7 +88,7 @@
         "peakGameMinutes": 240,
         "reliefPerDose": 35,
         "takeSimSeconds": 2,
-        "vignette": 0.34999999999999998
+        "vignette": 0.35
       },
       "category": "medical",
       "description": "Eases strong pain for a few hours. Heals nothing. Blurs the edges of vision while it works.",
@@ -109,7 +109,7 @@
         "peakGameMinutes": 300,
         "reliefPerDose": 60,
         "takeSimSeconds": 4,
-        "vignette": 0.69999999999999996
+        "vignette": 0.7
       },
       "category": "medical",
       "description": "Eases severe pain for hours. Heals nothing. Blurs the edges of vision while it works.",

@@ -46,7 +46,7 @@
           "accepts": ["craft_look_panel"],
           "id": "panel",
           "initial": {
-            "condition": [0.40000000000000002, 0.59999999999999998],
+            "condition": [0.4, 0.6],
             "item": "craft_look_panel"
           },
           "name": "Panel seat",
@@ -58,7 +58,7 @@
           "accepts": ["craft_look_cover"],
           "id": "cover",
           "initial": {
-            "condition": [0.40000000000000002, 0.59999999999999998],
+            "condition": [0.4, 0.6],
             "item": "craft_look_cover"
           },
           "name": "Cover seat",

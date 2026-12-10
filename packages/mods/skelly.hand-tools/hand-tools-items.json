@@ -27,23 +27,23 @@
         "melee": {
           "charge": {
             "curveExponent": 1,
-            "damageMultiplier": 1.6000000000000001,
+            "damageMultiplier": 1.6,
             "fullSimSeconds": 1,
             "impulseMultiplier": 2,
             "stamina": 8
           },
-          "contactFraction": 0.40000000000000002,
-          "cooldownSimSeconds": 1.1000000000000001,
+          "contactFraction": 0.4,
+          "cooldownSimSeconds": 1.1,
           "damage": 14,
           "hitLayerSound": "melee_hit_metal",
           "hitSound": "melee_hit",
           "impulse": 8,
           "motion": "swing",
-          "reach": 0.59999999999999998,
+          "reach": 0.6,
           "stamina": 8,
           "swingSound": "melee_swing_heavy",
           "type": "blunt",
-          "wearPerHit": 0.014999999999999999,
+          "wearPerHit": 0.015,
           "windupCapSimSeconds": 0.25
         }
       },
@@ -64,19 +64,19 @@
         "melee": {
           "charge": {
             "curveExponent": 1,
-            "damageMultiplier": 1.6000000000000001,
+            "damageMultiplier": 1.6,
             "fullSimSeconds": 1,
             "impulseMultiplier": 2,
             "stamina": 5
           },
-          "contactFraction": 0.40000000000000002,
-          "cooldownSimSeconds": 0.80000000000000004,
+          "contactFraction": 0.4,
+          "cooldownSimSeconds": 0.8,
           "damage": 10,
           "hitLayerSound": "melee_hit_metal",
           "hitSound": "melee_hit",
           "impulse": 6,
           "motion": "swing",
-          "reach": 0.40000000000000002,
+          "reach": 0.4,
           "stamina": 5,
           "swingSound": "melee_swing",
           "type": "blunt",
@@ -103,19 +103,19 @@
         "melee": {
           "charge": {
             "curveExponent": 1,
-            "damageMultiplier": 1.6000000000000001,
+            "damageMultiplier": 1.6,
             "fullSimSeconds": 1,
             "impulseMultiplier": 2,
             "stamina": 16
           },
-          "contactFraction": 0.40000000000000002,
-          "cooldownSimSeconds": 1.6000000000000001,
+          "contactFraction": 0.4,
+          "cooldownSimSeconds": 1.6,
           "damage": 24,
           "hitLayerSound": "melee_hit_metal",
           "hitSound": "melee_hit",
           "impulse": 14,
           "motion": "swing",
-          "reach": 0.69999999999999996,
+          "reach": 0.7,
           "stamina": 16,
           "swingSound": "melee_swing_heavy",
           "type": "blunt",
@@ -141,12 +141,12 @@
         "melee": {
           "charge": {
             "curveExponent": 1,
-            "damageMultiplier": 1.6000000000000001,
+            "damageMultiplier": 1.6,
             "fullSimSeconds": 1,
             "impulseMultiplier": 2,
             "stamina": 3
           },
-          "contactFraction": 0.40000000000000002,
+          "contactFraction": 0.4,
           "cooldownSimSeconds": 0.5,
           "damage": 8,
           "hitSound": "melee_hit",
@@ -156,7 +156,7 @@
           "stamina": 3,
           "swingSound": "melee_swing_light",
           "type": "cut",
-          "wearPerHit": 0.025000000000000001,
+          "wearPerHit": 0.025,
           "windupCapSimSeconds": 0.25
         }
       },
@@ -381,19 +381,19 @@
         "yields": [
           {
             "count": 2,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+            "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
             "item": "scrap_metal",
             "rounding": "floor"
           },
           {
             "count": 1,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+            "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
             "item": "duct_tape",
             "rounding": "floor"
           },
           {
             "count": 2,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+            "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
             "item": "rag",
             "rounding": "floor"
           }

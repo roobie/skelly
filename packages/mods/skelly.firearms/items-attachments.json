@@ -15,7 +15,7 @@
       "model": "ar15_rail_front_sight",
       "name": "AR rail front sight",
       "size": [1, 1],
-      "weight": 31.199999999999999,
+      "weight": 31.2,
       "workInProgress": false
     },
     {
@@ -156,7 +156,7 @@
         "fitRefusal": "I can't fit this suppressor yet",
         "fitSkillLevel": 4,
         "kind": "suppressor",
-        "recoilReduction": 0.14999999999999999,
+        "recoilReduction": 0.15,
         "wearPerShot": 0.001
       },
       "id": "real_suppressor",
@@ -180,10 +180,10 @@
         "beam": {
           "angleDegrees": 60,
           "decay": 1,
-          "penumbra": 0.59999999999999998,
+          "penumbra": 0.6,
           "spill": {
             "enabled": false,
-            "intensity": 0.17999999999999999,
+            "intensity": 0.18,
             "radiusRatio": 1.5
           }
         },
@@ -242,10 +242,10 @@
       "category": "misc",
       "firearmAttachmentEffects": {
         "kind": "foregrip",
-        "raiseScale": 0.94999999999999996,
-        "recoveryScale": 1.1000000000000001,
-        "swayScale": 0.84999999999999998,
-        "swingScale": 1.1000000000000001,
+        "raiseScale": 0.95,
+        "recoveryScale": 1.1,
+        "swayScale": 0.85,
+        "swingScale": 1.1,
         "wearPerShot": 0
       },
       "id": "foregrip",

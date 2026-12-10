@@ -6,7 +6,7 @@
         "pockets": [
           {
             "grid": [3, 2],
-            "handlingSimSeconds": 0.40000000000000002
+            "handlingSimSeconds": 0.4
           }
         ],
         "rigid": true
@@ -49,9 +49,9 @@
         "calibre": "12-gauge-00-buck",
         "damage": 20,
         "damageKind": "pierce",
-        "diameterMm": 8.3800000000000008,
-        "impulse": 0.34999999999999998,
-        "loadSimSeconds": 0.80000000000000004,
+        "diameterMm": 8.38,
+        "impulse": 0.35,
+        "loadSimSeconds": 0.8,
         "loadSound": "magazine_round_insert",
         "pellets": 9,
         "rangeMetres": 50,
@@ -127,10 +127,10 @@
         "beam": {
           "angleDegrees": 60,
           "decay": 1,
-          "penumbra": 0.59999999999999998,
+          "penumbra": 0.6,
           "spill": {
             "enabled": false,
-            "intensity": 0.17999999999999999,
+            "intensity": 0.18,
             "radiusRatio": 1.5
           }
         },
@@ -193,7 +193,7 @@
         "fitRefusal": "I can't fit this suppressor yet",
         "fitSkillLevel": 4,
         "kind": "suppressor",
-        "recoilReduction": 0.050000000000000003,
+        "recoilReduction": 0.05,
         "wearPerShot": 0.02
       },
       "id": "improvised_suppressor",
