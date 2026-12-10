@@ -13,6 +13,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { baseRegistryWith } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureSources } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
 const dom = new Window();
@@ -153,7 +154,13 @@ const setup = (recipes = ids) => {
       throw new Error('Catalogue fixture stock did not fit');
     }
   }
-  const reach = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0, 0, 0],
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   const crafting = new CraftCommands({
     inventory,
     character,

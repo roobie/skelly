@@ -1,3 +1,4 @@
+local storeyLoot = import 'tools/jsonnet/lib/storey-loot.libsonnet';
 local threat = import 'gauntlet-lab-threat.libsonnet';
 // One scale for every rebuilt level, so rooms keep their proportions from level to level.
 local scale = 2;
@@ -55,6 +56,8 @@ local stair = {
   // the whole column, unclaimed on every layer. All are in blocks, as are `markers`.
   build:: function(level)
     local plan = level.plan;
+    // The level's loot: its own tier range, which never falls with depth (`tools/jsonnet/lib/storey-loot.libsonnet`).
+    local loot = storeyLoot.context(level.context, level.tier);
     local rooms = level.rooms;
     local prefix = 'gauntlet_lab_' + level.id;
     local roomList = [rooms[id] for id in std.objectFields(rooms)];
@@ -162,8 +165,10 @@ local stair = {
       + { [room.floor]: { role: 'interior_floor', material: room.finish.floor } for room in roomList }
       + { [room.wall]: { role: 'shell', material: room.finish.wall } for room in roomList }
       + { [room.band]: { role: 'shell', material: room.finish.base } for room in roomList };
+    // The shell and its bays only ever stand in their level, whose range their stock rolls in, so validation judges
+    // them in that range.
     local shell = {
-      id: prefix + '_shell', size: size, style: 'concrete_lab', lootContext: level.context, palette: palette,
+      id: prefix + '_shell', size: size, style: 'concrete_lab', lootContext: loot, palette: palette,
       layers: [[std.join('', row) for row in layer] for layer in glyphs],
       ownership: { layers: [claims(y) for y in std.range(0, height - 1)] }, anchors: {}, ports: [],
     };
@@ -178,7 +183,7 @@ local stair = {
         for y in std.range(0, height - 2)
       ];
       {
-        id: prefix + '_bay_' + d.id, size: [4, height - 1, 4], style: 'concrete_lab', lootContext: level.context,
+        id: prefix + '_bay_' + d.id, size: [4, height - 1, 4], style: 'concrete_lab', lootContext: loot,
         palette: { '.': { role: 'opening', material: 'air' }, p: { role: 'interior_floor', material: d.room.finish.floor }, '=': { role: 'shell', material: d.room.finish.wall },
           L: { furniture: if d.fixture == 'broken' then 'gauntlet_lab_fixture_broken' else 'lab_fixture' },
         } + { [glyph]: { furniture: if std.type(kit.furniture[glyph]) == 'object' then kit.furniture[glyph].id else kit.furniture[glyph],
@@ -199,6 +204,7 @@ local stair = {
     assert std.all([std.length(row) == std.length(plan[0]) for row in plan]) : level.id + ' plan rows must have equal width: ' + std.toString([[z, std.length(plan[z])] for z in std.range(0, std.length(plan) - 1) if std.length(plan[z]) != std.length(plan[0])]);
     {
       size: size,
+      lootContext: loot,
       expand: expand,
       through: through,
       // Where the card is and where a player stands to take it, in the lab's blocks for a level based at `base`; a held card
@@ -209,7 +215,7 @@ local stair = {
       stock: [{ at: container(d), items: d.stock } for d in dressing if std.objectHas(d, 'stock')],
       mapPieces: [shell] + [bay(d) for d in dressing],
       mapAssembly: {
-        id: 'gauntlet_lab_level_' + level.id, size: size, lootContext: level.context + level.range,
+        id: 'gauntlet_lab_level_' + level.id, size: size, lootContext: loot,
         slots: [slot('shell', 'piece', shell.id, [0, 0, 0], size)]
           + [slot(d.id, 'piece', prefix + '_bay_' + d.id, [d.at[0] * scale, 1, d.at[1] * scale], [4, height - 1, 4]) for d in dressing]
           + threat.markerSlots(level.id, level.id, level.markers),

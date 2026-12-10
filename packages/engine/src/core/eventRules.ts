@@ -13,7 +13,7 @@ export interface EventRuleAdvance {
   /** Where the player stands; a released horde heads here. */
   player: Readonly<Vec3>;
   registry: Pick<Registry, 'actors'>;
-  actors: Pick<ActorSystem, 'releaseHorde'>;
+  actors: Pick<ActorSystem, 'releaseHordes'>;
 }
 
 /**
@@ -36,15 +36,41 @@ export const advanceEventRules = ({ rules, run, calendar, dayPhase, player, regi
     }
     run.fire(rule.id, calendar);
     rule.effects.forEach((effect, index) => {
-      const type = registry.actors.get(effect.actor);
-      if (!type) {
-        throw new Error(`Event rule ${rule.id} names no actor type "${effect.actor}"`);
-      }
-      actors.releaseHorde(`event:${rule.id}:${index}`, type, {
-        center: [...effect.at],
-        count: effect.count,
-        target: [...player],
+      const kinds = effect.members.map(({ actor, count }) => {
+        const type = registry.actors.get(actor);
+        if (!type) {
+          throw new Error(`Event rule ${rule.id} names no actor type "${actor}"`);
+        }
+        return { type, count };
       });
+      actors.releaseHordes(`event:${rule.id}:${index}`, kinds, { center: [...effect.at], target: [...player] });
     });
   }
+};
+
+/**
+ * Each kind a release or a roster names must be an actor type with an agent, named once: a horde moves its members by
+ * their agents, and each member kind becomes its own horde, so a repeated kind would split one kind into two groups.
+ * `row` names what repeats in the messages.
+ */
+export const hordeMemberIssues = (
+  registry: Pick<Registry, 'actors'>,
+  members: readonly { actor: string }[],
+  { path, row }: { path: string; row: string },
+): [path: string, message: string][] => {
+  const issues: [path: string, message: string][] = [];
+  const kinds = new Set<string>();
+  members.forEach(({ actor }, index) => {
+    const type = registry.actors.get(actor);
+    if (!type) {
+      issues.push([`${path}[${index}].actor`, `no actor type "${actor}"`]);
+    } else if (!type.agent) {
+      issues.push([`${path}[${index}].actor`, `actor type "${actor}" cannot join a horde`]);
+    }
+    if (kinds.has(actor)) {
+      issues.push([`${path}[${index}].actor`, `duplicate ${row} "${actor}"`]);
+    }
+    kinds.add(actor);
+  });
+  return issues;
 };

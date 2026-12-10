@@ -1,3 +1,4 @@
+import { buildingSource, placementOf } from './authoredPlacement.ts';
 import { claimed } from './capabilities.ts';
 import { startReservationIssues } from './cityPlan.ts';
 import type { ElementPath, Registry } from './content.ts';
@@ -18,6 +19,7 @@ import {
   startRowKey,
 } from './schema/starts.ts';
 import type { ScenarioDef } from './schema.ts';
+import { hasSwitch, placedPowerDevices } from './sitePower.ts';
 import { assembleStartKit, DEBUG_START_KIT_ID, debugStartKitFor, startKitOrder } from './startState.ts';
 import { wornOccupancyIssue, wornSlotOf } from './wornState.ts';
 
@@ -254,6 +256,38 @@ const placementIssues = (
   }
 };
 
+/**
+ * Each piece a start switches on must have a switch and stand at its origin in one of its layout's literal templates.
+ * An assembly's pieces depend on the run's seed, so only a literal template names a piece every run places.
+ */
+const switchedOnIssues = (registry: Registry, start: StartDef, fail: (path: string, message: string) => void): void => {
+  const rows = start.switchedOn ?? [];
+  if (rows.length === 0) {
+    return;
+  }
+  const layout = registry.layouts.get(start.site);
+  if (!layout) {
+    fail('.switchedOn', `site "${start.site}" is not a layout, so the start can name no placed piece`);
+    return;
+  }
+  const placed = placedPowerDevices(
+    registry,
+    layout.buildings
+      .filter((building) => buildingSource(registry, building)?.kind === 'template')
+      .map((building) => placementOf(registry, building, layout.lootContext)),
+  );
+  rows.forEach(({ furniture, at }, index) => {
+    if (!hasSwitch(registry, furniture)) {
+      fail(`.switchedOn[${index}].furniture`, `"${furniture}" is no powered piece with a switch`);
+    } else if (!placed.some(({ type, pos }) => type === furniture && pos.every((value, axis) => value === at[axis]))) {
+      fail(
+        `.switchedOn[${index}].at`,
+        `no "${furniture}" stands placed at ${at.join(',')} in a template of "${layout.id}"`,
+      );
+    }
+  });
+};
+
 /** Reports each skill or attribute a start sets that the content does not define. */
 const unknownIds = (
   registry: Registry,
@@ -279,6 +313,7 @@ export const startIssues = (registry: Registry): StartIssue[] => {
       fail('.site', `no scenario or layout "${start.site}"`);
     }
     placementIssues(registry, start, scenario, fail);
+    switchedOnIssues(registry, start, fail);
     if (
       start.defaultForSite &&
       [...registry.starts.values()].some(

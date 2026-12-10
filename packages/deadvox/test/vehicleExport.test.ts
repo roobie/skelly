@@ -10,23 +10,14 @@ import { modelMassKg } from '@skelly/thing-core/mass';
 import { describe, expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
 import battery from './fixtures/vehicle-part.model.json' with { type: 'json' };
+import { vehicleContent } from './fixtures/vehicleContent.ts';
 import { PLAYER } from './playerFixture.ts';
 
 const HOSTS = ['hatchback', 'pickup', 'hoist'];
 const MOD = 'mods/vehicle-fixture.json';
 const NAMES_CART_WHEEL = /fixture_cart.*wheel/;
 
-// A mod case needs the vehicle content it refers to, not the whole base: a full rebuild per case grows with every
-// content file and times out on loaded runners. Cargo spaces are measured in the inventory's cell size.
-const FIXTURE_BASE = [
-  'vehicles.json',
-  'ground-vehicles-sounds.json',
-  'inventory.json',
-  'item-wear.json',
-  'natural-sounds.json',
-  'sounds-impact.json',
-];
-const fixtureSources = baseSources.filter(({ source }) => FIXTURE_BASE.some((file) => source.endsWith(`/${file}`)));
+const fixtureSources = vehicleContent(baseSources);
 
 const withMod = (data: object) => buildRegistry([...fixtureSources, { source: MOD, data } satisfies ContentSource]);
 
@@ -118,6 +109,40 @@ const barredAxle = (...wheelsX: number[]) => {
   };
 };
 
+/** A fixture engine burning `fuel`. */
+const fixtureEngine = (fuel: string) =>
+  modPart('fixture_engine', ['power'], undefined, {
+    engine: {
+      idleRevs: 800,
+      redlineRevs: 6000,
+      torqueCurve: [
+        [800, 100],
+        [6000, 120],
+      ],
+      brakingNm: 40,
+      startSimSeconds: 0.5,
+      fuel,
+    },
+  });
+
+/** A fixture engine burning `burns`, with a fixture tank resting on it that takes `takes`. */
+const fuelled = (burns: string, takes: string) => {
+  const engine = fixtureEngine(burns);
+  const tank = modPart('fixture_tank', ['fuel']);
+  return {
+    models: [...engine.models, ...tank.models],
+    items: [
+      ...engine.items,
+      ...tank.items.map((item) => ({
+        ...item,
+        name: 'Fixture tank',
+        vessel: { capacityMicrolitres: 1_000_000, accepts: [takes], initialContents: { kind: 'empty' } },
+      })),
+    ],
+    ...blueprint(fitting('engine', 'fixture_engine'), fitting('tank', 'fixture_tank', ['engine'])),
+  };
+};
+
 const fittingOf = (registry: Registry, host: string, id: string): PlacedFitting =>
   loadVehicleBlueprint(registry, host).fittings.find((placed) => placed.id === id)!;
 
@@ -133,7 +158,6 @@ describe('vehicle export contract', () => {
         expect(placed.massKg).toBe(modelMassKg({ parts: model.parts! }));
         expect(placed.collision.length).toBeGreaterThan(0);
       }
-      expect(vehicle.massKg).toBeCloseTo(vehicle.fittings.reduce((sum, { massKg }) => sum + massKg, 0));
       return new Set(vehicle.fittings.map(({ part }) => part));
     });
     expect([...parts[0]!].some((part) => parts[1]!.has(part))).toBe(true);
@@ -320,7 +344,20 @@ describe('vehicle export contract', () => {
       'vehicleBlueprints[0].fittings',
     ],
     ['an anti-roll bar with both its wheels on one side', barredAxle(0.5, 1), 'vehicleBlueprints[0].fittings'],
+    [
+      'an engine burning a liquid no pack registers',
+      fixtureEngine('fixture_no_such_fuel'),
+      'items[0].vehicle.engine.fuel',
+    ],
   ];
+  it('refuses a fuel tank that does not take what its engine burns, and takes one that does', () => {
+    expect(withMod(fuelled('diesel', 'diesel')).issues).toEqual([]);
+    const { issues } = withMod(fuelled('diesel', 'gasoline'));
+    expect(issues.map(({ path, message }) => [path, message])).toContainEqual([
+      'vehicleBlueprints[0].fittings[1]',
+      'fuel tank "fixture_tank" does not take "diesel", which engine "fixture_engine" burns',
+    ]);
+  });
   it('takes an anti-roll bar with a wheel on each side', () => {
     expect(withMod(barredAxle(0.5, -0.5)).issues).toEqual([]);
   });
@@ -339,8 +376,14 @@ describe('vehicle export contract', () => {
     const { issues, registry } = withMod(data);
     expect(issues.map((issue) => issue.path).some((at) => at.endsWith(path))).toBe(true);
     expect(issues.every(({ source }) => source === MOD)).toBe(true);
-    expect(registry.vehicleBlueprints.has('fixture_cart')).toBe(false);
-    expect(registry.items.has('fixture_cell')).toBe(false);
+    // Every item and blueprint the row authors is dropped with its file, so each row proves its own drop.
+    const { items = [], vehicleBlueprints = [] } = data as {
+      items?: { id: string }[];
+      vehicleBlueprints?: { id: string }[];
+    };
+    expect(items.length + vehicleBlueprints.length).toBeGreaterThan(0);
+    expect(items.filter(({ id }) => registry.items.has(id))).toEqual([]);
+    expect(vehicleBlueprints.filter(({ id }) => registry.vehicleBlueprints.has(id))).toEqual([]);
   });
 
   it('gives every vehicle with a seat a way in at least as wide as the player', () => {

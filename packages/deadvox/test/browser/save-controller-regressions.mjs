@@ -434,7 +434,7 @@ try {
         const { HandlingQueue } = await import('/@stage/@skelly/engine/internal/core/handling.ts');
         const { FirearmMechanics } = await import('/@stage/@skelly/engine/internal/game/firearmHandling.ts');
         const { InventoryScreen } = await import('/@stage/@skelly/presentation/internal/ui/inventoryScreen.ts');
-        const { bindReach } = await import('/@stage/@skelly/engine/internal/core/reach.ts');
+        const { bindReach, standingChestMetres } = await import('/@stage/@skelly/engine/internal/core/reach.ts');
         const { Unpacking } = await import('/@stage/@skelly/engine/internal/game/unpacking.ts');
         const { inputBindings } = await import('/src/product/input.ts');
         const inventory = new Inventory(skellyPlayTest.engine.registry);
@@ -517,6 +517,7 @@ try {
                 inventory,
                 position: [0, 1, 0],
                 blockSize: 0.5,
+                chestHeightMetres: standingChestMetres(inventory.registry),
                 clock: skellyPlayTest.session.reach().player.clock,
               }),
               nearby: () => [],

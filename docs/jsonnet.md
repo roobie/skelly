@@ -8,6 +8,7 @@ read_if:
   - you change how a pack declares the files the asset submodule builds for it
   - you author map features or decide what belongs in a map template
   - you check which generated map features still require curated migration
+  - you change the dev server's recompile on Jsonnet edits
 ---
 
 # Jsonnet authoring
@@ -38,6 +39,18 @@ Every Deadvox build, dev server, test run and validation compiles content first,
 - The cache belongs to one checkout and is never tracked. Sharing it between worktrees or keeping entries across compiler upgrades needs a separate decision.
 - `npm run content:check` never reads the cache, so CI compares tracked outputs against a cold compile.
 - CI compiles content only in that check. Other CI jobs read the tracked outputs instead: the check already fails any drift in them, and a cold compile on a runner takes minutes on the jobs every browser stage waits for. See `.github/workflows/deadvox.yml`, `fast`.
+
+## Dev server recompile
+
+The Deadvox dev server recompiles content when a source under `SOURCE_ROOTS` or a shared library under `LIBRARY_ROOT` changes, or a file a compile recorded reading, such as JSON a source imports from elsewhere. An author then sees an edit without running the compile by hand. It runs the same full compile as `npm run content:compile` in a child process, which the cache keeps to the changed closures. See `packages/deadvox/tools/contentRecompilePlugin.ts`, `contentRecompilePlugin`, and `tools/jsonnet/index.mjs`, `compileContent`.
+
+- One queue serves the whole server process, across restarts. Edits saved during a compile coalesce into one more compile, never a parallel one, because two compiles would race on the same outputs. See `packages/deadvox/tools/contentRecompilePlugin.ts`, `processRecompiler`.
+- Changes wait for a quarter second of quiet, and a compile whose source set changed while it ran leaves orphans and the manifest alone and runs again. A checkout or merge writes files one at a time, so a compile can otherwise see half of the new tree.
+- Orphan removal deletes only an output whose source is gone and whose bytes are still the ones the compile cache last wrote for it. An output a checkout brought ahead of its source, or one an author edited, is never this cache's write, so it survives. See `tools/jsonnet/compile.mjs`, `removeOrphanedOutputs`.
+- A failed compile is reported to open pages and logged, and the server keeps serving the last outputs, because a syntax error mid-edit must not cost the session.
+- Rewriting or removing a pack's output restarts the server, which reloads open pages. The config reads every pack file when it loads, for the pack list, the content hashes and the save identity, so those would otherwise go stale. See `packages/deadvox/vite.config.ts`, `readAtLoad`, and `packages/deadvox/tools/contentRecompilePlugin.ts`, `settleCompile`.
+- Its own code loads once per process, so an edit to the plugin or the compile tools takes a fresh `npm run dev`.
+- Vitest never runs it: a compile under the tests would rewrite their inputs.
 
 ## Curated map features
 

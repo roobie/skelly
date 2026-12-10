@@ -1,10 +1,16 @@
 import { simSeconds } from '@skelly/engine/sim';
-import { type DrivePlan, type PlacedFitting, REVERSE_GEAR, suspensionOf } from '@skelly/engine/vehicles';
+import {
+  type DrivePlan,
+  type DriveRange,
+  type PlacedFitting,
+  REVERSE_GEAR,
+  suspensionOf,
+} from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
 import type { CarModel, WheelFitting } from './carModel.ts';
 import type { SpikeApi } from './contactModel.ts';
-import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
+import { CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import type { DriveInput } from './driveInput.ts';
 import { LAP_LIFT_METRES } from './lap.ts';
 import { SpikeWorld } from './spikeWorld.ts';
@@ -65,6 +71,7 @@ const POWERTRAIN: Pick<DrivePlan, 'engine' | 'gearbox'> & { readonly finalDrive:
     ],
     brakingNm: 40,
     startSimSeconds: simSeconds(0.5),
+    fuel: 'gasoline',
   },
   gearbox: { shift: 'automatic', ...GEARS, shiftMargin: 0.05 },
   // Short, so the car reaches a gear's redline within a few seconds and the replay shifts without a long run.
@@ -224,17 +231,40 @@ const shiftStallRestart: Drive = (tick) => {
   return keys({ ...held, steer: weave(tick), ...(tick === fromTick && shift !== undefined ? { shift } : {}) });
 };
 
+// The car is down and at rest on the brake before its range is first asked for: a wheel in the air spins up freely.
+const LOW_FROM_TICK = 60;
+// Soon after the car pulls away, so it is still short of the step, which stops some models' cars.
+const RANGE_ASKED_AT_SPEED_TICK = 120;
+const RANGE_BRAKE_FROM_TICK = 240;
+const HIGH_FROM_TICK = 330;
+
+/**
+ * Into low at rest and away, the other range asked for at speed, then to a stop and away in high: the gearing down, the
+ * refused change and the change back each shape the trace.
+ */
+const lowThenHigh: Drive = (tick) => {
+  const asked = [LOW_FROM_TICK, RANGE_ASKED_AT_SPEED_TICK, HIGH_FROM_TICK].includes(tick);
+  const braked = tick <= LOW_FROM_TICK || (tick >= RANGE_BRAKE_FROM_TICK && tick <= HIGH_FROM_TICK);
+  return keys({
+    ...(braked ? { brake: 1 } : { throttle: 1, steer: weave(tick) }),
+    ...(asked ? { changeRange: true } : {}),
+  });
+};
+
 const hatchback = carOn([1.3, -1.3], 2.1, [1874, 2053, 399]);
-const handShifted: CarModel = { ...hatchback, drive: { ...hatchback.drive!, gearbox: MANUAL_GEARBOX } };
+/** A car whose box its driver shifts. A test that needs a build of its own rather than content's starts from it. */
+export const HAND_SHIFTED_CAR: CarModel = { ...hatchback, drive: { ...hatchback.drive!, gearbox: MANUAL_GEARBOX } };
 const threeAxle = carOn([2.2, 0, -2.2], 3, [2900, 3100, 650]);
+const twoRange: CarModel = { ...threeAxle, drive: { ...threeAxle.drive!, lowRange: 2.5 } };
 
 /** The cars and drives replayed, by name. */
 const SCENARIOS: Readonly<Record<string, { readonly car: CarModel; readonly drive: Drive; readonly steps: number }>> = {
   'four-wheel throttle': { car: hatchback, drive: throttleAndWeave, steps: 360 },
   'four-wheel brake handbrake reverse': { car: hatchback, drive: brakeHandbrakeReverse, steps: 460 },
   'four-wheel gear change': { car: hatchback, drive: throttleThenLift, steps: 420 },
-  'four-wheel hand shift stall restart': { car: handShifted, drive: shiftStallRestart, steps: 540 },
+  'four-wheel hand shift stall restart': { car: HAND_SHIFTED_CAR, drive: shiftStallRestart, steps: 540 },
   'three-axle throttle': { car: threeAxle, drive: throttleAndWeave, steps: 360 },
+  'three-axle range change': { car: twoRange, drive: lowThenHigh, steps: 480 },
   'four-wheel solid axles throttle': { car: onAxleParts(hatchback, SOLID_AXLE), drive: throttleAndWeave, steps: 360 },
   'four-wheel anti-roll bars throttle': {
     car: onAxleParts(hatchback, ANTI_ROLL_AXLE),
@@ -249,6 +279,11 @@ export interface ContactReplay {
   readonly movedMetres: number;
   /** The gears the car was in, in the order it first used them; empty for a model that reports none. */
   readonly gears: readonly number[];
+  /**
+   * The range the car was in each time its driver asked for the other, and last the one it ended in. An entry is
+   * undefined while the model has read no range: the arcade model reads none before its first powertrain step.
+   */
+  readonly rangesWhenAsked: readonly (DriveRange | undefined)[];
   /** Whether the car's engine stalled on the way. */
   readonly stalled: boolean;
 }
@@ -264,9 +299,13 @@ const replayOf = (
   spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   const trace: Trace[] = [];
   const gears = new Set<number>();
+  const rangesWhenAsked: (DriveRange | undefined)[] = [];
   let [farthestSquared, stalled] = [0, false];
   for (let tick = 0; tick < steps; tick++) {
     spike.driveInput = drive(tick);
+    if (spike.driveInput.changeRange) {
+      rangesWhenAsked.push(spike.driveReading()?.range);
+    }
     spike.step();
     const { position, rotation } = spike.carPose()!;
     const reading = spike.driveReading();
@@ -280,22 +319,32 @@ const replayOf = (
       fieldTrace(tick, [
         ['position', { ...position }],
         ['rotation', { ...rotation }],
-        ['drive', { gear: reading?.gear ?? 0, revs: reading?.revs ?? 0, stalled: reading?.stalled ?? false }],
+        [
+          'drive',
+          {
+            gear: reading?.gear ?? 0,
+            revs: reading?.revs ?? 0,
+            stalled: reading?.stalled ?? false,
+            low: reading?.range === 'low',
+          },
+        ],
       ]),
     );
   }
+  rangesWhenAsked.push(spike.driveReading()?.range);
   spike.dispose();
-  return { trace, movedMetres: Math.sqrt(farthestSquared), gears: [...gears], stalled };
+  return { trace, movedMetres: Math.sqrt(farthestSquared), gears: [...gears], rangesWhenAsked, stalled };
 };
 
-/** Every scenario on every contact model and surface, keyed `"<scenario> <model> <surface>"`. */
-export function runContactReplay(api: SpikeApi) {
+/**
+ * Every scenario on every surface under one contact model, keyed `"<scenario> <model> <surface>"`. It takes one model
+ * so each model's agreement can be its own bounded browser step.
+ */
+export function runContactReplay(api: SpikeApi, contact: ContactModelName) {
   const replays: Record<string, ContactReplay> = {};
   for (const [name, scenario] of Object.entries(SCENARIOS)) {
-    for (const contact of CONTACT_MODEL_NAMES) {
-      for (const surface of SURFACE_KINDS) {
-        replays[`${name} ${contact} ${surface}`] = replayOf(api, scenario, contact, surface);
-      }
+    for (const surface of SURFACE_KINDS) {
+      replays[`${name} ${contact} ${surface}`] = replayOf(api, scenario, contact, surface);
     }
   }
   return replays;

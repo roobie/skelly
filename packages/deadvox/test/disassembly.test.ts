@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { playerInventorySource } from './fixtures/playerInventory.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 const base = 'mods/skelly.deadvox.scenario.gauntlet.city';
 const itemSource = (file: string, ids: readonly string[]) => {
@@ -162,7 +163,13 @@ describe('authored disassembly yields', () => {
     });
     const inventory = new Inventory(testRegistry);
     const position: [number, number, number] = [0, 0, 0];
-    const reach = bindReach({ inventory, position, blockSize: 0.5, clock: BASE_CLOCK });
+    const reach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position,
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    });
     const source = inventory.create('portable_radio');
     const ruinedKnife = inventory.create('kitchen_knife');
     ruinedKnife.condition = 0;
@@ -192,7 +199,13 @@ describe('authored disassembly yields', () => {
     const source = inventory.create('portable_radio');
     expect(inventory.add(source, { kind: 'pile', pos: position })).toBe(true);
     const planAt = (ratio: number) => {
-      const reach = bindReach({ inventory, position, blockSize: 0.5, clock: { ...BASE_CLOCK, ratio } })();
+      const reach = bindReach({
+        chestHeightMetres: FIXTURE_CHEST_METRES,
+        inventory,
+        position,
+        blockSize: 0.5,
+        clock: { ...BASE_CLOCK, ratio },
+      })();
       return { reach, plan: planDisassembly(source, reach, new Character(testRegistry))! };
     };
     const slow = planAt(BASE_CLOCK.ratio);

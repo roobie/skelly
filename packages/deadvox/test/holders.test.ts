@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry, fixtureItemEconomy, fixtureLootPoint } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
 const pile = { layout: 'pile', handlingSimSeconds: 0 };
@@ -201,7 +202,13 @@ describe('using and naming a holder', () => {
     const { registry, inv, owner: bottle } = holding('fixture_bottle', ['fixture_aspirin', 2]);
     const sim = new Simulation({ seed: 1, analgesics: (type) => registry.items.get(type)?.analgesic });
     const queue = new HandlingQueue(inv);
-    const player = { inventory: inv, position: [0, 0, 0] as [number, number, number], blockSize: 1, clock: BASE_CLOCK };
+    const player = {
+      inventory: inv,
+      position: [0, 0, 0] as [number, number, number],
+      blockSize: 1,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      clock: BASE_CLOCK,
+    };
     const survival = new Survival(sim, inv, queue, {
       reach: bindReach(player),
       feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),

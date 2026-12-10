@@ -133,10 +133,10 @@ describe('parked vehicles', () => {
   });
 
   it('gives every layout-parked vehicle a field around all of its light-blocking cells', () => {
-    const covered = [...registry.layouts.keys()].flatMap((site) => {
-      const boxes = layoutVehicleSkyBoxes(registry, site, scale.blockSize);
+    const covered = [...registry.layouts.values()].flatMap(({ vehicles = [] }) => {
+      const boxes = layoutVehicleSkyBoxes(registry, vehicles, scale.blockSize);
       const inventory = new Inventory(registry);
-      registerLayoutVehicles(inventory, registry, site, scale.blockSize);
+      registerLayoutVehicles(inventory, vehicles, scale.blockSize);
       const cells = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize, 'light').boxes();
       return cells.map((cell) =>
         boxes.some((box) =>

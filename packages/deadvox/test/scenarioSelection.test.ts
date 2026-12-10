@@ -5,20 +5,19 @@ import { makeScale, World } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { fixtureScenario, fixtureScenarioSources } from './fixtures/scenario.ts';
-import { content as BUNDLED_CONTENT, siteFromUrl } from './fixtures/startupContent.ts';
+import { content as BUNDLED_CONTENT, isReviewSite } from './fixtures/startupContent.ts';
 
-it('selects only admitted scenario ids from the URL', () => {
+it('shows only admitted scenario ids on the review map', () => {
   const profile = fixtureScenario();
   const sources = fixtureScenarioSources(profile);
   const admitted = buildRegistry(sources);
   expect(admitted.issues).toEqual([]);
-  const params = new URLSearchParams({ site: profile.id });
-  expect(siteFromUrl(params, 'gauntlet', admitted.registry).site).toBe(profile.id);
+  expect(isReviewSite(profile.id, admitted.registry)).toBe(true);
   const data = sources[0]!.data as { scenarios: (typeof profile)[] };
   data.scenarios[0]!.body = 'missing_fixture_body';
   const rejected = buildRegistry(sources);
   expect(rejected.issues.length).toBeGreaterThan(0);
-  expect(siteFromUrl(params, 'gauntlet', rejected.registry).site).toBe('gauntlet');
+  expect(isReviewSite(profile.id, rejected.registry)).toBe(false);
 });
 
 it('uses the selected scenario body and wait cap through the ordinary session owners', () => {

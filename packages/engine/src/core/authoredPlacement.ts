@@ -1,12 +1,12 @@
 // One half-metre ASCII placement authority for authored-site stamping and spawn validation.
 import { innerAftermathOdds } from './aftermathOdds.ts';
-import { buildingBounds } from './authoredTerrain.mjs';
+import { buildingBounds, type lotOf } from './authoredTerrain.mjs';
 import type { Registry, TemplateDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { LootContext } from './loot.ts';
-import type { MapAssemblyDef, SiteLayoutDef } from './schema.ts';
+import type { LayoutVehicle, MapAssemblyDef, SiteLayoutDef } from './schema.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
-import type { Rect } from './site.ts';
+import { type Rect, rectContains } from './site.ts';
 import {
   type AssemblyContext,
   compileAssembly,
@@ -15,6 +15,7 @@ import {
   stackTemplate,
   type Turn,
 } from './templates.ts';
+import { parkedOutline } from './vehicleProjection.ts';
 
 type LayoutBuilding = SiteLayoutDef['buildings'][number];
 
@@ -62,6 +63,30 @@ const requiredSource = (registry: Registry, building: LayoutBuilding): BuildingS
   return source;
 };
 
+/** The key of the lot a parked vehicle holds. */
+export const parkedLotKey = (vehicle: Pick<LayoutVehicle, 'placementKey'>): string => `vehicle:${vehicle.placementKey}`;
+
+/**
+ * The level ground parked vehicles hold, as buildings hold their lots: each outline at the floor its wheels stand on, so
+ * it rests on the ground wherever the layout parks it. A vehicle wholly on a building, as in a garage, stands on the
+ * building's floor and holds none, and so does one whose blueprint content lacks, which its own issue names. One nosed
+ * into a building holds its lot as on open ground, which validation keeps level with the building's own.
+ */
+export const parkedLots = (
+  registry: Registry,
+  vehicles: readonly LayoutVehicle[],
+  footprints: readonly Rect[],
+): ReturnType<typeof lotOf>[] =>
+  vehicles.flatMap((vehicle) => {
+    if (!registry.vehicleBlueprints.has(vehicle.blueprint)) {
+      return [];
+    }
+    const rect = parkedOutline(registry, vehicle);
+    return footprints.some((footprint) => rectContains(footprint, rect))
+      ? []
+      : [{ rect, floor: vehicle.position[1] - TEMPLATE_BLOCK_SIZE, key: parkedLotKey(vehicle) }];
+  });
+
 /** The building's footprint in metres; every alternative of an assembly keeps its envelope. */
 export const buildingFootprint = (registry: Registry, building: LayoutBuilding): Rect =>
   buildingBounds(building, requiredSource(registry, building).definition.size);
@@ -91,5 +116,11 @@ export const placementOf = (
     usage: template.lootContext.usage,
     tier: siteContext?.tier ?? template.lootContext.tier,
   };
-  return { template, origin, turn: (building.rotation / 90) as Turn, lootContext };
+  return {
+    template,
+    origin,
+    turn: (building.rotation / 90) as Turn,
+    lootContext,
+    ...(building.grid ? { grid: building.grid } : {}),
+  };
 };

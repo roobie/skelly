@@ -67,10 +67,38 @@ it('poses the switch by the switch intent, not by whether the source produces', 
   const instrument = createPlantInstrument({ ...fixtureLook(), switch: { on: box, off: box } }, [band]);
   const shown = () => ['on', 'off'].map((pose) => instrument.group.getObjectByName(`switch:${pose}`)?.visible);
   try {
-    instrument.update({ enabled: true, producing: false, band: undefined, failures: [] }, 0);
+    instrument.update({ enabled: true, producing: false, band: undefined, failures: [], load: 0 }, 0);
     expect(shown()).toEqual([true, false]);
-    instrument.update({ enabled: false, producing: false, band: undefined, failures: [] }, 0);
+    instrument.update({ enabled: false, producing: false, band: undefined, failures: [], load: 0 }, 0);
     expect(shown()).toEqual([false, true]);
+  } finally {
+    instrument.dispose();
+  }
+});
+
+it('turns the load needle along its scale up to full load and rests it on the overload stop beyond', () => {
+  const box = [{ position: [0, 0, 0], size: [0.1, 0.1, 0.1], color: '#ffffff' }] satisfies Look['panel'];
+  const gauge = {
+    plate: box,
+    pivot: [0, 0, 0],
+    emptyDegrees: -40,
+    fullDegrees: 20,
+    overloadDegrees: 50,
+    markRadius: 0.2,
+    marks: [],
+    pin: box,
+  } satisfies Look['gauge'];
+  const instrument = createPlantInstrument({ ...fixtureLook(), gauge }, [band]);
+  const needle = instrument.group.getObjectByName('gauge-needle')!;
+  const degrees = (load: number) => {
+    instrument.update({ enabled: true, producing: true, band, failures: [], load }, 0);
+    return (needle.rotation.z * 180) / Math.PI;
+  };
+  try {
+    expect(degrees(0)).toBeCloseTo(gauge.emptyDegrees);
+    expect(degrees(0.5)).toBeCloseTo((gauge.emptyDegrees + gauge.fullDegrees) / 2);
+    expect(degrees(1)).toBeCloseTo(gauge.fullDegrees);
+    expect(degrees(Number.POSITIVE_INFINITY)).toBeCloseTo(gauge.overloadDegrees);
   } finally {
     instrument.dispose();
   }
@@ -89,10 +117,10 @@ it('reads dial angles clockwise from vertical when viewed from the panel front',
   const tickX = (index: number) =>
     instrument.group.getObjectByName(`tick:${index}`)!.getWorldPosition(new Vector3()).project(camera).x;
   try {
-    instrument.update({ enabled: true, producing: false, band: undefined, failures: [] }, 0);
+    instrument.update({ enabled: true, producing: false, band: undefined, failures: [], load: 0 }, 0);
     expect(pinX()).toBeLessThan(0);
     expect(tickX(0)).toBeCloseTo(pinX());
-    instrument.update({ enabled: true, producing: true, band, failures: [] }, 0);
+    instrument.update({ enabled: true, producing: true, band, failures: [], load: 0 }, 0);
     expect(pinX()).toBeGreaterThan(0);
     expect(tickX(1)).toBeCloseTo(pinX());
   } finally {
