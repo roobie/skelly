@@ -3,7 +3,7 @@
     {
       "entries": [
         {
-          "condition": [0.4, 0.9],
+          "condition": [0.40000000000000002, 0.90000000000000002],
           "id": "rifle_hunting",
           "item": "rifle_hunting",
           "weight": 1
@@ -36,7 +36,7 @@
     {
       "entries": [
         {
-          "condition": [0.3, 0.8],
+          "condition": [0.29999999999999999, 0.80000000000000004],
           "id": "revolver_357",
           "item": "revolver_357",
           "weight": 1
@@ -97,7 +97,7 @@
     {
       "entries": [
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "kitchen_knife",
           "item": "kitchen_knife",
           "weight": 3
@@ -236,7 +236,7 @@
           "weight": 2
         },
         {
-          "condition": [0.6, 1],
+          "condition": [0.59999999999999998, 1],
           "id": "school_backpack",
           "item": "school_backpack",
           "weight": 1
@@ -260,7 +260,7 @@
           "weight": 1
         },
         {
-          "condition": [0.4, 0.8],
+          "condition": [0.40000000000000002, 0.80000000000000004],
           "id": "taped_armour",
           "item": "taped_armour",
           "weight": 0.5
@@ -521,49 +521,49 @@
     {
       "entries": [
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "hammer",
           "item": "hammer",
           "weight": 3
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "crowbar",
           "item": "crowbar",
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "sledgehammer",
           "item": "sledgehammer",
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "baseball_bat",
           "item": "baseball_bat",
           "weight": 1
         },
         {
-          "condition": [0.4, 0.8],
+          "condition": [0.40000000000000002, 0.80000000000000004],
           "id": "nail_bat",
           "item": "nail_bat",
           "weight": 0.5
         },
         {
-          "condition": [0.4, 0.8],
+          "condition": [0.40000000000000002, 0.80000000000000004],
           "id": "spear",
           "item": "spear",
           "weight": 0.5
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "machete",
           "item": "machete",
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "kabar",
           "item": "kabar",
           "weight": 1
@@ -738,25 +738,25 @@
     {
       "entries": [
         {
-          "condition": [0.3, 0.9],
+          "condition": [0.29999999999999999, 0.90000000000000002],
           "id": "rubber_boots",
           "item": "rubber_boots",
           "weight": 1
         },
         {
-          "condition": [0.3, 0.9],
+          "condition": [0.29999999999999999, 0.90000000000000002],
           "id": "jacket",
           "item": "jacket",
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "machete",
           "item": "machete",
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "hand_saw",
           "item": "hand_saw",
           "weight": 0.5
@@ -806,31 +806,31 @@
     {
       "entries": [
         {
-          "condition": [0.3, 0.9],
+          "condition": [0.29999999999999999, 0.90000000000000002],
           "id": "utility_vest",
           "item": "utility_vest",
           "weight": 1
         },
         {
-          "condition": [0.3, 0.9],
+          "condition": [0.29999999999999999, 0.90000000000000002],
           "id": "cargo_pants",
           "item": "cargo_pants",
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "hammer",
           "item": "hammer",
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "wrench",
           "item": "wrench",
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "crowbar",
           "item": "crowbar",
           "weight": 0.5
@@ -985,19 +985,19 @@
     {
       "entries": [
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "hammer",
           "item": "hammer",
           "weight": 3
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "crowbar",
           "item": "crowbar",
           "weight": 3
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "sledgehammer",
           "item": "sledgehammer",
           "weight": 1
@@ -1008,49 +1008,49 @@
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "baseball_bat",
           "item": "baseball_bat",
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "hand_saw",
           "item": "hand_saw",
           "weight": 2
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "hacksaw",
           "item": "hacksaw",
           "weight": 1.5
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "repair_kit",
           "item": "repair_kit",
           "weight": 2
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "screwdriver",
           "item": "screwdriver",
           "weight": 2
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "wrench",
           "item": "wrench",
           "weight": 2
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "adjustable_pliers",
           "item": "adjustable_pliers",
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "wire_strippers",
           "item": "wire_strippers",
           "weight": 1
@@ -1061,19 +1061,19 @@
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "kitchen_knife",
           "item": "kitchen_knife",
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "machete",
           "item": "machete",
           "weight": 1
         },
         {
-          "condition": [0.4, 1],
+          "condition": [0.40000000000000002, 1],
           "id": "kabar",
           "item": "kabar",
           "weight": 1

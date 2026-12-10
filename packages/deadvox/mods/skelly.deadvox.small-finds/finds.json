@@ -25,7 +25,7 @@
           "furniture": "crate",
           "items": [
             {
-              "condition": 0.4,
+              "condition": 0.40000000000000002,
               "count": 1,
               "item": "kitchen_knife"
             }

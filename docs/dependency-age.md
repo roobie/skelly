@@ -59,10 +59,8 @@ install and the job takes seconds.
 
 ## What it does not cover
 
-Cargo crates enter through the pinned Rapier f64 build, which is upgraded only on maintainer
-demand and judged against the rule at that moment (see
-`packages/deadvox/docs/decisions/0009-rapier-f64-build.md`, "Decision"), and through the
-jrsonnet build, whose crate version and Rust toolchain `tools/jsonnet/runtime.json` pins and
-whose release date it records for review. Each changes only in a PR that names the version
-and its date, so a mechanical gate would add nothing to that review. Project-work CLIs carry no
+Cargo crates enter only through the pinned Rapier f64 build, which is upgraded only on
+maintainer demand and judged against the rule at that moment; see
+`packages/deadvox/docs/decisions/0009-rapier-f64-build.md`, "Decision". A mechanical gate
+would guard a file that changes only under that review. Project-work CLIs carry no
 manifest to read, so the rule stays a manual check for them.

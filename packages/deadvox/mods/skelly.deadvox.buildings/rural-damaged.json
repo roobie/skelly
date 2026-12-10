@@ -32,8 +32,8 @@
       },
       "brief": "rural_flat_roof_house",
       "condition": {
-        "mean": 0.4,
-        "paneThreshold": 0.65,
+        "mean": 0.40000000000000002,
+        "paneThreshold": 0.65000000000000002,
         "spread": 0.12
       },
       "eligibility": {

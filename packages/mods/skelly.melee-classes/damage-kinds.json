@@ -36,7 +36,7 @@
       "attributes": {
         "damage": {
           "strength": {
-            "exponent": 0.35
+            "exponent": 0.34999999999999998
           }
         },
         "impulse": {
