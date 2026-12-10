@@ -45,14 +45,14 @@
           "fadeRealSeconds": 30,
           "hardHitDamage": 60,
           "landedSplatRadiusMetres": {
-            "max": 0.1,
-            "min": 0.06
+            "max": 0.10000000000000001,
+            "min": 0.059999999999999998
           },
           "lifetimeRealSeconds": 90,
           "models": ["flesh_chunk_small", "flesh_chunk_medium", "flesh_chunk_large", "flesh_chunk_strip"],
           "perThrow": [2, 4],
           "scale": {
-            "max": 2.8,
+            "max": 2.7999999999999998,
             "min": 1.8
           },
           "speedMetresPerRealSecond": {
@@ -63,22 +63,22 @@
             "max": 14,
             "min": 4
           },
-          "spreadFraction": 0.6
+          "spreadFraction": 0.59999999999999998
         },
         "dripSourceCap": 6,
         "dropletCap": 128,
         "dropletSpawnsPerFrame": 48,
         "splatCap": 256
       },
-      "gpuLoadingRealSecondsPerFrame": 0.008,
+      "gpuLoadingRealSecondsPerFrame": 0.0080000000000000002,
       "id": "core",
       "itemPicture": {
-        "framing": 1.1
+        "framing": 1.1000000000000001
       },
       "itemPictureCacheCapacity": 128,
       "itemViewer": {
         "degreesPerPixel": 0.5,
-        "framing": 1.1,
+        "framing": 1.1000000000000001,
         "pitchLimitDegrees": 85,
         "startPitchDegrees": 26,
         "startYawDegrees": 45,
@@ -87,7 +87,7 @@
         "zoomMin": 0.5,
         "zoomPerWheelPixel": 0.002
       },
-      "loadingRealSecondsPerWorkUnit": 0.000001,
+      "loadingRealSecondsPerWorkUnit": 9.9999999999999995e-7,
       "mobActors": {
         "maxCorpses": 16
       },
@@ -113,10 +113,10 @@
       "nearPlaneMetres": 0.01,
       "opticLens": {
         "reticleAntiAliasWidth": 0.5,
-        "rimSoftness": 0.04
+        "rimSoftness": 0.040000000000000001
       },
       "placementGhost": {
-        "opacity": 0.45,
+        "opacity": 0.45000000000000001,
         "refusedTint": "#e2837c",
         "validTint": "#9fd57a"
       },
@@ -129,7 +129,7 @@
           "max": 1,
           "min": 0.5,
           "sampleWindow": 20,
-          "step": 0.05,
+          "step": 0.050000000000000003,
           "targetRealMs": 15
         },
         "default": 1,
@@ -139,7 +139,7 @@
       },
       "siteMark": {
         "color": "#d8d0b8",
-        "edgeBlocks": 0.025
+        "edgeBlocks": 0.025000000000000001
       },
       "skyJobsInFlight": 3,
       "skyPreloadRings": 1,
@@ -153,7 +153,7 @@
         "debugReachMetres": [12, 16, 24, 36, 40, 64],
         "defaultReachMetres": 36,
         "redraw": {
-          "directionChordSquared": 0.00000001,
+          "directionChordSquared": 1e-8,
           "idleFrames": 2,
           "meshFrames": 2,
           "positionTexels": 8
@@ -175,13 +175,13 @@
         "options": [false, true]
       },
       "vehicleReflection": {
-        "coatGrazing": 0.05,
+        "coatGrazing": 0.050000000000000003,
         "cubeSize": 32,
-        "groundEdge": 0.3,
+        "groundEdge": 0.29999999999999999,
         "horizonGain": 4.5,
         "skyDrift": 0.02,
-        "strength": 0.6,
-        "zenithHeight": 0.08
+        "strength": 0.59999999999999998,
+        "zenithHeight": 0.080000000000000002
       },
       "viewRadiusM": 128
     }
@@ -194,7 +194,7 @@
       "id": "loadingslowlook",
       "kit": [
         {
-          "condition": 0.7,
+          "condition": 0.69999999999999996,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -203,7 +203,7 @@
           "item": "jeans"
         },
         {
-          "condition": 0.8,
+          "condition": 0.80000000000000004,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -212,7 +212,7 @@
           "item": "sneakers"
         },
         {
-          "condition": 0.8,
+          "condition": 0.80000000000000004,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -284,7 +284,7 @@
         "id": "debug_reentry",
         "kit": [
           {
-            "condition": 0.7,
+            "condition": 0.69999999999999996,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -293,7 +293,7 @@
             "item": "jeans"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -302,7 +302,7 @@
             "item": "sneakers"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"

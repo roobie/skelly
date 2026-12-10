@@ -19,20 +19,20 @@
         "family": "player",
         "hardLandingMetres": 2.5,
         "joggingStepMetres": 1.2,
-        "sprintingStepMetres": 1.6,
+        "sprintingStepMetres": 1.6000000000000001,
         "walkingStepMetres": 0.75
       },
       "id": "player",
       "light": {
         "capsuleShadow": {
           "capsulesPerMob": 11,
-          "emitterRadiusMetres": 0.08,
+          "emitterRadiusMetres": 0.080000000000000002,
           "mobsPerLight": 2
         },
         "droppedLamps": 2,
         "groundLight": {
-          "renderLiftMetres": 0.4,
-          "senseHeightMetres": 0.075
+          "renderLiftMetres": 0.40000000000000002,
+          "senseHeightMetres": 0.074999999999999997
         },
         "heldLamps": 2,
         "illumination": {
@@ -44,13 +44,13 @@
             "viewBuildWorkPerFrame": 16384,
             "viewRaysPerFrame": 2048
           },
-          "readingThreshold": 0.6
+          "readingThreshold": 0.59999999999999998
         },
         "itemShadow": {
           "bias": -0.0001,
           "faceSize": 256,
           "nearMetres": 0.02,
-          "normalBiasMetres": 0.015,
+          "normalBiasMetres": 0.014999999999999999,
           "radius": 1
         },
         "lureRangeScale": 0.5,
@@ -61,9 +61,9 @@
           "color": "#ff6a00",
           "flame": {
             "coreColor": "#fff1ae",
-            "heightMetres": 0.6,
-            "opacity": 0.8,
-            "radiusMetres": 0.2,
+            "heightMetres": 0.59999999999999998,
+            "opacity": 0.80000000000000004,
+            "radiusMetres": 0.20000000000000001,
             "tipColor": "#ff4a00"
           },
           "intensity": 2,
@@ -73,7 +73,7 @@
         "throwArmSpeedMetresPerRealSecond": 9,
         "throwChargeSimSeconds": 1.25,
         "throwMaxDistanceMetres": 16,
-        "throwMinimumHoldSimSeconds": 0.3,
+        "throwMinimumHoldSimSeconds": 0.29999999999999999,
         "throwStanceDropHoldRealSeconds": 0.5,
         "wornLightToggleHoldRealSeconds": 0.5
       },
@@ -90,7 +90,7 @@
         "clearCutoffHz": 18000,
         "clearGain": 1,
         "cutoffHz": 1800,
-        "gain": 0.55,
+        "gain": 0.55000000000000004,
         "hearingRangeScale": 0.5
       }
     }

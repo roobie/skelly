@@ -7,7 +7,7 @@
           "accepts": ["exciter_brush_set"],
           "id": "brushes",
           "initial": {
-            "condition": [0.6, 1],
+            "condition": [0.59999999999999998, 1],
             "item": "exciter_brush_set"
           },
           "name": "Brush socket",
@@ -22,7 +22,7 @@
           "accepts": ["governor_linkage"],
           "id": "governor",
           "initial": {
-            "condition": [0.6, 1],
+            "condition": [0.59999999999999998, 1],
             "item": "governor_linkage"
           },
           "name": "Governor socket",
@@ -40,7 +40,7 @@
           "accepts": ["field_fuse"],
           "id": "fuse",
           "initial": {
-            "condition": [0.8, 1],
+            "condition": [0.80000000000000004, 1],
             "item": "field_fuse"
           },
           "name": "Field-fuse socket",
@@ -52,7 +52,7 @@
           "accepts": ["bearing_oiler"],
           "id": "oiler",
           "initial": {
-            "condition": [0.3, 0.9],
+            "condition": [0.29999999999999999, 0.90000000000000002],
             "item": "bearing_oiler"
           },
           "name": "Oiler socket",

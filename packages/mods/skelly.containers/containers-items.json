@@ -51,7 +51,7 @@
         "pockets": [
           {
             "grid": [3, 2],
-            "handlingSimSeconds": 0.8
+            "handlingSimSeconds": 0.80000000000000004
           }
         ],
         "takeSound": "pouch_take"

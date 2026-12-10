@@ -12,7 +12,7 @@
         "enabled": true,
         "radiusMetres": 300
       },
-      "pitchJitter": [0.95, 1.05],
+      "pitchJitter": [0.94999999999999996, 1.05],
       "variants": ["assets/audio/grenade-blast-01.ogg", "assets/audio/grenade-blast-02.ogg"]
     }
   ]

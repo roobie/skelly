@@ -7,7 +7,7 @@
       },
       "id": "magic_missile",
       "name": "Magic missile",
-      "preparationSimSeconds": 0.6,
+      "preparationSimSeconds": 0.59999999999999998,
       "progression": {
         "maximumLevel": 9,
         "practicePerCast": 1,
@@ -16,28 +16,28 @@
       "projectile": {
         "core": {
           "color": "#f2f6ff",
-          "radiusMetres": 0.035
+          "radiusMetres": 0.035000000000000003
         },
         "halo": {
           "color": "#4d78ff",
-          "radiusMetres": 0.15
+          "radiusMetres": 0.14999999999999999
         },
         "impact": {
           "color": "#a8c0ff",
-          "lifeRealSeconds": 0.3,
-          "radiusMetres": 0.55
+          "lifeRealSeconds": 0.29999999999999999,
+          "radiusMetres": 0.55000000000000004
         },
         "light": {
           "color": "#8fb0ff",
-          "intensity": 2.4,
+          "intensity": 2.3999999999999999,
           "radiusMetres": 5
         },
         "trail": {
           "color": "#5878ff",
-          "driftMetresPerRealSecond": 0.35,
-          "lifeRealSeconds": 0.45,
-          "sizeMetres": 0.035,
-          "spacingMetres": 0.15
+          "driftMetresPerRealSecond": 0.34999999999999998,
+          "lifeRealSeconds": 0.45000000000000001,
+          "sizeMetres": 0.035000000000000003,
+          "spacingMetres": 0.14999999999999999
         }
       },
       "rule": "magic_missile",

@@ -49,7 +49,7 @@ jobs:
             tools/lit-check/package-lock.json
       - run: npm ci
       - run: npm ci --prefix tools/lit-check
-      - name: Install pinned jrsonnet
+      - name: Install pinned go-jsonnet
         run: npm run jsonnet:setup
       - name: Install pinned skelly-assets release
         run: npm run assets:setup

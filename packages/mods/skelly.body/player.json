@@ -3,11 +3,11 @@
     {
       "aim": {
         "freeLook": {
-          "pitchLimitRadians": 0.65,
+          "pitchLimitRadians": 0.65000000000000002,
           "returnRadiansPerRealSecond": 5,
-          "yawLimitRadians": 1.4
+          "yawLimitRadians": 1.3999999999999999
         },
-        "lookSensitivityRadiansPerPixel": 0.0022
+        "lookSensitivityRadiansPerPixel": 0.0022000000000000001
       },
       "bodyMassKg": 70,
       "capability": "player",
@@ -23,17 +23,17 @@
         "stepDurabilityFraction": 0.25
       },
       "eye": 1.707899999167025,
-      "gravityMetresPerSimSecondSquared": 9.81,
-      "halfWidth": 0.3,
+      "gravityMetresPerSimSecondSquared": 9.8100000000000005,
+      "halfWidth": 0.29999999999999999,
       "height": 1.8278999967351555,
       "id": "player",
-      "jog": 4.3,
-      "jump": 4.6761,
+      "jog": 4.2999999999999998,
+      "jump": 4.6760999999999999,
       "lean": {
         "enterSimSeconds": 0.22,
-        "movementSpeedScale": 0.65,
-        "offsetMetres": 0.1,
-        "returnSimSeconds": 0.18,
+        "movementSpeedScale": 0.65000000000000002,
+        "offsetMetres": 0.10000000000000001,
+        "returnSimSeconds": 0.17999999999999999,
         "rollDegrees": 12,
         "wallMarginMetres": 0.02
       },
@@ -41,29 +41,29 @@
         "handlingScale": 0.5,
         "heavy": 40000,
         "light": 20000,
-        "slowest": 0.6
+        "slowest": 0.59999999999999998
       },
       "movement": {
         "backwardSpeedScale": 0.5,
-        "sidewaysSpeedScale": 0.7
+        "sidewaysSpeedScale": 0.69999999999999996
       },
       "prone": {
-        "bodyHeightMetres": 0.6,
+        "bodyHeightMetres": 0.59999999999999998,
         "speedMetresPerSimSecond": 0.5
       },
       "reach": 4,
       "sprint": 6.5,
       "stanceChange": {
         "crouching": {
-          "prone": 0.35,
-          "standing": 0.24
+          "prone": 0.34999999999999998,
+          "standing": 0.23999999999999999
         },
         "prone": {
           "crouching": 2
         },
         "standing": {
-          "crouching": 0.3,
-          "prone": 0.45
+          "crouching": 0.29999999999999999,
+          "prone": 0.45000000000000001
         }
       },
       "stepHeight": 0.5,

@@ -14,7 +14,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -35,7 +35,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -77,7 +77,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -98,7 +98,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -119,7 +119,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -140,7 +140,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -167,7 +167,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.6,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -197,7 +197,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.6,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -221,7 +221,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -242,7 +242,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -263,7 +263,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -284,7 +284,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -305,7 +305,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -326,7 +326,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -347,7 +347,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -368,7 +368,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -389,7 +389,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -410,7 +410,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -431,7 +431,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -452,7 +452,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         },
@@ -482,7 +482,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         },
@@ -512,7 +512,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         },
@@ -542,7 +542,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         },
@@ -564,91 +564,91 @@
         "maxCount": 15,
         "pockets": [
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Bottle bay",
             "slot": "cylinder_0"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Bottle bay",
             "slot": "cylinder_1"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Bottle bay",
             "slot": "cylinder_2"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Bottle bay",
             "slot": "cylinder_3"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Bottle bay",
             "slot": "cylinder_4"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Case shelf",
             "slot": "low_a"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Case shelf",
             "slot": "low_b"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Case shelf",
             "slot": "low_c"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Sheet rack",
             "slot": "sheet_a_0"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Sheet rack",
             "slot": "sheet_a_1"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Sheet rack",
             "slot": "sheet_a_2"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Sheet rack",
             "slot": "sheet_b_0"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Sheet rack",
             "slot": "sheet_b_1"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Sheet rack",
             "slot": "sheet_b_2"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Case shelf",
             "slot": "high_c"
@@ -667,7 +667,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -680,37 +680,37 @@
         "maxCount": 6,
         "pockets": [
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Tool hook",
             "slot": "hook_a"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Tool hook",
             "slot": "hook_b"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Tool hook",
             "slot": "hook_c"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Tool hook",
             "slot": "hook_d"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Bottle bay",
             "slot": "floor_a"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Bottle bay",
             "slot": "floor_b"
@@ -729,7 +729,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -742,73 +742,73 @@
         "maxCount": 12,
         "pockets": [
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Hose rack",
             "slot": "roll_0_0"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Hose rack",
             "slot": "roll_0_1"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Hose rack",
             "slot": "roll_0_2"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Hose rack",
             "slot": "roll_1_0"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Hose rack",
             "slot": "roll_1_1"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Hose rack",
             "slot": "roll_1_2"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Hose rack",
             "slot": "roll_top_0"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Hose rack",
             "slot": "roll_top_1"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Bar clip",
             "slot": "bar_back"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Bar clip",
             "slot": "bar_fore"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Bar clip",
             "slot": "bar_front"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Bar clip",
             "slot": "bar_top"
@@ -827,7 +827,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -840,25 +840,25 @@
         "maxCount": 4,
         "pockets": [
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Machine bay",
             "slot": "floor_machine"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Cone bay",
             "slot": "floor_cone"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Machine bay",
             "slot": "shelf_machine"
           },
           {
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "layout": "pile",
             "name": "Case shelf",
             "slot": "shelf_case"
@@ -877,7 +877,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -903,7 +903,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0.09624484781230185, 0.7968829264426126, -0.094891407736208],
+          "centreOfMass": [0.096244847812301845, 0.7968829264426126, -0.094891407736207994],
           "collision": [
             {
               "max": [-0.34375, 0.75, 3.46875],
@@ -1004,7 +1004,7 @@
       "anchors": {},
       "drawnBounds": {
         "max": [1.3437500000000004, 3.0625, 3.9062500000000004],
-        "min": [-1.3437499999999998, 0.625, 0.8437499999999998]
+        "min": [-1.3437499999999998, 0.625, 0.84374999999999978]
       },
       "file": "assets/models/fire_engine_cab.glb",
       "id": "fire_engine_cab",
@@ -1220,7 +1220,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 2.5190829918032787, 3.822515368852459],
+          "centreOfMass": [0, 2.5190829918032787, 3.8225153688524589],
           "collision": [
             {
               "max": [1.15625, 2.9375, 3.90625],
@@ -1250,7 +1250,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 1.7746070359281436, 3.700879491017964],
+          "centreOfMass": [0, 1.7746070359281436, 3.7008794910179641],
           "collision": [
             {
               "max": [1.15625, 1.9375, 3.8125],
@@ -1285,7 +1285,7 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [0, 1.6164145052833814, 3.901461935638809],
+          "centreOfMass": [0, 1.6164145052833814, 3.9014619356388089],
           "collision": [
             {
               "max": [1.25, 2.15625, 3.90625],
@@ -1414,8 +1414,8 @@
           {
             "angle": 65,
             "axis": {
-              "from": [-1.27125, 1.404, 3.6],
-              "to": [-1.27125, 1.9560000000000002, 3.6]
+              "from": [-1.27125, 1.4039999999999999, 3.6000000000000001],
+              "to": [-1.27125, 1.9560000000000002, 3.6000000000000001]
             },
             "kind": "hinge",
             "share": 1
@@ -1435,7 +1435,7 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [-1.2043086628511968, 1.8536843132154006, 2.900868236212279],
+          "centreOfMass": [-1.2043086628511968, 1.8536843132154006, 2.9008682362122791],
           "collision": [
             {
               "max": [-1.1875, 2.15625, 3.59375],
@@ -1472,7 +1472,7 @@
       "anchors": {},
       "drawnBounds": {
         "max": [-1.1562499999999996, 2.875, 2.1562500000000004],
-        "min": [-1.3124999999999998, 1.21875, 0.9687500000000002]
+        "min": [-1.3124999999999998, 1.21875, 0.96875000000000022]
       },
       "file": "assets/models/fire_engine_crew_door.glb",
       "id": "fire_engine_crew_door",
@@ -1488,8 +1488,8 @@
           {
             "angle": 65,
             "axis": {
-              "from": [-1.27125, 1.404, 2.12],
-              "to": [-1.27125, 1.9560000000000002, 2.12]
+              "from": [-1.27125, 1.4039999999999999, 2.1200000000000001],
+              "to": [-1.27125, 1.9560000000000002, 2.1200000000000001]
             },
             "kind": "hinge",
             "share": 1
@@ -1576,7 +1576,7 @@
       "anchors": {},
       "drawnBounds": {
         "max": [-1.2499999999999996, 1.28125, 2.1250000000000004],
-        "min": [-1.2812499999999998, 1.1875, 0.9375000000000002]
+        "min": [-1.2812499999999998, 1.1875, 0.93750000000000022]
       },
       "file": "assets/models/fire_engine_crew_door_stripe.glb",
       "id": "fire_engine_crew_door_stripe",
@@ -1606,7 +1606,7 @@
       "anchors": {},
       "drawnBounds": {
         "max": [1.2812500000000009, 1.28125, 3.9062500000000004],
-        "min": [-1.2812499999999998, 1.1875, 0.8437499999999997]
+        "min": [-1.2812499999999998, 1.1875, 0.84374999999999967]
       },
       "file": "assets/models/fire_engine_cab_stripe.glb",
       "id": "fire_engine_cab_stripe",
@@ -1646,7 +1646,7 @@
               "min": [1.25, 1.1875, 3.59375]
             }
           ],
-          "massKg": 1.01628664495114,
+          "massKg": 1.0162866449511401,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -1655,7 +1655,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [1.28125, 3, 0.8437500000000002],
+        "max": [1.28125, 3, 0.84375000000000022],
         "min": [-1.2812500000000007, 0.71875, -3.8437500000000004]
       },
       "file": "assets/models/fire_engine_body.glb",
@@ -1878,8 +1878,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.8124999999999991, 2.9375, -3.8125],
-        "min": [-0.8125000000000009, 1.15625, -3.84375]
+        "max": [0.81249999999999911, 2.9375, -3.8125],
+        "min": [-0.81250000000000089, 1.15625, -3.84375]
       },
       "file": "assets/models/fire_engine_rear_wall.glb",
       "id": "fire_engine_rear_wall",
@@ -1909,8 +1909,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.8124999999999998, 2.90625, -0.8124999999999998],
-        "min": [-0.8125000000000006, 1.15625, -2.46875]
+        "max": [0.81249999999999978, 2.90625, -0.81249999999999978],
+        "min": [-0.81250000000000056, 1.15625, -2.46875]
       },
       "file": "assets/models/fire_engine_water_tank.glb",
       "id": "fire_engine_water_tank",
@@ -1939,8 +1939,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.5000000000000001, 3.25, 0.5312500000000001],
-        "min": [-0.5000000000000008, 3, -3.28125]
+        "max": [0.50000000000000011, 3.25, 0.53125000000000011],
+        "min": [-0.50000000000000078, 3, -3.28125]
       },
       "file": "assets/models/fire_engine_gantry.glb",
       "id": "fire_engine_gantry",
@@ -1953,7 +1953,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 3.180803571428571, -1.3061224489795917],
+          "centreOfMass": [0, 3.1808035714285712, -1.3061224489795917],
           "collision": [
             {
               "max": [0.5, 3.25, -3.21875],
@@ -2001,7 +2001,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.3125000000000004, 3.34375, 1.6875],
+        "max": [0.31250000000000039, 3.34375, 1.6875],
         "min": [-0.31250000000000083, 3.25, -3.75]
       },
       "file": "assets/models/fire_engine_roof_ladder.glb",
@@ -2165,7 +2165,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.7187499999999991, 2.84375, -3.84375],
+        "max": [0.71874999999999911, 2.84375, -3.84375],
         "min": [-0.718750000000001, 2.34375, -4.34375]
       },
       "file": "assets/models/fire_engine_hose_reel.glb",
@@ -2179,7 +2179,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 2.5976580626450114, -4.096729988399072],
+          "centreOfMass": [0, 2.5976580626450114, -4.0967299883990718],
           "collision": [
             {
               "max": [-0.3125, 2.8125, -3.875],
@@ -2257,8 +2257,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-1.1874999999999998, 2.90625, 0.7812500000000002],
-        "min": [-1.25, 1.28125, -0.4999999999999997]
+        "max": [-1.1874999999999998, 2.90625, 0.78125000000000022],
+        "min": [-1.25, 1.28125, -0.49999999999999972]
       },
       "file": "assets/models/fire_engine_locker_shutter_fore.glb",
       "id": "fire_engine_locker_shutter_fore",
@@ -2376,7 +2376,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-1.1875000000000002, 2.90625, -0.5937499999999998],
+        "max": [-1.1875000000000002, 2.90625, -0.59374999999999978],
         "min": [-1.2500000000000002, 1.28125, -1.3124999999999998]
       },
       "file": "assets/models/fire_engine_locker_shutter_mid.glb",
@@ -2411,7 +2411,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [-1.21875, 2.0852004716981134, -0.9531250000000001],
+          "centreOfMass": [-1.21875, 2.0852004716981134, -0.95312500000000011],
           "collision": [
             {
               "max": [-1.1875, 1.375, -0.59375],
@@ -2733,8 +2733,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-0.8749999999999998, 2.4375, 0.7812500000000002],
-        "min": [-1.1875, 1.5625, -0.4999999999999998]
+        "max": [-0.87499999999999978, 2.4375, 0.78125000000000022],
+        "min": [-1.1875, 1.5625, -0.49999999999999978]
       },
       "file": "assets/models/fire_engine_locker_stowage_fore.glb",
       "id": "fire_engine_locker_stowage_fore",
@@ -2772,12 +2772,12 @@
           {
             "accepts": ["bottle"],
             "envelope": {
-              "max": [0.68, 0.09, 0.11],
-              "min": [0, -0.165, -0.11]
+              "max": [0.68000000000000005, 0.089999999999999997, 0.11],
+              "min": [0, -0.16500000000000001, -0.11]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.03, 1.15, -0.36],
+              "position": [-1.03, 1.1499999999999999, -0.35999999999999999],
               "up": [-1, 0, 0]
             },
             "id": "cylinder_0"
@@ -2785,12 +2785,12 @@
           {
             "accepts": ["bottle"],
             "envelope": {
-              "max": [0.68, 0.09, 0.11],
-              "min": [0, -0.165, -0.11]
+              "max": [0.68000000000000005, 0.089999999999999997, 0.11],
+              "min": [0, -0.16500000000000001, -0.11]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.03, 1.15, -0.12],
+              "position": [-1.03, 1.1499999999999999, -0.12],
               "up": [-1, 0, 0]
             },
             "id": "cylinder_1"
@@ -2798,12 +2798,12 @@
           {
             "accepts": ["bottle"],
             "envelope": {
-              "max": [0.68, 0.09, 0.11],
-              "min": [0, -0.165, -0.11]
+              "max": [0.68000000000000005, 0.089999999999999997, 0.11],
+              "min": [0, -0.16500000000000001, -0.11]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.03, 1.15, 0.12],
+              "position": [-1.03, 1.1499999999999999, 0.12],
               "up": [-1, 0, 0]
             },
             "id": "cylinder_2"
@@ -2811,12 +2811,12 @@
           {
             "accepts": ["bottle"],
             "envelope": {
-              "max": [0.68, 0.09, 0.11],
-              "min": [0, -0.165, -0.11]
+              "max": [0.68000000000000005, 0.089999999999999997, 0.11],
+              "min": [0, -0.16500000000000001, -0.11]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.03, 1.15, 0.36],
+              "position": [-1.03, 1.1499999999999999, 0.35999999999999999],
               "up": [-1, 0, 0]
             },
             "id": "cylinder_3"
@@ -2824,12 +2824,12 @@
           {
             "accepts": ["bottle"],
             "envelope": {
-              "max": [0.68, 0.09, 0.11],
-              "min": [0, -0.165, -0.11]
+              "max": [0.68000000000000005, 0.089999999999999997, 0.11],
+              "min": [0, -0.16500000000000001, -0.11]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.03, 1.15, 0.6],
+              "position": [-1.03, 1.1499999999999999, 0.59999999999999998],
               "up": [-1, 0, 0]
             },
             "id": "cylinder_4"
@@ -2842,7 +2842,7 @@
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.02, 1.9, -0.25],
+              "position": [-1.02, 1.8999999999999999, -0.25],
               "up": [-1, 0, 0]
             },
             "id": "low_a"
@@ -2855,7 +2855,7 @@
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.02, 1.9, 0.22],
+              "position": [-1.02, 1.8999999999999999, 0.22],
               "up": [-1, 0, 0]
             },
             "id": "low_b"
@@ -2863,12 +2863,12 @@
           {
             "accepts": ["case", "bottle"],
             "envelope": {
-              "max": [0.5, 0.15999999999999992, 0.15],
-              "min": [0, -0.15500000000000003, -0.15]
+              "max": [0.5, 0.15999999999999992, 0.14999999999999999],
+              "min": [0, -0.15500000000000003, -0.14999999999999999]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.02, 1.9, 0.6],
+              "position": [-1.02, 1.8999999999999999, 0.59999999999999998],
               "up": [-1, 0, 0]
             },
             "id": "low_c"
@@ -2876,12 +2876,12 @@
           {
             "accepts": ["sheet"],
             "envelope": {
-              "max": [0.075, 0.15999999999999992, 0.22],
+              "max": [0.074999999999999997, 0.15999999999999992, 0.22],
               "min": [0, -0.15500000000000003, -0.22]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.02, 2.45, -0.25],
+              "position": [-1.02, 2.4500000000000002, -0.25],
               "up": [-1, 0, 0]
             },
             "id": "sheet_a_0"
@@ -2889,12 +2889,12 @@
           {
             "accepts": ["sheet"],
             "envelope": {
-              "max": [0.075, 0.15999999999999992, 0.22],
+              "max": [0.074999999999999997, 0.15999999999999992, 0.22],
               "min": [0, -0.15500000000000003, -0.22]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.02, 2.525, -0.25],
+              "position": [-1.02, 2.5249999999999999, -0.25],
               "up": [-1, 0, 0]
             },
             "id": "sheet_a_1"
@@ -2902,7 +2902,7 @@
           {
             "accepts": ["sheet"],
             "envelope": {
-              "max": [0.075, 0.15999999999999992, 0.22],
+              "max": [0.074999999999999997, 0.15999999999999992, 0.22],
               "min": [0, -0.15500000000000003, -0.22]
             },
             "frame": {
@@ -2915,12 +2915,12 @@
           {
             "accepts": ["sheet"],
             "envelope": {
-              "max": [0.075, 0.15999999999999992, 0.22],
+              "max": [0.074999999999999997, 0.15999999999999992, 0.22],
               "min": [0, -0.15500000000000003, -0.22]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.02, 2.45, 0.22],
+              "position": [-1.02, 2.4500000000000002, 0.22],
               "up": [-1, 0, 0]
             },
             "id": "sheet_b_0"
@@ -2928,12 +2928,12 @@
           {
             "accepts": ["sheet"],
             "envelope": {
-              "max": [0.075, 0.15999999999999992, 0.22],
+              "max": [0.074999999999999997, 0.15999999999999992, 0.22],
               "min": [0, -0.15500000000000003, -0.22]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.02, 2.525, 0.22],
+              "position": [-1.02, 2.5249999999999999, 0.22],
               "up": [-1, 0, 0]
             },
             "id": "sheet_b_1"
@@ -2941,7 +2941,7 @@
           {
             "accepts": ["sheet"],
             "envelope": {
-              "max": [0.075, 0.15999999999999992, 0.22],
+              "max": [0.074999999999999997, 0.15999999999999992, 0.22],
               "min": [0, -0.15500000000000003, -0.22]
             },
             "frame": {
@@ -2954,12 +2954,12 @@
           {
             "accepts": ["case", "bottle"],
             "envelope": {
-              "max": [0.5, 0.15999999999999992, 0.15],
-              "min": [0, -0.15500000000000003, -0.15]
+              "max": [0.5, 0.15999999999999992, 0.14999999999999999],
+              "min": [0, -0.15500000000000003, -0.14999999999999999]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.02, 2.45, 0.6],
+              "position": [-1.02, 2.4500000000000002, 0.59999999999999998],
               "up": [-1, 0, 0]
             },
             "id": "high_c"
@@ -2970,8 +2970,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-0.8750000000000001, 2.875, -0.6249999999999998],
-        "min": [-0.9062500000000003, 1.4375, -1.2812499999999998]
+        "max": [-0.87500000000000011, 2.875, -0.62499999999999978],
+        "min": [-0.90625000000000033, 1.4375, -1.2812499999999998]
       },
       "file": "assets/models/fire_engine_locker_stowage_mid.glb",
       "id": "fire_engine_locker_stowage_mid",
@@ -2984,7 +2984,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [-0.8906250000000001, 2.15625, -0.9531250000000001],
+          "centreOfMass": [-0.89062500000000011, 2.15625, -0.95312500000000011],
           "collision": [
             {
               "max": [-0.875, 2.875, -0.625],
@@ -3006,7 +3006,7 @@
             },
             "frame": {
               "normal": [-1, 0, 0],
-              "position": [-0.89125, 2.8499999999999996, -1.135],
+              "position": [-0.89124999999999999, 2.8499999999999996, -1.135],
               "up": [0, 1, 0]
             },
             "id": "hook_a"
@@ -3019,7 +3019,7 @@
             },
             "frame": {
               "normal": [-1, 0, 0],
-              "position": [-0.89125, 2.8499999999999996, -0.845],
+              "position": [-0.89124999999999999, 2.8499999999999996, -0.84499999999999997],
               "up": [0, 1, 0]
             },
             "id": "hook_b"
@@ -3027,12 +3027,12 @@
           {
             "accepts": ["hung-tool"],
             "envelope": {
-              "max": [0.28874999999999995, 0.01, 0.03],
-              "min": [0, -1, -0.03]
+              "max": [0.28874999999999995, 0.01, 0.029999999999999999],
+              "min": [0, -1, -0.029999999999999999]
             },
             "frame": {
               "normal": [-1, 0, 0],
-              "position": [-0.89125, 2.8499999999999996, -0.69],
+              "position": [-0.89124999999999999, 2.8499999999999996, -0.68999999999999995],
               "up": [0, 1, 0]
             },
             "id": "hook_c"
@@ -3045,7 +3045,7 @@
             },
             "frame": {
               "normal": [-1, 0, 0],
-              "position": [-0.89125, 2.8499999999999996, -0.635],
+              "position": [-0.89124999999999999, 2.8499999999999996, -0.63500000000000001],
               "up": [0, 1, 0]
             },
             "id": "hook_d"
@@ -3053,12 +3053,12 @@
           {
             "accepts": ["bottle", "case"],
             "envelope": {
-              "max": [0.6, 0.14999999999999994, 0.14],
-              "min": [0, -0.12, -0.14]
+              "max": [0.59999999999999998, 0.14999999999999994, 0.14000000000000001],
+              "min": [0, -0.12, -0.14000000000000001]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.03, 1.15, -1.15],
+              "position": [-1.03, 1.1499999999999999, -1.1499999999999999],
               "up": [-1, 0, 0]
             },
             "id": "floor_a"
@@ -3066,12 +3066,12 @@
           {
             "accepts": ["bottle", "case"],
             "envelope": {
-              "max": [0.6, 0.14999999999999994, 0.14],
-              "min": [0, -0.12, -0.14]
+              "max": [0.59999999999999998, 0.14999999999999994, 0.14000000000000001],
+              "min": [0, -0.12, -0.14000000000000001]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.03, 1.15, -0.85],
+              "position": [-1.03, 1.1499999999999999, -0.84999999999999998],
               "up": [-1, 0, 0]
             },
             "id": "floor_b"
@@ -3082,7 +3082,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-0.8750000000000003, 2.40625, -1.3437499999999998],
+        "max": [-0.87500000000000033, 2.40625, -1.3437499999999998],
         "min": [-1.1875000000000007, 1.875, -2.5625]
       },
       "file": "assets/models/fire_engine_locker_stowage_wheel.glb",
@@ -3117,12 +3117,12 @@
           {
             "accepts": ["hose-roll"],
             "envelope": {
-              "max": [0.365, 0.1, 0.19],
-              "min": [0, -0.05, -0.19]
+              "max": [0.36499999999999999, 0.10000000000000001, 0.19],
+              "min": [0, -0.050000000000000003, -0.19]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.06, 1.15, -2.35],
+              "position": [-1.0600000000000001, 1.1499999999999999, -2.3500000000000001],
               "up": [-1, 0, 0]
             },
             "id": "roll_0_0"
@@ -3130,12 +3130,12 @@
           {
             "accepts": ["hose-roll"],
             "envelope": {
-              "max": [0.365, 0.1, 0.19],
-              "min": [0, -0.05, -0.19]
+              "max": [0.36499999999999999, 0.10000000000000001, 0.19],
+              "min": [0, -0.050000000000000003, -0.19]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.06, 1.15, -1.95],
+              "position": [-1.0600000000000001, 1.1499999999999999, -1.95],
               "up": [-1, 0, 0]
             },
             "id": "roll_0_1"
@@ -3143,12 +3143,12 @@
           {
             "accepts": ["hose-roll"],
             "envelope": {
-              "max": [0.365, 0.1, 0.19],
-              "min": [0, -0.05, -0.19]
+              "max": [0.36499999999999999, 0.10000000000000001, 0.19],
+              "min": [0, -0.050000000000000003, -0.19]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.06, 1.15, -1.55],
+              "position": [-1.0600000000000001, 1.1499999999999999, -1.55],
               "up": [-1, 0, 0]
             },
             "id": "roll_0_2"
@@ -3156,12 +3156,12 @@
           {
             "accepts": ["hose-roll"],
             "envelope": {
-              "max": [0.365, 0.1, 0.19],
-              "min": [0, -0.05, -0.19]
+              "max": [0.36499999999999999, 0.10000000000000001, 0.19],
+              "min": [0, -0.050000000000000003, -0.19]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.06, 1.515, -2.35],
+              "position": [-1.0600000000000001, 1.5149999999999999, -2.3500000000000001],
               "up": [-1, 0, 0]
             },
             "id": "roll_1_0"
@@ -3169,12 +3169,12 @@
           {
             "accepts": ["hose-roll"],
             "envelope": {
-              "max": [0.365, 0.1, 0.19],
-              "min": [0, -0.05, -0.19]
+              "max": [0.36499999999999999, 0.10000000000000001, 0.19],
+              "min": [0, -0.050000000000000003, -0.19]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.06, 1.515, -1.95],
+              "position": [-1.0600000000000001, 1.5149999999999999, -1.95],
               "up": [-1, 0, 0]
             },
             "id": "roll_1_1"
@@ -3182,12 +3182,12 @@
           {
             "accepts": ["hose-roll"],
             "envelope": {
-              "max": [0.365, 0.1, 0.19],
-              "min": [0, -0.05, -0.19]
+              "max": [0.36499999999999999, 0.10000000000000001, 0.19],
+              "min": [0, -0.050000000000000003, -0.19]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.06, 1.515, -1.55],
+              "position": [-1.0600000000000001, 1.5149999999999999, -1.55],
               "up": [-1, 0, 0]
             },
             "id": "roll_1_2"
@@ -3195,12 +3195,12 @@
           {
             "accepts": ["hose-roll"],
             "envelope": {
-              "max": [0.365, 0.1, 0.19],
-              "min": [0, -0.05, -0.19]
+              "max": [0.36499999999999999, 0.10000000000000001, 0.19],
+              "min": [0, -0.050000000000000003, -0.19]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.06, 2.4, -2.36],
+              "position": [-1.0600000000000001, 2.3999999999999999, -2.3599999999999999],
               "up": [-1, 0, 0]
             },
             "id": "roll_top_0"
@@ -3208,12 +3208,12 @@
           {
             "accepts": ["hose-roll"],
             "envelope": {
-              "max": [0.365, 0.1, 0.19],
-              "min": [0, -0.05, -0.19]
+              "max": [0.36499999999999999, 0.10000000000000001, 0.19],
+              "min": [0, -0.050000000000000003, -0.19]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.06, 2.4, -1.9699999999999998],
+              "position": [-1.0600000000000001, 2.3999999999999999, -1.9699999999999998],
               "up": [-1, 0, 0]
             },
             "id": "roll_top_1"
@@ -3221,12 +3221,12 @@
           {
             "accepts": ["bar"],
             "envelope": {
-              "max": [0.15, 0.07, 0.36],
-              "min": [0, -0.095, -0.36]
+              "max": [0.14999999999999999, 0.070000000000000007, 0.35999999999999999],
+              "min": [0, -0.095000000000000001, -0.35999999999999999]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-0.96, 1.92, -1.75],
+              "position": [-0.95999999999999996, 1.9199999999999999, -1.75],
               "up": [-1, 0, 0]
             },
             "id": "bar_back"
@@ -3234,12 +3234,12 @@
           {
             "accepts": ["bar"],
             "envelope": {
-              "max": [0.12, 0.065, 0.2],
-              "min": [0, -0.095, -0.2]
+              "max": [0.12, 0.065000000000000002, 0.20000000000000001],
+              "min": [0, -0.095000000000000001, -0.20000000000000001]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-0.96, 1.92, -2.32],
+              "position": [-0.95999999999999996, 1.9199999999999999, -2.3199999999999998],
               "up": [-1, 0, 0]
             },
             "id": "bar_fore"
@@ -3247,12 +3247,12 @@
           {
             "accepts": ["bar"],
             "envelope": {
-              "max": [0.12, 0.07999999999999996, 0.2],
-              "min": [0, -0.065, -0.2]
+              "max": [0.12, 0.07999999999999996, 0.20000000000000001],
+              "min": [0, -0.065000000000000002, -0.20000000000000001]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.1, 1.92, -2.32],
+              "position": [-1.1000000000000001, 1.9199999999999999, -2.3199999999999998],
               "up": [-1, 0, 0]
             },
             "id": "bar_front"
@@ -3260,12 +3260,12 @@
           {
             "accepts": ["bar"],
             "envelope": {
-              "max": [0.15, 0.15999999999999992, 0.215],
+              "max": [0.14999999999999999, 0.15999999999999992, 0.215],
               "min": [0, -0.15500000000000003, -0.215]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.02, 2.4, -1.564],
+              "position": [-1.02, 2.3999999999999999, -1.5640000000000001],
               "up": [-1, 0, 0]
             },
             "id": "bar_top"
@@ -3276,7 +3276,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-0.8750000000000006, 1.9375, -2.5937499999999996],
+        "max": [-0.87500000000000056, 1.9375, -2.5937499999999996],
         "min": [-1.1875000000000009, 1.90625, -3.78125]
       },
       "file": "assets/models/fire_engine_locker_stowage_aft.glb",
@@ -3307,12 +3307,12 @@
           {
             "accepts": ["machine"],
             "envelope": {
-              "max": [0.6, 0.14999999999999994, 0.32],
-              "min": [0, -0.165, -0.32]
+              "max": [0.59999999999999998, 0.14999999999999994, 0.32000000000000001],
+              "min": [0, -0.16500000000000001, -0.32000000000000001]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.03, 1.15, -3.4],
+              "position": [-1.03, 1.1499999999999999, -3.3999999999999999],
               "up": [-1, 0, 0]
             },
             "id": "floor_machine"
@@ -3320,12 +3320,12 @@
           {
             "accepts": ["cone"],
             "envelope": {
-              "max": [0.47, 0.15999999999999992, 0.16],
+              "max": [0.46999999999999997, 0.15999999999999992, 0.16],
               "min": [0, -0.15500000000000003, -0.16]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.02, 1.15, -2.82],
+              "position": [-1.02, 1.1499999999999999, -2.8199999999999998],
               "up": [-1, 0, 0]
             },
             "id": "floor_cone"
@@ -3333,12 +3333,12 @@
           {
             "accepts": ["machine"],
             "envelope": {
-              "max": [0.62, 0.14999999999999994, 0.3],
-              "min": [0, -0.165, -0.3]
+              "max": [0.62, 0.14999999999999994, 0.29999999999999999],
+              "min": [0, -0.16500000000000001, -0.29999999999999999]
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.03, 1.95, -3.4],
+              "position": [-1.03, 1.95, -3.3999999999999999],
               "up": [-1, 0, 0]
             },
             "id": "shelf_machine"
@@ -3351,7 +3351,7 @@
             },
             "frame": {
               "normal": [0, 1, 0],
-              "position": [-1.02, 1.95, -2.85],
+              "position": [-1.02, 1.95, -2.8500000000000001],
               "up": [-1, 0, 0]
             },
             "id": "shelf_case"
@@ -3437,42 +3437,42 @@
           "supportedBy": ["engine"]
         },
         {
-          "at": [0, 0.562, 3.6399999999999997],
+          "at": [0, 0.56200000000000006, 3.6399999999999997],
           "finish": "paint-red",
           "id": "radiator",
           "part": "radiator_truck",
           "supportedBy": ["chassis"]
         },
         {
-          "at": [-0.8999999999999999, 0.52, 0.09999999999999998],
+          "at": [-0.89999999999999991, 0.52000000000000002, 0.099999999999999978],
           "finish": "paint-red",
           "id": "fuel_tank",
           "part": "fuel_tank_truck",
           "supportedBy": ["chassis"]
         },
         {
-          "at": [-0.3, 0.58, -0.8500000000000001],
+          "at": [-0.29999999999999999, 0.57999999999999996, -0.85000000000000009],
           "finish": "paint-red",
           "id": "exhaust",
           "part": "exhaust_long",
           "supportedBy": ["engine", "chassis"]
         },
         {
-          "at": [0.58, 2.1399999999999997, 3.37],
+          "at": [0.57999999999999996, 2.1399999999999997, 3.3700000000000001],
           "finish": "paint-red",
           "id": "steering_wheel",
           "part": "steering_wheel",
           "supportedBy": ["dashboard"]
         },
         {
-          "at": [0, 1.64, 3.14],
+          "at": [0, 1.6399999999999999, 3.1400000000000001],
           "finish": "paint-red",
           "id": "gear_lever",
           "part": "gear_lever",
           "supportedBy": ["cab"]
         },
         {
-          "at": [0, 3.03, 3.6599999999999997],
+          "at": [0, 3.0299999999999998, 3.6599999999999997],
           "finish": "paint-red",
           "id": "marker_lamp_mid",
           "part": "marker_lamp",
@@ -3489,7 +3489,7 @@
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 0.76, 0.4424999999999999],
+          "at": [0, 0.76000000000000001, 0.44249999999999989],
           "drive": {
             "from": "gearbox"
           },
@@ -3499,7 +3499,7 @@
           "supportedBy": ["gearbox", "rear_axle_0"]
         },
         {
-          "at": [0, 0.76, -1.1524999999999999],
+          "at": [0, 0.76000000000000001, -1.1524999999999999],
           "drive": {
             "from": "prop_shaft_0"
           },
@@ -3509,7 +3509,7 @@
           "supportedBy": ["gearbox", "rear_axle_0"]
         },
         {
-          "at": [-1.0825, 0.522, -1.95],
+          "at": [-1.0825, 0.52200000000000002, -1.95],
           "finish": "paint-red",
           "id": "rear_wheel_0_near",
           "part": "wheel_295_80r22_5",
@@ -3517,7 +3517,7 @@
           "supportedBy": ["rear_axle_0"]
         },
         {
-          "at": [1.0825, 0.522, -1.95],
+          "at": [1.0825, 0.52200000000000002, -1.95],
           "finish": "paint-red",
           "id": "rear_wheel_0_far",
           "mirror": true,
@@ -3526,7 +3526,7 @@
           "supportedBy": ["rear_axle_0"]
         },
         {
-          "at": [-0.7875000000000001, 0.522, -1.95],
+          "at": [-0.78750000000000009, 0.52200000000000002, -1.95],
           "finish": "paint-red",
           "id": "rear_inner_wheel_0_near",
           "part": "wheel_295_80r22_5",
@@ -3534,7 +3534,7 @@
           "supportedBy": ["rear_axle_0"]
         },
         {
-          "at": [0.7875000000000001, 0.522, -1.95],
+          "at": [0.78750000000000009, 0.52200000000000002, -1.95],
           "finish": "paint-red",
           "id": "rear_inner_wheel_0_far",
           "mirror": true,
@@ -3543,7 +3543,7 @@
           "supportedBy": ["rear_axle_0"]
         },
         {
-          "at": [-0.8275000000000001, 0.522, -1.95],
+          "at": [-0.82750000000000012, 0.52200000000000002, -1.95],
           "finish": "paint-red",
           "id": "rear_inner_wheel_0_brake_disc_near",
           "part": "brake_disc_heavy",
@@ -3551,7 +3551,7 @@
           "supportedBy": ["rear_axle_0"]
         },
         {
-          "at": [0.8275000000000001, 0.522, -1.95],
+          "at": [0.82750000000000012, 0.52200000000000002, -1.95],
           "finish": "paint-red",
           "id": "rear_inner_wheel_0_brake_disc_far",
           "mirror": true,
@@ -3560,14 +3560,14 @@
           "supportedBy": ["rear_axle_0"]
         },
         {
-          "at": [-0.7550000000000001, 0.522, -1.95],
+          "at": [-0.75500000000000012, 0.52200000000000002, -1.95],
           "finish": "paint-red",
           "id": "rear_inner_wheel_0_caliper_near",
           "part": "brake_caliper_heavy",
           "supportedBy": ["rear_axle_0"]
         },
         {
-          "at": [0.7550000000000001, 0.522, -1.95],
+          "at": [0.75500000000000012, 0.52200000000000002, -1.95],
           "finish": "paint-red",
           "id": "rear_inner_wheel_0_caliper_far",
           "mirror": true,
@@ -3575,7 +3575,7 @@
           "supportedBy": ["rear_axle_0"]
         },
         {
-          "at": [-1.0725, 0.522, 3],
+          "at": [-1.0725, 0.52200000000000002, 3],
           "finish": "paint-red",
           "id": "front_wheel_near",
           "part": "wheel_295_80r22_5",
@@ -3583,7 +3583,7 @@
           "supportedBy": ["front_axle"]
         },
         {
-          "at": [1.0725, 0.522, 3],
+          "at": [1.0725, 0.52200000000000002, 3],
           "finish": "paint-red",
           "id": "front_wheel_far",
           "mirror": true,
@@ -3592,7 +3592,7 @@
           "supportedBy": ["front_axle"]
         },
         {
-          "at": [-1.1125, 0.522, 3],
+          "at": [-1.1125, 0.52200000000000002, 3],
           "finish": "paint-red",
           "id": "front_wheel_brake_disc_near",
           "part": "brake_disc_heavy",
@@ -3600,7 +3600,7 @@
           "supportedBy": ["front_axle"]
         },
         {
-          "at": [1.1125, 0.522, 3],
+          "at": [1.1125, 0.52200000000000002, 3],
           "finish": "paint-red",
           "id": "front_wheel_brake_disc_far",
           "mirror": true,
@@ -3609,14 +3609,14 @@
           "supportedBy": ["front_axle"]
         },
         {
-          "at": [-1.04, 0.522, 3],
+          "at": [-1.04, 0.52200000000000002, 3],
           "finish": "paint-red",
           "id": "front_wheel_caliper_near",
           "part": "brake_caliper_heavy",
           "supportedBy": ["front_axle"]
         },
         {
-          "at": [1.04, 0.522, 3],
+          "at": [1.04, 0.52200000000000002, 3],
           "finish": "paint-red",
           "id": "front_wheel_caliper_far",
           "mirror": true,
@@ -3624,14 +3624,14 @@
           "supportedBy": ["front_axle"]
         },
         {
-          "at": [-0.58, 1.22, 2.8400000000000003],
+          "at": [-0.57999999999999996, 1.22, 2.8400000000000003],
           "finish": "paint-red",
           "id": "seat_riser_near",
           "part": "seat_riser",
           "supportedBy": ["cab"]
         },
         {
-          "at": [0.58, 1.22, 2.8400000000000003],
+          "at": [0.57999999999999996, 1.22, 2.8400000000000003],
           "finish": "paint-red",
           "id": "seat_riser_far",
           "mirror": true,
@@ -3639,14 +3639,14 @@
           "supportedBy": ["cab"]
         },
         {
-          "at": [-0.58, 1.42, 2.8400000000000003],
+          "at": [-0.57999999999999996, 1.4199999999999999, 2.8400000000000003],
           "finish": "paint-red",
           "id": "seat_near",
           "part": "front_seat",
           "supportedBy": ["seat_riser_near"]
         },
         {
-          "at": [0.58, 1.42, 2.8400000000000003],
+          "at": [0.57999999999999996, 1.4199999999999999, 2.8400000000000003],
           "finish": "paint-red",
           "id": "seat_far",
           "mirror": true,
@@ -3654,7 +3654,7 @@
           "supportedBy": ["seat_riser_far"]
         },
         {
-          "at": [0.58, 2.1, 3.58],
+          "at": [0.57999999999999996, 2.1000000000000001, 3.5800000000000001],
           "finish": "paint-red",
           "id": "instrument_binnacle",
           "part": "instrument_binnacle",
@@ -3676,14 +3676,14 @@
           "supportedBy": ["cab"]
         },
         {
-          "at": [-1.24, 2.14, 3.82],
+          "at": [-1.24, 2.1400000000000001, 3.8199999999999998],
           "finish": "paint-red",
           "id": "mirror_near",
           "part": "door_mirror_large",
           "supportedBy": ["cab"]
         },
         {
-          "at": [1.24, 2.14, 3.82],
+          "at": [1.24, 2.1400000000000001, 3.8199999999999998],
           "finish": "paint-red",
           "id": "mirror_far",
           "mirror": true,
@@ -3691,14 +3691,14 @@
           "supportedBy": ["cab"]
         },
         {
-          "at": [-0.96, 0.62, -4.109999999999999],
+          "at": [-0.95999999999999996, 0.62, -4.1099999999999994],
           "finish": "paint-red",
           "id": "tail_lamp_near",
           "part": "tail_lamp_small",
           "supportedBy": ["body"]
         },
         {
-          "at": [0.96, 0.62, -4.109999999999999],
+          "at": [0.95999999999999996, 0.62, -4.1099999999999994],
           "finish": "paint-red",
           "id": "tail_lamp_far",
           "mirror": true,
@@ -3706,14 +3706,14 @@
           "supportedBy": ["body"]
         },
         {
-          "at": [-1, 1.1300000000000001, 3.94],
+          "at": [-1, 1.1300000000000001, 3.9399999999999999],
           "finish": "paint-red",
           "id": "headlamp_near",
           "part": "car_headlamp",
           "supportedBy": ["cab"]
         },
         {
-          "at": [1, 1.1300000000000001, 3.94],
+          "at": [1, 1.1300000000000001, 3.9399999999999999],
           "finish": "paint-red",
           "id": "headlamp_far",
           "mirror": true,
@@ -3721,14 +3721,14 @@
           "supportedBy": ["cab"]
         },
         {
-          "at": [-0.6, 3.03, 3.6599999999999997],
+          "at": [-0.59999999999999998, 3.0299999999999998, 3.6599999999999997],
           "finish": "paint-red",
           "id": "marker_lamp_near",
           "part": "marker_lamp",
           "supportedBy": ["cab"]
         },
         {
-          "at": [0.6, 3.03, 3.6599999999999997],
+          "at": [0.59999999999999998, 3.0299999999999998, 3.6599999999999997],
           "finish": "paint-red",
           "id": "marker_lamp_far",
           "mirror": true,
@@ -3736,14 +3736,14 @@
           "supportedBy": ["cab"]
         },
         {
-          "at": [0.8200000000000001, 0.52, 0.09999999999999998],
+          "at": [0.82000000000000006, 0.52000000000000002, 0.099999999999999978],
           "finish": "paint-red",
           "id": "battery_tray",
           "part": "truck_battery_tray",
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0.8200000000000001, 0.55, 0.09999999999999998],
+          "at": [0.82000000000000006, 0.55000000000000004, 0.099999999999999978],
           "finish": "paint-red",
           "id": "battery",
           "part": "car_battery",
@@ -3821,7 +3821,7 @@
           "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 1.22, 1.32],
+          "at": [0, 1.22, 1.3200000000000001],
           "finish": "paint-red",
           "id": "crew_bench",
           "part": "bench_seat_3",
@@ -4001,14 +4001,14 @@
           "supportedBy": ["body"]
         },
         {
-          "at": [-0.9, 3.03, 3.3299999999999996],
+          "at": [-0.90000000000000002, 3.0299999999999998, 3.3299999999999996],
           "finish": "paint-red",
           "id": "cab_beacon_near",
           "part": "beacon_blue",
           "supportedBy": ["cab"]
         },
         {
-          "at": [0.9, 3.03, 3.3299999999999996],
+          "at": [0.90000000000000002, 3.0299999999999998, 3.3299999999999996],
           "finish": "paint-red",
           "id": "cab_beacon_far",
           "mirror": true,
@@ -4016,14 +4016,14 @@
           "supportedBy": ["cab"]
         },
         {
-          "at": [-0.95, 3, -3.65],
+          "at": [-0.94999999999999996, 3, -3.6499999999999999],
           "finish": "paint-red",
           "id": "rear_beacon_near",
           "part": "beacon_blue",
           "supportedBy": ["body"]
         },
         {
-          "at": [0.95, 3, -3.65],
+          "at": [0.94999999999999996, 3, -3.6499999999999999],
           "finish": "paint-red",
           "id": "rear_beacon_far",
           "mirror": true,

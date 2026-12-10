@@ -3,25 +3,25 @@
     {
       "entries": [
         {
-          "condition": [0.5, 0.9],
+          "condition": [0.5, 0.90000000000000002],
           "id": "revolver_357",
           "item": "revolver_357",
           "weight": 2
         },
         {
-          "condition": [0.5, 0.9],
+          "condition": [0.5, 0.90000000000000002],
           "id": "pump_shotgun",
           "item": "pump_shotgun",
           "weight": 1
         },
         {
-          "condition": [0.5, 0.9],
+          "condition": [0.5, 0.90000000000000002],
           "id": "rifle_assault",
           "item": "rifle_assault",
           "weight": 1
         },
         {
-          "condition": [0.5, 0.9],
+          "condition": [0.5, 0.90000000000000002],
           "id": "rifle_ak",
           "item": "rifle_ak",
           "weight": 1
@@ -93,19 +93,19 @@
           "weight": 2
         },
         {
-          "condition": [0.5, 0.9],
+          "condition": [0.5, 0.90000000000000002],
           "id": "magazine_stanag_30",
           "item": "magazine_stanag_30",
           "weight": 2
         },
         {
-          "condition": [0.5, 0.9],
+          "condition": [0.5, 0.90000000000000002],
           "id": "magazine_stanag_20",
           "item": "magazine_stanag_20",
           "weight": 1
         },
         {
-          "condition": [0.5, 0.9],
+          "condition": [0.5, 0.90000000000000002],
           "id": "magazine_akm_30",
           "item": "magazine_akm_30",
           "weight": 2
@@ -156,19 +156,19 @@
           "weight": 1
         },
         {
-          "condition": [0.5, 0.9],
+          "condition": [0.5, 0.90000000000000002],
           "id": "magazine_stanag_30",
           "item": "magazine_stanag_30",
           "weight": 2
         },
         {
-          "condition": [0.5, 0.9],
+          "condition": [0.5, 0.90000000000000002],
           "id": "magazine_stanag_20",
           "item": "magazine_stanag_20",
           "weight": 1
         },
         {
-          "condition": [0.5, 0.9],
+          "condition": [0.5, 0.90000000000000002],
           "id": "magazine_akm_30",
           "item": "magazine_akm_30",
           "weight": 2
@@ -201,19 +201,19 @@
     {
       "entries": [
         {
-          "condition": [0.4, 0.8],
+          "condition": [0.40000000000000002, 0.80000000000000004],
           "id": "utility_vest",
           "item": "utility_vest",
           "weight": 2
         },
         {
-          "condition": [0.4, 0.8],
+          "condition": [0.40000000000000002, 0.80000000000000004],
           "id": "stab_vest",
           "item": "stab_vest",
           "weight": 1
         },
         {
-          "condition": [0.4, 0.8],
+          "condition": [0.40000000000000002, 0.80000000000000004],
           "id": "riot_helmet",
           "item": "riot_helmet",
           "weight": 1

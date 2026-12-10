@@ -277,10 +277,10 @@
         }
       },
       "audioVolumes": {
-        "body": 0.8,
-        "master": 0.8,
-        "ui": 0.8,
-        "world": 0.8
+        "body": 0.80000000000000004,
+        "master": 0.80000000000000004,
+        "ui": 0.80000000000000004,
+        "world": 0.80000000000000004
       },
       "capability": "interface",
       "controlTheme": {

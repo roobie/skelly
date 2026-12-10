@@ -6,12 +6,12 @@
       "damageFeedback": {
         "damageForFullStrength": 25,
         "rollPeakDegrees": 6,
-        "rollRiseRealSeconds": 0.06666666666666667,
-        "rollSettleRealSeconds": 0.35,
+        "rollRiseRealSeconds": 0.066666666666666666,
+        "rollSettleRealSeconds": 0.34999999999999998,
         "vignetteFadeRealSeconds": 1,
-        "vignetteMax": 0.72
+        "vignetteMax": 0.71999999999999997
       },
-      "exposure": 0.6,
+      "exposure": 0.59999999999999998,
       "film": false,
       "grade": 0,
       "heightFog": {
@@ -23,14 +23,14 @@
         "color": [48, 78, 49],
         "footprintMetres": 24,
         "samplesPerAxis": 5,
-        "strength": 0.85
+        "strength": 0.84999999999999998
       },
       "mobActors": {
         "corpseLieSimSeconds": 8,
         "corpseSinkDepthMetres": 1.5,
         "corpseSinkSimSeconds": 1.5,
         "hearingGazeJitter": {
-          "cyclesPerSimSecond": 0.6,
+          "cyclesPerSimSecond": 0.59999999999999998,
           "pitchDegrees": 3,
           "yawDegrees": 5
         },
@@ -42,7 +42,7 @@
       },
       "painCue": {
         "pulseFallRealSeconds": 1.2,
-        "pulseRiseRealSeconds": 0.15,
+        "pulseRiseRealSeconds": 0.14999999999999999,
         "settleStretch": 2
       },
       "patterns": true,

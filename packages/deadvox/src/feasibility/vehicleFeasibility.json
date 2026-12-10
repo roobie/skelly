@@ -3,7 +3,7 @@
     "ccdSubsteps": 4,
     "driveAcceleration": 3,
     "friction": 0,
-    "gravity": [0, -9.81, 0],
+    "gravity": [0, -9.8100000000000005, 0],
     "internalIterations": 1,
     "lowerEnvelope": -4,
     "massKg": 1200,
@@ -18,7 +18,7 @@
           {
             "centre": [0, -1, 0],
             "half": [20, 0.5, 4],
-            "rotation": [0, 0, 0.09950371902099892, 0.9950371902099892]
+            "rotation": [0, 0, 0.099503719020998915, 0.99503719020998915]
           }
         ],
         "id": "slope",
@@ -36,7 +36,7 @@
           }
         ],
         "id": "edge-drop",
-        "position": [-4, 0.51, 0],
+        "position": [-4, 0.51000000000000001, 0],
         "velocity": [5, 0, 0],
         "viewAxis": 1
       },
@@ -55,7 +55,7 @@
           }
         ],
         "id": "thin-obstacle",
-        "position": [-4, 0.51, 0],
+        "position": [-4, 0.51000000000000001, 0],
         "velocity": [80, 0, 0],
         "viewAxis": 1
       },
@@ -69,12 +69,12 @@
           },
           {
             "centre": [0, 1, 1],
-            "half": [100, 1, 0.1],
+            "half": [100, 1, 0.10000000000000001],
             "rotation": [0, 0, 0, 1]
           }
         ],
         "id": "scrape",
-        "position": [-4, 0.51, 0],
+        "position": [-4, 0.51000000000000001, 0],
         "velocity": [8, 0, 2],
         "viewAxis": 2
       }
@@ -110,14 +110,14 @@
   "maxCcdIterationsPerBody": 16,
   "maxCompoundBoxes": 16,
   "maxContactsPerBody": 32,
-  "maxLedgeMetres": 0.1,
+  "maxLedgeMetres": 0.10000000000000001,
   "maxMovingBodies": 4,
   "maxNarrowphaseTestsPerBody": 1088,
   "maxNearbyStaticColliders": 64,
   "maxSavedBytesPerBody": 1048576,
   "maxSlopeGradient": 0.25,
   "maxSubstepsPerTick": 1,
-  "maxSupportedDropMetres": 0.1,
+  "maxSupportedDropMetres": 0.10000000000000001,
   "maxTerrainCellsPerBody": 128,
   "maxTicksPerDispatch": 32,
   "probe": {
@@ -151,9 +151,9 @@
     "crossEngineBits": 0,
     "nearCatchupMetres": 0.01,
     "passiveEnergyRelative": 0.0001,
-    "penetrationMetres": 0.004,
+    "penetrationMetres": 0.0040000000000000001,
     "skinMetres": 0.002,
-    "supportGapMetres": 0.004
+    "supportGapMetres": 0.0040000000000000001
   },
   "units": "metres-kilograms-seconds",
   "unsafeDropMetres": 2
