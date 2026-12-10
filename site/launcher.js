@@ -132,7 +132,7 @@ const view = (state, page) => {
       ${
         mods.length > 0
           ? html`<section class="card">
-        <h2>Mods <span class="sub">optional, change how the game plays</span></h2>
+        <h2>Mods</h2>
         <div class="mods">
           ${mods.map(
             (mod) => html`<label class=${`mod${d.mods.includes(mod.id) ? ' on' : ''}`}>
@@ -147,7 +147,7 @@ const view = (state, page) => {
 
       <section class="card">
         <details>
-          <summary>Link to this setup <small>copy to share or bookmark</small></summary>
+          <summary>Link to this setup</summary>
           ${linkRow(state, page)}
         </details>
       </section>

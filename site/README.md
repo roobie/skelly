@@ -8,7 +8,7 @@ read_if:
 
 The launcher pages use lit-html because it simplifies rendering and interactions.
 
-The site has three pages, so a player meets only what a player chooses. The player launcher (`index.html`) offers the product's starts, start time, view distance, world seed and the curated player mods, and links to the tools. The debug launcher (`debug.html`) keeps every site, raw values, the developer tools and every shipped opt-in pack, for developing and reviewing the game. The benchmarks page (`benchmarks.html`) runs and reports the benchmarks. Every link the game reads stays buildable from one of them.
+The site has three pages, so a player meets only what a player chooses: the player launcher (`index.html`), the debug launcher (`debug.html`) for developing and reviewing the game, and the benchmarks page (`benchmarks.html`). Developer and benchmark settings stay off the player page. The parameters the game reads that no page offers, and why, are listed in `../test/site-launcher.test.mjs`, `intentionallyUnofferedDeadvoxParams`.
 
 All three build game links with one module, `deadvoxLink.js`, so a start, the hash and the share URL are written one way wherever they come from. It imports nothing, because the site check runs it in Node without installing the page's dependencies. Page wiring and the shared link row live in `launcherUi.js`.
 

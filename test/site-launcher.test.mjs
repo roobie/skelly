@@ -575,18 +575,22 @@ describe('site launchers track the games’ URL parameters', () => {
     assert.equal(url.searchParams.get('mods'), 'skelly.deadvox.beginner', 'the other ticked mods join it, once each');
   });
 
-  it('carries a showroom focus only where the run starts in the test house', () => {
-    const optIn = optInPackIds();
-    const testHouse = optIn.find((id) => packGroup(id) === 'Test house');
-    const other = optIn.find((id) => packGroup(id) !== 'Test house');
-    assert.ok(testHouse && other, 'the repository has test-house fixtures and others');
+  it('carries a showroom focus at the test house site or a start pack, whose own site the game resolves', () => {
+    const fixture = optInPackIds().find((id) => ownStartRows(id) === 1 && packGroup(id) !== 'Test house');
+    assert.ok(fixture, 'the repository has a start pack outside the test-house group');
     const focus = { debug: true, focus: 'grinding_wheel' };
     const carried = (/** @type {Partial<LinkState>} */ choice) =>
       'focus' in /** @type {{ hash: object }} */ (readHash(urlOf({ ...focus, ...choice }).hash)).hash;
     assert.equal(carried({ site: 'testHouse' }), true, 'the test house site carries the focus');
     assert.equal(carried({ site: 'city' }), false, 'another site leaves it out');
-    assert.equal(carried({ fixture: testHouse }), true, 'a test-house fixture carries the focus');
-    assert.equal(carried({ fixture: other }), false, 'another fixture leaves it out');
+    assert.equal(carried({ site: 'city', fixture }), true, 'a start pack carries it whatever its id says');
+  });
+
+  it('writes the chosen view radius, the default included, whatever the content fallback is', () => {
+    for (const radius of [linkDefaults().radius, '32', '256']) {
+      const { hash } = /** @type {{ hash: { radius?: number } }} */ (readHash(urlOf({ radius }).hash));
+      assert.equal(hash.radius, Number(radius), `${radius} m reaches the game`);
+    }
   });
 
   it('links exactly the ticked bundled mods and omits mods when none is ticked', () => {

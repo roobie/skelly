@@ -116,9 +116,6 @@ export const siteOffered = (d, site) => {
   return site === '' || site === 'city' || site === 'forest';
 };
 
-// The look-fixture group that starts in the test house, whose showroom takes a focus.
-const TEST_HOUSE_GROUP = 'Test house';
-
 // Which settings a link carries in its state's mode; a page disables the others.
 /** @type {Record<string, (d: LinkState) => boolean>} */
 const FIELD_RULES = {
@@ -132,11 +129,9 @@ const FIELD_RULES = {
   fixture: (d) => d.bench === '',
   debug: (d) => d.bench === '',
   at: (d) => d.bench === '' && d.debug,
-  // Focus picks a showroom prop, and only the test house has a showroom.
-  focus: (d) =>
-    d.bench === '' &&
-    d.debug &&
-    (d.fixture === '' ? d.site === 'testHouse' : packGroup(d.fixture) === TEST_HOUSE_GROUP),
+  // Focus picks a showroom prop. Of the sites, only the test house has a showroom; a start pack's own site is in its
+  // content, so the game resolves focus there.
+  focus: (d) => d.bench === '' && d.debug && (d.fixture !== '' || d.site === 'testHouse'),
   wobbleFlat: (d) => d.bench === '' && d.debug,
   weathering: (d) => d.bench === '' && d.debug,
   weatheringVariation: (d) => d.bench === '' && d.debug,
@@ -314,9 +309,8 @@ const playHash = (d) => {
   if (d.seed !== '1') {
     hash.seed = Number(d.seed);
   }
-  if (d.radius !== '96') {
-    hash.radius = Number(d.radius);
-  }
+  // The chosen radius is always written, since the game's own fallback comes from content and may differ.
+  hash.radius = Number(d.radius);
   if (d.actors !== '') {
     hash.actors = d.actors;
   }
@@ -452,7 +446,7 @@ export const tickMod = (d, id, checked) => {
 // The debug launcher's pack groups, in list order, each with the id segment that places a pack in it.
 /** @type {[string, string][]} */
 export const PACK_GROUPS = [
-  [TEST_HOUSE_GROUP, 'test-house'],
+  ['Test house', 'test-house'],
   ['Buildings', 'buildings'],
   ['Holdout', 'holdout'],
   ['Gauntlet', 'gauntlet'],
