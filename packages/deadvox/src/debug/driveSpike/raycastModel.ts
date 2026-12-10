@@ -112,8 +112,9 @@ interface BodyFrame {
  * (`packages/engine/src/core/vehicleTyres.ts`, `tyreForce`); every force acts at its contact, as a real tyre's does. The
  * spring and impulse bookkeeping follow Rapier's own ray-cast vehicle controller, which can only cast rays: its side
  * impulse from start-of-step velocities and its rolling stop shared among the wheels on the ground, which here bound
- * what a tyre's force may take out of the slip in one step. A wall beside a wheel is not ground, so the cylinder's hits
- * on one give way to a ray under the hub, which finds the ground the wheel really stands on.
+ * what a tyre's force may take out of the slip in one step. A ray under each hub finds the ground the wheel really
+ * stands on where the cylinder's sweep cannot: past a wall beside the wheel, which is not ground, and through a seam
+ * the sweep slipped into.
  */
 export const createRaycastModel = ({ api, world, body, car, powertrain }: ContactContext): ContactModel => {
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
@@ -263,7 +264,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     return { index, point, normal, length: hit.time_of_impact - reach };
   };
 
-  /** A ray down the wheel's mid-plane from `start`, for the ground under a wheel whose cylinder cast met only a wall. */
+  /** A ray down the wheel's mid-plane from `start`: the ground under the hub, measured as the cylinder's sweep is. */
   const castUnderHub = (frame: BodyFrame, index: number, start: Vector3): WheelContact | undefined => {
     const radius = Math.max(car.wheels[index]!.rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres);
     const hit = world.castRayAndGetNormal(
@@ -283,6 +284,13 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     return { index, point, normal, length: hit.timeOfImpact - radius - reach };
   };
 
+  /**
+   * The ground a wheel meets first. The bottom of the tread's mid-plane is a point of the cylinder straight below the
+   * hub, so the cylinder meets ground no later than the ray under the hub, less the wheel's radius. A sweep that finds
+   * ground later, or none, has passed through ground the ray finds: on a voxel collider a cylinder rolled or yawed
+   * across the grid can miss the top face at a seam between level blocks and meet a buried side face instead. The ray
+   * is also the way past a wall the sweep met.
+   */
   const cast = (frame: BodyFrame, index: number): WheelContact | undefined => {
     const { axle } = car.wheels[index]!;
     const mount = new Vector3(axle[0], axle[1] + RAYCAST_TUNING.parkedLengthMetres, axle[2])
@@ -290,8 +298,9 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       .add(frame.position);
     const start = mount.addScaledVector(frame.up, reach);
     const hit = sweepTyre(frame, index, start);
-    // A ray reaches no further than the cylinder, so it is only a way past a wall that was hit.
-    return hit ? (groundOf(frame, index, start, hit) ?? castUnderHub(frame, index, start)) : undefined;
+    const swept = hit && groundOf(frame, index, start, hit);
+    const under = castUnderHub(frame, index, start);
+    return swept && !(under && under.length < swept.length) ? swept : under;
   };
 
   /**
