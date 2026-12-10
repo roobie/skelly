@@ -881,10 +881,11 @@ export class SaveController {
       if (task.snapshot.character.id !== this.characterId) {
         throw superseded;
       }
+      // The in-page fence must not depend on the marker, which browser preferences can block.
+      if (this.deadRecord && task.snapshot.character.simulation.dead === undefined) {
+        throw superseded;
+      }
       if (this.snapshotFenced(task.snapshot)) {
-        if (this.deadRecord) {
-          throw superseded;
-        }
         throw new SaveStorageError('stale', this.text.survivorDied);
       }
     };

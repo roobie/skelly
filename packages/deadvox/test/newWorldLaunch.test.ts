@@ -343,6 +343,68 @@ it('silently supersedes a predecessor held mid-encode when a living successor en
   expect(controller.observation.failure).toBe('');
 });
 
+it('drops a queued alive capture after death even when the death marker cannot be stored', async () => {
+  enableSaveEnvironment();
+  const identity = await currentSaveVersionIdentity();
+  const controller = title();
+  const first = snapshotForWorld('blocked-marker-death');
+  stubLiveRecord(controller, await recordOf(first, identity));
+  requestContinue(controller);
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  let snapshot = first;
+  controller.bindSession(
+    () => snapshot,
+    () => snapshot.character.simulation.time,
+    { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+    { checkpointSimSeconds: 1 },
+  );
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(controller.storage, 'encodeSnapshot').mockImplementation((captured, generation, options) =>
+    encodeSave(captured, { ...options, generation }),
+  );
+  const committed: { readonly character: string; readonly dead: boolean }[] = [];
+  vi.spyOn(controller.storage, 'save').mockImplementation(async (_address, encode, options) => {
+    await gate;
+    const generation = (options?.expectedGeneration ?? 0) + 1;
+    const decoded = await decodeSave(await encode(generation), {
+      version: identity.components,
+      contentLookup: () => true,
+    });
+    committed.push({
+      character: decoded.snapshot.character.id,
+      dead: decoded.snapshot.character.simulation.dead !== undefined,
+    });
+    return { generation, slot: 'a', backend: 'indexeddb' };
+  });
+  controller.beforeSleep();
+  controller.beforeSleep();
+  const storage = globalThis.localStorage;
+  const blocked = {
+    getItem: (key: string) => storage.getItem(key),
+    setItem: () => {
+      throw new Error('Blocked browser preferences fixture');
+    },
+  };
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: blocked });
+  const runtime = createRuntime();
+  runtime.sim.hurt(9999, 'blocked marker death fixture');
+  snapshot = { ...capture(runtime), world: first.world };
+  try {
+    controller.finishDeath();
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  }
+  expect(localStorage.getItem(markerKey(first.world.id))).toBeNull();
+  release();
+  await vi.waitFor(() => expect(controller.observation.writing).toBe(false));
+  expect(committed).toEqual([{ character: first.character.id, dead: true }]);
+  expect(controller.observation.failure).toBe('');
+});
+
 it('orders independent equal-mod worlds by successful commit ordinal, and selects either explicitly', async () => {
   enableSaveEnvironment();
   const identity = await currentSaveVersionIdentity();

@@ -4186,8 +4186,6 @@ const startPlayWith = (
 
   /** The death the card shows, so a death is presented once while the world keeps running behind it. */
   let presentedDeath: (typeof sim)['dead'];
-  /** When the controlled character entered, for how long it survived. */
-  let characterEnteredAt = 0;
   /** The new character on its way in: its start's reentry baseline, spawn search and the hand chosen on the card. */
   let reentry:
     | {
@@ -4249,7 +4247,6 @@ const startPlayWith = (
     snapshotIds = { ...snapshotIds, characterId: crypto.randomUUID() };
     deathSnapshot = undefined;
     options.saveController?.enterCharacter(snapshotIds.characterId);
-    characterEnteredAt = sim.time;
     presentedDeath = undefined;
     sim.paused = syncMenuState().paused || (debugTools?.frozen ?? false);
   };
@@ -4261,7 +4258,7 @@ const startPlayWith = (
     }
     presentedDeath = dead;
     const { cause, time } = dead;
-    const survived = elapsedGameSeconds(sim.clock, time) - elapsedGameSeconds(sim.clock, characterEnteredAt);
+    const survived = elapsedGameSeconds(sim.clock, time) - elapsedGameSeconds(sim.clock, sim.enteredAt);
     if (deathSnapshot === undefined) {
       deathSnapshot = session.snapshot(snapshotIds);
       options.saveController?.finishDeath();
