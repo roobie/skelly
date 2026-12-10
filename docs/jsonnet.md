@@ -13,7 +13,7 @@ read_if:
 
 # Jsonnet authoring
 
-Author new content in Jsonnet, except maps edited in Tiled. Convert existing JSON when a touch exposes repetition; only a focused one-value edit in a non-repetitive existing file may stay JSON. Compiled output preserves the consumer's format; `tools/jsonnet/compile.mjs`, `compileJsonnetSources`, owns the shared boundary.
+First-party content moves to TypeScript under `docs/decisions/0011-typescript-content.md`, "Decision"; until #2536 delivers that compile, these rules hold. Author new content in Jsonnet, except maps edited in Tiled. Convert existing JSON when a touch exposes repetition; only a focused one-value edit in a non-repetitive existing file may stay JSON. Compiled output preserves the consumer's format; `tools/jsonnet/compile.mjs`, `compileJsonnetSources`, owns the shared boundary.
 
 ## Source boundaries
 
