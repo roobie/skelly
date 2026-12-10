@@ -84,8 +84,8 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             tools/lit-check/package-lock.json
-      # A cold install takes seconds, so the 3-minute limit stays. A stalled registry request
-      # is what timed the step out, and the root .npmrc bounds each request so a retry fits (#1108).
+      # The 3-minute limit fits a cold npm install, whose registry requests the root .npmrc bounds (#1108), and a
+      # postinstall that reuses the restored Jsonnet twin store; see `docs/browser-ci.md`, "Jsonnet twin store".
       - run: npm ci --prefix ../.. --no-audit --no-fund --prefer-offline
         timeout-minutes: 3
       - name: Install pinned go-jsonnet
