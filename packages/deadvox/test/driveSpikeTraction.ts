@@ -66,8 +66,6 @@ export const gradesAround = (traction: GearTraction): { readonly climbed?: numbe
 
 /** Long enough on the brake for the build to come down. */
 const SETTLE_SECONDS = 1;
-/** Longer than any build's shift leaves its drive open. */
-const SHIFT_SECONDS = 0.5;
 /** The tyres take a few steps to build their slip and the body to pitch back, so the launch is read from after them. */
 const LAUNCH_FROM_SECONDS = 0.1;
 const LAUNCH_FOR_SECONDS = 0.8;
@@ -102,7 +100,10 @@ const pullingAway = (
   if (range === 'low') {
     settleInLow(spike);
   }
-  for (let tick = 0; tick < SHIFT_SECONDS / STEP_SECONDS; tick++) {
+  // A manual box leaves the drive open for its shift, so the launch waits on the brake until the shift is done.
+  const { gearbox } = car.model.drive!;
+  const shiftSeconds = gearbox.shift === 'manual' ? gearbox.shiftSimSeconds : 0;
+  for (let tick = 0; tick <= Math.ceil(shiftSeconds / STEP_SECONDS); tick++) {
     spike.driveInput = tick === 0 ? { ...braked, shift: gear } : braked;
     spike.step();
   }

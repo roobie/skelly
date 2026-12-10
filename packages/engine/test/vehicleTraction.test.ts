@@ -32,11 +32,11 @@ const wheel = (
   x: number,
   z: number,
   leg: number | undefined,
-  { lift = 0, tyre = TYRE }: { lift?: number; tyre?: VehicleTyre } = {},
+  { lift = 0, tyre = TYRE, massKg = 20 }: { lift?: number; tyre?: VehicleTyre; massKg?: number } = {},
 ): TractionWheel => ({
   axle: [x, 0.3 + lift, z],
   rollingRadiusMetres: 0.3,
-  massKg: 20,
+  massKg,
   tyre,
   leg,
 });
@@ -44,10 +44,10 @@ const wheel = (
 /** A tyre of the test's own on `friction`. */
 const onFriction = (friction: number): VehicleTyre => ({ ...TYRE, longitudinal: { ...TYRE.longitudinal, friction } });
 
-const driveLeg = (fittingId: string, share: number) => ({
+const driveLeg = (fittingId: string, share: number, finalDrive = 4) => ({
   fittingId,
   share,
-  finalDrive: 4,
+  finalDrive,
   carries: new Set<string>(),
 });
 
@@ -60,6 +60,8 @@ const car = (
     lowRange,
     engine = ENGINE,
     tyres = [TYRE, TYRE, TYRE, TYRE],
+    finalDrives = [4, 4],
+    frontWheelKg = 20,
   }: {
     gearbox?: VehicleGearbox;
     coupled?: boolean;
@@ -67,9 +69,12 @@ const car = (
     engine?: VehicleEngine;
     /** Front right, front left, rear right, rear left. */
     tyres?: readonly VehicleTyre[];
+    /** Front, rear. */
+    finalDrives?: readonly [number, number];
+    frontWheelKg?: number;
   } = {},
 ): TractionBuild => {
-  const legs = driven.map((axle) => driveLeg(axle === FRONT ? 'front' : 'rear', 1 / driven.length));
+  const legs = driven.map((axle) => driveLeg(axle === FRONT ? 'front' : 'rear', 1 / driven.length, finalDrives[axle]));
   const legOf = (axle: number) => (driven.includes(axle) ? driven.indexOf(axle) : undefined);
   const drive: DrivePlan = {
     engine,
@@ -82,8 +87,8 @@ const car = (
     massKg: 1200,
     centreOfMass: [0, 0.6, 0],
     wheels: [
-      wheel(0.75, 1.3, legOf(FRONT), { tyre: tyres[0]! }),
-      wheel(-0.75, 1.3, legOf(FRONT), { tyre: tyres[1]! }),
+      wheel(0.75, 1.3, legOf(FRONT), { tyre: tyres[0]!, massKg: frontWheelKg }),
+      wheel(-0.75, 1.3, legOf(FRONT), { tyre: tyres[1]!, massKg: frontWheelKg }),
       wheel(0.75, -1.3, legOf(REAR), { tyre: tyres[2]! }),
       wheel(-0.75, -1.3, legOf(REAR), { tyre: tyres[3]! }),
     ],
@@ -172,6 +177,20 @@ describe('tractionOf', () => {
     expect(first(car([FRONT, REAR], { ...ahead, coupled: true })).launchAcceleration).toBeGreaterThan(
       first(car([FRONT, REAR], ahead)).launchAcceleration,
     );
+  });
+
+  it('turns a coupling’s torque into push at the gearing of the shaft it moves to', () => {
+    // The front is geared a quarter as low as the rear and spins on ice: the coupling turns it as fast as the rear and
+    // gives the rear the whole torque, which it puts down at its own gearing, as the rear alone would. Light front
+    // wheels on a world without rolling cost nothing to spin, so the two match.
+    const world = { ...WORLD, rollingResistance: 0 };
+    const iced = onFriction(0);
+    const like = { finalDrives: [2, 8], frontWheelKg: 0 } as const;
+    const coupled = tractionOf(car([FRONT, REAR], { ...like, coupled: true, tyres: [iced, iced, TYRE, TYRE] }), world);
+    const rearAlone = tractionOf(car([REAR], like), world);
+    const top = RATIOS.ratios.length - 1;
+    expect(rearAlone[top]!.launchLimit).toBe('torque');
+    expect(coupled[top]!.launchAcceleration).toBeCloseTo(rearAlone[top]!.launchAcceleration, 6);
   });
 
   it('gives a driven wheel that hangs clear of the ground no grip', () => {
