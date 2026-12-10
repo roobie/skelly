@@ -97,12 +97,14 @@ closure rather than this intake; see `docs/pack-split.md`, "Debug mods".
 
 The game and the site launcher must offer the same mods, and the launcher is a static page
 that cannot import game modules, so the list is one schema-checked content file rather than
-two copies. The launcher is a developer entry point, so a missing or invalid list only hides
-its control instead of breaking it. It also lists every shipped opt-in folder mod by its id,
-so a developer reaches each debug mod from the launcher; the build reads them from the
-shipped packs, so a new debug mod shows without a list edit. Players therefore see debug
-mods in the launcher too. See `packages/engine/src/core/bundledModCatalogue.ts`, `launcherModCatalogue`,
-and `site/launcher.js`, `loadBundledMods`.
+two copies. A missing or invalid list only hides the launcher's mod controls instead of
+breaking the page. The player launcher lists only these curated mods. The debug launcher
+also lists every shipped opt-in folder mod by its id, so a developer reaches each debug mod
+there; the build reads them from the shipped packs, so a new debug mod shows without a list
+edit. The build also marks the packs whose own files hold exactly one start row, which can
+open a run as its `start-mod`: the debug launcher lets every pack join any start, and offers
+one of those at a time as the start in place of a site, since a link carries one start. See `packages/engine/src/core/bundledModCatalogue.ts`, `launcherModCatalogue`,
+and `site/deadvoxLink.js`, `loadBundledMods`.
 
 Beginner mode (`?mods=skelly.deadvox.beginner`) scales every hostile kind, not a list of ids. Light
 spotting counts as detection, so a beginner carrying a torch or flashlight at night does not draw

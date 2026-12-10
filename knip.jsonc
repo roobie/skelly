@@ -5,7 +5,14 @@
   "ignore": ["packages/skelly-assets/**"],
   "workspaces": {
     ".": {
-      "entry": ["site/launcher.js!", "test/**/*.mjs", "testPool.ts", "tools/**/*.mjs"],
+      "entry": [
+        "site/launcher.js!",
+        "site/debugLauncher.js!",
+        "site/benchmarks.js!",
+        "test/**/*.mjs",
+        "testPool.ts",
+        "tools/**/*.mjs"
+      ],
       "project": ["site/**/*.js!", "test/**/*.{js,mjs,ts,tsx}", "tools/**/*.{js,mjs,ts,tsx}"]
     },
     "packages/engine": {
