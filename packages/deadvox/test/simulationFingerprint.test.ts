@@ -81,6 +81,9 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
   'engine/core/actorClips.ts': 'Baked clip composer that no runtime module imports; its tests read it over a fixture.',
   'engine/core/vehicleWheel.ts': 'Wheel spin step read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleTyres.ts': 'Tyre force law read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleWeight.ts': 'Wheel load shares read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleTraction.ts':
+    'Drive prediction read only by the traction probes; no simulation module imports it.',
   'engine/core/buildRevision.ts': 'Test/build-only diagnostic helper; no game runtime imports it.',
   'engine/core/reachability.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
   'engine/core/scenarioCertificate.ts': 'Test-only route proof; no game runtime imports it.',

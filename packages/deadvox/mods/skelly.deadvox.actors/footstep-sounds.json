@@ -103,6 +103,12 @@
       "sound": "shambler_step_stone"
     },
     {
+      "block": "laid_asphalt",
+      "family": "shambler",
+      "id": "8_shambler_laid_asphalt",
+      "sound": "shambler_step_stone"
+    },
+    {
       "block": "concrete",
       "family": "shambler",
       "id": "8_shambler_concrete",

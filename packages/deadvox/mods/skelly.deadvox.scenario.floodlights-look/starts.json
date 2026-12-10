@@ -20,19 +20,26 @@
       "bounds": {
         "x0": -32,
         "x1": 32,
-        "z0": -24,
+        "z0": -56,
         "z1": 72
       },
       "buildings": [
         {
+          "grid": "floodlights_look_powered",
           "position": [-10, 21, 0],
           "rotation": 0,
-          "template": "floodlights_look_powered"
+          "template": "floodlights_look_floodlight"
         },
         {
           "position": [8, 21, 0],
           "rotation": 0,
-          "template": "floodlights_look_dark"
+          "template": "floodlights_look_floodlight"
+        },
+        {
+          "grid": "floodlights_look_powered",
+          "position": [-10, 21, -50],
+          "rotation": 0,
+          "template": "floodlights_look_generator"
         }
       ],
       "ground": 21,
@@ -247,40 +254,18 @@
       "skills": {},
       "startTimeGameTimeOfDay": "00:00",
       "storeys": 1,
+      "switchedOn": [
+        {
+          "at": [-20, 43, -100],
+          "furniture": "fuel_generator"
+        }
+      ],
       "wounds": []
     }
   ],
   "templates": [
     {
-      "id": "floodlights_look_powered",
-      "layers": [
-        ["======", "======"],
-        ["FF..GG", "FF..GG"],
-        ["FF..GG", "FF..GG"],
-        ["FF....", "FF...."],
-        ["FF....", "FF...."]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "palette": {
-        ".": "air",
-        "=": "concrete",
-        "F": {
-          "facing": "s",
-          "fixed": true,
-          "furniture": "floodlight"
-        },
-        "G": {
-          "fixed": true,
-          "furniture": "fuel_generator"
-        }
-      },
-      "size": [6, 5, 2]
-    },
-    {
-      "id": "floodlights_look_dark",
+      "id": "floodlights_look_floodlight",
       "layers": [["==", "=="], ["FF", "FF"], ["FF", "FF"], ["FF", "FF"], ["FF", "FF"]],
       "lootContext": {
         "tier": "Tier1",
@@ -295,6 +280,22 @@
         }
       },
       "size": [2, 5, 2]
+    },
+    {
+      "id": "floodlights_look_generator",
+      "layers": [["==", "=="], ["GG", "GG"], ["GG", "GG"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        "=": "concrete",
+        "G": {
+          "fixed": true,
+          "furniture": "fuel_generator"
+        }
+      },
+      "size": [2, 3, 2]
     }
   ]
 }

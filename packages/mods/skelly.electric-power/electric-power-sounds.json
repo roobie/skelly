@@ -56,6 +56,63 @@
           "recipe": "hum"
         }
       ]
+    },
+    {
+      "category": "world",
+      "description": "A fuel generator drones for as long as it runs.",
+      "gain": 0.5,
+      "gainJitter": [1, 1],
+      "id": "fuel_generator_hum",
+      "minIntervalSimSeconds": 0,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [1, 1],
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Generator",
+            "_version": 1,
+            "amplification": 50,
+            "attack": 0,
+            "bitCrush": 16,
+            "bitCrushSweep": 0,
+            "compression": 1,
+            "decay": 0,
+            "flangerOffset": 0,
+            "flangerOffsetSweep": 0,
+            "frequency": 50,
+            "frequencyDeltaSweep": 0,
+            "frequencyJump1Amount": 0,
+            "frequencyJump1Onset": 33,
+            "frequencyJump2Amount": 0,
+            "frequencyJump2Onset": 66,
+            "frequencySweep": 0,
+            "harmonics": 2,
+            "harmonicsFalloff": 0.59999999999999998,
+            "highPassCutoff": 0,
+            "highPassCutoffSweep": 0,
+            "interpolateNoise": true,
+            "lowPassCutoff": 22050,
+            "lowPassCutoffSweep": 0,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "squareDuty": 50,
+            "squareDutySweep": 0,
+            "sustain": 1,
+            "sustainPunch": 0,
+            "tremoloDepth": 60,
+            "tremoloFrequency": 25,
+            "vibratoDepth": 0,
+            "vibratoFrequency": 10,
+            "waveform": "sawtooth"
+          },
+          "recipe": "hum"
+        }
+      ]
     }
   ]
 }

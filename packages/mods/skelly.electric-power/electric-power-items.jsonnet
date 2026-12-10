@@ -1,4 +1,4 @@
-// Carried battery power: the cells and what burns them.
+// Carried battery power: the cells and what burns them, and the cable that joins powered pieces.
 
 // Disassembly recovers a rolled share of each part, rounded down.
 local salvage = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
@@ -93,6 +93,15 @@ local batteryBeam = lights.batteryBeam;
       },
       consumableSlot: lights.aaSlot(0.15),
     },
+    {
+      id: 'power_cable',
+      name: 'Power cable',
+      description: 'A coil of heavy cable with a plug at each end.',
+      category: 'misc',
+      model: 'copper_wire',
+      size: [2, 2],
+      cable: { lengthMetres: 30 },
+    },
   ],
   recipes: [
     {
@@ -123,6 +132,28 @@ local batteryBeam = lights.batteryBeam;
       skills: { mechanics: 0 },
       qualities: { screwing: 1 },
       components: [[{ item: 'fuse', count: 1 }], [{ item: 'electrical_tape', count: 1 }]],
+    },
+    // A built floodlight joins the grid of the building it stands in, or takes a cable, like any powered piece
+    // (`packages/deadvox/docs/electricity.md`, "Wiring"). Any hand with some mechanical practice knows it, as the plant's
+    // spares, so lighting the yard needs no manual.
+    {
+      id: 'build_floodlight',
+      category: 'fixtures',
+      tags: ['electrical', 'metal'],
+      searchTerms: ['build'],
+      result: { entity: 'floodlight', count: 1 },
+      placementReviewOrder: 'review-first',
+      timeGameMinutes: 40,
+      skillUnlock: { skill: 'mechanics', level: 1 },
+      skills: { mechanics: 1 },
+      qualities: { wrenching: 1 },
+      components: [
+        [{ item: 'scrap_metal', count: 4 }],
+        [{ item: 'sheet_metal_small', count: 1 }],
+        [{ item: 'glass_lens', count: 1 }],
+        [{ item: 'glass_bulb', count: 1 }],
+        [{ item: 'copper_wire', count: 2 }],
+      ],
     },
   ],
 })

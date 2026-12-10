@@ -193,6 +193,18 @@
         "slot": "eyes"
       },
       "workInProgress": false
+    },
+    {
+      "cable": {
+        "lengthMetres": 30
+      },
+      "category": "misc",
+      "description": "A coil of heavy cable with a plug at each end.",
+      "id": "power_cable",
+      "model": "copper_wire",
+      "name": "Power cable",
+      "size": [2, 2],
+      "workInProgress": false
     }
   ],
   "recipes": [
@@ -268,6 +280,60 @@
       },
       "tags": ["electrical"],
       "timeGameMinutes": 14
+    },
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
+            "count": 4,
+            "item": "scrap_metal"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "sheet_metal_small"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "glass_lens"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "glass_bulb"
+          }
+        ],
+        [
+          {
+            "count": 2,
+            "item": "copper_wire"
+          }
+        ]
+      ],
+      "id": "build_floodlight",
+      "placementReviewOrder": "review-first",
+      "qualities": {
+        "wrenching": 1
+      },
+      "result": {
+        "count": 1,
+        "entity": "floodlight"
+      },
+      "searchTerms": ["build"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 40
     }
   ]
 }
