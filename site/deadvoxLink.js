@@ -6,7 +6,7 @@ export const WEATHERING_STRENGTH_MAX = 8;
 /** @typedef {{ startTimeGameTimeOfDay: string; placement?: object; debugOnly?: true; allSkills?: number }} SiteStart */
 /** @typedef {Record<string, string | number | boolean | number[]>} DeveloperHash */
 /** @typedef {{ id: string, label: string, detail: string }} BundledMod */
-/** @typedef {{ mods: BundledMod[], folderMods: string[] }} ModCatalogue */
+/** @typedef {{ mods: BundledMod[], folderMods: string[], startMods: string[] }} ModCatalogue */
 /** @typedef {ReturnType<typeof linkDefaults>} LinkState */
 /**
  * The link state keys whose values are of type V.
@@ -24,7 +24,7 @@ export const linkDefaults = () => ({
   actors: '',
   /** @type {string[]} */
   mods: [],
-  // One opt-in pack, typically a look fixture, whose default start replaces the chosen site.
+  // One opt-in start pack, typically a look fixture, whose one start row replaces the chosen site and time.
   fixture: '',
   debug: false,
   at: '',
@@ -236,18 +236,19 @@ const setDefault = (p, k, v, d) => {
     p.set(k, v);
   }
 };
-// A fixture or a committed scenario at its own time goes through `mods`, whose last id's default start the game
-// runs; any other site or time is a launcher start row.
+// A start pack is the link's `start-mod` by its id. A committed scenario at its own time goes through `mods`, whose
+// last id's default start the game runs. Any other site or time is a launcher start row.
 /**
  * @param {URLSearchParams} p
  * @param {LinkState} d
  */
 const setStart = (p, d) => {
-  const mods = [...d.mods];
+  // The start mod loads its own pack, so `mods` does not name it again.
+  const mods = d.mods.filter((id) => id !== d.fixture);
   const site = startSite(d);
   const scenario = SCENARIO_PACKS[site];
   if (d.bench === '' && d.fixture !== '') {
-    mods.push(d.fixture);
+    p.set('start-mod', d.fixture);
   } else if (scenario !== undefined) {
     mods.push(scenario);
   } else if (site !== DEFAULT_SITE || d.time !== SITE_STARTS[site].startTimeGameTimeOfDay) {
@@ -484,12 +485,15 @@ export const pack = (id) => ({ id, name: packName(id), group: packGroup(id) });
  * @returns {Promise<ModCatalogue>}
  */
 export const loadBundledMods = async (fetcher, url) => {
-  const none = { mods: [], folderMods: [] };
+  const none = { mods: [], folderMods: [], startMods: [] };
   try {
     const response = await fetcher(url);
-    const catalogue = /** @type {{ mods?: unknown; folderMods?: unknown } | null} */ (await response.json());
+    const catalogue = /** @type {{ mods?: unknown; folderMods?: unknown; startMods?: unknown } | null} */ (
+      await response.json()
+    );
     const mods = catalogue?.mods;
     const folderMods = catalogue?.folderMods ?? [];
+    const startMods = catalogue?.startMods ?? [];
     /**
      * @param {unknown} value
      * @returns {value is string}
@@ -509,12 +513,20 @@ export const loadBundledMods = async (fetcher, url) => {
       'detail' in mod &&
       text(mod.detail);
     if (
-      !(response.ok && Array.isArray(mods) && mods.every(isMod) && Array.isArray(folderMods) && folderMods.every(text))
+      !(
+        response.ok &&
+        Array.isArray(mods) &&
+        mods.every(isMod) &&
+        Array.isArray(folderMods) &&
+        folderMods.every(text) &&
+        Array.isArray(startMods) &&
+        startMods.every((id) => folderMods.includes(id))
+      )
     ) {
       return none;
     }
     const ids = [...mods.map((mod) => mod.id), ...folderMods];
-    return new Set(ids).size === ids.length ? { mods, folderMods } : none;
+    return new Set(ids).size === ids.length ? { mods, folderMods, startMods } : none;
   } catch {
     return none;
   }

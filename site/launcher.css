@@ -331,7 +331,7 @@ select:disabled {
   margin-bottom: 16px;
 }
 
-.launcher .sitelistlabel {
+.launcher .sitelist label {
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -343,11 +343,11 @@ select:disabled {
   cursor: pointer;
 }
 
-.launcher .sitelistlabel.on {
+.launcher .sitelist label.on {
   border-color: var(--button);
 }
 
-.launcher .sitelistspan {
+.launcher .sitelist span {
   font-size: 13px;
   font-weight: 400;
   color: var(--rock);
@@ -401,17 +401,34 @@ select:disabled {
   overflow-y: auto;
 }
 
-.launcher .flistlabel {
+.launcher .flist .row {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
-  font-size: 14px;
-  font-weight: 400;
   border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
 }
 
-.launcher .flistcode {
+.launcher .flist label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.launcher .flist .pack {
+  flex: 1;
+}
+
+.launcher .flist .start-here {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.launcher .flist code {
   margin-left: auto;
   overflow: hidden;
   text-overflow: ellipsis;

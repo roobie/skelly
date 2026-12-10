@@ -43,6 +43,18 @@ export const bundledModCatalogueIssues = (value: unknown): string[] => {
       }
     });
   }
+  const { startMods } = value as { startMods?: unknown };
+  if (startMods !== undefined) {
+    if (!Array.isArray(startMods)) {
+      return [...issues, 'startMods must be a list'];
+    }
+    const folder = new Set(Array.isArray(folderMods) ? folderMods : []);
+    startMods.forEach((id: unknown, index) => {
+      if (!(isText(id) && folder.has(id))) {
+        issues.push(`startMods[${index}] must name a folderMods entry`);
+      }
+    });
+  }
   return issues;
 };
 
@@ -54,14 +66,26 @@ export const bundledModCatalogue = (value: unknown): BundledModEntry[] => {
   return (value as { mods: BundledModEntry[] }).mods;
 };
 
-/** The site launcher's list: the bundled catalogue plus every shipped opt-in folder pack, by its id. */
+/** The start rows a pack's own content files declare. */
+const ownStartRows = (files: readonly { data: unknown }[]): number =>
+  files.reduce((count, { data }) => {
+    const starts = (data as { starts?: unknown } | null)?.starts;
+    return count + (Array.isArray(starts) ? starts.length : 0);
+  }, 0);
+
+/**
+ * The site launchers' list: the bundled catalogue plus every shipped opt-in folder pack, by its id, and which of
+ * those can open a run as its `start-mod` because their own files hold exactly one start row.
+ */
 export const launcherModCatalogue = (
   value: unknown,
-  packs: readonly { manifest: { id: string; optIn?: true | undefined } }[],
-): { mods: BundledModEntry[]; folderMods: string[] } => {
+  packs: readonly { manifest: { id: string; optIn?: true | undefined }; files: readonly { data: unknown }[] }[],
+): { mods: BundledModEntry[]; folderMods: string[]; startMods: string[] } => {
+  const optIn = packs.filter(({ manifest }) => manifest.optIn);
   const catalogue = {
     mods: bundledModCatalogue(value),
-    folderMods: packs.filter(({ manifest }) => manifest.optIn).map(({ manifest }) => manifest.id),
+    folderMods: optIn.map(({ manifest }) => manifest.id),
+    startMods: optIn.filter(({ files }) => ownStartRows(files) === 1).map(({ manifest }) => manifest.id),
   };
   bundledModCatalogue(catalogue);
   return catalogue;

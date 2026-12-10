@@ -171,6 +171,18 @@ const optInPackIds = () =>
     return existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).optIn === true;
   });
 /**
+ * The start rows a pack's own content files declare.
+ * @param {string} id
+ */
+const ownStartRows = (id) =>
+  JSON.parse(read(`${DEADVOX_MODS}/${id}/pack/manifest.json`))
+    .files.filter((/** @type {{ kind: string }} */ { kind }) => kind === 'content')
+    .reduce(
+      (/** @type {number} */ count, /** @type {{ path: string }} */ { path }) =>
+        count + (JSON.parse(read(`${DEADVOX_MODS}/${id}/${path}`)).starts?.length ?? 0),
+      0,
+    );
+/**
  * A link state from the defaults with `choice` applied.
  * @param {Partial<LinkState>} choice
  * @returns {LinkState}
@@ -551,15 +563,16 @@ describe('site launchers track the games’ URL parameters', () => {
     }
   });
 
-  it('starts at a fixture pack, after the ticked mods, instead of the chosen site and time', () => {
-    const fixture = 'skelly.deadvox.scenario.gauntlet.play';
-    const d = linkOf({ site: 'city', time: '01:00', mods: ['skelly.deadvox.beginner'], fixture });
-    assert.equal(fieldEnabled('site', d), false, 'a fixture turns the site off');
-    assert.equal(fieldEnabled('time', d), false, 'a fixture turns the start time off');
+  it('opens a start pack as the start mod, with the ticked mods, instead of the chosen site and time', () => {
+    const fixture = optInPackIds().find((id) => ownStartRows(id) === 1);
+    assert.ok(fixture, 'the repository has an opt-in pack with one start row');
+    const d = linkOf({ site: 'city', time: '01:00', mods: ['skelly.deadvox.beginner', fixture], fixture });
+    assert.equal(fieldEnabled('site', d), false, 'a start pack turns the site off');
+    assert.equal(fieldEnabled('time', d), false, 'a start pack turns the start time off');
     const url = makeDeadvox(d, BASE);
-    assert.equal(linkStart(url), undefined, 'the link carries no start row to override the fixture');
-    assert.equal(url.searchParams.get('mods'), `skelly.deadvox.beginner,${fixture}`, 'the fixture is the last mod');
-    assert.ok(gauntletScenarioIds().includes(modsScenarioSite(url)), 'the fixture default start runs');
+    assert.equal(readPageUrl(url.search, url.hash).refused, undefined, `the game reads every parameter of ${url}`);
+    assert.equal(url.searchParams.get('start-mod'), fixture, 'the start pack is the start mod');
+    assert.equal(url.searchParams.get('mods'), 'skelly.deadvox.beginner', 'the other ticked mods join it, once each');
   });
 
   it('carries a showroom focus only where the run starts in the test house', () => {
@@ -600,7 +613,7 @@ describe('site launchers track the games’ URL parameters', () => {
   it('admits a bundled mod catalogue only when the game schema does, and hides the controls otherwise', async () => {
     /** @param {string} id */
     const row = (id) => ({ id, label: `Label ${id}`, detail: `Detail ${id}` });
-    /** @type {Record<string, { mods: unknown; folderMods?: unknown }>} */
+    /** @type {Record<string, { mods: unknown; folderMods?: unknown; startMods?: unknown }>} */
     const catalogues = {
       valid: { mods: [row('a'), row('b')] },
       empty: { mods: [] },
@@ -613,14 +626,21 @@ describe('site launchers track the games’ URL parameters', () => {
       folderIdClash: { mods: [row('a')], folderMods: ['a'] },
       folderIdNotText: { mods: [row('a')], folderMods: [7] },
       folderIdsNotAList: { mods: [row('a')], folderMods: 'b' },
+      startIds: { mods: [row('a')], folderMods: ['b', 'c'], startMods: ['c'] },
+      startIdNotFolder: { mods: [row('a')], folderMods: ['b'], startMods: ['a'] },
+      startIdsNotAList: { mods: [row('a')], folderMods: ['b'], startMods: 'b' },
     };
-    const none = { mods: [], folderMods: [] };
+    const none = { mods: [], folderMods: [], startMods: [] };
     await Promise.all(
       Object.entries(catalogues).map(async ([name, catalogue]) => {
         const gameAdmits = bundledModCatalogueIssues(catalogue).length === 0;
         const shown = await loadBundledMods(async () => ({ ok: true, json: async () => catalogue }), new URL(BASE));
-        const { mods, folderMods = [] } = catalogue;
-        assert.deepEqual(shown, gameAdmits ? { mods, folderMods } : none, `${name}: launcher agrees with the game`);
+        const { mods, folderMods = [], startMods = [] } = catalogue;
+        assert.deepEqual(
+          shown,
+          gameAdmits ? { mods, folderMods, startMods } : none,
+          `${name}: launcher agrees with the game`,
+        );
       }),
     );
     assert.equal(bundledModCatalogueIssues(catalogues.valid).length, 0, 'the valid fixture passes the schema');

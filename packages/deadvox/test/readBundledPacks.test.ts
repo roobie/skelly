@@ -167,6 +167,18 @@ it('lists a newly shipped opt-in pack in the launcher catalogue by its id, and n
   });
 });
 
+it('marks as start mods exactly the opt-in packs whose own files hold one start row', () => {
+  const bundled = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/config/bundled-mods.json'), 'utf8'));
+  const rows = (count: number) => [{ data: { starts: Array.from({ length: count }, (_, i) => ({ id: `s${i}` })) } }];
+  const { startMods } = launcherModCatalogue(bundled, [
+    { manifest: { id: 'fixture.start', optIn: true }, files: [{ data: { layouts: [] } }, ...rows(1)] },
+    { manifest: { id: 'fixture.joiner', optIn: true }, files: rows(0) },
+    { manifest: { id: 'fixture.two-starts', optIn: true }, files: rows(2) },
+    { manifest: { id: 'fixture.default' }, files: rows(1) },
+  ]);
+  expect(startMods).toEqual(['fixture.start']);
+});
+
 const withMultiRootFixture = async (check: (root: string) => void | Promise<void>): Promise<void> => {
   const temporary = mkdtempSync(join(tmpdir(), 'multi-root-mods-'));
   const root = join(temporary, 'packages/deadvox');

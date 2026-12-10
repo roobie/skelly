@@ -35,24 +35,30 @@ const matches = (query, { id, name }) => {
 const packList = (state, page) => {
   const d = state.link;
   const players = state.catalogue.mods.map((mod) => ({ id: mod.id, name: mod.label, group: PLAYER_MODS }));
-  const fixtures = state.catalogue.folderMods.map(pack);
+  const packs = state.catalogue.folderMods.map(pack);
+  const starts = new Set(state.catalogue.startMods);
   const groups = [PLAYER_MODS, ...PACK_GROUPS.map(([name]) => name)].map((name) => ({
     name,
-    count: (name === PLAYER_MODS ? players : fixtures.filter((row) => row.group === name)).length,
+    count: (name === PLAYER_MODS ? players : packs.filter((row) => row.group === name)).length,
   }));
   const searching = search.trim() !== '';
-  const shown = [...players, ...fixtures].filter((row) => (searching ? matches(search, row) : row.group === group));
-  const chosen = fixtures.find(({ id }) => id === d.fixture);
+  const shown = [...players, ...packs].filter((row) => (searching ? matches(search, row) : row.group === group));
+  const chosen = packs.find(({ id }) => id === d.fixture);
+  // Any pack can join the start; a pack with one start row of its own can also be the start, one at a time.
   /** @param {Pack} row */
-  const packRow = (row) =>
-    row.group === PLAYER_MODS
-      ? html`<label><input type="checkbox" data-url-param="mods" data-mod-id=${row.id} .checked=${d.mods.includes(row.id)} ?disabled=${page.disabled('mods')} />
-          <b>${row.name}</b><code>${row.id}</code></label>`
-      : html`<label><input type="radio" name="fixture" data-url-param="mods" data-state-key="fixture" value=${row.id} .checked=${d.fixture === row.id} ?disabled=${page.disabled('fixture')} />
-          <b>${row.name}</b>${searching ? html`<span class="group-note">${row.group}</span>` : ''}<code>${row.id}</code></label>`;
+  const packRow = (row) => html`<div class="row">
+      <label class="pack"><input type="checkbox" data-url-param="mods" data-mod-id=${row.id} .checked=${d.mods.includes(row.id)} ?disabled=${page.disabled('mods')} />
+        <b>${row.name}</b>${searching ? html`<span class="group-note">${row.group}</span>` : ''}<code>${row.id}</code></label>
+      ${
+        starts.has(row.id)
+          ? html`<label class="start-here"><input type="radio" name="fixture" data-url-param="start-mod" data-state-key="fixture" value=${row.id} .checked=${d.fixture === row.id} ?disabled=${page.disabled('fixture')} />
+            Start here</label>`
+          : ''
+      }
+    </div>`;
   return html`<section class="card">
-    <h2>Mods and look fixtures <span class="sub">a fixture brings its own start and replaces the site above</span></h2>
-    <input type="search" placeholder=${`Search ${players.length + fixtures.length} packs by name or id`} aria-label="Search packs"
+    <h2>Mods and look fixtures <span class="sub">tick a pack to add it to any start; “Start here” opens the run at the pack’s own start instead of the site above</span></h2>
+    <input type="search" placeholder=${`Search ${players.length + packs.length} packs by name or id`} aria-label="Search packs"
       .value=${search} @input=${(/** @type {Event} */ e) => {
         e.stopPropagation();
         search = /** @type {HTMLInputElement} */ (e.currentTarget).value;
@@ -61,9 +67,9 @@ const packList = (state, page) => {
     <p class="fixture-choice">
       ${
         chosen
-          ? html`Fixture: <b>${chosen.name}</b> <code>${chosen.id}</code>
+          ? html`Start pack: <b>${chosen.name}</b> <code>${chosen.id}</code>
             <button type="button" @click=${() => page.set('fixture', '')}>Clear</button>`
-          : 'No fixture: the run starts at the site above.'
+          : 'No start pack: the run starts at the site above.'
       }
     </p>
     <div class="fixtures">

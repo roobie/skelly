@@ -101,7 +101,9 @@ two copies. A missing or invalid list only hides the launcher's mod controls ins
 breaking the page. The player launcher lists only these curated mods. The debug launcher
 also lists every shipped opt-in folder mod by its id, so a developer reaches each debug mod
 there; the build reads them from the shipped packs, so a new debug mod shows without a list
-edit. See `packages/engine/src/core/bundledModCatalogue.ts`, `launcherModCatalogue`,
+edit. The build also marks the packs whose own files hold exactly one start row, which can
+open a run as its `start-mod`: the debug launcher lets every pack join any start, and offers
+one of those at a time as the start in place of a site, since a link carries one start. See `packages/engine/src/core/bundledModCatalogue.ts`, `launcherModCatalogue`,
 and `site/deadvoxLink.js`, `loadBundledMods`.
 
 Beginner mode (`?mods=skelly.deadvox.beginner`) scales every hostile kind, not a list of ids. Light

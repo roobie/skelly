@@ -39,7 +39,7 @@ export const launcherPage = (view, start = {}) => {
     link: { ...linkDefaults(), ...start },
     url: '',
     copied: false,
-    catalogue: { mods: [], folderMods: [] },
+    catalogue: { mods: [], folderMods: [], startMods: [] },
   };
   /** @type {LauncherPage} */
   const page = {
