@@ -865,6 +865,13 @@ describe('a manual box', () => {
       expect(lifted.torques.every((torque) => torque < 0)).toBe(true);
       expect(revsAt(powertrain, lugging), 'the throttle again').toBeCloseTo(lugging, 6);
     });
+
+    it('ends pulling away on a lift below idle, so the clutch goes in at the wheels’ speed once they pass idle', () => {
+      const powertrain = manual();
+      expect(revsAt(powertrain, ENGINE.idleRevs / 2), 'pulling away below idle').toBe(peakRevs);
+      revsAt(powertrain, ENGINE.idleRevs / 2, 1, LIFTED);
+      expect(revsAt(powertrain, lugging), 'the throttle again past idle').toBeCloseTo(lugging, 6);
+    });
   });
 
   it('stalls when held still under the throttle for longer than its clutch may slip, and not before', () => {

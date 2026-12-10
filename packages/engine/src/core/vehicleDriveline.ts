@@ -636,7 +636,7 @@ export class Powertrain {
     const { engine } = this.plan;
     const turning = this.turningIn(this.gear, output);
     const ratio = this.ratioOf(this.gear);
-    this.pullingAway &&= turning < this.heldRevs(throttle);
+    this.pullingAway &&= throttle > 0 && turning < this.heldRevs(throttle);
     if (turning >= engine.idleRevs) {
       this.slipLeft = Math.min(gearbox.slipSimSeconds, this.slipLeft + this.stepSimSeconds);
       if (this.pullingAway) {
