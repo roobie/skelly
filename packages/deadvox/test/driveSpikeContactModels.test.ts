@@ -221,20 +221,25 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
   const approachMetres = 25;
   const climbSeconds = 14;
 
-  /** Whether everything of the hull ahead of the front wheels sits above the step, so only a wheel can meet it first. */
-  const hullClearsStep = ({ model }: ParkedCar) => {
-    const frontEdge = Math.max(...model.wheels.map(({ axle, rollingRadiusMetres }) => axle[2] + rollingRadiusMetres));
-    return model.hullBoxes.filter((box) => box.max[2] > frontEdge).every((box) => box.min[1] > block * 1.1);
+  /**
+   * The build without the parts of its hull that reach ahead of its front axle lower than the step, so only a wheel can
+   * meet the step first. A part under the front axle, such as its housing, meets the face before a tyre at speed has
+   * lifted the body over the lip, whatever the tyre does.
+   */
+  const clearOfStep = (car: ParkedCar): ParkedCar => {
+    const frontAxle = Math.max(...car.model.wheels.map(({ axle }) => axle[2]));
+    const hullBoxes = car.model.hullBoxes.filter((box) => box.max[2] <= frontAxle || box.min[1] > block * 1.1);
+    return { ...car, model: { ...car.model, hullBoxes } };
   };
 
   it('rides the front wheels of a car whose hull clears a one-block step up the lip, on voxels', () => {
-    const [car] = parkedCars()
-      .filter((candidate) => candidate.model.wheels.length >= 4 && hullClearsStep(candidate))
+    const [lightest] = parkedCars()
+      .filter((candidate) => candidate.model.wheels.length >= 4)
       .sort((a, b) => a.model.massKg - b.model.massKg);
-    expect(car, 'a car whose hull clears the step').toBeDefined();
-    const stepBlock = Math.ceil((car!.placement.position[2] + approachMetres) / block);
+    const car = clearOfStep(lightest!);
+    const stepBlock = Math.ceil((car.placement.position[2] + approachMetres) / block);
     const ground: Ground = (_x, z) => GROUND_BLOCK + (z >= stepBlock ? 1 : 0);
-    const spike = park({ car: car!, contact: 'raycast', ground });
+    const spike = park({ car, contact: 'raycast', ground });
     const start = spike.carPose()!.position;
     spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
     let highest = start.y;
@@ -247,7 +252,7 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
     // Only that the front wheels ride up the lip, not the hull striking the face and stopping the car: a tyre pushes
     // along the ground, so a lip about as high as a wheel's radius is no climb for a car, whatever its run-up.
     expect(end.z).toBeGreaterThan(
-      stepBlock * block - car!.model.wheels.reduce((far, { axle }) => Math.max(far, axle[2]), 0) - block,
+      stepBlock * block - car.model.wheels.reduce((far, { axle }) => Math.max(far, axle[2]), 0) - block,
     );
     expect(highest - start.y, 'the front wheels rode up the lip').toBeGreaterThan(block / 2);
   });
@@ -291,6 +296,50 @@ describe('the raycast model climbs a bare one-block step', () => {
       expect(end.y - start.y, 'the build stands on the step').toBeGreaterThan(block * 0.8);
     },
   );
+});
+
+describe('the raycast model pushes every wheel against the same motion', () => {
+  /** The same build with its wheels listed the other way round, its beams and bars naming them by their new places. */
+  const reversed = (model: CarModel): CarModel => {
+    const moved = (index: number) => model.wheels.length - 1 - index;
+    const ends = ([first, second]: readonly [number, number]) => [moved(first), moved(second)] as const;
+    return {
+      ...model,
+      wheels: [...model.wheels].reverse(),
+      beams: model.beams.map((beam) => ({ ...beam, ends: ends(beam.ends) })),
+      bars: model.bars.map((bar) => ({ ...bar, ends: ends(bar.ends) })),
+    };
+  };
+
+  // Only the solver's rounding differs with the order; a push that changed what the next wheel read moved the car by
+  // millimetres within two seconds.
+  const agreement = 1e-5;
+
+  // Driven from the drop, so neither car sleeps: when a parked car falls asleep turns on rounding, and a sleeping car
+  // wakes to a different step than a waking one.
+  it('drives a build the same whichever way round its wheels are listed', () => {
+    const [car] = parkedCars()
+      .filter(({ model }) => model.wheels.length >= 4)
+      .sort((a, b) => a.model.massKg - b.model.massKg);
+    const spikes = [car!.model, reversed(car!.model)].map((model) => {
+      const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
+      spike.addCar(model, { ...car!.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS.raycast);
+      spike.driveInput = { ...IDLE_INPUT, throttle: 1, steer: 0.5 };
+      return spike;
+    });
+    for (let tick = 0; tick < 2 / STEP_SECONDS; tick++) {
+      for (const spike of spikes) {
+        spike.step();
+      }
+    }
+    const [listed, turned] = spikes.map((spike) => {
+      const { position, velocity } = spike.carPose()!;
+      spike.dispose();
+      return { position: new Vector3().copy(position), velocity: new Vector3().copy(velocity) };
+    });
+    expect(listed!.position.distanceTo(turned!.position), 'where it ends').toBeLessThan(agreement);
+    expect(listed!.velocity.distanceTo(turned!.velocity), 'how it moves').toBeLessThan(agreement);
+  });
 });
 
 describe('the raycast model beside a wall', () => {
