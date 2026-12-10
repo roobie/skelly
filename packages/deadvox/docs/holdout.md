@@ -20,6 +20,7 @@ read_if:
   - you're changing the plant's housing slots, part-gated modules, housing ruin or part service, or their fixture starts
   - you're authoring part condition gates, seeded failures or plant service jobs
   - you're building or authoring plant instruments, such as the RUN lamp, module dial, load gauge, slot fault flags or fault labels
+  - you're designing Holdout's powered equipment, new enemies or advanced-defence supplies
 ---
 
 # Holdout
@@ -30,6 +31,8 @@ Holdout is an endurance scenario about building a home worth returning to and de
 These rules own its intended experience.
 The construction playtest belongs to `SLICE-5.md`, "Settled base-building playtest rules";
 the composition architecture belongs to `docs/decisions/0010-composed-sites.md`, "Decision".
+A paragraph tagged PROVISIONAL with an issue holds a ruling for work that issue owns and
+that is not yet built; building it confirms or replaces the paragraph.
 
 ## A landscape of destinations
 
@@ -336,6 +339,9 @@ around, and a guaranteed pile would make every run's first days the same. The pl
 stores are guaranteed because restoring the plant needs a reachable spare; see
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
 
+**PROVISIONAL (#2282).** Advanced-defence supplies come only from high-tier sites, so the
+far and dangerous trips are the route to the home's strongest defences.
+
 The unique thermal electric power plant is the home anchor. It starts broken but is repairable,
 making restoration part of progression. Its fixed resource gives the player an unusually
 valuable reason to build around it rather than relocate. Repaired, it provides inexhaustible
@@ -344,6 +350,13 @@ end-game example. Inexhaustible energy does not settle output capacity or equipm
 requirements; content must define those without equating energy with unlimited instantaneous
 output. The value of the installation, not an arbitrary home designation, makes defending it
 worthwhile.
+
+**PROVISIONAL (#2279).** Six powered consumers serve the home, in this order: floodlights,
+a siren decoy, an electric fence, powered workshop machines, a fridge and turrets. Each is
+one the player can obtain in play and run from the plant, so restoring the plant changes
+how the player defends and lives. Floodlights and fridges already are: the compound has a
+floodlight, and a found fridge moved into the compound runs on its grid; see `holdout.md`,
+"Home compound". The other four are to build.
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.
@@ -662,6 +675,12 @@ see `packages/engine/src/core/schema/actors.ts`, `ActorSchema`. One radius is co
 is a place to walk to, so it counts as reached that close, and a group that close to a
 followed source has arrived without waiting out the stall time.
 
+**PROVISIONAL (#2280).** The first new enemies are the night stalker, which is quiet,
+avoids light and attacks the lone and the unlit, and the bloater, which is slow and bursts
+on death, harming structures and people near it. Each brings a capability no existing enemy
+has, so the defences are contested in new ways rather than by more of the same; the stalker
+gives floodlights another reason to matter.
+
 Do not confuse this target contract with arrival placement. See
 `packages/engine/src/core/eventRules.ts`, `advanceEventRules`, for event execution, and
 `packages/engine/src/core/composeLayout.ts`, `composeLayout`, for compiled arrival anchors.
@@ -685,6 +704,13 @@ P10's fliers are not built: flying actors need real three-dimensional movement, 
 largest cost for the smallest part of the vision, while contested height may hold without
 flight. This keeps the high-ground goal without committing to an unnecessary movement
 system.
+
+**PROVISIONAL (#2287).** Options not chosen first are deferred, not rejected, and follow the
+first Holdout work: sparse or graded destination density, roaming groups that are out only
+at night and a noise-driven wave trickle (#2283); carried batteries as a route home (#2284);
+electrical, agricultural and quarry industry (#2285); and a climber, a screamer and a
+wrecker of cables and machines (#2286). Playing the chosen set first decides which of them
+is worth building.
 
 ## Content ownership
 
