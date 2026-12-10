@@ -11,7 +11,9 @@ import {
   drivePlanOf,
   NEUTRAL_GEAR,
   Powertrain,
+  peakRevsOf,
   REVERSE_GEAR,
+  REVS_PER_RADIAN,
 } from '../src/core/vehicleDriveline.ts';
 
 const ENGINE: VehicleEngine = {
@@ -813,6 +815,63 @@ describe('a manual box', () => {
     }
     expect(stalled).toBe(false);
     expect(metresPerSecond).toBeGreaterThan(5);
+  });
+
+  describe('pulling away', () => {
+    const peakRevs = peakRevsOf(ENGINE);
+    /** The road speed at which the wheels turn the engine at `revs` in `gear`. */
+    const speedFor = (revs: number, gear = 1) =>
+      (revs / (REVS_PER_RADIAN * RATIOS.ratios[gear - 1]! * FINAL_DRIVE)) * WHEEL_RADIUS;
+    /** Between idle and the peak torque's revs: where the clutch bites decides how fast the engine turns there. */
+    const lugging = (ENGINE.idleRevs + peakRevs) / 2;
+    const revsAt = (powertrain: Powertrain, revs: number, gear = 1, demand = THROTTLE) =>
+      powertrain.step(demand, rolling(speedFor(revs, gear)), ahead()).revs;
+
+    it('lets the clutch in only once the wheels turn the engine at its peak torque, and slips again below idle', () => {
+      const powertrain = manual();
+      expect(revsAt(powertrain, 0), 'at a standstill').toBe(peakRevs);
+      expect(revsAt(powertrain, lugging), 'past idle, short of the peak').toBe(peakRevs);
+      expect(revsAt(powertrain, peakRevs * 1.1), 'past the peak').toBeCloseTo(peakRevs * 1.1, 6);
+      expect(revsAt(powertrain, lugging), 'lugged back below the peak').toBeCloseTo(lugging, 6);
+      expect(revsAt(powertrain, ENGINE.idleRevs / 2), 'lugged below idle').toBe(peakRevs);
+      expect(revsAt(powertrain, lugging), 'pulling away again').toBe(peakRevs);
+    });
+
+    it('holds the engine only as high as a part-open pedal asks, and lets the clutch in there', () => {
+      const powertrain = manual();
+      const halfOpen = { throttle: 0.5, starter: false };
+      const asked = (ENGINE.idleRevs + peakRevs) / 2;
+      expect(revsAt(powertrain, 0, 1, halfOpen), 'at a standstill').toBeCloseTo(asked, 6);
+      expect(revsAt(powertrain, asked * 1.1, 1, halfOpen), 'past the revs asked for').toBeCloseTo(asked * 1.1, 6);
+    });
+
+    it('lets the clutch in at the speed above idle the wheels turn the engine once the driver shifts', () => {
+      const powertrain = manual();
+      revsAt(powertrain, 0);
+      expect(revsAt(powertrain, lugging), 'still pulling away').toBe(peakRevs);
+      const speed = speedFor(lugging);
+      expect(powertrain.shift(2, rolling(speed))).toBe(true);
+      const { revs } = held(powertrain, THROTTLE, speed, PastShift);
+      expect(revs).toBeGreaterThan(ENGINE.idleRevs);
+      expect(revs).toBeCloseTo((lugging * RATIOS.ratios[1]!) / RATIOS.ratios[0]!, 6);
+    });
+
+    it('lets the clutch in at the speed the wheels turn the engine once the driver lifts, and brakes on it', () => {
+      const powertrain = manual();
+      revsAt(powertrain, 0);
+      expect(revsAt(powertrain, lugging), 'still pulling away').toBe(peakRevs);
+      const lifted = powertrain.step(LIFTED, rolling(speedFor(lugging)), ahead());
+      expect(lifted.revs).toBeCloseTo(lugging, 6);
+      expect(lifted.torques.every((torque) => torque < 0)).toBe(true);
+      expect(revsAt(powertrain, lugging), 'the throttle again').toBeCloseTo(lugging, 6);
+    });
+
+    it('ends pulling away on a lift below idle, so the clutch goes in at the wheels’ speed once they pass idle', () => {
+      const powertrain = manual();
+      expect(revsAt(powertrain, ENGINE.idleRevs / 2), 'pulling away below idle').toBe(peakRevs);
+      revsAt(powertrain, ENGINE.idleRevs / 2, 1, LIFTED);
+      expect(revsAt(powertrain, lugging), 'the throttle again past idle').toBeCloseTo(lugging, 6);
+    });
   });
 
   it('stalls when held still under the throttle for longer than its clutch may slip, and not before', () => {

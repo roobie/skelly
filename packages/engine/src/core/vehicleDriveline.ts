@@ -411,9 +411,17 @@ interface Output {
  *
  * A manual box holds the gear the driver asked for behind a clutch that works itself. A shift leaves the drive open
  * for a moment. While the wheels would turn the engine below its idle the clutch slips: off the throttle it is simply
- * open, so stopping in gear costs nothing, and under the throttle it holds the engine at its peak torque, but only for
- * as long as the box allows before the engine stalls. First gear reaches the idle speed long before that and a high
+ * open, so stopping in gear costs nothing, and under the throttle it holds the engine at the revs the pedal asks for,
+ * from idle with the pedal barely open to the peak torque with it down, but only for as long as the box allows before
+ * the engine stalls. First gear reaches the idle speed long before that and a high
  * gear from a standstill does not. A stalled engine gives nothing until the starter has been held for its start time.
+ *
+ * Pulling away, the clutch goes on slipping past idle and closes only once the wheels turn the engine at the revs it
+ * is held at, as a driver holds the revs up and lets the clutch in as the wheels catch up. Closed at idle, an engine
+ * whose torque there spins the tyres no longer would lug the build up from idle short of its grip. A closed clutch
+ * stays closed while the engine lugs down to idle. Closing the throttle, a shift or a change of range ends pulling
+ * away, as the driver then lets the clutch in at whatever speed above idle the wheels turn the engine. Holding the
+ * revs up past idle risks no stall, so it does not spend the slip the box allows.
  *
  * Either box refuses a gear the wheels would turn the engine backwards in faster than its idle, and a manual box one
  * that would turn it past its redline. Reverse is a gear of the box, so its speed follows from the redline and the
@@ -430,15 +438,20 @@ export class Powertrain {
   private readonly legOf: readonly (number | undefined)[];
   private readonly wheelsOnLeg: readonly number[];
   private readonly stepSimSeconds: number;
-  /** Where the engine turns while the clutch slips under the throttle: at its peak torque. */
+  /**
+   * The revs of the engine's peak torque: an automatic box keeps the engine at least this fast under the throttle, and
+   * a manual box's slipping clutch holds it here with the pedal down.
+   */
   private readonly launchRevs: number;
   private gear = 1;
   /** Whether the low range is in. */
   private low = false;
   /** How much longer a manual box's shift leaves the drive open. */
   private shifting = 0;
-  /** How much longer a manual box's clutch may slip under the throttle. */
+  /** How much longer a manual box's clutch may slip under the throttle with the wheels turning the engine below idle. */
   private slipLeft: number;
+  /** Whether a manual box's clutch is slipping to pull the build away, until the wheels turn the engine at `heldRevs`. */
+  private pullingAway = false;
   /** How long the starter has been held on a stalled engine, or undefined while the engine runs. */
   private cranked: number | undefined;
 
@@ -543,6 +556,7 @@ export class Powertrain {
     }
     this.gear = gear;
     this.shifting = automatic ? 0 : gearbox.shiftSimSeconds;
+    this.pullingAway = false;
     return true;
   }
 
@@ -562,6 +576,7 @@ export class Powertrain {
     }
     this.low = !this.low;
     this.shifting = gearbox.shift === 'manual' ? gearbox.shiftSimSeconds : 0;
+    this.pullingAway = false;
     return true;
   }
 
@@ -621,8 +636,12 @@ export class Powertrain {
     const { engine } = this.plan;
     const turning = this.turningIn(this.gear, output);
     const ratio = this.ratioOf(this.gear);
+    this.pullingAway &&= throttle > 0 && turning < this.heldRevs(throttle);
     if (turning >= engine.idleRevs) {
       this.slipLeft = Math.min(gearbox.slipSimSeconds, this.slipLeft + this.stepSimSeconds);
+      if (this.pullingAway) {
+        return this.slipping(throttle, ratio);
+      }
       const revs = Math.min(turning, engine.redlineRevs);
       const rev = (revs - engine.idleRevs) / (engine.redlineRevs - engine.idleRevs);
       return {
@@ -638,13 +657,25 @@ export class Powertrain {
     this.slipLeft -= this.stepSimSeconds;
     if (this.slipLeft <= 0) {
       this.cranked = 0;
+      this.pullingAway = false;
       return { revs: 0, drive: 0, braking: 0 };
     }
-    return {
-      revs: this.launchRevs,
-      drive: throttle * curveAt(engine.torqueCurve, this.launchRevs) * ratio,
-      braking: 0,
-    };
+    this.pullingAway = true;
+    return this.slipping(throttle, ratio);
+  }
+
+  /**
+   * Where a manual box's slipping clutch holds the engine: from idle with the pedal barely open to its peak torque with
+   * it down, as a driver revs no higher than the pull they ask for needs.
+   */
+  private heldRevs(throttle: number): number {
+    return this.launchRevs - (1 - throttle) * (this.launchRevs - this.plan.engine.idleRevs);
+  }
+
+  /** A manual box's clutch slipping under the throttle: it holds the engine at `heldRevs` and passes no braking. */
+  private slipping(throttle: number, ratio: number): Output {
+    const revs = this.heldRevs(throttle);
+    return { revs, drive: throttle * curveAt(this.plan.engine.torqueCurve, revs) * ratio, braking: 0 };
   }
 
   /** A stalled engine: the starter turns it for the engine's start time, and letting go starts the count again. */

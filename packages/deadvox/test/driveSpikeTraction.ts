@@ -45,22 +45,29 @@ const GRIP_EDGE = 0.1;
 /**
  * Whether a gear's pull on the level is within `GRIP_EDGE` of what its tyres hold. Which of its driven tyres spin
  * is then settled by what the prediction leaves out, such as the drive's torque leaning the body onto one of them, so
- * a manual box's clutch may close by wheelspin or slip on until it stalls.
+ * wheelspin may bring a manual box's shaft to idle speed in time or leave its clutch slipping until the engine stalls.
  */
 const atEdgeOfGrip = ({ pullNewtons, gripNewtons }: GearTraction): boolean =>
   Math.abs(pullNewtons / gripNewtons - 1) < GRIP_EDGE;
 
+/** How far from a predicted grade the probe's grades stand. */
+const marginOf = (grade: number): number => grade * GRADE_BAND + GRADE_SLACK;
+
 /**
  * The grades the probe holds a gear to: one it must climb, and one it must not. It holds none it must climb where the
- * prediction says it climbs none, or where the tyres bind the climb in a gear at the edge of its grip.
+ * prediction says it climbs none, or where the tyres bind the climb in a gear at the edge of its grip. A gear the
+ * clutch binds may stall on a band of grades past its gradeability and pull away again up steeper ones, on which its
+ * tyres spin, so where the prediction pulls it away up the grade just past its gradeability, the one it must not
+ * climb lies past the steepest it keeps climbing.
  */
 export const gradesAround = (traction: GearTraction): { readonly climbed?: number; readonly failed: number } => {
-  const { gradeability, gradeLimit } = traction;
-  const margin = gradeability * GRADE_BAND + GRADE_SLACK;
+  const { gradeability, gradeLimit, holdGrade, pullsAwayUp } = traction;
+  const margin = marginOf(gradeability);
   const unsettled = gradeLimit === 'grip' && atEdgeOfGrip(traction);
+  const past = gradeability + margin;
   return {
     ...(gradeability > 0 && !unsettled ? { climbed: Math.max(0, gradeability - margin) } : {}),
-    failed: gradeability + margin,
+    failed: pullsAwayUp(past) ? holdGrade + marginOf(holdGrade) : past,
   };
 };
 
@@ -122,8 +129,8 @@ const pullingAway = (
  *
  * A launch the tyres bind is read over the whole span: the tyres should hold the build to their grip whatever the
  * engine's revs do once wheelspin has closed the clutch. One the engine binds is predicted at its peak torque, which a
- * manual box's slipping clutch holds it at until the driven wheels turn it at idle, so it is read only while that
- * clutch slips. An automatic box picks its own gears, so it is read throughout. Every launch is read only up to a
+ * manual box's slipping clutch holds it at until the driven wheels turn it there, so it is read only while that clutch
+ * slips. An automatic box picks its own gears, so it is read throughout. Every launch is read only up to a
  * share of the redline speed of the gear it pulled away in (`LAUNCH_UP_TO_REDLINE`).
  */
 export const launchOf = (car: ProbedCar, contact: PowertrainModel, traction: GearTraction): number | undefined => {
