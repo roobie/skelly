@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { type DriveInput, IDLE_INPUT, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
+import { type DriveInput, IDLE_INPUT, STRAIGHT_AHEAD, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
 import { spikeSoundState } from '../src/debug/driveSpike/soundState.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { api, FIXTURE_BLOCKS, FLAT, parkedCars, sourceOf } from './driveSpikeSupport.ts';
@@ -42,7 +42,7 @@ describe('the drive spike sound state', () => {
 
   it('hears a wheel grip when its contact model states no slip, however hard the driver brakes', () => {
     const [car] = parkedCars();
-    const unslipped: WheelPose = { steerRadians: 0, spinRadians: 0, suspensionMetres: 0, inContact: true };
+    const unslipped: WheelPose = { steer: STRAIGHT_AHEAD, spinRadians: 0, suspensionMetres: 0, inContact: true };
     const { wheels } = spikeSoundState({
       car: car!.model,
       pose: { ...pose, speed: 10 },

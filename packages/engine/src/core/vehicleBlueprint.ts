@@ -18,6 +18,7 @@ import type {
   ContentSection,
   ItemDef,
   VehicleAntiRoll,
+  VehicleBrake,
   VehicleCapability,
   VehicleDriveLink,
   VehicleEngine,
@@ -173,6 +174,10 @@ const partMetadataIssues = (
   issues.push(...driveDataIssues(part), ...voiceIssues(part, registry), ...engineFuelIssues(part, registry));
   if (part.tyre !== undefined && !part.capabilities.includes('wheel') && !part.capabilities.includes('track')) {
     issues.push(['.vehicle.tyre', 'only a wheel or track part has a tyre']);
+  }
+  // A brake holds what rests on its part, so one on a wheel or a track itself would hold nothing and say nothing of it.
+  if (part.brake && (part.capabilities.includes('wheel') || part.capabilities.includes('track'))) {
+    issues.push(['.vehicle.brake', 'a brake belongs to the part a wheel rests on or a track runs round']);
   }
   return issues;
 };
@@ -392,6 +397,36 @@ const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[])
 };
 
 /**
+ * Brakes a factory build that drives goes without: a pedal brake and a handbrake on parts its wheels or tracks rest on,
+ * since a brake holds only what rests on its part (`src/core/vehicleBrakes.ts`, `brakesOf`). A wheel a track runs
+ * round turns with the band, so only a brake the track itself rests on holds it. A build that drives with none could
+ * not stop, and one with no handbrake could not be left on a slope.
+ */
+const brakeIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  if (!fittings.some(({ drive }) => drive)) {
+    return [];
+  }
+  const placed = fittings.map((fitting) => placeFitting(registry, fitting));
+  const tracks = placed.filter(({ capabilities }) => capabilities.includes('track'));
+  const banded = new Set(tracks.flatMap(({ supportedBy }) => supportedBy));
+  const running = [
+    ...tracks,
+    ...placed.filter(({ id, capabilities }) => capabilities.includes('wheel') && !banded.has(id)),
+  ];
+  const holding = placed.flatMap(({ id, brake }) =>
+    brake && running.some(({ supportedBy }) => supportedBy.includes(id)) ? [brake] : [],
+  );
+  return [
+    ...(holding.length === 0
+      ? [['.fittings', 'a build that drives needs a brake on a part its wheels or tracks rest on'] as const]
+      : []),
+    ...(holding.some(({ handbrakeNewtonMetres }) => handbrakeNewtonMetres !== undefined)
+      ? []
+      : [['.fittings', 'a build that drives needs a handbrake on a part its wheels or tracks rest on'] as const]),
+  ];
+};
+
+/**
  * Fuel tanks that do not take what an engine of the same vehicle burns: a petrol tank on a diesel truck could never be
  * filled with the fuel that runs it.
  */
@@ -437,6 +472,7 @@ const blueprintIssues = (
     ...(addons ? placementIssues(registry, fittings, cellMetres) : []),
     ...couplingIssues(registry, fittings),
     ...driveIssues(registry, fittings),
+    ...brakeIssues(registry, fittings),
     ...fuelIssues(registry, fittings),
   ];
 };
@@ -506,6 +542,8 @@ export interface PlacedFitting {
   readonly suspension?: VehicleSuspension;
   /** How it resists the two wheels resting on it rolling against each other. */
   readonly antiRoll?: VehicleAntiRoll;
+  /** How it brakes the wheels resting on it, or the track that runs round it. */
+  readonly brake?: VehicleBrake;
   /** How a wheel or a track grips the ground. */
   readonly tyre?: VehicleTyre;
   /**
@@ -652,6 +690,7 @@ export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): Pl
     ...(item.vehicle.addon ? { addon: item.vehicle.addon } : {}),
     ...(item.vehicle.suspension ? { suspension: placeSuspension(fitting, item.vehicle.suspension) } : {}),
     ...(item.vehicle.antiRoll ? { antiRoll: item.vehicle.antiRoll } : {}),
+    ...(item.vehicle.brake ? { brake: item.vehicle.brake } : {}),
     ...(item.vehicle.tyre ? { tyre: item.vehicle.tyre } : {}),
     ...placeDrive(item.vehicle, fitting),
     supportedBy: fitting.supportedBy,

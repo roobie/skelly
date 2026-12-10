@@ -5,7 +5,8 @@ import { carryOf } from '../src/debug/driveSpike/carDrawing.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
 import { DriveControls, type DriveKeys } from '../src/debug/driveSpike/driveControls.ts';
-import type { DriveInput } from '../src/debug/driveSpike/driveInput.ts';
+import { type DriveInput, STRAIGHT_AHEAD } from '../src/debug/driveSpike/driveInput.ts';
+import { sinCosOf } from '../src/debug/driveSpike/exactTrig.ts';
 import { type Placement, PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
 import { type CarPose, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import {
@@ -289,7 +290,10 @@ describe('car drawing', () => {
       rollingRadiusMetres: 0.3,
       widthMetres: 0.2,
       massKg: 20,
-      tyre: { longitudinal: { friction: 1, peakSlip: 0.1 }, lateral: { friction: 1, peakSlip: 0.1 } },
+      tyre: {
+        longitudinal: { friction: 1, peakSlip: 0.1, relaxationMetres: 0.3 },
+        lateral: { friction: 1, peakSlip: 0.1, relaxationMetres: 0.3 },
+      },
       spins: true,
       steered: true,
       leg: undefined,
@@ -315,11 +319,11 @@ describe('car drawing', () => {
 
   it('leaves a wheel at rest unmoved and keeps a turned wheel’s axle where its suspension puts it', () => {
     const rest = carryOf(parked, drawn, car, [
-      { steerRadians: 0, spinRadians: 0, suspensionMetres: 0, inContact: true },
+      { steer: STRAIGHT_AHEAD, spinRadians: 0, suspensionMetres: 0, inContact: true },
     ]);
     const lift = 0.05;
     const turnedWheel = carryOf(parked, drawn, car, [
-      { steerRadians: 0.4, spinRadians: 2, suspensionMetres: lift, inContact: true },
+      { steer: sinCosOf(0.4), spinRadians: 2, suspensionMetres: lift, inContact: true },
     ]);
     const axle = new Vector3(...wheels[0]!.axle);
     const lifted = axle.clone().add(new Vector3(0, lift, 0));
@@ -354,7 +358,7 @@ describe('car drawing', () => {
       parked,
       drawn,
       axleCar,
-      lifts.map((suspensionMetres) => ({ steerRadians: 0, spinRadians: 0, suspensionMetres, inContact: true })),
+      lifts.map((suspensionMetres) => ({ steer: STRAIGHT_AHEAD, spinRadians: 0, suspensionMetres, inContact: true })),
     );
     const hub = (index: number) => new Vector3(...axleCar.wheels[index]!.axle);
     const drawnHub = (index: number) => parkedPoint(hub(index).add(new Vector3(0, lifts[index]!, 0)));
