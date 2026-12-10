@@ -2,6 +2,7 @@
 read_if:
   - you author or change structured game data in any subproject
   - you change the shared Jsonnet compiler, its formatter, or its import and validation rules
+  - you upgrade or rebuild the pinned jrsonnet, or wonder why skelly builds it itself
   - you optimize evaluation of authored content
   - you wonder why a content compile skipped or recompiled an output
   - you add build-specific content or a Jsonnet module
@@ -52,6 +53,15 @@ The Deadvox dev server recompiles content when a source under `SOURCE_ROOTS` or 
 - Its own code loads once per process, so an edit to the plugin or the compile tools takes a fresh `npm run dev`.
 - Vitest never runs it: a compile under the tests would rewrite their inputs.
 
+## Runtime
+
+Content compiles with the pinned jrsonnet. Every build, dev server, test run and check compiles content first, and jrsonnet evaluates the content tree many times faster than go-jsonnet with the same values (#2528). See `tools/jsonnet/runtime.json` and `tools/jsonnet/setup.mjs`, `ensureJsonnet`.
+
+- Its `jrsonnet-deps` lists each import closure with the compiler's own search-path rules, so the compile cache still takes closures from the pinned compiler; see "Compile cache".
+- Skelly builds both tools from the pinned crate version and publishes them as its own release, pinned by digest, because upstream publishes no digests, no `jrsonnet-deps` binary and not every platform setup supports. Contributors and CI then evaluate the same source without a Rust toolchain. See `.github/workflows/jrsonnet-build.yml`.
+- The builds link mimalloc, and the Linux builds link glibc rather than static musl: both evaluate faster, and the mimalloc the crate pins does not build for musl.
+- Outputs print each number in its shortest form that reads back as the same double, so a regenerated output can change a number's digits without changing its value.
+
 ## Curated map features
 
 Every map feature not constructed from noise comes from a curated template. Author its geometry as readable source, not as generated Jsonnet or layer-building code. Deterministic semi-procedural code may place and apply those templates; it does not replace their authored geometry. An exception needs a concrete reason and an operator decision before implementation.
@@ -74,5 +84,4 @@ additional generators.
 - Keep module exports deliberate and inheritance shallow so ownership and composition stay inspectable.
 - Force critical assertions because Jsonnet evaluation is lazy; invalid authored data must fail before it reaches consumers.
 - Separate authored values from transformation rules and final output so one tuning change can update dependent data without duplicating definitions.
-- Test membership by object key, and look a grid cell up by its key instead of testing every thing at every cell. go-jsonnet's set, list and substring membership tests scan, a lookup walks every object a fold extended, and every compile that imports a grid pays for its cells, so repeated interpreted scans make content checks expensive without adding authoring flexibility. Cache what is the same on every layer, and reuse glyphs for ownership; see `packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-city-scenes.libsonnet`, `cellKey`, `packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab-level.libsonnet`, `build`, and `tools/jsonnet/lib/built-pack.libsonnet`, `lookup`.
-- Use the pinned go-jsonnet runtime so contributors and CI evaluate the same source without requiring a Go toolchain. See `tools/jsonnet/runtime.json` and `tools/jsonnet/setup.mjs`.
+- Test membership by object key, and look a grid cell up by its key instead of testing every thing at every cell. List and substring membership tests scan, a set test searches by comparing values while an object key is one lookup, and every compile that imports a grid pays for its cells, so repeated interpreted tests make content checks expensive without adding authoring flexibility. Cache what is the same on every layer, and reuse glyphs for ownership; see `packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-city-scenes.libsonnet`, `cellKey`, `packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab-level.libsonnet`, `build`, and `tools/jsonnet/lib/built-pack.libsonnet`, `lookup`.

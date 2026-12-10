@@ -6,15 +6,20 @@ import { fileURLToPath } from 'node:url';
 import { download, extractTarGz, verifySha256 } from '../pinned-download.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
-/** @type {{ version: string, released: string, sha256: Record<string, string> }} */
+/**
+ * runtime.json: the jrsonnet crate version, the Rust toolchain and the skelly release that `jrsonnet-build.yml` built
+ * them into, and each platform archive's digest.
+ * @type {{ version: string, released: string, rust: string, release: string, sha256: Record<string, string> }}
+ */
 const PIN = JSON.parse(readFileSync(join(SCRIPT_DIR, 'runtime.json'), 'utf8'));
+const RELEASE_REPOSITORY = 'roobie/skelly';
 /** @type {Partial<Record<NodeJS.Platform, string>>} */
 const PLATFORM_NAMES = { linux: 'linux', darwin: 'darwin', win32: 'windows' };
 /** @type {Partial<Record<NodeJS.Architecture, string>>} */
 const ARCH_NAMES = { x64: 'amd64', arm64: 'arm64' };
-const ARCHIVE_LABEL = 'go-jsonnet archive';
-// The compile cache keys each output on the import closure `jsonnet-deps` reports; see `tools/jsonnet/compile.mjs`, `cacheKey`.
-const TOOL_NAMES = ['jsonnet', 'jsonnet-deps'];
+const ARCHIVE_LABEL = 'jrsonnet archive';
+// The compile cache keys each output on the import closure `jrsonnet-deps` reports; see `tools/jsonnet/compile.mjs`, `cacheKey`.
+const TOOL_NAMES = ['jrsonnet', 'jrsonnet-deps'];
 
 function executableNames() {
   const suffix = process.platform === 'win32' ? '.exe' : '';
@@ -29,24 +34,29 @@ function executablePath() {
   if (!(platform && arch && expectedHash)) {
     throw new Error(`Unsupported Jsonnet platform: ${process.platform}/${process.arch}`);
   }
-  const directory = join(SCRIPT_DIR, 'bin', PIN.version);
+  const directory = join(SCRIPT_DIR, 'bin', PIN.release);
   return {
     platformKey,
     expectedHash,
-    archiveName: `go-jsonnet_${PIN.version}_${platform}_${arch}.tar.gz`,
+    archiveName: `${PIN.release}-${platformKey}.tar.gz`,
     directory,
     executables: executableNames().map((name) => join(directory, name)),
   };
 }
 
-/** @param {string} binary */
-function existingBinaryIsPinnedVersion(binary) {
-  if (!existsSync(binary)) {
+/**
+ * Both tools are present and the compiler runs and reports the pinned version. The install directory is named for the
+ * release, so a binary from another release is never found there; running the compiler also catches a host that cannot
+ * execute it.
+ * @param {string[]} executables compiler first
+ */
+function installedIsPinned(executables) {
+  const [compiler] = executables;
+  if (compiler === undefined || !executables.every((executable) => existsSync(executable))) {
     return false;
   }
   try {
-    const version = execFileSync(binary, ['--version'], { encoding: 'utf8' });
-    return version.includes(`v${PIN.version}`);
+    return execFileSync(compiler, ['--version'], { encoding: 'utf8' }).includes(PIN.version);
   } catch {
     return false;
   }
@@ -65,7 +75,7 @@ export function installJsonnetArchive(archive, expectedHash, targetDirectory) {
   try {
     for (const name of names) {
       if (!existsSync(join(unpacked, name))) {
-        throw new Error(`go-jsonnet archive did not contain ${name}`);
+        throw new Error(`jrsonnet archive did not contain ${name}`);
       }
     }
     mkdirSync(targetDirectory, { recursive: true });
@@ -85,14 +95,17 @@ export function installJsonnetArchive(archive, expectedHash, targetDirectory) {
 
 export async function ensureJsonnet() {
   const { platformKey, expectedHash, archiveName, directory, executables } = executablePath();
-  if (executables.every(existingBinaryIsPinnedVersion)) {
+  if (installedIsPinned(executables)) {
     return executables[0];
   }
 
-  const downloadUrl = `https://github.com/google/go-jsonnet/releases/download/v${PIN.version}/${archiveName}`;
+  const downloadUrl = `https://github.com/${RELEASE_REPOSITORY}/releases/download/${PIN.release}/${archiveName}`;
   const archive = await download(downloadUrl, ARCHIVE_LABEL);
   const installed = installJsonnetArchive(archive, expectedHash, directory);
-  process.stdout.write(`Installed pinned go-jsonnet ${PIN.version} for ${platformKey}.\n`);
+  if (!installedIsPinned(executables)) {
+    throw new Error(`Installed jrsonnet ${PIN.version} does not run on this host (${platformKey})`);
+  }
+  process.stdout.write(`Installed pinned jrsonnet ${PIN.version} for ${platformKey}.\n`);
   return installed;
 }
 
