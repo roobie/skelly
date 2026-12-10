@@ -34,8 +34,9 @@ jobs:
             echo "release=$release"
           } >> "$GITHUB_OUTPUT"
 
-  # glibc rather than static musl: with mimalloc it evaluates faster, and the mimalloc the crate pins does not build
-  # for musl. Ubuntu 22.04's glibc sets the oldest host the binaries run on.
+  # glibc with mimalloc rather than static musl: it evaluates faster, and the mimalloc the crate pins does not build
+  # for musl. Ubuntu 22.04's glibc sets the oldest host the binaries run on. That mimalloc does not build for macOS
+  # or Windows either, so those use their system allocators.
   linux:
     needs: pin
     strategy:
@@ -89,7 +90,7 @@ jobs:
           for pair in darwin_arm64:aarch64-apple-darwin darwin_amd64:x86_64-apple-darwin; do
             platform=${pair%%:*}
             target=${pair#*:}
-            cargo "+$RUST" install --locked --root "out/$platform" --target "$target" --features mimalloc "jrsonnet@$VERSION"
+            cargo "+$RUST" install --locked --root "out/$platform" --target "$target" "jrsonnet@$VERSION"
             cargo "+$RUST" install --locked --root "out/$platform" --target "$target" "jrsonnet-deps@$VERSION"
           done
       - name: Smoke test
@@ -126,7 +127,7 @@ jobs:
           for pair in windows_amd64:x86_64-pc-windows-msvc windows_arm64:aarch64-pc-windows-msvc; do
             platform=${pair%%:*}
             target=${pair#*:}
-            cargo "+$RUST" install --locked --root "out/$platform" --target "$target" --features mimalloc "jrsonnet@$VERSION"
+            cargo "+$RUST" install --locked --root "out/$platform" --target "$target" "jrsonnet@$VERSION"
             cargo "+$RUST" install --locked --root "out/$platform" --target "$target" "jrsonnet-deps@$VERSION"
           done
       - name: Smoke test

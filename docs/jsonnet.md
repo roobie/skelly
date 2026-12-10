@@ -59,7 +59,7 @@ Content compiles with the pinned jrsonnet. Every build, dev server, test run and
 
 - Its `jrsonnet-deps` lists each import closure with the compiler's own search-path rules, so the compile cache still takes closures from the pinned compiler; see "Compile cache".
 - Skelly builds both tools from the pinned crate version and publishes them as its own release, pinned by digest, because upstream publishes no digests, no `jrsonnet-deps` binary and not every platform setup supports. Contributors and CI then evaluate the same source without a Rust toolchain. See `.github/workflows/jrsonnet-build.yml`.
-- The builds link mimalloc, and the Linux builds link glibc rather than static musl: both evaluate faster, and the mimalloc the crate pins does not build for musl.
+- The Linux builds link glibc and mimalloc rather than static musl: they evaluate faster, and the mimalloc the crate pins does not build for musl. It does not build for macOS or Windows either, so those builds keep their system allocators.
 - Outputs print each number in its shortest form that reads back as the same double, so a regenerated output can change a number's digits without changing its value.
 
 ## Curated map features
