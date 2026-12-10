@@ -2497,7 +2497,7 @@
       "output": "packages/mods/skelly.explosives/pack/manifest.json"
     },
     {
-      "source": "packages/mods/skelly.firearms/assets/manifest.jsonnet",
+      "source": "packages/mods/skelly.firearms/assets/manifest.content.ts",
       "output": "packages/mods/skelly.firearms/assets/manifest.json"
     },
     {
@@ -2545,7 +2545,7 @@
       "output": "packages/mods/skelly.firearms/models-gun-parts.json"
     },
     {
-      "source": "packages/mods/skelly.firearms/pack/manifest.jsonnet",
+      "source": "packages/mods/skelly.firearms/pack/manifest.content.ts",
       "output": "packages/mods/skelly.firearms/pack/manifest.json"
     },
     {

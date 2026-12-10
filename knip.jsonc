@@ -18,6 +18,11 @@
       "entry": ["src/*.ts!"],
       "project": ["src/**/*.ts!", "test/**/*.ts"]
     },
+    "packages/mods": {
+      // The content compile loads each TypeScript content module by path; see `tools/jsonnet/compile.mjs`, `contentSources`.
+      "entry": ["**/*.content.ts"],
+      "project": ["**/*.ts"]
+    },
     "packages/deadvox": {
       // The measurement tool substitutes this package into the Rapier seam through a Vite transform.
       "ignoreDependencies": ["@dimforge/rapier3d-compat"],
