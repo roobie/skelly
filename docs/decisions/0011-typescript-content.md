@@ -25,9 +25,9 @@ compiled JSON as before.
 
 ## Reasons
 
-- **Compile time.** go-jsonnet spends most of every content check evaluating a few large
-  sources, and every Deadvox build, dev server, test run and validation compiles content
-  first. One Node process compiles the same outputs from TypeScript orders of magnitude
+- **Compile time.** go-jsonnet spends most of every content compile evaluating a few large
+  sources, and Deadvox's local build, dev server and test scripts wait on that compile. One
+  Node process compiles the same outputs from TypeScript orders of magnitude
   faster than go-jsonnet (#2536). The faster Rust runtimes are not an option:
   their values do not match go-jsonnet on every source; see `docs/jsonnet.md`, "Reasons".
 - **One language.** Content code, tools and the engine share a language, a type checker,
@@ -75,7 +75,7 @@ Until #2536 delivers the TypeScript compile, new content follows `docs/jsonnet.m
 
 ## When
 
-Revisit if Node's type stripping stops covering the syntax content modules need, or if
+Revisit the choice of TypeScript (#2536) if Node's type stripping stops covering the syntax content modules need, or if
 repository content must be evaluated where TypeScript cannot run safely, such as by the
 authoring tool in the browser. Whether the repository keeps a Jsonnet compile once no
 first-party source needs it depends on what the mod authoring tool writes, and is decided
