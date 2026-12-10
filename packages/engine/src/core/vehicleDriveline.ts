@@ -310,18 +310,6 @@ const partIssues = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]
 };
 
 /**
- * The one admission of a build's drive, for a blueprint as it loads and for a live build each time it is made, changed
- * or restored. `sites` are where its links are wired, a blueprint's fittings or a live build's sites, and `fitted` the
- * parts standing at them, each carrying the link of its site.
- *
- * The links are refused when a fitting is wired other than its site, a link comes from no other site or round a loop,
- * or one names a part's own wheels as an output. The parts are refused when a link from one names an output it does
- * not have, or any where it has no split; when one with a final drive shares the drive and does not say what its own
- * wheels take; when one divides the drive between fitted parts without a split; or when the drive to some driven axle
- * goes round one with a low range. A vacant site gives nothing, so a link from it interrupts the drive and is no fault:
- * taking a part off never makes a sound build unsound, and only fitting one can.
- */
-/**
  * A fitting's drive data as a copy nothing else holds, frozen through, so a drive stays as it was admitted whatever
  * becomes of the fittings it was read from.
  */
@@ -340,6 +328,12 @@ const ownedDrive = ({ id, supportedBy, engine, gearbox, finalDrive, split, coupl
     }),
   );
 
+/**
+ * The one admission of a build's drive, for a blueprint as it loads and for a live build each time it is made, changed
+ * or restored. `sites` are where its links are wired, a blueprint's fittings or a live build's sites, and `fitted` the
+ * parts standing at them. A vacant site gives nothing, so a link from it interrupts the drive and is no fault: taking a
+ * part off never makes a sound build unsound, and only fitting one can.
+ */
 export const admitDrive = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]): DriveAdmission => {
   const wiring = linkIssues(sites, fitted);
   // The part rules follow links back towards the engine, which only ends on links that are sound.
