@@ -1,0 +1,25 @@
+// The typecheck program of TypeScript content: every content module and library, under the options Node runs them
+// with. See `docs/decisions/0011-typescript-content.md`, "Content module rules".
+{
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noEmit": true,
+    "module": "nodenext",
+    "target": "es2024",
+    "lib": ["ES2024"],
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["lib/**/*.ts", "../../packages/deadvox/mods/**/*.ts", "../../packages/mods/**/*.ts"]
+}

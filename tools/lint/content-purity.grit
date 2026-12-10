@@ -1,0 +1,9 @@
+language js
+
+or {
+  `Math.random($...)`,
+  `crypto.getRandomValues($...)`,
+  `crypto.randomUUID($...)`
+} as $call where {
+  register_diagnostic(span=$call, message="A content module is a pure function of the files it imports, so identical sources give identical outputs and a cached output can stand in for a cold compile. Derive variety from the content itself; see docs/decisions/0011-typescript-content.md, \"Content module rules\".", severity="error")
+}

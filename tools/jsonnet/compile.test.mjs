@@ -27,7 +27,8 @@ import {
 } from './compile.mjs';
 import { compileJsonnetFile, REPOSITORY_ROOT } from './index.mjs';
 
-const NO_SOURCES = /No Jsonnet sources/;
+const NO_SOURCES = /No content sources/;
+const OUTSIDE_CONTENT = /may import only content modules, content libraries and JSON/;
 const CANNOT_CHECK = /cannot be checked/;
 const BATCH_DIAGNOSTICS = /Biome emitted diagnostics/;
 const IGNORED_BATCH_PATH = /Biome did not process packages\/deadvox\/dist\/ignored.json/;
@@ -300,7 +301,7 @@ const COPIED_FILES = [
   'biome.jsonc',
   '.gitignore',
 ];
-const LINKED_PATHS = ['node_modules', 'tools/jsonnet/bin', 'tools/lint'];
+const LINKED_PATHS = ['node_modules', 'tools/jsonnet/bin', 'tools/lint', 'tools/content'];
 
 test('a formatter config added beside a cached output leaves it equal to a cold compile', async () => {
   // The compiler modules run from a throwaway checkout, because the formatter resolves paths against the checkout
@@ -340,4 +341,63 @@ test('an output changed on disk since its compile is rewritten even when its inp
     writeFileSync(join(root, 'content/main.json'), '{ "value": 99 }\n');
     assert.deepEqual(reusedFlags(await compile()), [false, true]);
     assert.deepEqual(read('content/main.json'), { value: 1 });
+  }));
+
+const MODULE = { source: 'packages/mods/fixture/main.content.ts', output: 'packages/mods/fixture/main.json' };
+
+/**
+ * A throwaway repository root holding one TypeScript content module, which reaches `deep.json` only through `lib.ts`,
+ * beside the Jsonnet fixture's `other`.
+ * @param {(fixture: Fixture) => Promise<void>} body
+ */
+function withModuleFixture(body) {
+  const root = mkdtempSync(join(tmpdir(), 'content-module-test-'));
+  const cacheDirectory = join(root, 'cache');
+  const directory = join(root, 'packages/mods/fixture');
+  mkdirSync(directory, { recursive: true });
+  mkdirSync(join(root, 'content'));
+  writeFileSync(join(root, OTHER.source), '{ other: true }\n');
+  writeFileSync(join(directory, 'deep.json'), '{ "value": 1 }\n');
+  writeFileSync(
+    join(directory, 'lib.ts'),
+    "import deep from './deep.json' with { type: 'json' };\nexport const value: number = deep.value;\n",
+  );
+  writeFileSync(
+    join(directory, 'main.content.ts'),
+    "import { value } from './lib.ts';\nexport default { z: value, a: { b: 1, a: [] } };\n",
+  );
+  const compile = () => compileOutputs([MODULE, OTHER], { repositoryRoot: root, cacheDirectory });
+  /** @param {string} output */
+  const read = (output) => /** @type {unknown} */ (JSON.parse(readFileSync(join(root, output), 'utf8')));
+  return Promise.resolve(body({ root, compile, read })).finally(() => rmSync(root, { recursive: true, force: true }));
+}
+
+test('a TypeScript module prints its keys sorted, as Jsonnet does, so its bytes do not depend on authoring order', () =>
+  withModuleFixture(async ({ root, compile }) => {
+    await compile();
+    const text = readFileSync(join(root, MODULE.output), 'utf8');
+    assert.deepEqual(Object.keys(JSON.parse(text)), ['a', 'z']);
+    assert.ok(text.indexOf('"a": []') < text.indexOf('"b": 1'));
+  }));
+
+test('a TypeScript output is reused until a file in its import closure changes', () =>
+  withModuleFixture(async ({ root, compile, read }) => {
+    assert.deepEqual(reusedFlags(await compile()), [false, false]);
+    assert.deepEqual(reusedFlags(await compile()), [true, true]);
+    writeFileSync(join(root, 'packages/mods/fixture/deep.json'), '{ "value": 2 }\n');
+    const results = await compile();
+    assert.deepEqual(reusedFlags(results), [false, true]);
+    assert.deepEqual(read(MODULE.output), { a: { a: [], b: 1 }, z: 2 });
+    assert.ok(results[0]?.inputs?.includes('packages/mods/fixture/deep.json'));
+  }));
+
+test('a TypeScript module that runs code from outside content fails the compile', () =>
+  withModuleFixture(async ({ root, compile }) => {
+    mkdirSync(join(root, 'tools'));
+    writeFileSync(join(root, 'tools/clock.ts'), 'export const now = (): number => 1;\n');
+    writeFileSync(
+      join(root, MODULE.source),
+      "import { now } from '../../../tools/clock.ts';\nexport default { at: now() };\n",
+    );
+    await assert.rejects(compile(), OUTSIDE_CONTENT);
   }));

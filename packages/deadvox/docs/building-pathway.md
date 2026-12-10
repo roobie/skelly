@@ -717,12 +717,12 @@ with the hand-drawn baseline; see
 
 Flat-roofed buildings of the trades a district lived by: construction, the army,
 medicine, laboratories and industry. They are the destinations a scenario scatters over open
-land; see `mods/skelly.deadvox.work-sites/work-sites.jsonnet`.
+land; see `mods/skelly.deadvox.work-sites/work-sites.content.ts`.
 
 **Drawn as a plan per storey.** A work site is a box or two with a yard, and what tells a
 clinic from a barrack block is what stands in its rooms, not its shell. So a site is a ground
 plan for each storey, and the kit raises the walls, the slabs, the roof, the doorways and the
-window bays from them; see `mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`. A piece per
+window bays from them; see `mods/skelly.deadvox.work-sites/site-kit.ts`, `site`. A piece per
 room is right for a house whose rooms are recombined; here it would cost a file of pieces per
 building and the pack would stay as thin as the one it replaces.
 
@@ -733,7 +733,7 @@ that storey's walls up through it as the village shop's walls pass its floor. Th
 at content compile a stack that overhangs the storey below or leaves part of its roof as
 neither room, open roof nor yard, so the support and roof checks never meet a shape the kit
 should not have drawn. The marks and the assertions are in
-`mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`.
+`mods/skelly.deadvox.work-sites/site-kit.ts`, `site`.
 
 **A flight is owned geometry.** As in the village shop, the walk climbs reserved air over
 solid treads, so a flight needs no declared stair and the brief's walk proves the rooms above
@@ -759,7 +759,7 @@ that is not reserved way, the clearance the walk proves for a standing body. A s
 body spans the cells round the marker's corner in the same way, so it needs them free of walls
 and fittings, and under the open sky the site owns the air over every one of them, up to the
 body's height, which the template would otherwise leave to the terrain. See
-`mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`.
+`mods/skelly.deadvox.work-sites/site-kit.ts`, `site`.
 
 **The kit refuses early; validate decides.** The kit repeats these body rules so a plan that
 breaks one fails at content compile with one message naming the site, instead of compiling and
@@ -784,14 +784,14 @@ as cellar rooms for the brief because their floor lies below the ground storey's
 **Each site draws its own plan.** A trade's fittings set the shape of its rooms: a ward's
 beds, a laboratory's benches, a yard a crane truck turns in. A plan shared between trades
 fitted none of them, so every site draws its own storeys; see
-`mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`. Fittings no other pack has, the
+`mods/skelly.deadvox.work-sites/site-kit.ts`, `site`. Fittings no other pack has, the
 plant, stock piles and wrecks of the trades, are the pack's own; a wreck is a released vehicle
 with what a stripper takes first removed, keeping its wheels and everything they carry, so no
 kept part hangs in the air; see `mods/skelly.deadvox.work-sites/site-furniture.jsonnet`.
 
 **A brief describes a building, not a trade.** A lock-up store and a depot are built the same
 whoever stocks them, so several sites answer one brief and the brief's program names rooms any
-of them has; see `mods/skelly.deadvox.work-sites/shared-briefs.libsonnet`. A brief belongs to
+of them has; see `mods/skelly.deadvox.work-sites/shared-briefs.ts`. A brief belongs to
 one trade only when its rooms do: an armoury's strongroom, a clinic's dispensary.
 
 **A site's wall material is drawn whole.** A site built in more than one style is a build
@@ -801,7 +801,7 @@ without naming one. The style applies to the whole nested build, so walls and ro
 match; a style chosen per slot would draw them apart, and a styled pool row would leave layouts
 and asks with one look. Since the wrapper names each style, the fit check proves the build in
 every one, and refuses a place that names a style for the wrapper, whose slot would override
-it ([Fit check](#fit-check), styles). See `mods/skelly.deadvox.work-sites/site-kit.libsonnet`,
+it ([Fit check](#fit-check), styles). See `mods/skelly.deadvox.work-sites/site-kit.ts`,
 `site`.
 
 **The yard belongs to the building.** A depot's fence, a checkpoint's sandbags and a building
@@ -815,7 +815,7 @@ storey's shell. The kit stands each as its own piece from the storey's floor, an
 leave it the courses it fills. It rises only where nothing is built over it, in the open or a
 double-height room, and the kit refuses one under a slab, a deck or the roof, since it would
 stand through a floor a body walks on. See
-`mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`.
+`mods/skelly.deadvox.work-sites/site-kit.ts`, `site`.
 
 **Width is what the slab spans.** No floor joists are drawn: a room narrow enough stands between
 its walls, and a hall wider than a concrete slab spans stands on columns spaced at the slab's
