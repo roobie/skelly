@@ -193,6 +193,17 @@ describe('tractionOf', () => {
     expect(frontHeavy.launchAcceleration).toBeCloseTo(even.launchAcceleration, 6);
   });
 
+  it('evens a coupling’s drive out by spin once every shaft has a wheel spinning, whatever its first split', () => {
+    // One wheel of each axle on ice and the low range's torque: both shafts spin a wheel, and the coupling turns them
+    // at one speed, so the drive settles where they spin up alike, and with it the push and the wheelspin.
+    const split = { coupled: true, lowRange: 4, tyres: [onFriction(0.1), TYRE, onFriction(0.1), TYRE] };
+    const even = lowOf(car([FRONT, REAR], split));
+    const frontHeavy = lowOf(car([FRONT, REAR], { ...split, shares: [0.99, 0.01] }));
+    expect(even.launchLimit).toBe('grip');
+    expect(frontHeavy.launchAcceleration).toBeCloseTo(even.launchAcceleration, 6);
+    expect(frontHeavy.startGrade).toBeCloseTo(even.startGrade, 6);
+  });
+
   it('predicts nothing for a coupling whose outputs are geared unlike, which winds up', () => {
     expect(tractionOf(car([FRONT, REAR], { coupled: true, finalDrives: [2, 8] }), WORLD)).toEqual([]);
     expect(tractionOf(car([FRONT, REAR], { finalDrives: [2, 8] }), WORLD)).not.toEqual([]);
