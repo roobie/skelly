@@ -12,6 +12,7 @@
     "types": ["node"]
   },
   "files": [
-    "../../packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.content.ts"
+    "../../packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.content.ts",
+    "../../packages/mods/skelly.ground-vehicles/vehicles.content.ts"
   ]
 }
