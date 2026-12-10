@@ -98,8 +98,12 @@ anchor. See
 What the seed asked for and did not get is always drawn and listed last under "Not
 placed", so a review never mistakes it for empty ground. A crowded cell is outlined
 with the footprint it last tried, and a short cell is outlined too. A row that placed
-fewer buildings than it asked for shows its counts and how many of its empty cells were
-crowded, and zooms to them. These are warnings, because the game builds the site
+fewer buildings than it asked for shows its counts and splits what it misses into cells it
+never claimed, claimed cells its pool drew no building for, and drawn buildings that found
+no room, then zooms to its empty cells. The unclaimed part is a count, not cells, so a row
+missing only that has nowhere to zoom. The map and the sweep read that split from one
+projection of the row's counts, so they cannot disagree; see `src/siteMapInspect.ts`,
+`rowShortfall`. These are warnings, because the game builds the site
 without them. A refused place ask is listed apart: the game refuses the site, so the map
 shows the reason in its error panel and draws what was composed before it, the ask's
 rectangle and its last candidate. The reasons are in
@@ -136,13 +140,23 @@ destination is the trip a player takes. The fences are robust to the skew distan
 and an outlier cannot widen its own fence as it widens a standard deviation. Quartiles of
 fewer than four seeds that have the key mean nothing, so no seed is flagged near or far
 below that; nor does a share of fewer than four built seeds say what most seeds have, so no
-seed is flagged for a gap below that. Both sides count, because a valuable class leans away
+seed is flagged for a gap below that. A short seed has a row that missed buildings for want
+of a cell or a draw, and its flag names how many of each; a crowded building is flagged
+apart, since it had both and found no room. Both sides count, because a valuable class leans away
 from home and so a prize near the start is the outlier. The half rule scales by itself: a
 rare prize seldom fills half the seeds in any sector, so it flags no gaps, while an
 ordinary class flags every seed with a hole. The row of every destination also flags a
 seed whose relief left out a form or body of water, naming the rows short, because a left
-out form is no failure of any ask but changes the land a review is judging. Each flagged
-seed links to its map, keeping the sweep, so Back returns to the summary.
+out form is no failure of any ask but changes the land a review is judging. A seed whose
+roads left a named ask, or the through road, unjoined is counted disconnected beside the
+refused and errored seeds, naming the road, the target and why: the site promises the home
+and every large site a road, so one left off the network is a failure, though the site
+still stands. A fill cell a track did not reach is only flagged, since tracks reach some
+small destinations, not every one. Each flagged seed links to its map, keeping the sweep,
+so Back returns to the summary.
+
+The heading gives the median and slowest build of the swept seeds, composition included,
+so a change that slows composing a site shows in the sweep that reviews it.
 
 A place ask's Placed column shows a dash: a place ask that misses refuses its seed, so it
 is placed on every built seed and only its Refused count varies. The row of every

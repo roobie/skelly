@@ -1284,6 +1284,10 @@ const checkItemMass = (item: ItemDef, registry: Registry, report: Report): void 
         : 'an atom needs an authored item weight',
     );
   }
+  // Stowed, an item weighs where its seat puts its parts (`stowage.ts`, `stowedMasses`); an atom's mass has no place.
+  if (!hasParts && model?.stowage?.seats !== undefined) {
+    report('items', item.id, '.model', 'a stowable item needs a model with parts, which place its mass in a slot');
+  }
 };
 
 /** A model part that names an item is that item fitted, so the item must exist and weigh what the part does. */
@@ -2530,6 +2534,9 @@ const checkRecipeResult = (registry: Registry, recipe: RecipeDef, report: Report
     }
   } else if (!registry.furniture.has(result.entity)) {
     report('recipes', recipe.id, '.result.entity', `no furniture "${result.entity}"`);
+  } else if ((registry.furniture.get(result.entity)!.power?.fuelLitres ?? 0) > 0) {
+    // A piece's fuel is its type's, found or built, so a built one would come with fuel no recipe put in.
+    report('recipes', recipe.id, '.result.entity', `builds "${result.entity}", whose type starts with fuel`);
   }
   if (recipe.kind === 'repair' || recipe.activation) {
     report('recipes', recipe.id, '.result', 'world placement cannot repair or activate an item');
@@ -3570,7 +3577,7 @@ const checkGoreChunkModels = (registry: Registry, report: Report): void => {
 
 const checkHumSounds = (registry: Registry, report: Report): void => {
   for (const device of registry.powerDevices.values()) {
-    const sound = device.kind === 'inexhaustible' ? device.hum?.sound : undefined;
+    const sound = 'hum' in device ? device.hum?.sound : undefined;
     if (sound !== undefined && !registry.sounds.has(sound)) {
       report('powerDevices', device.id, '.hum.sound', `no sound event "${sound}"`);
     }
@@ -3801,6 +3808,15 @@ function checkCoverProfileReferences(registry: Registry, report: Report) {
           if (!(coverProfiles && Object.hasOwn(coverProfiles, region.profile))) {
             report(section, definition.id, `.woodlands[${index}].profile`, `no cover profile "${region.profile}"`);
           }
+        });
+      }
+      if ('cover' in definition) {
+        definition.cover?.rules.forEach((rule, index) => {
+          rule.classes.forEach((profile, at) => {
+            if (!(coverProfiles && Object.hasOwn(coverProfiles, profile))) {
+              report(section, definition.id, `.cover.rules[${index}].classes[${at}]`, `no cover profile "${profile}"`);
+            }
+          });
         });
       }
     }

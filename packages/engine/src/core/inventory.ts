@@ -13,7 +13,15 @@ import type { ItemDef, RecipeDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal, RefusalError } from './coreText.ts';
 import type { WorkPlan } from './crafting.ts';
-import { type DeadBody, type DeadBodyState, deadActor, restoreDeadBody, snapshotDeadBody } from './deadBody.ts';
+import {
+  authoredBodyPos,
+  type DeadBody,
+  type DeadBodyState,
+  deadActor,
+  humanBodySearchBox,
+  restoreDeadBody,
+  snapshotDeadBody,
+} from './deadBody.ts';
 import {
   disassemblyLiquidOutputs,
   disassemblyOutputs,
@@ -24,6 +32,7 @@ import {
   validDisassemblyToolLevels,
   validPieceToolLevels,
 } from './disassembly.ts';
+import { drawInitialFill, loadOutFillStreamId } from './fill.ts';
 import {
   equalFoodExposure,
   FOOD_EXPOSURE_DENOMINATOR,
@@ -89,9 +98,9 @@ import { knownItemSlot, slotsReason } from './magazine.ts';
 import { type Modifier, modified } from './modifiers.ts';
 import { countText, volumeText } from './numberText.ts';
 import type { PartServicePlan } from './partService.ts';
-import { humanProneSearchBody } from './proneBody.ts';
+import { Rng } from './random.ts';
 import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork } from './rubble.ts';
-import type { WearSlot } from './schema.ts';
+import type { VehicleFittingDef, WearSlot } from './schema.ts';
 import type { FurnitureSpawn } from './site.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
@@ -244,8 +253,12 @@ const spotPart = ({ at, ontoUid, reserved }: { at?: Spot; ontoUid?: number; rese
 const chargingBattery = (from: Location): boolean =>
   from.kind === 'furniture' && from.entity.charging?.batteryUid === from.placed.item.uid;
 
-/** A part an assembly owns leaves it only through that assembly's transfer, never as a craft input. */
-const assemblyPart = (from: Location): boolean => from.kind === 'vehicle' || from.kind === 'housing';
+/**
+ * A part an assembly owns, or a cable a powered piece holds, leaves only through its owner's transfer, never as a
+ * craft input.
+ */
+const assemblyPart = (from: Location): boolean =>
+  from.kind === 'vehicle' || from.kind === 'housing' || from.kind === 'cable';
 
 const heldInPlace = (
   registry: Registry,
@@ -264,6 +277,9 @@ const heldInPlace = (
   }
   if (from.kind === 'vehicle') {
     return coreMessage(registry, 'fittedToVehicle');
+  }
+  if (from.kind === 'cable') {
+    return coreMessage(registry, 'cablePluggedIn');
   }
   if (item.trap) {
     return coreMessage(registry, item.trap.state === 'armed' ? 'trapSet' : 'trapShut');
@@ -355,12 +371,7 @@ export class Inventory {
   };
   deadBodySearchBody(record: DeadBody, blockSize: number) {
     return 'figure' in record.look
-      ? humanProneSearchBody(
-          { figure: this.registry.figures.get(record.look.figure)!, models: this.registry.models },
-          record.body.pos,
-          blockSize,
-          claimed(this.registry.inventory, 'player')!.deadBodies.driftMetres,
-        )
+      ? humanBodySearchBox(this.registry, record.look.figure, record.body.pos, blockSize)
       : this.deadBodyProxy(record);
   }
   downedBodyProxy: (actor: Actor) => import('./physics.ts').Body = (actor) => actor.body;
@@ -414,10 +425,21 @@ export class Inventory {
     }
   }
 
+  /**
+   * Over the budget the oldest bodies rot at once, so `rotDeadBodies` alone drops their kit. A deadline of zero marks
+   * them: a body's own rot is always later, and counting needs no clock, so restore and planning projections agree.
+   */
   private enforceBodyBudget(): void {
     const { capacity } = claimed(this.registry.inventory, 'player')!.deadBodies;
-    while (this.deadBodies.size > capacity) {
-      this.deadBodies.delete(this.deadBodies.keys().next().value!);
+    let lying = [...this.deadBodies.values()].filter((record) => record.rotAtSimTimestamp > 0).length;
+    for (const record of this.deadBodies.values()) {
+      if (lying <= capacity) {
+        return;
+      }
+      if (record.rotAtSimTimestamp > 0) {
+        record.rotAtSimTimestamp = 0;
+        lying -= 1;
+      }
     }
   }
 
@@ -732,6 +754,44 @@ export class Inventory {
   }
 
   /**
+   * Plugs a loose cable into the powered piece it is paid out from. Its source is admitted as a fitting's is, so a
+   * refusal changes nothing; the power rules that admit the piece are its caller's (`src/core/sitePower.ts`,
+   * `SitePower.payOutCable`).
+   */
+  plugCable(entity: BlockEntity, item: Item): string | undefined {
+    const held = this.fittingSourceRefusal(item);
+    if (held) {
+      return held;
+    }
+    this.remove(this.locate(item)!);
+    this.quickbarOrigins.delete(item.uid);
+    this.entities.plugCable(entity, item);
+    this.version += 1;
+    return undefined;
+  }
+
+  /** Takes a cable out of the piece it was paid out from into `output`, admitted before either owner changes. */
+  unplugCable(entity: BlockEntity, uid: number, output: Target): string | undefined {
+    const cable = entity.cables?.find(({ item }) => item.uid === uid);
+    if (!cable) {
+      return coreMessage(this.registry, 'gone');
+    }
+    const placement = this.planAdd(cable.item, output);
+    if (!placement.ok) {
+      return placement.reason;
+    }
+    this.settleFood(cable.item, this.locate(cable.item));
+    const unplugged = this.entities.unplugCable(entity, uid);
+    if (placement.merge) {
+      this.mergeStack(placement.merge, unplugged);
+    } else {
+      this.put(unplugged, output, placement.at);
+    }
+    this.version += 1;
+    return undefined;
+  }
+
+  /**
    * Why an item can't leave where it is to be fitted into a vehicle site or a housing slot. Asked before the
    * receiving owner publishes it, since only an item its owner lets go of can then leave through `remove`.
    */
@@ -968,7 +1028,7 @@ export class Inventory {
           if (held !== undefined) {
             item.liquidContents = { kind: 'filled', ...held };
           }
-          this.stowLoadOut(item, fitting.stowed ?? {});
+          this.stowLoadOut(item, fitting, spec.placementKey);
           return { ...copyVehiclePlacement(fitting), ...(open.includes(fitting.id) && { open: true as const }), item };
         }),
     };
@@ -977,15 +1037,40 @@ export class Inventory {
     return vehicleId;
   }
 
-  /** A factory load-out is required stock, so a slot that will not seat its item throws. */
-  private stowLoadOut(owner: Item, stowed: Readonly<Record<string, string>>): void {
+  /**
+   * A factory load-out is required stock, so a slot that will not seat its item throws. A stowed vessel's fill is drawn
+   * from the world seed and its vehicle's, fitting's and slot's identity, so a world always builds the same load-out.
+   */
+  private stowLoadOut(
+    owner: Item,
+    { id, stowed = {}, stowedFill = {} }: VehicleFittingDef,
+    placementKey: string,
+  ): void {
     const pockets = defOf(this.registry, owner.type).container?.pockets ?? [];
     for (const [slot, type] of Object.entries(stowed)) {
       const pocket = pockets.findIndex((spec) => spec.slot === slot);
-      if (pocket < 0 || !this.add(this.factory.create(this.registry, type), { kind: 'pocket', owner, pocket })) {
+      const item = this.factory.create(this.registry, type);
+      const spread = stowedFill[slot];
+      if (spread !== undefined) {
+        drawInitialFill(
+          this.registry,
+          item,
+          spread,
+          Rng.stream(this.worldSeed(), loadOutFillStreamId(placementKey, id, slot)),
+        );
+      }
+      if (pocket < 0 || !this.add(item, { kind: 'pocket', owner, pocket })) {
         throw new Error(`"${owner.type}" slot "${slot}" does not seat its load-out "${type}"`);
       }
     }
+  }
+
+  private worldSeed(): number {
+    const { seed } = this.entities;
+    if (seed === undefined) {
+      throw new Error('A drawn load-out fill needs a world seed; give these block entities one');
+    }
+    return seed;
   }
 
   /** Required stock must fit rather than silently losing an authored item; origin claims prevent re-seeding. */
@@ -1048,7 +1133,7 @@ export class Inventory {
       rotAtSimTimestamp: claimed(this.registry.inventory, 'player')!.deadBodies.rotSimSeconds,
       look: { figure: authored.figure, type: spec.type },
       body: {
-        pos: [spec.pos[0] + spec.size[0] / 2, spec.pos[1], spec.pos[2] + spec.size[2] / 2],
+        pos: authoredBodyPos(spec),
         vel: [0, 0, 0],
         ...humanBodyDimensions(1),
         onGround: false,
@@ -1247,6 +1332,8 @@ export class Inventory {
       case 'vehicle':
       case 'housing':
         throw new Error('A fitted item has no independent target');
+      case 'cable':
+        throw new Error('A laid cable has no independent target');
       default:
         throw new Error(`Unknown location kind ${String((location as { kind: string }).kind)}`);
     }
@@ -2669,6 +2756,7 @@ export class Inventory {
       case 'furniture':
       case 'pieceWork':
       case 'housing':
+      case 'cable':
         return { kind: 'furniture', entity: location.entity };
       case 'work':
       case 'slot':
@@ -2985,6 +3073,7 @@ export class Inventory {
       from.kind === 'slot' ||
       from.kind === 'vehicle' ||
       from.kind === 'housing' ||
+      from.kind === 'cable' ||
       source.kind === 'bodyWorn' ||
       source.kind === 'bodyCarry' ||
       chargingBattery(from)
@@ -3536,6 +3625,7 @@ export class Inventory {
       at.kind === 'slot' ||
       at.kind === 'vehicle' ||
       at.kind === 'housing' ||
+      at.kind === 'cable' ||
       chargingBattery(at) ||
       count > item.count
     ) {
@@ -3625,6 +3715,8 @@ export class Inventory {
         throw new Error('A fitted part is owned by its vehicle');
       case 'housing':
         throw new Error('A housed part is owned by its housing');
+      case 'cable':
+        throw new Error('A laid cable is owned by its piece');
       case 'slot':
         throw new Error('A fitted item is owned by its firearm');
       default:

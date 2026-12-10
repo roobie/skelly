@@ -1,5 +1,10 @@
+import { startForSite } from '@skelly/engine/session';
+import { buildRunSite } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
-import { type SweepRecord, sweepSummary } from '../src/siteMapSweep.ts';
+import { drawnSite } from '../src/siteMapModel.ts';
+import { type SweepRecord, sweepSeed, sweepSummary } from '../src/siteMapSweep.ts';
+import { fill, load, nearHuts, scenarioWith } from './fixtures/fillSite.ts';
+import { makeConfig } from './fixtures/startupContent.ts';
 
 type Destination = SweepRecord['destinations'][number];
 type Row = SweepRecord['rows'][number];
@@ -8,23 +13,29 @@ const record = (
   seed: number,
   destinations: Destination[],
   rows: Row[] = [],
-  relief: SweepRecord['relief'] = [],
+  drawn: Partial<Pick<SweepRecord, 'relief' | 'unjoined'>> = {},
 ): SweepRecord => ({
   seed,
   destinations,
   rows,
-  relief,
+  relief: drawn.relief ?? [],
+  unjoined: drawn.unjoined ?? [],
 });
 /** A fill class's destination at a bearing and distance. */
 const shop = (bearing: number, distance = 100): Destination => ({ group: 'land', pool: 'shops', distance, bearing });
 const home = (bearing = 0, distance = 10): Destination => ({ group: 'home', pool: undefined, distance, bearing });
-const row = (asked: number, placed: number, failed: Partial<Pick<Row, 'crowded' | 'short'>> = {}): Row => ({
+const row = (
+  asked: number,
+  placed: number,
+  failed: Partial<Pick<Row, 'unclaimed' | 'undrawn' | 'crowded'>> = {},
+): Row => ({
   ask: 'land',
   pool: 'shops',
   asked,
   placed,
+  unclaimed: 0,
+  undrawn: 0,
   crowded: 0,
-  short: 0,
   ...failed,
 });
 const key = (records: SweepRecord[], label: string) => sweepSummary(records).keys.find((one) => one.label === label)!;
@@ -86,8 +97,8 @@ describe('the seed sweep summary', () => {
   it('counts refused and errored seeds apart, keeping them out of the rates and sectors', () => {
     const records: SweepRecord[] = [
       record(1, [home(0)]),
-      { seed: 2, refused: { ask: 'home' }, destinations: [], rows: [], relief: [] },
-      { seed: 3, error: 'no such start', destinations: [], rows: [], relief: [] },
+      { seed: 2, refused: { ask: 'home' }, destinations: [], rows: [], relief: [], unjoined: [] },
+      { seed: 3, error: 'no such start', destinations: [], rows: [], relief: [], unjoined: [] },
     ];
     const summary = sweepSummary(records);
     expect([summary.seeds, summary.built, summary.refused, summary.errored]).toEqual([3, 1, [2], [3]]);
@@ -100,10 +111,41 @@ describe('the seed sweep summary', () => {
   it('flags on the every-row a built seed whose relief left a row short, naming the row', () => {
     const lake = { row: 'lake', asked: 1, drawn: 0 };
     const hills = { row: 'hills', asked: 5, drawn: 5 };
-    const every = key([record(1, [home()], [], [hills]), record(2, [home()], [], [hills, lake])], 'All destinations');
-    expect(every.outliers.filter(({ reason }) => reason === 'relief')).toEqual([
-      { seed: 2, reason: 'relief', detail: 'lake 0 of 1' },
+    const every = key(
+      [record(1, [home()], [], { relief: [hills] }), record(2, [home()], [], { relief: [hills, lake] })],
+      'All destinations',
+    );
+    const flagged = every.outliers.filter(({ reason }) => reason === 'relief');
+    expect(flagged).toEqual([expect.objectContaining({ seed: 2, reason: 'relief' })]);
+    // The row ids are this case's own; the words around them are the panel's.
+    expect(flagged[0]!.detail).toContain(lake.row);
+    expect(flagged[0]!.detail).not.toContain(hills.row);
+  });
+
+  it('flags on the every-row a built seed that left a fill cell off the network, naming the road and why', () => {
+    const unjoined = { road: 'tracks', kind: 'fill' as const, target: 'land:3,4', reason: 'no route' };
+    const records = [record(1, [home()]), record(2, [home()], [], { unjoined: [unjoined] })];
+    const flagged = key(records, 'All destinations').outliers.filter(({ reason }) => reason === 'road');
+    expect(flagged).toEqual([expect.objectContaining({ seed: 2, reason: 'road' })]);
+    // The road, target and reason are this case's own; the words around them are the panel's.
+    for (const part of [unjoined.road, unjoined.target, unjoined.reason]) {
+      expect(flagged[0]!.detail).toContain(part);
+    }
+    expect(sweepSummary(records).disconnected).toEqual([]);
+  });
+
+  it('counts a built seed that left a named ask off the network as disconnected, a failure apart from a cell', () => {
+    const homeRoad = { road: 'dirt', kind: 'ask' as const, target: 'home', reason: 'no route' };
+    const cell = { road: 'tracks', kind: 'fill' as const, target: 'land:3,4', reason: 'no route' };
+    const summary = sweepSummary([
+      record(1, [], [], { unjoined: [cell] }),
+      record(2, [], [], { unjoined: [homeRoad, cell] }),
     ]);
+    expect(summary.disconnected).toEqual([2]);
+    const disconnected = summary.keys[0]!.outliers.filter(({ reason }) => reason === 'disconnected');
+    expect(disconnected).toEqual([expect.objectContaining({ seed: 2 })]);
+    expect(disconnected[0]!.detail).toContain(homeRoad.target);
+    expect(disconnected[0]!.detail).not.toContain(cell.target);
   });
 
   it('sums records the same in whatever order the workers return them', () => {
@@ -114,11 +156,38 @@ describe('the seed sweep summary', () => {
       record(1, [home(), shop(0, 100)], [row(1, 1)]),
       record(2, [home(), barn, shop(90, 300)], [row(1, 1, { crowded: 1 })]),
       record(3, [home(), shop(180, 120)], [row(1, 1)]),
-      record(4, [home(), well, shop(270, 140)], [row(1, 0, { short: 1 })]),
+      record(4, [home(), well, shop(270, 140)], [row(1, 0, { undrawn: 1 })]),
       record(5, [home(), shop(0, 2000)], [row(1, 1)]),
     ];
     expect(sweepSummary([records[3]!, records[0]!, records[4]!, records[2]!, records[1]!])).toEqual(
       sweepSummary(records),
     );
+  });
+
+  it('flags a seed short where a mix row claimed fewer cells than it asked, as its site composes them', () => {
+    // The row's distance curve weights fewer cells than it asks, and its pool has no cap, so every cell it claims draws
+    // a building; the rest row leaves the other cells open.
+    const scenario = scenarioWith([fill({ mix: [nearHuts], rest: { pool: 'huts', emptyShare: 1 } })]);
+    const content = load(scenario);
+    expect(content.issues).toEqual([]);
+    const seed = 11;
+    // The game's own site build, which only the base content configures, on the fixture's registry.
+    const config = {
+      ...makeConfig(seed, 64),
+      content,
+      site: scenario.id,
+      startId: startForSite(content, scenario.id, true).id,
+    };
+    const swept = sweepSeed(seed, () => {
+      const built = buildRunSite(config, content.registry);
+      return { content, config, start: undefined, ...drawnSite(built, content.registry) };
+    });
+    expect(swept.error).toBeUndefined();
+    const [mix] = swept.rows;
+    expect(mix!.unclaimed).toBeGreaterThan(0);
+    expect(mix!.undrawn).toBe(0);
+    const land = key([swept], 'land · huts');
+    expect(land.shortSeeds).toBe(1);
+    expect(land.outliers).toContainEqual(expect.objectContaining({ seed, reason: 'short' }));
   });
 });

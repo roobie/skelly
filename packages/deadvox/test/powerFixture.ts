@@ -35,9 +35,5 @@ export const powerState = (): PowerState => ({
     { ...deviceState('high'), enabled: false },
     deviceState('low'),
   ],
-  links: ['panel', 'first', 'second', 'high', 'low'].map((to, index) => ({
-    from: 'generator',
-    to,
-    itemUid: index + 1,
-  })),
+  links: ['panel', 'first', 'second', 'high', 'low'].map((to) => ({ from: 'generator', to })),
 });
