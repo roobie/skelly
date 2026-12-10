@@ -1122,6 +1122,11 @@ export const ItemSchema = strictObject({
       look: strictObject({ color: Color, thickness: Positive }),
     }),
   ),
+  /**
+   * A power cable: paid out from one powered piece and connected at another whose straight-line gap it spans
+   * (`packages/deadvox/docs/electricity.md`, "Cable").
+   */
+  cable: optional(strictObject({ lengthMetres: Positive })),
   /** Its model (the `models` section); without one it's a bundle in a pile and a box in the hand. */
   model: optional(Id),
   /** A vehicle part: blueprints may fit it, and its model must export parts with baked collision. */

@@ -32,7 +32,7 @@ const initial = (fuelUnits = 10_000_000, storedMicrojoules = 0): PowerState => (
     deviceState('b', 'load'),
     deviceState('a', 'load'),
   ],
-  links: ['solar', 'store', 'a', 'b'].map((to, index) => ({ from: 'generator', to, itemUid: index + 1 })),
+  links: ['solar', 'store', 'a', 'b'].map((to) => ({ from: 'generator', to })),
 });
 
 // Only this synthetic owner creates batches; production owns no prototype process state.

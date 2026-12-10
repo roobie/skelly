@@ -49,6 +49,16 @@ interface ChargingState {
   atGameMilliseconds: number;
 }
 
+/**
+ * A power cable plugged into the piece it was paid out from. `to` is the uid of the piece its other end is connected
+ * at, which no later piece can take; absent, its free end is with the player paying it out
+ * (`src/core/sitePower.ts`, `SitePower.cablesAt`).
+ */
+export interface LaidCable<Node> {
+  readonly item: Node;
+  readonly to?: number;
+}
+
 export interface BlockEntity {
   readonly uid: number;
   /** Furniture id. */
@@ -78,6 +88,8 @@ export interface BlockEntity {
    */
   housing?: readonly HousingOverride<Item>[] | undefined;
   charging?: ChargingState | undefined;
+  /** The cables paid out from this piece. Only `BlockEntities` writes them. */
+  cables?: readonly LaidCable<Item>[] | undefined;
   /** A container's contents show once it's been searched. */
   searched: boolean;
   window?: WindowState | undefined;
@@ -135,6 +147,7 @@ export interface BlockEntityState {
   work?: ItemState;
   housing?: HousingOverride<ItemState>[];
   charging?: ChargingState;
+  cables?: LaidCable<ItemState>[];
 }
 
 export type DoorOperation = 'open' | 'close' | 'lock' | 'unlock' | 'bar' | 'unbar';
@@ -407,6 +420,16 @@ const leafState = (entity: BlockEntity): Pick<BlockEntityState, 'lock' | 'bar' |
   ...(entity.broken ? { broken: true as const } : {}),
 });
 
+const cablesSnapshot = (entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'cables'> =>
+  entity.cables === undefined
+    ? {}
+    : {
+        cables: entity.cables.map(({ item, to }) => ({
+          item: snapshotItem(item, foodAt) as ItemState,
+          ...(to === undefined ? {} : { to }),
+        })),
+      };
+
 export class BlockEntities {
   readonly registry: Registry;
   private readonly byOrigin = new Map<string, BlockEntity>();
@@ -445,8 +468,8 @@ export class BlockEntities {
   /** Goes up on every change, so views know when to redraw. */
   version = 0;
   /**
-   * Wraps each change to a piece's housing slots or job, its ruin, its removal, or where it stands (lift, set-down,
-   * slide or fall), which can change what its parts let it produce, so a power
+   * Wraps each change to a piece's housing slots, job or cables, its arrival, its ruin, its removal, or where it stands
+   * (lift, set-down, slide or fall), which can change what its parts let it produce, so a power
    * owner settles the earlier interval before it and rebalances after (`src/core/sitePower.ts`,
    * `SitePower.aroundChange`). Unset, a change just happens.
    */
@@ -607,6 +630,7 @@ export class BlockEntities {
           : { pockets: entity.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, foodAt))) }),
         ...(entity.work === undefined ? {} : { work: snapshotItem(entity.work, foodAt) as ItemState }),
         ...this.housingSnapshot(entity, foodAt),
+        ...cablesSnapshot(entity, foodAt),
       })),
     });
   }
@@ -767,6 +791,69 @@ export class BlockEntities {
     if (saved.housing) {
       this.restoreHousing(entity, saved.housing);
     }
+    if (saved.cables) {
+      this.restoreCables(entity, saved.cables);
+    }
+  }
+
+  private restoreCables(entity: BlockEntity, saved: readonly LaidCable<ItemState>[]): void {
+    if (
+      saved.length === 0 ||
+      !this.defOf(entity).power ||
+      saved.some(
+        ({ item, to }) =>
+          !this.registry.items.get(item.type)?.cable ||
+          (to !== undefined && !(Number.isSafeInteger(to) && to > 0 && to !== entity.uid)),
+      )
+    ) {
+      throw new Error('Invalid saved cable');
+    }
+    entity.cables = saved.map(({ item, to }) => ({
+      item: restoreItem(this.registry, item),
+      ...(to === undefined ? {} : { to }),
+    }));
+  }
+
+  /** Plugs a cable its caller has taken from its owner into a powered piece, paid out with its free end in hand. */
+  plugCable(entity: BlockEntity, item: Item): void {
+    if (!(this.registry.items.get(item.type)?.cable && this.defOf(entity).power)) {
+      throw new Error(`"${entity.type}" cannot take cable "${item.type}"`);
+    }
+    this.changeCables(entity, [...(entity.cables ?? []), { item }]);
+  }
+
+  /** Connects the free end of a cable paid out from a piece at the piece whose uid is `to`. */
+  connectCable(entity: BlockEntity, uid: number, to: number): void {
+    const cables = entity.cables ?? [];
+    const cable = cables.find(({ item }) => item.uid === uid);
+    if (!cable || cable.to !== undefined || to === entity.uid) {
+      throw new Error(`No paid-out cable ${uid} on "${entity.type}"`);
+    }
+    this.changeCables(
+      entity,
+      cables.map((laid) => (laid === cable ? { item: cable.item, to } : laid)),
+    );
+  }
+
+  /** Takes a cable out of the piece it was paid out from, whichever end it is taken up at; its caller places it. */
+  unplugCable(entity: BlockEntity, uid: number): Item {
+    const cable = entity.cables?.find(({ item }) => item.uid === uid);
+    if (!cable) {
+      throw new Error(`No cable ${uid} on "${entity.type}"`);
+    }
+    this.changeCables(
+      entity,
+      entity.cables!.filter((laid) => laid !== cable),
+    );
+    return cable.item;
+  }
+
+  /** A cable change is a parts change, so power settles before it and rewires after. */
+  private changeCables(entity: BlockEntity, cables: readonly LaidCable<Item>[]): void {
+    this.changeParts(entity, () => {
+      entity.cables = cables.length > 0 ? cables : undefined;
+    });
+    this.version += 1;
   }
 
   private restoreHousing(entity: BlockEntity, saved: readonly HousingOverride<ItemState>[]): void {
@@ -975,6 +1062,8 @@ export class BlockEntities {
       if (spec.boarding) {
         this.restoreBoarding(entity, spec.boarding);
       }
+      // A new piece is a change to where pieces stand, so a powered one built in play is wired from this instant.
+      this.changeParts(entity, () => undefined);
     }
     return entity;
   }
@@ -1177,14 +1266,17 @@ export class BlockEntities {
 
   /**
    * Why a standing piece can't be taken out of the world by itself: it holds items, in its pockets or its housing
-   * slots, untouched baseline parts included, or it is a door with a piece barricading its doorway. What rests on it
-   * is the mover's to check (`src/core/furnitureMove.ts`, `removalRefusal`). See `packages/deadvox/DESIGN.md`,
-   * "Edits persist".
+   * slots, untouched baseline parts included, a cable was paid out from it, or it is a door with a piece barricading
+   * its doorway. What rests on it is the mover's to check (`src/core/furnitureMove.ts`, `removalRefusal`). See
+   * `packages/deadvox/DESIGN.md`, "Edits persist".
    */
   removalRefusal(entity: BlockEntity): string | undefined {
     const messages = claimed(this.registry.ui, 'interface')!.furnitureMoveMessages;
     if (entity.pockets?.some((grid) => grid.length > 0) || this.housingView(entity).some(({ part }) => part)) {
       return messages.holdsItems;
+    }
+    if (entity.cables) {
+      return messages.cabled;
     }
     const barricaded = this.inDoorway(entity) && [...placementCells(entity)].some((pos) => this.cells.has(key(...pos)));
     return barricaded ? messages.barricaded : undefined;

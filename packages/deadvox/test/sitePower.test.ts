@@ -37,7 +37,9 @@ const machine = 'fixture_machine';
 const furniture = registry.furniture.values().next().value!;
 const fixtureRegistry = {
   ...registry,
+  // Content's own devices stay, since furnished content pieces join the network wherever they stand.
   powerDevices: new Map([
+    ...registry.powerDevices,
     [
       'fixture_supply',
       {
@@ -96,6 +98,7 @@ describe('authored facility power', () => {
       devices: placed,
       clock: BASE_CLOCK,
       cycle: BASE_DAY_CYCLE,
+      blockSize: 0.5,
     });
     for (const storey of storeys) {
       const consumers = placed.filter(({ type, pos }) => {
@@ -144,6 +147,7 @@ describe('authored facility power', () => {
         devices: placed,
         clock: BASE_CLOCK,
         cycle: BASE_DAY_CYCLE,
+        blockSize: 0.5,
       });
       return { power, placed, supplied: consumers(false), beside: consumers(true) };
     };
@@ -173,6 +177,7 @@ describe('authored facility power', () => {
         devices: joined.placed,
         clock: BASE_CLOCK,
         cycle: BASE_DAY_CYCLE,
+        blockSize: 0.5,
         saved: separate.power.snapshot(),
       });
       expect(joined.beside.length).toBeGreaterThan(0);
@@ -230,6 +235,7 @@ describe('authored facility power', () => {
         ],
         clock: BASE_CLOCK,
         cycle: BASE_DAY_CYCLE,
+        blockSize: 0.5,
       });
       return { inventory, power };
     };
@@ -458,6 +464,7 @@ const plant = (placedDevices: readonly PlacedPowerDevice[], arrival = true) => {
     devices: placedDevices,
     clock: BASE_CLOCK,
     cycle: BASE_DAY_CYCLE,
+    blockSize: 0.5,
     arrived: () => arrived,
   });
   const arrive = (wear?: number) => {
@@ -503,6 +510,7 @@ describe('placed charger furnishing', () => {
       devices: [source, charger],
       clock: BASE_CLOCK,
       cycle: BASE_DAY_CYCLE,
+      blockSize: 0.5,
       arrived: () => arrived,
     });
     power.advance(simTimestamp(1));
@@ -513,6 +521,7 @@ describe('placed charger furnishing', () => {
       devices: [source, charger],
       clock: BASE_CLOCK,
       cycle: BASE_DAY_CYCLE,
+      blockSize: 0.5,
       arrived: () => arrived,
       saved: power.network.snapshot(),
     });
@@ -594,6 +603,7 @@ describe('part-gated module sources', () => {
       devices: [first],
       clock: BASE_CLOCK,
       cycle: BASE_DAY_CYCLE,
+      blockSize: 0.5,
       arrived: () => true,
     });
     const entity = housing(inventory, first);

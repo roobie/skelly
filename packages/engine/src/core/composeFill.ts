@@ -6,7 +6,7 @@ import { pickWeighted, type Rng } from './random.ts';
 import type { ComposedSiteDef, FillAskDef } from './schema/scenarios.ts';
 import type { MapPoolDef } from './schema.ts';
 import type { Rect } from './site.ts';
-import { rectsOverlap } from './site.ts';
+import { footprintsTouch, rectFootprint, type SpawnBody, spawnFootprint } from './spawnClearance.ts';
 
 type PoolRef = MapPoolDef['choices'][number]['ref'];
 type Issue = [path: string, message: string];
@@ -145,29 +145,46 @@ export const occupantArea = (
 });
 
 /**
- * Where occupants stand: on the placement grid inside `area`, off every rectangle `taken` and apart from each other.
- * One that finds no such spot is left out, and `wanted` keeps how many were drawn, so the shortfall can be reported.
+ * Where occupants stand: each body centred on the placement grid inside `area`, its footprint off every rectangle
+ * `taken` and off every body already `standing`, whichever cell or ask stood it, by the check a release's
+ * spread shares (`src/core/spawnClearance.ts`, `footprintsTouch`). One that finds no such spot is left out, and `wanted` keeps how many were
+ * drawn, so the shortfall can be reported.
  */
 export const occupantSpawns = (
   rng: Rng,
   occupants: Pick<NonNullable<FillRow['occupants']>, 'actors' | 'count'>,
-  { area, taken }: { area: Rect; taken: readonly Rect[] },
+  {
+    area,
+    taken,
+    standing,
+    actors,
+  }: {
+    area: Rect;
+    taken: readonly Rect[];
+    standing: readonly OccupantSpot[];
+    actors: ReadonlyMap<string, SpawnBody>;
+  },
 ): { spawns: OccupantSpot[]; wanted: number } => {
+  const footprintOf = (actor: string, [x, z]: readonly [number, number]) =>
+    spawnFootprint(actors.get(actor)!, METRES, x, z);
+  const bodies = standing.map(({ type, at }) => footprintOf(type, at));
+  const walls = taken.map(rectFootprint);
   const spawns: OccupantSpot[] = [];
   const wanted = rng.int(occupants.count[0], occupants.count[1]);
   for (let n = 0; n < wanted; n++) {
     const { actor } = pickWeighted(occupants.actors, rng)!;
     for (let attempt = 0; attempt < OCCUPANT_ATTEMPTS; attempt++) {
+      // The area is half-open, as cells tile, so its far edge is the next cell's.
       const x = drawOnPlacementGrid(rng, area.x0, area.x1 - PLACEMENT_GRID_METRES);
       const z = drawOnPlacementGrid(rng, area.z0, area.z1 - PLACEMENT_GRID_METRES);
       if (x === undefined || z === undefined) {
         break;
       }
-      const spot: Rect = { x0: x, z0: z, x1: x + PLACEMENT_GRID_METRES, z1: z + PLACEMENT_GRID_METRES };
-      const crowded = spawns.some(({ at }) => Math.hypot(at[0] - x, at[1] - z) < OCCUPANT_SPACING_METRES);
-      if (crowded || taken.some((other) => rectsOverlap(spot, other))) {
+      const body = footprintOf(actor, [x, z]);
+      if (bodies.some((other) => footprintsTouch(body, other)) || walls.some((wall) => footprintsTouch(body, wall))) {
         continue;
       }
+      bodies.push(body);
       spawns.push({ type: actor, at: [x, z] });
       break;
     }
@@ -177,8 +194,8 @@ export const occupantSpawns = (
 
 /** Tries one occupant gets at a free spot. A building's surroundings are mostly open, so a miss is a crowded corner. */
 const OCCUPANT_ATTEMPTS = 16;
-/** Occupants stand at least a body's width apart, so two never start inside each other. */
-const OCCUPANT_SPACING_METRES = 1;
+/** Occupant spots are in metres, so bodies are measured with a one-metre block. */
+const METRES = 1;
 
 export const occupantIssues = (
   registry: Registry,

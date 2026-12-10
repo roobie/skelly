@@ -13,12 +13,13 @@ const record = (
   seed: number,
   destinations: Destination[],
   rows: Row[] = [],
-  relief: SweepRecord['relief'] = [],
+  drawn: Partial<Pick<SweepRecord, 'relief' | 'unjoined'>> = {},
 ): SweepRecord => ({
   seed,
   destinations,
   rows,
-  relief,
+  relief: drawn.relief ?? [],
+  unjoined: drawn.unjoined ?? [],
 });
 /** A fill class's destination at a bearing and distance. */
 const shop = (bearing: number, distance = 100): Destination => ({ group: 'land', pool: 'shops', distance, bearing });
@@ -96,8 +97,8 @@ describe('the seed sweep summary', () => {
   it('counts refused and errored seeds apart, keeping them out of the rates and sectors', () => {
     const records: SweepRecord[] = [
       record(1, [home(0)]),
-      { seed: 2, refused: { ask: 'home' }, destinations: [], rows: [], relief: [] },
-      { seed: 3, error: 'no such start', destinations: [], rows: [], relief: [] },
+      { seed: 2, refused: { ask: 'home' }, destinations: [], rows: [], relief: [], unjoined: [] },
+      { seed: 3, error: 'no such start', destinations: [], rows: [], relief: [], unjoined: [] },
     ];
     const summary = sweepSummary(records);
     expect([summary.seeds, summary.built, summary.refused, summary.errored]).toEqual([3, 1, [2], [3]]);
@@ -110,12 +111,41 @@ describe('the seed sweep summary', () => {
   it('flags on the every-row a built seed whose relief left a row short, naming the row', () => {
     const lake = { row: 'lake', asked: 1, drawn: 0 };
     const hills = { row: 'hills', asked: 5, drawn: 5 };
-    const every = key([record(1, [home()], [], [hills]), record(2, [home()], [], [hills, lake])], 'All destinations');
+    const every = key(
+      [record(1, [home()], [], { relief: [hills] }), record(2, [home()], [], { relief: [hills, lake] })],
+      'All destinations',
+    );
     const flagged = every.outliers.filter(({ reason }) => reason === 'relief');
     expect(flagged).toEqual([expect.objectContaining({ seed: 2, reason: 'relief' })]);
     // The row ids are this case's own; the words around them are the panel's.
     expect(flagged[0]!.detail).toContain(lake.row);
     expect(flagged[0]!.detail).not.toContain(hills.row);
+  });
+
+  it('flags on the every-row a built seed that left a fill cell off the network, naming the road and why', () => {
+    const unjoined = { road: 'tracks', kind: 'fill' as const, target: 'land:3,4', reason: 'no route' };
+    const records = [record(1, [home()]), record(2, [home()], [], { unjoined: [unjoined] })];
+    const flagged = key(records, 'All destinations').outliers.filter(({ reason }) => reason === 'road');
+    expect(flagged).toEqual([expect.objectContaining({ seed: 2, reason: 'road' })]);
+    // The road, target and reason are this case's own; the words around them are the panel's.
+    for (const part of [unjoined.road, unjoined.target, unjoined.reason]) {
+      expect(flagged[0]!.detail).toContain(part);
+    }
+    expect(sweepSummary(records).disconnected).toEqual([]);
+  });
+
+  it('counts a built seed that left a named ask off the network as disconnected, a failure apart from a cell', () => {
+    const homeRoad = { road: 'dirt', kind: 'ask' as const, target: 'home', reason: 'no route' };
+    const cell = { road: 'tracks', kind: 'fill' as const, target: 'land:3,4', reason: 'no route' };
+    const summary = sweepSummary([
+      record(1, [], [], { unjoined: [cell] }),
+      record(2, [], [], { unjoined: [homeRoad, cell] }),
+    ]);
+    expect(summary.disconnected).toEqual([2]);
+    const disconnected = summary.keys[0]!.outliers.filter(({ reason }) => reason === 'disconnected');
+    expect(disconnected).toEqual([expect.objectContaining({ seed: 2 })]);
+    expect(disconnected[0]!.detail).toContain(homeRoad.target);
+    expect(disconnected[0]!.detail).not.toContain(cell.target);
   });
 
   it('sums records the same in whatever order the workers return them', () => {

@@ -3,6 +3,26 @@
     {
       "anchors": [
         {
+          "clearOf": [],
+          "end": 0,
+          "id": "road_in",
+          "kind": "exit",
+          "minDistance": 100,
+          "road": "paved",
+          "spawnMarginMetres": 4,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": [],
+          "end": 1,
+          "id": "road_out",
+          "kind": "exit",
+          "minDistance": 100,
+          "road": "paved",
+          "spawnMarginMetres": 4,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
           "clearOf": ["woodland", "building"],
           "id": "roamers_1",
           "kind": "open",
@@ -36,7 +56,7 @@
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "north_road",
+          "id": "north_side",
           "kind": "edge",
           "minDistance": 100,
           "side": "n",
@@ -45,7 +65,7 @@
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "east_road",
+          "id": "east_side",
           "kind": "edge",
           "minDistance": 100,
           "side": "e",
@@ -54,7 +74,7 @@
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "south_road",
+          "id": "south_side",
           "kind": "edge",
           "minDistance": 100,
           "side": "s",
@@ -63,7 +83,7 @@
         },
         {
           "clearOf": ["woodland", "building"],
-          "id": "west_road",
+          "id": "west_side",
           "kind": "edge",
           "minDistance": 100,
           "side": "w",
@@ -148,6 +168,12 @@
               "rotation": 270,
               "style": "work_site_block",
               "template": "military_barrack_block_build"
+            },
+            {
+              "at": [42, 34],
+              "id": "command_post",
+              "rotation": 180,
+              "template": "military_command_post"
             },
             {
               "at": [5, 5],
@@ -700,9 +726,15 @@
               "template": "industry_goods_shed_build"
             },
             {
-              "at": [5, 12],
-              "id": "specimen_pens",
+              "at": [2, 4],
+              "id": "holding_pen",
               "rotation": 0,
+              "template": "campus_holding_pen"
+            },
+            {
+              "at": [10, 33],
+              "id": "specimen_pens",
+              "rotation": 90,
               "template": "campus_specimen_pens"
             },
             {
@@ -1177,6 +1209,43 @@
           "size": [88, 96]
         },
         {
+          "gridMetres": 4,
+          "id": "roads",
+          "kind": "roads",
+          "roads": [
+            {
+              "id": "paved",
+              "joins": [
+                {
+                  "along": [0.25, 0.75],
+                  "kind": "through"
+                }
+              ],
+              "maxGrade": 0.10000000000000001,
+              "profile": "holdout_paved_road"
+            },
+            {
+              "id": "dirt",
+              "joins": [
+                {
+                  "ask": "shelter",
+                  "kind": "ask"
+                },
+                {
+                  "ask": "military_complex",
+                  "kind": "ask"
+                },
+                {
+                  "ask": "research_campus",
+                  "kind": "ask"
+                }
+              ],
+              "maxGrade": 0.16,
+              "profile": "holdout_dirt_road"
+            }
+          ]
+        },
+        {
           "cellMetres": 100,
           "id": "land",
           "kind": "fill",
@@ -1308,6 +1377,25 @@
             },
             "pool": "holdout_small_finds"
           }
+        },
+        {
+          "gridMetres": 4,
+          "id": "tracks",
+          "kind": "roads",
+          "roads": [
+            {
+              "id": "tracks",
+              "joins": [
+                {
+                  "ask": "land",
+                  "kind": "fill",
+                  "share": 0.29999999999999999
+                }
+              ],
+              "maxGrade": 0.25,
+              "profile": "holdout_track"
+            }
+          ]
         }
       ],
       "body": "player",
@@ -1318,6 +1406,80 @@
         "z1": 756
       },
       "compression": "player",
+      "cover": {
+        "breakup": {
+          "heightMetres": 1.5,
+          "slope": 0.02,
+          "waterMetres": 4,
+          "wavelengthMetres": 60
+        },
+        "rules": [
+          {
+            "classes": ["wetland"],
+            "id": "shore",
+            "when": {
+              "waterMetres": {
+                "below": 12
+              }
+            }
+          },
+          {
+            "classes": ["rock"],
+            "id": "crests",
+            "when": {
+              "heightMetres": {
+                "atLeast": 9
+              }
+            }
+          },
+          {
+            "classes": ["rock"],
+            "id": "cliffs",
+            "when": {
+              "slope": {
+                "atLeast": 0.20000000000000001
+              }
+            }
+          },
+          {
+            "classes": ["forest"],
+            "id": "upland",
+            "when": {
+              "heightMetres": {
+                "atLeast": 4
+              },
+              "slope": {
+                "atLeast": 0.10000000000000001
+              }
+            }
+          },
+          {
+            "classes": ["scrub", "heath"],
+            "id": "shoulders",
+            "splitWavelengthMetres": 70,
+            "when": {
+              "heightMetres": {
+                "atLeast": 4
+              }
+            }
+          },
+          {
+            "classes": ["mixed_woodland"],
+            "id": "slopes",
+            "when": {
+              "slope": {
+                "atLeast": 0.040000000000000001
+              }
+            }
+          },
+          {
+            "classes": ["pasture", "fallow"],
+            "id": "floors",
+            "splitWavelengthMetres": 90
+          }
+        ],
+        "slopeStepMetres": 4
+      },
       "decalLimit": 48,
       "eventRules": [],
       "ground": 21,
@@ -1420,25 +1582,7 @@
       "settlementKind": "rural",
       "start": {
         "ask": "research_campus"
-      },
-      "woodlands": [
-        {
-          "polygon": [[-480, -450], [-80, -440], [40, -220], [-90, 80], [-440, 180]],
-          "profile": "woodland"
-        },
-        {
-          "polygon": [[160, -360], [470, -420], [480, 320], [240, 400], [100, 120]],
-          "profile": "woodland"
-        },
-        {
-          "polygon": [[-340, -260], [-40, -260], [-40, -40], [-340, -40]],
-          "profile": "meadow"
-        },
-        {
-          "polygon": [[200, 40], [400, 40], [400, 220], [200, 220]],
-          "profile": "meadow"
-        }
-      ]
+      }
     }
   ],
   "starts": [
