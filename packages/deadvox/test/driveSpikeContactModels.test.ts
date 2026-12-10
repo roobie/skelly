@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs';
+import { simSeconds } from '@skelly/engine/sim';
 import { REVERSE_GEAR, staticLoadShares } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { ARCADE_TUNING } from '../src/debug/driveSpike/arcadeModel.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
-import type { ContactContext } from '../src/debug/driveSpike/contactModel.ts';
+import { type ContactContext, MAX_STEER_RADIANS } from '../src/debug/driveSpike/contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
-import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { DriveControls } from '../src/debug/driveSpike/driveControls.ts';
+import { type DriveInput, IDLE_INPUT, PARKED_INPUT, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
 import { RAYCAST_TUNING } from '../src/debug/driveSpike/raycastModel.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
@@ -727,6 +729,171 @@ describe('the arcade model draws its wheels on the ground', () => {
       }
     });
   }
+});
+
+describe('a raycast car tapped off its line at speed on level block ground', () => {
+  const speed = 25;
+  const runUpMetres = 900;
+  const holdSeconds = 1;
+  const tapSeconds = 0.1;
+  const afterSeconds = 6;
+  /** The cylinder sweep's own error on level ground is millimetres; a seam it slips into puts a wheel centimetres under. */
+  const sinkMetres = 0.01;
+  const straightYawRate = 0.01;
+  const ground = (GROUND_BLOCK + 1) * scale.blockSize;
+  const wheelAt = (z: number, left: number, front: boolean) => ({
+    axle: [0.755 * left, 0.402, z] as const,
+    rollingRadiusMetres: 0.406_25,
+    widthMetres: 0.25,
+    massKg: 32,
+    tyre: { longitudinal: { friction: 0.8, peakSlip: 0.14 }, lateral: { friction: 0.75, peakSlip: 0.18 } },
+    spins: true,
+    steered: front,
+    leg: front ? 1 : 0,
+    sprung: true,
+  });
+  const hull = [{ min: [-0.9, 0.45, -2.2], max: [0.9, 1.8, 2.2] }] as const;
+  /**
+   * An off-roader on solid axles driven at both ends: on such a build a small tap at speed rolled a wheel's sweep into a
+   * seam between level blocks, where it met a buried side face and threw the car off its line.
+   */
+  const car: CarModel = {
+    massKg: 1800,
+    centreOfMass: [0, 0.75, -0.15],
+    inertiaDiagonal: [3000, 3300, 900],
+    hullBoxes: hull,
+    boxes: hull,
+    wheels: [wheelAt(1.34, -1, true), wheelAt(1.34, 1, true), wheelAt(-1.2, -1, false), wheelAt(-1.2, 1, false)],
+    drive: {
+      engine: {
+        idleRevs: 800,
+        redlineRevs: 5000,
+        torqueCurve: [
+          [800, 200],
+          [2500, 300],
+          [5000, 240],
+        ],
+        brakingNm: 40,
+        startSimSeconds: simSeconds(0.5),
+        fuel: 'gasoline',
+      },
+      gearbox: { shift: 'automatic', ratios: [3.6, 2.1, 1.4, 1.0, 0.8], reverseRatio: 3.6, shiftMargin: 0.05 },
+      legs: [
+        { fittingId: 'rear-axle', share: 0.5, finalDrive: 4.1, carries: new Set() },
+        { fittingId: 'front-axle', share: 0.5, finalDrive: 4.1, carries: new Set() },
+      ],
+      couplings: [{ outputs: [[0], [1]] }],
+    },
+    beams: [
+      {
+        kind: 'solid',
+        fittingId: 'front-axle',
+        ends: [1, 0],
+        along: 0,
+        pivot: [0, 0.402, 1.34],
+        offsets: [0.755, -0.755],
+        articulationMetres: 0.4,
+        twistShare: 0.44,
+        riders: [],
+      },
+      {
+        kind: 'solid',
+        fittingId: 'rear-axle',
+        ends: [3, 2],
+        along: 0,
+        pivot: [0, 0.402, -1.2],
+        offsets: [0.755, -0.755],
+        articulationMetres: 0.4,
+        twistShare: 0.44,
+        riders: [],
+      },
+    ],
+    bars: [
+      { fittingId: 'front-axle', ends: [1, 0], stiffness: 20_000, damping: 1000 },
+      { fittingId: 'rear-axle', ends: [3, 2], stiffness: 20_000, damping: 1000 },
+    ],
+  };
+
+  /** How far the car's nose turns about up, positive left. */
+  const headingOf = (pose: CarPose) => {
+    const nose = noseOf(pose);
+    return Math.atan2(nose.x, nose.z);
+  };
+  /** How deep the lowest point of a touching wheel's tread mid-plane sits under the ground's top, on the pose it stepped from. */
+  const deepestSink = (pose: CarPose, wheels: readonly WheelPose[]): number => {
+    const turn = quaternionOf(pose);
+    const up = new Vector3(0, 1, 0).applyQuaternion(turn);
+    return Math.max(
+      ...wheels.flatMap(({ inContact, suspensionMetres }, index) => {
+        const { axle, rollingRadiusMetres } = car.wheels[index]!;
+        const hub = new Vector3(...axle)
+          .applyQuaternion(turn)
+          .add(positionOf(pose))
+          .addScaledVector(up, suspensionMetres);
+        return inContact ? [ground - hub.addScaledVector(up, -rollingRadiusMetres).y] : [];
+      }),
+    );
+  };
+
+  const outcome = { reached: 0, heldYawRate: 0, touched: 0, sink: 0, railsTurn: 0, turn: 0, endYawRate: 0 };
+
+  // Cruises the car up to speed straight along the block grid, holds it hands off, taps the right key, and lets go.
+  beforeAll(() => {
+    let body: ContactContext['body'] | undefined;
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
+    spike.addCar(car, { position: [0, ground, -runUpMetres], yaw: 0 }, LIFT_METRES, (context) => {
+      ({ body } = context);
+      return CONTACT_MODELS.raycast(context);
+    });
+    const controls = new DriveControls();
+    const keys = { throttle: false, brake: false, left: false, right: false, handbrake: false, starter: false };
+    const drive = (right: boolean) => {
+      const pose = spike.carPose()!;
+      const { steer } = controls.step({ ...keys, right });
+      spike.driveInput = { ...IDLE_INPUT, ...cruise(pose.speed, speed), steer };
+      spike.step();
+      return { pose, steer };
+    };
+    for (let tick = 0; tick < (2 * runUpMetres) / speed / STEP_SECONDS && spike.carPose()!.speed < speed; tick++) {
+      drive(false);
+    }
+    outcome.reached = spike.carPose()!.speed;
+    for (let tick = 0; tick < holdSeconds / STEP_SECONDS; tick++) {
+      drive(false);
+      outcome.heldYawRate = Math.max(outcome.heldYawRate, Math.abs(body!.angvel().y));
+    }
+    const before = headingOf(spike.carPose()!);
+    const wheelbase = wheelbaseOf(car);
+    for (let tick = 0; tick < (tapSeconds + afterSeconds) / STEP_SECONDS; tick++) {
+      const { pose, steer } = drive(tick < tapSeconds / STEP_SECONDS);
+      const wheels = spike.wheelPoses();
+      outcome.touched += wheels.filter(({ inContact }) => inContact).length;
+      outcome.sink = Math.max(outcome.sink, deepestSink(pose, wheels));
+      // A car on rails turns its nose by the steered wheels' angle over the wheelbase for each metre it travels.
+      outcome.railsTurn += (pose.speed * Math.tan(steer * MAX_STEER_RADIANS) * STEP_SECONDS) / wheelbase;
+    }
+    outcome.turn = before - headingOf(spike.carPose()!);
+    outcome.endYawRate = Math.abs(body!.angvel().y);
+    spike.dispose();
+  });
+
+  it('holds a straight line at speed with no input', () => {
+    expect(outcome.reached).toBeGreaterThanOrEqual(speed);
+    expect(outcome.heldYawRate).toBeLessThan(straightYawRate);
+  });
+
+  it('keeps every wheel on top of the ground while the tap rolls and yaws it across the block grid', () => {
+    expect(outcome.touched, 'wheels stayed on the ground').toBeGreaterThan(0);
+    expect(outcome.sink).toBeLessThan(sinkMetres);
+  });
+
+  it('turns no further than a car on rails would from the same tap, and drives straight again', () => {
+    const { turn, railsTurn, endYawRate } = outcome;
+    expect(railsTurn, 'the tap turned the wheels').toBeGreaterThan(0);
+    expect(turn).toBeGreaterThan(0);
+    expect(turn).toBeLessThan(railsTurn);
+    expect(endYawRate).toBeLessThan(straightYawRate);
+  });
 });
 
 describe('a raycast car that has left the ground', () => {
