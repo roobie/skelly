@@ -1,6 +1,7 @@
 import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { Registry } from './content.ts';
 import { defOf, type Item } from './items.ts';
+import type { Rng } from './random.ts';
 
 /**
  * Sets how full an item starts, as a share of its own capacity, on whatever the item stores its level in. The
@@ -31,3 +32,31 @@ export const setInitialFill = (registry: Registry, item: Item, fill: number): vo
   }
   item.charges = fill * capacity;
 };
+
+/** Whether a vessel leaves its factory holding liquid, so a fill can be drawn for it. */
+export const holdsFactoryLiquid = (registry: Registry, type: string): boolean =>
+  registry.items.get(type)?.vessel?.initialContents.kind === 'filled';
+
+/**
+ * Sets a vessel's starting fill from a spread of shares of its capacity, inclusive: each whole microlitre in the rounded
+ * range is equally likely, as a magazine's drawn load is.
+ */
+export const drawInitialFill = (
+  registry: Registry,
+  item: Item,
+  [low, high]: readonly [number, number],
+  rng: Rng,
+): void => {
+  const capacity = defOf(registry, item.type).vessel?.capacityMicrolitres;
+  if (capacity === undefined) {
+    throw new Error('only a vessel has a fill to draw');
+  }
+  setInitialFill(registry, item, rng.int(Math.round(low * capacity), Math.round(high * capacity)) / capacity);
+};
+
+/**
+ * The stream id a load-out's drawn fill comes from: the vehicle's placement, the fitting and the slot, so each stowed
+ * vessel draws apart from every other and a build's other fittings never shift it.
+ */
+export const loadOutFillStreamId = (placementKey: string, fittingId: string, slot: string): string =>
+  `load-out-fill:${JSON.stringify([placementKey, fittingId, slot])}`;
