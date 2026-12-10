@@ -141,7 +141,8 @@ describe('vehicle containers in reach', () => {
 });
 
 describe('a load-out vessel', () => {
-  // A test-owned can that seats where the locker's first load-out item hangs, stowed in its place with its own spread.
+  // Test-owned items that seat where the locker's first load-out item hangs: a can, stowed in its place with its own
+  // spread, and a dry item that may not have one.
   const [slot, hung] = Object.entries(locker.stowed!)[0]!;
   const spread = [0.25, 0.75] as const;
   const capacityMicrolitres = 1_000_000;
@@ -163,6 +164,8 @@ describe('a load-out vessel', () => {
       },
     },
   };
+  const { vessel: _vessel, ...dryItem } = can;
+  const dry = { ...dryItem, id: 'fixture_dry', name: 'Fixture rag', description: 'A dry item the load-out tests own.' };
   const index = blueprint.fittings.indexOf(locker);
   /** The blueprint with no load-out but the test's own, in the locker's slot. */
   const stowing = (
@@ -178,7 +181,7 @@ describe('a load-out vessel', () => {
   const fixture = (vehicleBlueprints: object[]) => {
     const { registry: fixtureRegistry, issues } = buildRegistry([
       ...baseContentSources(),
-      { source: 'load-out-fixture.json', data: { items: [can], vehicleBlueprints } },
+      { source: 'load-out-fixture.json', data: { items: [can, dry], vehicleBlueprints } },
     ]);
     return { registry: fixtureRegistry, issues: issues.filter(({ source }) => source === 'load-out-fixture.json') };
   };
@@ -256,7 +259,7 @@ describe('a load-out vessel', () => {
   it('needs a fill spread, which only a vessel that comes holding liquid may have', () => {
     const { issues } = fixture([
       stowing('fixture_unspread', { stowed: { [slot]: can.id }, stowedFill: {} }),
-      stowing('fixture_stray', { stowed: { [slot]: hung }, stowedFill: { [slot]: spread } }),
+      stowing('fixture_stray', { stowed: { [slot]: dry.id }, stowedFill: { [slot]: spread } }),
     ]);
     expect(issues.map(({ path }) => path)).toEqual(
       [0, 1].map((at) => `vehicleBlueprints[${at}].fittings[${index}].stowedFill.${slot}`),
