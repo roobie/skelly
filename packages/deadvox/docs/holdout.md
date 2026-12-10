@@ -351,11 +351,11 @@ requirements; content must define those without equating energy with unlimited i
 output. The value of the installation, not an arbitrary home designation, makes defending it
 worthwhile.
 
-**PROVISIONAL (#2279).** After the floodlight, the powered consumers are a siren decoy, an
-electric fence, powered workshop machines, a fridge and turrets, built in that order. Their
-demand against the plant's capacity forces a choice of what to run, and one that makes
-noise or light draws waves as the plant's hum and the floodlight do, so powering the home
-also draws the waves.
+**PROVISIONAL (#2279).** Six powered consumers serve the home, in this order: floodlights,
+a siren decoy, an electric fence, powered workshop machines, a fridge and turrets. Each is
+one the player can obtain in play and run from the plant, so restoring the plant changes
+how the player defends and lives; floodlights already are, as `holdout.md`,
+"Home compound", says.
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.
@@ -678,7 +678,7 @@ followed source has arrived without waiting out the stall time.
 avoids light and attacks the lone and the unlit, and the bloater, which is slow and bursts
 on death, harming structures and people near it. Each brings a capability no existing enemy
 has, so the defences are contested in new ways rather than by more of the same; the stalker
-is the reason floodlights matter.
+gives floodlights another reason to matter.
 
 Do not confuse this target contract with arrival placement. See
 `packages/engine/src/core/eventRules.ts`, `advanceEventRules`, for event execution, and
@@ -704,12 +704,12 @@ largest cost for the smallest part of the vision, while contested height may hol
 flight. This keeps the high-ground goal without committing to an unnecessary movement
 system.
 
-**PROVISIONAL (#2287).** Options not chosen first are deferred, not rejected, and follow
-the first Holdout work: sparse or graded destination density, night-only roaming and a
-noise-driven wave trickle (#2283); carried batteries as a route home (#2284); electrical,
-agricultural and quarry industry (#2285); and a climber, a screamer and a wrecker of
-cables and machines (#2286). Playing the chosen set first decides which of them is worth
-building.
+**PROVISIONAL (#2287).** Options not chosen first are deferred, not rejected, and follow the
+first Holdout work: sparse or graded destination density, roaming groups that are out only
+at night and a noise-driven wave trickle (#2283); carried batteries as a route home (#2284);
+electrical, agricultural and quarry industry (#2285); and a climber, a screamer and a
+wrecker of cables and machines (#2286). Playing the chosen set first decides which of them
+is worth building.
 
 ## Content ownership
 
