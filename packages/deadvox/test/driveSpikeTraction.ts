@@ -88,7 +88,8 @@ const CLIMB_SECONDS = 6;
 /**
  * The build in `gear` of `range`, its driver shifting, on level ground or one leaned to `grade`, after its first step
  * from the brake at full throttle. A model may hold a braked build still without driving it, so the gear is read from
- * that step.
+ * that step. An automatic box picks its own gear on that step, and a build whose first gear flares its wheels to the
+ * redline within it may already be in second, so only its range is held to the ask.
  */
 const pullingAway = (
   car: ProbedCar,
@@ -117,7 +118,7 @@ const pullingAway = (
   spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
   spike.step();
   const { gear: geared, range: ranged = 'high' } = spike.driveReading() ?? {};
-  if (geared !== gear || ranged !== range) {
+  if ((gearbox.shift === 'manual' && geared !== gear) || ranged !== range) {
     throw new Error(`the bench could not put the build in gear ${gear} of its ${range} range`);
   }
   return spike;
