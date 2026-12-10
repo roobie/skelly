@@ -2,13 +2,25 @@
 read_if:
   - you're designing or implementing Holdout's world, encounters or progression
   - you're changing Holdout's power plant, wave attention or high-ground threats
-  - you're authoring Holdout PoIs or deciding what varies between runs
+  - you're changing Holdout's wave pacing, its wave roster or where waves arrive
+  - you're changing group-level light sensing or source habituation
+  - you're changing whether a found generator starts running, or which authored generator runs from arrival
+  - you're changing the floodlight, how far it draws waves or where the home compound mounts it
+  - you're authoring Holdout PoIs, balancing small discoveries against compounds or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
+  - you're changing the start's parked 4x4, its fuel or its wear
+  - you're changing where building materials come from, or what the scenario guarantees
+  - you're changing Holdout's home compound, or what shares the plant's grid
+  - you're changing the destination classes, their counts, occupants or the destinations-look fixture
+  - you're designing or changing a large site, such as the military complex or the research campus, or its look fixture
+  - you're changing Holdout's relief, its water or the overlook-look fixture
+  - you're changing Holdout's land cover, its classes, their rules or their tree densities and mixes
+  - you're changing Holdout's roads, their classes or the roads-look fixture
   - you're selecting Holdout phase questions or designing modular plant repair
-  - you're changing a P1 mechanism (housing slots, part-gated modules, ruin, part service) or its fixture start
+  - you're changing the plant's housing slots, part-gated modules, housing ruin or part service, or their fixture starts
   - you're authoring part condition gates, seeded failures or plant service jobs
-  - you're building or authoring plant instruments, such as the RUN lamp, module dial, slot fault flags or fault labels
-  - you're designing Holdout's wave director, powered equipment or new enemies
+  - you're building or authoring plant instruments, such as the RUN lamp, module dial, load gauge, slot fault flags or fault labels
+  - you're designing Holdout's powered equipment, new enemies or advanced-defence supplies
 ---
 
 # Holdout
@@ -16,8 +28,7 @@ read_if:
 ## Design contract
 
 Holdout is an endurance scenario about building a home worth returning to and defending.
-These rules own its intended experience. The P1 plant restoration is built, under "P1 build
-specification"; later phases remain intent until their own build.
+These rules own its intended experience.
 The construction playtest belongs to `SLICE-5.md`, "Settled base-building playtest rules";
 the composition architecture belongs to `docs/decisions/0010-composed-sites.md`, "Decision".
 A paragraph tagged PROVISIONAL with an issue holds a ruling for work that issue owns and
@@ -25,19 +36,66 @@ that is not yet built; building it confirms or replaces the paragraph.
 
 ## A landscape of destinations
 
-The map is a 1 × 1 km square. Destinations are asks placed by distance preference from
-the shelter; see `packages/engine/src/core/composeLayout.ts`, `askCandidate`. One self-contained point of
-interest wholly inside each 100 m × 100 m cell is a later ambition: cell containment would
-give every part of the map a distinct destination without letting a large compound consume
-neighbouring destinations. [Site placement and the start](#site-placement-and-the-start) owns what containment
-means.
+The map is a 1 × 1 km square with one self-contained point of interest wholly inside
+most 100 m × 100 m cells. Cell containment gives every part of the map a distinct
+destination without letting a large compound consume its neighbours; an empty map leaves
+exploring nothing to find and waves nothing to interrupt. A fill ask places them after
+the home and the plant's stores; see
+`packages/deadvox/docs/decisions/0010-composed-sites.md`, "Fill asks", and
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`.
+[Site placement and the start](#site-placement-and-the-start) owns what containment means. To review the
+filled land by eye, use
+`mods/skelly.deadvox.scenario.holdout.destinations-look/README.md`, "Holdout destinations look".
+
+Destinations come in classes of rising worth, and most are small: a few great prizes,
+more good finds, many ordinary sites, and the rest small finds or open ground; see
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `fill`. A few great
+prizes among many small ones gives a trip a reason and a choice; an even spread would
+make every direction the same. The valuable classes lean away from home so the
+first days' trips are short and the best finds are far. Size, danger and loot usually
+rise together but are separate content values, so a quiet rich site or a crowded poor
+one stays possible.
+
+The valuable classes are chiefly the trades' work sites: military, medical, laboratory,
+construction and industry buildings from the shared work-sites pack, each stocked with what
+its trade used, so where to go depends on what the player lacks; see
+`docs/building-pathway.md`, "Worked example: work sites". A site keeps its tier and the tiers
+beneath it wherever it stands, so a prize far out holds the trade's best stock and not the
+land's ordinary one. The land's two great prizes stand in its large sites, under "Large sites". Every
+other site, small posts included, is drawn by weight under a cap, so no run is all of one trade.
+
+The trades' small posts are a class of their own beside the homes, with the homes' crowd less
+its farmers, who belong to the farms. No class brings workers: the busy and intense classes
+ring military, medical and industrial prizes alike, and a site's trade shows in its own spawn
+markers, so a class-wide worker crowd would put labourers around an armoury. See
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
+
 A PoI can be a lone shack in the woods with a rusty knife or a large construction
 site with abundant materials and enemies. Small discoveries matter alongside ambitious
 raids; not every destination needs to be a building complex.
 
-Use a broadly even mix of quiet, moderate and intense sites. Contrast gives exploration
-both relief and danger rather than making every supply run the same encounter.
-PoIs admit their own occupants according to that mix. Local encounters do not replace
+The fill asks more of its cells for small finds than for all its compound rows, the small
+posts among them, but a seed need not place a small find in most cells: forcing a majority
+of all cells would mean cutting worthwhile compounds, and the quiet stops between raids come
+from the allocation anyway. See `test/holdoutFindAllocation.test.ts`. Each small find holds
+one find fitting its kind in a fixed slot, so a quiet stop still rewards the visit, and the
+rest row's occupants keep it to a few; which find is content. See
+`mods/skelly.deadvox.small-finds/finds.jsonnet`, `templates`.
+
+A small find reads as its kind from how it is built and furnished, not from its loot alone,
+because the player judges a stop before opening anything. The forest shack and the hunting
+hut share one timber shell; the hut is a hide, with shooting slits a standing player can use
+and its crate kept clear of them. The army tent is thin canvas on poles: furniture pieces
+from `mods/skelly.deadvox.camp/army-tent.libsonnet`, fixed in place, that stand on the ground
+and on each other. Canvas blocks span one cell, so a tent built of them holds only when
+walled into narrow bays, which reads as bunkers rather than canvas. The support proof in
+`test/buildingSupport.test.ts` still covers every block a find stamps.
+
+Danger follows the same shape: each class stands its own occupants around its buildings,
+so most sites are quiet and the few great prizes are intense. The contrast gives
+exploration both relief and danger rather than making every supply run the same
+encounter. A few small groups roam the open ground between
+destinations, so a trip is never only a walk. Local encounters do not replace
 waves: the player can choose which PoIs to approach, but waves arrive regardless.
 
 Keep the same landmark kinds across runs while varying their placement, contents and
@@ -45,16 +103,117 @@ approaches. Familiar functions reward learning; changed routes and circumstances
 that knowledge from becoming a memorised itinerary. The unique power plant remains a
 landmark rather than a random substitute for another kind of home resource.
 
+## Large sites
+
+A large site is one compound that takes a whole fill cell: a perimeter round a couple of big
+buildings and some small ones, on one authored plan. It keeps cell containment: it takes a cell
+nothing else reaches into and stays inside it, so it never consumes a neighbour, and the fill builds
+nothing else there. Its cell is the fill's, one cell size authored once for both; see
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `cellMetres`. Its buildings are
+the trades' own work sites, so their loot and spawn markers are those sites' own, and its yard stands
+occupants of its own. Each building is its own layout building on its own levelled lot, by the rule
+under "Relief"; how the site finds land that takes them all is
+`docs/decisions/0010-composed-sites.md`, "Compound asks".
+
+The land has one armoury and one closed laboratory in every run: they are its two great prizes, and a
+run without either would have no far goal. Each stands in a large site, the armoury in the military
+complex and the laboratory in the research campus, behind a barrier of its own, rather than alone in a
+cell, so the prize sits behind the site's occupants. A large site is asked for once, so a run has
+exactly one of each, and nothing else Holdout places holds either: no pool its asks draw from, and no
+slot of a building it places, however deeply nested. The guarantee covers only what Holdout can place,
+because a prize is an ordinary briefed building: another scenario may draw armouries from a pool of
+its own, and briefed buildings nest by design, as a rural plot holds its house; see
+`docs/building-pathway.md`, "Worked example: rural plot". Both large sites lean to the far cells, as the
+prizes in them do, and the military complex, asked first, takes its cell first; see
+`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
+
+Every large site's plan starts from references, real places and games alike, taken as patterns and
+never as a copy of one base or one level: references make a site plausible, and its play comes from
+choosing which patterns to keep. Each plan gives a sight line to its prize, cover on the way, and more
+than one way in. Its fences, walls and gates come from one kit, so every site closes the same way; see
+`mods/skelly.deadvox.scenario.holdout/holdout-perimeter.libsonnet`, `ring`. The other large sites
+follow #2350. `test/holdoutCompounds.test.ts` proves of every large site that it takes one whole cell,
+that its perimeter and every inner barrier are shut but for their openings, and that every building's
+entrance is reachable through each gate alone; and of the run that each great prize stands exactly
+once, in its large site, and ranks a tier above any other building there, so the prize stays the
+find worth the crossing. The once-only check walks what Holdout can place from its asks' pools and
+named buildings down through every slot; see `test/holdoutCompounds.test.ts`, `unnamedPlacements`. The
+test walks each plan alone, in one cell of a small empty land so that its gates open onto land as in
+play; the whole-cell check needs the whole land composed, so it runs only under the sweep gate
+(`AGENTS.md`, "Tests").
+
+The military complex is the army's camp behind a chain-link fence. Its plan follows how garrison
+compounds are laid out: a living half by the main gate, with a guardhouse beside the road in,
+barracks round an open square and the command post at its head; a working half at the back, with the motor pool's shed, its vehicle
+park and fuel point, and the depot; the arms behind a fence of their own in the corner farthest from
+the barracks; and a vehicle gate of its own into the motor pool. The sight line from the main gate
+crosses open ground to the armoury's inner fence, so the prize is seen before it is reached. The parked
+vehicles give cover on the way in from the motor-pool gate. The command post is a blockhouse over a
+bunker of two levels: the operations room, with lamps on a generator of its own that is found off,
+and the strongroom below it.
+Its tiers rise going down, by the rule in `docs/building-pathway.md`, "Loot tiers by storey", so the
+strongroom is the complex's second find; the first is the armoury's magazine, the cellar under its
+ready store. The magazine ranks a tier above every other building of the complex, but the deepest tier stays empty
+until #1128 accepts its first item, so until then it rolls the same stock as the store over it. See
+`mods/skelly.deadvox.scenario.holdout/holdout-military-complex.libsonnet`. To review it by eye, use
+`mods/skelly.deadvox.scenario.holdout.military-complex-look/README.md`, "Holdout military complex look".
+
+The research campus is an institute's grounds behind a chain-link fence, quieter and stranger than the
+complex: few occupants, mostly its own staff, and what the laboratories let out. Its plan follows
+research stations and containment laboratories: zones of rising hazard from the gate inwards, with the
+lodge and staff houses by the gate, the open laboratories round a green and the closed laboratory at
+the back; a service gate of its own into a utility yard with the generator, workshop and stores; and
+specimen pens set apart in a far corner. The closed laboratory stands behind a concrete wall, the
+second barrier, that hides it from the grounds but for its gate, which stands on the axis from the main
+gate, so the laboratory's steel door is seen down the length of the campus before it is reached. A
+service door in the wall from the utility yard is the other way to the prize: the separate route for
+supplies and waste that containment laboratories keep apart from the staff's. Each building carries
+its own work site's loot; the pens hold no loot, only what was kept in them. The holding pen at the end
+of their lane cages an amalgam on purpose, too big for its gateway: a horror seen through the mesh rather
+than a fight, so the campus stays stranger than the complex and quieter. A thrust passes chain-link, so
+a stand-off rail round the cage keeps every place a player stands beyond the amalgam's reach, and the
+fight starts only when a player shoots over it. See
+`mods/skelly.deadvox.scenario.holdout/holdout-research-campus.libsonnet`. To review it by eye, use
+`mods/skelly.deadvox.scenario.holdout.research-campus-look/README.md`, "Holdout research campus look",
+and for the holding pen's stand-off by play,
+`mods/skelly.deadvox.scenario.holdout.holding-pen-look/README.md`, "Holdout holding pen look".
+
+## Roads
+
+The land has a road network, because roads are how a run's destinations read as places people went: one paved road
+crosses the land and leaves it by two sides, a dirt road joins the home and each large site to it, and tracks run out to
+some of the small destinations. A large site's dirt road docks at a gate, since its gates are its ways in. The roads
+follow the land rather than cutting through it: each class keeps to a grade, the paved road's the gentlest, so a road
+climbs along a slope rather than up it, and on a slope the ground across the road is levelled into a shelf. Roads are
+laid after the large sites and before the fill, so the destinations stand clear of them and the buildings near a road
+face it, and the tracks after the fill, so they reach buildings already standing; no road crosses a large site's plan,
+a building or water.
+
+A small destination no track reaches is left off the network rather than refusing the seed, since it still stands and
+can be walked to. The home and each large site must be joined on every seed; the map's seed sweep counts a seed that
+leaves one off as disconnected. The classes, their grades and the share of destinations the tracks reach are content;
+see `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-roads.libsonnet`. How a composed site routes them is
+`packages/deadvox/docs/decisions/0010-composed-sites.md`, "Road networks". The slow sweep `test/holdoutRoads.test.ts`
+checks across seeds that the network is joined and clear. To review the roads by eye and by driving, use
+`mods/skelly.deadvox.scenario.holdout.roads-look/README.md`, "Holdout roads look".
+
 ## Site placement and the start
 
-The shelter is the hub of the site and takes a fixed spot in the middle of the map, for two reasons: every other ask
-is placed by distance from it, so its spot decides whether the rest fits, and the start must sit mid-sheet so its kit
-map covers the land around it. The shelter's spot is the centre of one of the four middle cells, not the centre of
-the bounds: a cell grid aligned to the bounds puts that centre on four cell corners, so no cell could hold the
-shelter whole. Both reasons hold half a cell's diagonal from the centre, a player cannot see the offset, and the
-map's size is a rough size rather than a hard number. Map size and cell size are content. See
-`packages/engine/src/core/schema/scenarios.ts`, `PlaceAskSchema`, for a fixed spot, and
-`packages/deadvox/test/holdoutStart.test.ts` for the property that the start lies on its kit sheet.
+The home is the hub of the site and takes a fixed spot in the middle of the map, for two reasons: the
+plant's stores and the valuable destination classes are placed by distance from it, so its spot decides whether they
+fit; and the start must sit mid-sheet so its kit map covers the land around it. The home's corner stands at the
+centre of the bounds. A cell grid aligned to the bounds puts that centre on four cell corners, and a placement's
+position is its building's corner, so the home lies within one of the four middle cells rather than across them. Map
+size and cell size are content. See `packages/engine/src/core/schema/scenarios.ts`,
+`PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/composedHoldout.test.ts` for the properties that the
+home stands at the centre and the start lies on its kit sheet.
+
+The start offers a worn 4x4 parked beside the shelter on a few litres of fuel. It is a resource made to fail: it
+carries the player out and back a few times rather than becoming the run's transport. Its fuel runs out once engines
+burn fuel (#2299), and its worn parts give out once condition and collisions act on driving (#2301); until both land
+it drives as a new vehicle would. See
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `worn4x4`, and
+`packages/deadvox/test/composedHoldout.test.ts` for the property that it starts short of fuel and worn.
 
 A destination's envelope has one owner. A road transition docked at a gate belongs to that gate's destination, so it
 lies inside the destination's envelope and not in the road between destinations. See
@@ -63,6 +222,50 @@ lies inside the destination's envelope and not in the road between destinations.
 A literal joins the destination catalogue only once the support proof holds it, because
 an unheld cell falls in a later cascade. Rural eligibility is a second gate, not permission
 to bypass that proof. `test/buildingSupport.test.ts`, "reports support and rural eligibility for every Holdout admission candidate", keeps the evidence current.
+
+## Relief
+
+The land is rolling hills cut by a valley or two, with a ridge line or two, about ten to twenty metres from valley
+floor to crest, with ponds and a small lake in its hollows. Relief shapes the routes and views between destinations, and
+what is placed later, large sites, roads and land cover, is fitted to it rather than fighting it. All open ground stays
+a walk, the slopes where a building's level lot meets the land included, because the player and the waves both cross
+the land on foot; climbing belongs to what is built on it, see "Contested height".
+
+The relief is drawn per seed into the layout's terrain, so each run's land differs and the site's one terrain consumer
+reads it. The home and the bounds' edge band keep calm ground, so the start's spot always levels and edge arrivals and
+the land's meeting with the world around it stay level. Every building and its parked vehicles stand on a floor levelled
+from the land within the foundation tolerance, with ground round the lot a walker can climb: the same test layout
+validation applies, so a composed site never fails its own validation, and a building that would need deeper cut or
+fill or a steeper blend finds another spot or leaves its cell empty. The plant stores, a place ask with no calm ground
+of their own, keep a distance band from the shelter that reaches into the shelter's calm ground, so some of their tries
+always fall on level land.
+
+The shape, its counts, its steepness and its water are content; see
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `relief`; why a composed site draws it
+this way is `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Relief". A form or body that finds no place is
+left out, and the map's seed sweep flags the seed. The landforms are sized to Holdout's land, so a look that shrinks
+its bounds leaves the relief out. The `skelly.deadvox.scenario.holdout.overlook-look` fixture starts on
+a crest over water, and `test/holdoutRelief.test.ts` sweeps the properties across seeds.
+
+## Land cover
+
+Land cover follows the relief, so each seed's land has its own woods and fields and reads at a glance: forest,
+dense and mostly conifer, on high, steep ground; mixed broadleaf woodland on the lower slopes; scrub and heath on high,
+gentle ground below the crests, the hill shoulders and upland flats; pasture and fallow fields on the flat low land;
+wetland by the water; and rock on the crests and the steepest slopes. Scrub and heath take high, gentle ground because
+thin, exposed upland soil is the poor ground they grow on, not the foot of a slope or a seeded patch of poor soil.
+Each named pair is two classes on one rule, split per seed by a field of its own, so the land reads as a patchwork
+rather than one blend. Rock and wetland only thin the trees: rock shows as ground patches with #2377, and the
+wetland's reeds wait for #2349. Cover does not steer where sites go, so placement never trades a destination for a
+wood.
+
+The ground round the home and the edge arrivals is always open land, so the player sees waves coming. No code places
+it: that calm ground lies flat at the site's ground, which the last rule takes as fields, and
+`test/holdoutCover.test.ts` sweeps it as a property with the rest of the rules. The rules are in
+`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`, and each class's density and tree mix in
+`mods/skelly.deadvox.site-generation/site-generation.jsonnet`, `vegetation`; the mechanism is
+`DESIGN.md`, "A world that feels real". The overlook look shows the cover from the ground and the review map shows the
+whole land's woodland tone; see `packages/deadvox/docs/review-map.md`.
 
 ## Shelter plot
 
@@ -97,6 +300,30 @@ the plot's entrance rather than preserving the old house's entrance. Visual revi
 uses `mods/skelly.deadvox.scenario.holdout.condition-look/README.md`, "Shelter condition look",
 so judging the breach and condition does not require a supply trip or surviving a wave.
 
+## Home compound
+
+The plant is the home: the shelter plot and the plant's hall stand together as one home compound, which the start ask
+places as one building. A home apart from its most valuable installation would split what the player defends between
+two places a trip apart, and the waves the plant draws would come to a spot the player does not live in. One building
+is also one grid, so the plant powers the home's equipment with no cable, and nothing beyond the compound draws on it
+until the player carries power out. A powered piece set down elsewhere in the compound stays on its grid, and the
+plant's stores carry a cable for reaching beyond it; see `docs/electricity.md`, "Wiring", and `docs/electricity.md`, "Cable".
+
+The compound is its own assembly of the shared breached plot and the plant's hall, not a Holdout fork of the plot, so
+the plot stays the shared building the condition look compares with its intact twin. The hall stands beside the
+plot with its door by the yard path. The hall is its own assembly too, so a look can place the plant without the
+home. See `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet` and
+`mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `plant`.
+
+A floodlight stands in the open by the hall's door, on the plant's grid, so the restored plant lights the ground the
+player defends. It also draws waves, so lighting the yard trades seeing for being seen; see
+`holdout.md`, "Waves and attention". It is mounted fixed, so the yard always has its light. The player can build
+more; one set down in the open stands outside every building and takes a cable to light, as any piece does; see
+`docs/electricity.md`, "Cable", and `packages/mods/skelly.electric-power/electric-power-items.jsonnet`,
+`build_floodlight`. See
+`mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet`, `floodlight`, for where it stands, and
+`mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `floodlightPad`, for the piece.
+
 ## Supplies and progression
 
 A rich site supplies most essentials in its speciality, not everything the player could
@@ -105,28 +332,30 @@ defences require military or laboratory access. Separating bulk essentials from 
 specialities keeps excursions worthwhile as the home improves. Automated defences are
 part of that ambition, not a reason to turn every supply site into a universal stockroom.
 
+No supply but the plant's spares is guaranteed. Construction sites are drawn like any other
+destination, so a run may have no building materials near home or no construction site at
+all, and the rest comes from salvage and loot. A run short of planks is variation to play
+around, and a guaranteed pile would make every run's first days the same. The plant's
+stores are guaranteed because restoring the plant needs a reachable spare; see
+`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
+
 **PROVISIONAL (#2282).** Advanced-defence supplies come only from high-tier sites, so the
-far and dangerous trips are the route to the home's strongest defences. Construction sites
-replace the plank stockpiles as the source of building materials: the stockpiles stood in
-for destinations the map did not yet have.
+far and dangerous trips are the route to the home's strongest defences.
 
-The unique thermal electric power plant is the home anchor. It starts broken but is
-repairable, making restoration part of progression. Its fixed resource gives the player
-an unusually valuable reason to build around it rather than relocate. Repaired, it
-provides inexhaustible energy for increasingly ambitious electrical equipment, with
-automated laser turrets an end-game example. Inexhaustible energy does not settle output
-capacity or equipment requirements; content must define those without equating energy
-with unlimited instantaneous output. The value of the installation, not an arbitrary home designation,
-makes defending it worthwhile.
+The unique thermal electric power plant is the home anchor. It starts broken but is repairable,
+making restoration part of progression. Its fixed resource gives the player an unusually
+valuable reason to build around it rather than relocate. Repaired, it provides inexhaustible
+energy for increasingly ambitious electrical equipment, with automated laser turrets an
+end-game example. Inexhaustible energy does not settle output capacity or equipment
+requirements; content must define those without equating energy with unlimited instantaneous
+output. The value of the installation, not an arbitrary home designation, makes defending it
+worthwhile.
 
-**PROVISIONAL (#2279).** The plant is the home: the shelter plot and the plant stand
-together as one home compound, and laid cable also carries power to equipment away from it.
-A home apart from its most valuable installation would split what the player defends, and
-cable keeps every powered defence from being tied to one spot. The first consumers are
-floodlights, a siren decoy, an electric fence, powered workshop machines, a fridge and
-turrets, built in that order. Demand against the plant's capacity forces a choice, and
-equipment that makes noise or light is perceived through the one hearing model, so powering
-the home also draws the waves.
+**PROVISIONAL (#2279).** After the floodlight, the powered consumers are a siren decoy, an
+electric fence, powered workshop machines, a fridge and turrets, built in that order. Their
+demand against the plant's capacity forces a choice of what to run, and one that makes
+noise or light draws waves as the plant's hum and the floodlight do, so powering the home
+also draws the waves.
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.
@@ -138,39 +367,66 @@ The cross-kind rule and phased adoption belong to
 `docs/decisions/0011-lazy-part-state.md`, "Scope". Its lazy-state constraint keeps
 inspection from making every component permanent save data.
 
+Housing slots belong to the block entity, not to a pocket, so a plant's parts have one owner
+and a pocket rule can never refuse a housing its own service; see
+`packages/engine/src/core/blockEntities.ts`, `BlockEntities.housingView`, `takeHousingPart` and
+`fitHousingPart`. The blueprint, slot compatibility and initial parts are validated content on
+the kind; see `packages/engine/src/core/schema/furniture.ts`, `PartBlueprintSchema`. A
+housing's parts are lazy as `docs/decisions/0011-lazy-part-state.md`, "Decision", requires, and
+a slot a simulation event changed stays stored even once it matches its baseline again, because
+the event happened; see `packages/engine/src/core/blockEntities.ts`, `overrideHousing`. Parts
+move between a slot and an owner only through `packages/engine/src/core/inventory.ts`,
+`Inventory.housingTransfer`, which admits the destination before either owner changes: a
+refused fit changes neither owner and allocates nothing, and an accepted transfer leaves
+exactly one owner.
+
 Each output module is a separate source with content-authored required slots and
-capacity, on one bus. A single-module plant uses the same mechanism; later progression
-adds modules through content rather than a second repair system. Reuse
-`packages/engine/src/core/sitePower.ts`, `SitePower`, for the shared bus. Do not average
-part conditions into output: a pristine casing must not compensate for a ruined
-controller. Modules convert energy from the shared heat source. Whether that source
-caps their combined output remains open; any such ceiling belongs in content. Temperature will become part of the plant's simulation, so no mechanism may assume it never will: the heat source stays a quantity a later phase can model, not a constant built into code.
+capacity, and every module of the plant supplies the home compound's one grid. A
+single-module plant uses the same mechanism; later progression adds modules through
+content rather than a second repair system. A module's output is content capacity, not
+fictitious generator fuel, and it joins the ordinary network rather than a plant solver; see
+`packages/engine/src/core/powerContent.ts`, `PowerDeviceSchema`, and
+`packages/engine/src/core/sitePower.ts`, `SitePower`, which wires each placement's grid
+(`holdout.md`, "Home compound"). Do not average part conditions into output: a pristine
+casing must not compensate for a ruined controller. Modules convert energy from the shared
+heat source. No code caps their combined output and no rule claims it unlimited; any such
+ceiling belongs in content. No mechanism may assume temperature stays outside the plant's
+simulation: the heat source stays a quantity the simulation can model, not a constant built
+into code.
 
 Each requirement has a content-authored minimum condition; omitting it means the part
 stops working only at ruin. Ruin is the lowest threshold of the same predicate, not a
 second gate mode, so content can choose simple survival behaviour without a hard-coded
-substitute for authored gates. The gate reads stored or computed condition through
-`packages/engine/src/math.ts` and writes nothing, preserving lazy part state. A part's
-condition does not drop while its module runs: there is no wear by use. The plant's
-instruments show a part below working condition by reading this gate, not by owning it;
-see `holdout.md`, "Plant instruments".
+substitute for authored gates. The gate is one pure predicate over the housing's parts, and
+its failures tell an absent, an incompatible and a too-worn part apart; see
+`packages/engine/src/core/housing.ts`, `requirementFailures`. It reads stored or computed
+condition through `packages/engine/src/math.ts` and writes nothing, preserving lazy part
+state. A part's condition does not drop while its module runs: there is no wear by use. So
+neither inspecting nor running the plant can alter it.
+
+Whether a module's parts let it produce is derived; see
+`packages/engine/src/core/sitePower.ts`, `SitePower.available`. Why it is derived and never
+saved, and why every parts, service, move or ruin change settles power at its
+timestamp first, belongs to `docs/electricity.md`, "Wiring".
 
 Plant service takes the parts path in `DESIGN.md`, "World repair selection": one job
-removes or fits one part, lives in the piece's work slot, requires a review and explicit
-Start, and supports pause and continue from the ring. Time and tool/skill requirements
-are authored per part. Instant service is that same job with zero time and no tool or
-skill, still with review and Start; there is no item-exchange path or separate instant
-mode, and it is done at Start, so it never shows a running job its review called
-instant. Reusing the piece's work owner avoids two paths for fitting a part. Service time
-is Holdout's core tension: work exposes the player during a lull before the next wave,
-while per-part times keep trivial swaps from inheriting heavy maintenance costs. While
-a service job is under way, its module does not run: service is a maintenance window.
+removes or fits one part and lives in the piece's work slot, so the shared review, explicit
+Start, pause and ring-based continue serve the plant as they serve any piece. Reusing the
+piece's work owner avoids two paths for fitting a part, so there is no plant repair command
+or item exchange; see `packages/engine/src/core/craftCommands.ts`,
+`CraftCommands.partServiceOptions`. Time and tool/skill requirements are authored per part.
+Instant service is that same job with zero time and no tool or skill, still with review and
+Start; there is no separate instant mode, and it is done at Start, so it never shows a running
+job its review called instant. Service time is Holdout's core tension: work exposes the
+player during a lull before the next wave, while per-part times keep trivial swaps from
+inheriting heavy maintenance costs. While a service job is under way, its module does not
+run: service is a maintenance window. The playable surface is the piece's Work on review;
+see `packages/presentation/src/ui/inventoryScreen.ts`, `InventoryScreen.openWorldWork`.
 
-A fit's review lists each fitting spare the player can reach as its own row, with its
-condition and where it is, and the picked spare is the one the job escrows and fits.
-An automatically chosen spare hid which part went in, so a part just removed to the feet
-stayed there while another went in, and looked duplicated. See
-`packages/engine/src/core/craftCommands.ts`, `CraftCommands.partServiceOptions`.
+A fit takes the spare the player picks in the review, which lists every fitting spare in
+reach; see `docs/crafting-layout.md`, "Slots are the parts review's subject". An
+automatically chosen spare would hide which part went in, so a part just removed to the feet
+could stay there while another went in, and look duplicated.
 
 The spare a fit takes may be held in hand at Start, which takes it from the hand; any
 other held item still refuses the job for full hands. A player naturally picks up the
@@ -178,38 +434,142 @@ spare and then works on the piece, so refusing because the hand holds the very p
 be fitted is a false refusal. See `packages/engine/src/core/inventory.ts`,
 `Inventory.handsFreeBut`.
 
-Each blueprint slot carries its own name, while position and socket art belong to
-optional slot anchors on the housing, so a modded housing without anchors still
-lists named slots. Anchors are all or nothing: a set that misses, repeats or
-invents a slot is a content error, not a quiet list-only fallback. Socket art
-reuses furniture shape boxes, so art keyed to the part kind and uniform art are
-both content choices with no code. Socket art is optional: an anchored slot
-without it gets a default marking of its pick region, because an empty vehicle
-site has no part and no authored art, so the default must work with no content
-and keyed art is optional content on top. See
-`packages/presentation/src/render/slotSockets.ts`, `siteMarks`. On an anchored housing each slot's fault flag
-stands on its anchor's mount. The Work on picture shows the world's own
-instruments with the piece, because a second dial drawn only for the UI would
-be debt. See `packages/engine/src/core/housing.ts`, `housingContentIssues`, and
-`packages/presentation/src/render/plantInstruments.ts`, `PlantInstruments.depicted`.
+A slot's name belongs to the slot, as `docs/crafting-layout.md`,
+"Slots are the parts review's subject", says, while position and socket art belong to
+optional slot anchors on the housing.
+Anchors are all or nothing: a set that misses, repeats or invents a slot is a content error,
+not a quiet list-only fallback. Socket art reuses furniture shape boxes, so art keyed to the
+part kind and uniform art are both content choices with no code. Socket art is optional: an
+anchored slot without it gets a default marking of its pick region, because an empty vehicle
+site has no part and no authored art, so the default must work with no content and keyed art
+is optional content on top. See `packages/engine/src/core/housing.ts`, `housingContentIssues`,
+and `packages/presentation/src/render/slotSockets.ts`, `siteMarks`. To review slots by eye,
+use `packages/deadvox/mods/skelly.deadvox.scenario.test-house.housing-slots-look/README.md`,
+"Housing-slot look".
 
 Author the required initial failure, with the seed choosing among authored critical
-failures, and a reachable spare or crafting route. Each non-critical part's seeded
-condition range must stay above its requirement's minimum, so random condition cannot
-introduce failures outside the authored set. Parts should be abundant across supply
-destinations, with recipes broad enough that ordinary loot-table items probably always
-permit repair. This is not a guarantee about every
-random loot roll, nor permission to hide a guaranteed spare in engine code.
+failures, and a reachable spare or crafting route. A non-critical part's seeded condition
+range never falls below its requirement's minimum, and content validation refuses one that
+could, so the authored critical failures stay the only ones a world starts with; see
+`packages/engine/src/core/housing.ts`, `housingContentIssues`. Parts should be abundant
+across supply destinations, with recipes broad enough that ordinary loot-table items
+probably always permit repair. This is not a guarantee about every random loot roll, nor
+permission to hide a guaranteed spare in engine code or to prove the route with a full-map
+viability solver. The plant's failures, spares and recipes are content in
+`packages/mods/skelly.electric-power/thermal-plant.jsonnet`.
 
-Destroyed housings release surviving internals into ordinary world item piles through
-`packages/engine/src/core/furnitureMove.ts`, `ruinFurniture`. If drops have no room,
-the piece remains standing at full damage; no contents disappear. This follows
-`DESIGN.md`, "Vehicles", where surviving detached parts remain world items. Do not
-introduce a wreck owner beside piles or ruin pristine internals merely because the
-housing failed: both would replace a shared, understandable consequence with a second
-rule.
+The Holdout start grants the skill the plant's part service asks for; see
+`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `start`. Without it the
+player could neither service the governor nor learn its spare's recipe, so a governor
+failure would leave the plant unrepairable from the start.
+
+Destroyed housings release surviving internals into ordinary world item piles, through the
+same whole-plan drop admission as any ruined piece (`DESIGN.md`, "Ruined furniture"): if the
+parts have no room, the piece remains standing at full damage and no contents disappear.
+Fitted parts keep their identity and condition, and untouched baseline parts materialise
+only once the destruction is admitted, so a refused ruin allocates nothing. A housing kept
+standing this way is failed, not a live source. This follows `DESIGN.md`, "Vehicles", where
+surviving detached parts remain world items. Do not introduce a wreck owner beside piles or
+ruin pristine internals merely because the housing failed: both would replace a shared,
+understandable consequence with a second rule. See
+`packages/engine/src/core/furnitureMove.ts`, `planRuin`, `commitRuin` and `ruinFurniture`.
+
+## Plant instruments
+
+Plant instruments reflect real simulated state, and the simulation is never constrained to fit
+an invented display. World-mounted instruments make plant state discoverable without a
+temporary plant screen.
+Each housing needs its own reading because a fault in one module is not a fault in every
+source on the pooled grid. The period industrial look makes the housing read as maintainable
+machinery; its enamel, brass, ivory and incandescent treatment belongs in
+`packages/mods/skelly.electric-power/plant-instruments.libsonnet`, `panel` and `run`. The
+Work on picture shows the world's own instruments with the piece, because a second dial
+drawn only for the UI would be debt; see `packages/presentation/src/render/plantInstruments.ts`,
+`PlantInstruments.depicted`.
+
+RUN and the dial's stopped position deliberately repeat one production truth: the emitting
+lens works in darkness and at distance, while the incident-lit dial serves close inspection.
+A renderer must not rebuild that truth from switches, fuel or parts, because a second
+predicate could disagree with the simulation. See `packages/engine/src/core/power.ts`,
+`production`, and `packages/engine/src/core/sitePower.ts`, `SitePower.instruments`.
+
+Condition margin is useful where per-module delivered power is not: supply is pooled, sources
+do not follow load, and condition does not derate output. The weakest required part matters;
+averaging could hide it behind a pristine casing. Sharing `packages/engine/src/core/items.ts`,
+`conditionBand`, with the item blips avoids a second damage vocabulary. The power owner supplies
+the reduction so inspection stays lazy and the renderer owns no part policy. Replacements
+better than the repair ceiling remain valuable; see `packages/engine/src/core/items.ts`,
+`repairCeiling`.
+
+Calibration and mounting must remain content choices, not renderer constants. Shared band
+colours connect the dial to item blips, while tick position carries the reading without colour.
+Decorative sway supplies the period feel without claiming fluctuating output or wear; crossing
+a detent would falsely report a different condition. An empty required set has no weakest
+part, so admission rejects it instead of inventing a producing reading. See
+`packages/engine/src/core/schema/plantInstruments.ts`, `PlantInstrumentsSchema`, and
+`packages/engine/src/core/plantInstruments.ts`, `plantInstrumentIssues`.
+
+Mechanical flags remain meaningful on a dead bus. A powered fault lamp would go dark exactly
+when diagnosis matters; a self-powered fault lens would introduce another emission rule.
+Flags therefore need incident light and report slot failures by reading the gate, not shell
+damage. A retained ruined housing may contain healthy parts. On an anchored housing each
+slot's flag stands on its anchor's mount. See `packages/engine/src/core/housing.ts`,
+`requirementFailures`, and `packages/engine/src/core/sitePower.ts`, `SitePower.lights`.
+
+A housing whose instruments carry a power switch is switched only at that switch, never by a
+use anywhere on its body. The control is diegetic: the switch is the thing the player operates,
+so aiming at it is the act of switching, and its lever pose shows the switch intent the player
+set, which RUN alone cannot show when the source stops for parts. Housings without a switch keep
+their use-anywhere control. The switch is picked by its own boxes as windows and doors pick
+their panels, and only where the housing's drawn casing does not hide it. A switch can stand
+inside the housing's own cells, so its cells cannot tell a use at the switch's face from one
+through the housing, and a hidden switch must not be worked through its casing. See
+`packages/engine/src/core/furniturePick.ts`, `switchDistance`, and
+`packages/engine/src/core/sitePower.ts`, `SitePower.controlAt`.
+
+Fault wording names the operational consequence rather than an invented damage threshold.
+Unsuitability must not imply that a successfully fitted part could not fit its slot. Detail
+exposes an authored minimum through hover or keyboard focus; omission must not turn the
+comparison fallback into a claimed content value. Text belongs in
+`packages/mods/skelly.ui/ui-screen-text.libsonnet`, `housingFault`, and its projection in
+`packages/presentation/src/ui/housingFaults.ts`, `housingFaults`, under `INTERFACE.md`, "Text".
+Service review must not repeat condition words already seen on the selected card; its
+accessible blip follows `INTERFACE.md`, "Condition".
+
+The module panel's load gauge reads its grid, not the module, so it stands on its own plate
+beside the condition dial rather than replacing it; its reasons are in `docs/electricity.md`,
+"Wiring". Visual acceptance uses the isolated starts in
+
+`mods/skelly.deadvox.scenario.test-house.plant-instruments-look/README.md`, "Plant-instrument look", so BR judges mounting and readability without completing the restoration loop.
 
 ## Waves and attention
+
+Holdout's waves come from a seeded wave director: a small probe most nights and a big wave
+every few days, each spending a share of a threat that grows with the run; see
+`docs/decisions/0010-composed-sites.md`, "Wave director", and
+`mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
+
+- **Night first, then any time.** For the first five days every wave waits for night and
+  lands on the night of its own day. After that a wave is due at any hour, small hours
+  included, and arrives when due, day or night. Daylight starts as a break from new
+  arrivals for scavenging and building, and its ending makes a defended home meet pressure
+  during excursions too. Surviving waves and local enemies keep the early days from being
+  safe.
+- **Probes from the first night, big waves later.** The first probe comes on the first
+  night, and the first big wave no earlier than three days into the run, so the pressure
+  starts at once while a preparation window before a real threat remains.
+- **Mixed waves move per kind.** Each kind in a wave moves as its own group from one shared
+  release point towards one shared target, so fast kinds arrive ahead of slow ones. This
+  reuses the horde model unchanged and gives a wave a vanguard.
+- **Loot-bearing shamblers join waves.** The military, medic, worker and farmer shamblers
+  come with their pockets, priced like shamblers because they fight like them; military
+  ones unlock later. Their pockets reward fighting a wave, but must not make defending
+  home an easier replacement for specialist-site raids.
+- **Arrival sides are drawn uniformly.** Holdout has an arrival anchor on each side of its
+  land and one at each end of the paved road where it leaves the land, and each wave draws
+  one independently, so a side or a road end may repeat. The road ends are there because
+  waves walk the roads in as anyone would. This is provisional, kept simple until a
+  procedural pattern of sides replaces it (#2340).
 
 The plant anchors both the player's investment and wave attraction. Waves remain the
 forcing function because they come regardless of optional PoI fights, and the plant
@@ -230,64 +590,89 @@ Each producing module makes its own authored loudness, a synthesized hum, whatev
 output, so the plant's noise follows the modules the player runs: more modules, more
 sources, and a module that stops producing falls silent at once. A running module's
 output never varies, so deriving loudness from it would compute one constant from
-another; authoring it on the module is the honest model with one value. See
+another; authoring it on the module is the honest model with one value. A running fuel
+generator hums the same way, so power away from the plant costs noise too; see
+`docs/electricity.md`, "Wiring", and
 `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
 
-Only hearing gives a wave a plant target. A heard target is kept through silence until
-the group arrives, and hearing the same source near again refines it; at a waypoint
-with nothing new, the group strays around it as below. This fits the horde's existing target and
-mode. A wave does not take a plant target from a hearing owner kept from before its
-release, because no such owner exists, and a separate uncertainty state is not needed.
-Far hearing does not point at the plant: it sets a waypoint a fixed distance along a noisy bearing,
-so a far wave walks that stretch and must hear the plant again to close in. A quiet
-plant therefore loses distant waves and a running one pulls them in step by step, which
-is how going quiet matters without an extra rule.
+A found generator starts off. Restoring power costs noise, so the noise is always the player's choice: a generator
+running from arrival would draw attention and burn fuel before the player chose either. A fixture that needs one
+running switches it on itself. The gauntlet lab is the authored exception: its generator runs from arrival on a small
+fuel reserve, because its temporary lights are the scenario's design; see `DESIGN.md`, "Gauntlet", and
+`mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab.libsonnet`, `gauntlet_lab_generator`.
+The Holdout plant's turbo-generator is found with its switch on and still fits the rule: the plant starts broken, so
+it produces nothing and makes no noise until the player repairs it, and that repair is the player's choice; see
+`holdout.md`, "Supplies and progression", and `packages/mods/skelly.electric-power/thermal-plant.jsonnet`, `turbo_generator`.
 
-A wave keeps its target unless a surer sound arrives: a near sound replaces a far
-target, and another far sound does not divert it. So a far gunshot on a supply run does
-not pull a wave already committed to the plant. Surer means the near or far tier, so the
-rule needs no loudness strength the tiers do not produce. A group following nothing
-picks among what it hears by the same rule. See
+Sound and light both give a wave a target. Every light the player is not carrying
+draws a group: a powered fixture, a dropped flare or glowstick. What feeds
+a light is not an attraction rule, because the group sees only that something is lit.
+A carried light already exposes the player to a member's sight, so it does not also draw
+the group. A light draws only when a member sees it, by the same light sense individual
+zombies use, so walls and covered windows stop it and sunlight masks it; the group's
+centre is not an eye and may stand inside a wall. See
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.seenLight`; and
+`packages/engine/src/core/agentPerception.ts`, `visibleLightTarget`.
+
+How far a light draws is content, its authored `seenFrom`, so a floodlight draws groups from well beyond a household
+lamp with no rule of its own. See `packages/mods/skelly.electric-power/electric-power-furniture.jsonnet`, `floodlight`.
+
+A target is kept through silence or darkness until the group arrives, and noticing the
+same source again refines it; at a waypoint with nothing new, the group strays around it
+as below. Switching a light off or stopping a module therefore stops fresh attention,
+not a group already on its way. Far hearing does not point at the plant: it sets a
+waypoint a fixed distance along a noisy bearing, so a far wave walks that stretch and
+must hear the plant again to close in. A quiet plant therefore loses distant waves and a
+running one pulls them in step by step, which is how going quiet matters without an
+extra rule. A seen light is exact, so it counts as heard near. A released wave is not
+drawn by a light: it was sent to where the player is, and the player's lamps stand there,
+so a lamp would turn the hunt into a search that ends calm at the player's wall.
+
+A wave keeps its target unless a surer source arrives: a near sound or a seen light
+replaces a far target, and a source no surer does not divert it. So a far gunshot on a
+supply run does not pull a wave already committed to the plant, and a flare does not
+pull one already closing on a near hum. Surer means the near or far tier, so the rule
+needs no loudness or brightness strength the tiers do not produce. When a sound heard
+near and a seen light come at the same moment, the sound wins by plain precedence: both
+are exact, and the commitment, not the choice, keeps the group from switching later. A
+group drawn by light attends to a place, so it bashes what is in its way intermittently,
+by the bashing rule in `packages/deadvox/DESIGN.md`, "Senses and AI". See
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes`; and
 `packages/engine/src/core/agentPerception.ts`, `surerHearing`.
 
-A group arrives at a sound only when it is within its arrival radius and can get no
+A group arrives at a source only when it is within its arrival radius and can get no
 closer: it reached the source, or it gained no ground for the stall time. So a source
-heard from inside the radius still draws the group in, and an unreachable source still
-ends the commitment. A member bashing its way through counts as ground gained, because
+noticed from inside the radius still draws the group in, and a source it cannot reach
+ends the commitment once the group is within the radius. A group stopped beyond the
+radius stays committed until #2339 is resolved. A member bashing its way through counts as ground gained, because
 bashing is attacking and the pause between blows is no sign the way is shut. A group at
 something it cannot break gives up after a while instead of bashing forever, while one
 breaking through stays committed: blows that do no harm count only for a capped time,
 and a harmful blow or real ground gained renews it. A bash is loud too: its noise draws
 groups like any one-off noise the player makes. See
-`packages/engine/src/core/agentHorde.ts`, `arrivedAtSound`; and
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.arrivedAtSource`; and
 `packages/engine/src/game/session.ts`, `playNoisyWorldSound`.
 
-A group that arrives at a source it heard near gets used to it: that source no longer
-draws it, so a constant hum stops pulling the group rather than holding it in place, and
-the group strays around where its last attention was until another sound or a sighting
-draws it. Only a real source is got used to. The player's one-off noise never is, and a
-far waypoint ends the commitment without getting used to anything, because far hearing
-never found the source, so the wave walks on by hearing again. Getting used to a source
-fades once it has been silent for the cool-off, so a restarted source catches attention
-again.
+A group that arrives at a located source, a sound heard near or a light seen, gets used
+to it: that source no longer draws it, so a constant hum or a lamp left on stops
+pulling the group rather than holding it in place, and the group strays around where its
+last attention was until another source or a sighting draws it. Only a real source is
+got used to. The player's one-off noise never is, and a far waypoint ends the commitment
+without getting used to anything, because far hearing never found the source, so the
+wave walks on by hearing again. Getting used to a source fades once it has been silent
+or dark for the cool-off, so a restarted source catches attention again. A light is
+known by where it stands, so a flare thrown somewhere new is a new source. See
+`packages/engine/src/core/agentHorde.ts`, `forgetAbsent` and `lightKey`.
 
 A group has no home: its home is where its last attention was, and by night it roams. A
-member's sighting is attention too: it ends any sound the group followed, without getting
+member's sighting is attention too: it ends any source the group followed, without getting
 used to it, and once sight is lost the group strays where it last saw its prey, not back
-at the sound. With several members in sight, the latest sighting counts. The arrival
+at the source. With several members in sight, the latest sighting counts. The arrival
 radius, stall time, resisted-blow cap, cool-off and how far the group strays are content;
 see `packages/engine/src/core/schema/actors.ts`, `ActorSchema`. One radius is code,
 `packages/engine/src/core/agentHorde.ts`, `HORDE_ARRIVAL_METRES`: a wander or release point
 is a place to walk to, so it counts as reached that close, and a group that close to a
-followed sound has arrived without waiting out the stall time.
-
-**PROVISIONAL (#2278).** Waves come from a seeded director that spends a threat budget,
-growing with elapsed days, on actors whose cost and unlock time are content. Every roster
-enemy can then appear, and runs escalate differently without an authored list of waves,
-which would make every run fear the same thing at the same time. A small probe comes most
-nights and a big wave every few days. Arrival time, edge and size vary per run and replay
-identically from the seed and the save.
+followed source has arrived without waiting out the stall time.
 
 **PROVISIONAL (#2280).** The first new enemies are the night stalker, which is quiet,
 avoids light and attacks the lone and the unlit, and the bloater, which is slow and bursts
@@ -314,189 +699,17 @@ Card only the active phase's choices. Earlier play can reshape later questions, 
 an up-front card queue for every phase would prematurely constrain the design. P1
 restores the plant; P2 turns that investment into a defence loop.
 
-P10's fliers are parked: flying actors need real three-dimensional movement, the
-largest cost for the smallest part of the vision. Revisit after P6–P9 establish whether
-height is contested enough without flight. This keeps the high-ground goal without
-committing to an unnecessary movement system.
-
-Plant instruments reflect real simulated state rather than constrain that state to an
-invented display; see `holdout.md`, "Plant instruments".
+P10's fliers are not built: flying actors need real three-dimensional movement, the
+largest cost for the smallest part of the vision, while contested height may hold without
+flight. This keeps the high-ground goal without committing to an unnecessary movement
+system.
 
 **PROVISIONAL (#2287).** Options not chosen first are deferred, not rejected, and follow
 the first Holdout work: sparse or graded destination density, night-only roaming and a
 noise-driven wave trickle (#2283); carried batteries as a route home (#2284); electrical,
-agricultural and quarry industry (#2285); and climber, screamer and wrecker enemies
-(#2286). Playing the chosen set first decides which of them is worth building.
-
-## P1 build specification
-
-P1 is built. The plant is restored by part service through
-`packages/engine/src/core/craftCommands.ts`, `CraftCommands.partServiceOptions`, and the
-command `craft.service-part`; modules gate on `packages/engine/src/core/sitePower.ts`,
-`SitePower.available`; and `packages/deadvox/test/partService.test.ts` proves obtain, review,
-Start, fit, power and reload. The sections below keep the reasons behind each owner. The
-plant's instruments follow `holdout.md`, "Plant instruments": no temporary plant screen
-stands in for them. Gates and service follow `holdout.md`, "Supplies and progression". The
-shared heat-source ceiling remains a later question, so no code caps combined output and no
-rule claims it unlimited.
-
-### Slice A: lazy housing slots and transfer ownership
-
-Housing slots belong to the block entity, not to unrelated pockets, so a plant's parts
-have one owner and a pocket rule can never refuse a housing its own service; see
-`packages/engine/src/core/blockEntities.ts`, `BlockEntities.housingView`, `takeHousingPart`
-and `fitHousingPart`. The blueprint, slot compatibility and initial state are validated
-content on the kind (`packages/engine/src/core/schema/furniture.ts`, `PartBlueprintSchema`;
-`packages/engine/src/core/housing.ts`, `housingContentIssues`).
-
-The view is a deeply readonly baseline with an owner-only sparse override: no override
-means baseline, explicit absence means removed, and a changed item keeps its identity and
-condition. An override whose condition equals the baseline is kept. Baseline variation
-derives from the world seed,
-the authored assembly identity and the slot path, never from allocated item UID or
-observation order, so reading a housing in any order leaves the snapshot and the next item
-identity unchanged and inspection makes no component permanent save data; see
-`packages/engine/src/core/housing.ts`, `baselinePart`, and
-`docs/decisions/0011-lazy-part-state.md`, "Scope".
-
-Parts move between a slot and an owner only through
-`packages/engine/src/core/inventory.ts`, `Inventory.housingTransfer`, which admits the
-destination before either owner changes: a refused fit changes neither owner and allocates
-nothing, and an accepted transfer leaves exactly one owner. The playable surface is the
-piece's Work on review (`packages/presentation/src/ui/inventoryScreen.ts`,
-`InventoryScreen.openWorldWork`); the look fixture is
-`packages/deadvox/mods/skelly.deadvox.scenario.test-house.housing-slots-look/README.md`,
-"Housing-slot look".
-
-### Slice B: part-gated module sources
-
-An inexhaustible source's output is content capacity, not fictitious generator fuel
-(`packages/engine/src/core/powerContent.ts`, `PowerDeviceSchema`, kind `inexhaustible`),
-and it joins the ordinary network (`packages/engine/src/core/power.ts`, `PowerNetwork`)
-rather than a plant solver. A module produces only while
-`packages/engine/src/core/sitePower.ts`, `SitePower.available`, holds. Switch intent stays
-separate from that derived availability, so an enabled broken module does not produce and
-no second readiness or plant-condition field is saved: the switch is the player's intent
-and the parts are the truth.
-
-The gate is a pure required-part predicate over the readonly view, whose failure causes
-distinguish absent, incompatible and insufficient-condition parts
-(`packages/engine/src/core/housing.ts`, `requirementFailures`). Each requirement's
-content-authored minimum, with omission meaning failure only at ruin, goes through that one
-predicate. Reads materialise no part and change no condition, and operation causes no wear,
-so inspecting or running the plant cannot alter it. Housing requirements are explicit
-content dependencies, not averages. Content validation rejects a non-critical seeded
-condition range that can cross its minimum, so the authored critical-failure set stays
-exhaustive.
-
-Every parts, service or housing change settles power at the action timestamp first,
-through `SitePower.aroundChange`, so no interval is supplied retroactively: a repair cannot
-power the time before it and a maintenance window cannot produce. Maintenance
-unavailability derives from the piece's service job and suppresses only the serviced
-module; it is not a separately saved flag that could disagree with the job. The heat-source
-ceiling is outside this mechanism pending its ruling, not rejected by it.
-
-### Slice C: destruction preserves parts
-
-A ruined housing's parts fall with it: `packages/engine/src/core/furnitureMove.ts`,
-`planRuin` and `commitRuin`, beneath `ruinFurniture`, admit its slot contents in the same
-whole-plan pile reservations as pockets, escrow and debris, not a second
-post-destruction drop pass, so a ruin either keeps every part, with identity and
-condition, or stands. Fitted parts keep their items; untouched baseline parts materialise
-only once the destruction is admitted, so a refused ruin allocates nothing. The blow that
-ruins a housing settles power before it, like any parts change
-(`packages/engine/src/core/sitePower.ts`, `SitePower.aroundChange`), and a housing retained
-by blocked drops is failed, not a live source. Lifting, setting down, sliding, dropping,
-removing or destroying a module housing is a parts change too: power settles before it and
-rebalances at its timestamp, so a housing off its placement stops producing at once while
-its switch intent stays as it was; see `packages/engine/src/core/sitePower.ts`,
-`SitePower.beforeRemove`.
-
-### Plant instruments
-
-World-mounted instruments make plant state discoverable without a temporary plant screen.
-Each housing needs its own reading because a fault in one module is not a fault in every
-source on the pooled bus. The period industrial look makes the housing read as maintainable
-machinery; its enamel, brass, ivory and incandescent treatment belongs in
-`packages/mods/skelly.electric-power/plant-instruments.libsonnet`, `panel` and `run`.
-
-RUN and the dial's stopped position deliberately repeat one production truth: the emitting
-lens works in darkness and at distance, while the incident-lit dial serves close inspection.
-A renderer must not rebuild that truth from switches, fuel or parts, because a second
-predicate could disagree with the simulation. See `packages/engine/src/core/power.ts`,
-`production`, and `packages/engine/src/core/sitePower.ts`, `SitePower.instruments`.
-
-Condition margin is useful where per-module delivered power is not: supply is pooled, sources
-do not follow load, and condition does not derate output. The weakest required part matters;
-averaging could hide it behind a pristine casing. Sharing `packages/engine/src/core/items.ts`,
-`conditionBand`, with the item blips avoids a second damage vocabulary. The power owner supplies
-the reduction so inspection stays lazy and the renderer owns no part policy. Replacements
-better than the repair ceiling remain valuable; see `packages/engine/src/core/items.ts`,
-`repairCeiling`.
-
-Calibration and mounting must remain content choices, not renderer constants. Shared band
-colours connect the dial to item blips, while tick position carries the reading without colour.
-Decorative sway supplies the period feel without claiming fluctuating output or wear; crossing
-a detent would falsely report a different condition. An empty required set has no weakest
-part, so admission rejects it instead of inventing a producing reading. See
-`packages/engine/src/core/schema/plantInstruments.ts`, `PlantInstrumentsSchema`, and
-`packages/engine/src/core/plantInstruments.ts`, `plantInstrumentIssues`.
-
-Mechanical flags remain meaningful on a dead bus. A powered fault lamp would go dark exactly
-when diagnosis matters; a self-powered fault lens would introduce another emission rule.
-Flags therefore need incident light and report slot failures, not shell damage. A retained
-ruined housing may contain healthy parts. See `packages/engine/src/core/housing.ts`,
-`requirementFailures`, and `packages/engine/src/core/sitePower.ts`, `SitePower.lights`.
-
-A housing whose instruments carry a power switch is switched only at that switch, never by a
-use anywhere on its body. The control is diegetic: the switch is the thing the player operates,
-so aiming at it is the act of switching, and its lever pose shows the switch intent the player
-set, which RUN alone cannot show when the source stops for parts. Housings without a switch keep
-their use-anywhere control. The switch is picked by its own boxes as windows and doors pick
-their panels, and only where the housing's drawn casing does not hide it. A switch can stand
-inside the housing's own cells, so its cells cannot tell a use at the switch's face from one
-through the housing, and a hidden switch must not be worked through its casing. See
-`packages/engine/src/core/furniturePick.ts`, `switchDistance`, and
-`packages/engine/src/core/sitePower.ts`, `SitePower.controlAt`.
-
-Fault wording names the operational consequence rather than an invented damage threshold.
-Unsuitability must not imply that a successfully fitted part could not fit its slot. Detail
-exposes an authored minimum through hover or keyboard focus; omission must not turn the
-comparison fallback into a claimed content value. Text belongs in
-`packages/mods/skelly.ui/ui-screen-text.libsonnet`, `housingFault`, and its projection in
-`packages/presentation/src/ui/housingFaults.ts`, `housingFaults`, under `INTERFACE.md`, "Text".
-Service review must not repeat condition words already seen on the selected card; its
-accessible blip follows `INTERFACE.md`, "Condition".
-
-A bus load-versus-production instrument remains separate polish, not an upgrade that replaces
-the module's condition dial. Visual acceptance uses the isolated starts in
-`mods/skelly.deadvox.scenario.test-house.plant-instruments-look/README.md`, "Plant-instrument look",
-so BR judges mounting and readability without completing the restoration loop.
-
-### Slice D: authored restoration loop
-
-The plant's failures, spares and recipes are content in
-`packages/mods/skelly.electric-power/thermal-plant.jsonnet`, and the plant and its
-reachable supply destination are composed through
-`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`. Service is a
-parts-path job in the piece's work slot under `packages/engine/src/core/craftCommands.ts`,
-`CraftCommands.partServiceOptions`, not a separate plant repair command or item exchange,
-so the shared review, explicit Start, pause and ring-based continue serve the plant as they
-serve any piece; zero-time work follows the same contract. Time and tool/skill requirements
-are authored per part. No full-map viability solver or guaranteed random loot result
-strengthens the authored-route ruling.
-
-The Holdout start grants the skill the plant's part service asks for; see
-`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `start`. Without it the
-player could neither service the governor nor learn its spare's recipe, so a governor
-failure would leave the plant unrepairable from the start.
-
-The loop's proof is `packages/deadvox/test/partService.test.ts`, which traverses obtain,
-review, Start, fit, power and reload through public command owners, paused service and
-ring-based continue included, and the part-service steps of
-`packages/deadvox/test/browser/craft-catalogue-flow.mjs`. Whole-world route sweeps stay on
-demand under the repository test policy, and no test asserts production counts or exact
-layouts, because both drift during development.
+agricultural and quarry industry (#2285); and a climber, a screamer and a wrecker of
+cables and machines (#2286). Playing the chosen set first decides which of them is worth
+building.
 
 ## Content ownership
 
@@ -505,4 +718,4 @@ and enemy capabilities belong in content. Code supplies the validated mechanisms
 than selecting behaviour by Holdout-specific IDs; see `PILLARS.md`, "Content forward compatibility".
 For the scenario and wave authoring boundaries, see
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`, and
-`mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`.
+`mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.

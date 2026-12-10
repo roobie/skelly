@@ -29,7 +29,7 @@ local arena = {
     id: 'testHouseSavedBodyLook',
     buildings+: [{ template: 'saved_body_arena', position: [-12, 20.5, 8], rotation: 0 }],
     actors: [
-      { type: 'shambler', position: position, outfitMix: 'saved_body_clothed' }
+      { type: 'saved_body_shambler', position: position, outfitMix: 'saved_body_clothed' }
       for position in [[-10, 22, 13.4], [-3.4, 22.5, 13], [0.8, 22.5, 13], [-10, 21, 9], [-5, 21, 9], [0, 21, 9]]
     ],
     player: { position: [-6, 21, 10.8], bearing: 180 },

@@ -18,8 +18,9 @@ import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
 import type { PoseClip } from '@skelly/engine/internal/core/schema/actors.ts';
 import type { DoorLockDef } from '@skelly/engine/internal/core/schema.ts';
 import type { ActorSpawn, Site } from '@skelly/engine/internal/core/site.ts';
+import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
 import { sunDirection } from '@skelly/engine/internal/core/sky.ts';
-import { gameTimeOfDay, simRate, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { gameTimeOfDay, simRate, simSeconds, simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import { Inventory, toggleLight } from '@skelly/engine/inventory';
 import { Rng } from '@skelly/engine/math';
 import { compareCodeUnits } from '@skelly/engine/packs';
@@ -53,6 +54,7 @@ import {
   bodyOverlapsBlock,
   makeScale,
   raycast,
+  SitePower,
   type SolidAt,
   stepBody,
   type Vec3,
@@ -66,6 +68,7 @@ import { ragdollConfig } from '../src/product/ragdoll.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { SnapshotSite } from './fixtures/snapshotSite.ts';
 import { sunExposedAt } from './fixtures/sunOracle.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
@@ -112,6 +115,7 @@ const player = (
   lit,
   lightSeenFrom: 40,
   eyeHeightMetres: 1.3,
+  chestHeightMetres: FIXTURE_CHEST_METRES,
   stance: crouching ? 'crouching' : 'standing',
 });
 const senses = (
@@ -2347,17 +2351,71 @@ describe('shambler scenarios', () => {
     expect(f.horde()).toMatchObject({ mode: 'noise', target: moved.pos });
   });
 
+  it('turns a horde toward a running fuel generator and ignores a stopped one', () => {
+    const f = hordeSoundFixture();
+    const type = 'fixture_generator';
+    const generatorRegistry = {
+      ...registry,
+      powerDevices: new Map([
+        [
+          type,
+          {
+            id: type,
+            kind: 'generator' as const,
+            priority: 0,
+            outputWatts: 1000,
+            burnLitresPerGameHour: 1,
+            hum: { sound: 'fixture_hum', radiusMetres: hordeHearingRadiusMetres / SHAMBLER.agent!.hearing },
+          },
+        ],
+      ]),
+      furniture: new Map([
+        ...registry.furniture,
+        [
+          type,
+          {
+            ...registry.furniture.values().next().value!,
+            id: type,
+            power: { device: type, fuelLitres: 10, enabled: false },
+          },
+        ],
+      ]),
+    };
+    // One generator on each side of the horde, each its own grid, both within near hearing.
+    const [running, stopped] = [f.nearMetres, -f.nearMetres].map(
+      (x, index): PlacedPowerDevice => ({ type, pos: [x / BLOCK_SIZE, 1, 0], grid: `fixture-${index}` }),
+    );
+    const power = new SitePower({
+      registry: generatorRegistry,
+      devices: [running!, stopped!],
+      clock: BASE_CLOCK,
+      cycle: DAY_CYCLE,
+      blockSize: BLOCK_SIZE,
+    });
+    const id = ({ type: piece, pos }: PlacedPowerDevice) => power.placedControl({ type: piece, pos })!.id;
+
+    f.hear(power.sounds());
+    f.tick();
+    expect(f.horde().mode).not.toBe('noise');
+
+    power.network.setEnabled(simTimestamp(f.nowSimSeconds()), id(running!), true);
+    f.hear(power.sounds());
+    f.tick();
+    expect(f.horde()).toMatchObject({ mode: 'noise', followed: { source: id(running!) } });
+    expect(f.horde().target[0]).toBeGreaterThan(0);
+  });
+
   it('gets a horde used to a hum it reached with nothing to attack, and still answers a new sound', () => {
     const f = hordeSoundFixture();
     const hum = f.soundAt('fixture-plant', [f.nearMetres, 0]);
     const { hordeStrayRadiusMetres, stimulusMemorySimSeconds } = SHAMBLER.agent!;
     f.hear([hum]);
     f.tick();
-    expect(f.horde()).toMatchObject({ mode: 'noise', heard: { tier: 'near', source: hum.key } });
+    expect(f.horde()).toMatchObject({ mode: 'noise', followed: { tier: 'near', source: hum.key } });
     expect(f.walkUntil(f.nearMetres, () => f.horde().mode !== 'noise')).toBe(true);
     const used = f.horde();
     expect(used).toMatchObject({ mode: 'stray', habituated: [{ source: hum.key }] });
-    expect(used.heard).toBeUndefined();
+    expect(used.followed).toBeUndefined();
 
     // Longer than the horde remembers a stimulus, so ignoring the hum cannot come from memory alone.
     const untilSimSeconds = f.nowSimSeconds() + stimulusMemorySimSeconds;
@@ -2375,7 +2433,7 @@ describe('shambler scenarios', () => {
     const shout = f.soundAt('fixture-shout', [x * BLOCK_SIZE, z * BLOCK_SIZE + f.nearMetres]);
     f.hear([hum, shout]);
     f.tick();
-    expect(f.horde()).toMatchObject({ mode: 'noise', heard: { source: shout.key } });
+    expect(f.horde()).toMatchObject({ mode: 'noise', followed: { source: shout.key } });
   });
 
   it('draws a horde that hears a hum from inside its arrival radius all the way in before it gets used to it', () => {
@@ -2427,7 +2485,7 @@ describe('shambler scenarios', () => {
     f.hear([hum]);
     f.tick();
     // A restarted source within arrival range can be heard and settled in the same pass.
-    expect(f.horde().heard?.source ?? f.horde().habituated.find(({ source }) => source === hum.key)?.source).toBe(
+    expect(f.horde().followed?.source ?? f.horde().habituated.find(({ source }) => source === hum.key)?.source).toBe(
       hum.key,
     );
   });
@@ -2540,14 +2598,14 @@ describe('shambler scenarios', () => {
     f.hear([source]);
     f.tick();
     const committed = f.horde();
-    expect(committed).toMatchObject({ mode: 'noise', heard: { tier: 'far', source: source.key } });
+    expect(committed).toMatchObject({ mode: 'noise', followed: { tier: 'far', source: source.key } });
 
     f.hear([]);
     f.tickAt(f.nowSimSeconds() + SHAMBLER.agent!.stimulusMemorySimSeconds);
-    expect(f.horde()).toMatchObject({ mode: 'noise', target: committed.target, heard: committed.heard });
+    expect(f.horde()).toMatchObject({ mode: 'noise', target: committed.target, followed: committed.followed });
     expect(f.walkUntil(metres(f.center(), committed.target), () => f.horde().mode !== 'noise')).toBe(true);
     expect(f.horde().mode).toBe('stray');
-    expect(f.horde().heard).toBeUndefined();
+    expect(f.horde().followed).toBeUndefined();
   });
 
   it('walks a far waypoint on by hearing again instead of getting used to a source it hears only far', () => {
@@ -2556,14 +2614,14 @@ describe('shambler scenarios', () => {
     f.hear([source]);
     f.tick();
     const committed = f.horde();
-    expect(committed).toMatchObject({ mode: 'noise', heard: { tier: 'far' } });
+    expect(committed).toMatchObject({ mode: 'noise', followed: { tier: 'far' } });
 
     expect(f.walkUntil(metres(f.center(), committed.target), () => f.horde().mode !== 'noise')).toBe(true);
     // The waypoint must still lie beyond near hearing, or this would test getting used to a near source instead.
     expect(metres(f.center(), source.pos)).toBeGreaterThan(2 * f.nearMetres);
     expect(f.horde().habituated.map(({ source: used }) => used)).not.toContain(source.key);
     f.tick();
-    expect(f.horde()).toMatchObject({ mode: 'noise', heard: { source: source.key } });
+    expect(f.horde()).toMatchObject({ mode: 'noise', followed: { source: source.key } });
   });
 
   it('keeps a committed far approach when other far sounds are heard', () => {
@@ -2572,12 +2630,12 @@ describe('shambler scenarios', () => {
     f.hear([committedSource]);
     f.tick();
     const committed = f.horde();
-    expect(committed).toMatchObject({ mode: 'noise', heard: { tier: 'far' } });
+    expect(committed).toMatchObject({ mode: 'noise', followed: { tier: 'far' } });
 
     const otherSource = f.soundAt('fixture-other-far-engine', [0, f.farMetres]);
     f.hear([committedSource, otherSource]);
     f.tick();
-    expect(f.horde()).toMatchObject({ mode: 'noise', target: committed.target, heard: committed.heard });
+    expect(f.horde()).toMatchObject({ mode: 'noise', target: committed.target, followed: committed.followed });
   });
 
   it('turns a committed far approach toward a near sound', () => {
@@ -2585,7 +2643,7 @@ describe('shambler scenarios', () => {
     const farSource = f.soundAt('fixture-far-engine', [f.farMetres, 0]);
     f.hear([farSource]);
     f.tick();
-    expect(f.horde()).toMatchObject({ mode: 'noise', heard: { tier: 'far' } });
+    expect(f.horde()).toMatchObject({ mode: 'noise', followed: { tier: 'far' } });
 
     const nearSource = f.soundAt('fixture-near-engine', [0, f.nearMetres]);
     f.hear([farSource, nearSource]);
@@ -2593,7 +2651,7 @@ describe('shambler scenarios', () => {
     expect(f.horde()).toMatchObject({
       mode: 'noise',
       target: nearSource.pos,
-      heard: { tier: 'near', source: nearSource.key },
+      followed: { tier: 'near', source: nearSource.key },
     });
   });
 

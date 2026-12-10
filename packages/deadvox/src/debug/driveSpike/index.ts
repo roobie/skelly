@@ -1,9 +1,10 @@
 import { getBuildRevision } from '@skelly/engine/packs';
 import { playerTuning } from '@skelly/engine/sim';
 import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
-import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
+import { countText, decimalText, hundredthsText, percentText } from '@skelly/engine/text';
 import {
   type CarriedVehicle,
+  type DriveReading,
   NEUTRAL_GEAR,
   REVERSE_GEAR,
   type VehicleInstance,
@@ -20,7 +21,7 @@ import { type CarModel, carModelOf, type ParkedPlacement, parkedPlacementOf } fr
 import { CarRest } from './carRest.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, driverEyeOf } from './driveCamera.ts';
-import { DriveControls, type DriveKeys } from './driveControls.ts';
+import { DRIVE_KEYS, DriveControls, type DriveKeys } from './driveControls.ts';
 import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
 import { driverHipsOf, driverSeatAt } from './driverSeat.ts';
 import { atan2Of } from './exactTrig.ts';
@@ -123,6 +124,8 @@ export interface DriveSpike {
   toggleLookAhead: () => void;
   /** Handles a key of the debug-driving context; false for any other action. */
   handleAction: (action: string) => boolean;
+  /** Handles the release of a debug-driving key that acts on its release; false for any other action. */
+  handleRelease: (action: string) => boolean;
   /** Turns the driver's free look by pointer movement in pixels while the player drives. */
   look: (movementX: number, movementY: number) => void;
   /** Steps the spike on the simulation clock; call once per drawn frame, after the simulation has stepped. */
@@ -144,28 +147,6 @@ export interface DriveSpike {
   readonly seat: FigureSeat | undefined;
 }
 
-const DRIVE_KEYS = {
-  throttle: 'debug.drive-throttle',
-  brake: 'debug.drive-brake',
-  left: 'debug.drive-steer-left',
-  right: 'debug.drive-steer-right',
-  handbrake: 'debug.drive-handbrake',
-  starter: 'debug.drive-starter',
-} as const satisfies Record<keyof DriveKeys, string>;
-
-const GEAR_ACTION_PREFIX = 'debug.drive-gear.';
-
-/** The gear a driving key asks the box for, or undefined for any other action. */
-const shiftOf = (action: string): number | undefined => {
-  if (action === 'debug.drive-gear-reverse') {
-    return REVERSE_GEAR;
-  }
-  if (action === 'debug.drive-gear-neutral') {
-    return NEUTRAL_GEAR;
-  }
-  return action.startsWith(GEAR_ACTION_PREFIX) ? Number(action.slice(GEAR_ACTION_PREFIX.length)) : undefined;
-};
-
 /** The gear as the readout names it. */
 const gearText = (gear: number): string => {
   if (gear === REVERSE_GEAR) {
@@ -173,6 +154,13 @@ const gearText = (gear: number): string => {
   }
   return gear === NEUTRAL_GEAR ? 'N' : countText(gear);
 };
+
+/** What the readout says of the drive: the gear, the range on a build with two, and the engine's speed. */
+const driveTexts = ({ gear, range, stalled, revs }: DriveReading): string[] => [
+  `gear ${gearText(gear)}`,
+  ...(range ? [`range ${range}`] : []),
+  stalled ? 'stalled' : `${countText(revs)} rpm`,
+];
 
 /**
  * The drive spike's one entry: a Rapier world beside the game's, fed from the simulation's terrain and parked
@@ -396,8 +384,21 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       hooks.showNotice('Lap recording dropped');
     } else if (recorder.kind === 'replaying') {
       hooks.showNotice('Replay stopped');
+      // The driver takes over from the replayed input with the pedal closed and the wheel centred, as when a lap runs out.
+      controls.reset();
     }
     recorder = IDLE;
+  };
+
+  /** The readout's driveline and throttle parts. */
+  const driveText = (spike: SpikeWorld): string[] => {
+    const drive = spike.driveReading();
+    return [
+      ...(drive ? driveTexts(drive) : []),
+      `throttle ${percentText(spike.driveInput.throttle * 100)}`,
+      // A replayed lap's throttle is its recorded opening, which the setting does not shape.
+      ...(recorder.kind === 'replaying' ? [] : [`setting ${percentText(controls.throttleSettingPercent)}`]),
+    ];
   };
 
   const recorderText = (): string => {
@@ -585,6 +586,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       await rapier.awaitRapier();
       restartAt(take(build), lap.start);
       recorder = { kind: 'replaying', lap, at: 0 };
+      controls.replay();
       driving = true;
       hooks.showNotice(`Replaying a lap on ${contact} over ${surface}`);
     },
@@ -616,13 +618,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         reset();
       } else if (action === 'debug.drive-camera') {
         cycleCamera();
-      } else if (shiftOf(action) === undefined) {
-        // The held keys are read on each step, so their presses need nothing more.
-        return Object.values(DRIVE_KEYS).includes(action as (typeof DRIVE_KEYS)[keyof DriveKeys]);
       } else {
-        controls.shift(shiftOf(action)!);
+        return controls.press(action);
       }
       return true;
+    },
+    handleRelease(action) {
+      return controls.release(action);
     },
     toggleWireframe() {
       wireframe.shown = !wireframe.shown;
@@ -682,10 +684,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       const wheels = world.wheelPoses();
       const solver = world.meanSolverRealMs;
-      const drive = world.driveReading();
       return [
         `${decimalText(pose.speed)} m/s`,
-        ...(drive ? [`gear ${gearText(drive.gear)}`, drive.stalled ? 'stalled' : `${countText(drive.revs)} rpm`] : []),
+        ...driveText(world),
         `wheels ${countText(wheels.filter(({ inContact }) => inContact).length)}/${countText(wheels.length)}`,
         `solver ${solver === undefined ? '-' : hundredthsText(solver)} ms`,
         camera.mode,

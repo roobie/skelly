@@ -4,7 +4,11 @@ import type { saveTestHandle } from '../../src/saveTestHandle.ts';
 
 interface FixtureWindow extends Window {
   skellySaveTest?: ReturnType<typeof saveTestHandle>;
-  skellyPlayTest?: { captureSnapshot: () => Readonly<SaveSnapshot> };
+  skellyPlayTest?: {
+    captureSnapshot: () => Readonly<SaveSnapshot>;
+    worldLoading: { readonly ready: boolean };
+    session: { sim: { hurt: (amount: number, cause: string) => void } };
+  };
 }
 const wait = async (ready: () => boolean): Promise<void> => {
   const deadline = performance.now() + 60_000;
@@ -20,11 +24,14 @@ const setup = async (): Promise<void> => {
   const target = new URL('/', location.href);
   target.searchParams.set('save-test', '1');
   target.searchParams.set('play-test', '1');
+  if (new URL(location.href).searchParams.get('render') === '0') {
+    target.searchParams.set('render', '0');
+  }
   target.searchParams.set(
     'save-backend',
     new URL(location.href).searchParams.get('backend') === 'opfs' ? 'opfs' : 'indexeddb',
   );
-  target.hash = writeHash({ debug: true, save: true, seed: 1 });
+  target.hash = writeHash({ debug: true, save: true, seed: 1, radius: 32 });
   const frame = document.getElementById('game') as HTMLIFrameElement;
   const singleWorld = frame.dataset.singleWorld === 'true';
   target.searchParams.set('start-mod', frame.dataset.startMod ?? 'skelly.deadvox.scenario.look-world-saves');
@@ -47,7 +54,11 @@ const setup = async (): Promise<void> => {
   if (!confirm.hidden) {
     frame.contentDocument!.getElementById('save-replace-confirm')!.click();
   }
-  await wait(() => game.skellyPlayTest !== undefined);
+  await wait(() => game.skellyPlayTest?.worldLoading.ready === true);
+  if (frame.dataset.deadWorld === 'true') {
+    game.skellyPlayTest!.session.sim.hurt(9999, 'Saved world entry fixture');
+    await wait(() => frame.contentDocument!.getElementById('death')!.hidden === false);
+  }
   const snapshot = game.skellyPlayTest!.captureSnapshot();
   const identity = await handle.identity();
   const { worldOptions } = handle.saveState();

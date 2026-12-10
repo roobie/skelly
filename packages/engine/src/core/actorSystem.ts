@@ -97,12 +97,14 @@ import { advanceActorFootsteps, initialActorFootstepClock } from './footsteps.ts
 import { carveAround, centralCell, fleshHit, type MissingFlesh, missingFlesh } from './fusedMassCarving.ts';
 import { FUSED_MASS_FIGURE_SEED, type FusedMassFigure } from './fusedMassFigure.ts';
 import { FusedMassShape } from './fusedMassShape.ts';
+import { type HordeKind, hordeSpread } from './hordeSpread.ts';
 import { HUMANOID_REGION_NAMES } from './humanoidRegionNames.ts';
 import { restoreItem } from './items.ts';
 import { copySpentLights, lightSpotOf } from './lightMemory.ts';
 import type { MeleeMotion } from './meleeMotion.ts';
 import { resolveBodyStrike } from './meleeStrike.ts';
 import { modified } from './modifiers.ts';
+import { OccluderBoundsView, type VehicleOccluders } from './occluderBounds.ts';
 import {
   type Body,
   type BodyShape,
@@ -447,21 +449,14 @@ export interface ActorSystemOptions {
    */
   watchChunks?: (changed: (cx: number, cy: number, cz: number) => void) => () => void;
   /**
-   * The vehicle collection's revision and the solid boxes its physical occupancy derives
-   * (`src/core/vehicleProjection.ts`, `VehicleOccupancy`): the revision moves only on a discrete build, pose or
-   * open change, and the boxes that appear or vanish between revisions locate the change, so vehicle obstruction
-   * ends a wait only where it changed (#1957).
+   * The vehicles' solid boxes on the physical channel (`src/core/vehicleProjection.ts`, `VehicleOccupancy`), read
+   * through the occluder cursor the light caches share, so vehicle obstruction ends a wait only where it changed
+   * (#1957).
    */
-  vehicleObstruction?: {
-    version: () => number;
-    boxes: () => readonly { min: Readonly<Vec3>; max: Readonly<Vec3> }[];
-  };
+  vehicleObstruction?: VehicleOccluders;
 }
 
 const FUSED_MASS_MEMBER_REGION = /^(member\.\d+)\./;
-
-const vehicleBoxKey = (box: { min: Readonly<Vec3>; max: Readonly<Vec3> }): string =>
-  `${box.min.join(',')}|${box.max.join(',')}`;
 
 const posedRegionsForActor = ({
   id,
@@ -521,11 +516,12 @@ const OBSTACLE_LOOKAHEAD_METRES = 0.7;
 const spitOrigin = (actor: Actor, id: EntityId, scene: ActorPoseScene): Vec3 =>
   posedMouth({ ...actorPoseInputFor(actor, id, scene), spitProgress: 1 });
 
-/** The chest follows the stance through the eye height, so crouching behind low cover lowers the spit's target. */
-const spitChest = (player: PlayerSense, tuning: SenseDef, blockSize: number): Vec3 => {
-  const metres = player.eyeHeightMetres * tuning.chestEyeFraction;
-  return [player.pos[0], player.pos[1] + metres / blockSize, player.pos[2]];
-};
+/** The chest follows the stance, so crouching behind low cover lowers the spit's target. */
+const spitChest = (player: PlayerSense, blockSize: number): Vec3 => [
+  player.pos[0],
+  player.pos[1] + player.chestHeightMetres / blockSize,
+  player.pos[2],
+];
 
 /** The mouth-to-chest line at release, by the same rule as a melee strike. */
 const spitLineClear = (origin: Vec3, chest: Vec3, isSolid: RayAt): boolean => clearLine(origin, chest, isSolid);
@@ -698,7 +694,7 @@ export class ActorSystem {
     }
   }
 
-  private readonly agentHorde: AgentHorde;
+  protected readonly agentHorde: AgentHorde;
 
   private readonly agent: AgentController;
 
@@ -769,6 +765,11 @@ export class ActorSystem {
     this.options.watchChunks?.((cx, cy, cz) => {
       this.changedChunks.set(`${cx},${cy},${cz}`, [cx, cy, cz]);
     });
+    if (options.vehicleObstruction) {
+      this.vehicleBoxes = new OccluderBoundsView(options.vehicleObstruction);
+      // What already stands when the system is built is no change, so a loaded save's waits survive the first sync.
+      this.vehicleBoxes.record();
+    }
   }
 
   readonly shapeOf: ShapeOf = (body) =>
@@ -996,7 +997,7 @@ export class ActorSystem {
           mode: horde.mode,
           roamTimer: horde.roamTimer,
           riledUntilSimSeconds: horde.riledUntilSimSeconds,
-          ...(horde.heard === undefined ? {} : { heard: { ...horde.heard } }),
+          ...(horde.followed === undefined ? {} : { followed: { ...horde.followed } }),
           ...(horde.approach === undefined ? {} : { approach: { ...horde.approach } }),
           habituated: horde.habituated.map((habituation) => ({ ...habituation })),
           lastNoiseId: horde.lastNoiseId,
@@ -1225,6 +1226,7 @@ export class ActorSystem {
     this.volleys = cast.volleys;
     this.projectiles = cast.projectiles;
     this.restoreHordes(state, resolveType);
+    this.agentHorde.indexMembers();
     for (const [, actor] of this.store.entries()) {
       if (actor.agent?.hordeId !== undefined) {
         const horde = this.agentHorde.hordes.get(actor.agent.hordeId)?.state;
@@ -1348,6 +1350,36 @@ export class ActorSystem {
   }
 
   addHorde(id: string, type: ActorDef, center: Vec3, count: number): void {
+    this.assertHordeFree(id, type, count, center);
+    this.placeHorde(id, type, center, hordeSpread([{ type, count }], this.options.blockSize)[0]!);
+  }
+
+  /** A horde sent from `center` to `target`, which also becomes its last attention. */
+  releaseHorde(id: string, type: ActorDef, { center, count, target }: { center: Vec3; count: number; target: Vec3 }) {
+    this.addHorde(id, type, center, count);
+    this.sendHorde(id, target);
+  }
+
+  /**
+   * One release of several kinds: each kind is its own horde, `<id>:<index>` in the given order, all spread on one
+   * spiral from `center` and sent to `target`. A horde has one type, whose tuning drives it, so kinds keep their own
+   * pace. See `packages/deadvox/DESIGN.md`, "Scenario events".
+   */
+  releaseHordes(id: string, kinds: readonly HordeKind[], { center, target }: { center: Vec3; target: Vec3 }): void {
+    if (kinds.length === 0) {
+      throw new Error(`Horde release ${id} has no members`);
+    }
+    kinds.forEach(({ type, count }, index) => {
+      this.assertHordeFree(`${id}:${index}`, type, count, center);
+    });
+    const offsets = hordeSpread(kinds, this.options.blockSize);
+    kinds.forEach(({ type }, index) => {
+      this.placeHorde(`${id}:${index}`, type, center, offsets[index]!);
+      this.sendHorde(`${id}:${index}`, target);
+    });
+  }
+
+  private assertHordeFree(id: string, type: ActorDef, count: number, center: Vec3): void {
     if (
       !(type.agent && id) ||
       this.agentHorde.hordes.has(id) ||
@@ -1357,6 +1389,9 @@ export class ActorSystem {
     ) {
       throw new Error(`Invalid or duplicate horde ${id}`);
     }
+  }
+
+  private placeHorde(id: string, type: ActorDef, center: Vec3, offsets: readonly Vec3[]): void {
     const state = {
       id,
       type: type.id,
@@ -1369,27 +1404,19 @@ export class ActorSystem {
     };
     const rng = Rng.stream(this.options.seed ?? 0, `horde:${id}`);
     this.agentHorde.hordes.set(id, { state, rng });
-    const { innerMetres, stepMetres } = type.agent.hordeSpacing;
-    for (let index = 0; index < count; index++) {
-      const angle = index * Math.PI * (3 - Math.sqrt(5));
-      const radiusMetres = innerMetres + stepMetres * Math.sqrt(index);
-      const offset: Vec3 = [
-        (Math.cos(angle) * radiusMetres) / this.options.blockSize,
-        0,
-        (Math.sin(angle) * radiusMetres) / this.options.blockSize,
-      ];
+    for (const offset of offsets) {
       const position: Vec3 = [center[0] + offset[0], center[1], center[2] + offset[2]];
-      const member = this.store.get(this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]]))!;
+      const memberId = this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]]);
+      const member = this.store.get(memberId)!;
       member.agent!.hordeId = id;
-      member.agent!.hordeOffset = offset;
+      member.agent!.hordeOffset = copy(offset);
       member.agent!.home = copy(position);
       member.body.onGround = true;
+      this.agentHorde.join(memberId, member);
     }
   }
 
-  /** A horde sent from `center` to `target`, which also becomes its last attention. */
-  releaseHorde(id: string, type: ActorDef, { center, count, target }: { center: Vec3; count: number; target: Vec3 }) {
-    this.addHorde(id, type, center, count);
+  private sendHorde(id: string, target: Vec3): void {
     const horde = this.agentHorde.hordes.get(id)!.state;
     horde.attention = copy(target);
     horde.target = copy(target);
@@ -1600,38 +1627,9 @@ export class ActorSystem {
     this.changedChunks.clear();
   }
 
-  /** Boxes of vehicle obstruction that appeared or vanished since the collection's revision last moved. */
+  /** Boxes of vehicle obstruction that left or arrived since the last sync, their old and new bounds alike. */
   private changedVehicleBoxes(boxes: { min: Vec3; max: Vec3 }[]): void {
-    const vehicles = this.options.vehicleObstruction;
-    if (!vehicles) {
-      return;
-    }
-    const version = vehicles.version();
-    if (this.vehiclesAt === undefined) {
-      // The first sync baselines what already stands: nothing has changed since the system was built.
-      this.vehiclesAt = version;
-      this.vehicleBoxes = new Set(vehicles.boxes().map((box) => vehicleBoxKey(box)));
-      return;
-    }
-    if (this.vehiclesAt === version) {
-      return;
-    }
-    this.vehiclesAt = version;
-    const keys = new Set<string>();
-    for (const box of vehicles.boxes()) {
-      const key = vehicleBoxKey(box);
-      keys.add(key);
-      if (!this.vehicleBoxes.has(key)) {
-        boxes.push({ min: [...box.min], max: [...box.max] });
-      }
-    }
-    for (const gone of this.vehicleBoxes) {
-      if (!keys.has(gone)) {
-        const [min, max] = gone.split('|').map((axis) => axis.split(',').map(Number) as Vec3) as [Vec3, Vec3];
-        boxes.push({ min, max });
-      }
-    }
-    this.vehicleBoxes = keys;
+    this.vehicleBoxes?.refresh(({ min, max }) => boxes.push({ min: [...min], max: [...max] }));
   }
 
   /** `changed` undefined means an owner lost its change history, so every waiting actor probes anew. */
@@ -1667,8 +1665,7 @@ export class ActorSystem {
   }
 
   private standingAt: number | undefined;
-  private vehiclesAt: number | undefined;
-  private vehicleBoxes = new Set<string>();
+  private readonly vehicleBoxes: OccluderBoundsView | undefined;
   /** Chunk coordinates awaiting the next obstruction sync, keyed by chunk: repeats coalesce to one entry. */
   private readonly changedChunks = new Map<string, Vec3>();
 
@@ -1938,7 +1935,7 @@ export class ActorSystem {
       if (actor.spitWindup > 0) {
         return;
       }
-      const chest = spitChest(player, this.options.tuning, blockSize);
+      const chest = spitChest(player, blockSize);
       const origin = spitOrigin(actor, scratch.id, this.poseScene);
       if (!spitLineClear(origin, chest, this.options.rayCells ?? isSolid)) {
         return;
@@ -2079,15 +2076,17 @@ export class ActorSystem {
     }
     const player = this.options.player();
     const classified = this.classifyTiers(player);
-    const entries = selection === 'active' ? classified.filter(([, actor]) => actor.tier === 'active') : classified;
+    const selected = selection === 'active' ? classified.filter(([, actor]) => actor.tier === 'active') : classified;
     if (this.frozen) {
-      this.tickFrozen(dt, entries);
+      this.tickFrozen(dt, selected);
       return;
     }
     this.syncObstructionChanges();
     this.tickAcidPuddles(dt, player);
     this.tickAcidGlobs(dt, player);
     this.tickCastVolleys(dt, player);
+    // Acid and shots can kill; a dead actor must not go on to perceive, chase, move, attack or push bodies aside.
+    const entries = selected.filter(([id, actor]) => this.store.get(id) === actor);
     const dayState = this.options.dayPhase();
     const { blockSize, isSolid } = this.options;
     const groundedAtTickStart = new Map<Actor, boolean>();
@@ -2950,20 +2949,28 @@ export class ActorSystem {
     const incapacitated =
       actor.type.model !== 'fused-mass' && region === 'torso' && healthAfter === 0 && actor.regions.head! > 0;
     if (incapacitated && !actor.incapacitated) {
-      actor.incapacitated = true;
-      actor.horizontalSpeed = 0;
-      actor.attackWait = 0;
-      actor.attackWindup = 0;
-      actor.body.vel[0] = 0;
-      actor.body.vel[2] = 0;
-      this.options.onIncapacitated?.(id, actor);
+      this.incapacitate(id, actor);
     }
     if (killed) {
-      this.options.inventory?.retireActor(id, actor);
-      this.store.remove(id);
-      this.options.onDeath?.(id, actor);
+      this.die(id, actor);
     }
     return incapacitated;
+  }
+
+  /**
+   * The one way play puts an actor down; the debug ragdoll sweep sets the flag on its hordeless props itself. The
+   * body stays in the store with its identity and kit, but stops and leaves its horde's decisions, which a restore
+   * rebuilds by the same rule.
+   */
+  private incapacitate(id: EntityId, actor: Actor): void {
+    actor.incapacitated = true;
+    actor.horizontalSpeed = 0;
+    actor.attackWait = 0;
+    actor.attackWindup = 0;
+    actor.body.vel[0] = 0;
+    actor.body.vel[2] = 0;
+    this.agentHorde.leave(id, actor);
+    this.options.onIncapacitated?.(id, actor);
   }
 
   /**
@@ -2988,10 +2995,16 @@ export class ActorSystem {
       }
     }
     actor.regions.head = 0;
+    this.die(id, actor);
+    return undefined;
+  }
+
+  /** The one way an actor leaves the store, so the inventory retires its items and its horde loses the member. */
+  private die(id: EntityId, actor: Actor): void {
     this.options.inventory?.retireActor(id, actor);
     this.store.remove(id);
+    this.agentHorde.leave(id, actor);
     this.options.onDeath?.(id, actor);
-    return undefined;
   }
 
   private assertDeathAllowed(actor: Actor): void {

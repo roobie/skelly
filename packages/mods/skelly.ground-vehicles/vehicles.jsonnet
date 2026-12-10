@@ -63,11 +63,13 @@ local automatic(box) = box + {
 };
 // A four-wheel-drive build's gearbox also divides the drive between its front and rear shafts, in the gearbox's own
 // model, as the release has no transfer case for it. The case has no differential, so the two shafts turn together and
-// an axle that loses its grip cannot take the drive from the one that holds.
-local withTransferCase(box) = box + {
+// an axle that loses its grip cannot take the drive from the one that holds. `lowRange` is for a build whose real case
+// has two speeds. It is the real low gear over the real high one, not the low gear itself, because the high range is
+// direct here and the final drives already carry what a real case's high gear adds.
+local withTransferCase(box, lowRange=null) = box + {
   id: box.id + '_4wd',
   name: box.name + ' with transfer case',
-  vehicle+: { split: { front: 0.5, rear: 0.5 }, coupled: true },
+  vehicle+: { split: { front: 0.5, rear: 0.5 }, coupled: true, [if lowRange != null then 'lowRange']: lowRange },
 };
 local gearboxInline = gearbox('gearbox_inline', 'Inline gearbox', [4, 3], { ratios: [2.9, 1.9, 1.4, 1.0, 0.8], reverseRatio: 2.6 } + byHand);
 local gearboxTruck = gearbox('gearbox_truck', 'Truck gearbox', [4, 3], { ratios: [4.8, 2.7, 1.6, 1.0, 0.75], reverseRatio: 4.4 } + byHandHeavy);
@@ -351,7 +353,7 @@ local lightTacticalVehicle = releasedFittings(tacticalSites, tacticalSupports, '
   front_prop_shaft: { from: 'gearbox', output: 'front' },
   rear_axle: { from: 'rear_prop_shaft' },
   front_axle: { from: 'front_prop_shaft' },
-}, parts={ gearbox: 'gearbox_truck_4wd' });
+}, parts={ gearbox: 'gearbox_truck_4wd', fuel_tank: 'light_tactical_vehicle_fuel_tank' });
 // The tracked fighting vehicle's hull is welded plate, so its panels rest on the belly; the running gear hangs from
 // the hull on each side, and each track rests on the sprocket, idler and road wheels it wraps. What a track rests on is
 // what it runs round, and resting on the driven sprocket is what makes it driven, so the supports say how the vehicle
@@ -809,10 +811,12 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       torqueCurve: [[850, 80], [2000, 100], [3500, 118], [5000, 110], [6000, 90]],
       brakingNm: 30,
       startSimSeconds: 0.8,
+      fuel: 'gasoline',
     }),
     gearbox('hatchback_gearbox', 'Hatchback gearbox', [3, 3], { ratios: [3.6, 2.05, 1.36, 1.0, 0.8], reverseRatio: 3.3 } + byHand),
     part('hatchback_radiator', 'Hatchback radiator', [10, 4], []),
-    part('hatchback_fuel_tank', 'Hatchback fuel tank', [5, 4], ['fuel']),
+    // A hatchback's tank, 40 to 50 L.
+    part('hatchback_fuel_tank', 'Hatchback fuel tank', [5, 4], ['fuel']) + vehicles.fuelTank(45, 'gasoline'),
     part('hatchback_exhaust', 'Hatchback exhaust', [12, 2], []),
     part('hatchback_dashboard', 'Hatchback dashboard', pileSize, ['structure']),
     part('hatchback_rear_seat', 'Hatchback rear seat', pileSize, ['seat']),
@@ -827,10 +831,12 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       torqueCurve: [[700, 380], [1200, 560], [1800, 640], [2400, 580], [2900, 430]],
       brakingNm: 110,
       startSimSeconds: 1.2,
+      fuel: 'diesel',
     }),
     gearbox('hoist_gearbox', 'Hoist truck gearbox', [4, 3], { ratios: [6.2, 3.5, 2.1, 1.35, 1.0, 0.78], reverseRatio: 5.6 } + byItself),
     part('hoist_prop_shaft', 'Truck prop shaft', [12, 1], []),
-    part('hoist_fuel_tank', 'Truck fuel tank', [8, 4], ['fuel']),
+    // A truck-mounted crane's tank, 250 to 400 L.
+    part('hoist_fuel_tank', 'Truck fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
     part('hoist_exhaust', 'Truck exhaust', [8, 2], []),
     part('hoist_radiator', 'Truck radiator', [6, 6], []),
     part('hoist_cab_floor', 'Truck cab floor', pileSize, ['structure']),
@@ -903,6 +909,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       torqueCurve: [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]],
       brakingNm: 40,
       startSimSeconds: 0.8,
+      fuel: 'gasoline',
     }),
     engine('engine_v8_petrol', 'V8 petrol engine', [8, 6], voices.engines.petrolV8, {
       idleRevs: 750,
@@ -910,13 +917,19 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       torqueCurve: [[750, 300], [2000, 400], [3500, 460], [5000, 430], [6200, 330]],
       brakingNm: 75,
       startSimSeconds: 0.8,
+      fuel: 'gasoline',
     }),
     part('exhaust_car', 'Car exhaust', [10, 2], []),
     part('exhaust_small', 'Twin exhaust', [4, 2], []),
     frontStrut,
-    part('fuel_tank_car', 'Car fuel tank', [6, 3], ['fuel']),
+    // A full-size car's tank, 55 to 70 L; only full-size cars may share it.
+    part('fuel_tank_car', 'Car fuel tank', [6, 3], ['fuel']) + vehicles.fuelTank(65, 'gasoline'),
+    // A light tactical vehicle's tank, 80 to 100 L, holding more in the car tank's model.
+    part('light_tactical_vehicle_fuel_tank', 'Tactical vehicle fuel tank', [6, 3], ['fuel'])
+    + vehicles.fuelTank(95, 'diesel') + { model: 'fuel_tank_car' },
     gearboxInline,
-    withTransferCase(gearboxInline),
+    // The classic 4x4's case, after the LT230 of the upright British 4x4s it is drawn from.
+    withTransferCase(gearboxInline, lowRange=3.32 / 1.22),
     gearboxTransaxle,
     automatic(gearboxTransaxle),
     part('muscle_car_bonnet', 'Muscle car bonnet', pileSize, ['protection'], opening=opens.lid),
@@ -974,9 +987,11 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       torqueCurve: [[750, 260], [1400, 380], [2200, 420], [3000, 360], [3600, 280]],
       brakingNm: 90,
       startSimSeconds: 1.2,
+      fuel: 'diesel',
     }),
     gearboxTruck,
-    withTransferCase(gearboxTruck),
+    // The light tactical vehicle's case, after the NP242 of the HMMWV, whose high range is direct.
+    withTransferCase(gearboxTruck, lowRange=2.72),
     part('radiator_van', 'Van radiator', [8, 4], []),
     part('exhaust_military', 'Military exhaust', [10, 2], []),
     part('marker_lamp', 'Marker lamp', [2, 1], ['light']),
@@ -1005,6 +1020,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       torqueCurve: [[700, 1400], [1200, 2100], [1800, 2400], [2200, 2200], [2600, 1700]],
       brakingNm: 300,
       startSimSeconds: 1.2,
+      fuel: 'diesel',
     }),
     part('alternator_heavy', 'Heavy alternator', [2, 3], []),
     part('starter_motor_heavy', 'Heavy starter motor', [4, 2], []),
@@ -1013,7 +1029,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('drive_belt_heavy', 'Heavy drive belt', [8, 6], []),
     part('radiator_truck', 'Heavy radiator', [9, 6], []),
     gearbox('cv9040_transmission', 'Fighting vehicle transmission', pileSize, { ratios: [4.2, 2.5, 1.6, 1.0], reverseRatio: 4.0 } + byItself),
-    part('cv9040_fuel_tank', 'Fighting vehicle fuel tank', [10, 3], ['fuel']),
+    // One of a tracked fighting vehicle's pair of tanks, 450 to 600 L between them.
+    part('cv9040_fuel_tank', 'Fighting vehicle fuel tank', [10, 3], ['fuel']) + vehicles.fuelTank(260, 'diesel'),
     part('cv9040_ammo_rack', 'Fighting vehicle ammo rack', [6, 6], ['storage']),
     part('cv9040_driver_hatch', 'Driver hatch', [6, 6], ['entry', 'protection'], opening=opens.hatch),
     part('cv9040_troop_hatch', 'Troop hatch', [6, 6], ['entry', 'protection'], opening=opens.hatch),
@@ -1041,13 +1058,15 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       torqueCurve: [[700, 280], [1800, 360], [3000, 400], [4200, 370], [5200, 290]],
       brakingNm: 70,
       startSimSeconds: 0.8,
+      fuel: 'gasoline',
     }),
     part('alternator_light', 'Alternator', [2, 3], []),
     part('starter_motor_light', 'Starter motor', [3, 2], []),
     part('air_box_light', 'Air box', [4, 3], []),
     part('fuel_pump_light', 'Fuel pump', [2, 2], []),
     part('drive_belt_light', 'Drive belt', [6, 4], []),
-    part('fuel_tank_van', 'Van fuel tank', [8, 4], ['fuel']),
+    // A 4x4's tank, 70 to 90 L.
+    part('fuel_tank_van', 'Van fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(75, 'gasoline'),
     part('spare_wheel_carrier', 'Spare wheel carrier', [6, 6], []),
     part('tow_hitch', 'Tow hitch', [3, 2], []),
     part('wheel_265_75r16', 'Wheel 265/75 R16', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
@@ -1061,11 +1080,13 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       torqueCurve: [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]],
       brakingNm: 40,
       startSimSeconds: 0.8,
+      fuel: 'gasoline',
     }),
     part('radiator_car_core', 'Radiator core', [8, 3], []),
     part('cooling_fan_light', 'Cooling fan', [4, 4], []),
     part('radiator_hose_light', 'Radiator hose', [4, 1], []),
-    part('fuel_tank_car_body', 'Saloon fuel tank', [6, 3], ['fuel']),
+    // A saloon's tank, 55 to 70 L.
+    part('fuel_tank_car_body', 'Saloon fuel tank', [6, 3], ['fuel']) + vehicles.fuelTank(60, 'gasoline'),
     part('fuel_filler_neck_light', 'Fuel filler neck', [3, 1], []),
     part('fuel_tank_car_strap', 'Fuel tank strap', [6, 1], ['structure']),
     part('exhaust_saloon_front_pipe', 'Exhaust front pipe', [4, 1], []),
@@ -1098,6 +1119,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       torqueCurve: [[700, 600], [1300, 900], [2000, 1000], [2700, 900], [3200, 700]],
       brakingNm: 160,
       startSimSeconds: 1.2,
+      fuel: 'diesel',
     }),
     gearboxHeavy,
     automatic(gearboxHeavy),
@@ -1108,7 +1130,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('wheel_military_22_5', 'Military wheel 22.5 in', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),
     part('apc_applique', 'Appliqué armour plate', pileSize, ['protection']),
     part('apc_bench', 'Troop bench', pileSize, ['seat']),
-    part('apc_fuel_tank', 'Troop carrier fuel tank', [8, 4], ['fuel']),
+    // A wheeled troop carrier's tank, 250 to 400 L.
+    part('apc_fuel_tank', 'Troop carrier fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
     part('steered_axle_heavy_bare', 'Heavy steered axle', [12, 4], ['steered', 'structure']),
     part('beam_axle_truck_bare', 'Heavy drive axle', [12, 3], ['structure']) + { vehicle+: { finalDrive: 5.6 } },
     engine('engine_i6_heavy_diesel', 'Heavy six-cylinder diesel engine', pileSize, voices.engines.dieselSix, {
@@ -1117,8 +1140,10 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       torqueCurve: [[650, 700], [1200, 1100], [1700, 1250], [2300, 1050], [2800, 800]],
       brakingNm: 220,
       startSimSeconds: 1.2,
+      fuel: 'diesel',
     }),
-    part('fuel_tank_truck', 'Heavy truck fuel tank', [9, 6], ['fuel']),
+    // A heavy truck's tank, 250 to 400 L.
+    part('fuel_tank_truck', 'Heavy truck fuel tank', [9, 6], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
     part('exhaust_long', 'Long exhaust', [12, 2], []),
     part('prop_shaft_long', 'Long prop shaft', [12, 1], []),
     part('wheel_295_80r22_5', 'Wheel 295/80 R22.5', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),

@@ -19,6 +19,7 @@ import { computeMenuState } from '@skelly/presentation/internal/ui/menuState.ts'
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
 import { fixtureBodySounds } from './fixtures/bodySounds.ts';
 import { firearmsSkillSource, playerInventorySource } from './fixtures/playerInventory.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { PLAYER } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import {
@@ -93,7 +94,13 @@ describe('authored readable text', () => {
     const { registry, issues } = admit(readable);
     expect(issues).toEqual([]);
     const inventory = new Inventory(registry);
-    const reach = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK });
+    const reach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    });
     const sim = new Simulation({ seed: 1 });
     const queue = new HandlingQueue(inventory);
     const shown: ReadRequest[] = [];
@@ -127,7 +134,13 @@ describe('authored readable text', () => {
   });
   it('requests a held regional map by its instance owner and coverage', () => {
     const inventory = new Inventory(BUNDLED_CONTENT.registry);
-    const reach = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK });
+    const reach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    });
     const shown: ReadRequest[] = [];
     const map = inventory.createRolled({ type: 'regional_map', count: 1, condition: 1, paperMap: { x: -1, z: 2 } });
     expect(inventory.add(map, { kind: 'hand', side: 'right' })).toBe(true);
@@ -156,7 +169,13 @@ describe('authored readable text', () => {
     const inventory = new Inventory(registry);
     const shown: ReadRequest[] = [];
     const owner = new Survival(new Simulation({ seed: 1 }), inventory, new HandlingQueue(inventory), {
-      reach: bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK }),
+      reach: bindReach({
+        chestHeightMetres: FIXTURE_CHEST_METRES,
+        inventory,
+        position: [0, 0, 0],
+        blockSize: 0.5,
+        clock: BASE_CLOCK,
+      }),
       feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
       notice: () => undefined,
       readingLight: () => 'fixture darkness',

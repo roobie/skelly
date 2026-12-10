@@ -2,8 +2,16 @@ import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
+import type { Rect } from './site.ts';
 import type { SkyBlocker } from './skylight.ts';
-import { type PlacedFitting, placeFitting } from './vehicleBlueprint.ts';
+import { stowedMasses } from './stowage.ts';
+import {
+  type AssembledVehicle,
+  assembledVehicle,
+  loadVehicleBlueprint,
+  type PlacedFitting,
+  placeFitting,
+} from './vehicleBlueprint.ts';
 import type { VehicleInstance, VehicleInstances } from './vehicleInstances.ts';
 import {
   applyPose,
@@ -49,10 +57,50 @@ export interface VehiclePartProjection {
 export const yawForFacing = (facing: VehicleInstance['facing']): number =>
   ({ n: Math.PI / 2, e: Math.PI, s: -Math.PI / 2, w: 0 })[facing];
 
+/** The facings in the order a clockwise quarter turn seen from above steps them, which is the reverse of n, e, s, w. */
+const CLOCKWISE_FACINGS: readonly VehicleInstance['facing'][] = ['n', 'w', 's', 'e'];
+
+/** A facing carried by quarter turns clockwise seen from above, as a template's turn carries what stands on it. */
+export const turnedFacing = (facing: VehicleInstance['facing'], quarterTurns: number): VehicleInstance['facing'] =>
+  CLOCKWISE_FACINGS[(CLOCKWISE_FACINGS.indexOf(facing) + quarterTurns) % 4]!;
+
 /** A facing's yaw is a whole quarter turn, so its basis is exact and box edges stay on block boundaries. */
-const turned = (yaw: number, [x, , z]: Vec3): [number, number] => {
+const turned = (yaw: number, [x, , z]: Readonly<Vec3>): [number, number] => {
   const [cos, sin] = [Math.round(Math.cos(yaw)), Math.round(Math.sin(yaw))];
   return [cos * x + sin * z, cos * z - sin * x];
+};
+
+interface Parked {
+  readonly blueprint: string;
+  readonly position: Readonly<Vec3>;
+  readonly facing: VehicleInstance['facing'];
+}
+
+/** A blueprint's collision boxes parked at `position` with `facing`, in world metres, turned as a placed build's are. */
+export const parkedBoxes = (registry: Registry, { blueprint, position, facing }: Parked): ModelBox[] => {
+  const yaw = yawForFacing(facing);
+  return loadVehicleBlueprint(registry, blueprint).fittings.flatMap(({ collision }) =>
+    collision.map((box) =>
+      boundsOf(
+        boxCorners(box).map((corner): Vec3 => {
+          const [x, z] = turned(yaw, corner);
+          return [position[0] + x, position[1] + corner[1], position[2] + z];
+        }),
+      ),
+    ),
+  );
+};
+
+/** The ground a parked blueprint covers, in metres: the bounds of its collision. A site keeps it clear of what it grows or
+ * builds. */
+export const parkedOutline = (registry: Registry, vehicle: Parked): Rect => {
+  const boxes = parkedBoxes(registry, vehicle);
+  return {
+    x0: Math.min(...boxes.map(({ min }) => min[0])),
+    z0: Math.min(...boxes.map(({ min }) => min[2])),
+    x1: Math.max(...boxes.map(({ max }) => max[0])),
+    z1: Math.max(...boxes.map(({ max }) => max[2])),
+  };
 };
 
 const transformPoint = ({ position, yaw, mirror }: VehicleFittingTransform, [x, y, z]: Readonly<Vec3>): Vec3 => {
@@ -111,6 +159,14 @@ export const placedFittings = (registry: Registry, vehicle: VehicleInstance): re
       part: fitting.item.type,
       ...(fitting.item.cargo ? { cargo: fitting.item.cargo } : {}),
     }),
+  );
+
+/** The build as one rigid body at rest, as it stands now: its fittings and the kit stowed in them. */
+export const assembledBuild = (registry: Registry, vehicle: VehicleInstance): AssembledVehicle =>
+  assembledVehicle(
+    vehicle.blueprint ?? vehicle.placementKey,
+    placedFittings(registry, vehicle),
+    vehicle.fittings.flatMap((fitting) => stowedMasses(registry, fitting)),
   );
 
 const rigVehicle = (

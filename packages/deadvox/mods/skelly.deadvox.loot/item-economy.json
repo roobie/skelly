@@ -1165,6 +1165,12 @@
       "usage": ["Police"]
     },
     {
+      "id": "baseball_cap",
+      "notLoot": false,
+      "tiers": ["Tier1", "Tier2", "Tier3"],
+      "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
+    },
+    {
       "id": "gas_canister",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],
@@ -1415,6 +1421,12 @@
       "notLoot": false,
       "tiers": ["Tier2", "Tier3"],
       "usage": ["Military"]
+    },
+    {
+      "id": "power_cable",
+      "notLoot": false,
+      "tiers": ["Tier1", "Tier2", "Tier3"],
+      "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
       "id": "exciter_brush_set",
@@ -2000,6 +2012,12 @@
     },
     {
       "id": "fuel_tank_car",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "light_tactical_vehicle_fuel_tank",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -3380,6 +3398,12 @@
     },
     {
       "id": "military_cargo_truck_tilt",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "tandem_bogie",
       "notLoot": false,
       "tiers": [],
       "usage": []

@@ -429,6 +429,10 @@ export const FurnitureSchema = pipe(
     power: optional(
       strictObject({
         device: Id,
+        /**
+         * The fuel every piece of this type starts with, found or built; a type a recipe builds has none, so building
+         * never makes fuel (`src/core/content.ts`, `checkRecipeResult`).
+         */
         fuelLitres: pipe(
           NonNegative,
           check((value) => unitCount(value, POWER_UNITS.amount) !== undefined, 'fuel must be exact in power units'),

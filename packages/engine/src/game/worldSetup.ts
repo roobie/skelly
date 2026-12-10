@@ -35,7 +35,7 @@ import type { MesherSource } from './mesherProtocol.ts';
 import { RenderWorld } from './renderWorld.ts';
 import { type ChunkMeshSink, Streamer, type StreamerStats } from './streamer.ts';
 import type { TerrainWorkerSource } from './terrainProtocol.ts';
-import { buildDebugWeatheringTestSite } from './weatheringTestSite.ts';
+import { buildDebugWeatheringTestSite, DebugWeatheringTestSite } from './weatheringTestSite.ts';
 
 export interface WorldSetup extends ColumnSource {
   config: GameConfig;
@@ -79,9 +79,10 @@ const SCENARIO_SITES: Record<ScenarioKind, (options: ScenarioSiteOptions) => Sit
       throw new Error('Expected composedSite scenario');
     }
     const composed = composeLayout(seed, registry, scenario);
-    return new AuthoredSite(seed, registry, scale, composed.layout, {
-      authoredMarkers: scenario.population.authoredMarkers,
+    const layout = { ...composed.layout, authoredMarkers: scenario.population.authoredMarkers };
+    return new AuthoredSite(seed, registry, scale, layout, {
       eventRules: composed.eventRules,
+      composition: composed.composition,
     });
   },
 };
@@ -117,8 +118,9 @@ const buildSite = (config: GameConfig, registry: Registry): Site | undefined => 
   return new StressCity(config.seed, registry, config.scale, config.storeys);
 };
 
-export const siteForReviewMap = (config: GameConfig, registry = config.content.registry): Site | undefined =>
-  buildSite(config, registry);
+/** The site the game builds for `config`, so a review tool draws the same one. */
+export const buildRunSite = (config: GameConfig, registry = config.content.registry): Site | undefined =>
+  buildDebugWeatheringTestSite(config, registry) ?? buildSite(config, registry);
 
 const measuredTerrain = (terrain: TerrainEvaluator, debug: boolean): TerrainEvaluator => {
   if (!debug) {
@@ -148,9 +150,11 @@ export function createWorldSetup(
   const { registry, issues } = config.content;
   const contentErrors = issues.map((i) => `${i.source} ${i.path}: ${i.message}`).join('\n');
   const { seed, scale } = config;
-  const weathering = buildDebugWeatheringTestSite(config, registry);
-  const built: Site | undefined = weathering ?? siteForReviewMap(config, registry);
-  const row = weathering ? undefined : (registry.scenarios.get(config.site) ?? registry.layouts.get(config.site));
+  const built = buildRunSite(config, registry);
+  const row =
+    built instanceof DebugWeatheringTestSite
+      ? undefined
+      : (registry.scenarios.get(config.site) ?? registry.layouts.get(config.site));
   const shape = terrainShapeOf(registry);
   const world = new RenderWorld();
   const entities = new BlockEntities(registry, seed);
@@ -244,7 +248,7 @@ export function createWorldSetup(
       { bottom: scale.minCy * CHUNK, top: (scale.maxCy + 1) * CHUNK - 1 },
       [
         ...authoredSkyBoxes(built?.authoredPlacements ?? []),
-        ...layoutVehicleSkyBoxes(registry, config.site, scale.blockSize),
+        ...layoutVehicleSkyBoxes(registry, built?.vehicles ?? [], scale.blockSize),
       ],
     ),
     site: built,

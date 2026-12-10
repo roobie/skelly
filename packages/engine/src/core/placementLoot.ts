@@ -1,7 +1,7 @@
 import type { ItemDef, Registry } from './content.ts';
 import { spawnHolder } from './holders.ts';
 import { assertCraftedLiquids, assertSavedLiquidContents, couldFit, ItemFactory, snapshotItem } from './items.ts';
-import { type LootContext, placedTypeIssue, withLootDepth } from './loot.ts';
+import { type LootContext, placedTypeIssue, refusesEveryItem, withLootDepth } from './loot.ts';
 import { magazineSpec, slotsReason } from './magazine.ts';
 import { groundPileIssue } from './pileBound.ts';
 import { reachTuning } from './reach.ts';
@@ -157,6 +157,8 @@ const groundPileStateCap = (registry: Registry): number => reachTuning(registry)
 
 type GroundPoint = NonNullable<CompiledTemplate['groundLoot']>[number];
 
+const refusesItsItems = (table: string): string => `loot table "${table}" names no item its source context admits`;
+
 const sourceIssues = (
   registry: Registry,
   { supply }: GroundPoint,
@@ -164,8 +166,12 @@ const sourceIssues = (
   path: string,
 ): [string, string][] => {
   const issues: [string, string][] = [];
-  if ('table' in supply && supply.table !== undefined && !registry.loot.has(supply.table)) {
-    issues.push([`${path}.table`, `no loot table "${supply.table}"`]);
+  if ('table' in supply && supply.table !== undefined) {
+    if (!registry.loot.has(supply.table)) {
+      issues.push([`${path}.table`, `no loot table "${supply.table}"`]);
+    } else if (refusesEveryItem(registry, supply.table, sourceContext)) {
+      issues.push([`${path}.table`, refusesItsItems(supply.table)]);
+    }
   }
   if (supply.kind === 'fixed') {
     for (const [itemIndex, fixed] of supply.items.entries()) {
@@ -192,6 +198,19 @@ const stockCountIssues = (
     : [];
 };
 
+/** A container's table must name an item its context admits; a piece that is no container rolls no table. */
+const pieceTableIssues = (
+  registry: Registry,
+  piece: CompiledTemplate['pieces'][number],
+  context: LootContext,
+  path: string,
+): [string, string][] =>
+  piece.loot !== undefined &&
+  registry.furniture.get(piece.furniture)?.container !== undefined &&
+  refusesEveryItem(registry, piece.loot, context)
+    ? [[path, refusesItsItems(piece.loot)]]
+    : [];
+
 /** A palette piece's own stock: container items need a container, and every item passes admission. */
 export const pieceItemIssues = (
   registry: Registry,
@@ -208,21 +227,19 @@ export const pieceItemIssues = (
       issues.push([path, `furniture "${piece.furniture}" at ${piece.pos.join(',')} has no container`]);
     }
     issues.push(...stockCountIssues(registry, piece.furniture, items, path));
+    const pieceContext = withLootDepth(
+      { ...context, usage: override?.lootUsage ?? piece.lootUsage ?? context.usage },
+      piece.lootDepth,
+      override?.lootTier,
+    );
+    issues.push(...pieceTableIssues(registry, piece, pieceContext, `.pieces[${index}].loot`));
     for (const [itemIndex, fixed] of items.entries()) {
       const accepts = registry.furniture.get(piece.furniture)?.container?.accepts;
       const type = stockedType(registry, fixed);
       if (fixed.placement !== 'surface' && accepts && !accepts.includes(type)) {
         issues.push([`${path}[${itemIndex}].item`, `container rejects "${type}"`]);
       }
-      const issue = fixedItemIssue(
-        registry,
-        fixed,
-        withLootDepth(
-          { ...context, usage: override?.lootUsage ?? piece.lootUsage ?? context.usage },
-          piece.lootDepth,
-          override?.lootTier,
-        ),
-      );
+      const issue = fixedItemIssue(registry, fixed, pieceContext);
       if (issue !== undefined) {
         issues.push([`${path}[${itemIndex}].item`, issue]);
       }

@@ -99,8 +99,11 @@ const leaves = (cells: readonly Vec3[], direction: 1 | -1): boolean => {
 };
 
 describe('authored test house', () => {
-  it('lets every parked blueprint drive out of every bay without touching the building', () => {
-    const blueprints = new Set((layout.vehicles ?? []).map(({ blueprint }) => blueprint));
+  // A vehicle too long for a bay stands in the open, so only the blueprints parked in a bay must fit every bay.
+  it('lets every blueprint parked in a bay drive out of every bay without touching the building', () => {
+    const inBay = ({ position, facing }: NonNullable<typeof layout.vehicles>[number]) =>
+      (layout.bays ?? []).some((bay) => bay.facing === facing && bay.position.join() === position.join());
+    const blueprints = new Set((layout.vehicles ?? []).filter(inBay).map(({ blueprint }) => blueprint));
     expect(layout.bays?.length).toBeGreaterThan(0);
     expect(blueprints.size).toBeGreaterThan(0);
     for (const bay of layout.bays ?? []) {

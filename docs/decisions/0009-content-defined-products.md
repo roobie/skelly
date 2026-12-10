@@ -306,7 +306,10 @@ test-only surface keeps product code on the curated entries without growing the 
 to serve tests. Three places enable the condition: the deadvox and presentation Vitest
 configs, and the dev servers browser stages create. Browser stages are test runs too, so their fixtures and
 page code share the unit tests' test-only surface; all of them create their server in one
-place, see `packages/deadvox/test/browser/stageServer.mjs`, `createStageServer`. A stage's
+place, see `packages/deadvox/test/browser/stageServer.mjs`, `createStageServer`. The main
+first-mesh reference is the exception: it serves the base revision as a product dev server,
+with the base's own Vite, and runs no stage code in the page, so it takes no test condition;
+see `packages/deadvox/test/browser/sky-main-arrival.mjs`, `measureBase`. A stage's
 own Node process loads a fixture that reaches the subpath through that server, never by a
 plain import, so the stage server is the one owner that enables the condition for all
 stage code; see `packages/deadvox/test/browser/pump-handling.mjs`. The

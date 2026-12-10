@@ -52,6 +52,8 @@ export interface SimulationState {
   seed: number;
   clock: ClockSettings;
   time: number;
+  /** When the controlled character entered, so survival is measured per character across restores. */
+  enteredAt: number;
   scheduler: SchedulerState;
   needs: Needs;
   body: BodyState;
@@ -104,6 +106,7 @@ export class Simulation {
   paused = false;
   /** Terminal for the controlled character, not the world scheduler. */
   dead: { cause: string; time: number } | undefined;
+  enteredAt = 0;
   /** Debug-only control is owned by the game; damage sources still run normally. */
   godMode = false;
   private readonly interrupts: EventReader<Timed<SimEvent>>;
@@ -202,6 +205,7 @@ export class Simulation {
     this.compression.snap();
     this.godMode = false;
     this.dead = undefined;
+    this.enteredAt = this.time;
   }
 
   private advanceNeedsSegment({
@@ -284,6 +288,7 @@ export class Simulation {
       seed: this.seed,
       clock: structuredClone(this.clock),
       time: this.time,
+      enteredAt: this.enteredAt,
       scheduler: this.scheduler.snapshotState() as SchedulerState,
       needs: { ...this.needs },
       body: this.body.snapshotState() as BodyState,
@@ -307,6 +312,9 @@ export class Simulation {
     if (state.seed !== this.seed || !sameClock(this.clock, continued)) {
       throw new Error('Simulation identity does not match snapshot');
     }
+    if (!(Number.isFinite(state.enteredAt) && state.enteredAt >= 0 && state.enteredAt <= state.time)) {
+      throw new Error('Invalid character entry time');
+    }
     if (!Number.isFinite(state.compression.c) || state.compression.c < 1) {
       throw new Error('Invalid compression state');
     }
@@ -329,6 +337,7 @@ export class Simulation {
       this.compression.start(undefined, state.compression.owner);
     }
     this.dead = state.dead === undefined ? undefined : { ...state.dead };
+    this.enteredAt = state.enteredAt;
     this.pendingInterrupt = undefined;
     this.scheduler.restoreState(state.scheduler);
     if (state.pendingInterrupt !== undefined) {

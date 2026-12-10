@@ -62,7 +62,7 @@ export const createHeadlessShamblerWorld = (
     config: { scale },
     spawn: site.spawn,
     groundAt: terrain.groundAt,
-    ...layoutVehicleQueries({ world, registry, entities, site: 'forest', blockSize: scale.blockSize }),
+    ...layoutVehicleQueries({ world, registry, entities, vehicles: [], blockSize: scale.blockSize }),
     world,
     entities,
     loadedColumns: 0,

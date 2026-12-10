@@ -4,6 +4,7 @@ import {
   array,
   check,
   finite,
+  gtValue,
   type InferOutput,
   integer,
   literal,
@@ -900,6 +901,8 @@ const VehicleEngineSchema = pipe(
     brakingNm: NonNegative,
     /** How long the starter must be held to start a stalled engine, in simulation seconds. */
     startSimSeconds: PositiveSimSeconds,
+    /** The liquid the engine burns, which every fuel tank of a vehicle it powers must take. */
+    fuel: Id,
   }),
   check(({ idleRevs, redlineRevs }) => idleRevs < redlineRevs, 'idle must be below the redline'),
   check(
@@ -1118,6 +1121,11 @@ export const ItemSchema = strictObject({
       look: strictObject({ color: Color, thickness: Positive }),
     }),
   ),
+  /**
+   * A power cable: paid out from one powered piece and connected at another whose straight-line gap it spans
+   * (`packages/deadvox/docs/electricity.md`, "Cable").
+   */
+  cable: optional(strictObject({ lengthMetres: Positive })),
   /** Its model (the `models` section); without one it's a bundle in a pile and a box in the hand. */
   model: optional(Id),
   /** A vehicle part: blueprints may fit it, and its model must export parts with baked collision. */
@@ -1192,6 +1200,11 @@ export const ItemSchema = strictObject({
        * instead of letting each turn at its own speed (`src/core/vehicleDriveline.ts`, `DriveCoupling`).
        */
       coupled: optional(vBoolean()),
+      /**
+       * The ratio a `transmission` part gears the drive behind it down by in its low range, which its driver puts in
+       * and out; a part without one has the one range (`src/core/vehicleDriveline.ts`, `Powertrain`).
+       */
+      lowRange: optional(pipe(number(), finite(), gtValue(1, 'must gear the drive down, so be above 1'))),
       /**
        * A cargo space: a block whose footprint is its one pocket (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**).
        * Its block is a fitting's `cargo` cells, whatever voxels its model is drawn in.

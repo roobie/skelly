@@ -156,6 +156,28 @@
       ]
     },
     {
+      "id": "debug.drive-throttle-up",
+      "keys": [
+        {
+          "code": "ShiftLeft"
+        },
+        {
+          "code": "ShiftRight"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-throttle-down",
+      "keys": [
+        {
+          "code": "IntlBackslash"
+        },
+        {
+          "code": "KeyZ"
+        }
+      ]
+    },
+    {
       "id": "debug.drive-brake",
       "keys": [
         {
@@ -200,6 +222,14 @@
       "keys": [
         {
           "code": "Digit0"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-range",
+      "keys": [
+        {
+          "code": "KeyG"
         }
       ]
     },
@@ -1100,6 +1130,22 @@
       "keys": [
         {
           "code": "Backspace"
+        }
+      ]
+    },
+    {
+      "id": "debug.map-seed-previous",
+      "keys": [
+        {
+          "code": "Comma"
+        }
+      ]
+    },
+    {
+      "id": "debug.map-seed-next",
+      "keys": [
+        {
+          "code": "Period"
         }
       ]
     },

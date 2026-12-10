@@ -22,17 +22,9 @@ import type { ModelBox } from '@skelly/thing-core/schema';
 import { describe, expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { vehicleContent } from './fixtures/vehicleContent.ts';
 
-// The vehicle content and the cell size it is measured in, not the whole base: see `test/vehicleExport.test.ts`.
-const FIXTURE_BASE = [
-  'vehicles.json',
-  'ground-vehicles-sounds.json',
-  'inventory.json',
-  'item-wear.json',
-  'natural-sounds.json',
-  'sounds-impact.json',
-];
-const fixtureSources = baseSources.filter(({ source }) => FIXTURE_BASE.some((file) => source.endsWith(`/${file}`)));
+const fixtureSources = vehicleContent(baseSources);
 const MOD = 'mods/cargo-fixture.json';
 const OFF_FREE_FLOOR = /free floor/;
 const ABOVE_CLEARANCE = /clearance/;

@@ -1,10 +1,11 @@
 // Static spatial acceptance, not recipe closure and not runtime navigation. Doors may be opened.
 import { BlockEntities, boardableDoor, isBodyDoor } from './blockEntities.ts';
+import { claimed } from './capabilities.ts';
 import { type ClimbLink, climbCertificate } from './climbCertificate.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { Inventory } from './inventory.ts';
-import { pileInReach, reachTuning } from './reach.ts';
+import { pileInReach, reachTuning, standingChestMetres } from './reach.ts';
 import type { StairDef } from './schema.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import { actorBodyDimensions, spawnOverlappingSolidBlock } from './spawnClearance.ts';
@@ -617,8 +618,8 @@ export const templateGroundLootIssues = (registry: Registry, template: CompiledT
   }
   const space = new TemplateSpace(registry, template);
   const inventory = new Inventory(registry);
-  if (!reachTuning(registry)) {
-    return [['.groundLoot', 'ground loot needs player inventory reach tuning']];
+  if (!(reachTuning(registry) && claimed(registry.player, 'player'))) {
+    return [['.groundLoot', 'ground loot needs player inventory reach tuning and the player body']];
   }
   const issues: SpatialIssue[] = [];
   const poses = Object.values(template.anchors ?? {})
@@ -649,6 +650,7 @@ export const templateGroundLootIssues = (registry: Registry, template: CompiledT
         {
           inventory,
           position: feet,
+          chestHeightMetres: standingChestMetres(registry),
           ...templateReachObstacles(registry, template, space),
         },
         point.pos,

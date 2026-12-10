@@ -23,12 +23,23 @@ describe('site map debug-game link', () => {
     const selection = selectBundledMods(productModIntake, [], [], { startMod: startModFromUrl(query) });
     expect(selection.issues).toEqual([]);
     const linked = selection.content.registry.starts.get(selection.content.startModStart!)!;
-    expect(linked).toMatchObject({ site: start.site, kit: start.kit });
+    // The map builds a city on the start's storeys and density, so the link must carry both.
+    expect(start).toHaveProperty('storeys');
+    expect(start).toHaveProperty('density');
+    expect(linked).toMatchObject({ site: start.site, kit: start.kit, storeys: start.storeys, density: start.density });
     expect(linked.startTimeGameTimeOfDay).toBe(start.startTimeGameTimeOfDay);
     expect(configFromUrl(query, hash)).toMatchObject({
       seed: 73,
       debug: true,
       debugStart: { x: at.x, z: at.z },
     });
+  });
+
+  it("keeps the map's content selection: its mods and named start mod", () => {
+    const page = 'https://example.test/skelly/map.html?mods=skelly.a,skelly.b&start-mod=skelly.start&seed=4';
+    const href = new URL(debugGameHref(page, { start, seed: 4 }, at));
+
+    expect(href.searchParams.get('mods')).toBe('skelly.a,skelly.b');
+    expect(href.searchParams.get('start-mod')).toBe('skelly.start');
   });
 });

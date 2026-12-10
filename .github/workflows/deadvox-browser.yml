@@ -169,18 +169,46 @@ jobs:
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 3
         run: npx playwright install firefox webkit
-      - name: Vehicle driving and contact agreement (Node, Chromium)
+      - name: Vehicle driving agreement (Node, Chromium, Firefox, WebKit)
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
-        run: node test/browser/vehicle-feasibility.mjs driving chromium
-      - name: Vehicle driving and contact agreement (Node, Firefox)
+        run: node test/browser/vehicle-feasibility.mjs driving
+      - name: Vehicle arcade contact agreement (Node, Chromium)
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
-        run: node test/browser/vehicle-feasibility.mjs driving firefox
-      - name: Vehicle driving and contact agreement (Node, WebKit)
+        run: node test/browser/vehicle-feasibility.mjs contact-arcade chromium
+      - name: Vehicle arcade contact agreement (Node, Firefox)
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
-        run: node test/browser/vehicle-feasibility.mjs driving webkit
+        run: node test/browser/vehicle-feasibility.mjs contact-arcade firefox
+      - name: Vehicle arcade contact agreement (Node, WebKit)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-arcade webkit
+      - name: Vehicle raycast contact agreement (Node, Chromium)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-raycast chromium
+      - name: Vehicle raycast contact agreement (Node, Firefox)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-raycast firefox
+      - name: Vehicle raycast contact agreement (Node, WebKit)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-raycast webkit
+      - name: Vehicle jointed contact agreement (Node, Chromium)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-jointed chromium
+      - name: Vehicle jointed contact agreement (Node, Firefox)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-jointed firefox
+      - name: Vehicle jointed contact agreement (Node, WebKit)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-jointed webkit
       - name: Vehicle f64 schedule and restore agreement (Node, Chromium, Firefox, WebKit)
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
@@ -242,8 +270,8 @@ jobs:
         run: node test/browser/stairs.mjs lighting-atlas
       - name: Main first-mesh reference browser contract
         if: ${{ inputs.shard == 'main-reference' }}
-        # Boots main's startup beside the branch and waits for delivered geometry, not pixels.
-        timeout-minutes: 5
+        # Checks out and sets up main's whole tree, boots it and waits for delivered geometry, not pixels.
+        timeout-minutes: 12
         run: node test/browser/main-first-mesh.mjs
       - name: Vehicle locker loot browser contract (Chromium)
         # Off the stages shard's critical path, and run even when the reference above fails, so its evidence stands.

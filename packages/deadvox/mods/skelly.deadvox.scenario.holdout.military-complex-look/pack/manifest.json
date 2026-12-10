@@ -1,0 +1,31 @@
+{
+  "debugOnly": true,
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.deadvox.scenario.holdout",
+    "skelly.electric-power",
+    "skelly.hand-tools",
+    "skelly.light-sources",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.packaged-foods",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "military-complex-look.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.holdout.military-complex-look",
+  "optIn": true,
+  "overrides": [
+    {
+      "entry": "scenarios:holdout",
+      "pack": "skelly.deadvox.scenario.holdout"
+    }
+  ],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

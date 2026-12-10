@@ -13,6 +13,10 @@
     },
     {
       "burnLitresPerGameHour": 1,
+      "hum": {
+        "radiusMetres": 50,
+        "sound": "fuel_generator_hum"
+      },
       "id": "lab_generator",
       "kind": "generator",
       "outputWatts": 20000,
@@ -25,6 +29,12 @@
       "priority": 1
     },
     {
+      "demandWatts": 500,
+      "id": "floodlight",
+      "kind": "consumer",
+      "priority": 1
+    },
+    {
       "demandWatts": 100,
       "id": "lab_machine",
       "kind": "consumer",
@@ -32,6 +42,10 @@
     },
     {
       "burnLitresPerGameHour": 1,
+      "hum": {
+        "radiusMetres": 40,
+        "sound": "fuel_generator_hum"
+      },
       "id": "fuel_generator",
       "kind": "generator",
       "outputWatts": 1000,

@@ -297,19 +297,15 @@ class Certificate {
   }
 
   stockAt(at: Readonly<Vec3>) {
-    const spawn = this.site
-      .furnitureIn(toChunk(at[0]), toChunk(at[2]))
-      .find((candidate) => candidate.spec.pos.join(',') === at.join(','));
+    const spawn = this.space.spawnAt(at);
     return spawn && [...spawn.loot, ...(spawn.surfaceLoot ?? [])];
   }
 
   stocked(holder: Pick<ScenarioResource, 'at' | 'standing'>): boolean {
-    const source = this.entityAt(holder.at);
-    return Boolean(
+    return (
       this.fixedSource(holder.at) &&
-        source &&
-        this.space.visibleReach(holder.standing, source) &&
-        (this.stockAt(holder.at)?.length ?? 0) > 0,
+      this.space.holderReach(holder.standing, holder.at) === true &&
+      (this.stockAt(holder.at)?.length ?? 0) > 0
     );
   }
 
@@ -345,15 +341,13 @@ class Certificate {
       }
       feet = [climb.upper];
     }
-    const holder = this.entityAt(key.at);
-    const reachable = holder
-      ? this.space.visibleReach(key.standing, holder)
-      : this.space.visibleGroundReach(key.standing, key.at);
+    const held = this.space.holderReach(key.standing, key.at);
+    const reachable = held ?? this.space.visibleGroundReach(key.standing, key.at);
     if (!(reaches(key.standing) && reachable)) {
       this.fail(`${path}.key`, 'key source needs a reachable visible face on the key route');
       return undefined;
     }
-    const locks = holder ? this.heldLocks(key.at) : this.groundLocks(key.at);
+    const locks = held === undefined ? this.groundLocks(key.at) : this.heldLocks(key.at);
     if (locks.length === 0) {
       this.fail(`${path}.key`, 'key source holds no key');
       return undefined;
@@ -468,10 +462,7 @@ class Certificate {
       placement.origin[2] - 1,
     ];
     const corner: Vec3 = [street / 2, plan.floor + 1, nearby[2]];
-    const visible = sources.some((source) => {
-      const entity = this.entityAt(source.spec.pos);
-      return entity && this.space.visibleReach(nearby, entity);
-    });
+    const visible = sources.some((source) => this.space.holderReach(nearby, source.spec.pos) === true);
     const named = this.composition.leadFaces?.[index] !== undefined;
     const accessible =
       this.startFeet.some((foot) => this.space.path(foot, named ? nearby : corner)) &&
