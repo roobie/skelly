@@ -27,7 +27,11 @@ The tool writes Jsonnet, following `docs/jsonnet.md`, "Jsonnet authoring", rathe
 inventing a project language or maintaining separate repository and browser authoring
 formats. Compilation produces the game's admitted data, not a second content contract.
 Browser evaluation is a dependency of editing, not permission to save unevaluable source;
-#801 owns browser Jsonnet support and imports of bundled sources.
+#801 owns browser Jsonnet support and imports of bundled sources. The tool keeps Jsonnet
+although first-party content is TypeScript: the browser must evaluate an unknown author's
+source, which Jsonnet does safely and TypeScript does not; see
+`docs/decisions/0011-typescript-content.md`, "Reasons". The tool changes repository content
+through typed field patches rather than by rewriting its TypeScript.
 
 ### Loader authority and editing
 
