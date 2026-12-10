@@ -354,8 +354,9 @@ worthwhile.
 **PROVISIONAL (#2279).** Six powered consumers serve the home, in this order: floodlights,
 a siren decoy, an electric fence, powered workshop machines, a fridge and turrets. Each is
 one the player can obtain in play and run from the plant, so restoring the plant changes
-how the player defends and lives; floodlights already are, as `holdout.md`,
-"Home compound", says.
+how the player defends and lives. Floodlights and fridges already are: the compound has a
+floodlight, and a found fridge moved into the compound runs on its grid; see `holdout.md`,
+"Home compound". The other four are to build.
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.
