@@ -1,4 +1,5 @@
-// Compares evaluating a Jsonnet content source with jrsonnet against evaluating its TypeScript twin with Node.
+// Compares evaluating a Jsonnet content source with the pinned go-jsonnet against evaluating its TypeScript twin with
+// Node.
 // Usage, from the repository root: node tools/content/bench.mjs <source.jsonnet> <twin.ts> [runs]
 // The outputs must be equal before any timing counts. It reports wall time and peak RSS per whole process, and the
 // time to re-evaluate the twin inside one running process, which is what a long-lived compiler would pay.
@@ -11,8 +12,8 @@ import { pathToFileURL } from 'node:url';
 const [source, twin, runsArgument = '10'] = process.argv.slice(2);
 if (!source || !twin) throw new Error('usage: node tools/content/bench.mjs <source.jsonnet> <twin.ts> [runs]');
 const RUNS = Number(runsArgument);
-const { release } = JSON.parse(readFileSync('tools/jsonnet/runtime.json', 'utf8'));
-const JRSONNET = resolve('tools/jsonnet/bin', release, 'jrsonnet');
+const { version } = JSON.parse(readFileSync('tools/jsonnet/runtime.json', 'utf8'));
+const JSONNET = resolve('tools/jsonnet/bin', version, 'jsonnet');
 const BUFFER = 1 << 28;
 
 const stats = (values) => {
@@ -49,14 +50,14 @@ const sortKeys = (value) =>
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortKeys(value[key])]))
     : value;
 const canonical = (text) => JSON.stringify(sortKeys(JSON.parse(text)));
-const expected = canonical(execFileSync(JRSONNET, ['-J', '.', source], { maxBuffer: BUFFER }).toString());
+const expected = canonical(execFileSync(JSONNET, ['-J', '.', source], { maxBuffer: BUFFER }).toString());
 const actual = canonical(execFileSync(process.execPath, ['tools/content/eval.mjs', twin], { maxBuffer: BUFFER }).toString());
 console.log(`outputs equal: ${expected === actual} (${expected.length} bytes canonical)`);
 if (expected !== actual) process.exit(1);
 
 const results = {
   'node start-up (node -e 0)': processRuns(process.execPath, ['-e', '0']),
-  'jrsonnet, one process': processRuns(JRSONNET, ['-J', '.', source]),
+  'go-jsonnet, one process': processRuns(JSONNET, ['-J', '.', source]),
   'node + TS, one process': processRuns(process.execPath, ['tools/content/eval.mjs', twin]),
 };
 for (const [name, result] of Object.entries(results)) {
