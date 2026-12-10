@@ -27,8 +27,9 @@ production code from its first line, and its data is content on the parts.
 
 - **Data on the part that has the property.** The engine carries its torque curve and its
   engine braking, the gearbox its ratios, an axle its final drive, suspension kind,
-  anti-roll and damping, and a part that divides the drive between axles its split,
-  whether its outputs turn together and its low range. The
+  anti-roll and damping, the part a wheel rests on or a track runs round its brakes and
+  handbrake, and a part that divides the drive between axles its split, whether its
+  outputs turn together and its low range. The
   fields belong to the part's `vehicle` block in the shared item schema
   (`packages/engine/src/core/schema/items.ts`, `ItemSchema`), each paired with the
   capability that gives the part its role and checked as a lifting part's rated load is
@@ -124,6 +125,68 @@ the dogs of a real case have no synchromesh and a change at speed would grind or
 them; a refusal is kinder than damage no part can yet take. The bound comes from the
 build's own engine and gears, so it needs no tuning value of its own and a lower range
 or a shorter first gear tightens it.
+
+A brake is the torque its part can hold, not a deceleration, because a deceleration stops
+every build in the same length whatever it weighs: the load a build carries then costs it
+nothing on the pedal. A torque is a force at the rim, so the same brakes stop a loaded
+build later, and a build whose brakes hold more than its tyres grip locks its wheels
+instead of stopping sooner. The torque is a cap and does not fade with heat. Fade alone
+does not tell a heavy build from a light one: brakes strong enough to need it lock the
+wheels, a locked wheel puts no heat into its brake, and both builds then stop by their
+grip. Fade shows weight only on a brake that is already near the cap, where the cap has
+done the telling, and it adds a heat per wheel that a save, a replay and a fingerprint
+must carry, and a first stop unlike the fifth. Heat can be laid on the cap if repeated
+stops are ever to matter. The braking probe measures the choice; see
+`docs/vehicle-feasibility.md`, "Handling probes".
+
+The part a wheel rests on carries the brake, and only that part
+(`packages/engine/src/core/vehicleBrakes.ts`, `brakesOf`): a brake further down the chain
+would hold a bogie's beam, not a wheel. The handbrake is a second torque on the same part,
+so it holds the axle whose part states it and no other; a rule that reads the driven
+wheels instead would put a front-driven car's handbrake on its front. A sprocket's brake
+holds its track's band, which turns as one body at one speed and passes the brake to the
+ground through every wheel it rests on, each as far as its own load grips, as it passes the
+drive (`packages/engine/src/core/vehicleWheel.ts`, `bandStep`). Shared out to the wheels,
+each braking on its own, the share of a wheel in the air would be lost, and so would the
+share of a wheel that braking unloads and locks while the loaded wheels still grip: a
+tracked build would stop by how much of its band touched and by how far braking moved its
+weight, not by what its parts state. Which parts a build carries is the build's to say,
+so a build that drives is checked whole for a pedal brake and a handbrake on parts its
+tracks or its wheels outside a track rest on (`packages/engine/src/core/vehicleBlueprint.ts`,
+`brakeIssues`), the same reach the brakes are given: one without could not stop, or could
+not be left on a slope, and a brake behind the wheels a band turns would hold nothing. No brake comes on by
+itself when the pedals are released. A car that is let go rolls against its engine, its
+tyres and the air, and one left on a slope is held by its handbrake: a brake nobody
+applied would stop a coasting car in a few lengths and read to every tyre as a wheel near
+locking.
+
+A locked wheel's push on the ground is worked out from its rim after its brake has held it
+(`packages/engine/src/core/vehicleWheel.ts`, `heldRate`), because a coupled driveline
+turns a held axle backward within what its brake holds, and a push taken from that turn
+would shove a parked car downhill. A tyre standing on a slope yields a little each step
+under a slip law that needs a slide to make force, so it keeps what it has yielded and
+pushes back by it (`packages/engine/src/core/vehicleTyres.ts`, `tyreCreep`), read from how
+far the body moved and not from its velocity: the solver adds gravity in parts through a
+step, and a body at rest ends each step with a share of it that it never moves by. What it
+keeps is its tread's strain, a spring whose length is the tyre's relaxation length, which
+the tyre part states (`packages/engine/src/core/schema/items.ts`, `VehicleTyreSchema`),
+because a real tyre's strain does not depend on the rate a solver steps it at. The
+spring's push acts on top of the impulse that stops the tyre's motion
+(`packages/engine/src/core/vehicleTyres.ts`, `creepPush`), so a held car comes to rest
+where the spring meets the pull on it at any step rate, and gives back no more than it
+stored. The rest point does not depend on the rate, but the settling does: the spring is
+stepped explicitly, so it settles only while one step's fall under the tyre's grip, μ·g·dt² over
+its peak slip, is small beside its relaxation length. At the physics rate that fall is a
+few centimetres, and measured relaxation lengths, a tenth of a metre and more, clear it.
+The speed below which a tyre counts as standing is not tyre data but a switch
+between the two readings of one tyre, so it stays in the engine
+(`packages/engine/src/core/vehicleTyres.ts`, `STANDING_SPEED`).
+
+Steered wheels turn about one centre on the line of the unsteered axles
+(`packages/engine/src/core/vehicleSteering.ts`, `steeringOf`), found from where the wheels
+sit, so a build's wheelbase and track set its inner and outer angles with no datum of
+their own. Axles in tandem cannot all point at that centre, so the centre lies between
+them and each scrubs sideways through a turn, as a real bogie does.
 
 Handling written inside the spike would have to be lifted out and proven again before
 Slice 6 could use it, so it starts where it will stay. Vehicle simulation is a mechanism

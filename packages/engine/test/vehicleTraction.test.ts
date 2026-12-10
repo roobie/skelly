@@ -24,7 +24,10 @@ const MANUAL: VehicleGearbox = {
   shiftSimSeconds: simSeconds(0.2),
   slipSimSeconds: simSeconds(0.5),
 };
-const TYRE: VehicleTyre = { longitudinal: { friction: 1, peakSlip: 0.12 }, lateral: { friction: 1, peakSlip: 0.15 } };
+const TYRE: VehicleTyre = {
+  longitudinal: { friction: 1, peakSlip: 0.12, relaxationMetres: 0.3 },
+  lateral: { friction: 1, peakSlip: 0.15, relaxationMetres: 0.3 },
+};
 const WORLD = { gravity: 9.81, rollingResistance: 0.015 };
 const [FRONT, REAR] = [0, 1];
 

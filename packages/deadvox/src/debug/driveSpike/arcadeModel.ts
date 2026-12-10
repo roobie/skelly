@@ -1,7 +1,7 @@
 import { type DriveReading, restingLoadShares, standingAtRest } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
-import type { DriveInput, WheelPose } from './driveInput.ts';
+import { type DriveInput, STRAIGHT_AHEAD, type WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
@@ -342,7 +342,7 @@ export const createArcadeModel = ({
     driveReading: () => readingNow(powertrain, reading),
     wheelPoses(): readonly WheelPose[] {
       return wheels.map(({ steered }, index) => ({
-        steerRadians: steered ? -steer * MAX_STEER_RADIANS : 0,
+        steer: steered ? sinCosOf(-steer * MAX_STEER_RADIANS) : STRAIGHT_AHEAD,
         spinRadians: spins[index]!,
         suspensionMetres: offsets[index]!,
         inContact: grounded[index]!,
