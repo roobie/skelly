@@ -211,15 +211,19 @@ const GEAR_HELD_UNTIL_TICK = 240;
 /** Full throttle through the gears and then off it, so the box shifts up under power and the engine holds the car back. */
 const throttleThenLift: Drive = (tick) => keys({ throttle: tick < GEAR_HELD_UNTIL_TICK ? 1 : 0, steer: weave(tick) });
 
-/** What the driver of the hand-shifted car does from each tick on: a shift on that tick, and what is held after it. */
+/**
+ * What the driver of the hand-shifted car does from each tick on: a shift on that tick, and what is held after it. The
+ * brake is held well past the stop on every surface, so the car pulls away in top gear from rest and stalls; a car
+ * still rolling down off the step would keep the engine turning.
+ */
 const HAND_SHIFTS: readonly (readonly [fromTick: number, shift: number | undefined, held: Partial<DriveInput>])[] = [
   [0, undefined, { throttle: 1 }],
   [90, 2, { throttle: 1 }],
   [150, 3, { throttle: 1 }],
   [210, undefined, { brake: 1 }],
-  [300, TOP_GEAR, { throttle: 1 }],
-  [390, undefined, { starter: true }],
-  [450, 1, { throttle: 1 }],
+  [360, TOP_GEAR, { throttle: 1 }],
+  [450, undefined, { starter: true }],
+  [510, 1, { throttle: 1 }],
 ];
 
 /**
@@ -262,7 +266,7 @@ const SCENARIOS: Readonly<Record<string, { readonly car: CarModel; readonly driv
   'four-wheel throttle': { car: hatchback, drive: throttleAndWeave, steps: 360 },
   'four-wheel brake handbrake reverse': { car: hatchback, drive: brakeHandbrakeReverse, steps: 460 },
   'four-wheel gear change': { car: hatchback, drive: throttleThenLift, steps: 420 },
-  'four-wheel hand shift stall restart': { car: HAND_SHIFTED_CAR, drive: shiftStallRestart, steps: 540 },
+  'four-wheel hand shift stall restart': { car: HAND_SHIFTED_CAR, drive: shiftStallRestart, steps: 600 },
   'three-axle throttle': { car: threeAxle, drive: throttleAndWeave, steps: 360 },
   'three-axle range change': { car: twoRange, drive: lowThenHigh, steps: 480 },
   'four-wheel solid axles throttle': { car: onAxleParts(hatchback, SOLID_AXLE), drive: throttleAndWeave, steps: 360 },
