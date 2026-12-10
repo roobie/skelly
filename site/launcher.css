@@ -1,0 +1,456 @@
+/* The three launcher pages; site/styles.css holds the palette they share with the playtest pages. */
+
+main.launcher {
+  max-width: 980px;
+  padding: 28px 18px 40px;
+}
+
+.launcher h1 {
+  color: var(--text);
+  font-size: 26px;
+  margin: 0;
+}
+
+.launcher h2 {
+  color: var(--text);
+  font-size: 17px;
+  margin: 0 0 12px;
+}
+
+.launcher h3 {
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 16px 0 8px;
+}
+
+.launcher .sub {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  margin-left: 6px;
+}
+
+.launcher code {
+  color: var(--rock);
+  font-size: 12px;
+}
+
+.hero {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 22px 24px;
+  margin-bottom: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.hero.compact {
+  padding: 14px 22px;
+}
+
+.hero img {
+  height: 70px;
+}
+
+.hero p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+
+.hero-play {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.hero.compact .hero-play {
+  flex-direction: row;
+  gap: 14px;
+}
+
+.hero-play button.primary {
+  font-size: 18px;
+  padding: 10px 34px;
+}
+
+.hero-play button.play {
+  font-size: 20px;
+  padding: 12px 40px;
+}
+
+.hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--rock);
+}
+
+button:disabled,
+fieldset:disabled,
+input:disabled,
+select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.launcher .starts,
+.launcher .mods,
+.launcher .tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.launcher .start,
+.launcher .mod,
+.launcher .tool {
+  display: block;
+  padding: 14px 16px;
+  font-weight: 400;
+  background: var(--control);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.launcher .start b,
+.launcher .mod b {
+  display: block;
+  font-size: 17px;
+  color: var(--text);
+}
+
+.launcher .start span,
+.launcher .mod p,
+.launcher .tool span {
+  display: block;
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--rock);
+}
+
+.launcher .start.on {
+  border-color: var(--button);
+  box-shadow: 0 0 0 2px var(--button) inset;
+}
+
+.launcher .start:has(input:focus-visible),
+.launcher .seg label:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.tag {
+  display: inline-block;
+  margin: 6px 6px 0 0;
+  padding: 1px 7px;
+  border-radius: 9px;
+  font-size: 11px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--rock) 25%, transparent);
+}
+
+.tag.flag {
+  color: var(--ember-bright);
+}
+
+.launcher .mod {
+  display: flex;
+  gap: 10px;
+}
+
+.launcher .mod input {
+  margin-top: 4px;
+}
+
+.launcher .mod.on {
+  border-color: var(--muted);
+}
+
+.launcher .tool {
+  text-decoration: none;
+}
+
+.launcher .tool b {
+  color: var(--link);
+}
+
+.launcher .tool:hover {
+  border-color: var(--link);
+}
+
+.launcher .row {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  margin: 12px 0;
+}
+
+.launcher fieldset.row legend {
+  float: left;
+  margin: 0;
+  padding: 0;
+}
+
+.launcher .row > label,
+.launcher fieldset.row legend {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.launcher .row > label {
+  display: block;
+}
+
+.seg {
+  display: flex;
+  grid-column: 2;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.launcher .seg label {
+  display: block;
+  flex: 1;
+  padding: 8px 6px;
+  text-align: center;
+  background: var(--control);
+  border-right: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.launcher .seg label:last-child {
+  border-right: 0;
+}
+
+.launcher .seg b {
+  display: block;
+  font-size: 14px;
+}
+
+.launcher .seg span {
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.launcher .seg label.on {
+  color: var(--button-text);
+  background: var(--button);
+}
+
+.seg .time-other {
+  min-height: 28px;
+  padding: 2px 4px;
+  font-size: 13px;
+}
+
+.seed {
+  display: flex;
+  gap: 8px;
+  max-width: 360px;
+}
+
+.info {
+  position: relative;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  border: 1px solid var(--rock);
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 14px;
+  text-align: center;
+  color: var(--rock);
+  cursor: help;
+}
+
+.info:hover::after,
+.info:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 22px;
+  width: 260px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.launcher details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.launcher details summary small {
+  margin-left: 8px;
+  color: var(--rock);
+  font-weight: 400;
+}
+
+.launcher details .url-row {
+  margin-top: 12px;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.launcher footer {
+  text-align: center;
+}
+
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.two > .card {
+  margin-bottom: 16px;
+}
+
+.launcher .sitelistlabel {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 7px 10px;
+  background: var(--control);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.launcher .sitelistlabel.on {
+  border-color: var(--button);
+}
+
+.launcher .sitelistspan {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--rock);
+}
+
+.fixture-choice {
+  margin: 10px 0;
+  font-size: 14px;
+}
+
+.fixture-choice button {
+  min-height: 30px;
+  padding: 2px 10px;
+  margin-left: 8px;
+}
+
+.fixtures {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 14px;
+}
+
+.groups {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+
+.groups button {
+  display: flex;
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 5px 10px;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+}
+
+.groups button.on {
+  background: var(--control);
+  border-color: var(--line);
+  font-weight: 650;
+}
+
+.launcher .groups span {
+  color: var(--rock);
+}
+
+.launcher .flist {
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+.launcher .flistlabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  font-size: 14px;
+  font-weight: 400;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+}
+
+.launcher .flistcode {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.launcher [hidden] {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .hero,
+  .hero.compact {
+    flex-wrap: wrap;
+  }
+
+  .hero-play {
+    margin-left: 0;
+  }
+
+  .launcher .starts,
+  .launcher .mods,
+  .launcher .tools,
+  .two,
+  .fixtures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .launcher .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .seg {
+    grid-column: 1;
+    flex-wrap: wrap;
+  }
+}
