@@ -7,7 +7,8 @@
  * says what torque each wheel is driven with. It is free of Rapier and uses only exactly rounded arithmetic
  * (`packages/deadvox/docs/decisions/0008-deterministic-world.md`, "Decision").
  */
-import type { VehicleEngine, VehicleGearbox } from './schema.ts';
+import type { VehicleDriveLink, VehicleEngine, VehicleGearbox, VehicleSplit } from './schema.ts';
+import { freezeSnapshot } from './snapshotData.ts';
 import type { PlacedFitting } from './vehicleBlueprint.ts';
 import { restingOn } from './vehicleSuspension.ts';
 
@@ -45,7 +46,7 @@ export interface DrivePlan {
   readonly gearbox: VehicleGearbox;
   /**
    * The ratio the low range gears every leg down by, on a build with a part that offers one. It is one ratio for the
-   * whole drive because such a part stands ahead of every leg (`driveLinkIssues`), so a coupling, which works between
+   * whole drive because such a part stands ahead of every leg (`admitDrive`), so a coupling, which works between
    * the legs, is the same in either range.
    */
   readonly lowRange?: number;
@@ -64,7 +65,25 @@ interface DriveReach {
   readonly joins?: number[][];
 }
 
-/** The fittings fed by each fitting, by its id; a link to a fitting the build lacks feeds nothing. */
+declare const admitted: unique symbol;
+
+/** A build's fitted drive parts as `admitDrive` admitted them: the only drive `drivePlanOf` reads. */
+export type DriveTopology = readonly DriveFitting[] & { readonly [admitted]: true };
+
+/** Where a drive link can be wired: a site of the build, fitted or vacant. */
+export interface DriveSite {
+  readonly id: string;
+  readonly drive?: VehicleDriveLink | undefined;
+}
+
+/** Why a build's drive is unsound, by the id of the fitting or site at fault. */
+export type DriveIssue = readonly [id: string, message: string];
+
+export type DriveAdmission =
+  | { readonly ok: true; readonly topology: DriveTopology }
+  | { readonly ok: false; readonly issues: readonly DriveIssue[] };
+
+/** The fittings fed by each fitting, by its id; a link from a vacant site feeds nothing. */
 const fedBy = (placed: readonly DriveFitting[]): ReadonlyMap<string, readonly DriveFitting[]> => {
   const ids = new Set(placed.map(({ id }) => id));
   const fed = new Map<string, DriveFitting[]>();
@@ -86,11 +105,12 @@ const sharesOf = (
   fed: readonly DriveFitting[],
   ownsWheels: boolean,
 ): { readonly own: number; readonly each: ReadonlyMap<DriveFitting, number> } => {
-  const onOutput = (output: string) => fed.filter((child) => (child.drive?.output ?? '') === output).length;
+  // Admission makes every output named here one the split has (`admitDrive`).
+  const onOutput = (output: string) => fed.filter((child) => child.drive!.output === output).length;
   const weightOf = (child: DriveFitting): number =>
-    node.split ? (node.split[child.drive?.output ?? ''] ?? 0) / onOutput(child.drive?.output ?? '') : 1;
-  const ownWeight = node.split ? (node.split[OWN_WHEELS] ?? 0) : 1;
-  const own = ownsWheels ? ownWeight : 0;
+    node.split ? node.split[child.drive!.output!]! / onOutput(child.drive!.output!) : 1;
+  const ownWeight = (): number => (node.split ? node.split[OWN_WHEELS]! : 1);
+  const own = ownsWheels ? ownWeight() : 0;
   const total = own + fed.reduce((sum, child) => sum + weightOf(child), 0);
   return {
     own: total > 0 ? own / total : 0,
@@ -100,16 +120,15 @@ const sharesOf = (
 
 /**
  * The plan for the drive that reaches the wheels, or none when it does not: no engine, no gearbox between the engine
- * and a part with a final drive, or a chain of links a stripped part has broken. The first engine in the build is the
+ * and a part with a final drive, or a chain of links a vacant site interrupts. The first engine in the build is the
  * one that drives it.
  */
-export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefined => {
+export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
   const engine = placed.find((fitting) => fitting.engine);
   if (!engine) {
     return undefined;
   }
   const fed = fedBy(placed);
-  const visited = new Set<string>();
   const legs: DriveLeg[] = [];
   const couplings: number[][][] = [];
   const geared: { box?: VehicleGearbox; lowRange?: number } = {};
@@ -172,11 +191,8 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
       geared.lowRange = (geared.lowRange ?? 1) * node.lowRange;
     }
   };
+  // Admission refuses loops, so the walk from the engine ends.
   const walk = (node: DriveFitting, share: number, past: boolean, reach: DriveReach): void => {
-    if (visited.has(node.id)) {
-      return;
-    }
-    visited.add(node.id);
     gearBy(node, past);
     const afterGearbox = past || node.gearbox !== undefined;
     const children = fed.get(node.id) ?? [];
@@ -187,7 +203,7 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
       ? children.map((child) => [child, reach] as const)
       : placeOf(node, share * own, children, reach);
     for (const [child, childReach] of reaches) {
-      walk(child, share * (each.get(child) ?? 0), afterGearbox, childReach);
+      walk(child, share * each.get(child)!, afterGearbox, childReach);
     }
   };
   walk(engine, 1, false, { within: [] });
@@ -204,78 +220,127 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
     : undefined;
 };
 
-type DriveLinkFitting = Pick<PlacedFitting, 'id' | 'engine' | 'finalDrive' | 'split' | 'lowRange' | 'drive'>;
+/** Whether a split declares `output` itself, so a name an object inherits, such as `constructor`, is none. */
+const hasOutput = (split: VehicleSplit | undefined, output: string | undefined): boolean =>
+  split !== undefined && output !== undefined && Object.hasOwn(split, output);
 
-/**
- * Why a build's drive links are not sound, by fitting id: a link from no fitting of the build, from a fitting that
- * feeds itself round a loop, naming no output of the part it comes from or an output where the part has none, a part
- * that feeds fittings and wheels both without saying how it shares between them, or a part with a low range that some
- * of the drive does not pass through.
- */
-export const driveLinkIssues = (fittings: readonly DriveLinkFitting[]): (readonly [id: string, message: string])[] => {
-  const byId = new Map(fittings.map((fitting) => [fitting.id, fitting]));
-  const loops = (start: DriveLinkFitting): boolean => {
-    for (let at: DriveLinkFitting | undefined = start, steps = 0; at?.drive; steps++) {
-      at = byId.get(at.drive.from);
-      if (at === start || steps > fittings.length) {
+/** Why the links wired at `sites` are unsound whatever is fitted: see `admitDrive`. */
+const linkIssues = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]): DriveIssue[] => {
+  const siteOf = new Map(sites.map((site) => [site.id, site]));
+  const miswired = fitted.flatMap(({ id, drive }): DriveIssue[] => {
+    const wired = siteOf.get(id)?.drive;
+    return wired?.from === drive?.from && wired?.output === drive?.output ? [] : [[id, 'is wired other than its site']];
+  });
+  const loops = (start: string): boolean => {
+    let steps = 0;
+    for (let at = siteOf.get(start)?.drive?.from; at !== undefined; at = siteOf.get(at)?.drive?.from) {
+      steps += 1;
+      if (at === start || steps > sites.length) {
         return true;
       }
     }
     return false;
   };
-  const linkIssues = fittings.flatMap((fitting): (readonly [string, string])[] => {
-    if (!fitting.drive) {
+  const wiring = sites.flatMap(({ id, drive }): DriveIssue[] => {
+    if (!drive) {
       return [];
     }
-    const { from, output } = fitting.drive;
-    const source = byId.get(from);
-    if (!source || from === fitting.id) {
-      return [[fitting.id, `is driven from "${from}", which is no other fitting`]];
+    if (!siteOf.has(drive.from) || drive.from === id) {
+      return [[id, `is driven from "${drive.from}", which is no other site`]];
     }
-    if (loops(fitting)) {
-      return [[fitting.id, 'is driven round a loop']];
+    if (loops(id)) {
+      return [[id, 'is driven round a loop']];
     }
-    if (source.split && (output === undefined || source.split[output] === undefined)) {
-      return [[fitting.id, `must name one of the outputs of "${from}"`]];
-    }
-    return !source.split && output !== undefined
-      ? [[fitting.id, `names an output of "${from}", which has no split`]]
+    return drive.output === OWN_WHEELS
+      ? [[id, `names "${OWN_WHEELS}", which is the part's own wheels and no output to a site`]]
       : [];
   });
-  const feeds = new Set(fittings.flatMap(({ drive }) => drive?.from ?? []));
-  const unsplit = fittings.flatMap(({ id, finalDrive, split }): (readonly [string, string])[] =>
-    feeds.has(id) && finalDrive !== undefined && split?.[OWN_WHEELS] === undefined
-      ? [[id, `feeds fittings and its own wheels, so its split needs a "${OWN_WHEELS}" output`]]
+  return [...miswired, ...wiring];
+};
+
+/** Why the parts fitted at sites whose links are sound cannot carry them: see `admitDrive`. */
+const partIssues = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]): DriveIssue[] => {
+  const partAt = new Map(fitted.map((fitting) => [fitting.id, fitting]));
+  const outputs = sites.flatMap(({ id, drive }): DriveIssue[] => {
+    const source = drive && partAt.get(drive.from);
+    if (!source) {
+      return [];
+    }
+    if (source.split && !hasOutput(source.split, drive.output)) {
+      return [[id, `must name one of the outputs of "${drive.from}"`]];
+    }
+    return !source.split && drive.output !== undefined
+      ? [[id, `names an output of "${drive.from}", which has no split`]]
+      : [];
+  });
+  const feeds = new Set(sites.flatMap(({ drive }) => drive?.from ?? []));
+  const unsplit = fitted.flatMap(({ id, finalDrive, split }): DriveIssue[] =>
+    finalDrive !== undefined && (split || feeds.has(id)) && !hasOutput(split, OWN_WHEELS)
+      ? [[id, `shares the drive with its own wheels, so its split needs a "${OWN_WHEELS}" output`]]
       : [],
   );
   // Only wheel ends sharing an axle are divided by an open differential; any other division is the part's to declare.
-  const undivided = fittings.flatMap(({ id, split }): (readonly [string, string])[] => {
-    const fed = fittings.filter(({ drive }) => drive?.from === id);
+  // What a vacant site will hold is unknown, so the parts fitted there now decide.
+  const undivided = fitted.flatMap(({ id, split }): DriveIssue[] => {
+    const fed = fitted.filter(({ drive }) => drive?.from === id);
     return !split && fed.length > 1 && fed.some(({ finalDrive }) => finalDrive === undefined)
       ? [[id, 'divides the drive between fittings and needs a split to say how']]
       : [];
   });
-  /** A fitting and every fitting its drive comes through, back to where the links end. */
-  const comesThrough = (fitting: DriveLinkFitting): readonly DriveLinkFitting[] => {
-    const through: DriveLinkFitting[] = [];
-    for (let at: DriveLinkFitting | undefined = fitting; at && through.length <= fittings.length; ) {
+  /** A fitting and every fitted part its drive comes through, back to where the links end or reach a vacant site. */
+  const comesThrough = (fitting: DriveFitting): readonly DriveFitting[] => {
+    const through: DriveFitting[] = [];
+    for (let at: DriveFitting | undefined = fitting; at; at = at.drive && partAt.get(at.drive.from)) {
       through.push(at);
-      at = at.drive ? byId.get(at.drive.from) : undefined;
     }
     return through;
   };
-  const drivenThrough = fittings
+  const drivenThrough = fitted
     .filter(({ finalDrive }) => finalDrive !== undefined)
     .map(comesThrough)
     .filter((through) => through.some(({ engine }) => engine));
   // The plan has one low range for the whole drive, so a part that geared down only the axles behind it would be
   // taken for one that gears them all.
-  const passedBy = fittings.flatMap(({ id, lowRange }): (readonly [string, string])[] =>
+  const passedBy = fitted.flatMap(({ id, lowRange }): DriveIssue[] =>
     lowRange !== undefined && drivenThrough.some((through) => through.every((passed) => passed.id !== id))
       ? [[id, 'has a low range, so every driven axle must take its drive through it']]
       : [],
   );
-  return [...linkIssues, ...unsplit, ...undivided, ...passedBy];
+  return [...outputs, ...unsplit, ...undivided, ...passedBy];
+};
+
+/**
+ * A fitting's drive data as a copy nothing else holds, frozen through, so a drive stays as it was admitted whatever
+ * becomes of the fittings it was read from.
+ */
+const ownedDrive = ({ id, supportedBy, engine, gearbox, finalDrive, split, coupled, lowRange, drive }: DriveFitting) =>
+  freezeSnapshot(
+    structuredClone({
+      id,
+      supportedBy,
+      ...(engine ? { engine } : {}),
+      ...(gearbox ? { gearbox } : {}),
+      ...(finalDrive === undefined ? {} : { finalDrive }),
+      ...(split ? { split } : {}),
+      ...(coupled === undefined ? {} : { coupled }),
+      ...(lowRange === undefined ? {} : { lowRange }),
+      ...(drive ? { drive } : {}),
+    }),
+  );
+
+/**
+ * The one admission of a build's drive, for a blueprint as it loads and for a live build each time it is made, changed
+ * or restored. `sites` are where its links are wired, a blueprint's fittings or a live build's sites, and `fitted` the
+ * parts standing at them. A vacant site gives nothing, so a link from it interrupts the drive and is no fault: taking a
+ * part off never makes a sound build unsound, and only fitting one can.
+ */
+export const admitDrive = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]): DriveAdmission => {
+  const wiring = linkIssues(sites, fitted);
+  // The part rules follow links back towards the engine, which only ends on links that are sound.
+  const issues = wiring.length > 0 ? wiring : partIssues(sites, fitted);
+  return issues.length > 0
+    ? { ok: false, issues }
+    : { ok: true, topology: freezeSnapshot(fitted.map(ownedDrive)) as DriveTopology };
 };
 
 /** Reverse, as a gear of the box; the forward gears count up from one. */
@@ -659,7 +724,7 @@ export class Powertrain {
     const { engine } = this.plan;
     const turning = this.turningIn(this.gear, output);
     const ratio = this.ratioOf(this.gear);
-    this.pullingAway &&= turning < this.heldRevs(throttle);
+    this.pullingAway &&= throttle > 0 && turning < this.heldRevs(throttle);
     if (turning >= engine.idleRevs) {
       this.slipLeft = Math.min(gearbox.slipSimSeconds, this.slipLeft + this.stepSimSeconds);
       if (this.pullingAway) {

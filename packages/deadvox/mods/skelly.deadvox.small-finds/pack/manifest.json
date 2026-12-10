@@ -1,0 +1,25 @@
+{
+  "dependencies": [
+    "skelly.deadvox.buildings",
+    "skelly.deadvox.camp",
+    "skelly.building-blocks",
+    "skelly.manufactured-blocks",
+    "skelly.natural-world",
+    "skelly.structures",
+    "skelly.hand-tools",
+    "skelly.packaged-foods",
+    "skelly.medicine",
+    "skelly.firearms"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "finds.json"
+    }
+  ],
+  "id": "skelly.deadvox.small-finds",
+  "overrides": [],
+  "product": false,
+  "tier": "product",
+  "version": "1"
+}

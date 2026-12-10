@@ -90,8 +90,7 @@ sweepGroup('Holdout relief', () => {
   it.each(SEEDS)('places every ask on a level, dry lot and reports no layout issue (seed %s)', (seed) => {
     const { registry, scenario } = holdout();
     const { layout } = composeLayout(seed, registry, scenario);
-    // Holdout's woodlands reach past its bounds on purpose, into the world around it.
-    expect(authoredLayoutIssues(layout, registry).filter(([path]) => !path.startsWith('.woodlands'))).toEqual([]);
+    expect(authoredLayoutIssues(layout, registry)).toEqual([]);
   });
 
   it.each(SEEDS)('keeps the edge band and the ground around the home calm (seed %s)', (seed) => {

@@ -32,26 +32,38 @@ const wheel = (
   x: number,
   z: number,
   leg: number | undefined,
-  { lift = 0, tyre = TYRE }: { lift?: number; tyre?: VehicleTyre } = {},
+  { lift = 0, tyre = TYRE, massKg = 20 }: { lift?: number; tyre?: VehicleTyre; massKg?: number } = {},
 ): TractionWheel => ({
   axle: [x, 0.3 + lift, z],
   rollingRadiusMetres: 0.3,
-  massKg: 20,
+  massKg,
   tyre,
   leg,
+});
+
+/** How finely a test walks the grades past a start grade for a band the build stalls on, as rise over run. */
+const BAND_PROBE_STEP = 0.01;
+
+/** The test's engine with its torque scaled by `factor`. */
+const strongerBy = (factor: number): VehicleEngine => ({
+  ...ENGINE,
+  torqueCurve: ENGINE.torqueCurve.map(([revs, torque]) => [revs, torque * factor] as const),
 });
 
 /** A tyre of the test's own on `friction`. */
 const onFriction = (friction: number): VehicleTyre => ({ ...TYRE, longitudinal: { ...TYRE.longitudinal, friction } });
 
-const driveLeg = (fittingId: string, share: number) => ({
+const driveLeg = (fittingId: string, share: number, finalDrive = 4) => ({
   fittingId,
   share,
-  finalDrive: 4,
+  finalDrive,
   carries: new Set<string>(),
 });
 
-/** A car on four wheels, front axle ahead, driven by whichever axles `driven` names, its centre of mass mid-way. */
+/**
+ * A car on four wheels, front axle ahead, driven by whichever axles `driven` names, its centre of mass mid-way unless
+ * `ahead` moves it towards the front axle.
+ */
 const car = (
   driven: readonly number[],
   {
@@ -60,6 +72,11 @@ const car = (
     lowRange,
     engine = ENGINE,
     tyres = [TYRE, TYRE, TYRE, TYRE],
+    finalDrives = [4, 4],
+    shares,
+    wheelKg = 20,
+    frontWheelKg = wheelKg,
+    ahead = 0,
   }: {
     gearbox?: VehicleGearbox;
     coupled?: boolean;
@@ -67,9 +84,20 @@ const car = (
     engine?: VehicleEngine;
     /** Front right, front left, rear right, rear left. */
     tyres?: readonly VehicleTyre[];
+    /** Front, rear. */
+    finalDrives?: readonly [number, number];
+    /** Each driven axle's share of the drive, in `driven`'s order; even by default. */
+    shares?: readonly number[];
+    wheelKg?: number;
+    /** The front wheels' mass, `wheelKg` by default. */
+    frontWheelKg?: number;
+    /** Metres. */
+    ahead?: number;
   } = {},
 ): TractionBuild => {
-  const legs = driven.map((axle) => driveLeg(axle === FRONT ? 'front' : 'rear', 1 / driven.length));
+  const legs = driven.map((axle) =>
+    driveLeg(axle === FRONT ? 'front' : 'rear', shares?.[driven.indexOf(axle)] ?? 1 / driven.length, finalDrives[axle]),
+  );
   const legOf = (axle: number) => (driven.includes(axle) ? driven.indexOf(axle) : undefined);
   const drive: DrivePlan = {
     engine,
@@ -80,12 +108,12 @@ const car = (
   };
   return {
     massKg: 1200,
-    centreOfMass: [0, 0.6, 0],
+    centreOfMass: [0, 0.6, ahead],
     wheels: [
-      wheel(0.75, 1.3, legOf(FRONT), { tyre: tyres[0]! }),
-      wheel(-0.75, 1.3, legOf(FRONT), { tyre: tyres[1]! }),
-      wheel(0.75, -1.3, legOf(REAR), { tyre: tyres[2]! }),
-      wheel(-0.75, -1.3, legOf(REAR), { tyre: tyres[3]! }),
+      wheel(0.75, 1.3, legOf(FRONT), { tyre: tyres[0]!, massKg: frontWheelKg }),
+      wheel(-0.75, 1.3, legOf(FRONT), { tyre: tyres[1]!, massKg: frontWheelKg }),
+      wheel(0.75, -1.3, legOf(REAR), { tyre: tyres[2]!, massKg: wheelKg }),
+      wheel(-0.75, -1.3, legOf(REAR), { tyre: tyres[3]!, massKg: wheelKg }),
     ],
     drive,
   };
@@ -142,17 +170,52 @@ describe('tractionOf', () => {
 
   it('pulls a manual box away up no grade past gentler ones where its clutch slips too long', () => {
     const slow: VehicleGearbox = { ...MANUAL, slipSimSeconds: simSeconds(1.2) };
-    const second = (friction: number) =>
-      tractionOf(car([FRONT, REAR], { gearbox: slow, tyres: Array(4).fill(onFriction(friction)) }), WORLD)[1]!;
-    const [spinning, gripping] = [second(0.5), second(TYRE.longitudinal.friction)];
+    const spinning = tractionOf(
+      car([FRONT, REAR], { gearbox: slow, tyres: new Array(4).fill(onFriction(0.5)) }),
+      WORLD,
+    )[1]!;
     // Tyres this slippery spin from the steepest grade the build's speed alone reaches idle speed in time, and pull it
     // away up every grade it climbs.
     expect(spinning.startGrade).toBe(spinning.holdGrade);
-    // Slightly grippier tyres spin past that grade only where the weight leans far enough back; up the grades between,
-    // the clutch slips too long, as it does under tyres that never spin.
-    const between = second(0.55);
-    expect(gripping.startGrade).toBeLessThan(gripping.holdGrade);
-    expect(between.startGrade).toBe(gripping.startGrade);
+    // A coupled drive whose tyres spin only once the weight leans far enough back: up the grades between, the clutch
+    // slips too long, as it does under tyres that never spin. Its coupling's push on the grades it grips leaves no
+    // spare torque to count as wheelspin.
+    const leaning = (friction: number) =>
+      tractionOf(
+        car([FRONT, REAR], {
+          coupled: true,
+          ahead: 0.5,
+          engine: strongerBy(2.5),
+          gearbox: { ...MANUAL, slipSimSeconds: simSeconds(3) },
+          tyres: new Array(4).fill(onFriction(friction)),
+        }),
+        WORLD,
+      ).at(-1)!;
+    const [slips, grips] = [leaning(0.55), leaning(2)];
+    expect(slips.startGrade).toBeLessThan(slips.holdGrade);
+    expect(slips.startGrade).toBeCloseTo(grips.startGrade, 9);
+  });
+
+  it('pulls a manual box away up no grade past a band its tyres spin up on too slowly', () => {
+    // The front tyres spin as the build's speed falls short, but less than its speed falls up steeper grades, until the
+    // weight leans back far enough to spin the rear ones too.
+    const third = tractionOf(
+      car([FRONT, REAR], {
+        ahead: 0.5,
+        wheelKg: 150,
+        engine: strongerBy(2.5),
+        gearbox: { ...MANUAL, slipSimSeconds: simSeconds(1.2) },
+        tyres: new Array(4).fill(onFriction(0.7)),
+      }),
+      WORLD,
+    )[2]!;
+    expect(third.gradeLimit).toBe('clutch');
+    expect(third.pullsAwayUp(third.startGrade + BAND_PROBE_STEP), 'stalls just past the start grade').toBe(false);
+    const steeper = Array.from(
+      { length: Math.floor((third.holdGrade - third.startGrade) / BAND_PROBE_STEP) },
+      (_, step) => third.startGrade + (step + 1) * BAND_PROBE_STEP,
+    );
+    expect(steeper.some(third.pullsAwayUp), 'pulls away again up a steeper grade').toBe(true);
   });
 
   it('keeps a manual box climbing any grade its peak torque holds, its clutch slipping again when the engine lugs', () => {
@@ -185,6 +248,57 @@ describe('tractionOf', () => {
     expect(first(car([FRONT, REAR], { ...ahead, coupled: true })).launchAcceleration).toBeGreaterThan(
       first(car([FRONT, REAR], ahead)).launchAcceleration,
     );
+  });
+
+  it('moves a coupling’s drive to a gripping shaft whose own share does not cover its rolling', () => {
+    // The rear's 1% of the drive does not cover its rolling; the iced front takes the rest and cannot hold it, so the
+    // coupling moves it to the rear, and the split no longer matters.
+    const iced = { coupled: true, tyres: [onFriction(0.1), onFriction(0.1), TYRE, TYRE] };
+    const top = RATIOS.ratios.length - 1;
+    const even = tractionOf(car([FRONT, REAR], iced), WORLD)[top]!;
+    const frontHeavy = tractionOf(car([FRONT, REAR], { ...iced, shares: [0.99, 0.01] }), WORLD)[top]!;
+    expect(even.launchLimit).toBe('torque');
+    expect(frontHeavy.launchAcceleration).toBeCloseTo(even.launchAcceleration, 6);
+  });
+
+  it('evens a coupling’s drive out by spin once every shaft has a wheel spinning, whatever its first split', () => {
+    // One wheel of each axle on ice and the low range's torque: both shafts spin a wheel, and the coupling turns them
+    // at one speed, so the drive settles where they spin up alike, and with it the push and the wheelspin.
+    const split = {
+      coupled: true,
+      lowRange: 4,
+      gearbox: { ...MANUAL, ratios: RATIOS.ratios.slice(0, 1) },
+      tyres: [onFriction(0.1), TYRE, onFriction(0.1), TYRE],
+    };
+    const even = lowOf(car([FRONT, REAR], split));
+    const frontHeavy = lowOf(car([FRONT, REAR], { ...split, shares: [0.99, 0.01] }));
+    expect(even.launchLimit).toBe('grip');
+    expect(frontHeavy.launchAcceleration).toBeCloseTo(even.launchAcceleration, 6);
+    expect(frontHeavy.startGrade).toBeCloseTo(even.startGrade, 6);
+  });
+
+  it('spins a coupled massless wheel that has let go as its shaft’s share of the group’s spin asks', () => {
+    // Massless front wheels let go and take no more push; the rear takes the rest and spins, and the coupling turns the
+    // front as fast, so the clutch closes on the same wheelspin whatever the split.
+    const slippery = onFriction(0.1);
+    const second = {
+      coupled: true,
+      frontWheelKg: 0,
+      gearbox: { ...MANUAL, ratios: RATIOS.ratios.slice(1, 2) },
+      tyres: [slippery, slippery, slippery, slippery],
+    };
+    const [even] = tractionOf(car([FRONT, REAR], second), WORLD);
+    const [frontHeavy] = tractionOf(car([FRONT, REAR], { ...second, shares: [0.99, 0.01] }), WORLD);
+    expect(even!.launchLimit).toBe('grip');
+    expect(even!.startGrade).toBeGreaterThan(0);
+    expect(frontHeavy!.gradeLimit).toBe(even!.gradeLimit);
+    expect(frontHeavy!.startGrade).toBeCloseTo(even!.startGrade, 6);
+  });
+
+  it('predicts nothing for a coupling whose outputs are geared unlike, which winds up', () => {
+    expect(tractionOf(car([FRONT, REAR], { coupled: true, finalDrives: [2, 8] }), WORLD)).toEqual([]);
+    expect(tractionOf(car([FRONT, REAR], { finalDrives: [2, 8] }), WORLD)).not.toEqual([]);
+    expect(tractionOf(car([FRONT, REAR], { coupled: true }), WORLD)).not.toEqual([]);
   });
 
   it('gives a driven wheel that hangs clear of the ground no grip', () => {

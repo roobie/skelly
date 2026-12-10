@@ -46,6 +46,14 @@ production code from its first line, and its data is content on the parts.
   so a car stripped of an engine or a shaft loses the drive past it. The supports cannot
   carry this: a part rests on whatever holds it up, which is not where its drive comes
   from.
+- **One admission of the drive.** The links belong to the build's sites, and one rule
+  admits them with the parts fitted at them
+  (`packages/engine/src/core/vehicleDriveline.ts`, `admitDrive`) wherever a build comes
+  into being or changes: a blueprint as it loads, a live build as it is registered, as a
+  part is fitted or taken off, and as a save is restored. The plan reads only a drive
+  that rule admitted (`packages/engine/src/core/vehicleDriveline.ts`, `DriveTopology`).
+  A vacant site interrupts the drive past it; a part that cannot carry the links its
+  site is wired with does not fit there, and a save that holds such a drive is refused.
 - **Runtime modules, free of Rapier.** The modules sit in the runtime package's core beside
   the vehicle model (`packages/engine/src/core/vehicleBlueprint.ts`, `assembledVehicle`)
   and are reached through `packages/engine/src/vehicles.ts`. They turn what a contact model
@@ -63,6 +71,14 @@ which `DESIGN.md`, "Vehicles", rules out; on the part, a swap changes the car wi
 path, and a mod tunes a car by authoring parts. The split sits on the part that divides the
 drive, not on a shaft, because a shaft only carries drive and one shaft part serves builds
 that divide nothing.
+
+A build changes by its parts long after its blueprint loaded, so the drive is admitted
+again each time, by the rule content meets: otherwise a refit or a save could hold a drive
+that authored content is refused for, and the plan would have to guess at it. Taking a
+part off is ordinary work, so the drive past its vacant site simply stops. Fitting a part
+that lacks an output its site's dependants name, or that gears down only some axles, is
+refused as any part that does not fit is: the player is told and nothing changes, rather
+than the build standing with a drive no rule describes.
 
 A part that divides the drive says whether it couples its outputs
 (`packages/engine/src/core/schema/items.ts`, `coupled`), because a division by fixed
@@ -96,7 +112,7 @@ from it.
 A low range is one ratio on the part that has it
 (`packages/engine/src/core/schema/items.ts`, `lowRange`) and gears down the whole drive
 behind the box, so a build is refused when the drive to any of its axles goes round that
-part (`packages/engine/src/core/vehicleDriveline.ts`, `driveLinkIssues`). A range that
+part (`packages/engine/src/core/vehicleDriveline.ts`, `admitDrive`). A range that
 geared only some axles would turn coupled shafts at unlike speeds, which no real case
 does, and one ratio for the whole drive leaves the split and the couplings as they are in
 either range. The high range is direct: a real case's high gear is folded into the final

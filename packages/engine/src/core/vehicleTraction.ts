@@ -13,7 +13,7 @@
  */
 import type { VehicleTyre } from './schema.ts';
 import { curveAt, type DrivePlan, type DriveRange, peakRevsOf, REVS_PER_RADIAN } from './vehicleDriveline.ts';
-import { type RestingWheel, restingLoadShares, standingAtRest, staticLoadShares } from './vehicleWeight.ts';
+import { mostLoadShares, type RestingWheel, restingLoadShares, standingAtRest } from './vehicleWeight.ts';
 
 type Vec3 = readonly [number, number, number];
 
@@ -68,6 +68,11 @@ export interface GearTraction {
   /** The steepest grade it climbs, the lower of the two. */
   readonly gradeability: number;
   readonly gradeLimit: TractionLimit;
+  /**
+   * Whether it pulls away from rest up grade `rise` and keeps climbing, whatever it does up gentler ones: a manual box
+   * may stall up a band of grades past `startGrade` and pull away again up steeper ones, on which its tyres spin.
+   */
+  readonly pullsAwayUp: (rise: number) => boolean;
 }
 
 /** Halvings of every search: enough to settle a double. */
@@ -77,21 +82,13 @@ const STEEPEST_SEARCHED = 16;
 /** How far below the ungripped acceleration a gripped one must fall to count as grip-bound, in metres a second squared. */
 const GRIP_BOUND = 1e-6;
 
-/**
- * Where `holds` stops accepting values in `[low, high]`, for one that accepts everything below what it accepts: the
- * largest value it accepts, or `low` where it accepts none, and the least past that it refuses, or none where it
- * accepts `high`.
- */
-const edgeOf = (
-  low: number,
-  high: number,
-  holds: (value: number) => boolean,
-): { readonly held: number; readonly failed: number | undefined } => {
+/** The largest value in `[low, high]` that `holds` accepts, for one that accepts everything below what it accepts. */
+const largestHeld = (low: number, high: number, holds: (value: number) => boolean): number => {
   if (!holds(low)) {
-    return { held: low, failed: low };
+    return low;
   }
   if (holds(high)) {
-    return { held: high, failed: undefined };
+    return high;
   }
   let [held, failed] = [low, high];
   for (let halving = 0; halving < SEARCH_HALVINGS; halving++) {
@@ -102,12 +99,8 @@ const edgeOf = (
       failed = middle;
     }
   }
-  return { held, failed };
+  return held;
 };
-
-/** The largest value in `[low, high]` that `holds` accepts, for one that accepts everything below what it accepts. */
-const largestHeld = (low: number, high: number, holds: (value: number) => boolean): number =>
-  edgeOf(low, high, holds).held;
 
 const sumOf = (indices: readonly number[], of: readonly number[]): number =>
   indices.reduce((total, index) => total + of[index]!, 0);
@@ -159,32 +152,191 @@ const coupledGroups = ({ drive, wheels }: TractionBuild): readonly (readonly (re
     .filter((shafts) => shafts.length > 0);
 };
 
+/** How far apart, as a share, two coupled shafts' gearing may be and still count as one. */
+const GEARING_TIE = 1e-9;
+
 /**
- * What a group of coupled shafts pushes the ground with, `asked` and `grip` per wheel. Each shaft's wheels take its
- * torque in fixed parts, so a shaft holds until its weakest wheel lets go, and the coupling moves the rest to the
- * shafts that still hold. Once every shaft has a wheel spinning the coupling has nowhere left to move torque, and each
- * wheel pushes what its own torque and grip give, or what the shafts held at most, whichever is more: a lower bound,
- * since the coupling still evens the spinning shafts out.
+ * Each wheel's push on the ground for a newton metre on its coupled shaft. A torque on the shaft reaches each wheel by
+ * its leg's share of the shaft and its final drive, as `couplingsOf` deals it.
  */
-const groupPush = (
-  shafts: readonly (readonly number[])[],
-  asked: readonly number[],
-  grip: readonly number[],
-): number => {
-  const whole = shafts.reduce((total, shaft) => total + sumOf(shaft, asked), 0);
-  const most = shafts.reduce((total, shaft) => {
-    const asks = sumOf(shaft, asked);
-    const pulling = shaft.filter((index) => asked[index]! > 0);
-    if (asks <= 0 || pulling.length === 0) {
-      return total + asks;
+const pushesOf = ({ wheels, drive }: TractionBuild, shaft: readonly number[]): number[] => {
+  const legsOn = [...new Set(shaft.map((index) => wheels[index]!.leg!))];
+  const shares = legsOn.reduce((sum, leg) => sum + drive.legs[leg]!.share, 0);
+  return shaft.map((index) => {
+    const { leg, rollingRadiusMetres } = wheels[index]!;
+    const { share, finalDrive } = drive.legs[leg!]!;
+    const onLeg = shaft.filter((other) => wheels[other]!.leg === leg).length;
+    return shares > 0 ? (share / shares) * (finalDrive / onLeg / rollingRadiusMetres) : 0;
+  });
+};
+
+/**
+ * A coupled shaft's gearing: its push on the ground for a newton metre on it, which is also its speed for a metre a
+ * second of the road's.
+ */
+const gearingOf = (build: TractionBuild, shaft: readonly number[]): number =>
+  pushesOf(build, shaft).reduce((sum, push) => sum + push, 0);
+
+/** Each coupled wheel's part of its shaft's push, the shafts' torque aside, in a group's shafts' order. */
+const partsOf = (build: TractionBuild, shafts: readonly (readonly number[])[]): Map<number, number> =>
+  new Map(
+    shafts.flatMap((shaft) => {
+      const pushes = pushesOf(build, shaft);
+      const gearing = pushes.reduce((sum, push) => sum + push, 0);
+      return shaft.map((index, at) => [index, gearing > 0 ? pushes[at]! / gearing : 0] as const);
+    }),
+  );
+
+/**
+ * Whether a coupling's outputs are geared unlike, so it winds up: it turns them at one speed while their wheels would
+ * roll at different ones, and the tyres fight each other. What that leaves the build with is settled by the tyres'
+ * slip below their grip and how the build creeps, which the prediction leaves out, so it predicts nothing for it.
+ */
+const windsUp = (build: TractionBuild): boolean =>
+  coupledGroups(build).some((shafts) => {
+    const gearings = shafts.map((shaft) => gearingOf(build, shaft));
+    return Math.max(...gearings) > Math.min(...gearings) * (1 + GEARING_TIE);
+  });
+
+/** A coupled wheel as `groupDrive` reads it. */
+interface CoupledWheel {
+  /** Its part of its shaft's push, from `partsOf`. */
+  readonly part: number;
+  /** The push on its shaft at which its tyre lets go: the push it holds, its grip, and its losses, over its part. */
+  readonly letsGo: number;
+  /** Its spin-up for each newton of shaft push past `letsGo`, as speed at the rim, each second, per its part. */
+  readonly spinPer: number;
+}
+
+/**
+ * The push on one coupled shaft at which its wheels speed up, on average by their parts, `spin` faster than the ground
+ * goes by: each wheel past `letsGo` spends the rest of its part on its own rim. A massless wheel spends none, so the
+ * shaft takes no more push once it lets go.
+ */
+const shaftPushAt = (wheels: readonly CoupledWheel[], spin: number): number => {
+  const pulling = wheels.filter(({ part }) => part > 0).toSorted((one, other) => one.letsGo - other.letsGo);
+  let [push, spun, slope] = [pulling[0]?.letsGo ?? 0, 0, 0];
+  for (const [at, { spinPer }] of pulling.entries()) {
+    slope += spinPer;
+    if (slope === Number.POSITIVE_INFINITY) {
+      return push;
     }
-    return total + asks * Math.min(...pulling.map((index) => grip[index]! / asked[index]!));
-  }, 0);
-  if (whole <= most) {
-    return whole;
+    const next = pulling[at + 1]?.letsGo ?? Number.POSITIVE_INFINITY;
+    if (spun + slope * (next - push) >= spin) {
+      return push + (spin - spun) / slope;
+    }
+    spun += slope * (next - push);
+    push = next;
   }
-  const alone = shafts.flat().reduce((total, index) => total + Math.min(asked[index]!, grip[index]!), 0);
-  return Math.max(most, alone);
+  return push;
+};
+
+/** The spins at which a shaft's next wheel lets go: where its push for a spin bends. */
+const shaftBends = (wheels: readonly CoupledWheel[]): number[] => {
+  const pulling = wheels.filter(({ part }) => part > 0).toSorted((one, other) => one.letsGo - other.letsGo);
+  const bends: number[] = [];
+  let [spun, slope] = [0, 0];
+  for (const [at, { spinPer }] of pulling.entries()) {
+    slope += spinPer;
+    const next = pulling[at + 1]?.letsGo;
+    if (slope === Number.POSITIVE_INFINITY || next === undefined) {
+      break;
+    }
+    spun += slope * (next - pulling[at]!.letsGo);
+    bends.push(spun);
+  }
+  return bends;
+};
+
+/**
+ * The spin at which the shafts take `whole` between them, or none where they cannot, as when every shaft's spinning
+ * wheel is massless. Each shaft's push grows in straight runs between its bends, so the sum does too.
+ */
+const spinFor = (read: readonly (readonly CoupledWheel[])[], whole: number): number | undefined => {
+  const total = (spin: number) => read.reduce((sum, wheels) => sum + shaftPushAt(wheels, spin), 0);
+  const bends = [0, ...new Set(read.flatMap(shaftBends))].toSorted((one, other) => one - other);
+  bends.push(bends.at(-1)! + 1);
+  let [low, lowTotal] = [0, total(0)];
+  for (const high of bends.slice(1)) {
+    const highTotal = total(high);
+    if (highTotal >= whole) {
+      return low + ((whole - lowTotal) * (high - low)) / (highTotal - lowTotal);
+    }
+    [low, lowTotal] = [high, highTotal];
+  }
+  // Past the last bend each shaft grows straight on, by what it grew over the last run.
+  const [last, before] = [bends.at(-1)!, bends.at(-2)!];
+  const rate = (total(last) - total(before)) / (last - before);
+  return rate > 0 ? last + (whole - total(last)) / rate : undefined;
+};
+
+/** What a group of coupled shafts does with its drive; see `groupDrive`. */
+interface GroupDrive {
+  /** The push on the ground, in newtons. */
+  readonly push: number;
+  /** Each wheel's speed-up at the rim beyond the ground's, by index. */
+  readonly spin: ReadonlyMap<number, number>;
+}
+
+/**
+ * What a group of coupled shafts pushes the ground with, from `driven`, each wheel's push from its drive torque alone,
+ * `asked`, that less its rolling and its own spin-up, `grip`, and `halfMass`, half each wheel's mass, what its rim
+ * spins up against; `parts` is `partsOf`. The coupling's outputs are geared alike (`windsUp`), so moving push between
+ * them moves their torque in proportion, and it moves the drive's push, not what is left of it after the losses: a
+ * shaft whose share of the drive does not cover its rolling still takes what another cannot hold. Each shaft's wheels
+ * take its push in fixed parts, so a shaft holds until its weakest wheel lets go. Once every shaft has a wheel spinning,
+ * the coupling turns them at one speed, so the drive settles where the shafts spin up alike, whatever its first split.
+ */
+const groupDrive = (
+  shafts: readonly (readonly number[])[],
+  parts: ReadonlyMap<number, number>,
+  { driven, asked, grip, halfMass }: Readonly<Record<'driven' | 'asked' | 'grip' | 'halfMass', readonly number[]>>,
+): GroupDrive => {
+  const all = shafts.flat();
+  const lost = (index: number) => driven[index]! - asked[index]!;
+  const whole = sumOf(all, driven);
+  const losses = all.reduce((total, index) => total + lost(index), 0);
+  const read = shafts.map((shaft) =>
+    shaft.map((index): CoupledWheel => {
+      const part = parts.get(index)!;
+      return {
+        part,
+        letsGo: part > 0 ? (grip[index]! + lost(index)) / part : Number.POSITIVE_INFINITY,
+        spinPer: halfMass[index]! > 0 ? (part * part) / halfMass[index]! : Number.POSITIVE_INFINITY,
+      };
+    }),
+  );
+  const holds = read.reduce((total, wheels) => total + shaftPushAt(wheels, 0), 0);
+  if (whole <= holds) {
+    return { push: whole - losses, spin: new Map() };
+  }
+  // None where the shafts cannot take the drive, as when each spins a massless wheel: they spin without end.
+  const spin = spinFor(read, whole) ?? Number.POSITIVE_INFINITY;
+  const spins = new Map<number, number>();
+  let push = 0;
+  shafts.forEach((shaft, at) => {
+    const shaftPush = shaftPushAt(read[at]!, spin);
+    const free: number[] = [];
+    let [freeParts, spun] = [0, 0];
+    shaft.forEach((index, wheel) => {
+      const { part, letsGo } = read[at]![wheel]!;
+      const letGo = part > 0 && shaftPush >= letsGo;
+      push += letGo ? grip[index]! : part * shaftPush - lost(index);
+      if (letGo && halfMass[index] === 0) {
+        free.push(index);
+        freeParts += part;
+      } else {
+        const wheelSpin = letGo ? (part * (shaftPush - letsGo)) / halfMass[index]! : 0;
+        spins.set(index, wheelSpin);
+        spun += part * wheelSpin;
+      }
+    });
+    // A massless wheel that has let go takes none of the push, so it spins as the shaft's speed asks of it.
+    for (const index of free) {
+      spins.set(index, Math.max(0, spin - spun) / freeParts);
+    }
+  });
+  return { push, spin: spins };
 };
 
 /** A build's drive and weight as every gear reads them. */
@@ -204,30 +356,47 @@ interface Bench {
    */
   readonly accelerationOn: (rise: number, torques: readonly number[], gripped: boolean) => number;
   /**
-   * How fast the gearbox's output speeds up, as road speed, on grade `rise` with `torques` on the wheels while the build
-   * speeds up by `acceleration`: a tyre the torque spins past its grip turns faster than the ground goes by.
+   * How fast the gearbox's output speeds up from rest, as road speed, with `torques` on the wheels: as fast as the
+   * build does, and faster where a tyre the torque spins past its grip turns faster than the ground goes by. Over the
+   * grades from `low` to `high`, all of which the build keeps climbing, it is a speed-up the output reaches on each of
+   * them; on one grade, the speed-up there.
    */
-  readonly spinUpOn: (rise: number, torques: readonly number[], acceleration: number) => number;
+  readonly leastSpinUpOn: (low: number, high: number, torques: readonly number[]) => number;
 }
+
+/**
+ * Each wheel's load in newtons on the grades from `low` to `high` while the build speeds up along the ground by between
+ * `slowest` and `fastest`, none of it backwards: a load no wheel exceeds there, and on one grade at one acceleration the
+ * load it carries.
+ */
+type MostLoads = (low: number, high: number, slowest: number, fastest: number) => readonly number[];
 
 /**
  * The weight a build's wheels carry: by the lever rule among the wheels that stand, leaned back by pull and grade. The
  * lever rule keeps every standing wheel a least share (`vehicleWeight.ts`, `staticLoadShares`), so an axle the lean
- * would lift still grips a little; a build leaned that far is past what its grip and its prediction hold anyway.
+ * would lift still grips a little; a build leaned that far is past what its grip and its prediction hold anyway. The
+ * weight on the ground is most on the gentlest grade, and the lean grows with the grade and the acceleration, so the
+ * centre of mass stays between where the gentlest grade at the least acceleration and the steepest at the most put it
+ * (`vehicleWeight.ts`, `mostLoadShares`).
  */
-const loadsOf = ({ massKg, centreOfMass, wheels }: TractionBuild, gravity: number): Bench['loadsAt'] => {
+const loadsOf = ({ massKg, centreOfMass, wheels }: TractionBuild, gravity: number): MostLoads => {
   const standing = standingAtRest(wheels);
   const standers = wheels.flatMap((_, index) => (standing[index] ? [index] : []));
   const ground = Math.min(...wheels.map(({ axle, rollingRadiusMetres }) => axle[1] - rollingRadiusMetres));
   const height = centreOfMass[1] - ground;
-  return (rise, acceleration) => {
-    const across = 1 / Math.sqrt(1 + rise * rise);
-    const weight = massKg * gravity * across;
-    // Pulling and climbing lean the weight back on the wheels as a moment about the ground would.
+  const acrossOf = (rise: number): number => 1 / Math.sqrt(1 + rise * rise);
+  // Pulling and climbing lean the weight back on the wheels as a moment about the ground would.
+  const leanedBy = (rise: number, acceleration: number): Vec3 => {
+    const across = acrossOf(rise);
     const back = (height * (acceleration + gravity * rise * across)) / (gravity * across);
-    const shares = staticLoadShares(
+    return [centreOfMass[0], centreOfMass[1], centreOfMass[2] - back];
+  };
+  return (low, high, slowest, fastest) => {
+    const weight = massKg * gravity * acrossOf(low);
+    const shares = mostLoadShares(
       standers.map((index) => wheels[index]!.axle),
-      [centreOfMass[0], centreOfMass[1], centreOfMass[2] - back],
+      leanedBy(low, slowest),
+      leanedBy(high, fastest),
     );
     return wheels.map((_, index) => (standing[index] ? shares[standers.indexOf(index)]! * weight : 0));
   };
@@ -240,6 +409,7 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
   const onLeg = legs.map((_, leg) => wheels.flatMap((wheel, index) => (wheel.leg === leg ? [index] : [])));
   const groups = coupledGroups(build);
   const grouped = new Set(groups.flat(2));
+  const groupParts = groups.map((shafts) => partsOf(build, shafts));
   const standing = standingAtRest(wheels);
   // Rolling holds each standing wheel back by its share of the weight at rest, as the contact models hold its rim, so
   // a wheel spinning past its grip still pushes with all of it.
@@ -250,8 +420,10 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
   const peakRevs = peakRevsOf(engine);
   const peakTorque = curveAt(engine.torqueCurve, peakRevs);
   const rates = wheels.map(({ rollingRadiusMetres }) => 1 / rollingRadiusMetres);
+  const halfMass = wheels.map(({ massKg: wheelKg }) => wheelKg / 2);
   const driven = legs.flatMap((leg, index) => (onLeg[index]!.length > 0 ? [{ ...leg, on: onLeg[index]! }] : []));
-  const loadsAt = loadsOf(build, gravity);
+  const mostLoads = loadsOf(build, gravity);
+  const loadsAt: Bench['loadsAt'] = (rise, acceleration) => mostLoads(rise, rise, acceleration, acceleration);
   const outputPerSpeed =
     driven.reduce((sum, { share, finalDrive, on }) => sum + (share * finalDrive * sumOf(on, rates)) / on.length, 0) /
     driven.reduce((sum, { share }) => sum + share, 0);
@@ -269,18 +441,21 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
       ({ massKg: wheelKg }, index) =>
         torques[index]! * rates[index]! - (standing[index] ? (wheelKg / 2) * acceleration + rolling[index]! : 0),
     );
-  const gripOn = (rise: number, acceleration: number): number[] => {
-    const loads = loadsAt(rise, acceleration);
-    return wheels.map(({ tyre }, index) => tyre.longitudinal.friction * loads[index]!);
-  };
+  const gripOf = (loads: readonly number[]): number[] =>
+    wheels.map(({ tyre }, index) => tyre.longitudinal.friction * loads[index]!);
   const accelerationOn: Bench['accelerationOn'] = (rise, torques, gripped) => {
     const held = (massKg * gravity * rise) / Math.sqrt(1 + rise * rise);
+    const drivePush = torques.map((torque, index) => torque * rates[index]!);
     const pushOf = (acceleration: number): number => {
       const asked = askedOf(torques, acceleration);
-      const grip = gripped ? gripOn(rise, acceleration) : wheels.map(() => Number.POSITIVE_INFINITY);
+      const grip = gripped ? gripOf(loadsAt(rise, acceleration)) : wheels.map(() => Number.POSITIVE_INFINITY);
       return (
         lone.reduce((total, index) => total + Math.min(asked[index]!, grip[index]!), 0) +
-        groups.reduce((total, shafts) => total + groupPush(shafts, asked, grip), 0)
+        groups.reduce(
+          (total, shafts, at) =>
+            total + groupDrive(shafts, groupParts[at]!, { driven: drivePush, asked, grip, halfMass }).push,
+          0,
+        )
       );
     };
     const most = wheels.reduce((sum, _, index) => sum + Math.abs(torques[index]! * rates[index]!), 0) / massKg;
@@ -290,37 +465,43 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
       (acceleration) => pushOf(acceleration) - held >= massKg * acceleration,
     );
   };
-  const spinUpOn: Bench['spinUpOn'] = (rise, torques, acceleration) => {
-    const asked = askedOf(torques, acceleration);
-    const grip = gripOn(rise, acceleration);
-    // A solid disc's rim speeds up by what its tyre does not pass to the ground over half its mass; a coupled group
-    // spins as one. A massless wheel with torque to spare spins up at once.
-    const spunBy = (spare: number, halfMass: number): number => {
+  /**
+   * A rim speeds up with the build and, by what its tyre does not pass to the ground over half its mass, past it, so it
+   * speeds up the least where the build speeds up the least and the tyre grips the most. A coupled group shares its
+   * spin out as `groupDrive` settles it, and its shafts speed up the less the more their tyres grip and the slower the
+   * build speeds up, since both leave each tyre holding more of the drive. Up a steeper grade the build speeds up the
+   * less, as `holdGrade`'s search takes it to, so over a span of grades it speeds up the least on the steepest.
+   */
+  const leastSpinUpOn: Bench['leastSpinUpOn'] = (low, high, torques) => {
+    const [fastest, slowest] = [accelerationOn(low, torques, true), accelerationOn(high, torques, true)];
+    const asked = askedOf(torques, slowest);
+    const grip = gripOf(mostLoads(low, high, slowest, fastest));
+    // A massless wheel with torque to spare spins up at once.
+    const spunBy = (spare: number, halfKg: number): number => {
       if (spare <= 0) {
         return 0;
       }
-      return halfMass > 0 ? spare / halfMass : Number.POSITIVE_INFINITY;
+      return halfKg > 0 ? spare / halfKg : Number.POSITIVE_INFINITY;
     };
-    const surface = wheels.map(({ massKg: wheelKg }, index) =>
-      grouped.has(index) ? acceleration : acceleration + spunBy(asked[index]! - grip[index]!, wheelKg / 2),
+    const spun = wheels.map(({ massKg: wheelKg }, index) =>
+      grouped.has(index) ? 0 : spunBy(asked[index]! - grip[index]!, wheelKg / 2),
     );
-    for (const shafts of groups) {
-      const group = shafts.flat();
-      const spare = sumOf(group, asked) - groupPush(shafts, asked, grip);
-      const halfMass = group.reduce((total, index) => total + wheels[index]!.massKg / 2, 0);
-      for (const index of group) {
-        surface[index] = acceleration + spunBy(spare, halfMass);
+    const drivePush = torques.map((torque, index) => torque * rates[index]!);
+    groups.forEach((shafts, at) => {
+      const { spin } = groupDrive(shafts, groupParts[at]!, { driven: drivePush, asked, grip, halfMass });
+      for (const [index, wheelSpin] of spin) {
+        spun[index] = wheelSpin;
       }
-    }
+    });
     return (
+      slowest +
       driven.reduce(
         (sum, { share, finalDrive, on }) =>
-          sum +
-          (share * finalDrive * on.reduce((total, index) => total + surface[index]! * rates[index]!, 0)) / on.length,
+          sum + (share * finalDrive * on.reduce((total, index) => total + spun[index]! * rates[index]!, 0)) / on.length,
         0,
       ) /
-      driven.reduce((sum, { share }) => sum + share, 0) /
-      outputPerSpeed
+        driven.reduce((sum, { share }) => sum + share, 0) /
+        outputPerSpeed
     );
   };
   return {
@@ -330,7 +511,7 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
     loadsAt,
     wheelTorques,
     accelerationOn,
-    spinUpOn,
+    leastSpinUpOn,
   };
 };
 
@@ -339,7 +520,7 @@ const gripBound = ({ accelerationOn }: Bench, rise: number, torques: readonly nu
   accelerationOn(rise, torques, true) < accelerationOn(rise, torques, false) - GRIP_BOUND;
 
 const gearOf = (bench: Bench, range: DriveRange, rangeRatio: number, gear: number): GearTraction => {
-  const { build, peakTorque, outputPerSpeed, loadsAt, wheelTorques, accelerationOn, spinUpOn } = bench;
+  const { build, peakTorque, outputPerSpeed, loadsAt, wheelTorques, accelerationOn, leastSpinUpOn } = bench;
   const { wheels, drive } = build;
   const { engine, gearbox } = drive;
   const ratio = gearbox.ratios[gear - 1]! * rangeRatio;
@@ -358,23 +539,37 @@ const gearOf = (bench: Bench, range: DriveRange, rangeRatio: number, gear: numbe
   const holdGrade = largestHeld(0, STEEPEST_SEARCHED, keepsClimbing);
   /**
    * The steepest grade a manual box whose clutch may slip for `slipSeconds` pulls away up, and up every gentler one.
-   * The clutch must bring the driven wheels to the speed that turns the engine at idle before then. The build's speed
-   * alone does so up to some grade and on none steeper. Past that grade only spinning tyres pull it away, and they may
-   * spin on steeper grades and not on those just past it, as the weight leans off the driven axle: on the grades
-   * between, the clutch slips too long, so the build pulls away up none of them. The spare torque that spins the tyres
-   * is taken to change one way along the grades, as the weight leans from one axle to the other.
+   * The clutch must bring the driven wheels to the speed that turns the engine at idle before then, by the build's
+   * speed or by tyres the engine spins past their grip. Pulling away up one grade says nothing of a gentler one: the
+   * build speeds up less the steeper the grade, but its weight leans from one axle to the other, so its tyres may spin
+   * up a grade and not up a gentler one, and their spin may grow more slowly than the build's speed falls. So a span of
+   * grades counts as pulled away up only where the output's least speed-up on it is in time; a span short of that is
+   * halved, gentler half first, until a grade on it stalls or no double lies between its ends. The least speed-up on a
+   * span closes on the speed-up at a grade as the span narrows, so the search settles the grade as finely as
+   * `largestHeld` settles its own, and every gentler grade is proven rather than sampled.
    */
   const clutchGrade = (slipSeconds: number): number => {
-    const inTime = (speedUp: number): boolean => speedUp * slipSeconds >= idleSpeed;
-    const rolls = (rise: number): boolean => inTime(accelerationOn(rise, atPeak, true));
-    const spins = (rise: number): boolean => inTime(spinUpOn(rise, atPeak, accelerationOn(rise, atPeak, true)));
-    const { held, failed } = edgeOf(0, holdGrade, rolls);
-    if (failed === undefined) {
-      return holdGrade;
-    }
-    return spins(failed) ? largestHeld(failed, holdGrade, spins) : held;
+    const pullsAway = (low: number, high: number): boolean =>
+      leastSpinUpOn(low, high, atPeak) * slipSeconds >= idleSpeed;
+    /** The steepest grade from `low`, which the build pulls away up, to `high` up to which it pulls away throughout. */
+    const steepestFrom = (low: number, high: number): number => {
+      if (pullsAway(low, high)) {
+        return high;
+      }
+      const middle = (low + high) / 2;
+      if (middle === low || middle === high) {
+        return low;
+      }
+      const reached = steepestFrom(low, middle);
+      return reached < middle ? reached : steepestFrom(middle, high);
+    };
+    return pullsAway(0, 0) ? steepestFrom(0, holdGrade) : 0;
   };
   const startGrade = gearbox.shift === 'manual' ? clutchGrade(gearbox.slipSimSeconds) : holdGrade;
+  // On one grade the least speed-up is the speed-up there.
+  const pullsAwayUp = (rise: number): boolean =>
+    keepsClimbing(rise) &&
+    (gearbox.shift !== 'manual' || leastSpinUpOn(rise, rise, atPeak) * gearbox.slipSimSeconds >= idleSpeed);
   const gradeability = Math.min(startGrade, holdGrade);
   const clutchBound = manual && startGrade < holdGrade;
   // A climb at its limit pulls with the engine's peak torque, through a slipping clutch while it pulls away or slows.
@@ -394,16 +589,18 @@ const gearOf = (bench: Bench, range: DriveRange, rangeRatio: number, gear: numbe
     holdGrade,
     gradeability,
     gradeLimit: clutchBound ? 'clutch' : climbLimit,
+    pullsAwayUp,
   };
 };
 
 /**
  * The prediction for every range and forward gear of a build's drive, the high range first, or none for a build whose
- * drive reaches no wheel. A build is taken to roll on the wheels that stand at rest: a wheel that hangs clear, as a
+ * drive reaches no wheel or whose coupling winds up (`windsUp`). With its outputs geared alike, a coupling that moves
+ * push between them moves their torque in proportion, which is how `couplingsOf` moves it. A build is taken to roll on the wheels that stand at rest: a wheel that hangs clear, as a
  * track's rise to its sprocket does, carries no load and puts its torque nowhere.
  */
 export const tractionOf = (build: TractionBuild, world: TractionWorld): GearTraction[] => {
-  if (build.wheels.every(({ leg }) => leg === undefined)) {
+  if (build.wheels.every(({ leg }) => leg === undefined) || windsUp(build)) {
     return [];
   }
   const bench = benchOf(build, world);

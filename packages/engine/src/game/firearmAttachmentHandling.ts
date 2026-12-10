@@ -46,6 +46,7 @@ const availableAt = (
     case 'work':
     case 'pieceWork':
     case 'housing':
+    case 'cable':
       return false;
     default: {
       const unhandled: never = location;

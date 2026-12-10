@@ -23,6 +23,7 @@ import { baseContentSources } from './baseContentFiles.ts';
 import { overlayContent } from './baseRegistry.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { fixtureStart } from './fixtures/debugStarts.ts';
 import { BODY_TUNING_FIXTURE, EXERTION_POOL_FIXTURE, Simulation } from './simulationFixture.ts';
 import {
   advance,
@@ -710,6 +711,24 @@ describe('snapshot state components', () => {
     expect(loaded.dead).toEqual(dead.dead);
     expect(loaded.paused).toBe(true);
     expect(loaded.godMode).toBe(false);
+  });
+
+  it('round-trips a successor character entry time so survival is not measured from the world start', async () => {
+    const runtime = createRuntime();
+    advance(runtime, 30);
+    runtime.sim.hurt(runtime.sim.body.health, 'fixture');
+    advance(runtime, 30);
+    const enteredAt = runtime.sim.time;
+    runtime.session.replaceControlledCharacter({
+      handedness: 'right',
+      spawn: [...runtime.session.body.pos],
+      start: fixtureStart([]),
+    });
+    advance(runtime, 30);
+    expect(runtime.sim.enteredAt).toBe(enteredAt);
+    expect(runtime.sim.time).toBeGreaterThan(enteredAt);
+    const decoded = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
+    expect(createRuntime(decoded.snapshot).sim.enteredAt).toBe(enteredAt);
   });
 
   it('snapshots an unread interrupt while paused without advancing the simulation', () => {

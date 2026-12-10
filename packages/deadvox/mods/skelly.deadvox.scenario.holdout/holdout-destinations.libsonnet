@@ -2,7 +2,6 @@
 // long trip. Why the classes, their counts and their occupants are content: `packages/deadvox/docs/holdout.md`,
 // "A landscape of destinations".
 local ref(kind, id, style=null) = { kind: kind, id: id } + (if style == null then {} else { style: style });
-local outbuilding(id) = ref('assembly', id, 'rural_outbuilding');
 local site(id) = ref('assembly', id);
 local pool(id, rows) = { id: id, choices: rows };
 // Who stands around a destination. The classes rise from a straggler or none to a crowd with its specialists, and
@@ -73,9 +72,13 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
       { ref: site('industry_goods_shed'), weight: 2, atMost: 3 },
     ]),
     pool('holdout_small_finds', [
-      { ref: outbuilding('rural_woodshed'), weight: 2 },
-      { ref: outbuilding('rural_garage'), weight: 2 },
-      { ref: outbuilding('outhouse'), weight: 1 },
+      { ref: ref('template', 'forest_shack'), weight: 2 },
+      { ref: ref('template', 'hunting_hut'), weight: 2 },
+      { ref: ref('template', 'small_campsite'), weight: 2 },
+      { ref: ref('template', 'field_well'), weight: 1 },
+      { ref: ref('template', 'wayside_wreck'), weight: 2 },
+      { ref: ref('template', 'small_wood_lot'), weight: 2 },
+      { ref: ref('template', 'small_army_tent'), weight: 1 },
     ]),
   ],
   // The edge of the land's grid of destination cells, which the fill fills and a large site takes whole cells of.
@@ -90,6 +93,6 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
       { pool: 'holdout_small_works', count: 9, occupants: occupants.posts },
       { pool: 'rural_plots', count: 16, occupants: occupants.moderate },
     ],
-    rest: { pool: 'holdout_small_finds', emptyShare: 0.3, occupants: occupants.quiet },
+    rest: { pool: 'holdout_small_finds', emptyShare: 0.1, occupants: occupants.quiet },
   },
 }

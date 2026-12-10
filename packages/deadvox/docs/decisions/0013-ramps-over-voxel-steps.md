@@ -33,6 +33,12 @@ rock and built edges stand square; which blocks ease is content, see
 - **Which ground a slope lies on.** A slope forms only where the raised block and the
   ground it covers both have N above 0, and it runs over the smaller N. Otherwise a
   grass verge one block above a road would lay a grass slope across the asphalt.
+- **A routed road's paving eases along its length.** A routed road climbs the land's
+  own rises, so its surface is a paving block with an N, which a car drives up without
+  a stair of hard risers; asphalt in yards, on pads and in templates keeps N 0 and stays
+  square. The cost, by the rule above: a grass verge one block above such paving spills
+  its slope onto the road's edge, as it would not onto square asphalt. See
+  `packages/mods/skelly.manufactured-blocks/manufactured-blocks.jsonnet`, `laidAsphalt`.
 - **One height per corner.** Cells of differing N share one height at a shared corner,
   and a corner that touches hard flat ground stays on it, so slopes meet with no crack.
   Where a rise and a drop meet at a corner, no one height fits the three levels, so a
