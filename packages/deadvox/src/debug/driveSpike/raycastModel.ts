@@ -6,6 +6,7 @@ import {
   type DriveReading,
   groundedTrackMates,
   hangWheels,
+  restingLoadShares,
   tyreForce,
   tyreSlip,
   type WheelCoupling,
@@ -20,7 +21,7 @@ import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './con
 import type { DriveInput, WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
-import { GRAVITY, LEFT, restingLoadShares, UP } from './vehicleFrame.ts';
+import { GRAVITY, LEFT, UP } from './vehicleFrame.ts';
 import { driveRequest, idleFor, passCommands, readingNow } from './wheelDrive.ts';
 
 const { clamp } = MathUtils;

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { REVERSE_GEAR } from '@skelly/engine/vehicles';
+import { REVERSE_GEAR, staticLoadShares } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
@@ -11,14 +11,7 @@ import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpi
 import { RAYCAST_TUNING } from '../src/debug/driveSpike/raycastModel.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import {
-  axlesOf,
-  FORWARD,
-  GRAVITY,
-  LEFT,
-  staticLoadShares,
-  wheelbaseOf,
-} from '../src/debug/driveSpike/vehicleFrame.ts';
+import { axlesOf, FORWARD, GRAVITY, LEFT, wheelbaseOf } from '../src/debug/driveSpike/vehicleFrame.ts';
 import {
   api,
   cruise,
