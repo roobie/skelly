@@ -35,21 +35,20 @@ runs:
       with:
         path: packages/skelly-assets/tools/jsonnet/bin
         key: jsonnet-assets-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/skelly-assets/tools/jsonnet/runtime.json', 'packages/skelly-assets/tools/jsonnet/setup.mjs') }}
-    # The runner's own Node computes the digest: it reads only the sources, and this action runs before setup-node.
     - name: Key the Jsonnet twin store
       id: twins
       if: ${{ inputs.submodule-jsonnet == 'true' }}
       shell: bash
       run: |
-        digest=$(node packages/skelly-assets/tools/sources.mjs --digest)
+        commit=$(git rev-parse HEAD:packages/skelly-assets)
         echo "JSONNET_TWIN_STORE=$RUNNER_TEMP/jsonnet-twins" >> "$GITHUB_ENV"
-        echo "digest=$digest" >> "$GITHUB_OUTPUT"
+        echo "commit=$commit" >> "$GITHUB_OUTPUT"
     - name: Cache the Jsonnet twin store
       if: ${{ inputs.submodule-jsonnet == 'true' }}
       uses: actions/cache@v4
       with:
         path: ${{ runner.temp }}/jsonnet-twins
-        key: jsonnet-twins-${{ runner.os }}-${{ hashFiles('packages/skelly-assets/tools/sources.mjs', 'packages/skelly-assets/tools/entryFolder.mjs') }}-${{ steps.twins.outputs.digest }}
+        key: jsonnet-twins-${{ runner.os }}-${{ hashFiles('packages/skelly-assets/tools/sources.mjs', 'packages/skelly-assets/tools/entryFolder.mjs') }}-${{ steps.twins.outputs.commit }}
         restore-keys: jsonnet-twins-${{ runner.os }}-${{ hashFiles('packages/skelly-assets/tools/sources.mjs', 'packages/skelly-assets/tools/entryFolder.mjs') }}-
     - name: Cache pinned skelly-assets release
       if: ${{ inputs.skelly-assets == 'true' }}
