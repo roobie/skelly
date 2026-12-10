@@ -61,6 +61,7 @@ const car = (
     engine = ENGINE,
     tyres = [TYRE, TYRE, TYRE, TYRE],
     finalDrives = [4, 4],
+    shares,
   }: {
     gearbox?: VehicleGearbox;
     coupled?: boolean;
@@ -70,9 +71,13 @@ const car = (
     tyres?: readonly VehicleTyre[];
     /** Front, rear. */
     finalDrives?: readonly [number, number];
+    /** Each driven axle's share of the drive, in `driven`'s order; even by default. */
+    shares?: readonly number[];
   } = {},
 ): TractionBuild => {
-  const legs = driven.map((axle) => driveLeg(axle === FRONT ? 'front' : 'rear', 1 / driven.length, finalDrives[axle]));
+  const legs = driven.map((axle) =>
+    driveLeg(axle === FRONT ? 'front' : 'rear', shares?.[driven.indexOf(axle)] ?? 1 / driven.length, finalDrives[axle]),
+  );
   const legOf = (axle: number) => (driven.includes(axle) ? driven.indexOf(axle) : undefined);
   const drive: DrivePlan = {
     engine,
@@ -175,6 +180,17 @@ describe('tractionOf', () => {
     expect(first(car([FRONT, REAR], { ...ahead, coupled: true })).launchAcceleration).toBeGreaterThan(
       first(car([FRONT, REAR], ahead)).launchAcceleration,
     );
+  });
+
+  it('moves a coupling’s drive to a gripping shaft whose own share does not cover its rolling', () => {
+    // The rear's 1% of the drive does not cover its rolling; the iced front takes the rest and cannot hold it, so the
+    // coupling moves it to the rear, and the split no longer matters.
+    const iced = { coupled: true, tyres: [onFriction(0.1), onFriction(0.1), TYRE, TYRE] };
+    const top = RATIOS.ratios.length - 1;
+    const even = tractionOf(car([FRONT, REAR], iced), WORLD)[top]!;
+    const frontHeavy = tractionOf(car([FRONT, REAR], { ...iced, shares: [0.99, 0.01] }), WORLD)[top]!;
+    expect(even.launchLimit).toBe('torque');
+    expect(frontHeavy.launchAcceleration).toBeCloseTo(even.launchAcceleration, 6);
   });
 
   it('predicts nothing for a coupling whose outputs are geared unlike, which winds up', () => {
