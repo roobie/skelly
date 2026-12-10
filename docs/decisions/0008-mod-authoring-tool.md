@@ -29,8 +29,8 @@ Browser evaluation is a dependency of editing, not permission to save unevaluabl
 #801 owns browser Jsonnet support and imports of bundled sources. The tool keeps Jsonnet
 although first-party content is TypeScript: the browser must evaluate an unknown author's
 source, which Jsonnet does safely and TypeScript does not; see
-`docs/decisions/0011-typescript-content.md`, "Reasons". The tool changes repository content
-through typed field patches rather than by rewriting its TypeScript.
+`docs/decisions/0011-typescript-content.md`, "Reasons". How the tool changes first-party
+TypeScript content stays open on #2536.
 
 ### Loader authority and editing
 
