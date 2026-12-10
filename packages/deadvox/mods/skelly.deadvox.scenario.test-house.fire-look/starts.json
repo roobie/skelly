@@ -34,7 +34,7 @@
       "id": "firelook",
       "kit": [
         {
-          "condition": 0.69999999999999996,
+          "condition": 0.7,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -43,7 +43,7 @@
           "item": "jeans"
         },
         {
-          "condition": 0.80000000000000004,
+          "condition": 0.8,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -52,7 +52,7 @@
           "item": "sneakers"
         },
         {
-          "condition": 0.80000000000000004,
+          "condition": 0.8,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -158,7 +158,7 @@
         "id": "debug_reentry",
         "kit": [
           {
-            "condition": 0.69999999999999996,
+            "condition": 0.7,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -167,7 +167,7 @@
             "item": "jeans"
           },
           {
-            "condition": 0.80000000000000004,
+            "condition": 0.8,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -176,7 +176,7 @@
             "item": "sneakers"
           },
           {
-            "condition": 0.80000000000000004,
+            "condition": 0.8,
             "count": 1,
             "destination": {
               "kind": "worn"

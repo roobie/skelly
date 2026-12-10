@@ -3,43 +3,43 @@
     {
       "category": "world",
       "description": "Lift a crate or other small piece, or set it down.",
-      "gain": 0.69999999999999996,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.7,
+      "gainJitter": [0.9, 1.1],
       "id": "furniture_scrape",
-      "minIntervalSimSeconds": 0.20000000000000001,
+      "minIntervalSimSeconds": 0.2,
       "noise": {
         "enabled": true,
         "radiusMetres": 20
       },
-      "pitchJitter": [0.69999999999999996, 0.80000000000000004],
+      "pitchJitter": [0.7, 0.8],
       "variants": ["assets/audio/door_blocked_close-01.ogg"]
     },
     {
       "category": "world",
       "description": "Push or drag an oversized piece of furniture across the floor.",
       "gain": 1,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gainJitter": [0.9, 1.1],
       "id": "furniture_drag",
       "minIntervalSimSeconds": 0,
       "noise": {
         "enabled": true,
         "radiusMetres": 30
       },
-      "pitchJitter": [0.55000000000000004, 0.65000000000000002],
+      "pitchJitter": [0.55, 0.65],
       "variants": ["assets/audio/door_blocked_close-01.ogg"]
     },
     {
       "category": "world",
       "description": "Land a blow on a block or piece without damaging it.",
-      "gain": 0.90000000000000002,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.9,
+      "gainJitter": [0.9, 1.1],
       "id": "bash_no_damage",
       "minIntervalSimSeconds": 0,
       "noise": {
         "enabled": true,
         "radiusMetres": 40
       },
-      "pitchJitter": [0.55000000000000004, 0.65000000000000002],
+      "pitchJitter": [0.55, 0.65],
       "variants": [
         {
           "jfxr": {
@@ -51,7 +51,7 @@
             "bitCrush": 16,
             "bitCrushSweep": 0,
             "compression": 1,
-            "decay": 0.17999999999999999,
+            "decay": 0.18,
             "flangerOffset": 0,
             "flangerOffsetSweep": 0,
             "frequency": 120,
@@ -88,15 +88,15 @@
     {
       "category": "world",
       "description": "Damage a block or piece with a blow.",
-      "gain": 0.90000000000000002,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.9,
+      "gainJitter": [0.9, 1.1],
       "id": "bash_damage",
       "minIntervalSimSeconds": 0,
       "noise": {
         "enabled": true,
         "radiusMetres": 40
       },
-      "pitchJitter": [0.55000000000000004, 0.65000000000000002],
+      "pitchJitter": [0.55, 0.65],
       "variants": [
         {
           "jfxr": {
@@ -107,8 +107,8 @@
             "attack": 0,
             "bitCrush": 16,
             "bitCrushSweep": 0,
-            "compression": 0.90000000000000002,
-            "decay": 0.45000000000000001,
+            "compression": 0.9,
+            "decay": 0.45,
             "flangerOffset": 0,
             "flangerOffsetSweep": 0,
             "frequency": 800,
@@ -130,7 +130,7 @@
             "sampleRate": 44100,
             "squareDuty": 50,
             "squareDutySweep": 0,
-            "sustain": 0.040000000000000001,
+            "sustain": 0.04,
             "sustainPunch": 50,
             "tremoloDepth": 0,
             "tremoloFrequency": 0,
@@ -145,8 +145,8 @@
     {
       "category": "world",
       "description": "Cut into steel with a gas torch, once each strike.",
-      "gain": 0.59999999999999998,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.6,
+      "gainJitter": [0.9, 1.1],
       "id": "torch_cut",
       "minIntervalSimSeconds": 0,
       "noise": {

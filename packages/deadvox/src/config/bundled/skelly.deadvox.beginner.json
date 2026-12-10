@@ -6,8 +6,8 @@
         "hearing": 0.5,
         "hearingModel": {
           "alertCooldownSimSeconds": 60,
-          "bearingErrorRadians": 0.60999999999999999,
-          "chainChance": 0.34999999999999998,
+          "bearingErrorRadians": 0.61,
+          "chainChance": 0.35,
           "chainRadiusMetres": 8,
           "farMultiplier": 2,
           "hesitationSimSeconds": {
@@ -41,7 +41,7 @@
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
-          "innerMetres": 0.34999999999999998,
+          "innerMetres": 0.35,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
@@ -81,7 +81,7 @@
           "leashMetres": 12,
           "lookIntervalSimSeconds": {
             "max": 1.8,
-            "min": 0.80000000000000004
+            "min": 0.8
           },
           "obstacleWanderChance": 0.25,
           "obstacleWanderDistanceMetres": 10,
@@ -95,8 +95,8 @@
         }
       },
       "attack": {
-        "cooldownSimSeconds": 1.3999999999999999,
-        "grabBandMetres": 1.3999999999999999,
+        "cooldownSimSeconds": 1.4,
+        "grabBandMetres": 1.4,
         "moves": [
           {
             "hitRegions": [
@@ -127,7 +127,7 @@
             "weight": 1
           }
         ],
-        "reach": 1.1000000000000001,
+        "reach": 1.1,
         "windupSimSeconds": 0.5
       },
       "attributes": {
@@ -142,20 +142,20 @@
         "lurchSimSeconds": 1,
         "speedMultiplier": {
           "max": 1.2,
-          "min": 0.59999999999999998
+          "min": 0.6
         },
         "stumbleChancePerSimSecond": 0.16,
         "stumbleDecelerationMetresPerSimSecondSquared": 14,
         "stumbleDurationSimSeconds": {
           "max": 0.75,
-          "min": 0.55000000000000004
+          "min": 0.55
         },
-        "stumbleEaseSimSeconds": 0.20000000000000001,
-        "stumbleSpeedFraction": 0.040000000000000001,
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
         "swayDegrees": 25,
         "swayIntervalSimSeconds": {
-          "max": 1.1000000000000001,
-          "min": 0.69999999999999996
+          "max": 1.1,
+          "min": 0.7
         }
       },
       "damageResistance": {
@@ -235,7 +235,7 @@
       "deathFall": "ragdoll",
       "dismember": {
         "chance": 0.12,
-        "headOnKillChance": 0.20000000000000001
+        "headOnKillChance": 0.2
       },
       "downed": {
         "dismember": {
@@ -247,12 +247,12 @@
           "simSeconds": 3
         }
       },
-      "earHeightMetres": 0.80000000000000004,
-      "eyeHeightMetres": 0.80000000000000004,
+      "earHeightMetres": 0.8,
+      "eyeHeightMetres": 0.8,
       "figureSeeds": [7],
       "footstepSound": "shambler",
       "id": "leaper",
-      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "jumpMetresPerSimSecond": 4.6761,
       "model": "leaper",
       "motion": {
         "bodyTurnDegreesPerSimSecond": 90,
@@ -305,7 +305,7 @@
       "severedSpurt": {
         "droplets": 14,
         "lifetimeRealSeconds": 4.5,
-        "partVelocityShare": 0.80000000000000004,
+        "partVelocityShare": 0.8,
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
@@ -316,7 +316,7 @@
         },
         {
           "bone": "spine",
-          "radius": 0.17000000000000001
+          "radius": 0.17
         },
         {
           "bone": "head",
@@ -324,35 +324,35 @@
         },
         {
           "bone": "upperArm.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.L",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.L",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "upperArm.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.R",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.R",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         }
       ],
       "sounds": {
@@ -364,10 +364,10 @@
       "spawnWeight": 1,
       "speed": {
         "chaseMetresPerSimSecond": 2.75,
-        "crawlMetresPerSimSecond": 0.59999999999999998,
-        "wanderMetresPerSimSecond": 0.28999999999999998
+        "crawlMetresPerSimSecond": 0.6,
+        "wanderMetresPerSimSecond": 0.29
       },
-      "stepLength": 0.94999999999999996
+      "stepLength": 0.95
     },
     {
       "abilities": [],
@@ -375,8 +375,8 @@
         "hearing": 0.5,
         "hearingModel": {
           "alertCooldownSimSeconds": 60,
-          "bearingErrorRadians": 0.60999999999999999,
-          "chainChance": 0.34999999999999998,
+          "bearingErrorRadians": 0.61,
+          "chainChance": 0.35,
           "chainRadiusMetres": 8,
           "farMultiplier": 2,
           "hesitationSimSeconds": {
@@ -410,7 +410,7 @@
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
-          "innerMetres": 0.34999999999999998,
+          "innerMetres": 0.35,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
@@ -450,7 +450,7 @@
           "leashMetres": 12,
           "lookIntervalSimSeconds": {
             "max": 1.8,
-            "min": 0.80000000000000004
+            "min": 0.8
           },
           "obstacleWanderChance": 0.25,
           "obstacleWanderDistanceMetres": 10,
@@ -517,7 +517,7 @@
           }
         ],
         "reach": 1.2,
-        "windupSimSeconds": 0.29999999999999999
+        "windupSimSeconds": 0.3
       },
       "attributes": {
         "strength": 125
@@ -531,20 +531,20 @@
         "lurchSimSeconds": 1,
         "speedMultiplier": {
           "max": 1.2,
-          "min": 0.59999999999999998
+          "min": 0.6
         },
         "stumbleChancePerSimSecond": 0.16,
         "stumbleDecelerationMetresPerSimSecondSquared": 14,
         "stumbleDurationSimSeconds": {
           "max": 0.75,
-          "min": 0.55000000000000004
+          "min": 0.55
         },
-        "stumbleEaseSimSeconds": 0.20000000000000001,
-        "stumbleSpeedFraction": 0.040000000000000001,
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
         "swayDegrees": 25,
         "swayIntervalSimSeconds": {
-          "max": 1.1000000000000001,
-          "min": 0.69999999999999996
+          "max": 1.1,
+          "min": 0.7
         }
       },
       "damageResistance": {
@@ -623,7 +623,7 @@
       },
       "deathFall": "ragdoll",
       "dismember": {
-        "chance": 0.14999999999999999,
+        "chance": 0.15,
         "headOnKillChance": 0.25
       },
       "downed": {
@@ -641,7 +641,7 @@
       "figureSeeds": [1, 2, 3, 4, 5, 6, 7, 8],
       "footstepSound": "shambler",
       "id": "shambler",
-      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "jumpMetresPerSimSecond": 4.6761,
       "loot": "shambler_pockets",
       "model": "humanoid",
       "motion": {
@@ -742,7 +742,7 @@
       "severedSpurt": {
         "droplets": 14,
         "lifetimeRealSeconds": 4.5,
-        "partVelocityShare": 0.80000000000000004,
+        "partVelocityShare": 0.8,
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
@@ -753,7 +753,7 @@
         },
         {
           "bone": "spine",
-          "radius": 0.17000000000000001
+          "radius": 0.17
         },
         {
           "bone": "head",
@@ -761,35 +761,35 @@
         },
         {
           "bone": "upperArm.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.L",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.L",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "upperArm.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.R",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.R",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         }
       ],
       "sounds": {
@@ -800,15 +800,15 @@
       },
       "spawnWeight": 1,
       "speed": {
-        "chaseMetresPerSimSecond": 1.3999999999999999,
-        "crawlMetresPerSimSecond": 0.40000000000000002,
-        "wanderMetresPerSimSecond": 0.40000000000000002
+        "chaseMetresPerSimSecond": 1.4,
+        "crawlMetresPerSimSecond": 0.4,
+        "wanderMetresPerSimSecond": 0.4
       },
       "stagger": {
-        "durationSimSeconds": 0.80000000000000004,
+        "durationSimSeconds": 0.8,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.6
     },
     {
       "abilities": [],
@@ -816,8 +816,8 @@
         "hearing": 0.5,
         "hearingModel": {
           "alertCooldownSimSeconds": 60,
-          "bearingErrorRadians": 0.60999999999999999,
-          "chainChance": 0.34999999999999998,
+          "bearingErrorRadians": 0.61,
+          "chainChance": 0.35,
           "chainRadiusMetres": 8,
           "farMultiplier": 2,
           "hesitationSimSeconds": {
@@ -851,7 +851,7 @@
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
-          "innerMetres": 0.34999999999999998,
+          "innerMetres": 0.35,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
@@ -891,7 +891,7 @@
           "leashMetres": 12,
           "lookIntervalSimSeconds": {
             "max": 1.8,
-            "min": 0.80000000000000004
+            "min": 0.8
           },
           "obstacleWanderChance": 0.25,
           "obstacleWanderDistanceMetres": 10,
@@ -958,7 +958,7 @@
           }
         ],
         "reach": 1.2,
-        "windupSimSeconds": 0.29999999999999999
+        "windupSimSeconds": 0.3
       },
       "attributes": {
         "strength": 125
@@ -972,20 +972,20 @@
         "lurchSimSeconds": 1,
         "speedMultiplier": {
           "max": 1.2,
-          "min": 0.59999999999999998
+          "min": 0.6
         },
         "stumbleChancePerSimSecond": 0.16,
         "stumbleDecelerationMetresPerSimSecondSquared": 14,
         "stumbleDurationSimSeconds": {
           "max": 0.75,
-          "min": 0.55000000000000004
+          "min": 0.55
         },
-        "stumbleEaseSimSeconds": 0.20000000000000001,
-        "stumbleSpeedFraction": 0.040000000000000001,
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
         "swayDegrees": 25,
         "swayIntervalSimSeconds": {
-          "max": 1.1000000000000001,
-          "min": 0.69999999999999996
+          "max": 1.1,
+          "min": 0.7
         }
       },
       "damageResistance": {
@@ -1064,7 +1064,7 @@
       },
       "deathFall": "ragdoll",
       "dismember": {
-        "chance": 0.14999999999999999,
+        "chance": 0.15,
         "headOnKillChance": 0.25
       },
       "downed": {
@@ -1082,7 +1082,7 @@
       "figureSeeds": [1, 2, 3, 4, 5, 6, 7, 8],
       "footstepSound": "shambler",
       "id": "military_shambler",
-      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "jumpMetresPerSimSecond": 4.6761,
       "loot": "soldier_pockets",
       "model": "humanoid",
       "motion": {
@@ -1183,7 +1183,7 @@
       "severedSpurt": {
         "droplets": 14,
         "lifetimeRealSeconds": 4.5,
-        "partVelocityShare": 0.80000000000000004,
+        "partVelocityShare": 0.8,
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
@@ -1194,7 +1194,7 @@
         },
         {
           "bone": "spine",
-          "radius": 0.17000000000000001
+          "radius": 0.17
         },
         {
           "bone": "head",
@@ -1202,35 +1202,35 @@
         },
         {
           "bone": "upperArm.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.L",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.L",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "upperArm.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.R",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.R",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         }
       ],
       "sounds": {
@@ -1241,15 +1241,15 @@
       },
       "spawnWeight": 1,
       "speed": {
-        "chaseMetresPerSimSecond": 1.3999999999999999,
-        "crawlMetresPerSimSecond": 0.40000000000000002,
-        "wanderMetresPerSimSecond": 0.40000000000000002
+        "chaseMetresPerSimSecond": 1.4,
+        "crawlMetresPerSimSecond": 0.4,
+        "wanderMetresPerSimSecond": 0.4
       },
       "stagger": {
-        "durationSimSeconds": 0.80000000000000004,
+        "durationSimSeconds": 0.8,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.6
     },
     {
       "abilities": [],
@@ -1257,8 +1257,8 @@
         "hearing": 0.5,
         "hearingModel": {
           "alertCooldownSimSeconds": 60,
-          "bearingErrorRadians": 0.60999999999999999,
-          "chainChance": 0.34999999999999998,
+          "bearingErrorRadians": 0.61,
+          "chainChance": 0.35,
           "chainRadiusMetres": 8,
           "farMultiplier": 2,
           "hesitationSimSeconds": {
@@ -1292,7 +1292,7 @@
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
-          "innerMetres": 0.34999999999999998,
+          "innerMetres": 0.35,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
@@ -1332,7 +1332,7 @@
           "leashMetres": 12,
           "lookIntervalSimSeconds": {
             "max": 1.8,
-            "min": 0.80000000000000004
+            "min": 0.8
           },
           "obstacleWanderChance": 0.25,
           "obstacleWanderDistanceMetres": 10,
@@ -1399,7 +1399,7 @@
           }
         ],
         "reach": 1.2,
-        "windupSimSeconds": 0.29999999999999999
+        "windupSimSeconds": 0.3
       },
       "attributes": {
         "strength": 125
@@ -1413,20 +1413,20 @@
         "lurchSimSeconds": 1,
         "speedMultiplier": {
           "max": 1.2,
-          "min": 0.59999999999999998
+          "min": 0.6
         },
         "stumbleChancePerSimSecond": 0.16,
         "stumbleDecelerationMetresPerSimSecondSquared": 14,
         "stumbleDurationSimSeconds": {
           "max": 0.75,
-          "min": 0.55000000000000004
+          "min": 0.55
         },
-        "stumbleEaseSimSeconds": 0.20000000000000001,
-        "stumbleSpeedFraction": 0.040000000000000001,
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
         "swayDegrees": 25,
         "swayIntervalSimSeconds": {
-          "max": 1.1000000000000001,
-          "min": 0.69999999999999996
+          "max": 1.1,
+          "min": 0.7
         }
       },
       "damageResistance": {
@@ -1505,7 +1505,7 @@
       },
       "deathFall": "ragdoll",
       "dismember": {
-        "chance": 0.14999999999999999,
+        "chance": 0.15,
         "headOnKillChance": 0.25
       },
       "downed": {
@@ -1523,7 +1523,7 @@
       "figureSeeds": [1, 2, 3, 4, 5, 6, 7, 8],
       "footstepSound": "shambler",
       "id": "farmer_shambler",
-      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "jumpMetresPerSimSecond": 4.6761,
       "loot": "farmer_pockets",
       "model": "humanoid",
       "motion": {
@@ -1624,7 +1624,7 @@
       "severedSpurt": {
         "droplets": 14,
         "lifetimeRealSeconds": 4.5,
-        "partVelocityShare": 0.80000000000000004,
+        "partVelocityShare": 0.8,
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
@@ -1635,7 +1635,7 @@
         },
         {
           "bone": "spine",
-          "radius": 0.17000000000000001
+          "radius": 0.17
         },
         {
           "bone": "head",
@@ -1643,35 +1643,35 @@
         },
         {
           "bone": "upperArm.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.L",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.L",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "upperArm.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.R",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.R",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         }
       ],
       "sounds": {
@@ -1682,15 +1682,15 @@
       },
       "spawnWeight": 1,
       "speed": {
-        "chaseMetresPerSimSecond": 1.3999999999999999,
-        "crawlMetresPerSimSecond": 0.40000000000000002,
-        "wanderMetresPerSimSecond": 0.40000000000000002
+        "chaseMetresPerSimSecond": 1.4,
+        "crawlMetresPerSimSecond": 0.4,
+        "wanderMetresPerSimSecond": 0.4
       },
       "stagger": {
-        "durationSimSeconds": 0.80000000000000004,
+        "durationSimSeconds": 0.8,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.6
     },
     {
       "abilities": [],
@@ -1698,8 +1698,8 @@
         "hearing": 0.5,
         "hearingModel": {
           "alertCooldownSimSeconds": 60,
-          "bearingErrorRadians": 0.60999999999999999,
-          "chainChance": 0.34999999999999998,
+          "bearingErrorRadians": 0.61,
+          "chainChance": 0.35,
           "chainRadiusMetres": 8,
           "farMultiplier": 2,
           "hesitationSimSeconds": {
@@ -1733,7 +1733,7 @@
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
-          "innerMetres": 0.34999999999999998,
+          "innerMetres": 0.35,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
@@ -1773,7 +1773,7 @@
           "leashMetres": 12,
           "lookIntervalSimSeconds": {
             "max": 1.8,
-            "min": 0.80000000000000004
+            "min": 0.8
           },
           "obstacleWanderChance": 0.25,
           "obstacleWanderDistanceMetres": 10,
@@ -1840,7 +1840,7 @@
           }
         ],
         "reach": 1.2,
-        "windupSimSeconds": 0.29999999999999999
+        "windupSimSeconds": 0.3
       },
       "attributes": {
         "strength": 125
@@ -1854,20 +1854,20 @@
         "lurchSimSeconds": 1,
         "speedMultiplier": {
           "max": 1.2,
-          "min": 0.59999999999999998
+          "min": 0.6
         },
         "stumbleChancePerSimSecond": 0.16,
         "stumbleDecelerationMetresPerSimSecondSquared": 14,
         "stumbleDurationSimSeconds": {
           "max": 0.75,
-          "min": 0.55000000000000004
+          "min": 0.55
         },
-        "stumbleEaseSimSeconds": 0.20000000000000001,
-        "stumbleSpeedFraction": 0.040000000000000001,
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
         "swayDegrees": 25,
         "swayIntervalSimSeconds": {
-          "max": 1.1000000000000001,
-          "min": 0.69999999999999996
+          "max": 1.1,
+          "min": 0.7
         }
       },
       "damageResistance": {
@@ -1946,7 +1946,7 @@
       },
       "deathFall": "ragdoll",
       "dismember": {
-        "chance": 0.14999999999999999,
+        "chance": 0.15,
         "headOnKillChance": 0.25
       },
       "downed": {
@@ -1964,7 +1964,7 @@
       "figureSeeds": [1, 2, 3, 4, 5, 6, 7, 8],
       "footstepSound": "shambler",
       "id": "worker_shambler",
-      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "jumpMetresPerSimSecond": 4.6761,
       "loot": "worker_pockets",
       "model": "humanoid",
       "motion": {
@@ -2065,7 +2065,7 @@
       "severedSpurt": {
         "droplets": 14,
         "lifetimeRealSeconds": 4.5,
-        "partVelocityShare": 0.80000000000000004,
+        "partVelocityShare": 0.8,
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
@@ -2076,7 +2076,7 @@
         },
         {
           "bone": "spine",
-          "radius": 0.17000000000000001
+          "radius": 0.17
         },
         {
           "bone": "head",
@@ -2084,35 +2084,35 @@
         },
         {
           "bone": "upperArm.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.L",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.L",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "upperArm.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.R",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.R",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         }
       ],
       "sounds": {
@@ -2123,15 +2123,15 @@
       },
       "spawnWeight": 1,
       "speed": {
-        "chaseMetresPerSimSecond": 1.3999999999999999,
-        "crawlMetresPerSimSecond": 0.40000000000000002,
-        "wanderMetresPerSimSecond": 0.40000000000000002
+        "chaseMetresPerSimSecond": 1.4,
+        "crawlMetresPerSimSecond": 0.4,
+        "wanderMetresPerSimSecond": 0.4
       },
       "stagger": {
-        "durationSimSeconds": 0.80000000000000004,
+        "durationSimSeconds": 0.8,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.6
     },
     {
       "abilities": [],
@@ -2139,8 +2139,8 @@
         "hearing": 0.5,
         "hearingModel": {
           "alertCooldownSimSeconds": 60,
-          "bearingErrorRadians": 0.60999999999999999,
-          "chainChance": 0.34999999999999998,
+          "bearingErrorRadians": 0.61,
+          "chainChance": 0.35,
           "chainRadiusMetres": 8,
           "farMultiplier": 2,
           "hesitationSimSeconds": {
@@ -2174,7 +2174,7 @@
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
-          "innerMetres": 0.34999999999999998,
+          "innerMetres": 0.35,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
@@ -2214,7 +2214,7 @@
           "leashMetres": 12,
           "lookIntervalSimSeconds": {
             "max": 1.8,
-            "min": 0.80000000000000004
+            "min": 0.8
           },
           "obstacleWanderChance": 0.25,
           "obstacleWanderDistanceMetres": 10,
@@ -2281,7 +2281,7 @@
           }
         ],
         "reach": 1.2,
-        "windupSimSeconds": 0.29999999999999999
+        "windupSimSeconds": 0.3
       },
       "attributes": {
         "strength": 125
@@ -2295,20 +2295,20 @@
         "lurchSimSeconds": 1,
         "speedMultiplier": {
           "max": 1.2,
-          "min": 0.59999999999999998
+          "min": 0.6
         },
         "stumbleChancePerSimSecond": 0.16,
         "stumbleDecelerationMetresPerSimSecondSquared": 14,
         "stumbleDurationSimSeconds": {
           "max": 0.75,
-          "min": 0.55000000000000004
+          "min": 0.55
         },
-        "stumbleEaseSimSeconds": 0.20000000000000001,
-        "stumbleSpeedFraction": 0.040000000000000001,
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
         "swayDegrees": 25,
         "swayIntervalSimSeconds": {
-          "max": 1.1000000000000001,
-          "min": 0.69999999999999996
+          "max": 1.1,
+          "min": 0.7
         }
       },
       "damageResistance": {
@@ -2387,7 +2387,7 @@
       },
       "deathFall": "ragdoll",
       "dismember": {
-        "chance": 0.14999999999999999,
+        "chance": 0.15,
         "headOnKillChance": 0.25
       },
       "downed": {
@@ -2405,7 +2405,7 @@
       "figureSeeds": [1, 2, 3, 4, 5, 6, 7, 8],
       "footstepSound": "shambler",
       "id": "medic_shambler",
-      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "jumpMetresPerSimSecond": 4.6761,
       "loot": "medic_pockets",
       "model": "humanoid",
       "motion": {
@@ -2506,7 +2506,7 @@
       "severedSpurt": {
         "droplets": 14,
         "lifetimeRealSeconds": 4.5,
-        "partVelocityShare": 0.80000000000000004,
+        "partVelocityShare": 0.8,
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
@@ -2517,7 +2517,7 @@
         },
         {
           "bone": "spine",
-          "radius": 0.17000000000000001
+          "radius": 0.17
         },
         {
           "bone": "head",
@@ -2525,35 +2525,35 @@
         },
         {
           "bone": "upperArm.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.L",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.L",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "upperArm.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.R",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.R",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         }
       ],
       "sounds": {
@@ -2564,15 +2564,15 @@
       },
       "spawnWeight": 1,
       "speed": {
-        "chaseMetresPerSimSecond": 1.3999999999999999,
-        "crawlMetresPerSimSecond": 0.40000000000000002,
-        "wanderMetresPerSimSecond": 0.40000000000000002
+        "chaseMetresPerSimSecond": 1.4,
+        "crawlMetresPerSimSecond": 0.4,
+        "wanderMetresPerSimSecond": 0.4
       },
       "stagger": {
-        "durationSimSeconds": 0.80000000000000004,
+        "durationSimSeconds": 0.8,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.6
     },
     {
       "abilities": [],
@@ -2580,8 +2580,8 @@
         "hearing": 0.5,
         "hearingModel": {
           "alertCooldownSimSeconds": 60,
-          "bearingErrorRadians": 0.60999999999999999,
-          "chainChance": 0.34999999999999998,
+          "bearingErrorRadians": 0.61,
+          "chainChance": 0.35,
           "chainRadiusMetres": 8,
           "farMultiplier": 2,
           "hesitationSimSeconds": {
@@ -2615,7 +2615,7 @@
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
-          "innerMetres": 0.34999999999999998,
+          "innerMetres": 0.35,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
@@ -2655,7 +2655,7 @@
           "leashMetres": 12,
           "lookIntervalSimSeconds": {
             "max": 1.8,
-            "min": 0.80000000000000004
+            "min": 0.8
           },
           "obstacleWanderChance": 0.25,
           "obstacleWanderDistanceMetres": 10,
@@ -2722,7 +2722,7 @@
           }
         ],
         "reach": 1.2,
-        "windupSimSeconds": 0.29999999999999999
+        "windupSimSeconds": 0.3
       },
       "attributes": {
         "strength": 300
@@ -2736,20 +2736,20 @@
         "lurchSimSeconds": 1,
         "speedMultiplier": {
           "max": 1.2,
-          "min": 0.59999999999999998
+          "min": 0.6
         },
         "stumbleChancePerSimSecond": 0.16,
         "stumbleDecelerationMetresPerSimSecondSquared": 14,
         "stumbleDurationSimSeconds": {
           "max": 0.75,
-          "min": 0.55000000000000004
+          "min": 0.55
         },
-        "stumbleEaseSimSeconds": 0.20000000000000001,
-        "stumbleSpeedFraction": 0.040000000000000001,
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
         "swayDegrees": 25,
         "swayIntervalSimSeconds": {
-          "max": 1.1000000000000001,
-          "min": 0.69999999999999996
+          "max": 1.1,
+          "min": 0.7
         }
       },
       "damageResistance": {
@@ -2828,7 +2828,7 @@
       },
       "deathFall": "ragdoll",
       "dismember": {
-        "chance": 0.14999999999999999,
+        "chance": 0.15,
         "headOnKillChance": 0.25
       },
       "downed": {
@@ -2847,7 +2847,7 @@
       "figureSeeds": [1, 2, 3, 4, 5, 6, 7, 8],
       "footstepSound": "shambler",
       "id": "brute_shambler",
-      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "jumpMetresPerSimSecond": 4.6761,
       "loot": "shambler_pockets",
       "model": "humanoid",
       "motion": {
@@ -2948,7 +2948,7 @@
       "severedSpurt": {
         "droplets": 14,
         "lifetimeRealSeconds": 4.5,
-        "partVelocityShare": 0.80000000000000004,
+        "partVelocityShare": 0.8,
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
@@ -2959,7 +2959,7 @@
         },
         {
           "bone": "spine",
-          "radius": 0.17000000000000001
+          "radius": 0.17
         },
         {
           "bone": "head",
@@ -2967,35 +2967,35 @@
         },
         {
           "bone": "upperArm.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.L",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.L",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "upperArm.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.R",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.R",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         }
       ],
       "sounds": {
@@ -3007,10 +3007,10 @@
       "spawnWeight": 1,
       "speed": {
         "chaseMetresPerSimSecond": 1.2,
-        "crawlMetresPerSimSecond": 0.40000000000000002,
-        "wanderMetresPerSimSecond": 0.40000000000000002
+        "crawlMetresPerSimSecond": 0.4,
+        "wanderMetresPerSimSecond": 0.4
       },
-      "stepLength": 0.80000000000000004
+      "stepLength": 0.8
     },
     {
       "abilities": [],
@@ -3018,8 +3018,8 @@
         "hearing": 0.5,
         "hearingModel": {
           "alertCooldownSimSeconds": 60,
-          "bearingErrorRadians": 0.60999999999999999,
-          "chainChance": 0.34999999999999998,
+          "bearingErrorRadians": 0.61,
+          "chainChance": 0.35,
           "chainRadiusMetres": 8,
           "farMultiplier": 2,
           "hesitationSimSeconds": {
@@ -3053,7 +3053,7 @@
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
-          "innerMetres": 0.34999999999999998,
+          "innerMetres": 0.35,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
@@ -3093,7 +3093,7 @@
           "leashMetres": 12,
           "lookIntervalSimSeconds": {
             "max": 1.8,
-            "min": 0.80000000000000004
+            "min": 0.8
           },
           "obstacleWanderChance": 0.25,
           "obstacleWanderDistanceMetres": 10,
@@ -3170,23 +3170,23 @@
       "canJumpObstacles": true,
       "cause": "a runner",
       "chaseMotion": {
-        "lurchSimSeconds": 0.69999999999999996,
+        "lurchSimSeconds": 0.7,
         "speedMultiplier": {
           "max": 1.05,
-          "min": 0.84999999999999998
+          "min": 0.85
         },
-        "stumbleChancePerSimSecond": 0.029999999999999999,
+        "stumbleChancePerSimSecond": 0.03,
         "stumbleDecelerationMetresPerSimSecondSquared": 14,
         "stumbleDurationSimSeconds": {
           "max": 0.75,
-          "min": 0.55000000000000004
+          "min": 0.55
         },
-        "stumbleEaseSimSeconds": 0.20000000000000001,
-        "stumbleSpeedFraction": 0.040000000000000001,
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
         "swayDegrees": 8,
         "swayIntervalSimSeconds": {
           "max": 1.2,
-          "min": 0.80000000000000004
+          "min": 0.8
         }
       },
       "damageResistance": {
@@ -3265,8 +3265,8 @@
       },
       "deathFall": "ragdoll",
       "dismember": {
-        "chance": 0.10000000000000001,
-        "headOnKillChance": 0.20000000000000001
+        "chance": 0.1,
+        "headOnKillChance": 0.2
       },
       "downed": {
         "dismember": {
@@ -3283,7 +3283,7 @@
       "figure": "slim-humanoid",
       "figureSeeds": [1, 2, 3, 4, 5, 6, 7, 8],
       "id": "runner",
-      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "jumpMetresPerSimSecond": 4.6761,
       "loot": "shambler_pockets",
       "model": "humanoid",
       "motion": {
@@ -3384,7 +3384,7 @@
       "severedSpurt": {
         "droplets": 14,
         "lifetimeRealSeconds": 4.5,
-        "partVelocityShare": 0.80000000000000004,
+        "partVelocityShare": 0.8,
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
@@ -3395,7 +3395,7 @@
         },
         {
           "bone": "spine",
-          "radius": 0.17000000000000001
+          "radius": 0.17
         },
         {
           "bone": "head",
@@ -3403,35 +3403,35 @@
         },
         {
           "bone": "upperArm.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.L",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.L",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "upperArm.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.R",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.R",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         }
       ],
       "sounds": {
@@ -3443,10 +3443,10 @@
       "spawnWeight": 0.12,
       "speed": {
         "chaseMetresPerSimSecond": 3.25,
-        "crawlMetresPerSimSecond": 0.40000000000000002,
-        "wanderMetresPerSimSecond": 0.40000000000000002
+        "crawlMetresPerSimSecond": 0.4,
+        "wanderMetresPerSimSecond": 0.4
       },
-      "stepLength": 0.80000000000000004
+      "stepLength": 0.8
     },
     {
       "abilities": [],
@@ -3454,8 +3454,8 @@
         "hearing": 0.5,
         "hearingModel": {
           "alertCooldownSimSeconds": 60,
-          "bearingErrorRadians": 0.60999999999999999,
-          "chainChance": 0.34999999999999998,
+          "bearingErrorRadians": 0.61,
+          "chainChance": 0.35,
           "chainRadiusMetres": 8,
           "farMultiplier": 2,
           "hesitationSimSeconds": {
@@ -3489,7 +3489,7 @@
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
-          "innerMetres": 0.34999999999999998,
+          "innerMetres": 0.35,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
@@ -3529,7 +3529,7 @@
           "leashMetres": 12,
           "lookIntervalSimSeconds": {
             "max": 1.8,
-            "min": 0.80000000000000004
+            "min": 0.8
           },
           "obstacleWanderChance": 0.25,
           "obstacleWanderDistanceMetres": 10,
@@ -3564,7 +3564,7 @@
           }
         ],
         "reach": 1.2,
-        "windupSimSeconds": 0.40000000000000002
+        "windupSimSeconds": 0.4
       },
       "attributes": {
         "strength": 75
@@ -3577,20 +3577,20 @@
         "lurchSimSeconds": 1,
         "speedMultiplier": {
           "max": 1,
-          "min": 0.69999999999999996
+          "min": 0.7
         },
-        "stumbleChancePerSimSecond": 0.080000000000000002,
+        "stumbleChancePerSimSecond": 0.08,
         "stumbleDecelerationMetresPerSimSecondSquared": 14,
         "stumbleDurationSimSeconds": {
           "max": 0.75,
-          "min": 0.55000000000000004
+          "min": 0.55
         },
-        "stumbleEaseSimSeconds": 0.20000000000000001,
-        "stumbleSpeedFraction": 0.040000000000000001,
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
         "swayDegrees": 12,
         "swayIntervalSimSeconds": {
           "max": 1.2,
-          "min": 0.80000000000000004
+          "min": 0.8
         }
       },
       "damageResistance": {
@@ -3669,8 +3669,8 @@
       },
       "deathFall": "ragdoll",
       "dismember": {
-        "chance": 0.050000000000000003,
-        "headOnKillChance": 0.14999999999999999
+        "chance": 0.05,
+        "headOnKillChance": 0.15
       },
       "downed": {
         "dismember": {
@@ -3687,7 +3687,7 @@
       "figure": "legless-humanoid",
       "figureSeeds": [1, 2, 3, 5, 6, 7, 11],
       "id": "crawler",
-      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "jumpMetresPerSimSecond": 4.6761,
       "loot": "shambler_pockets",
       "model": "humanoid",
       "motion": {
@@ -3788,7 +3788,7 @@
       "severedSpurt": {
         "droplets": 14,
         "lifetimeRealSeconds": 4.5,
-        "partVelocityShare": 0.80000000000000004,
+        "partVelocityShare": 0.8,
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
@@ -3799,7 +3799,7 @@
         },
         {
           "bone": "spine",
-          "radius": 0.17000000000000001
+          "radius": 0.17
         },
         {
           "bone": "head",
@@ -3807,27 +3807,27 @@
         },
         {
           "bone": "upperArm.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.L",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.L",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "upperArm.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.R",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.R",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         }
       ],
       "sounds": {
@@ -3836,13 +3836,13 @@
         "hurt": "crawler_hurt",
         "idle": "crawler_idle"
       },
-      "spawnWeight": 0.080000000000000002,
+      "spawnWeight": 0.08,
       "speed": {
-        "chaseMetresPerSimSecond": 0.55000000000000004,
-        "crawlMetresPerSimSecond": 0.40000000000000002,
-        "wanderMetresPerSimSecond": 0.17499999999999999
+        "chaseMetresPerSimSecond": 0.55,
+        "crawlMetresPerSimSecond": 0.4,
+        "wanderMetresPerSimSecond": 0.175
       },
-      "stepLength": 0.45000000000000001
+      "stepLength": 0.45
     },
     {
       "abilities": [],
@@ -3850,8 +3850,8 @@
         "hearing": 0.5,
         "hearingModel": {
           "alertCooldownSimSeconds": 60,
-          "bearingErrorRadians": 0.60999999999999999,
-          "chainChance": 0.34999999999999998,
+          "bearingErrorRadians": 0.61,
+          "chainChance": 0.35,
           "chainRadiusMetres": 8,
           "farMultiplier": 2,
           "hesitationSimSeconds": {
@@ -3885,7 +3885,7 @@
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
-          "innerMetres": 0.34999999999999998,
+          "innerMetres": 0.35,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
@@ -3925,7 +3925,7 @@
           "leashMetres": 12,
           "lookIntervalSimSeconds": {
             "max": 1.8,
-            "min": 0.80000000000000004
+            "min": 0.8
           },
           "obstacleWanderChance": 0.25,
           "obstacleWanderDistanceMetres": 10,
@@ -3939,7 +3939,7 @@
         }
       },
       "attack": {
-        "cooldownSimSeconds": 2.7999999999999998,
+        "cooldownSimSeconds": 2.8,
         "moves": [
           {
             "hitRegions": [
@@ -3966,7 +3966,7 @@
             "weight": 1
           }
         ],
-        "reach": 2.2000000000000002,
+        "reach": 2.2,
         "windupSimSeconds": 1
       },
       "attributes": {
@@ -3992,14 +3992,14 @@
         "stumbleDecelerationMetresPerSimSecondSquared": 14,
         "stumbleDurationSimSeconds": {
           "max": 0.75,
-          "min": 0.55000000000000004
+          "min": 0.55
         },
-        "stumbleEaseSimSeconds": 0.20000000000000001,
-        "stumbleSpeedFraction": 0.040000000000000001,
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
         "swayDegrees": 0,
         "swayIntervalSimSeconds": {
-          "max": 1.1000000000000001,
-          "min": 0.69999999999999996
+          "max": 1.1,
+          "min": 0.7
         }
       },
       "damageResistance": {
@@ -4078,13 +4078,13 @@
       },
       "deathFall": "frozen",
       "dismember": {
-        "chance": 0.14999999999999999,
+        "chance": 0.15,
         "headOnKillChance": 0.25
       },
       "earHeightMetres": 1.3,
       "eyeHeightMetres": 1.3,
       "id": "amalgam",
-      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "jumpMetresPerSimSecond": 4.6761,
       "locomotion": "omnidirectional",
       "loot": "shambler_pockets",
       "model": "fused-mass",
@@ -4108,46 +4108,46 @@
       "severedSpurt": {
         "droplets": 14,
         "lifetimeRealSeconds": 4.5,
-        "partVelocityShare": 0.80000000000000004,
+        "partVelocityShare": 0.8,
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
       "shadowCapsules": [
         {
           "bone": "core",
-          "radius": 0.29999999999999999
+          "radius": 0.3
         },
         {
           "bone": "member.0.spine",
-          "radius": 0.080000000000000002
+          "radius": 0.08
         },
         {
           "bone": "member.0.head",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "member.1.spine",
-          "radius": 0.080000000000000002
+          "radius": 0.08
         },
         {
           "bone": "member.1.head",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "member.2.spine",
-          "radius": 0.080000000000000002
+          "radius": 0.08
         },
         {
           "bone": "member.2.head",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "member.3.spine",
-          "radius": 0.080000000000000002
+          "radius": 0.08
         },
         {
           "bone": "member.3.head",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         }
       ],
       "soundPitchMultiplier": 0.5,
@@ -4160,15 +4160,15 @@
       "spawnEnvelope": {
         "halfDepthMetres": 2.666666666666667,
         "halfWidthMetres": 3,
-        "heightMetres": 4.6666666666666661
+        "heightMetres": 4.666666666666666
       },
       "spawnWeight": 1,
       "speed": {
-        "chaseMetresPerSimSecond": 0.69999999999999996,
-        "crawlMetresPerSimSecond": 0.40000000000000002,
+        "chaseMetresPerSimSecond": 0.7,
+        "crawlMetresPerSimSecond": 0.4,
         "wanderMetresPerSimSecond": 0.125
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.6
     },
     {
       "abilities": ["acidSpit"],
@@ -4196,7 +4196,7 @@
       "acidSpit": {
         "cancelPenaltyFraction": 0.5,
         "cooldownSimSeconds": 5,
-        "globMetresPerSimSecond": 21.924600000000002,
+        "globMetresPerSimSecond": 21.9246,
         "moves": [
           {
             "damage": 6,
@@ -4225,15 +4225,15 @@
         ],
         "presentation": {
           "color": "#8bff32",
-          "radiusMetres": 0.080000000000000002,
-          "splashRadiusMetres": 0.29999999999999999,
+          "radiusMetres": 0.08,
+          "splashRadiusMetres": 0.3,
           "splashRealSeconds": 0.25
         },
         "puddle": {
           "damageKind": "acid",
           "damagePerSimSecond": 2,
           "lifetimeSimSeconds": 8,
-          "radiusMetres": 0.80000000000000004
+          "radiusMetres": 0.8
         },
         "rangeBand": {
           "farMetres": 12,
@@ -4246,8 +4246,8 @@
         "hearing": 0.5,
         "hearingModel": {
           "alertCooldownSimSeconds": 60,
-          "bearingErrorRadians": 0.60999999999999999,
-          "chainChance": 0.34999999999999998,
+          "bearingErrorRadians": 0.61,
+          "chainChance": 0.35,
           "chainRadiusMetres": 8,
           "farMultiplier": 2,
           "hesitationSimSeconds": {
@@ -4281,7 +4281,7 @@
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
-          "innerMetres": 0.34999999999999998,
+          "innerMetres": 0.35,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
@@ -4321,7 +4321,7 @@
           "leashMetres": 12,
           "lookIntervalSimSeconds": {
             "max": 1.8,
-            "min": 0.80000000000000004
+            "min": 0.8
           },
           "obstacleWanderChance": 0.25,
           "obstacleWanderDistanceMetres": 10,
@@ -4388,7 +4388,7 @@
           }
         ],
         "reach": 1.2,
-        "windupSimSeconds": 0.29999999999999999
+        "windupSimSeconds": 0.3
       },
       "attributes": {
         "strength": 125
@@ -4402,20 +4402,20 @@
         "lurchSimSeconds": 1,
         "speedMultiplier": {
           "max": 1.2,
-          "min": 0.59999999999999998
+          "min": 0.6
         },
         "stumbleChancePerSimSecond": 0.16,
         "stumbleDecelerationMetresPerSimSecondSquared": 14,
         "stumbleDurationSimSeconds": {
           "max": 0.75,
-          "min": 0.55000000000000004
+          "min": 0.55
         },
-        "stumbleEaseSimSeconds": 0.20000000000000001,
-        "stumbleSpeedFraction": 0.040000000000000001,
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
         "swayDegrees": 25,
         "swayIntervalSimSeconds": {
-          "max": 1.1000000000000001,
-          "min": 0.69999999999999996
+          "max": 1.1,
+          "min": 0.7
         }
       },
       "damageResistance": {
@@ -4494,7 +4494,7 @@
       },
       "deathFall": "baked",
       "dismember": {
-        "chance": 0.14999999999999999,
+        "chance": 0.15,
         "headOnKillChance": 0.25
       },
       "downed": {
@@ -4512,7 +4512,7 @@
       "figureSeeds": [1, 2, 3, 4, 6, 8],
       "footstepSound": "shambler",
       "id": "acid_zombie",
-      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "jumpMetresPerSimSecond": 4.6761,
       "loot": "shambler_pockets",
       "model": "acid",
       "motion": {
@@ -4671,14 +4671,14 @@
       "severedSpurt": {
         "droplets": 14,
         "lifetimeRealSeconds": 4.5,
-        "partVelocityShare": 0.80000000000000004,
+        "partVelocityShare": 0.8,
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
       "shadowCapsules": [
         {
           "bone": "hips",
-          "radius": 0.17000000000000001
+          "radius": 0.17
         },
         {
           "bone": "belly",
@@ -4686,39 +4686,39 @@
         },
         {
           "bone": "skull",
-          "radius": 0.14000000000000001
+          "radius": 0.14
         },
         {
           "bone": "arm.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "fore.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "thigh.L",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "arm.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "fore.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "thigh.R",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         }
       ],
       "sounds": {
@@ -4729,15 +4729,15 @@
       },
       "spawnWeight": 1,
       "speed": {
-        "chaseMetresPerSimSecond": 1.3999999999999999,
-        "crawlMetresPerSimSecond": 0.40000000000000002,
-        "wanderMetresPerSimSecond": 0.40000000000000002
+        "chaseMetresPerSimSecond": 1.4,
+        "crawlMetresPerSimSecond": 0.4,
+        "wanderMetresPerSimSecond": 0.4
       },
       "stagger": {
-        "durationSimSeconds": 0.80000000000000004,
+        "durationSimSeconds": 0.8,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.6
     }
   ],
   "dependencies": ["skelly.bestiary", "skelly.deadvox.actors"],

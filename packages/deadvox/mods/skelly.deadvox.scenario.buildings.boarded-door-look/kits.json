@@ -256,7 +256,7 @@
             "type": "wood_door_boarding"
           },
           "furniture": "wood_door",
-          "wear": 0.80000000000000004
+          "wear": 0.8
         }
       },
       "ports": [],

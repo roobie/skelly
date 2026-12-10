@@ -4,7 +4,7 @@
       "carried": {
         "items": [
           {
-            "condition": 0.59999999999999998,
+            "condition": 0.6,
             "item": "bandage"
           }
         ],
@@ -13,15 +13,15 @@
       "id": "saved_body_clothed",
       "worn": {
         "feet": {
-          "condition": 0.80000000000000004,
+          "condition": 0.8,
           "item": "rubber_boots"
         },
         "legs": {
-          "condition": 0.69999999999999996,
+          "condition": 0.7,
           "item": "cargo_pants"
         },
         "torso": {
-          "condition": 0.59999999999999998,
+          "condition": 0.6,
           "item": "jacket"
         }
       }
@@ -84,7 +84,7 @@
           }
         ],
         "reach": 1.2,
-        "windupSimSeconds": 0.29999999999999999
+        "windupSimSeconds": 0.3
       },
       "attributes": {
         "strength": 125
@@ -98,20 +98,20 @@
         "lurchSimSeconds": 1,
         "speedMultiplier": {
           "max": 1.2,
-          "min": 0.59999999999999998
+          "min": 0.6
         },
         "stumbleChancePerSimSecond": 0.16,
         "stumbleDecelerationMetresPerSimSecondSquared": 14,
         "stumbleDurationSimSeconds": {
           "max": 0.75,
-          "min": 0.55000000000000004
+          "min": 0.55
         },
-        "stumbleEaseSimSeconds": 0.20000000000000001,
-        "stumbleSpeedFraction": 0.040000000000000001,
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
         "swayDegrees": 25,
         "swayIntervalSimSeconds": {
-          "max": 1.1000000000000001,
-          "min": 0.69999999999999996
+          "max": 1.1,
+          "min": 0.7
         }
       },
       "damageResistance": {
@@ -190,7 +190,7 @@
       },
       "deathFall": "ragdoll",
       "dismember": {
-        "chance": 0.14999999999999999,
+        "chance": 0.15,
         "headOnKillChance": 0.25
       },
       "downed": {
@@ -209,7 +209,7 @@
       "figureSeeds": [1, 2, 3, 4, 5, 6, 7, 8],
       "footstepSound": "shambler",
       "id": "saved_body_shambler",
-      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "jumpMetresPerSimSecond": 4.6761,
       "loot": "shambler_pockets",
       "model": "humanoid",
       "motion": {
@@ -310,7 +310,7 @@
       "severedSpurt": {
         "droplets": 14,
         "lifetimeRealSeconds": 4.5,
-        "partVelocityShare": 0.80000000000000004,
+        "partVelocityShare": 0.8,
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
@@ -321,7 +321,7 @@
         },
         {
           "bone": "spine",
-          "radius": 0.17000000000000001
+          "radius": 0.17
         },
         {
           "bone": "head",
@@ -329,35 +329,35 @@
         },
         {
           "bone": "upperArm.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.L",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.L",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.L",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "upperArm.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         },
         {
           "bone": "forearm.R",
-          "radius": 0.059999999999999998
+          "radius": 0.06
         },
         {
           "bone": "thigh.R",
-          "radius": 0.089999999999999997
+          "radius": 0.09
         },
         {
           "bone": "shin.R",
-          "radius": 0.070000000000000007
+          "radius": 0.07
         }
       ],
       "sounds": {
@@ -368,22 +368,22 @@
       },
       "spawnWeight": 1,
       "speed": {
-        "chaseMetresPerSimSecond": 2.7999999999999998,
-        "crawlMetresPerSimSecond": 0.40000000000000002,
-        "wanderMetresPerSimSecond": 0.80000000000000004
+        "chaseMetresPerSimSecond": 2.8,
+        "crawlMetresPerSimSecond": 0.4,
+        "wanderMetresPerSimSecond": 0.8
       },
       "stagger": {
-        "durationSimSeconds": 0.80000000000000004,
+        "durationSimSeconds": 0.8,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.6
     }
   ],
   "inventory": [
     {
       "autoPlacementTallMinFreeAreaGainCells": 4,
       "capability": "player",
-      "cellMetres": 0.10000000000000001,
+      "cellMetres": 0.1,
       "conditionBands": [
         {
           "color": "#d23c32",
@@ -392,22 +392,22 @@
         },
         {
           "color": "#e8862a",
-          "from": 0.10000000000000001,
+          "from": 0.1,
           "word": "badly damaged"
         },
         {
           "color": "#e3c832",
-          "from": 0.29999999999999999,
+          "from": 0.3,
           "word": "damaged"
         },
         {
           "color": "#6f9a5a",
-          "from": 0.59999999999999998,
+          "from": 0.6,
           "word": "worn"
         },
         {
           "color": "#3ee05a",
-          "from": 0.90000000000000002,
+          "from": 0.9,
           "word": "pristine"
         }
       ],
@@ -420,10 +420,10 @@
       },
       "furnitureMove": {
         "carriedView": {
-          "bobMetres": 0.014999999999999999,
+          "bobMetres": 0.015,
           "bobPerRealSecond": 0.5,
-          "offsetMetres": [0, -0.5, -0.90000000000000002],
-          "sizeMetres": 0.45000000000000001
+          "offsetMetres": [0, -0.5, -0.9],
+          "sizeMetres": 0.45
         },
         "deathRelease": {
           "attempts": 64,
@@ -432,15 +432,15 @@
         "fatigue": {
           "carry": {
             "basePerSimSecond": 4,
-            "perKgPerSimSecond": 0.050000000000000003
+            "perKgPerSimSecond": 0.05
           },
           "drag": {
             "base": 8,
-            "perKg": 0.10000000000000001
+            "perKg": 0.1
           },
           "lift": {
             "base": 15,
-            "perKg": 0.20000000000000001
+            "perKg": 0.2
           }
         },
         "lift": {
@@ -475,17 +475,17 @@
           }
         },
         "groundSimSeconds": 1,
-        "perCellSimSeconds": 0.050000000000000003,
+        "perCellSimSeconds": 0.05,
         "skills": {
           "inventoryManagement": {
-            "expert": 0.10000000000000001,
-            "halfLifeLevels": 1.1000000000000001
+            "expert": 0.1,
+            "halfLifeLevels": 1.1
           }
         },
         "wearSimSeconds": 2
       },
       "id": "player",
-      "keyHoldRealSeconds": 0.34999999999999998,
+      "keyHoldRealSeconds": 0.35,
       "reachMetres": 2,
       "repairCeiling": "worn",
       "search": {

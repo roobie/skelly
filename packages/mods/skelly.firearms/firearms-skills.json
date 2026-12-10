@@ -20,7 +20,7 @@
             "tier": 5
           },
           "readying": {
-            "practicePerSimSecond": 0.10000000000000001,
+            "practicePerSimSecond": 0.1,
             "tier": 1
           },
           "shot": {
@@ -38,11 +38,11 @@
       "training": {
         "activities": {
           "acquisition": {
-            "practice": 0.10000000000000001,
+            "practice": 0.1,
             "tier": 1
           },
           "ads": {
-            "practicePerSimSecond": 0.10000000000000001,
+            "practicePerSimSecond": 0.1,
             "tier": 1
           },
           "hit": {

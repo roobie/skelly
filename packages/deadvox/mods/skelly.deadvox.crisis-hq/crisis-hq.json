@@ -479,7 +479,7 @@
           "furniture": "toilet"
         },
         "z": {
-          "chance": 0.69999999999999996,
+          "chance": 0.7,
           "spawn": "shambler"
         }
       },

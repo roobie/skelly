@@ -16,7 +16,7 @@
   ],
   "liquids": [
     {
-      "densityGramsPerMillilitre": 0.80000000000000004,
+      "densityGramsPerMillilitre": 0.8,
       "id": "lamp_fuel",
       "name": "Lamp oil"
     },
@@ -26,7 +26,7 @@
       "name": "Gasoline"
     },
     {
-      "densityGramsPerMillilitre": 0.83199999999999996,
+      "densityGramsPerMillilitre": 0.832,
       "id": "diesel",
       "name": "Diesel"
     }
