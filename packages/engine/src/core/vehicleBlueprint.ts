@@ -375,10 +375,17 @@ const couplingIssues = (registry: Registry, fittings: readonly VehicleFittingDef
   return suspensionOf(placed, wheels).issues.map((issue): PathIssue => ['.fittings', issue]);
 };
 
-/** Drive links a factory build's parts cannot carry; each fitting is its own site. */
+/**
+ * Drive links a factory build's parts cannot carry; each fitting is its own site. The fittings are not placed, since a
+ * cargo space's body needs the inventory cell size, which the drive does not.
+ */
 const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
-  const placed = fittings.map((fitting) => placeFitting(registry, fitting));
-  const admission = admitDrive(placed, placed);
+  const fitted = fittings.map((fitting) => ({
+    id: fitting.id,
+    supportedBy: fitting.supportedBy,
+    ...placeDrive(registry.items.get(fitting.part)?.vehicle ?? {}, fitting),
+  }));
+  const admission = admitDrive(fitted, fitted);
   return admission.ok
     ? []
     : admission.issues.map(([id, message]): PathIssue => ['.fittings', `fitting "${id}" ${message}`]);
@@ -609,7 +616,14 @@ const placeSuspension = (fitting: VehicleFittingDef, suspension: VehicleSuspensi
 
 /** The drive data a part brings and the link its fitting gives it, left off where there is none. */
 const placeDrive = (
-  { engine, gearbox, finalDrive, split, coupled, lowRange }: NonNullable<ItemDef['vehicle']>,
+  {
+    engine,
+    gearbox,
+    finalDrive,
+    split,
+    coupled,
+    lowRange,
+  }: Pick<NonNullable<ItemDef['vehicle']>, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'lowRange'>,
   { drive }: VehicleFittingDef,
 ): Pick<PlacedFitting, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'lowRange' | 'drive'> => ({
   ...(engine ? { engine } : {}),
