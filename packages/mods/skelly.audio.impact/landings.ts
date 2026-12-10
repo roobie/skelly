@@ -3,10 +3,11 @@
 // landing item's sound family picks the object.
 import built from '../../skelly-assets/built/manifest.json' with { type: 'json' };
 
-interface Take {
+export interface Take {
   id: string;
   object: string;
   surface: string;
+  variants: { path: string }[];
 }
 
 // Sound family -> the released object whose takes it plays.

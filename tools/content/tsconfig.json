@@ -13,6 +13,17 @@
   },
   "files": [
     "../../packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.content.ts",
-    "../../packages/mods/skelly.ground-vehicles/vehicles.content.ts"
+    "../../packages/mods/skelly.ground-vehicles/vehicles.content.ts",
+    "../../packages/mods/skelly.building-blocks/building-blocks.content.ts",
+    "../../packages/mods/skelly.natural-world/natural-blocks.content.ts",
+    "../../packages/mods/skelly.manufactured-blocks/manufactured-blocks.content.ts",
+    "../../packages/mods/skelly.audio.impact/sounds-impact.content.ts",
+    "../../packages/mods/skelly.natural-world/furniture-materials.content.ts",
+    "../../packages/mods/skelly.natural-world/block-materials.content.ts",
+    "../../packages/mods/skelly.natural-world/vegetation.content.ts",
+    "../../packages/mods/skelly.body/figures-body.content.ts",
+    "../../packages/deadvox/mods/skelly.bestiary/figures-bestiary.content.ts",
+    "../../packages/deadvox/mods/skelly.deadvox.actors/figures-actors.content.ts",
+    "../../packages/mods/skelly.body/wield-motions.content.ts"
   ]
 }
