@@ -218,10 +218,14 @@ const GEAR_HELD_UNTIL_TICK = 240;
 const throttleThenLift: Drive = (tick) => keys({ throttle: tick < GEAR_HELD_UNTIL_TICK ? 1 : 0, steer: weave(tick) });
 
 /** The tick the hand-shifted car, stopped, is put in top gear and given full throttle, and the tick its driver turns to the starter. */
-const TOP_GEAR_ASK_TICK = 300;
-const STARTER_TICK = 390;
+const TOP_GEAR_ASK_TICK = 360;
+const STARTER_TICK = 450;
 
-/** What the driver of the hand-shifted car does from each tick on: a shift on that tick, and what is held after it. */
+/**
+ * What the driver of the hand-shifted car does from each tick on: a shift on that tick, and what is held after it. The
+ * brake is held well past the stop on every surface, so the car pulls away in top gear from rest and stalls; a car
+ * still rolling would keep the engine turning.
+ */
 const HAND_SHIFTS: readonly (readonly [fromTick: number, shift: number | undefined, held: Partial<DriveInput>])[] = [
   [0, undefined, { throttle: 1 }],
   [90, 2, { throttle: 1 }],
@@ -229,7 +233,7 @@ const HAND_SHIFTS: readonly (readonly [fromTick: number, shift: number | undefin
   [210, undefined, { brake: 1 }],
   [TOP_GEAR_ASK_TICK, TOP_GEAR, { throttle: 1 }],
   [STARTER_TICK, undefined, { starter: true }],
-  [450, 1, { throttle: 1 }],
+  [510, 1, { throttle: 1 }],
 ];
 
 /**
@@ -248,7 +252,9 @@ const shiftStallRestart: Drive = (tick) => {
 const LOW_FROM_TICK = 60;
 // Soon after the car pulls away, so it is still short of the step, which stops some models' cars.
 const RANGE_ASKED_AT_SPEED_TICK = 120;
-const RANGE_BRAKE_FROM_TICK = 240;
+// Long enough before high is asked for that a car at speed stops on every surface, even where its wheels leave the
+// ground over a rise and cannot brake.
+const RANGE_BRAKE_FROM_TICK = 200;
 const HIGH_FROM_TICK = 330;
 
 /**
@@ -302,7 +308,7 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
     yaw: ON_THE_FLAT,
     car: HAND_SHIFTED_CAR,
     drive: shiftStallRestart,
-    steps: 540,
+    steps: 600,
     launch: { fromTick: TOP_GEAR_ASK_TICK, untilTick: STARTER_TICK },
   },
   'three-axle throttle': { yaw: TOWARDS_KERBS, car: threeAxle, drive: throttleAndWeave, steps: 360 },

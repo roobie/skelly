@@ -85,7 +85,7 @@ sweepGroup('driveline probe', () => {
         expect(drivenIn, cell).toBe(range);
         const gears = [...gearSeconds]
           .sort(([a], [b]) => a - b)
-          .map(([gear, seconds]) => `${gear + 1}: ${decimalText(seconds)}`)
+          .map(([gear, seconds]) => `${gear}: ${decimalText(seconds)}`)
           .join(', ');
         const time = secondsTo100 === undefined ? 'never' : decimalText(secondsTo100);
         report.push(`| ${cell} | ${time} | ${Math.round(topSpeed * 3.6)} | ${gears} |`);

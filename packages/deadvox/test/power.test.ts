@@ -96,7 +96,7 @@ describe('PowerNetwork', () => {
         deviceState('a', 'load'),
         { ...deviceState('urgent'), enabled: false },
       ],
-      links: ['a', 'b', 'urgent'].map((to, index) => ({ from: 'source', to, itemUid: index + 1 })),
+      links: ['a', 'b', 'urgent'].map((to) => ({ from: 'source', to })),
     };
     const a = network(state, defs);
     const b = network({ ...state, devices: [...state.devices].reverse(), links: [...state.links].reverse() }, defs);
@@ -127,7 +127,7 @@ describe('PowerNetwork', () => {
         { ...deviceState('off', 'load'), enabled: false },
         deviceState('apart', 'load'),
       ],
-      links: ['a', 'b', 'moved', 'off'].map((to, index) => ({ from: 'source', to, itemUid: index + 1 })),
+      links: ['a', 'b', 'moved', 'off'].map((to) => ({ from: 'source', to })),
     };
     const power = new PowerNetwork({ ...environment(defs), available: (id) => id !== 'moved' }, state);
     advance(power, 0);
@@ -160,7 +160,7 @@ describe('PowerNetwork', () => {
         deviceState('a', order === 'priority' ? 'later' : 'store'),
         { ...deviceState('load'), enabled: false },
       ],
-      links: ['a', 'b', 'load'].map((to, index) => ({ from: 'source', to, itemUid: index + 1 })),
+      links: ['a', 'b', 'load'].map((to) => ({ from: 'source', to })),
     };
     const power = network(state, defs);
     advance(power, 15);
@@ -198,7 +198,7 @@ describe('PowerNetwork', () => {
         deviceState('store'),
         deviceState('load'),
       ],
-      links: ['store', 'load'].map((to, index) => ({ from: 'source', to, itemUid: index + 1 })),
+      links: ['store', 'load'].map((to) => ({ from: 'source', to })),
     };
     const power = network(state, defs);
     const [supply, store] = defs;
@@ -238,7 +238,7 @@ describe('PowerNetwork', () => {
       {
         atGameMilliseconds: 0,
         devices: [deviceState('a', 'module'), deviceState('b', 'smaller'), deviceState('store')],
-        links: ['b', 'store'].map((to, index) => ({ from: 'a', to, itemUid: index + 1 })),
+        links: ['b', 'store'].map((to) => ({ from: 'a', to })),
       },
     );
     const stored = () => entry(power.snapshot(), 'store').storedMicrojoules;
@@ -283,7 +283,7 @@ describe('PowerNetwork', () => {
       {
         atGameMilliseconds: 0,
         devices: [deviceState('panel'), deviceState('store')],
-        links: [{ from: 'panel', to: 'store', itemUid: 1 }],
+        links: [{ from: 'panel', to: 'store' }],
       },
       [panel, store],
     );
@@ -328,7 +328,7 @@ describe('PowerNetwork', () => {
     expect(restored.snapshot()).toEqual(original.snapshot());
   });
 
-  it('rejects invalid saved resources, inexact content, unknown mechanisms and duplicated cable ownership', () => {
+  it('rejects invalid saved resources, inexact content, unknown mechanisms and links to unknown devices', () => {
     const state = powerState();
     expect(() =>
       network({
@@ -336,7 +336,7 @@ describe('PowerNetwork', () => {
         devices: state.devices.map((device) => (device.id === 'generator' ? { ...device, fuelUnits: -1 } : device)),
       }),
     ).toThrow();
-    expect(() => network({ ...state, links: [...state.links, state.links[0]!] })).toThrow();
+    expect(() => network({ ...state, links: [...state.links, { from: 'generator', to: 'missing' }] })).toThrow();
     expect(() =>
       network({
         ...state,

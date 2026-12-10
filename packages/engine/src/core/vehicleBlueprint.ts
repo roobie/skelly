@@ -9,6 +9,7 @@ import type { ModelBox, ModelParts } from '@skelly/thing-core/schema';
 import { claimed } from './capabilities.ts';
 import { type CargoCells, cargoGrid, fitIssue, placementRegion } from './cargoSpace.ts';
 import type { Registry } from './content.ts';
+import { holdsFactoryLiquid } from './fill.ts';
 import { admitsType } from './holders.ts';
 import type { Item } from './items.ts';
 import { vesselAccepts } from './liquids.ts';
@@ -28,7 +29,7 @@ import type {
   VehicleTyre,
 } from './schema.ts';
 import { slotRefusal } from './stowage.ts';
-import { driveLinkIssues } from './vehicleDriveline.ts';
+import { admitDrive } from './vehicleDriveline.ts';
 import type { VehicleInstance, VehicleWorkPlacement } from './vehicleInstances.ts';
 import { carriedIssues } from './vehiclePose.ts';
 import { suspensionOf } from './vehicleSuspension.ts';
@@ -286,6 +287,7 @@ const fittingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
   ...bracingIssue(registry, fittings),
   ...siteIssues(registry, fittings),
   ...fittings.flatMap((fitting, i) => stowedIssues(registry, fitting, `.fittings[${i}].stowed`)),
+  ...fittings.flatMap((fitting, i) => stowedFillIssues(registry, fitting, `.fittings[${i}].stowedFill`)),
   ...fittings.flatMap(({ id, behind }, i): PathIssue[] => {
     const closure = behind === undefined ? undefined : fittings.find((other) => other.id === behind);
     if (behind === undefined || (closure && closure.id !== id && registry.items.get(closure.part)?.vehicle?.opening)) {
@@ -311,6 +313,16 @@ const stowedIssues = (registry: Registry, { part, stowed }: VehicleFittingDef, p
       : 'slotNotFor';
     return refusal ? [[`${path}.${slot}`, `slot "${slot}" does not seat "${type}"`]] : [];
   });
+
+/** Every stowed vessel that leaves its factory holding liquid has a drawn fill, and only such a vessel has one. */
+const stowedFillIssues = (registry: Registry, { stowed = {}, stowedFill = {} }: VehicleFittingDef, path: string) => [
+  ...Object.entries(stowed)
+    .filter(([slot, type]) => holdsFactoryLiquid(registry, type) && !Object.hasOwn(stowedFill, slot))
+    .map(([slot, type]): PathIssue => [`${path}.${slot}`, `slot "${slot}" stows "${type}", which needs a fill spread`]),
+  ...Object.keys(stowedFill)
+    .filter((slot) => !(Object.hasOwn(stowed, slot) && holdsFactoryLiquid(registry, stowed[slot]!)))
+    .map((slot): PathIssue => [`${path}.${slot}`, `slot "${slot}" stows no vessel that comes holding liquid`]),
+];
 
 /** Each fitting placed beside all the others: cargo spaces off their free floor, and parts inside one. */
 const placementIssues = (
@@ -368,13 +380,21 @@ const couplingIssues = (registry: Registry, fittings: readonly VehicleFittingDef
   return suspensionOf(placed, wheels).issues.map((issue): PathIssue => ['.fittings', issue]);
 };
 
-/** Drive links a factory build's parts cannot carry. */
-const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] =>
-  fittings.some(({ drive }) => drive)
-    ? driveLinkIssues(fittings.map((fitting) => placeFitting(registry, fitting))).map(
-        ([id, message]): PathIssue => ['.fittings', `fitting "${id}" ${message}`],
-      )
-    : [];
+/**
+ * Drive links a factory build's parts cannot carry; each fitting is its own site. The fittings are not placed, since a
+ * cargo space's body needs the inventory cell size, which the drive does not.
+ */
+const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  const fitted = fittings.map((fitting) => ({
+    id: fitting.id,
+    supportedBy: fitting.supportedBy,
+    ...placeDrive(registry.items.get(fitting.part)?.vehicle ?? {}, fitting),
+  }));
+  const admission = admitDrive(fitted, fitted);
+  return admission.ok
+    ? []
+    : admission.issues.map(([id, message]): PathIssue => ['.fittings', `fitting "${id}" ${message}`]);
+};
 
 /**
  * Brakes a factory build that drives goes without: a pedal brake and a handbrake on parts its wheels or tracks rest on,
@@ -628,7 +648,14 @@ const placeSuspension = (fitting: VehicleFittingDef, suspension: VehicleSuspensi
 
 /** The drive data a part brings and the link its fitting gives it, left off where there is none. */
 const placeDrive = (
-  { engine, gearbox, finalDrive, split, coupled, lowRange }: NonNullable<ItemDef['vehicle']>,
+  {
+    engine,
+    gearbox,
+    finalDrive,
+    split,
+    coupled,
+    lowRange,
+  }: Pick<NonNullable<ItemDef['vehicle']>, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'lowRange'>,
   { drive }: VehicleFittingDef,
 ): Pick<PlacedFitting, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'lowRange' | 'drive'> => ({
   ...(engine ? { engine } : {}),

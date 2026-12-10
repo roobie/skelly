@@ -50,6 +50,7 @@ import {
   PositiveRealSeconds,
   PositiveSimSeconds,
   QualityLevel,
+  range,
   SimSeconds,
   SkillLevel,
 } from './primitives.ts';
@@ -1139,6 +1140,11 @@ export const ItemSchema = strictObject({
       look: strictObject({ color: Color, thickness: Positive }),
     }),
   ),
+  /**
+   * A power cable: paid out from one powered piece and connected at another whose straight-line gap it spans
+   * (`packages/deadvox/docs/electricity.md`, "Cable").
+   */
+  cable: optional(strictObject({ lengthMetres: Positive })),
   /** Its model (the `models` section); without one it's a bundle in a pile and a box in the hand. */
   model: optional(Id),
   /** A vehicle part: blueprints may fit it, and its model must export parts with baked collision. */
@@ -1263,6 +1269,11 @@ const VehicleFittingSchema = strictObject({
   site: optional(VehicleSiteRefSchema),
   /** The factory load-out: an item made into each of the part's stowage slot pockets, by slot id, when it spawns. */
   stowed: optional(record(Id, Id)),
+  /**
+   * How full each stowed vessel that leaves its factory holding liquid comes, by slot id, as shares of its capacity,
+   * inclusive; drawn per world and vehicle (`src/core/inventory.ts`, `Inventory.registerVehicle`).
+   */
+  stowedFill: optional(record(Id, range(Fraction))),
   /** The fitting with an opening that closes this part away: its contents are out of reach while that is shut. */
   behind: optional(Id),
 });

@@ -27,7 +27,7 @@ local roster = [
   { actor: 'amalgam', cost: 24, unlockGameHours: 12 * day, most: 2 },
 ];
 local normal = {
-  edges: ['north_road', 'east_road', 'south_road', 'west_road'],
+  edges: ['north_side', 'east_side', 'south_side', 'west_side', 'road_in', 'road_out'],
   horizonGameHours: 365 * day,
   slotGameHours: day,
   threat: [

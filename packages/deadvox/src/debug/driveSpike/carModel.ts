@@ -3,6 +3,7 @@ import {
   type AntiRollBar,
   assembledBuild,
   brakesOf,
+  buildDrive,
   type DrivePlan,
   drivePlanOf,
   type PlacedFitting,
@@ -159,7 +160,7 @@ export const laidTrack = (wrapped: readonly WheelFitting[], bandMassKg: number):
 export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarModel => {
   const { fittings: placed, massKg, centreOfMass, inertiaDiagonal } = assembledBuild(registry, vehicle);
   const steered = resting(placed, 'steered');
-  const drive = drivePlanOf(placed);
+  const drive = drivePlanOf(buildDrive(vehicle, placed));
   const legOf = (id: string): number | undefined => {
     const leg = drive?.legs.findIndex(({ carries }) => carries.has(id));
     return leg === undefined || leg < 0 ? undefined : leg;

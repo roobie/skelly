@@ -7,6 +7,7 @@ import { availableParallelism, loadavg } from 'node:os';
 import process from 'node:process';
 import { percentile } from '@skelly/engine/math';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
+import type { Stance } from '@skelly/engine/vehicles';
 import { Vector3 } from 'three';
 import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
@@ -16,6 +17,7 @@ import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { forwardOf, RideLog, rightOf, upOf } from './driveSpikeRide.ts';
+import { stanceOfCar } from './driveSpikeRollover.ts';
 import {
   api,
   cruise,
@@ -302,33 +304,6 @@ const onTheRoof = ({ empty, loaded }: LoadedPair): boolean => {
   return load.length > 0 && Math.min(...load.map(({ at }) => at[1])) >= hullTop;
 };
 
-/** How far a rigid build leans before its centre of mass passes over the wheels it leans onto. */
-interface Stance {
-  /** The static roll threshold, in g: the lateral acceleration that lifts its inner wheels, track over twice its height. */
-  readonly rollThresholdG: number;
-  /** The roll, in radians, at which its centre of mass stands over its outer wheels. */
-  readonly rollTip: number;
-  /** The pitch, in radians, at which its centre of mass stands over its nearer end axle. */
-  readonly pitchTip: number;
-}
-
-const stanceOf = ({ model }: ParkedCar): Stance => {
-  const axles = axlesOf(model);
-  const across = (axle: readonly number[]) => axle.map((index) => model.wheels[index]!.axle[0]);
-  const tracks = axles.map((axle) => Math.max(...across(axle)) - Math.min(...across(axle)));
-  const track = tracks.reduce((sum, each) => sum + each, 0) / tracks.length;
-  const height =
-    model.centreOfMass[1] -
-    Math.min(...model.wheels.map(({ axle, rollingRadiusMetres }) => axle[1] - rollingRadiusMetres));
-  const [front, back] = [axles[0]!, axles.at(-1)!].map((axle) => model.wheels[axle[0]!]!.axle[2]);
-  const lever = Math.min(front! - model.centreOfMass[2], model.centreOfMass[2] - back!);
-  return {
-    rollThresholdG: track / (2 * height),
-    rollTip: Math.atan(track / (2 * height)),
-    pitchTip: Math.atan(lever / height),
-  };
-};
-
 /** The lateral acceleration is read as the change in velocity over this many steps, so one step's knock is not a turn. */
 const LATERAL_WINDOW_STEPS = Math.ceil(0.1 / STEP_SECONDS);
 
@@ -397,8 +372,8 @@ class TipWatch {
 
   private tipOf(pose: CarPose, off: boolean): Tip | undefined {
     const lean = (axis: Vector3) => Math.abs(Math.asin(Math.min(1, Math.max(-1, axis.y))));
-    const side = lean(rightOf(pose)) > this.stance.rollTip;
-    if (!side && lean(forwardOf(pose)) <= this.stance.pitchTip) {
+    const side = lean(rightOf(pose)) > Math.atan(this.stance.sideways);
+    if (!side && lean(forwardOf(pose)) <= Math.atan(Math.min(this.stance.noseUp, this.stance.noseDown))) {
       return undefined;
     }
     if (off) {
@@ -487,12 +462,12 @@ const overturnKind = (stance: Stance, { tipped, peakLateralG }: ReturnType<typeo
   if (tipped !== 'roll') {
     return tipped ?? 'no tip read';
   }
-  return peakLateralG > stance.rollThresholdG ? 'roll past the threshold' : 'roll within the threshold';
+  return peakLateralG > stance.sideways ? 'roll past the threshold' : 'roll within the threshold';
 };
 
 /** Every manoeuvre at every offset for one build, and what tipped each overturn. */
 const allManoeuvres = (car: ParkedCar, carriedKg: number) => {
-  const stance = stanceOf(car);
+  const stance = stanceOfCar(car);
   const rows: string[] = [];
   const overturns: string[] = [];
   const kinds: OverturnKind[] = [];
@@ -513,7 +488,7 @@ const allManoeuvres = (car: ParkedCar, carriedKg: number) => {
     }
   }
   const summary =
-    `- ${car.blueprint}, roll threshold ${hundredthsText(stance.rollThresholdG)} g: ${overturns.length} of ${rows.length}` +
+    `- ${car.blueprint}, roll threshold ${hundredthsText(stance.sideways)} g: ${overturns.length} of ${rows.length}` +
     (overturns.length > 0 ? `; ${overturns.join('; ')}` : '');
   return { rows, summary, kinds, blownUp };
 };

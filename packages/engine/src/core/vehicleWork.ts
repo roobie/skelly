@@ -75,6 +75,7 @@ const reachableSource = (inventory: Inventory, location: Location): boolean => {
     case 'work':
     case 'pieceWork':
     case 'housing':
+    case 'cable':
       return false;
     default: {
       const unhandled: never = location;

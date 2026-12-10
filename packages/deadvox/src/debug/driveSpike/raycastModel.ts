@@ -12,6 +12,7 @@ import {
   hangWheels,
   heldRate,
   NO_CREEP,
+  restingLoadShares,
   steeringOf,
   type TyreCreep,
   type TyreMotion,
@@ -31,7 +32,7 @@ import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './con
 import type { DriveInput, WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
-import { GRAVITY, LEFT, restingLoadShares, UP } from './vehicleFrame.ts';
+import { GRAVITY, LEFT, UP } from './vehicleFrame.ts';
 import { driveRequest, idleFor, passCommands, readingNow } from './wheelDrive.ts';
 
 const { clamp } = MathUtils;
@@ -134,8 +135,9 @@ interface BodyFrame {
  * as a real tyre's does. The
  * spring and impulse bookkeeping follow Rapier's own ray-cast vehicle controller, which can only cast rays: its side
  * impulse from start-of-step velocities and its rolling stop shared among the wheels on the ground, which here bound
- * what a tyre's force may take out of the slip in one step. A wall beside a wheel is not ground, so the cylinder's hits
- * on one give way to a ray under the hub, which finds the ground the wheel really stands on.
+ * what a tyre's force may take out of the slip in one step. A ray under each hub finds the ground the wheel really
+ * stands on where the cylinder's sweep cannot: past a wall beside the wheel, which is not ground, and through a seam
+ * the sweep slipped into.
  */
 export const createRaycastModel = ({ api, world, body, car, powertrain }: ContactContext): ContactModel => {
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
@@ -305,7 +307,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     return { index, point, normal, length: hit.time_of_impact - reach };
   };
 
-  /** A ray down the wheel's mid-plane from `start`, for the ground under a wheel whose cylinder cast met only a wall. */
+  /** A ray down the wheel's mid-plane from `start`: the ground under the hub, measured as the cylinder's sweep is. */
   const castUnderHub = (frame: BodyFrame, index: number, start: Vector3): WheelContact | undefined => {
     const radius = Math.max(car.wheels[index]!.rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres);
     const hit = world.castRayAndGetNormal(
@@ -325,6 +327,13 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     return { index, point, normal, length: hit.timeOfImpact - radius - reach };
   };
 
+  /**
+   * The ground a wheel meets first. The bottom of the tread's mid-plane is a point of the cylinder straight below the
+   * hub, so the cylinder meets ground no later than the ray under the hub, less the wheel's radius. A sweep that finds
+   * ground later, or none, has passed through ground the ray finds: on a voxel collider a cylinder rolled or yawed
+   * across the grid can miss the top face at a seam between level blocks and meet a buried side face instead. The ray
+   * is also the way past a wall the sweep met.
+   */
   const cast = (frame: BodyFrame, index: number): WheelContact | undefined => {
     const { axle } = car.wheels[index]!;
     const mount = new Vector3(axle[0], axle[1] + RAYCAST_TUNING.parkedLengthMetres, axle[2])
@@ -332,8 +341,9 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       .add(frame.position);
     const start = mount.addScaledVector(frame.up, reach);
     const hit = sweepTyre(frame, index, start);
-    // A ray reaches no further than the cylinder, so it is only a way past a wall that was hit.
-    return hit ? (groundOf(frame, index, start, hit) ?? castUnderHub(frame, index, start)) : undefined;
+    const swept = hit && groundOf(frame, index, start, hit);
+    const under = castUnderHub(frame, index, start);
+    return swept && !(under && under.length < swept.length) ? swept : under;
   };
 
   /**
@@ -353,17 +363,15 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   };
 
   /**
-   * Pushes the car up off the ground by the wheel's spring and its anti-roll bar's stiffness, as `press` per unit of the
-   * car's mass, and by its damper, and returns the force, which bounds its grip. The damper reads the body's motion after
-   * the wheels suspended before it, as the controller's does.
+   * The push of the wheel's spring and its anti-roll bar's stiffness, as `press` per unit of the car's mass, and of its
+   * damper, which bounds its grip. The damper reads the body's motion before any spring has pushed, so the order the
+   * wheels are listed in decides nothing.
    */
   const suspend = (frame: BodyFrame, contact: WheelContact, press: number): number => {
     const share = shares[contact.index]!;
     const damping = 2 * RAYCAST_TUNING.dampingRatio * omega * share;
     const perMass = press * slantOf(frame, contact).slant - damping * extendingAt(frame, contact);
-    const force = clamp(perMass * car.massKg, 0, peakOf(contact.index));
-    pushOff(contact, force);
-    return force;
+    return clamp(perMass * car.massKg, 0, peakOf(contact.index));
   };
 
   /** Pushes the car off one wheel's ground along its normal by `force`, which pulls when negative. */
@@ -472,8 +480,8 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   };
 
   /**
-   * The rate a wheel would turn at this step under `drive`, as a coupling asks it, turning nothing. A wheel of a band
-   * answers for its band: a band's wheels share one leg, which a coupling drives alike.
+   * The rate a wheel would turn at this step under `drive`, as a coupling or the redline asks it, turning nothing. A
+   * wheel of a band answers for its band: a band's wheels share one leg, which the drive turns alike.
    */
   const answerUnder =
     (input: DriveInput, grounds: readonly (WheelGround | undefined)[]) =>
@@ -584,10 +592,11 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   };
 
   /**
-   * Turns one wheel by the drive and pushes the car along and across its contact by how the tyre slips there. The
-   * along push and the wheel's spin are stepped by `wheelStep`, which keeps the push within the slip it would take out
-   * in the step, shared among the `grounded` wheels; the push across is held to the sideways slip alone. A wheel of a
-   * band has been turned with its band, which gives it its push (`turnBands`).
+   * Turns one wheel by the drive and returns its push on the car along and across its contact by how the tyre slips
+   * there, read from the body's motion before any tyre has pushed, so the order the wheels are listed in decides
+   * nothing. The along push and the wheel's spin are stepped by `wheelStep`, which keeps the push within the slip it
+   * would take out in the step, shared among the `grounded` wheels; the push across is held to the sideways slip alone.
+   * A wheel of a band has been turned with its band, which gives it its push (`turnBands`).
    */
   const grip = (frame: BodyFrame, input: DriveInput, contact: WheelContact, load: TyreGrab) => {
     const { index, point } = contact;
@@ -602,8 +611,10 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       sideCap,
     );
     const impulse = band?.impulse ?? spinWheel(index, groundUnder(frame, contact, load), applied).impulse;
-    body.applyImpulseAtPoint(forward.clone().multiplyScalar(impulse), point, false);
-    body.applyImpulseAtPoint(axle.multiplyScalar(sliding), point, false);
+    return () => {
+      body.applyImpulseAtPoint(forward.clone().multiplyScalar(impulse), point, false);
+      body.applyImpulseAtPoint(axle.multiplyScalar(sliding), point, false);
+    };
   };
 
   /**
@@ -661,6 +672,9 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
         compressing[contact.index] = -extendingAt(frame, contact);
       }
       const pressings = contacts.map((contact) => suspend(frame, contact, hung[contact.index]!.press));
+      contacts.forEach((contact, at) => {
+        pushOff(contact, pressings[at]!);
+      });
       const forces = car.wheels.map(() => 0);
       contacts.forEach(({ index }, at) => {
         forces[index] = pressings[at]!;
@@ -684,27 +698,34 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       const isGrounded = (index: number) => contacts.some((contact) => contact.index === index);
       // A wheel the belt holds is on the ground as far as the gearbox is concerned: the belt is.
       const onBelt = (index: number) => beltHeld(trackSides, index, isGrounded);
-      reading = powertrain?.step(demand, spinRates, weights, onBelt);
-      torques = reading?.torques ?? [];
       const grabs = contacts.map(
         (_, at): TyreGrab => ({ ...slides[at]!, pressing: pressings[at]!, grounded: contacts.length }),
       );
-      // A band's and a coupled wheel's answer is measured against the velocities of the start of the step, before any
-      // tyre has pushed.
+      // Every wheel's and band's answer is measured against the velocities of the start of the step, before any tyre has
+      // pushed.
       const grounds = car.wheels.map((): WheelGround | undefined => undefined);
       contacts.forEach((contact, at) => {
         grounds[contact.index] = groundUnder(frame, contact, grabs[at]!);
       });
-      if (coupled && reading) {
-        torques = coupled(reading.torques, answerUnder(input, grounds));
-      }
+      const turned = answerUnder(input, grounds);
+      const dealt = (driven: readonly number[]) => (coupled ? coupled(driven, turned) : driven);
+      reading = powertrain?.step(demand, {
+        speeds: spinRates,
+        weights,
+        answer: (driven) => dealt(driven).map((drive, index) => turned(index, drive)),
+        grounded: onBelt,
+      });
+      torques = reading ? dealt(reading.torques) : [];
       const bandPushes = turnBands(input, grounds);
       spinFreeWheels(input, isGrounded);
-      contacts.forEach((contact, at) => {
+      const pushes = contacts.map((contact, at) => {
         touching[contact.index] = true;
         loads[contact.index] = pressings[at]!;
-        grip(frame, input, contact, { ...grabs[at]!, band: bandPushes.get(contact.index) });
+        return grip(frame, input, contact, { ...grabs[at]!, band: bandPushes.get(contact.index) });
       });
+      for (const push of pushes) {
+        push();
+      }
       contacts.forEach((contact, at) => {
         slips[contact.index] = slipLeft(frame, contact, motions[at]!.across);
       });

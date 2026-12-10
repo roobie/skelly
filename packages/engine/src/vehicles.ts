@@ -9,12 +9,15 @@ export {
   type DrivePlan,
   type DriveRange,
   type DriveReading,
+  type DriveTopology,
   drivePlanOf,
   NEUTRAL_GEAR,
   Powertrain,
+  peakRevsOf,
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
 export {
+  buildDrive,
   type CarriedVehicle,
   copyVehicleWorkPlacement,
   type VehicleInstance,
@@ -39,6 +42,7 @@ export {
   yawForFacing,
 } from './core/vehicleProjection.ts';
 export { completeVehicleRemoval } from './core/vehicleRemoval.ts';
+export { type Stance, stanceOf } from './core/vehicleStability.ts';
 export { type SteeredWheel, steeringOf, type WheelHeading } from './core/vehicleSteering.ts';
 export {
   type AntiRollBar,
@@ -54,6 +58,14 @@ export {
   type WheelCoupling,
 } from './core/vehicleSuspension.ts';
 export {
+  type GearTraction,
+  type TractionBuild,
+  type TractionLimit,
+  type TractionWheel,
+  type TractionWorld,
+  tractionOf,
+} from './core/vehicleTraction.ts';
+export {
   creepPush,
   creepRecovery,
   NO_CREEP,
@@ -64,6 +76,7 @@ export {
   tyreForce,
   tyreSlip,
 } from './core/vehicleTyres.ts';
+export { type RestingWheel, restingLoadShares, standingAtRest, staticLoadShares } from './core/vehicleWeight.ts';
 export {
   type BandForces,
   type BandSpin,
