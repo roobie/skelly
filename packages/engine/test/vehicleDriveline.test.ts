@@ -811,7 +811,7 @@ describe('the redline', () => {
     expect(revsOf(answer(torques))).toBeLessThanOrEqual(ENGINE.redlineRevs);
   });
 
-  it('lets an automatic box shift up once the limiter holds its wheels on the ground at the redline, however hard its engine brakes', () => {
+  it('lets an automatic box shift up as its car speeds up, however hard its engine brakes and however far its throttle is open', () => {
     const massKg = 1200;
     /** Gripping wheels on a car of `massKg`: the drive's pull speeds the car, and the wheels roll with it. */
     const rollingWith = (from: readonly number[]) => (torques: readonly number[]) => {
@@ -820,18 +820,25 @@ describe('the redline', () => {
     };
     const plan = drivePlanOf(admitted(rearDrive()))!;
     // The harder the engine brakes, the more of the drive the limiter passes to outweigh that braking, though a gear it
-    // holds at the redline still pulls no more than holds the wheels there.
+    // holds at the redline still pulls no more than holds the wheels there. A part-open throttle brakes with the rest of
+    // the pedal, more in a gear that turns the engine faster, so the car can settle short of the redline in first.
     const [, redlineTorque] = ENGINE.torqueCurve.at(-1)!;
-    for (const brakingNm of [ENGINE.brakingNm, 10 * redlineTorque]) {
+    const cases = [
+      { brakingNm: ENGINE.brakingNm, throttle: 1 },
+      { brakingNm: 10 * redlineTorque, throttle: 1 },
+      { brakingNm: ENGINE.brakingNm, throttle: 0.3 },
+    ];
+    for (const { brakingNm, throttle } of cases) {
       const powertrain = new Powertrain({ ...plan, engine: { ...plan.engine, brakingNm } }, [0, 0], STEP);
       let speeds = rolling(0);
       let gear = 1;
-      for (let tick = 0; tick < 10 / STEP && gear === 1; tick++) {
-        const reading = powertrain.step(THROTTLE, { speeds, weights: ahead(), answer: rollingWith(speeds) });
+      for (let tick = 0; tick < 30 / STEP && gear === 1; tick++) {
+        const demand = { ...THROTTLE, throttle };
+        const reading = powertrain.step(demand, { speeds, weights: ahead(), answer: rollingWith(speeds) });
         speeds = [...rollingWith(speeds)(reading.torques)];
         ({ gear } = reading);
       }
-      expect(gear, `braking ${brakingNm} Nm`).toBe(2);
+      expect(gear, `braking ${brakingNm} Nm, throttle ${throttle}`).toBe(2);
     }
   });
 

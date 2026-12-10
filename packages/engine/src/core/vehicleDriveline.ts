@@ -439,8 +439,11 @@ interface GearChoice {
   readonly throttle: number;
   /** The gearbox's output speed from the wheels on the ground, or none while none is. */
   readonly onGround: number | undefined;
-  /** The share of a gear's whole drive the limiter would pass it. */
-  readonly passedIn: (gear: number) => number;
+  /**
+   * The net torque a gear would put on the wheels this step at the speed of the wheels on the ground: its drive for
+   * the share the limiter would pass it and the engine's braking, never below none.
+   */
+  readonly pullIn: (gear: number) => number;
 }
 
 /** What the engine and the box put on the gearbox's output on one step, before the legs share it out. */
@@ -650,11 +653,6 @@ export class Powertrain {
     return curveAt(this.plan.engine.torqueCurve, Math.max(revs, this.launchRevs));
   }
 
-  /** The torque a gear would pull with at `revs`, for an automatic box choosing one: none past the redline. */
-  private pullAt(revs: number): number {
-    return revs > this.plan.engine.redlineRevs ? 0 : this.torqueAt(revs);
-  }
-
   /** The speed of an engine the wheels do not turn: it follows the pedal from idle to the redline. */
   private freeRevs(throttle: number): number {
     const { idleRevs, redlineRevs } = this.plan.engine;
@@ -663,23 +661,18 @@ export class Powertrain {
 
   /**
    * The forward gear an automatic box moves to from `gear` at an output `speed` of the wheels on the ground. Under the
-   * throttle a gear pulls with its drive for the share of the step the limiter would pass it, `passedIn`, less the
-   * engine's braking for the rest.
+   * throttle it weighs each gear by the net torque it would put on the wheels, `pullIn`, the same torque the step
+   * passes them, so a part-open throttle weighs the engine's braking as the wheels feel it.
    */
   private nextGear(
     { ratios, shiftMargin }: AutomaticGearbox,
     gear: number,
     speed: number,
-    { throttle, passedIn }: GearChoice,
+    { throttle, pullIn }: GearChoice,
   ): number {
     const { idleRevs, redlineRevs } = this.plan.engine;
     const [highest, revsIn] = [ratios.length, (at: number) => speed * ratios[at - 1]! * REVS_PER_RADIAN];
     if (throttle > 0) {
-      const pullIn = (at: number) => {
-        const passed = passedIn(at);
-        const net = passed * this.pullAt(revsIn(at)) - (1 - passed) * this.plan.engine.brakingNm;
-        return Math.max(0, net * ratios[at - 1]!);
-      };
       const holding = pullIn(gear);
       if (gear < highest && pullIn(gear + 1) > holding * (1 + shiftMargin)) {
         return gear + 1;
@@ -829,9 +822,16 @@ export class Powertrain {
           return (share * finalDrive * rangeRatio * net) / this.wheelsOnLeg[leg]!;
         });
     };
-    const passedIn = (gear: number) =>
-      this.redlineShare(gear, torquesIn(gear, this.automaticIn(gear, demand.throttle, output)), answer, grounded);
-    const engaged = this.outputOf(demand, output, { onGround: this.outputSpeed(speeds, grounded), passedIn });
+    const onGround = this.outputSpeed(speeds, grounded);
+    const pullIn = (gear: number) => {
+      const torquesAt = torquesIn(gear, this.automaticIn(gear, demand.throttle, onGround ?? 0));
+      const net = torquesAt(this.redlineShare(gear, torquesAt, answer, grounded)).reduce(
+        (sum, torque) => sum + torque,
+        0,
+      );
+      return Math.max(0, net);
+    };
+    const engaged = this.outputOf(demand, output, { onGround, pullIn });
     const torquesAt = torquesIn(this.gear, engaged);
     const through = engaged.drive > 0 ? this.redlineShare(this.gear, torquesAt, answer) : 1;
     return {
