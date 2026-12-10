@@ -103,4 +103,31 @@ describe('the brakes of a build', () => {
   it('asks nothing of a build that does not drive', () => {
     expect(brakeIssues(build(undefined, false))).toEqual([]);
   });
+
+  /** The same build with a track run round its wheels and a sprocket with `sprocketBrake`, which the track rests on. */
+  const tracked = (sprocketBrake: object | undefined) => {
+    const base = build(HANDBRAKE);
+    return {
+      items: [
+        ...base.items,
+        part('fixture_sprocket', ['structure'], sprocketBrake ? { brake: sprocketBrake } : {}),
+        part('fixture_track', ['track'], { tyre: TYRE }),
+      ],
+      vehicleBlueprints: [
+        {
+          ...base.vehicleBlueprints[0]!,
+          fittings: [
+            ...base.vehicleBlueprints[0]!.fittings,
+            { id: 'sprocket', part: 'fixture_sprocket', at: [0, 0.3, 0.6], supportedBy: ['motor'] },
+            { id: 'track', part: 'fixture_track', at: [0, 0.1, 0], supportedBy: ['left', 'right', 'sprocket'] },
+          ],
+        },
+      ],
+    };
+  };
+
+  it('counts no brake behind the wheels a track runs round, which turn with the band', () => {
+    expect(brakeIssues(tracked(undefined))).toHaveLength(2);
+    expect(brakeIssues(tracked(HANDBRAKE))).toEqual([]);
+  });
 });

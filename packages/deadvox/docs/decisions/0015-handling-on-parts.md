@@ -152,8 +152,9 @@ share of a wheel that braking unloads and locks while the loaded wheels still gr
 tracked build would stop by how much of its band touched and by how far braking moved its
 weight, not by what its parts state. Which parts a build carries is the build's to say,
 so a build that drives is checked whole for a pedal brake and a handbrake on parts its
-wheels or tracks rest on (`packages/engine/src/core/vehicleBlueprint.ts`, `brakeIssues`):
-one without could not stop, or could not be left on a slope. No brake comes on by
+tracks or its wheels outside a track rest on (`packages/engine/src/core/vehicleBlueprint.ts`,
+`brakeIssues`), the same reach the brakes are given: one without could not stop, or could
+not be left on a slope, and a brake behind the wheels a band turns would hold nothing. No brake comes on by
 itself when the pedals are released. A car that is let go rolls against its engine, its
 tyres and the air, and one left on a slope is held by its handbrake: a brake nobody
 applied would stop a coasting car in a few lengths and read to every tyre as a wheel near

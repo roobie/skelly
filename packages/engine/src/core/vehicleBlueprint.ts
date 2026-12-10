@@ -398,15 +398,21 @@ const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[])
 
 /**
  * Brakes a factory build that drives goes without: a pedal brake and a handbrake on parts its wheels or tracks rest on,
- * since a brake holds only what rests on its part (`src/core/vehicleBrakes.ts`, `brakesOf`). A build that drives with
- * none could not stop, and one with no handbrake could not be left on a slope.
+ * since a brake holds only what rests on its part (`src/core/vehicleBrakes.ts`, `brakesOf`). A wheel a track runs
+ * round turns with the band, so only a brake the track itself rests on holds it. A build that drives with none could
+ * not stop, and one with no handbrake could not be left on a slope.
  */
 const brakeIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
   if (!fittings.some(({ drive }) => drive)) {
     return [];
   }
   const placed = fittings.map((fitting) => placeFitting(registry, fitting));
-  const running = placed.filter(({ capabilities }) => capabilities.includes('wheel') || capabilities.includes('track'));
+  const tracks = placed.filter(({ capabilities }) => capabilities.includes('track'));
+  const banded = new Set(tracks.flatMap(({ supportedBy }) => supportedBy));
+  const running = [
+    ...tracks,
+    ...placed.filter(({ id, capabilities }) => capabilities.includes('wheel') && !banded.has(id)),
+  ];
   const holding = placed.flatMap(({ id, brake }) =>
     brake && running.some(({ supportedBy }) => supportedBy.includes(id)) ? [brake] : [],
   );
