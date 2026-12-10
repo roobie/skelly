@@ -183,9 +183,9 @@ local ladderAt = [pitAt[0] + 1, pitAt[1] + 2, pitAt[2] + 1];
 
 local built = level.build({
   id: 'special', base: base, plan: plan, rooms: rooms,
-  context: { usage: ['Industrial', 'Medical'], tier: 'Tier1' },
+  context: { usage: ['Industrial', 'Medical'] },
   // The deepest level rolls the whole ladder of tiers.
-  range: { tier: 'Tier4', lowerTiers: true },
+  tier: 'Tier4',
   // Level three's stair and kept shaft hang into this level.
   through: [
     { at: [research.stairAt[0], research.stairAt[2]], size: [level.stair.size[0], level.stair.size[2]] },
@@ -207,7 +207,7 @@ local shell = built.mapPieces[0];
 local rebase = function(s) s + { at: [s.at[0], base + s.at[1], s.at[2]] };
 local assembly = {
   id: 'gauntlet_lab_level_special', size: [72, 2 * base, 64],
-  lootContext: { usage: ['Industrial', 'Medical'], tier: 'Tier4', lowerTiers: true },
+  lootContext: built.lootContext,
   slots: [
     slot('shell', shell.id, [0, base, 0], shell.size),
     slot('pit', pitPiece.id, pitAt, pitPiece.size),

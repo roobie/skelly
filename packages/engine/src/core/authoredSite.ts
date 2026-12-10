@@ -148,7 +148,7 @@ export class AuthoredSite implements Site {
       ...(layout.yards ?? []).map(rectBlocks),
       { x0: player[0] - 3 / s, x1: player[0] + 3 / s, z0: player[2] - 3 / s, z1: player[2] + 3 / s },
     ];
-    const cover = { regions: layout.woodlands, vegetation: tuning.vegetation };
+    const cover = { regions: layout.woodlands, rules: layout.cover, vegetation: tuning.vegetation };
     const baseline = createBaselineCover({ ...cover, ground });
     const candidates = vegetationPlacements({
       seed,

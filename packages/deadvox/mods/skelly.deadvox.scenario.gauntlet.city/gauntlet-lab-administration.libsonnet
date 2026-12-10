@@ -203,9 +203,9 @@ local wellPiece = {
   anchors: {}, ports: [],
 };
 local built = level.build({
-  id: 'administration', base: base, plan: plan, rooms: rooms, context: { usage: ['Industrial'], tier: 'Tier1' },
+  id: 'administration', base: base, plan: plan, rooms: rooms, context: { usage: ['Industrial'] },
   // Level two rolls the first two tiers.
-  range: { tier: 'Tier2', lowerTiers: true },
+  tier: 'Tier2',
   lock: 'gauntlet_lab_administration_seal', cardItem: 'gauntlet_lab_administration_card',
   card: { container: 'director_desk' },
   through: arrivals,
