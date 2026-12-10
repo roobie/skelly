@@ -27,8 +27,8 @@ compiled JSON as before.
 
 - **Compile time.** go-jsonnet spends most of every content check evaluating a few large
   sources, and every Deadvox build, dev server, test run and validation compiles content
-  first. The spike on #2536 compiled the same outputs from TypeScript in one Node process
-  orders of magnitude faster than go-jsonnet. The faster Rust runtimes are not an option:
+  first. One Node process compiles the same outputs from TypeScript orders of magnitude
+  faster than go-jsonnet (#2536). The faster Rust runtimes are not an option:
   their values do not match go-jsonnet on every source; see `docs/jsonnet.md`, "Reasons".
 - **One language.** Content code, tools and the engine share a language, a type checker,
   an editor and a formatter. A content module can type its output against the engine's own
@@ -50,8 +50,9 @@ identical outputs and a cached output can stand in for a cold compile.
 
 - Its default export is its output document. A module that needs build-specific settings
   default-exports a function of explicit arguments, never reading the environment.
-- It reads no clock, randomness, environment, network or file system, and imports only
-  other content modules, shared content libraries and JSON documents.
+- It reads no clock, randomness, environment, network or file system. At run time it
+  imports only other content modules, shared content libraries and JSON documents; a
+  type-only import, such as of the engine's types, is erased before it runs.
 - It uses only erasable TypeScript syntax, so Node can run it without a transpiler.
 - A content lint profile enforces the import and global restrictions, and a typecheck
   program covers every content module and library. Both are delivered with the compile.
