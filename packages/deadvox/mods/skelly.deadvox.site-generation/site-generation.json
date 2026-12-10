@@ -29,7 +29,7 @@
         "octaves": 4
       },
       "topography": {
-        "amplitudeMetres": 0.65,
+        "amplitudeMetres": 0.65000000000000002,
         "buildingMarginMetres": 5,
         "roadShoulderMetres": 4,
         "spawnMarginMetres": 8,
@@ -39,7 +39,7 @@
         "crownMarginMetres": 6,
         "forestDensityField": {
           "ceiling": 0.75,
-          "floor": 0.2,
+          "floor": 0.20000000000000001,
           "gain": 1,
           "seedSalt": 137,
           "wavelengthMetres": 128
@@ -47,11 +47,11 @@
         "forestHalfExtentMetres": 384,
         "forestTreeMix": ["broadleaf", "broadleaf", "conifer", "young"],
         "obstacleMarginMetres": 1,
-        "openDensity": 0.035,
+        "openDensity": 0.035000000000000003,
         "openTreeMix": ["young"],
         "regionProfiles": {
           "fallow": {
-            "density": 0.06,
+            "density": 0.059999999999999998,
             "treeMix": ["young"]
           },
           "forest": {
@@ -59,7 +59,7 @@
             "treeMix": ["conifer", "conifer", "conifer", "broadleaf"]
           },
           "heath": {
-            "density": 0.08,
+            "density": 0.080000000000000002,
             "treeMix": ["young", "conifer"]
           },
           "meadow": {
@@ -67,7 +67,7 @@
             "treeMix": ["young"]
           },
           "mixed_woodland": {
-            "density": 0.7,
+            "density": 0.69999999999999996,
             "treeMix": ["broadleaf", "broadleaf", "broadleaf", "conifer", "young"]
           },
           "pasture": {
@@ -75,11 +75,11 @@
             "treeMix": ["young"]
           },
           "rock": {
-            "density": 0.05,
+            "density": 0.050000000000000003,
             "treeMix": ["conifer", "young"]
           },
           "scrub": {
-            "density": 0.3,
+            "density": 0.29999999999999999,
             "treeMix": ["young", "young", "broadleaf"]
           },
           "wetland": {
@@ -87,7 +87,7 @@
             "treeMix": ["young", "broadleaf"]
           },
           "woodland": {
-            "density": 0.95,
+            "density": 0.94999999999999996,
             "edge": {
               "variationMetres": 6,
               "wavelengthMetres": 20

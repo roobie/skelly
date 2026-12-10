@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { installJsonnetArchive } from './setup.mjs';
 
-const HASH_MISMATCH = /jrsonnet archive SHA-256 mismatch/;
+const HASH_MISMATCH = /go-jsonnet archive SHA-256 mismatch/;
 
 test('refuses a wrong-hash archive before installing into the target directory', () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), 'jsonnet-setup-test-'));

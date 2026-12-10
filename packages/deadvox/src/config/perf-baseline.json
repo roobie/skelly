@@ -22,7 +22,7 @@
         "id": "perf_baseline_sky_start",
         "kit": [
           {
-            "condition": 0.7,
+            "condition": 0.69999999999999996,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -31,7 +31,7 @@
             "item": "jeans"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -40,7 +40,7 @@
             "item": "sneakers"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -111,7 +111,7 @@
           "id": "ordinary_reentry",
           "kit": [
             {
-              "condition": 0.7,
+              "condition": 0.69999999999999996,
               "count": 1,
               "destination": {
                 "kind": "worn"
@@ -120,7 +120,7 @@
               "item": "jeans"
             },
             {
-              "condition": 0.8,
+              "condition": 0.80000000000000004,
               "count": 1,
               "destination": {
                 "kind": "worn"
@@ -129,7 +129,7 @@
               "item": "sneakers"
             },
             {
-              "condition": 0.8,
+              "condition": 0.80000000000000004,
               "count": 1,
               "destination": {
                 "kind": "worn"
@@ -229,7 +229,7 @@
         "id": "perf_baseline_gauntlet_dusk_start",
         "kit": [
           {
-            "condition": 0.7,
+            "condition": 0.69999999999999996,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -238,7 +238,7 @@
             "item": "jeans"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -247,7 +247,7 @@
             "item": "sneakers"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -312,7 +312,7 @@
               "at": [35, 17, 6],
               "items": [
                 {
-                  "condition": 0.7,
+                  "condition": 0.69999999999999996,
                   "item": "revolver_357",
                   "key": true
                 }
@@ -366,7 +366,7 @@
           "id": "ordinary_reentry",
           "kit": [
             {
-              "condition": 0.7,
+              "condition": 0.69999999999999996,
               "count": 1,
               "destination": {
                 "kind": "worn"
@@ -375,7 +375,7 @@
               "item": "jeans"
             },
             {
-              "condition": 0.8,
+              "condition": 0.80000000000000004,
               "count": 1,
               "destination": {
                 "kind": "worn"
@@ -384,7 +384,7 @@
               "item": "sneakers"
             },
             {
-              "condition": 0.8,
+              "condition": 0.80000000000000004,
               "count": 1,
               "destination": {
                 "kind": "worn"
@@ -488,7 +488,7 @@
         "id": "perf_baseline_gauntlet_noon_start",
         "kit": [
           {
-            "condition": 0.7,
+            "condition": 0.69999999999999996,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -497,7 +497,7 @@
             "item": "jeans"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -506,7 +506,7 @@
             "item": "sneakers"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -571,7 +571,7 @@
               "at": [35, 17, 6],
               "items": [
                 {
-                  "condition": 0.7,
+                  "condition": 0.69999999999999996,
                   "item": "revolver_357",
                   "key": true
                 }
@@ -625,7 +625,7 @@
           "id": "ordinary_reentry",
           "kit": [
             {
-              "condition": 0.7,
+              "condition": 0.69999999999999996,
               "count": 1,
               "destination": {
                 "kind": "worn"
@@ -634,7 +634,7 @@
               "item": "jeans"
             },
             {
-              "condition": 0.8,
+              "condition": 0.80000000000000004,
               "count": 1,
               "destination": {
                 "kind": "worn"
@@ -643,7 +643,7 @@
               "item": "sneakers"
             },
             {
-              "condition": 0.8,
+              "condition": 0.80000000000000004,
               "count": 1,
               "destination": {
                 "kind": "worn"
@@ -745,7 +745,7 @@
         "id": "perf_baseline_interior_start",
         "kit": [
           {
-            "condition": 0.7,
+            "condition": 0.69999999999999996,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -754,7 +754,7 @@
             "item": "jeans"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -763,7 +763,7 @@
             "item": "sneakers"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -834,7 +834,7 @@
           "id": "ordinary_reentry",
           "kit": [
             {
-              "condition": 0.7,
+              "condition": 0.69999999999999996,
               "count": 1,
               "destination": {
                 "kind": "worn"
@@ -843,7 +843,7 @@
               "item": "jeans"
             },
             {
-              "condition": 0.8,
+              "condition": 0.80000000000000004,
               "count": 1,
               "destination": {
                 "kind": "worn"
@@ -852,7 +852,7 @@
               "item": "sneakers"
             },
             {
-              "condition": 0.8,
+              "condition": 0.80000000000000004,
               "count": 1,
               "destination": {
                 "kind": "worn"

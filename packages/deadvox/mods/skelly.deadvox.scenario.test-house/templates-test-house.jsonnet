@@ -307,7 +307,7 @@ local templates = [
 ];
 {
   templates: [
-    // Membership by object key: std.findSubstr rescans the whole layer string per palette character.
+    // Membership by object key: go-jsonnet's findSubstr rescans the whole layer string per palette character.
     local used = { [char]: true for char in std.set(std.stringChars(std.join('', std.flattenArrays(raw.layers)))) };
     local template = raw + {
       palette: { [char]: palette[char] for char in std.objectFields(palette) if std.objectHas(used, char) },

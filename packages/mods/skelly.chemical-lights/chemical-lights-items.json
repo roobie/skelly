@@ -15,8 +15,8 @@
           "stow": "stay"
         },
         "color": "#62ff81",
-        "emissive": 0.8,
-        "intensity": 0.46,
+        "emissive": 0.80000000000000004,
+        "intensity": 0.46000000000000002,
         "radius": 2,
         "seenFrom": 15
       },
@@ -42,7 +42,7 @@
         },
         "color": "#ff3b24",
         "emissive": 1,
-        "intensity": 1.65,
+        "intensity": 1.6499999999999999,
         "radius": 4,
         "seenFrom": 40
       },

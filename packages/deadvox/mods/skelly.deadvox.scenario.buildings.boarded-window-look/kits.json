@@ -725,7 +725,7 @@
           "facing": "n",
           "fixed": true,
           "furniture": "broken_casement_window",
-          "wear": 0.8
+          "wear": 0.80000000000000004
         }
       },
       "ports": [],

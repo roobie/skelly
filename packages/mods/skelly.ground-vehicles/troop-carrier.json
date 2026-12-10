@@ -15,7 +15,7 @@
         "maxCount": 10,
         "pockets": [
           {
-            "handlingSimSeconds": 0.6,
+            "handlingSimSeconds": 0.59999999999999998,
             "layout": "pile",
             "name": "Rifle rack"
           }
@@ -33,7 +33,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -64,7 +64,7 @@
         "pockets": [
           {
             "grid": [7, 3],
-            "handlingSimSeconds": 0.8,
+            "handlingSimSeconds": 0.80000000000000004,
             "name": "Ammunition rack"
           }
         ]
@@ -81,7 +81,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -111,7 +111,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -141,7 +141,7 @@
         },
         "obstruction": {
           "combat": true,
-          "light": 0.35,
+          "light": 0.34999999999999998,
           "sight": true,
           "sound": true
         }
@@ -153,7 +153,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-0.9687500000000001, 2.25, -0.3124999999999998],
+        "max": [-0.96875000000000011, 2.25, -0.31249999999999978],
         "min": [-1.0937500000000007, 2, -2.59375]
       },
       "file": "assets/models/apc_rifle_rack.glb",
@@ -187,8 +187,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.8750000000000002, 1.3125, 0.8124999999999999],
-        "min": [0.46875, 0.8125, -0.0000000000000001942890293094024]
+        "max": [0.87500000000000022, 1.3125, 0.81249999999999989],
+        "min": [0.46875, 0.8125, -1.9428902930940239e-16]
       },
       "file": "assets/models/apc_ammo_rack.glb",
       "id": "apc_ammo_rack",
@@ -202,7 +202,7 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [0.6781082823844097, 1.063222439816584, 0.40625],
+          "centreOfMass": [0.67810828238440968, 1.0632224398165839, 0.40625],
           "collision": [
             {
               "max": [0.875, 1.3125, 0.8125],
@@ -222,8 +222,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-0.9374999999999999, 1.1875, 0.4687500000000003],
-        "min": [-1.34375, 0.625, -0.3437499999999997]
+        "max": [-0.93749999999999989, 1.1875, 0.46875000000000028],
+        "min": [-1.34375, 0.625, -0.34374999999999972]
       },
       "file": "assets/models/apc_stowage_bin.glb",
       "id": "apc_stowage_bin",
@@ -237,7 +237,7 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [-1.1264781214094217, 0.9077041842206051, 0.0625],
+          "centreOfMass": [-1.1264781214094217, 0.90770418422060506, 0.0625],
           "collision": [
             {
               "max": [-0.9375, 1.1875, 0.4375],
@@ -261,7 +261,7 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-0.78125, 2.1875, 0.6562500000000002],
+        "max": [-0.78125, 2.1875, 0.65625000000000022],
         "min": [-1.15625, 1.3125, -0.18749999999999983]
       },
       "file": "assets/models/apc_wall_locker.glb",
@@ -276,7 +276,7 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [-0.9838130170243375, 1.7500468319146385, 0.23428133617072291],
+          "centreOfMass": [-0.98381301702433754, 1.7500468319146385, 0.23428133617072291],
           "collision": [
             {
               "max": [-0.8125, 2.1875, 0.65625],
@@ -333,7 +333,7 @@
           "supportedBy": ["rear"]
         },
         {
-          "at": [0, 2.41, 0.25],
+          "at": [0, 2.4100000000000001, 0.25],
           "finish": "paint-olive",
           "id": "turret_ring",
           "part": "apc_turret_ring",
@@ -347,105 +347,105 @@
           "supportedBy": ["turret_ring"]
         },
         {
-          "at": [0.04, 2.7100000000000004, 0.72],
+          "at": [0.040000000000000001, 2.7100000000000004, 0.71999999999999997],
           "finish": "paint-olive",
           "id": "heavy_machine_gun",
           "part": "kpvt_heavy_machine_gun",
           "supportedBy": ["turret"]
         },
         {
-          "at": [-0.1, 2.7100000000000004, 0.72],
+          "at": [-0.10000000000000001, 2.7100000000000004, 0.71999999999999997],
           "finish": "paint-olive",
           "id": "coaxial_machine_gun",
           "part": "pkt_machine_gun",
           "supportedBy": ["turret"]
         },
         {
-          "at": [0, 2.9650000000000003, 0.55],
+          "at": [0, 2.9650000000000003, 0.55000000000000004],
           "finish": "paint-olive",
           "id": "turret_sight",
           "part": "turret_day_sight",
           "supportedBy": ["turret"]
         },
         {
-          "at": [-0.29, 2.9650000000000003, 0.33],
+          "at": [-0.28999999999999998, 2.9650000000000003, 0.33000000000000002],
           "finish": "paint-olive",
           "id": "turret_periscope_0",
           "part": "apc_periscope",
           "supportedBy": ["turret"]
         },
         {
-          "at": [0.29, 2.9650000000000003, 0.33],
+          "at": [0.28999999999999998, 2.9650000000000003, 0.33000000000000002],
           "finish": "paint-olive",
           "id": "turret_periscope_1",
           "part": "apc_periscope",
           "supportedBy": ["turret"]
         },
         {
-          "at": [0, 2.9650000000000003, 0.04999999999999999],
+          "at": [0, 2.9650000000000003, 0.049999999999999989],
           "finish": "paint-olive",
           "id": "turret_hatch",
           "part": "turret_hatch",
           "supportedBy": ["turret"]
         },
         {
-          "at": [0.3, 2.6100000000000003, -0.53],
+          "at": [0.29999999999999999, 2.6100000000000003, -0.53000000000000003],
           "finish": "paint-olive",
           "id": "smoke_launcher_0",
           "part": "smoke_launcher_81mm",
           "supportedBy": ["turret"]
         },
         {
-          "at": [0.18, 2.6100000000000003, -0.53],
+          "at": [0.17999999999999999, 2.6100000000000003, -0.53000000000000003],
           "finish": "paint-olive",
           "id": "smoke_launcher_1",
           "part": "smoke_launcher_81mm",
           "supportedBy": ["turret"]
         },
         {
-          "at": [0.06, 2.6100000000000003, -0.53],
+          "at": [0.059999999999999998, 2.6100000000000003, -0.53000000000000003],
           "finish": "paint-olive",
           "id": "smoke_launcher_2",
           "part": "smoke_launcher_81mm",
           "supportedBy": ["turret"]
         },
         {
-          "at": [-0.06, 2.6100000000000003, -0.53],
+          "at": [-0.059999999999999998, 2.6100000000000003, -0.53000000000000003],
           "finish": "paint-olive",
           "id": "smoke_launcher_3",
           "part": "smoke_launcher_81mm",
           "supportedBy": ["turret"]
         },
         {
-          "at": [-0.18, 2.6100000000000003, -0.53],
+          "at": [-0.17999999999999999, 2.6100000000000003, -0.53000000000000003],
           "finish": "paint-olive",
           "id": "smoke_launcher_4",
           "part": "smoke_launcher_81mm",
           "supportedBy": ["turret"]
         },
         {
-          "at": [-0.3, 2.6100000000000003, -0.53],
+          "at": [-0.29999999999999999, 2.6100000000000003, -0.53000000000000003],
           "finish": "paint-olive",
           "id": "smoke_launcher_5",
           "part": "smoke_launcher_81mm",
           "supportedBy": ["turret"]
         },
         {
-          "at": [-0.6, 2.41, -1.2],
+          "at": [-0.59999999999999998, 2.4100000000000001, -1.2],
           "finish": "paint-olive",
           "id": "cupola",
           "part": "apc_cupola",
           "supportedBy": ["roof"]
         },
         {
-          "at": [-0.6, 2.5500000000000003, -1.2],
+          "at": [-0.59999999999999998, 2.5500000000000003, -1.2],
           "finish": "paint-olive",
           "id": "cupola_lid",
           "part": "apc_hatch",
           "supportedBy": ["cupola"]
         },
         {
-          "at": [0.6, 2.41, 1.55],
+          "at": [0.59999999999999998, 2.4100000000000001, 1.55],
           "finish": "paint-olive",
           "id": "driver_hatch",
           "part": "apc_hatch",
@@ -459,14 +459,14 @@
           "supportedBy": ["nose", "roof"]
         },
         {
-          "at": [-0.47, 0.85, 1.95],
+          "at": [-0.46999999999999997, 0.84999999999999998, 1.95],
           "finish": "paint-olive",
           "id": "engine",
           "part": "engine_v8_turbo_diesel",
           "supportedBy": ["belly"]
         },
         {
-          "at": [-0.47, 0.85, 0.95],
+          "at": [-0.46999999999999997, 0.84999999999999998, 0.94999999999999996],
           "drive": {
             "from": "engine"
           },
@@ -476,28 +476,28 @@
           "supportedBy": ["engine"]
         },
         {
-          "at": [-0.47, 1, 2.6],
+          "at": [-0.46999999999999997, 1, 2.6000000000000001],
           "finish": "paint-olive",
           "id": "radiator",
           "part": "radiator_truck",
           "supportedBy": ["belly"]
         },
         {
-          "at": [-0.6, 1.85, 1.1],
+          "at": [-0.59999999999999998, 1.8500000000000001, 1.1000000000000001],
           "finish": "paint-olive",
           "id": "exhaust",
           "part": "exhaust_military",
           "supportedBy": ["engine"]
         },
         {
-          "at": [0.6, 0.82, 1.55],
+          "at": [0.59999999999999998, 0.81999999999999995, 1.55],
           "finish": "paint-olive",
           "id": "driver_seat",
           "part": "front_seat",
           "supportedBy": ["belly"]
         },
         {
-          "at": [0.6, 1.3399999999999999, 1.98],
+          "at": [0.59999999999999998, 1.3399999999999999, 1.98],
           "finish": "paint-olive",
           "id": "steering_wheel",
           "part": "steering_wheel",
@@ -525,28 +525,28 @@
           "supportedBy": ["belly"]
         },
         {
-          "at": [0, 0.54, -3.375],
+          "at": [0, 0.54000000000000004, -3.375],
           "finish": "paint-olive",
           "id": "tow_hitch",
           "part": "tow_hitch",
           "supportedBy": ["rear"]
         },
         {
-          "at": [0, 0.522, 2.25],
+          "at": [0, 0.52200000000000002, 2.25],
           "finish": "paint-olive",
           "id": "axle_0",
           "part": "apc_axle_steered",
           "supportedBy": ["belly"]
         },
         {
-          "at": [0, 0.522, 1.0625],
+          "at": [0, 0.52200000000000002, 1.0625],
           "finish": "paint-olive",
           "id": "axle_1",
           "part": "apc_axle_steered",
           "supportedBy": ["belly"]
         },
         {
-          "at": [0, 0.522, -0.9375],
+          "at": [0, 0.52200000000000002, -0.9375],
           "drive": {
             "from": "gearbox",
             "output": "front"
@@ -557,7 +557,7 @@
           "supportedBy": ["belly"]
         },
         {
-          "at": [0, 0.522, -2.125],
+          "at": [0, 0.52200000000000002, -2.125],
           "drive": {
             "from": "gearbox",
             "output": "rear"
@@ -568,7 +568,7 @@
           "supportedBy": ["belly"]
         },
         {
-          "at": [-1.15, 0.522, 2.25],
+          "at": [-1.1499999999999999, 0.52200000000000002, 2.25],
           "finish": "paint-olive",
           "id": "wheel_0_near",
           "part": "wheel_military_22_5",
@@ -576,7 +576,7 @@
           "supportedBy": ["axle_0"]
         },
         {
-          "at": [1.15, 0.522, 2.25],
+          "at": [1.1499999999999999, 0.52200000000000002, 2.25],
           "finish": "paint-olive",
           "id": "wheel_0_far",
           "mirror": true,
@@ -585,7 +585,7 @@
           "supportedBy": ["axle_0"]
         },
         {
-          "at": [-1.15, 0.522, 1.0625],
+          "at": [-1.1499999999999999, 0.52200000000000002, 1.0625],
           "finish": "paint-olive",
           "id": "wheel_1_near",
           "part": "wheel_military_22_5",
@@ -593,7 +593,7 @@
           "supportedBy": ["axle_1"]
         },
         {
-          "at": [1.15, 0.522, 1.0625],
+          "at": [1.1499999999999999, 0.52200000000000002, 1.0625],
           "finish": "paint-olive",
           "id": "wheel_1_far",
           "mirror": true,
@@ -602,7 +602,7 @@
           "supportedBy": ["axle_1"]
         },
         {
-          "at": [-1.15, 0.522, -0.9375],
+          "at": [-1.1499999999999999, 0.52200000000000002, -0.9375],
           "finish": "paint-olive",
           "id": "wheel_2_near",
           "part": "wheel_military_22_5",
@@ -610,7 +610,7 @@
           "supportedBy": ["axle_2"]
         },
         {
-          "at": [1.15, 0.522, -0.9375],
+          "at": [1.1499999999999999, 0.52200000000000002, -0.9375],
           "finish": "paint-olive",
           "id": "wheel_2_far",
           "mirror": true,
@@ -619,7 +619,7 @@
           "supportedBy": ["axle_2"]
         },
         {
-          "at": [-1.15, 0.522, -2.125],
+          "at": [-1.1499999999999999, 0.52200000000000002, -2.125],
           "finish": "paint-olive",
           "id": "wheel_3_near",
           "part": "wheel_military_22_5",
@@ -627,7 +627,7 @@
           "supportedBy": ["axle_3"]
         },
         {
-          "at": [1.15, 0.522, -2.125],
+          "at": [1.1499999999999999, 0.52200000000000002, -2.125],
           "finish": "paint-olive",
           "id": "wheel_3_far",
           "mirror": true,
@@ -651,14 +651,14 @@
           "supportedBy": ["belly"]
         },
         {
-          "at": [-1.3125, 1.29, -2.7],
+          "at": [-1.3125, 1.29, -2.7000000000000002],
           "finish": "paint-olive",
           "id": "plate_0_near",
           "part": "apc_applique",
           "supportedBy": ["side_near"]
         },
         {
-          "at": [1.3125, 1.29, -2.7],
+          "at": [1.3125, 1.29, -2.7000000000000002],
           "finish": "paint-olive",
           "id": "plate_0_far",
           "mirror": true,
@@ -696,14 +696,14 @@
           "supportedBy": ["side_far"]
         },
         {
-          "at": [-1.3125, 1.29, 0.7679999999999998],
+          "at": [-1.3125, 1.29, 0.76799999999999979],
           "finish": "paint-olive",
           "id": "plate_3_near",
           "part": "apc_applique",
           "supportedBy": ["side_near"]
         },
         {
-          "at": [1.3125, 1.29, 0.7679999999999998],
+          "at": [1.3125, 1.29, 0.76799999999999979],
           "finish": "paint-olive",
           "id": "plate_3_far",
           "mirror": true,
@@ -741,14 +741,14 @@
           "supportedBy": ["side_far"]
         },
         {
-          "at": [-0.72, 2.41, -2.2],
+          "at": [-0.71999999999999997, 2.4100000000000001, -2.2000000000000002],
           "finish": "paint-olive",
           "id": "squad_hatch_near",
           "part": "apc_hatch",
           "supportedBy": ["roof"]
         },
         {
-          "at": [0.72, 2.41, -2.2],
+          "at": [0.71999999999999997, 2.4100000000000001, -2.2000000000000002],
           "finish": "paint-olive",
           "id": "squad_hatch_far",
           "mirror": true,
@@ -756,14 +756,14 @@
           "supportedBy": ["roof"]
         },
         {
-          "at": [-1.05, 2.41, -0.95],
+          "at": [-1.05, 2.4100000000000001, -0.94999999999999996],
           "finish": "paint-olive",
           "id": "periscope_rear_near",
           "part": "apc_periscope",
           "supportedBy": ["roof"]
         },
         {
-          "at": [1.05, 2.41, -0.95],
+          "at": [1.05, 2.4100000000000001, -0.94999999999999996],
           "finish": "paint-olive",
           "id": "periscope_rear_far",
           "mirror": true,
@@ -801,14 +801,14 @@
           "supportedBy": ["side_far"]
         },
         {
-          "at": [-0.95, 1, 3.53],
+          "at": [-0.94999999999999996, 1, 3.5299999999999998],
           "finish": "paint-olive",
           "id": "headlamp_near",
           "part": "headlamp_military",
           "supportedBy": ["nose"]
         },
         {
-          "at": [0.95, 1, 3.53],
+          "at": [0.94999999999999996, 1, 3.5299999999999998],
           "finish": "paint-olive",
           "id": "headlamp_far",
           "mirror": true,
@@ -816,14 +816,14 @@
           "supportedBy": ["nose"]
         },
         {
-          "at": [-0.94, 0.86, -3.39],
+          "at": [-0.93999999999999995, 0.85999999999999999, -3.3900000000000001],
           "finish": "paint-olive",
           "id": "fuel_tank_near",
           "part": "apc_fuel_tank",
           "supportedBy": ["rear"]
         },
         {
-          "at": [0.94, 0.86, -3.39],
+          "at": [0.93999999999999995, 0.85999999999999999, -3.3900000000000001],
           "finish": "paint-olive",
           "id": "fuel_tank_far",
           "mirror": true,
@@ -831,14 +831,14 @@
           "supportedBy": ["rear"]
         },
         {
-          "at": [-0.95, 1.85, -3.39],
+          "at": [-0.94999999999999996, 1.8500000000000001, -3.3900000000000001],
           "finish": "paint-olive",
           "id": "tail_lamp_near",
           "part": "tail_lamp_small",
           "supportedBy": ["rear"]
         },
         {
-          "at": [0.95, 1.85, -3.39],
+          "at": [0.94999999999999996, 1.8500000000000001, -3.3900000000000001],
           "finish": "paint-olive",
           "id": "tail_lamp_far",
           "mirror": true,
@@ -846,21 +846,21 @@
           "supportedBy": ["rear"]
         },
         {
-          "at": [0.9199999999999999, 2.41, 1.97],
+          "at": [0.91999999999999993, 2.4100000000000001, 1.97],
           "finish": "paint-olive",
           "id": "driver_periscope_0",
           "part": "apc_periscope",
           "supportedBy": ["roof"]
         },
         {
-          "at": [0.6, 2.41, 1.97],
+          "at": [0.59999999999999998, 2.4100000000000001, 1.97],
           "finish": "paint-olive",
           "id": "driver_periscope_1",
           "part": "apc_periscope",
           "supportedBy": ["roof"]
         },
         {
-          "at": [0.27999999999999997, 2.41, 1.97],
+          "at": [0.27999999999999997, 2.4100000000000001, 1.97],
           "finish": "paint-olive",
           "id": "driver_periscope_2",
           "part": "apc_periscope",
@@ -874,7 +874,7 @@
           "supportedBy": ["belly"]
         },
         {
-          "at": [-0.5, 1.15, -2.75],
+          "at": [-0.5, 1.1499999999999999, -2.75],
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",

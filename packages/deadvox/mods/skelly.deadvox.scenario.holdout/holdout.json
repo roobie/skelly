@@ -1097,7 +1097,7 @@
           "minDistance": 100,
           "road": "paved",
           "spawnMarginMetres": 4,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": [],
@@ -1107,7 +1107,7 @@
           "minDistance": 100,
           "road": "paved",
           "spawnMarginMetres": 4,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["woodland", "building"],
@@ -1115,7 +1115,7 @@
           "kind": "open",
           "minDistance": 200,
           "spawnMarginMetres": 2,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["woodland", "building"],
@@ -1123,7 +1123,7 @@
           "kind": "open",
           "minDistance": 200,
           "spawnMarginMetres": 2,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["woodland", "building"],
@@ -1131,7 +1131,7 @@
           "kind": "open",
           "minDistance": 200,
           "spawnMarginMetres": 2,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["woodland", "building"],
@@ -1139,7 +1139,7 @@
           "kind": "open",
           "minDistance": 200,
           "spawnMarginMetres": 2,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["woodland", "building"],
@@ -1148,7 +1148,7 @@
           "minDistance": 100,
           "side": "n",
           "spawnMarginMetres": 40,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["woodland", "building"],
@@ -1157,7 +1157,7 @@
           "minDistance": 100,
           "side": "e",
           "spawnMarginMetres": 40,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["woodland", "building"],
@@ -1166,7 +1166,7 @@
           "minDistance": 100,
           "side": "s",
           "spawnMarginMetres": 40,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         },
         {
           "clearOf": ["woodland", "building"],
@@ -1175,7 +1175,7 @@
           "minDistance": 100,
           "side": "w",
           "spawnMarginMetres": 40,
-          "woodlandDensityFloor": 0.1
+          "woodlandDensityFloor": 0.10000000000000001
         }
       ],
       "asks": [
@@ -1197,20 +1197,20 @@
               },
               "placementKey": "holdout.worn-4x4",
               "wear": {
-                "battery": 0.7,
-                "drive_belt": 0.8,
-                "engine": 0.85,
-                "front_axle": 0.7,
+                "battery": 0.69999999999999996,
+                "drive_belt": 0.80000000000000004,
+                "engine": 0.84999999999999998,
+                "front_axle": 0.69999999999999996,
                 "front_strut_far": 0.75,
                 "front_strut_near": 0.75,
-                "front_wheel_far": 0.65,
-                "front_wheel_near": 0.7,
+                "front_wheel_far": 0.65000000000000002,
+                "front_wheel_near": 0.69999999999999996,
                 "fuel_pump": 0.75,
-                "gearbox": 0.8,
-                "radiator": 0.8,
-                "rear_axle": 0.7,
-                "rear_wheel_far": 0.8,
-                "rear_wheel_near": 0.7
+                "gearbox": 0.80000000000000004,
+                "radiator": 0.80000000000000004,
+                "rear_axle": 0.69999999999999996,
+                "rear_wheel_far": 0.80000000000000004,
+                "rear_wheel_near": 0.69999999999999996
               }
             }
           ]
@@ -2308,7 +2308,7 @@
                   "kind": "through"
                 }
               ],
-              "maxGrade": 0.1,
+              "maxGrade": 0.10000000000000001,
               "profile": "holdout_paved_road"
             },
             {
@@ -2447,7 +2447,7 @@
             }
           ],
           "rest": {
-            "emptyShare": 0.1,
+            "emptyShare": 0.10000000000000001,
             "occupants": {
               "actors": [
                 {
@@ -2476,7 +2476,7 @@
                 {
                   "ask": "land",
                   "kind": "fill",
-                  "share": 0.3
+                  "share": 0.29999999999999999
                 }
               ],
               "maxGrade": 0.25,
@@ -2524,7 +2524,7 @@
             "id": "cliffs",
             "when": {
               "slope": {
-                "atLeast": 0.2
+                "atLeast": 0.20000000000000001
               }
             }
           },
@@ -2536,7 +2536,7 @@
                 "atLeast": 4
               },
               "slope": {
-                "atLeast": 0.1
+                "atLeast": 0.10000000000000001
               }
             }
           },
@@ -2555,7 +2555,7 @@
             "id": "slopes",
             "when": {
               "slope": {
-                "atLeast": 0.04
+                "atLeast": 0.040000000000000001
               }
             }
           },
@@ -2633,7 +2633,7 @@
             "widthMetres": [60, 90]
           },
           {
-            "aspect": [1, 1.6],
+            "aspect": [1, 1.6000000000000001],
             "count": [4, 7],
             "id": "hills",
             "kind": "hill",
@@ -2641,10 +2641,10 @@
             "riseMetres": [4, 9]
           }
         ],
-        "maxGrade": 0.45,
+        "maxGrade": 0.45000000000000001,
         "water": [
           {
-            "aspect": [1, 1.4],
+            "aspect": [1, 1.3999999999999999],
             "count": [2, 3],
             "depthMetres": [4, 5],
             "freeboardMetres": 0.25,
@@ -2684,15 +2684,15 @@
               }
             ],
             "heldWithin": {
-              "fromGameHours": 0.1,
+              "fromGameHours": 0.10000000000000001,
               "toGameHours": 14
             },
             "id": "big",
             "phases": ["night"],
             "phasesUntilGameHours": 120,
-            "share": [0.7, 1],
+            "share": [0.69999999999999996, 1],
             "within": {
-              "fromGameHours": 0.1,
+              "fromGameHours": 0.10000000000000001,
               "toGameHours": 24
             }
           },
@@ -2709,15 +2709,15 @@
               }
             ],
             "heldWithin": {
-              "fromGameHours": 0.1,
+              "fromGameHours": 0.10000000000000001,
               "toGameHours": 14
             },
             "id": "probe",
             "phases": ["night"],
             "phasesUntilGameHours": 120,
-            "share": [0.15, 0.3],
+            "share": [0.14999999999999999, 0.29999999999999999],
             "within": {
-              "fromGameHours": 0.1,
+              "fromGameHours": 0.10000000000000001,
               "toGameHours": 24
             }
           }
@@ -2811,7 +2811,7 @@
       "id": "holdout",
       "kit": [
         {
-          "condition": 0.7,
+          "condition": 0.69999999999999996,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -2820,7 +2820,7 @@
           "item": "jeans"
         },
         {
-          "condition": 0.8,
+          "condition": 0.80000000000000004,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -2829,7 +2829,7 @@
           "item": "sneakers"
         },
         {
-          "condition": 0.8,
+          "condition": 0.80000000000000004,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -2931,7 +2931,7 @@
         "id": "ordinary_reentry",
         "kit": [
           {
-            "condition": 0.7,
+            "condition": 0.69999999999999996,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -2940,7 +2940,7 @@
             "item": "jeans"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -2949,7 +2949,7 @@
             "item": "sneakers"
           },
           {
-            "condition": 0.8,
+            "condition": 0.80000000000000004,
             "count": 1,
             "destination": {
               "kind": "worn"

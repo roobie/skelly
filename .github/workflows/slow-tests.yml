@@ -43,7 +43,7 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci --prefix ../.. --no-audit --no-fund --prefer-offline
         timeout-minutes: 3
-      - name: Install pinned jrsonnet
+      - name: Install pinned go-jsonnet
         run: npm --prefix ../.. run jsonnet:setup
       - name: Install pinned skelly-assets release
         run: npm --prefix ../.. run assets:setup
@@ -87,7 +87,7 @@ jobs:
             tools/lit-check/package-lock.json
       - run: npm ci --prefix ../.. --no-audit --no-fund --prefer-offline
         timeout-minutes: 3
-      - name: Install pinned jrsonnet
+      - name: Install pinned go-jsonnet
         run: npm --prefix ../.. run jsonnet:setup
       - name: Install pinned skelly-assets release
         run: npm --prefix ../.. run assets:setup
