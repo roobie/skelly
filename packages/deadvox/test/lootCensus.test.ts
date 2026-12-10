@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { censusArgs } from '../tools/lootCensus.ts';
 import { type CensusPoint, renderCensus, tierDifferences } from '../tools/lootCensusReport.ts';
 
 const point = (fields: Partial<CensusPoint> & Pick<CensusPoint, 'seed' | 'building'>): CensusPoint => ({
@@ -29,5 +30,12 @@ describe('loot census report', () => {
     const report = renderCensus({ ...run, points: [kept, lost, later] });
     expect(report, 'the report lists the fixture buildings').toContain('fixture_lost');
     expect(renderCensus({ ...run, points: [later, lost, kept] })).toBe(report);
+  });
+});
+
+describe('loot census arguments', () => {
+  it('refuses a seed given twice, which would count one site twice', () => {
+    expect(censusArgs(['--start', 'fixture', '--seed', '1', '--seed', '2'])?.seeds).toEqual([1, 2]);
+    expect(censusArgs(['--start', 'fixture', '--seed', '1', '--seed', '1'])).toBeUndefined();
   });
 });

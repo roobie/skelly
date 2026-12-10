@@ -88,29 +88,40 @@ const censusPoints = (content: Content, start: string, seed: number): { site: st
 
 const USAGE = 'Usage: npm run census:loot -- --start <start-id> --seed <n> [--seed <n>...] [--out <file.md>]';
 
-const main = (args: readonly string[]): number => {
+/** The run the arguments ask for; none when they name no start, no seed, a seed twice or a seed that is no integer. */
+export const censusArgs = (
+  args: readonly string[],
+): { start: string; seeds: number[]; out: string | undefined } | undefined => {
   const { values } = parseArgs({
     args: [...args],
     options: { start: { type: 'string' }, seed: { type: 'string', multiple: true }, out: { type: 'string' } },
   });
   const seeds = (values.seed ?? []).map(Number);
-  if (values.start === undefined || seeds.length === 0 || seeds.some((seed) => !Number.isInteger(seed))) {
+  // A seed given twice would be built twice and counted twice under one section.
+  const valid = seeds.length > 0 && new Set(seeds).size === seeds.length && seeds.every(Number.isInteger);
+  return values.start !== undefined && valid ? { start: values.start, seeds, out: values.out } : undefined;
+};
+
+const main = (args: readonly string[]): number => {
+  const run = censusArgs(args);
+  if (run === undefined) {
     process.stderr.write(`${USAGE}\n`);
     return 1;
   }
   const content = readContent();
-  const runs = seeds.map((seed) => censusPoints(content, values.start!, seed));
+  const runs = run.seeds.map((seed) => censusPoints(content, run.start, seed));
   const report = renderCensus({
-    start: values.start,
+    start: run.start,
     site: runs[0]!.site,
-    seeds,
+    seeds: run.seeds,
     points: runs.flatMap(({ points }) => points),
   });
-  if (values.out === undefined) {
+  const { out } = run;
+  if (out === undefined) {
     process.stdout.write(report);
   } else {
     // biome-ignore lint/style/noProcessEnv: npm runs the script in the package, so a relative path is taken from where npm was called.
-    writeFileSync(resolve(process.env.INIT_CWD ?? process.cwd(), values.out), report);
+    writeFileSync(resolve(process.env.INIT_CWD ?? process.cwd(), out), report);
   }
   return 0;
 };

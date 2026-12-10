@@ -10,37 +10,44 @@ tags: [deadvox, loot, tools, review]
 # Loot census
 
 Loot tables and placements can't be tuned blind: a change to a table, a tier or a scenario's buildings shows only
-in what the points of a whole site roll. The census builds a start's site for given seeds as the game builds it,
-rolls every loot point as the game stocks it, and writes the result as Markdown, so a change can be judged against a
-baseline run on the same seeds.
+in what the points of a whole site roll. The census builds a start's site for given seeds as the game builds it and
+rolls every loot point as the game stocks it, so a change can be judged against a baseline run on the same seeds.
 
 ## Running it
 
-`npm run census:loot -- --start <start-id> --seed <n> [--seed <n>...] [--out <file.md>]` in `packages/deadvox`.
-Without `--out` the report goes to standard output. It compiles content first, so it reads the Jsonnet as it
-stands. The same start, seeds and content give the same report, so two runs compare with a plain diff.
+The npm script `census:loot` runs it; its arguments are in `tools/lootCensus.ts`, `USAGE`. It compiles content
+first, so it reads the Jsonnet as it stands. The same start, seeds and content give the same report, so two runs
+compare with a plain diff.
 
-The census runs on demand only: it is no test, and no check runs it. Reports are working notes, not tracked files.
+The census runs on demand only: it is no test, and no check runs it, because a whole site per seed costs too much
+for every change and its counts drift with content. Reports are working notes, not tracked files.
 
 ## What it answers
 
-- Where loot is: points by channel, usage, destination class and building, each split by the tier it rolls at. A
-  destination class is what placed the building on a composed site: a fill's pool, an ask or a compound.
-- What the points roll: rolled units by point tier and by item category, split by the item's first tier, the
-  lowest tier its economy lists; and every rolled item with its units over all seeds.
-- Where a tier is lost: every point whose placed tier differs from the tier it would roll at had its building kept
-  its template's own context. A placement takes the context its site hands down before its template's, see
-  `packages/engine/src/core/authoredPlacement.ts`, `placementOf`, so a site's tier can flatten a building's. A piece
-  given a tier range by its assembly keeps it, because the range replaces the handed tier; see
-  `packages/engine/src/core/loot.ts`, `withLootDepth`.
+- Where loot is: how many points a start places at each tier, and in which buildings, usages and destination
+  classes. A destination class is what placed a building on a composed site, such as a fill's pool.
+- What the points roll, by tier and item category, per seed and summed.
+- Where a tier is lost: which points roll at a tier other than the one their template declares. A placement takes
+  the context its site hands down before its template's, see `packages/engine/src/core/authoredPlacement.ts`,
+  `placementOf`, so a site's tier can flatten a building's. A piece given a tier range by its assembly keeps it,
+  because the range replaces the handed tier; see `packages/engine/src/core/loot.ts`, `withLootDepth`.
+
+The report's sections are in `tools/lootCensusReport.ts`, `renderCensus`.
 
 The census reads the site through `buildingLoot` on `packages/engine/src/core/authoredSite.ts`, `AuthoredSite`, and
-`packages/engine/src/core/citySite.ts`, `CitySite`, the same sources the game stocks its columns from, and rolls
-them as `packages/engine/src/core/columnSupply.ts` does. It leaves out what no placement holds: a corpse's or an
-actor's carried loot.
+`packages/engine/src/core/citySite.ts`, `CitySite`, the sources the game stocks its columns from, and rolls them as
+`packages/engine/src/core/columnSupply.ts` does. It leaves out what no placement holds: a corpse's or an actor's
+carried loot.
 
 ## Reading it
 
-A point counts under its own tier even when it also rolls the tiers below. An item whose first tier is Tier1 can roll
-at any point; only an item whose first tier is higher marks a point's tier in what it rolls. Units count single
-items, so loose cartridges outweigh everything else; read a category's units against its own kind.
+Counts are what the points roll, before furnishing puts them in their furniture; a roll that fits no pocket is left
+out there, so the game can hold less than the census counts.
+
+An item's first tier is the lowest tier its economy lists: the first tier at which some point can roll it, not a
+promise that every point of that tier or above admits it. Whether a point admits an item is
+`packages/engine/src/core/loot.ts`, `economyEligible`: the usage must match, and the tier must be listed, or lie
+below the point's own when the point also takes lower tiers. A point counts under its own tier either way.
+
+Units count single items, so loose cartridges outweigh everything else; read a category's units against its own
+kind.
