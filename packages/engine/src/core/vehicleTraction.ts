@@ -68,6 +68,11 @@ export interface GearTraction {
   /** The steepest grade it climbs, the lower of the two. */
   readonly gradeability: number;
   readonly gradeLimit: TractionLimit;
+  /**
+   * Whether it pulls away from rest up grade `rise` and keeps climbing, whatever it does up gentler ones: a manual box
+   * may stall up a band of grades past `startGrade` and pull away again up steeper ones, on which its tyres spin.
+   */
+  readonly pullsAwayUp: (rise: number) => boolean;
 }
 
 /** Halvings of every search: enough to settle a double. */
@@ -561,6 +566,10 @@ const gearOf = (bench: Bench, range: DriveRange, rangeRatio: number, gear: numbe
     return pullsAway(0, 0) ? steepestFrom(0, holdGrade) : 0;
   };
   const startGrade = gearbox.shift === 'manual' ? clutchGrade(gearbox.slipSimSeconds) : holdGrade;
+  // On one grade the least speed-up is the speed-up there.
+  const pullsAwayUp = (rise: number): boolean =>
+    keepsClimbing(rise) &&
+    (gearbox.shift !== 'manual' || leastSpinUpOn(rise, rise, atPeak) * gearbox.slipSimSeconds >= idleSpeed);
   const gradeability = Math.min(startGrade, holdGrade);
   const clutchBound = manual && startGrade < holdGrade;
   // A climb at its limit pulls with the engine's peak torque, through a slipping clutch while it pulls away or slows.
@@ -580,6 +589,7 @@ const gearOf = (bench: Bench, range: DriveRange, rangeRatio: number, gear: numbe
     holdGrade,
     gradeability,
     gradeLimit: clutchBound ? 'clutch' : climbLimit,
+    pullsAwayUp,
   };
 };
 

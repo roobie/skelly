@@ -50,17 +50,24 @@ const GRIP_EDGE = 0.1;
 const atEdgeOfGrip = ({ pullNewtons, gripNewtons }: GearTraction): boolean =>
   Math.abs(pullNewtons / gripNewtons - 1) < GRIP_EDGE;
 
+/** How far from a predicted grade the probe's grades stand. */
+const marginOf = (grade: number): number => grade * GRADE_BAND + GRADE_SLACK;
+
 /**
  * The grades the probe holds a gear to: one it must climb, and one it must not. It holds none it must climb where the
- * prediction says it climbs none, or where the tyres bind the climb in a gear at the edge of its grip.
+ * prediction says it climbs none, or where the tyres bind the climb in a gear at the edge of its grip. A gear the
+ * clutch binds may stall on a band of grades past its gradeability and pull away again up steeper ones, on which its
+ * tyres spin, so where the prediction pulls it away up the grade just past its gradeability, the one it must not
+ * climb lies past the steepest it keeps climbing.
  */
 export const gradesAround = (traction: GearTraction): { readonly climbed?: number; readonly failed: number } => {
-  const { gradeability, gradeLimit } = traction;
-  const margin = gradeability * GRADE_BAND + GRADE_SLACK;
+  const { gradeability, gradeLimit, holdGrade, pullsAwayUp } = traction;
+  const margin = marginOf(gradeability);
   const unsettled = gradeLimit === 'grip' && atEdgeOfGrip(traction);
+  const past = gradeability + margin;
   return {
     ...(gradeability > 0 && !unsettled ? { climbed: Math.max(0, gradeability - margin) } : {}),
-    failed: gradeability + margin,
+    failed: pullsAwayUp(past) ? holdGrade + marginOf(holdGrade) : past,
   };
 };
 

@@ -79,6 +79,22 @@ const justPastGrip = (car: ProbedCar, range: DriveRange): { car: ProbedCar; firs
   return { car: scaled, first: predictionOf(scaled).find(isFirst)! };
 };
 
+describe('the grades the traction probe holds a gear to', () => {
+  it('holds a gear to fail no grade past a band it stalls on, up which its tyres pull it away again', () => {
+    const clutchBound = boundBy('gradeLimit', 'clutch');
+    const [gradeability, holdGrade, bandTop] = [0.2, 0.7, 0.22];
+    // It stalls on a narrow band just past its gradeability, narrower than the probe's margin.
+    const banded: GearTraction = {
+      ...clutchBound,
+      startGrade: gradeability,
+      holdGrade,
+      gradeability,
+      pullsAwayUp: (rise) => rise <= gradeability || (rise >= bandTop && rise <= holdGrade),
+    };
+    expect(banded.pullsAwayUp(gradesAround(banded).failed)).toBe(false);
+  });
+});
+
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
 });

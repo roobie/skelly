@@ -41,6 +41,9 @@ const wheel = (
   leg,
 });
 
+/** How finely a test walks the grades past a start grade for a band the build stalls on, as rise over run. */
+const BAND_PROBE_STEP = 0.01;
+
 /** The test's engine with its torque scaled by `factor`. */
 const strongerBy = (factor: number): VehicleEngine => ({
   ...ENGINE,
@@ -207,7 +210,12 @@ describe('tractionOf', () => {
       WORLD,
     )[2]!;
     expect(third.gradeLimit).toBe('clutch');
-    expect(third.startGrade).toBeLessThan(third.holdGrade);
+    expect(third.pullsAwayUp(third.startGrade + BAND_PROBE_STEP), 'stalls just past the start grade').toBe(false);
+    const steeper = Array.from(
+      { length: Math.floor((third.holdGrade - third.startGrade) / BAND_PROBE_STEP) },
+      (_, step) => third.startGrade + (step + 1) * BAND_PROBE_STEP,
+    );
+    expect(steeper.some(third.pullsAwayUp), 'pulls away again up a steeper grade').toBe(true);
   });
 
   it('keeps a manual box climbing any grade its peak torque holds, its clutch slipping again when the engine lugs', () => {
