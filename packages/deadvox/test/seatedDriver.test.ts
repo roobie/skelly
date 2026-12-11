@@ -41,6 +41,8 @@ const [FIRST_CZ, LAST_CZ] = [-4, 2];
 const SETTLE_FRAMES = 30;
 /** Simulated seconds enough for a door's handling to finish, opening or shutting. */
 const SECONDS_TO_SWING = 3;
+/** Simulated seconds enough for setting a trap to finish. */
+const SECONDS_TO_SET = 10;
 
 /** Every blueprint with a seat a driver takes, so the fixture follows the content rather than naming a build. */
 const seatedBlueprints = [...registry.vehicleBlueprints.keys()].filter((id) => {
@@ -456,23 +458,32 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(f.session.body.height).toBe(upright.session.body.height);
   });
 
-  it('springs no ground trap on a seated driver', () => {
+  it('springs no ground trap on a seated driver carried over it', () => {
     const f = fixture();
-    f.session.seat.sit(f.id);
-    f.run();
     const trapType = [...registry.items.values()].find((def) => def.trap !== undefined);
     if (!trapType) {
       throw new Error('The fixture content has no trap');
     }
     const trap = f.session.inventory.create(trapType.id);
-    const [x, y, z] = f.session.body.pos;
-    // Under the seated body's feet, where a trap springs on a body standing there.
-    expect(f.session.inventory.add(trap, { kind: 'pile', pos: [Math.floor(x), Math.floor(y), Math.floor(z)] })).toBe(
-      true,
-    );
-    trap.trap = { state: 'armed' };
+    expect(f.session.inventory.add(trap, { kind: 'hand', side: 'right' })).toBe(true);
+    expect(f.session.survival.use(trap), 'the player sets the trap').toBeUndefined();
+    f.run(SECONDS_TO_SET * 60);
+    const pile = [...f.session.inventory.piles.values()].find(({ items }) =>
+      items.some(({ item }) => item === trap),
+    )?.pos;
+    if (!pile || trap.trap?.state !== 'armed') {
+      throw new Error('The player did not set the trap on the ground');
+    }
+    f.session.seat.sit(f.id);
     f.run();
+    // Carried so the seated body's feet stand in the trap's cell, where a body on foot springs it.
+    const feet = f.session.body.pos.map(Math.floor);
+    f.carry(true, {
+      rotation: UNTURNED,
+      translation: [0, 1, 2].map((axis) => (pile[axis]! - feet[axis]!) * blockSize) as Vec3,
+    });
 
+    expect(f.session.body.pos.map(Math.floor), 'the driver is over the trap').toEqual([...pile]);
     expect(trap.trap).toEqual({ state: 'armed' });
   });
 
