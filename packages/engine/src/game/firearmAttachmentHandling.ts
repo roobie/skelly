@@ -42,6 +42,7 @@ const availableAt = (
     case 'actorWorn':
     case 'actorCarry':
     case 'buried':
+    case 'pendingPile':
     case 'vehicle':
     case 'slot':
     case 'work':

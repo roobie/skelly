@@ -197,6 +197,7 @@ export interface InventoryState {
   hands: Partial<Record<HandSide, ItemState>>;
   worn: WornItems<ItemState>;
   piles: { pos: Vec3; items: ReturnType<typeof snapshotPlaced>[] }[];
+  pendingPiles: { cell: Vec3; items: ItemState[] }[];
   looted: [string, number][];
   quickbarOrigins: [number, TargetState][];
   entities: ReturnType<BlockEntities['snapshotState']>;
@@ -241,11 +242,21 @@ export interface WorkRelease {
   clearRubble?: (cell: Readonly<Vec3>, epoch: number) => string | undefined;
 }
 
+/**
+ * The kit of a body that rotted where its area was not loaded, waiting at the body's cell until the area loads; see
+ * `packages/deadvox/DESIGN.md`, "Dead humans".
+ */
+export interface PendingPile {
+  readonly cell: Vec3;
+  readonly items: Item[];
+}
+
 type Place =
   | { kind: 'face'; anchor: FaceAnchor }
   | { kind: 'deadBody'; body: DeadBody }
   | { kind: 'actor'; actorId: number }
   | { kind: 'buried'; cell: Vec3 }
+  | { kind: 'pendingPile'; cell: Vec3 }
   | { kind: 'pile'; pile: Pile }
   | { kind: 'furniture'; entity: BlockEntity }
   | { kind: 'vehicle'; origin: Vec3; vehicleId: number; fittingId: string };
@@ -281,7 +292,7 @@ const heldInPlace = (
   from: Location,
   root: Location | undefined,
 ): string | undefined => {
-  if (root?.kind === 'buried') {
+  if (root?.kind === 'buried' || root?.kind === 'pendingPile') {
     return coreMessage(registry, 'tooFar');
   }
   if (from.kind === 'work' || from.kind === 'pieceWork' || chargingBattery(from)) {
@@ -434,6 +445,8 @@ export class Inventory {
   }
 
   readonly deadBodies = new Map<number, DeadBody>();
+  /** Keyed by cell, so bodies rotting in one cell share a pile. */
+  readonly pendingPiles = new Map<string, PendingPile>();
   private readonly deadBodyOrigins = new Map<string, { pos: Vec3; id: number }>();
   private nextDeadBodyId = 1;
   simTimestamp: () => number = () => 0;
@@ -478,7 +491,11 @@ export class Inventory {
     }
   }
 
-  rotDeadBodies(atSimTimestamp: number, drop: (item: Item, pos: Vec3) => void): void {
+  /**
+   * A rotting body leaves its kit as a pending pile at its cell, and each pending pile whose area is loaded is handed to
+   * `drop`, which places what finds room; the rest is gone.
+   */
+  rotDeadBodies(atSimTimestamp: number, loaded: (cell: Vec3) => boolean, drop: (item: Item, cell: Vec3) => void): void {
     for (const [id, record] of this.deadBodies) {
       if (atSimTimestamp < record.rotAtSimTimestamp) {
         continue;
@@ -490,9 +507,29 @@ export class Inventory {
       }
       record.carry.splice(0);
       this.version += 1;
-      const pos = record.body.pos.map(Math.floor) as Vec3;
-      for (const item of items) {
-        drop(item, pos);
+      this.pend(record.body.pos.map(Math.floor) as Vec3, items);
+    }
+    this.landPendingPiles(loaded, drop);
+  }
+
+  private pend(cell: Vec3, items: Item[]): void {
+    if (items.length === 0) {
+      return;
+    }
+    const pending = this.pendingPiles.get(pileKey(cell)) ?? { cell, items: [] };
+    pending.items.push(...items);
+    this.pendingPiles.set(pileKey(cell), pending);
+  }
+
+  private landPendingPiles(loaded: (cell: Vec3) => boolean, drop: (item: Item, cell: Vec3) => void): void {
+    for (const [key, pending] of this.pendingPiles) {
+      if (!loaded(pending.cell)) {
+        continue;
+      }
+      this.pendingPiles.delete(key);
+      this.version += 1;
+      for (const item of pending.items) {
+        drop(item, pending.cell);
       }
     }
   }
@@ -601,6 +638,10 @@ export class Inventory {
       piles: [...this.piles.values()].map((pile) => ({
         pos: [...pile.pos],
         items: pile.items.map((placed) => snapshotPlaced(placed, foodAt)),
+      })),
+      pendingPiles: [...this.pendingPiles.values()].map((pending) => ({
+        cell: [...pending.cell],
+        items: pending.items.map((item) => snapshotItem(item, foodAt)),
       })),
       looted: [...this.looted.entries()].map(([type, count]) => [type, count]),
       quickbarOrigins: [...this.quickbarOrigins.entries()].map(([uid, target]) => [uid, structuredClone(target)]),
@@ -724,6 +765,7 @@ export class Inventory {
       });
     }
     inventory.restoreMounted(state.mounted, restoredEntities);
+    Inventory.restorePendingPiles(state, inventory);
     for (const [type, count] of state.looted) {
       inventory.looted.set(type, count);
     }
@@ -754,6 +796,24 @@ export class Inventory {
         uid: entity.uid,
         ...(part ? { part } : {}),
       });
+  }
+
+  private static restorePendingPiles(state: InventoryState, inventory: Inventory) {
+    for (const pending of state.pendingPiles) {
+      const key = pileKey(pending.cell);
+      if (
+        pending.cell.length !== 3 ||
+        !pending.cell.every(Number.isSafeInteger) ||
+        pending.items.length === 0 ||
+        inventory.pendingPiles.has(key)
+      ) {
+        throw new Error('Invalid pending pile');
+      }
+      inventory.pendingPiles.set(key, {
+        cell: [...pending.cell],
+        items: pending.items.map((item) => restoreItem(inventory.registry, item)),
+      });
+    }
   }
 
   private static restoreBodyOrigins(state: InventoryState, inventory: Inventory) {
@@ -1383,6 +1443,7 @@ export class Inventory {
         },
         vehicles: inventory.vehicles.records,
         buried: inventory.burial?.itemRoots ?? [],
+        pendingPiles: inventory.pendingPiles.values(),
       });
     }
     return walkItemTree(roots());
@@ -1464,6 +1525,8 @@ export class Inventory {
         throw new Error('Body equipment has no receiving target');
       case 'buried':
         throw new Error('Buried items have no handling target');
+      case 'pendingPile':
+        throw new Error('A pending pile has no handling target');
       case 'work':
         throw new Error('Work inputs have no independent target');
       case 'pieceWork':
@@ -2913,6 +2976,8 @@ export class Inventory {
         return { kind: 'actor', actorId: location.actorId };
       case 'buried':
         return { kind: 'buried', cell: location.cell };
+      case 'pendingPile':
+        return { kind: 'pendingPile', cell: location.cell };
       case 'vehicle':
         return {
           kind: 'vehicle',
@@ -3049,7 +3114,7 @@ export class Inventory {
     if (!place) {
       return true;
     }
-    if (place.kind === 'buried' || place.kind === 'actor') {
+    if (place.kind === 'buried' || place.kind === 'pendingPile' || place.kind === 'actor') {
       return false;
     }
     if (place.kind === 'face') {
@@ -3894,6 +3959,9 @@ export class Inventory {
     if (from.kind === 'bodyCarry') {
       return this.deadBodies.get(from.bodyId)?.carry[from.index];
     }
+    if (from.kind === 'pendingPile') {
+      return this.pendingPiles.get(pileKey(from.cell))?.items[from.index];
+    }
     return from.kind === 'worn' ? this.worn[from.slot] : undefined;
   }
 
@@ -3949,6 +4017,14 @@ export class Inventory {
         throw new Error('A laid cable is owned by its piece');
       case 'slot':
         throw new Error('A fitted item is owned by its firearm');
+      case 'pendingPile': {
+        const pending = this.pendingPiles.get(pileKey(from.cell))!;
+        pending.items.splice(from.index, 1);
+        if (pending.items.length === 0) {
+          this.pendingPiles.delete(pileKey(from.cell));
+        }
+        return;
+      }
       default:
         from.pile.items.splice(from.pile.items.indexOf(from.placed), 1);
         if (from.pile.items.length === 0) {

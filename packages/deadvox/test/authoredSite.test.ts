@@ -1100,6 +1100,45 @@ describe('authored layout acceptance', () => {
       'outside site bounds',
     );
   });
+  it('lets a track end on the bounds only where it meets the edge head-on', () => {
+    const fixture = acceptedSiteFixture();
+    const { x0, z0, z1 } = fixture.bounds;
+    const width = 4;
+    const z = (z0 + z1) / 2;
+    const track = (points: [number, number][]): SiteLayoutDef => ({
+      ...fixture,
+      tracks: [{ points, width, surface: layout.tracks[0]!.surface }],
+    });
+    const trackIssues = (data: SiteLayoutDef) =>
+      authoredLayoutIssues(data, registry).filter(([at]) => at.startsWith('.tracks'));
+    expect(
+      trackIssues(
+        track([
+          [x0, z],
+          [x0 + 2 * width, z],
+        ]),
+      ),
+    ).toEqual([]);
+    // The same end met at a slant: its surface's corner leaves the land.
+    expect(
+      trackIssues(
+        track([
+          [x0, z],
+          [x0 + 2 * width, z + width],
+        ]),
+      ),
+    ).toEqual([['.tracks[0].points[0]', 'outside site bounds']]);
+    // A head-on end and a point after it within half the width of the edge: only the end may stand that close.
+    expect(
+      trackIssues(
+        track([
+          [x0, z],
+          [x0 + width / 4, z],
+          [x0 + 2 * width, z],
+        ]),
+      ),
+    ).toEqual([['.tracks[0].points[1]', 'outside site bounds']]);
+  });
   it('rejects overlapping rotated building footprints', () => {
     const fixture = acceptedSiteFixture();
     const building = fixture.buildings[0]!;

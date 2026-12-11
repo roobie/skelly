@@ -715,10 +715,15 @@ Body rot takes days, not minutes. Bodies leave on their own so they never pile u
 forever. Rot uses simulation time so every player in a shared world sees the same
 body leave, and saving must not renew its lifetime. Authored bodies belong to world
 creation, not first arrival, so streaming
-cannot make them younger. A rotted body leaves on time even in a cramped spot; kit
-without room goes with it, just as other actor drops do. See
-`packages/engine/src/core/inventory.ts`, `Inventory.rotDeadBodies`, and
-`packages/engine/src/game/session.ts`, `placeActorDrop`.
+cannot make them younger. A rotted body leaves on time even in a cramped spot or
+where its area is not loaded. Its kit stays as a pile at the body's cell until the
+area loads, so a body far from the player cannot lose a route item, such as a keycard,
+before anyone could reach the ground under it. The pending pile is the kit's one
+owner and is saved, so a save between rot and load keeps it, and an item never
+waits in two places. Once the area loads, the kit lands as other actor drops do;
+kit that still finds no room is deleted then. See
+`packages/engine/src/core/inventory.ts`, `Inventory.rotDeadBodies` and `PendingPile`,
+and `packages/engine/src/game/session.ts`, `placeActorDrop`.
 
 A picture budget must never leave invisible searchable kit, and it must not be a
 second way for kit to leave the world: a route can rely on an item a body holds.
@@ -3472,7 +3477,9 @@ lands or is lost. Replay uses its recorded publications for the same decision.
 With no supported landing or no room found by the permitted search, including an
 unready column that cannot search farther, discard the item. The zombie has been
 removed or the limb cut, so no owner can retain it. Discarding avoids a pending-drop
-queue in saves; pre-pre-alpha accepts loot lost at the loaded edge.
+queue in saves; pre-pre-alpha accepts loot lost at the loaded edge. A rotted body's
+kit is the exception: it can hold a route item, so it waits for its area to load; see
+`DESIGN.md`, "Dead humans".
 Loss adds neither a notice nor a sound. Zombie loot can yield nothing, and a
 line about an unseen body would narrate what the character cannot know; see
 `INTERFACE.md`, "Text". Zombie drops search wider because they have no retained

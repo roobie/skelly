@@ -46,6 +46,7 @@ function* vehicleRoots<Node, Pile, Entity>(
 export type TreeLocation<Node, Pile, Entity> =
   | { kind: 'face'; mounted: { item: Node; anchor: FaceAnchor } }
   | { kind: 'buried'; cell: Vec3; placed: PlacedItem<Node> }
+  | { kind: 'pendingPile'; cell: Vec3; index: number }
   | { kind: 'hand'; side: HandSide }
   | { kind: 'vehicle'; vehicleId: number; fittingId: string; origin: Vec3 }
   | { kind: 'worn'; slot: WearSlot }
@@ -84,6 +85,7 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
     readonly bodies?: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>;
     readonly vehicles?: Iterable<readonly [number, VehicleShape<Node>]>;
     readonly buried?: Iterable<{ readonly cell: Vec3; readonly buried?: PlacedItem<Node>[] | undefined }>;
+    readonly pendingPiles?: Iterable<{ readonly cell: Vec3; readonly items: readonly Node[] }>;
   },
   prefix = 'inventory',
 ): Generator<TreeEntry<Node, Pile, Entity>> {
@@ -92,6 +94,7 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
   yield* mountedRoots<Node, Pile, Entity>(forest.mounted ?? [], prefix);
   yield* pileRoots<Node, Pile, Entity>(forest.piles, prefix);
   yield* buriedRoots<Node, Pile, Entity>(forest.buried ?? []);
+  yield* pendingPileRoots<Node, Pile, Entity>(forest.pendingPiles ?? [], prefix);
   yield* deadBodyRoots<Node, Pile, Entity>(forest.bodies ?? [], prefix);
   yield* actorRoots<Node, Pile, Entity>(forest.actors ?? []);
   yield* vehicleRoots<Node, Pile, Entity>(forest.vehicles ?? []);
@@ -181,6 +184,23 @@ function* deadBodyRoots<Node, Pile, Entity>(
         };
       }
     }
+  }
+}
+
+function* pendingPileRoots<Node, Pile, Entity>(
+  pendingPiles: Iterable<{ readonly cell: Vec3; readonly items: readonly Node[] }>,
+  prefix: string,
+): Generator<TreeEntry<Node, Pile, Entity>> {
+  let pileIndex = 0;
+  for (const pending of pendingPiles) {
+    for (const [index, item] of pending.items.entries()) {
+      yield {
+        item,
+        location: { kind: 'pendingPile', cell: pending.cell, index },
+        path: `${prefix}.pendingPiles[${pileIndex}].items[${index}]`,
+      };
+    }
+    pileIndex += 1;
   }
 }
 
@@ -325,6 +345,7 @@ export const savedItemTree = (
         actors: actors?.map(({ id, actor }) => [id, actor] as const) ?? [],
         vehicles: vehicles?.instances.map(({ id, vehicle }) => [id, vehicle] as const) ?? [],
         buried: rubble?.entries ?? [],
+        pendingPiles: state.pendingPiles,
         get piles() {
           return state.piles;
         },

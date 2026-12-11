@@ -2511,34 +2511,43 @@ export const createSession = (options: SessionOptions) => {
       use(ladderHold.refusal(offSide(character)), controls.useOff);
     }
   };
-  /** Where an explosive goes off, in blocks: its pile, its standing furniture, or the player carrying it or its piece. */
+  /**
+   * Where an explosive goes off, in blocks: its support face, its pile, its dead body or waiting kit, its standing
+   * furniture, or the player carrying it or its piece.
+   */
   const detonationPoint = (item: Item): Vec3 | undefined => {
     let location = inventory.locate(item);
     while (location?.kind === 'pocket' || location?.kind === 'slot' || location?.kind === 'work') {
       location = inventory.locate(location.owner);
     }
-    if (location?.kind === 'face') {
-      const position = inventory.resolveFace(location.mounted.anchor);
-      return position?.point.map((value, axis) => value + position.normal[axis]! * 1e-6) as Vec3 | undefined;
+    return location && rootDetonationPoint(location);
+  };
+  const rootDetonationPoint = (location: Location): Vec3 | undefined => {
+    switch (location.kind) {
+      case 'face': {
+        const position = inventory.resolveFace(location.mounted.anchor);
+        return position?.point.map((value, axis) => value + position.normal[axis]! * 1e-6) as Vec3 | undefined;
+      }
+      case 'buried':
+      case 'pendingPile':
+        return location.cell.map((value) => value + 0.5) as Vec3;
+      case 'bodyWorn':
+      case 'bodyCarry':
+        return bodyCentre(inventory.deadBodies.get(location.bodyId)!.body);
+      case 'pile': {
+        const [x, y, z] = location.pile.pos;
+        return [x + 0.5, y + 0.25, z + 0.5];
+      }
+      case 'furniture':
+      case 'pieceWork':
+      case 'housing':
+      case 'cable': {
+        const [x, y, z] = location.entity.pos;
+        return location.entity.carried ? bodyCentre(body) : [x + 0.5, y + 0.5, z + 0.5];
+      }
+      default:
+        return bodyCentre(body);
     }
-    if (location?.kind === 'buried') {
-      return location.cell.map((value) => value + 0.5) as Vec3;
-    }
-    if (location?.kind === 'pile') {
-      const [x, y, z] = location.pile.pos;
-      return [x + 0.5, y + 0.25, z + 0.5];
-    }
-    if (
-      (location?.kind === 'furniture' ||
-        location?.kind === 'pieceWork' ||
-        location?.kind === 'housing' ||
-        location?.kind === 'cable') &&
-      !location.entity.carried
-    ) {
-      const [x, y, z] = location.entity.pos;
-      return [x + 0.5, y + 0.5, z + 0.5];
-    }
-    return location ? bodyCentre(body) : undefined;
   };
   const explosiveTerrainTargets = (
     at: Vec3,
@@ -2679,7 +2688,7 @@ export const createSession = (options: SessionOptions) => {
             actors: actorSystem,
           });
         }
-        inventory.rotDeadBodies(time, placeActorDrop);
+        inventory.rotDeadBodies(time, (cell) => actorReady(cell[0], cell[2]), placeActorDrop);
         actorSystem.tickActive(dt, time, heldItemUids());
       } finally {
         actorTickPlayerSense = undefined;
