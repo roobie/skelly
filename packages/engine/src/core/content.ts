@@ -704,6 +704,16 @@ const checkItemLightModel = (item: ItemDef, registry: Registry, report: Report) 
   }
 };
 
+/** A charge placed on a face is drawn with its model's `support` anchor on the face point. */
+const checkItemFaceMount = (item: ItemDef, registry: Registry, report: Report) => {
+  if (
+    item.explosive?.blast.materialTargets === 'face-neighbours' &&
+    (item.model === undefined || !registry.models.get(item.model)?.anchors?.support)
+  ) {
+    report('items', item.id, '.model', 'a face-mounted charge needs a model with a support anchor');
+  }
+};
+
 const checkItemHeldDisplay = (item: ItemDef, registry: Registry, report: Report) => {
   if (item.heldDisplay === undefined) {
     return;
@@ -1424,6 +1434,7 @@ const checkItems = (registry: Registry, report: Report) => {
     checkItemConsumable(item, registry, report);
     checkItemLight(item, hasIgniter, registry, report);
     checkItemLightModel(item, registry, report);
+    checkItemFaceMount(item, registry, report);
     checkItemHeldDisplay(item, registry, report);
     checkItemFirearm(item, registry, report);
     checkMeleeModel(item, registry, report);

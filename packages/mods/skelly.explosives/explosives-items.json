@@ -55,7 +55,7 @@
         "sound": "grenade_blast"
       },
       "id": "breach_charge",
-      "model": "frag_grenade",
+      "model": "breach_charge",
       "name": "Breach charge",
       "size": [2, 2],
       "workInProgress": false

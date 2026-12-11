@@ -20,11 +20,13 @@ const base = baseRegistry();
 const id = 'fixture_placement_charge';
 const shapeId = 'fixture_placement_shape';
 const grenade = base.items.get('frag_grenade')!;
+const charge = [...base.items.values()].find((item) => item.explosive?.blast.materialTargets === 'face-neighbours')!;
 const registry = {
   ...base,
   items: new Map(base.items).set(id, {
     ...grenade,
     id,
+    model: charge.model,
     explosive: {
       ...grenade.explosive!,
       blast: { ...grenade.explosive!.blast, materialTargets: 'face-neighbours' as const },
@@ -208,7 +210,7 @@ it('renders and picks an attachment at the live support, then releases its face 
   const geometry = new BoxGeometry(0.1, 0.1, 0.1);
   const material = new MeshBasicMaterial();
   source.add(new Mesh(geometry, material));
-  const models = { version: 1, has: () => true, groundLook: () => source.clone() } as unknown as ModelLibrary;
+  const models = { version: 1, has: () => true, partLook: () => source.clone() } as unknown as ModelLibrary;
   const meshes = new PileMeshes(0.5, models);
   meshes.sync(inventory);
   const before = meshes.drawnModel(item.uid)!.position.clone();

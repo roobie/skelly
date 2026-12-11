@@ -4,7 +4,7 @@ import { Inventory, itemFlightPoint } from '@skelly/engine/inventory';
 import { reachTuning } from '@skelly/engine/sim';
 import { ItemThrows } from '@skelly/presentation/internal/render/itemThrows.ts';
 import { PileMeshes } from '@skelly/presentation/render';
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { Box3, BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { presentationFlight } from './itemFlightFixture.ts';
@@ -49,7 +49,17 @@ it('moves a pile fall clone in world space without moving its frozen landed mode
 });
 
 it('updates mounted drawing on host motion without querying unrelated pile layout', () => {
-  const registry = { ...fixtureRegistry(), furniture: new Map(base.furniture) };
+  const charge = [...base.items.values()].find((item) => item.explosive?.blast.materialTargets === 'face-neighbours')!;
+  const registry = {
+    ...fixtureRegistry(),
+    furniture: new Map(base.furniture),
+    // The fixture box's bottom face is its support, so it sits flush only if the anchor, not its centre, meets the face.
+    models: new Map(base.models).set('display_fixture', {
+      ...base.models.get(charge.model!)!,
+      id: 'display_fixture',
+      anchors: { support: [0, -0.5, 0] },
+    }),
+  };
   const explosive = [...base.items.values()].find((item) => item.explosive)!;
   expect(explosive.explosive).toBeDefined();
   registry.items.set('mounted_fixture', {
@@ -83,6 +93,7 @@ it('updates mounted drawing on host motion without querying unrelated pile layou
       return true;
     },
     groundLook: () => source.clone(),
+    partLook: () => source.clone(),
   } as unknown as import('@skelly/presentation/internal/render/models.ts').ModelLibrary;
   const inventory = new Inventory(registry);
   inventory.faceEnvironment = { blockSize: 0.5, isTerrain: () => false };
@@ -103,6 +114,10 @@ it('updates mounted drawing on host motion without querying unrelated pile layou
   expect(layoutQueries).toBeGreaterThan(0);
   const before = piles.boundsFor(mounted.uid)!;
   expect(before).toBeDefined();
+  const face = inventory.resolveFace(inventory.mounted[0]!.anchor)!;
+  const drawn = new Box3().setFromObject(piles.drawnModel(mounted.uid)!);
+  expect(drawn.max.z).toBeCloseTo(face.point[2] * 0.5);
+  expect(drawn.min.z).toBeCloseTo(face.point[2] * 0.5 - 1);
   const unrelated = piles.drawnModel(piled.uid);
   expect(unrelated).toBeDefined();
   layoutQueries = 0;

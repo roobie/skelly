@@ -29,6 +29,7 @@ import {
   MeshBasicMaterial,
   MeshLambertMaterial,
   Object3D,
+  Quaternion,
   Vector3,
 } from 'three';
 import { CASE_PLACEHOLDER_GEOMETRY, CASE_PLACEHOLDER_MATERIAL } from './caseVisual.ts';
@@ -76,6 +77,22 @@ const partUids = (item: Item): number[] => [
   item.uid,
   ...Object.values(item.slots ?? {}).flatMap((child) => (child ? partUids(child) : [])),
 ];
+
+const UP = new Vector3(0, 1, 0);
+
+/**
+ * A mounted model's turn: its +y out along the face normal and, on a wall, its +x level, so a charge sits the same way
+ * up on every side of a host.
+ */
+const faceBasis = (normal: Vec3): Matrix4 => {
+  const out = new Vector3(...normal);
+  const level = new Vector3().crossVectors(UP, out);
+  if (level.lengthSq() < 1e-6) {
+    return new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(UP, out));
+  }
+  level.normalize();
+  return new Matrix4().makeBasis(level, out, new Vector3().crossVectors(level, out));
+};
 
 /** Everything a pile's drawn objects and lookups depend on besides the models loaded. */
 const pileSignature = (display: EffectivePileDisplay, looks: readonly (ItemLook | undefined)[]): string =>
@@ -356,15 +373,10 @@ export class PileMeshes {
           this.releaseRecord(record);
           this.records.delete(key);
         }
-        const model = this.models?.groundLook(look);
+        const model = this.mountedModel(inventory, look, support);
         if (!model) {
           continue;
         }
-        applyItemStateLook(model, look, inventory.registry);
-        model.position.set(...(support.point.map((value) => value * this.blockSize) as Vec3));
-        model.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(...support.normal));
-        castsAndReceives(model);
-        freezeMatrices(model);
         const bounds = new Box3().setFromObject(model);
         record = {
           signature,
@@ -379,6 +391,27 @@ export class PileMeshes {
       this.itemModels.set(item.uid, drawn.model);
       this.itemBounds.set(item.uid, drawn.bounds.clone());
     }
+  }
+
+  /** The look in its model's own frame, its `support` anchor on the face point, so its backing sits flush. */
+  private mountedModel(
+    inventory: Inventory,
+    look: ItemLook,
+    face: { readonly point: Vec3; readonly normal: Vec3 },
+  ): Object3D | undefined {
+    const backing = inventory.registry.models.get(look.model)?.anchors?.support;
+    const part = backing && this.models?.partLook(look);
+    if (!part) {
+      return undefined;
+    }
+    applyItemStateLook(part, look, inventory.registry);
+    part.position.set(-backing[0], -backing[1], -backing[2]);
+    const model = new Group().add(part);
+    model.position.set(...(face.point.map((value) => value * this.blockSize) as Vec3));
+    model.quaternion.setFromRotationMatrix(faceBasis(face.normal));
+    castsAndReceives(model);
+    freezeMatrices(model);
+    return model;
   }
 
   private releaseRecords(which: (key: string) => boolean): void {

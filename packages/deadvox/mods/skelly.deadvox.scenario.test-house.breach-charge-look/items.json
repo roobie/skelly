@@ -593,7 +593,7 @@
         "sound": "grenade_blast"
       },
       "id": "breach_charge_quick_look",
-      "model": "frag_grenade",
+      "model": "breach_charge",
       "name": "Breach charge (short fuse)",
       "size": [2, 2],
       "workInProgress": false
@@ -623,7 +623,7 @@
         "sound": "grenade_blast"
       },
       "id": "breach_charge_save_look",
-      "model": "frag_grenade",
+      "model": "breach_charge",
       "name": "Breach charge (save check)",
       "size": [2, 2],
       "workInProgress": false

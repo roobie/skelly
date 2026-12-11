@@ -33,7 +33,7 @@
       id: 'breach_charge',
       name: 'Breach charge',
       category: 'weapon',
-      model: 'frag_grenade',
+      model: 'breach_charge',
       size: [2, 2],
       description: 'An explosive charge. Its fuse lights when released with the pin pulled.',
       explosive: {
