@@ -15,8 +15,10 @@ local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house
       { type: 'outfit_look_shambler', position: [-5, 21, 15] },
       { type: 'outfit_look_shambler', position: [-2, 21, 15] },
     ],
-    hordes: [{ id: 'outfit', position: [0, 21, 15] }],
-    player: { position: [-8, 21, 11], bearing: 180 },
+    // A few members show the horde's creation-site outfit without swarming the neighbours before they are checked.
+    hordes: [{ id: 'outfit', position: [2, 21, 15], members: [3, 3] }],
+    // Far enough back that every neighbour and the horde are in view at the start.
+    player: { position: [-6, 21, 6], bearing: 180 },
     showroom: layout.showroom + { slots: [] },
   }],
 }

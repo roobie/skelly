@@ -128,7 +128,8 @@
       "hordes": [
         {
           "id": "outfit",
-          "position": [0, 21, 15]
+          "members": [3, 3],
+          "position": [2, 21, 15]
         }
       ],
       "id": "testHouseOutfitLook",
@@ -138,7 +139,7 @@
       },
       "player": {
         "bearing": 180,
-        "position": [-8, 21, 11]
+        "position": [-6, 21, 6]
       },
       "population": {
         "areas": [
