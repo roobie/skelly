@@ -118,11 +118,16 @@ export class SpikeWorld {
     this.options = options;
     this.reach = options.reach ?? DEFAULT_REACH;
     this.surfaceKind = options.surface;
-    const grade = options.grade ?? 0;
-    const across = 1 / Math.sqrt(1 + grade * grade);
-    this.world = new options.api.World({ x: 0, y: -GRAVITY * across, z: -GRAVITY * grade * across });
+    this.world = new options.api.World({ x: 0, y: -GRAVITY, z: 0 });
+    this.lean(options.grade ?? 0);
     this.world.timestep = STEP_SECONDS;
     this.terrain = new TerrainColliders(options.api, this.world, options.source);
+  }
+
+  /** Leans the bench's gravity to `grade`, as `SpikeWorldOptions` states it, so a probe can tilt a parked build slowly. */
+  lean(grade: number): void {
+    const across = 1 / Math.sqrt(1 + grade * grade);
+    this.world.gravity = { x: 0, y: -GRAVITY * across, z: -GRAVITY * grade * across };
   }
 
   get surface(): SurfaceKind {

@@ -3,7 +3,7 @@ import { Quaternion, Vector3 } from 'three';
 import type { RevoluteImpulseJoint } from '../../core/rapier.ts';
 import type { WheelFitting } from './carModel.ts';
 import type { ContactContext, ContactModel } from './contactModel.ts';
-import type { DriveInput, WheelPose } from './driveInput.ts';
+import { type DriveInput, STRAIGHT_AHEAD, type WheelPose } from './driveInput.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
 import { LEFT } from './vehicleFrame.ts';
 import { driveEffort } from './wheelDrive.ts';
@@ -117,7 +117,7 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
     },
     wheelPoses(): readonly WheelPose[] {
       return rigs.map(({ collider }, index) => ({
-        steerRadians: 0,
+        steer: STRAIGHT_AHEAD,
         spinRadians: spins[index]!,
         suspensionMetres: 0,
         inContact: touches(collider),

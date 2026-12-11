@@ -134,8 +134,8 @@ local bogieTruck = cargoTruck + {
     // speeds, after the classic Ural-4320 it is drawn from; the later generation's high gear is not this truck's. The low
     // range is the real low gear over the real high one, since the high range is direct here and the final drives carry
     // the rest.
-    part('military_truck_front_axle', 'Military truck front axle', [12, 4], ['steered', 'structure']) + { vehicle+: { finalDrive: 5.8 } },
-    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 }, coupled: true } },
+    part('military_truck_front_axle', 'Military truck front axle', [12, 4], ['steered', 'structure']) + { vehicle+: { finalDrive: 5.8 } } + vehicles.braked(9000),
+    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 }, coupled: true } } + vehicles.braked(8500, 6000),
     part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: { split: { front: 0.4, rear: 0.6 }, coupled: true, lowRange: 2.15 / 1.3 } },
     part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], []),
     part('military_truck_winch', 'Military truck winch', [6, 4], []),

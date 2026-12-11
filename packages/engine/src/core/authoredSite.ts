@@ -8,7 +8,7 @@ import { ColumnIndex, ownerColumn } from './columnIndex.ts';
 import type { SiteComposition } from './composeLayout.ts';
 import type { Registry } from './content.ts';
 import { type Vec3, yawFromBearing } from './coords.ts';
-import { type LootPointSource, type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
+import { type LootContext, type LootPointSource, type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
 import { PlacementColumns } from './placementColumns.ts';
 import { placementKeyLoot } from './placementLoot.ts';
 import { type PublicCartographicFeature, publicTracks } from './publicCartography.ts';
@@ -241,10 +241,19 @@ export class AuthoredSite implements Site {
     return this.spawns;
   }
 
-  /** The loot points of one placement, as the game stocks them. */
-  buildingLoot(index: number): LootPointSource[] {
+  /**
+   * The loot points of one placement, as the game stocks them; given a context, as they would stand had the placement
+   * started from it, so a review tool can set what the site hands down beside what the template declares.
+   */
+  buildingLoot(index: number, context?: LootContext): LootPointSource[] {
     const { registry, layout } = this;
-    const sources = lootSourcesOf(registry, layout.id, this.placements[index]!, layout.buildings[index]?.fixedLoot);
+    const placement = this.placements[index]!;
+    const sources = lootSourcesOf(
+      registry,
+      layout.id,
+      context === undefined ? placement : { ...placement, lootContext: context },
+      layout.buildings[index]?.fixedLoot,
+    );
     return layout.demo ? sources.map((source) => ({ ...source, fixture: true as const })) : sources;
   }
 

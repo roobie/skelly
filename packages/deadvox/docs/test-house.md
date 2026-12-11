@@ -314,5 +314,5 @@ See `mods/skelly.deadvox.scenario.test-house/templates-test-house.jsonnet`, `tes
 Authored sites use the template block scale; do not retain a code-built house as a
 fallback for other scales. A mixed-scale benchmark plan runs on a generated site such as the
 forest through its start mod, since an authored site requires the authored scale; the launcher picks
-the forest for such a plan. See `src/bench/run.ts`, `benchStartConfig`, `site/launcher.js`, `startSite`,
+the forest for such a plan. See `src/bench/run.ts`, `benchStartConfig`, `site/deadvoxLink.js`, `startSite`,
 and `packages/engine/src/core/authoredSite.ts`, `AuthoredSite`.
