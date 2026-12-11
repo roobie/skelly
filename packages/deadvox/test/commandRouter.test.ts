@@ -432,7 +432,7 @@ describe('command router', () => {
       playerLookDirection: () => [0, 0, 1],
       inventory,
       entities: new BlockEntities(registry),
-      vehicleParts: { all: () => [] },
+      vehicleParts: { near: () => [], partsOf: () => [] },
       ladderHold: { on: false },
       actorStore: new Map(),
       firearms: { busy: false, isReady: () => true, fireReason: (uid: number) => firearms.fireReason(uid) },
@@ -511,7 +511,7 @@ describe('command router', () => {
     const session = {
       inventory,
       entities: inventory.entities,
-      vehicleParts: { all: () => [] },
+      vehicleParts: { near: () => [], partsOf: () => [] },
       ladderHold: { on: false },
       actorStore: new Map(),
     } as unknown as Session;

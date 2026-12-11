@@ -1,5 +1,6 @@
 import { claimed } from './capabilities.ts';
 import { fitIssue } from './cargoSpace.ts';
+import { ChangeJournal } from './changeJournal.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { MapEntityStore } from './entities.ts';
@@ -367,6 +368,28 @@ export class VehicleInstances {
    * so only what follows it live reads this, and a drive does not rebuild every cell projection on every step.
    */
   motion = 0;
+  /** The build each `geometry` step changed, so a projection can redo only those (`geometryChangesSince`). */
+  private readonly journal = new ChangeJournal<number>();
+
+  /**
+   * Goes up when a build's parts may stand elsewhere or differ: added, rebuilt (a part opened or shut among them),
+   * ended, or carried. Coming to stand leaves it, since a build stands where it already is.
+   */
+  get geometry(): number {
+    return this.journal.stamp;
+  }
+
+  /**
+   * The builds whose parts may have changed since `geometry` had the given value, repeats included; undefined when
+   * the journal no longer reaches back that far, so the reader must look at every build.
+   */
+  geometryChangesSince(geometry: number): readonly number[] | undefined {
+    return this.journal.since(geometry);
+  }
+
+  private geometryChanged(id: number): void {
+    this.journal.record(id, this.store.size);
+  }
 
   get records(): IterableIterator<[number, VehicleInstance]> {
     return this.store.entries();
@@ -428,6 +451,7 @@ export class VehicleInstances {
     } else {
       this.motion += 1;
     }
+    this.geometryChanged(id);
   }
 
   /** Stands every stopped build `clear` finds free to block its cells; the rest wait for the next call. */
@@ -451,6 +475,7 @@ export class VehicleInstances {
       this.waiting.add(id);
     }
     this.version += 1;
+    this.journal.restart();
   }
 
   /** Whether the build placed under `key` ended; its placement then stays empty. */
@@ -466,6 +491,7 @@ export class VehicleInstances {
     assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [] });
     const id = this.store.add(vehicle);
     this.version += 1;
+    this.geometryChanged(id);
     return id;
   }
 
@@ -484,6 +510,7 @@ export class VehicleInstances {
       throw new Error(`Unknown vehicle ${id}`);
     }
     this.version += 1;
+    this.geometryChanged(id);
   }
 
   /** Opens or shuts one fitted part, through the same validation as any rebuild, so only a part that opens can. */
@@ -519,6 +546,7 @@ export class VehicleInstances {
     this.carries.delete(id);
     this.waiting.delete(id);
     this.version += 1;
+    this.geometryChanged(id);
   }
 
   snapshotState(foodAt?: number): Readonly<VehicleInstancesState> {
@@ -560,5 +588,6 @@ export class VehicleInstances {
       this.waiting.add(id);
     }
     this.version += 1;
+    this.journal.restart();
   }
 }

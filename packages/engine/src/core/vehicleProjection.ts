@@ -274,38 +274,21 @@ export const projectBuild = (
 ): readonly VehiclePartProjection[] =>
   partsOfRig(registry, vehicleId, rigBuild(registry, vehicles, blockSize, vehicleId));
 
-function* partsOfBuilds(
-  registry: Registry,
-  vehicles: VehicleInstances,
-  blockSize: number,
-  standing: boolean,
-): IterableIterator<VehiclePartProjection> {
-  for (const [vehicleId] of vehicles.records) {
-    if (vehicles.stands(vehicleId) === standing) {
-      yield* projectBuild(registry, vehicles, blockSize, vehicleId);
-    }
-  }
-}
-
 /**
  * The parts of every build that stands, where it is placed or carried to. These block cells, and they change only
  * with the collection's revision.
  */
-export const standingParts = (
+export function* standingParts(
   registry: Registry,
   vehicles: VehicleInstances,
   blockSize: number,
-): IterableIterator<VehiclePartProjection> => partsOfBuilds(registry, vehicles, blockSize, true);
-
-/**
- * The parts of every build that does not stand, where it is: one that moves, or one that stopped where a body is.
- * They block no cell, so only what follows a build live asks.
- */
-export const passableParts = (
-  registry: Registry,
-  vehicles: VehicleInstances,
-  blockSize: number,
-): IterableIterator<VehiclePartProjection> => partsOfBuilds(registry, vehicles, blockSize, false);
+): IterableIterator<VehiclePartProjection> {
+  for (const [vehicleId] of vehicles.records) {
+    if (vehicles.stands(vehicleId)) {
+      yield* projectBuild(registry, vehicles, blockSize, vehicleId);
+    }
+  }
+}
 
 /** The cells a stored build blocks where it is, or would once it stands there. */
 export const buildCells = (

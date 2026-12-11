@@ -1,7 +1,7 @@
 import { inPolygon, type LayoutPoint } from './authoredLayout.ts';
 import { groundIndex, LOT_BLEND_M, LOT_REACH_M, lotBlendDistance, smoothstep } from './authoredTerrain.mjs';
 import type { Chunk } from './chunk.ts';
-import { ColumnIndex, metreColumns } from './columnIndex.ts';
+import { ColumnIndex, touchedColumns } from './columnIndex.ts';
 import { CHUNK, toChunk } from './coords.ts';
 import { simplexNoise2 } from './random.ts';
 import type { ContentFile, SiteLayoutDef } from './schema.ts';
@@ -50,7 +50,7 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   const shaped = groundIndex(layout, lots, CHUNK * s);
   const columnSpanMetres = CHUNK * s;
   const columnsOf = (centre: Rect, reach: number): Rect =>
-    metreColumns(
+    touchedColumns(
       { x0: centre.x0 - reach, z0: centre.z0 - reach, x1: centre.x1 + reach, z1: centre.z1 + reach },
       columnSpanMetres,
     );

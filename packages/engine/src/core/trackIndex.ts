@@ -1,7 +1,7 @@
 // A map-long road must not enter every column's test, so a site's tracks are asked through their segments filed by
 // column; each answer equals the walk over every track's whole polyline.
 import { segmentDistanceAt } from './authoredTerrain.mjs';
-import { ColumnIndex, metreColumns } from './columnIndex.ts';
+import { ColumnIndex, touchedColumns } from './columnIndex.ts';
 import { CHUNK } from './coords.ts';
 
 /** A track as the index reads it: a polyline and its surface width, in metres. */
@@ -41,7 +41,7 @@ export class TrackSegments {
     });
     this.index = new ColumnIndex(segments, ({ a, b, halfWidth }) => {
       const grow = halfWidth + reach + blockSize;
-      return metreColumns(
+      return touchedColumns(
         {
           x0: Math.min(a[0], b[0]) - grow,
           z0: Math.min(a[1], b[1]) - grow,
@@ -73,7 +73,7 @@ export class TrackSegments {
     const excess = margin - this.reach + this.blockSize;
     let found = -1;
     for (const { track, a, b, halfWidth } of this.index.across(
-      metreColumns({ x0: x - excess, z0: z - excess, x1: x + excess, z1: z + excess }, this.span),
+      touchedColumns({ x0: x - excess, z0: z - excess, x1: x + excess, z1: z + excess }, this.span),
     )) {
       if (track < limit && (found < 0 || track < found) && segmentDistanceAt(x, z, a, b) <= halfWidth + margin) {
         found = track;

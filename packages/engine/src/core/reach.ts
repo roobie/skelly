@@ -19,6 +19,7 @@ import { playerTuning } from './playerTuning.ts';
 import { raycast, type SolidAt } from './raycast.ts';
 import type { InventoryTuningDef } from './schema.ts';
 import { shutAway } from './vehicleInstances.ts';
+import { VehicleParts } from './vehicleParts.ts';
 
 /** The reach distances, in metres; required core content guarantees the row. */
 export const reachTuning = (registry: Registry): InventoryTuningDef => claimed(registry.inventory, 'player')!;
@@ -260,33 +261,47 @@ export const bodyInReach = (player: ReachPlayer, body: BodyBox): boolean =>
   bodyDistance(player, body) <= reachTuning(player.inventory.registry).reachMetres &&
   lineInReach(player, bodyBox(body));
 
+/** The world's one projection of its vehicle parts, which every reach and pick reads. */
+const vehiclePartsOf = ({ inventory, blockSize }: ReachGeometry): VehicleParts =>
+  VehicleParts.of(inventory.registry, inventory.vehicles, blockSize);
+
+/** One build judged by its parts where they stand, the policy the snapshot and the move validator share. */
+const buildInReach = (player: ReachGeometry, vehicleId: number): boolean =>
+  vehicleInReach(player, vehicleId, vehiclePartsOf(player).boxesOf(vehicleId));
+
 /** Wire the existing move validator to this same live core policy. */
-export const bindReach = (
-  player: ReachPlayer,
-  vehicleParts?: { readonly boxesOf: (vehicleId: number) => readonly ModelBox[] },
-): (() => ReachSnapshot) => {
+export const bindReach = (player: ReachPlayer): (() => ReachSnapshot) => {
   player.inventory.canReach = (position) => pileInReach(player, position);
   player.inventory.canReachEntity = (entity) => furnitureInReach(player, entity);
   player.inventory.canReachDeadBody = (body) =>
     bodyInReach(player, player.inventory.deadBodySearchBody(body, player.blockSize));
   player.inventory.canReachCell = (cell) => cellInReach(player, cell);
   player.inventory.cellDistance = (cell) => cellDistance(player, cell);
-  if (vehicleParts) {
-    player.inventory.canReachVehicle = (vehicleId) =>
-      vehicleInReach(player, vehicleId, vehicleParts.boxesOf(vehicleId));
-  }
+  player.inventory.canReachVehicle = (vehicleId) => buildInReach(player, vehicleId);
   player.inventory.actorPosition = () => player.position;
   return () => reach(player);
 };
 
-const reachableVehicleContainers = (inventory: Inventory): ReachVehicleContainer[] =>
-  [...inventory.vehicles.records].flatMap(([vehicleId, vehicle]) =>
-    inventory.canReachVehicle(vehicleId)
-      ? vehicle.fittings
-          .filter(({ id, item }) => item.pockets !== undefined && !shutAway(vehicle, id))
-          .map(({ id, item }) => ({ vehicleId, fittingId: id, item }))
-      : [],
-  );
+/**
+ * Reach is bounded, so only the builds whose bounds meet the box around its limit are measured; a build in reach has
+ * a box within the limit of the chest, and so bounds that meet that box.
+ */
+const reachableVehicleContainers = (player: ReachPlayer): ReachVehicleContainer[] => {
+  const { inventory, blockSize } = player;
+  const parts = vehiclePartsOf(player);
+  const chest = reachOrigin(player).map((value) => value * blockSize);
+  const limit = reachTuning(inventory.registry).reachMetres;
+  return parts
+    .near(chest.map((value) => value - limit) as Vec3, chest.map((value) => value + limit) as Vec3)
+    .flatMap((vehicleId) => {
+      const vehicle = inventory.vehicles.get(vehicleId)!;
+      return buildInReach(player, vehicleId)
+        ? vehicle.fittings
+            .filter(({ id, item }) => item.pockets !== undefined && !shutAway(vehicle, id))
+            .map(({ id, item }) => ({ vehicleId, fittingId: id, item }))
+        : [];
+    });
+};
 
 interface Cached {
   inventoryVersion: number;
@@ -337,7 +352,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
     )
     .sort((a, b) => furnitureDistance(player, a) - furnitureDistance(player, b));
   const deadBodies = [...inventory.deadBodies.values()].filter((body) => inventory.canReachDeadBody(body));
-  const vehicleContainers = reachableVehicleContainers(inventory);
+  const vehicleContainers = reachableVehicleContainers(player);
   const entries: ReachEntry[] = [];
   const roots = itemRoots<Item, Pile, BlockEntity>({
     hands: inventory.hands,

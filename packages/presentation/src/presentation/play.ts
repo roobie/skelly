@@ -2530,9 +2530,6 @@ const startPlayWith = (
     };
   };
 
-  /** Part boxes for picking: the same projection vehicle reach measures to. */
-  const currentVehicleParts = () => session.vehicleParts.all();
-
   /** The view's pick for the affordance, the interact press and the debug ray; hand use picks from the session's eye. */
   const interactionTargetAt = (): InteractionTarget | undefined => router.interactionTargetAt(eye(), lookDir());
 
@@ -2609,9 +2606,7 @@ const startPlayWith = (
     conditionedName(screenText.interaction, conditionOf(entity), nameOf(entity));
   /** A fitted vehicle part's name with its condition, as every hint naming the looked-at part shows it. */
   const partName = (vehicleId: number, fittingId: string): HintText | undefined => {
-    const item = currentVehicleParts().find(
-      (part) => part.vehicleId === vehicleId && part.fittingId === fittingId,
-    )?.item;
+    const item = session.vehicleParts.partsOf(vehicleId).find((part) => part.fittingId === fittingId)?.item;
     return (
       item &&
       conditionedName(
@@ -3884,7 +3879,7 @@ const startPlayWith = (
       return record && inventory.deadBodySearchBody(record, s);
     },
     vehiclePart: (vehicleId: number, fittingId: string) =>
-      currentVehicleParts().find((part) => part.vehicleId === vehicleId && part.fittingId === fittingId)?.boxes,
+      session.vehicleParts.partsOf(vehicleId).find((part) => part.fittingId === fittingId)?.boxes,
     blockSize: s,
   };
 

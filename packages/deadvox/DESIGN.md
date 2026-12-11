@@ -16,6 +16,7 @@ read_if:
   - you change how a site files its furniture, spawn anchors, supply footprints or track segments by column
   - you change shared item-instance presentation, fuel visibility or material wear
   - you change salvage, non-destructive disassembly, intact part recovery or physical settling after vehicle removal
+  - you change how vehicle reach or the interaction pick finds the builds near it, or when a build's parts are projected again
   - you author recipes or item take-apart yields
   - you change liquid recovery destinations or spill consent
   - you change recipe knowledge ownership, skill entitlement or explicit acquisition
@@ -4073,6 +4074,13 @@ Reach uses occupied part boxes rather than the vehicle origin so a touchable par
 stays reachable, and a clear line prevents working through walls without letting the
 vehicle hide its own parts; see `packages/engine/src/core/reach.ts`, `vehicleInReach`, and
 `packages/engine/src/core/interactionPick.ts`, `pickInteractionTarget`.
+Reach and the pick are bounded, so they measure only the builds whose bounds meet the box
+around their limit, and the cost of walking with the inventory open does not grow with the
+vehicles the land places. The shared projection that reach, the pick and the session read
+projects a build's parts again only when that build changes, as the vehicle collection's
+journal says; vehicle occupancy still projects every standing build on any revision until
+#2432. See `packages/engine/src/core/vehicleParts.ts`, `VehicleParts`, and
+`packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.geometryChangesSince`.
 
 **Names.** A site is something a part provides, so the providing part names it: its item lists the
 sites it provides, each one name or a complete name per position, and a placement saves which provider,

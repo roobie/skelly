@@ -222,7 +222,7 @@ export class AuthoredSite implements Site {
       this.spawns.map(({ spawn }) => spawn),
       ({ pos }) => ownerColumn(pos),
     );
-    this.hordes = new ColumnIndex(
+    this.hordes = new ColumnIndex<HordeSpawn>(
       (layout.hordes ?? []).map(({ id, position, releaseTarget, members }) => ({
         id: `${layout.id}_${id}`,
         type: claimedId(registry.actors, 'settlementHorde'),

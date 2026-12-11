@@ -182,3 +182,21 @@ it('yields only the items filed under the queried columns, on the narrow and the
     ).toEqual(expected.sort(compareCodeUnits));
   }
 });
+
+it('files a moved member last in its new columns and leaves lists handed out before the move as they were', () => {
+  const at = new Map([
+    ['a', { x0: 0, z0: 0, x1: 2, z1: 1 }],
+    ['b', { x0: 1, z0: 0, x1: 2, z1: 1 }],
+  ]);
+  const index = new ColumnIndex(['a', 'b'], (id) => at.get(id)!);
+  const held = index.in(1, 0);
+  at.set('a', { x0: 1, z0: 0, x1: 3, z1: 1 });
+  index.put('a');
+  expect(index.in(1, 0), 'the moved member, last').toEqual(['b', 'a']);
+  index.remove('b');
+
+  expect(held, 'a list handed out before the move').toEqual(['a', 'b']);
+  expect(index.in(0, 0), 'the column the member left').toEqual([]);
+  expect(index.in(1, 0), 'the column the removed member left').toEqual(['a']);
+  expect(index.in(2, 0), 'the column the member reached').toEqual(['a']);
+});
