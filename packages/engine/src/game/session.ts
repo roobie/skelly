@@ -4124,7 +4124,7 @@ export const createSession = (options: SessionOptions) => {
       sit: (vehicleId: number): SitOutcome => playerSeat.sit(vehicleId, body),
       /** Seats the player in seat `fittingId` of build `vehicleId` from where they stand; why not, when refused. */
       enter: (vehicleId: number, fittingId: string): string | undefined => {
-        if (!inventory.canReachVehicle(vehicleId)) {
+        if (!inventory.canReachVehicle(vehicleId, fittingId)) {
           return text.common.tooFar;
         }
         const refusals: Record<Exclude<SitOutcome, 'seated'>, string> = {

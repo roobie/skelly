@@ -269,6 +269,17 @@ const vehiclePartsOf = ({ inventory, blockSize }: ReachGeometry): VehicleParts =
 const buildInReach = (player: ReachGeometry, vehicleId: number): boolean =>
   vehicleInReach(player, vehicleId, vehiclePartsOf(player).boxesOf(vehicleId));
 
+/** One part of a build judged alone, so a seat is not reached by way of a nearer part. */
+const partInReach = (player: ReachGeometry, vehicleId: number, fittingId: string): boolean =>
+  vehicleInReach(
+    player,
+    vehicleId,
+    vehiclePartsOf(player)
+      .partsOf(vehicleId)
+      .filter((part) => part.fittingId === fittingId)
+      .flatMap(({ boxes }) => boxes),
+  );
+
 /** Wire the existing move validator to this same live core policy. */
 export const bindReach = (player: ReachPlayer): (() => ReachSnapshot) => {
   player.inventory.canReach = (position) => pileInReach(player, position);
@@ -277,7 +288,8 @@ export const bindReach = (player: ReachPlayer): (() => ReachSnapshot) => {
     bodyInReach(player, player.inventory.deadBodySearchBody(body, player.blockSize));
   player.inventory.canReachCell = (cell) => cellInReach(player, cell);
   player.inventory.cellDistance = (cell) => cellDistance(player, cell);
-  player.inventory.canReachVehicle = (vehicleId) => buildInReach(player, vehicleId);
+  player.inventory.canReachVehicle = (vehicleId, fittingId) =>
+    fittingId === undefined ? buildInReach(player, vehicleId) : partInReach(player, vehicleId, fittingId);
   player.inventory.actorPosition = () => player.position;
   return () => reach(player);
 };

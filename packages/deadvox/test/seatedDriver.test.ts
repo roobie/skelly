@@ -85,10 +85,14 @@ const placedExtent = (blueprint: string) => {
   return extentOf(VehicleParts.of(registry, probe.vehicles, blockSize).boxesOf(id));
 };
 
-/** A session on a floor with a `blueprint` build placed, or loaded from `restored` with build `restored.id` in it. */
+/**
+ * A session on a floor with a `blueprint` build placed, or loaded from `restored` with build `restored.id` in it. The
+ * player starts at `spawn`, or beside the build's middle.
+ */
 const fixture = (
   restored?: { readonly snapshot: Readonly<SaveSnapshot>; readonly id: number },
   blueprint: string | undefined = firstSeated,
+  spawn?: Vec3,
 ) => {
   if (!blueprint) {
     throw new Error('The fixture content has no build with a driver seat');
@@ -108,7 +112,7 @@ const fixture = (
   }
   const parked = placedExtent(blueprint);
   // The player starts beside the build's middle, where it takes the wheel.
-  const start: Vec3 = [parked.max[0] + 1, 1, (parked.min[2] + parked.max[2]) / 2];
+  const start: Vec3 = spawn ?? [parked.max[0] + 1, 1, (parked.min[2] + parked.max[2]) / 2];
   const session = createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
@@ -265,6 +269,7 @@ describe('a driver who takes the wheel and drives off', () => {
 
     // Every build, because whether the whole blocks its cells round out to trap the driver depends on its shape.
     it('on open floor, stopped between blocks and turned off the axes, from every build', () => {
+      expect(seatedBlueprints, 'builds with a driver seat to try').not.toEqual([]);
       const by: Vec3 = [0.13, 0.04, -9.37];
       const refused = seatedBlueprints.flatMap((blueprint) => {
         const f = fixture(undefined, blueprint);
@@ -297,19 +302,26 @@ describe('a driver who takes the wheel and drives off', () => {
       outcome === 'left' ? outWell : outcome === 'doorShut' && f.session.seat.occupied?.vehicleId === f.id;
 
     it('beside a wall on the seat side, out on the far side or held in by a door the wall keeps shut, from every build', () => {
-      const refused = seatedBlueprints.flatMap((blueprint) => {
+      const tried = seatedBlueprints.map((blueprint) => {
         const f = fixture(undefined, blueprint);
         const { axis, side, wall, by } = wallBeside(f);
         const { outcome, stood, inSolid } = stopAndLeave(f, stoppedAt(f, UNTURNED, by));
         const farSide = Math.sign(stood[axis] - wall) === -side;
-        return outOrHeldByDoor(f, outcome, !inSolid && farSide) ? [] : [{ blueprint, outcome, stood }];
+        return { blueprint, outcome, stood, well: outOrHeldByDoor(f, outcome, !inSolid && farSide) };
       });
 
-      expect(refused, 'builds the driver got out of into the wall, or was refused for want of room').toEqual([]);
+      expect(
+        tried.some(({ outcome }) => outcome === 'left'),
+        'some build the driver got out of',
+      ).toBe(true);
+      expect(
+        tried.filter(({ well }) => !well),
+        'builds the driver got out of into the wall, or was refused for want of room',
+      ).toEqual([]);
     });
 
     it('across a slope, tilted with it, or held in by a door the slope keeps shut, from every build', () => {
-      const refused = seatedBlueprints.flatMap((blueprint) => {
+      const tried = seatedBlueprints.map((blueprint) => {
         const f = fixture(undefined, blueprint);
         const { axis } = acrossOf(f);
         const middle = Math.round((f.parked.min[axis] + f.parked.max[axis]) / 2);
@@ -322,10 +334,17 @@ describe('a driver who takes the wheel and drives off', () => {
           axis === 0 ? [c, s, 0, -s, c, 0, 0, 0, 1] : [1, 0, 0, 0, c, -s, 0, s, c];
         // Lifted onto the ground under its middle, and moved off the block grid but not along the slope.
         const { outcome, stood, inSolid } = stopAndLeave(f, stoppedAt(f, rotation, [0.07, 1.6, 0.07]));
-        return outOrHeldByDoor(f, outcome, !inSolid) ? [] : [{ blueprint, outcome, stood }];
+        return { blueprint, outcome, stood, well: outOrHeldByDoor(f, outcome, !inSolid) };
       });
 
-      expect(refused, 'builds the driver got out of into the slope, or was refused for want of room').toEqual([]);
+      expect(
+        tried.some(({ outcome }) => outcome === 'left'),
+        'some build the driver got out of',
+      ).toBe(true);
+      expect(
+        tried.filter(({ well }) => !well),
+        'builds the driver got out of into the slope, or was refused for want of room',
+      ).toEqual([]);
     });
   });
 
@@ -385,6 +404,30 @@ describe('a driver who takes the wheel and drives off', () => {
     f.run(SECONDS_TO_SWING * 60);
     expect(f.session.seat.enter(f.id, seat.fittingId), 'with the door open').toBeUndefined();
     expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: seat.fittingId });
+  });
+
+  it('seats no player who reaches the build but not its seat', () => {
+    // The longest build with a door by its seat, entered from the end of it farthest from the seat.
+    const blueprint = seatedBlueprints
+      .filter(hasSeatDoor)
+      .map((id) => ({ id, extent: placedExtent(id) }))
+      .reduce((a, b) => (b.extent.max[2] - b.extent.min[2] > a.extent.max[2] - a.extent.min[2] ? b : a));
+    const probe = fixture(undefined, blueprint.id);
+    const vehicle = probe.session.inventory.vehicles.get(probe.id)!;
+    const seat = driverSeatOf(registry, vehicle)!;
+    const seatBox = extentOf(
+      probe.parts.partsOf(probe.id).find(({ fittingId }) => fittingId === seat.fittingId)!.boxes,
+    );
+    const { min, max } = blueprint.extent;
+    const seatZ = (seatBox.min[2] + seatBox.max[2]) / 2;
+    const farZ = seatZ - min[2] > max[2] - seatZ ? min[2] + 0.5 : max[2] - 0.5;
+    const f = fixture(undefined, blueprint.id, [max[0] + 0.5, 1, farZ]);
+    expect(f.session.operateVehiclePart(f.id, seatDoorOf(registry, vehicle, seat.fittingId)!)).toBeUndefined();
+    f.run(SECONDS_TO_SWING * 60);
+
+    expect(f.session.inventory.canReachVehicle(f.id), 'the build is in reach').toBe(true);
+    expect(f.session.seat.enter(f.id, seat.fittingId)).toBe(actionText(registry).common.tooFar);
+    expect(f.session.seat.occupied).toBeUndefined();
   });
 
   it('keeps the driver seated when no floor beside the build can be reached', () => {
