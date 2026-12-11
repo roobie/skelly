@@ -4,6 +4,7 @@ import process from 'node:process';
 import { bundledModIdsFromUrl, selectBundledMods } from '@skelly/engine/packs';
 import { configFromUrl } from '@skelly/engine/session';
 import { countText, decimalText, hundredthsText, percentText } from '@skelly/engine/text';
+import { staticLoadShares } from '@skelly/engine/vehicles';
 import { CHUNK, createWorldSetup, solidAt, toChunk } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { beforeAll, expect, it } from 'vitest';
@@ -16,7 +17,7 @@ import { finishOf, LAP_LIFT_METRES, type Lap, parseLap } from '../src/debug/driv
 import { spreadOf as recordedSpread, type Spread } from '../src/debug/driveSpike/perfRecorder.ts';
 import { type CarPose, DEFAULT_REACH, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { axlesOf, GRAVITY, staticLoadShares } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { productModIntake } from '../src/product/mods.ts';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';

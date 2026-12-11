@@ -1,6 +1,7 @@
 export type { VehicleTyre } from './core/schema.ts';
 export { seatedPose, stowedKit } from './core/stowage.ts';
 export { type AssembledVehicle, type PlacedFitting, rollingRadius } from './core/vehicleBlueprint.ts';
+export { brakesOf, brakeTorque, type WheelBrake } from './core/vehicleBrakes.ts';
 export {
   couplingsOf,
   type DriveDemand,
@@ -8,12 +9,15 @@ export {
   type DrivePlan,
   type DriveRange,
   type DriveReading,
+  type DriveTopology,
   drivePlanOf,
   NEUTRAL_GEAR,
   Powertrain,
+  peakRevsOf,
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
 export {
+  buildDrive,
   type CarriedVehicle,
   copyVehicleWorkPlacement,
   type VehicleInstance,
@@ -39,6 +43,8 @@ export {
 } from './core/vehicleProjection.ts';
 export { completeVehicleRemoval } from './core/vehicleRemoval.ts';
 export { driverSeatOf, type SeatPlace, type VehicleSeat } from './core/vehicleSeat.ts';
+export { type Stance, stanceOf } from './core/vehicleStability.ts';
+export { type SteeredWheel, steeringOf, type WheelHeading } from './core/vehicleSteering.ts';
 export {
   type AntiRollBar,
   type BeamPose,
@@ -52,11 +58,33 @@ export {
   suspensionOf,
   type WheelCoupling,
 } from './core/vehicleSuspension.ts';
-export { type TyreForce, type TyreMotion, tyreForce, tyreSlip } from './core/vehicleTyres.ts';
 export {
+  type GearTraction,
+  type TractionBuild,
+  type TractionLimit,
+  type TractionWheel,
+  type TractionWorld,
+  tractionOf,
+} from './core/vehicleTraction.ts';
+export {
+  creepPush,
+  creepRecovery,
+  NO_CREEP,
+  type TyreCreep,
+  type TyreForce,
+  type TyreMotion,
+  tyreCreep,
+  tyreForce,
+  tyreSlip,
+} from './core/vehicleTyres.ts';
+export { type RestingWheel, restingLoadShares, standingAtRest, staticLoadShares } from './core/vehicleWeight.ts';
+export {
+  type BandForces,
+  type BandSpin,
+  type BandStepped,
+  bandStep,
   beltHeld,
-  beltRate,
-  groundedTrackMates,
+  heldRate,
   type WheelGround,
   type WheelSpin,
   type WheelStepped,

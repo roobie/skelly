@@ -744,6 +744,9 @@ export interface PlayPage {
   readonly probes: ViewProbes;
 }
 
+const restoredDeathCheckpoint = (snapshot: Readonly<SaveSnapshot> | undefined): Readonly<SaveSnapshot> | undefined =>
+  snapshot?.character.simulation.dead ? snapshot : undefined;
+
 export interface StartPlayOptions {
   readonly assets: PresentationAssets;
   readonly page: PlayPage;
@@ -1438,11 +1441,8 @@ const startPlayWith = (
     worldId: options.restore?.world.id ?? '',
     characterId: options.restore?.character.id ?? '',
   };
-  /**
-   * The world as its controlled character died. Every later capture returns it, so the save keeps the death record
-   * and never writes a new character, since until #2256 a save does not tell one character from the next.
-   */
-  let deathSnapshot: ReturnType<typeof session.snapshot> | undefined;
+  /** World activity before successor entry must not rewrite the death checkpoint. */
+  let deathSnapshot = restoredDeathCheckpoint(options.restore);
   const captureSnapshot = () => deathSnapshot ?? session.snapshot(snapshotIds);
   const snapshotHistory = createSnapshotHistory();
   if (!(options.saveController || options.restore)) {
@@ -4187,8 +4187,6 @@ const startPlayWith = (
 
   /** The death the card shows, so a death is presented once while the world keeps running behind it. */
   let presentedDeath: (typeof sim)['dead'];
-  /** When the controlled character entered, for how long it survived. */
-  let characterEnteredAt = 0;
   /** The new character on its way in: its start's reentry baseline, spawn search and the hand chosen on the card. */
   let reentry:
     | {
@@ -4248,7 +4246,8 @@ const startPlayWith = (
     input.controls.pitch = 0;
     input.controls.walking = false;
     snapshotIds = { ...snapshotIds, characterId: crypto.randomUUID() };
-    characterEnteredAt = sim.time;
+    deathSnapshot = undefined;
+    options.saveController?.enterCharacter(snapshotIds.characterId);
     presentedDeath = undefined;
     sim.paused = syncMenuState().paused || (debugTools?.frozen ?? false);
   };
@@ -4260,14 +4259,14 @@ const startPlayWith = (
     }
     presentedDeath = dead;
     const { cause, time } = dead;
+    const survived = elapsedGameSeconds(sim.clock, time) - elapsedGameSeconds(sim.clock, sim.enteredAt);
     if (deathSnapshot === undefined) {
       deathSnapshot = session.snapshot(snapshotIds);
       options.saveController?.finishDeath();
+      recording?.metrics.recordDeath(cause, survived);
+      recording?.save();
     }
     input.unlock();
-    const survived = elapsedGameSeconds(sim.clock, time) - elapsedGameSeconds(sim.clock, characterEnteredAt);
-    recording?.metrics.recordDeath(cause, survived);
-    recording?.save();
     mainMenuOpen = false;
     debugTools?.closeMenus();
     reading.close();

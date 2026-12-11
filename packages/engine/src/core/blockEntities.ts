@@ -477,8 +477,9 @@ export class BlockEntities {
   aroundPartsChange: ((entity: BlockEntity, change: () => void) => void) | undefined;
 
   /**
-   * `seed` is the world seed housing baselines derive from. A fixture without one can hold any piece but cannot read
-   * a baseline part, so no part is ever drawn from a seed the save would not carry.
+   * `seed` is the world seed housing baselines and vehicle load-out fills derive from (`src/core/inventory.ts`,
+   * `Inventory.registerVehicle`). A fixture without one can hold any piece but cannot read a baseline part or build a
+   * drawn load-out, so nothing is ever drawn from a seed the save would not carry.
    */
   constructor(registry: Registry, seed?: number) {
     this.registry = registry;

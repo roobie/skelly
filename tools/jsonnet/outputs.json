@@ -509,7 +509,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.village-shop-look/starts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/layouts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/layouts.json"
     },
     {
@@ -667,6 +667,18 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.wreck-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.wreck-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.condition-look/condition-look.jsonnet",
@@ -859,6 +871,14 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.lone-house/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.lone-house/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-dead-world/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-dead-world/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-dead-world/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-dead-world/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-template/pack/manifest.jsonnet",
@@ -2177,7 +2197,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.work-sites/site-loot.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.json"
     },
     {
@@ -2489,7 +2509,7 @@
       "output": "packages/mods/skelly.explosives/pack/manifest.json"
     },
     {
-      "source": "packages/mods/skelly.firearms/assets/manifest.jsonnet",
+      "source": "packages/mods/skelly.firearms/assets/manifest.content.ts",
       "output": "packages/mods/skelly.firearms/assets/manifest.json"
     },
     {
@@ -2537,7 +2557,7 @@
       "output": "packages/mods/skelly.firearms/models-gun-parts.json"
     },
     {
-      "source": "packages/mods/skelly.firearms/pack/manifest.jsonnet",
+      "source": "packages/mods/skelly.firearms/pack/manifest.content.ts",
       "output": "packages/mods/skelly.firearms/pack/manifest.json"
     },
     {

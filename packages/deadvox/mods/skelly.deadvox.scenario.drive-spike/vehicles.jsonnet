@@ -56,12 +56,13 @@ local loaded(blueprint, load) = blueprint + {
 
 // A 4x4 on independent supports. The front struts carry both steering and drive as they did on the beam; the rear
 // wheels gain the struts the front has, without its steering. Each strut takes its drive from the shaft its beam took,
-// geared as the beam was, so the twin's drive reaches the road as the 4x4's does.
+// geared as the beam was, so the twin's drive reaches the road as the 4x4's does. The rear beam's brake moves to its
+// two struts, half each, so the twin stops and holds as the 4x4 does.
 local beam = itemOf('beam_axle_light');
 local crossmember = beam + {
   id: 'crossmember_light',
   name: 'Crossmember',
-  vehicle+: { capabilities: ['structure'], suspension:: null, finalDrive:: null },
+  vehicle+: { capabilities: ['structure'], suspension:: null, finalDrive:: null, brake:: null },
 };
 local twinFrontStrut = itemOf('front_strut') + {
   id: 'twin_front_strut',
@@ -71,7 +72,10 @@ local twinFrontStrut = itemOf('front_strut') + {
 local rearStrut = twinFrontStrut + {
   id: 'rear_strut',
   name: 'Rear strut',
-  vehicle+: { capabilities: [capability for capability in twinFrontStrut.vehicle.capabilities if capability != 'steered'] },
+  vehicle+: {
+    capabilities: [capability for capability in twinFrontStrut.vehicle.capabilities if capability != 'steered'],
+    brake: { [key]: beam.vehicle.brake[key] / 2 for key in std.objectFields(beam.vehicle.brake) },
+  },
 };
 local fittingOf(id) = [fitting for fitting in classic4x4.fittings if fitting.id == id][0];
 local rearStrutFor(side) = fittingOf('front_strut_' + side) + {

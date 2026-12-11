@@ -3536,7 +3536,7 @@ Populations are authored. An authored-only kind appears only where a scenario, s
 spawn source places it, because a type that marks a place's threat must not leak into
 places that merely look alike; ordinary settlement selection never draws it. Where each
 kind appears is content, not design. See `packages/engine/src/core/settlementSpawns.ts`,
-`ordinarySpawnWeights`; `mods/skelly.deadvox.work-sites/military.libsonnet`, `soldier`;
+`ordinarySpawnWeights`; `mods/skelly.deadvox.work-sites/military.ts`, `soldier`;
 and `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
 
 Ordinary unoutfitted spawns retain their content-selected death loot until #487

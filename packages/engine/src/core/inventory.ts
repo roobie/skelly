@@ -32,6 +32,7 @@ import {
   validDisassemblyToolLevels,
   validPieceToolLevels,
 } from './disassembly.ts';
+import { drawInitialFill, loadOutFillStreamId } from './fill.ts';
 import {
   equalFoodExposure,
   FOOD_EXPOSURE_DENOMINATOR,
@@ -97,14 +98,16 @@ import { knownItemSlot, slotsReason } from './magazine.ts';
 import { type Modifier, modified } from './modifiers.ts';
 import { countText, volumeText } from './numberText.ts';
 import type { PartServicePlan } from './partService.ts';
+import { Rng } from './random.ts';
 import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork } from './rubble.ts';
-import type { WearSlot } from './schema.ts';
+import type { VehicleFittingDef, WearSlot } from './schema.ts';
 import type { FurnitureSpawn } from './site.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { humanBodyDimensions } from './spawnClearance.ts';
 import { slotRefusal } from './stowage.ts';
 import { placeFitting } from './vehicleBlueprint.ts';
+import { admitDrive } from './vehicleDriveline.ts';
 import {
   copyVehicleFitting,
   copyVehiclePlacement,
@@ -963,24 +966,42 @@ export class Inventory {
     if (!(site?.service || part.addon)) {
       return coreMessage(this.registry, 'partDoesNotFit');
     }
+    return this.fitsAmongParts(vehicle, target, item, site?.drive)
+      ? undefined
+      : coreMessage(this.registry, 'partDoesNotFit');
+  }
+
+  /**
+   * Whether `item` fits at `target` beside the build's other parts: clear of their cargo spaces, and able to carry the
+   * drive link `drive` its site is wired with and the links of the sites it feeds, as `vehicleTransfer` fits it.
+   */
+  private fitsAmongParts(
+    vehicle: VehicleInstance,
+    target: VehicleWorkTarget,
+    item: Item,
+    drive: VehicleInstance['sites'][number]['drive'],
+  ): boolean {
     const present = vehicle.fittings
-      .filter(({ item: owned }) => owned.uid !== itemUid)
+      .filter(({ item: owned }) => owned.uid !== item.uid)
       .map((entry) =>
         placeFitting(this.registry, {
           id: entry.id,
           ...copyVehicleWorkPlacement(entry),
+          ...(entry.drive ? { drive: entry.drive } : {}),
           part: entry.item.type,
           ...(entry.item.cargo ? { cargo: [...entry.item.cargo] } : {}),
         }),
       );
     const candidate = placeFitting(this.registry, {
       ...target,
+      ...(drive ? { drive } : {}),
       part: item.type,
       ...(item.cargo ? { cargo: [...item.cargo] } : {}),
     });
-    return fitIssue(present, candidate, claimed(this.registry.inventory, 'player')!.cellMetres)
-      ? coreMessage(this.registry, 'partDoesNotFit')
-      : undefined;
+    return (
+      !fitIssue(present, candidate, claimed(this.registry.inventory, 'player')!.cellMetres) &&
+      admitDrive(vehicle.sites, [...present, candidate]).ok
+    );
   }
 
   registerVehicle(
@@ -1026,7 +1047,7 @@ export class Inventory {
           if (held !== undefined) {
             item.liquidContents = { kind: 'filled', ...held };
           }
-          this.stowLoadOut(item, fitting.stowed ?? {});
+          this.stowLoadOut(item, fitting, spec.placementKey);
           return { ...copyVehiclePlacement(fitting), ...(open.includes(fitting.id) && { open: true as const }), item };
         }),
     };
@@ -1035,15 +1056,40 @@ export class Inventory {
     return vehicleId;
   }
 
-  /** A factory load-out is required stock, so a slot that will not seat its item throws. */
-  private stowLoadOut(owner: Item, stowed: Readonly<Record<string, string>>): void {
+  /**
+   * A factory load-out is required stock, so a slot that will not seat its item throws. A stowed vessel's fill is drawn
+   * from the world seed and its vehicle's, fitting's and slot's identity, so a world always builds the same load-out.
+   */
+  private stowLoadOut(
+    owner: Item,
+    { id, stowed = {}, stowedFill = {} }: VehicleFittingDef,
+    placementKey: string,
+  ): void {
     const pockets = defOf(this.registry, owner.type).container?.pockets ?? [];
     for (const [slot, type] of Object.entries(stowed)) {
       const pocket = pockets.findIndex((spec) => spec.slot === slot);
-      if (pocket < 0 || !this.add(this.factory.create(this.registry, type), { kind: 'pocket', owner, pocket })) {
+      const item = this.factory.create(this.registry, type);
+      const spread = stowedFill[slot];
+      if (spread !== undefined) {
+        drawInitialFill(
+          this.registry,
+          item,
+          spread,
+          Rng.stream(this.worldSeed(), loadOutFillStreamId(placementKey, id, slot)),
+        );
+      }
+      if (pocket < 0 || !this.add(item, { kind: 'pocket', owner, pocket })) {
         throw new Error(`"${owner.type}" slot "${slot}" does not seat its load-out "${type}"`);
       }
     }
+  }
+
+  private worldSeed(): number {
+    const { seed } = this.entities;
+    if (seed === undefined) {
+      throw new Error('A drawn load-out fill needs a world seed; give these block entities one');
+    }
+    return seed;
   }
 
   /** Required stock must fit rather than silently losing an authored item; origin claims prevent re-seeding. */
