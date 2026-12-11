@@ -252,9 +252,14 @@ const rayMissBlocks = (origin: Vec3, direction: Vec3, point: Readonly<Vec3>): nu
 /**
  * The downed or dead body the ray meets that it passes nearest to where it lies. A search box allows for its drawn body's
  * drift, so the boxes of bodies lying together overlap and usually hold the eye: ranked by where the ray enters,
- * they would all tie and F would reach only the first, wherever the player aims.
+ * they would all tie and F would reach only the first, wherever the player aims. Only a body `seen` can win, so one behind
+ * a wall or furniture never hides one in front, and an equal aim goes to the nearer body.
  */
-const aimedBody = (options: InteractionPickOptions, direction: Vec3): BodyTarget | undefined => {
+const aimedBody = (
+  options: InteractionPickOptions,
+  direction: Vec3,
+  seen: (distanceBlocks: number) => boolean,
+): BodyTarget | undefined => {
   const groups: [BodyTarget['kind'], Iterable<BodyEntry>][] = [
     ['body', options.downedBodies ?? []],
     ['deadBody', options.deadBodies ?? []],
@@ -270,11 +275,15 @@ const aimedBody = (options: InteractionPickOptions, direction: Vec3): BodyTarget
         high: [pos[0] + halfWidth, pos[1] + height, pos[2] + halfWidth],
         maxDistance: options.maxDistance,
       });
-      if (distanceBlocks === undefined) {
+      if (distanceBlocks === undefined || !seen(distanceBlocks)) {
         continue;
       }
       const missBlocks = rayMissBlocks(options.origin, direction, anchor);
-      if (!aimed || missBlocks < aimed.missBlocks) {
+      if (
+        !aimed ||
+        missBlocks < aimed.missBlocks ||
+        (missBlocks === aimed.missBlocks && distanceBlocks < aimed.target.distanceBlocks)
+      ) {
         aimed = { target: { kind, id, distanceBlocks }, missBlocks };
       }
     }
@@ -322,12 +331,18 @@ export const pickInteractionTarget = (options: InteractionPickOptions): Interact
   }
   const direction = options.direction.map((component) => component / magnitude) as Vec3;
   const item = nearestGroundItem(options, direction);
-  const body = aimedBody(options, direction);
+  const unobstructed = (distanceBlocks: number) =>
+    obstructionDistanceBlocks === undefined || distanceBlocks <= obstructionDistanceBlocks;
+  const body = aimedBody(
+    options,
+    direction,
+    (distanceBlocks) => unobstructed(distanceBlocks) && (!furniture || distanceBlocks < furniture.distanceBlocks),
+  );
   const vehicle = nearestVehiclePart(options, direction);
   // A stable sort: an item wins a tie with a body, and both win a tie with a vehicle part they rest against.
   const [loose] = [item && ({ kind: 'item', ...item } as const), body, vehicle]
     .filter((target) => target !== undefined)
-    .filter((target) => obstructionDistanceBlocks === undefined || target.distanceBlocks <= obstructionDistanceBlocks)
+    .filter((target) => unobstructed(target.distanceBlocks))
     .sort((a, b) => a.distanceBlocks - b.distanceBlocks);
   if (loose && (!furniture || loose.distanceBlocks < furniture.distanceBlocks)) {
     return loose;

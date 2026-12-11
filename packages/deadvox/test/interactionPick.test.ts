@@ -269,6 +269,23 @@ describe('F interaction target selection', () => {
     }
   });
 
+  it('keeps the body in front of a wall targeted when a better-aimed body lies behind it', () => {
+    const inventory = new Inventory(registry);
+    const body = (id: number, z: number) => ({
+      id,
+      anchor: [0.5, 1, z] as Vec3,
+      body: { pos: [0.5, 0, z] as Vec3, halfWidth: 0.5, height: 2 },
+    });
+    const near = { ...body(7, 1), anchor: [0.5, 0.5, 1] as Vec3 };
+    const behind = body(8, 3.5);
+    const wall: SolidAt = (_x, _y, z) => z === 2;
+    const pick = (isSolid?: SolidAt) =>
+      pickInteractionTarget({ ...options(inventory, [0.5, 1, -1], [0, 0, 1], isSolid), downedBodies: [near, behind] });
+
+    expect(pick()).toMatchObject({ kind: 'body', id: 8 });
+    expect(pick(wall)).toMatchObject({ kind: 'body', id: 7 });
+  });
+
   it('picks the vehicle part the ray meets first, unless a wall stands before it', () => {
     const inventory = new Inventory(registry);
     // Boxes are in world metres; at 0.5 m blocks the near part spans blocks 2–3 along the ray.
