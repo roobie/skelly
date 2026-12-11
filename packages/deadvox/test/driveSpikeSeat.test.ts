@@ -1,7 +1,8 @@
+import { driverSeatOf } from '@skelly/engine/vehicles';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { carryOf } from '../src/debug/driveSpike/carDrawing.ts';
-import { driverHipsOf, driverSeatAt } from '../src/debug/driveSpike/driverSeat.ts';
+import { driverSeatAt } from '../src/debug/driveSpike/driverSeat.ts';
 import { PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
 import type { CarPose } from '../src/debug/driveSpike/spikeWorld.ts';
 import { parkedCars } from './driveSpikeSupport.ts';
@@ -25,7 +26,7 @@ const poseAt = (position: Vector3, turn: Euler): CarPose => {
 describe('the driver seat of a driven car', () => {
   it('rides in the build as it is drawn between two steps, facing where the car does', () => {
     const seated = parkedCars().flatMap(({ blueprint, vehicle, model, placement }) => {
-      const hips = driverHipsOf(registry, vehicle);
+      const hips = driverSeatOf(registry, vehicle)?.hips;
       return hips ? [{ blueprint, model, placement, hips }] : [];
     });
     expect(seated.length).toBeGreaterThan(0);

@@ -207,6 +207,7 @@ import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
 import { seatedKitCells } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
+import { driverSeatOf, seatDoorOf } from '../core/vehicleSeat.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
 import { blowLandsOnPane, strikeWindowPane } from '../core/windowImpact.ts';
@@ -255,6 +256,7 @@ import {
   snapshotPlayer,
   steer,
 } from './player.ts';
+import { type DoorOutcome, type LeaveOutcome, PlayerSeat, type SitOutcome } from './playerSeat.ts';
 import { selectPrimaryAction } from './primaryAction.ts';
 import { Quickbar } from './quickbar.ts';
 import { RestController } from './rest.ts';
@@ -1004,10 +1006,26 @@ export const createSession = (options: SessionOptions) => {
     if (sim.body.unconscious) {
       stanceController.collapse();
       playerStance = stanceController.settled;
-    } else if (toggle && !debug?.()?.noclip) {
+    } else if (toggle && !debug?.()?.noclip && !playerSeat.occupied) {
       stanceController.request(toggle, traps.holds(undefined) || ladderHold.on || sim.body.actionRefusal !== undefined);
     }
   };
+  /**
+   * A seat holds the body upright whatever stance it got in from, and the seat follows standing hips, so a crouched or
+   * prone body that sits is stood up at once: otherwise its hit box and chest would sit below the seated figure.
+   */
+  const uprightIfSeated = (outcome: SitOutcome): SitOutcome => {
+    if (outcome === 'seated') {
+      playerStance = 'standing';
+      stanceController = createStanceController(playerStance);
+      body.height = Player.height / s;
+      playerChestMetres = chests.standing;
+    }
+    return outcome;
+  };
+  /** A seat is reached by itself, not by way of a nearer part of its build. */
+  const seatInReach = (vehicleId: number, fittingId: string): boolean =>
+    inventory.canReachVehicle(vehicleId, fittingId);
   const advanceStance = (dt: number): void => {
     stanceController.advance(dt, traps.holds(undefined) || ladderHold.on);
     playerStance = stanceController.settled;
@@ -1147,6 +1165,19 @@ export const createSession = (options: SessionOptions) => {
   };
   const vehicleParts = VehicleParts.of(registry, inventory.vehicles, s);
   const reach = bindReach(reachPlayer);
+  const playerSeat = new PlayerSeat(
+    {
+      registry,
+      vehicles: inventory.vehicles,
+      blockSize: s,
+      hipHeightMetres: claimed(registry.figures, 'player')!.hipHeightMetres,
+      solid: physicalSolid,
+      solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
+    },
+    restoredPlayer?.seat,
+  );
+  /** The player's body as other bodies and shutting parts meet it: none while it rides a seat inside its build. */
+  const bodyAmongBodies = (): Body | undefined => (playerSeat.occupied ? undefined : body);
   inventory.landing = (pos) => settleCell(pos, s, scale.minCy * CHUNK, physicalSolid);
   inventory.dropFeet = feet;
   inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
@@ -1381,6 +1412,14 @@ export const createSession = (options: SessionOptions) => {
     );
 
   let queue = makeQueue();
+  /** Starts opening a shut vehicle part or shutting an open one, as handling named by its own verb; returns why not. */
+  const operateVehiclePart = (vehicleId: number, fittingId: string): string | undefined => {
+    const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
+    if (plan.ok) {
+      queue.enqueueAction(VEHICLE_PART_ACTION, plan.label, plan.durationSimSeconds, { vehicleId, fittingId });
+    }
+    return plan.ok ? undefined : plan.reason;
+  };
   // Where bodies stopped the committed shot's pellets: `onShot` resolves them just before `onTrajectory` traces.
   let bodyStops: readonly (number | undefined)[] = [];
   const makeFirearms = (): FirearmMechanics =>
@@ -1808,6 +1847,7 @@ export const createSession = (options: SessionOptions) => {
     return {
       pos: [body.pos[0], body.pos[1], body.pos[2]] as Vec3,
       body: sim.dead || debug?.()?.noclip ? undefined : body,
+      seated: playerSeat.occupied !== undefined,
       facing: [-Math.sin(yaw), 0, -Math.cos(yaw)] as Vec3,
       movement: playerMovement(),
       stance: playerStance,
@@ -2062,6 +2102,13 @@ export const createSession = (options: SessionOptions) => {
       : physicalSolid(x, y, z)) ||
     entities.isSolid(x, y, z) ||
     vehicleOccupancy.isSolid(x, y, z);
+  /**
+   * A crushed body that is neither pushed out nor buried: an actor the blow killed, or the player's body in a seat, which
+   * the build it rides in holds where the seat is.
+   */
+  const staysPut = (victim: Body, actorId: EntityId | undefined): boolean =>
+    (actorId !== undefined && !actorSystem.store.get(actorId)) ||
+    (victim === body && playerSeat.occupied !== undefined);
   const crushBodies = (path: Vec3, pathSize: Vec3, landing: Vec3, size: Vec3): void => {
     const tuning = claimed(registry.supportTuning, 'support');
     if (!tuning) {
@@ -2076,7 +2123,7 @@ export const createSession = (options: SessionOptions) => {
       } else {
         sim.hit(tuning.crushDamage, tuning.crushCause, 'torso', { kind: 'crush' });
       }
-      if (actor && !actorSystem.store.get(actor[0])) {
+      if (staysPut(victim, actor?.[0])) {
         continue;
       }
       const exit =
@@ -2598,6 +2645,7 @@ export const createSession = (options: SessionOptions) => {
       }
       traps.step(dt, {
         player: body.pos,
+        playerOnFoot: playerSeat.occupied === undefined,
         actors: [...actorStore.entries()].map(([id, actor]) => [id, actor.body.pos] as const),
         blockSize: s,
         alive: (id) => actorStore.get(id) !== undefined,
@@ -2632,7 +2680,7 @@ export const createSession = (options: SessionOptions) => {
     const cells = seatedKitCells(registry, inventory.vehicles, s, { vehicleId, ...seating });
     const blocker = bodyInTheWay(
       (standing) => cells.some((cell) => bodyOverlapsBlock(standing, cell)),
-      body,
+      bodyAmongBodies(),
       standingActorBodies(),
     );
     return blocker && actionText(registry).vehicleParts.inTheWay[blocker];
@@ -2642,7 +2690,7 @@ export const createSession = (options: SessionOptions) => {
     id: 'vehicle-standing',
     rate: PHYSICS_RATE,
     enabled: () => inventory.vehicles.unsettled,
-    tick: vehicleStanding({ inventory, blockSize: s, player: () => body, others: standingActorBodies }),
+    tick: vehicleStanding({ inventory, blockSize: s, player: bodyAmongBodies, others: standingActorBodies }),
   });
 
   /** A world sound that actors hear when its content gives it a noise. */
@@ -3135,7 +3183,8 @@ export const createSession = (options: SessionOptions) => {
       !sim.body.actionRefusal &&
       !traps.holds(undefined) &&
       !body.buried;
-    const intent = moving ? playerInput.intent : IDLE;
+    // A seated body rides its seat: it neither walks, jumps nor leans.
+    const intent = moving && !playerSeat.occupied ? playerInput.intent : IDLE;
     if (
       trapInterrupts.read().some((event) => event.kind === 'interrupt') ||
       intent.forward !== 0 ||
@@ -3245,11 +3294,27 @@ export const createSession = (options: SessionOptions) => {
       },
       Player,
     );
+    if (!moveBodyOffFoot(dt, pacedIntent)) {
+      advancePlayerBody(dt, time, pacedIntent);
+      leanAmount = limitLean(leanAmount);
+    }
+    advanceFloorLockedDrag();
+    cancelUnreachableDrag();
+  };
+
+  /**
+   * Moves a body that does not walk this step: a seated one stays where its seat put it, and a noclip one flies. Neither
+   * makes footsteps nor has a fall to land. False for a body on foot.
+   */
+  const moveBodyOffFoot = (dt: number, pacedIntent: MoveIntent): boolean => {
     const tools = debug?.();
-    if (tools?.noclip) {
-      footstepClock = advanceFootsteps(footstepClock, 'still', 0, senseTuning.footsteps).clock;
-      airbornePeakY = undefined;
-      tools.stepNoclip({
+    if (!(playerSeat.occupied || tools?.noclip)) {
+      return false;
+    }
+    footstepClock = advanceFootsteps(footstepClock, 'still', 0, senseTuning.footsteps).clock;
+    airbornePeakY = undefined;
+    if (!playerSeat.occupied) {
+      tools?.stepNoclip({
         body,
         scale,
         yaw: sampledInput().yaw,
@@ -3258,14 +3323,8 @@ export const createSession = (options: SessionOptions) => {
         descend: sampledInput().descending,
         dt,
       });
-      advanceFloorLockedDrag();
-      cancelUnreachableDrag();
-      return;
     }
-    advancePlayerBody(dt, time, pacedIntent);
-    leanAmount = limitLean(leanAmount);
-    advanceFloorLockedDrag();
-    cancelUnreachableDrag();
+    return true;
   };
 
   // The player is held still until there is ground under them. Inputs are locked
@@ -3278,6 +3337,7 @@ export const createSession = (options: SessionOptions) => {
     tick: (dt, time) => {
       lastPlayerStep = time;
       const tuning = claimed(registry.supportTuning, 'support');
+      playerSeat.follow(body);
       if (refreshBurial(body, collapseSolid)) {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
@@ -3428,7 +3488,7 @@ export const createSession = (options: SessionOptions) => {
     registerDoorAction({
       queue,
       inventory,
-      player: () => body,
+      player: bodyAmongBodies,
       others: standingActorBodies,
       playWorldSound: playNoisyWorldSound,
       closeBlockedMessages: claimed(registry.ui, 'interface')!.doorCloseBlockedMessages,
@@ -3439,7 +3499,7 @@ export const createSession = (options: SessionOptions) => {
       parts: vehicleParts,
       blockSize: s,
       solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
-      player: () => body,
+      player: bodyAmongBodies,
       others: standingActorBodies,
       playWorldSound: playNoisyWorldSound,
     });
@@ -3647,6 +3707,7 @@ export const createSession = (options: SessionOptions) => {
       queue.cancel();
       releaseDeadCharacterHolds(sim.dead);
       retiredCharacters.push({ body, health: sim.body, character });
+      playerSeat.end();
       character = createSessionCharacter(registry, handedness, undefined, () => inventory.itemModifiers());
       inventory.replaceCharacter(character);
       body = createPlayerBody(scale, spawn, Player);
@@ -3950,14 +4011,7 @@ export const createSession = (options: SessionOptions) => {
         })
       );
     },
-    /** Starts opening a shut vehicle part or shutting an open one, as handling named by its own verb; returns why not. */
-    operateVehiclePart: (vehicleId: number, fittingId: string): string | undefined => {
-      const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
-      if (plan.ok) {
-        queue.enqueueAction(VEHICLE_PART_ACTION, plan.label, plan.durationSimSeconds, { vehicleId, fittingId });
-      }
-      return plan.ok ? undefined : plan.reason;
-    },
+    operateVehiclePart,
     /** The player's noise state; saved with the character. */
     playerAudio,
     worldColumns: () => world.snapshotColumns((id) => registry.blocks[id]!.id),
@@ -4074,6 +4128,55 @@ export const createSession = (options: SessionOptions) => {
       refuseThrowForLadder();
       refuseCastForLadder();
       return refusal;
+    },
+    /**
+     * The vehicle seat the player rides in. While seated the body follows the seat wherever its build is carried, and
+     * stands among no other bodies.
+     */
+    seat: {
+      get occupied() {
+        return playerSeat.occupied;
+      },
+      /** Seats the player in build `vehicleId`'s driver's seat, with no door to pass: the debug take. */
+      sit: (vehicleId: number): SitOutcome => uprightIfSeated(playerSeat.sit(vehicleId, body)),
+      /**
+       * Whether seat `fittingId` of build `vehicleId` is offered to get into from where the player stands: the build's
+       * driver's seat, within the reach `enter` checks, so the offer and the action cannot disagree.
+       */
+      offered: (vehicleId: number, fittingId: string): boolean => {
+        const vehicle = inventory.vehicles.get(vehicleId);
+        return (
+          vehicle !== undefined &&
+          driverSeatOf(registry, vehicle)?.fittingId === fittingId &&
+          seatInReach(vehicleId, fittingId)
+        );
+      },
+      /** Seats the player in seat `fittingId` of build `vehicleId` from where they stand; why not, when refused. */
+      enter: (vehicleId: number, fittingId: string): string | undefined => {
+        if (!seatInReach(vehicleId, fittingId)) {
+          return text.common.tooFar;
+        }
+        const refusals: Record<Exclude<SitOutcome, 'seated'>, string> = {
+          noSeat: text.common.gone,
+          doorShut: text.vehicleParts.doorShut,
+          alreadySeated: text.vehicleParts.seated,
+        };
+        const outcome = uprightIfSeated(playerSeat.enter(vehicleId, fittingId, body));
+        return outcome === 'seated' ? undefined : refusals[outcome];
+      },
+      /** Gets the player out beside the seat's build. */
+      leave: (): LeaveOutcome => playerSeat.leave(body),
+      /** Starts opening or shutting the door by the seat, as a tap on it does. */
+      door: (): DoorOutcome => {
+        const { occupied } = playerSeat;
+        const vehicle = occupied && inventory.vehicles.get(occupied.vehicleId);
+        const door = vehicle && seatDoorOf(registry, vehicle, occupied.fittingId);
+        if (!door) {
+          return 'noDoor';
+        }
+        const refusal = operateVehiclePart(occupied.vehicleId, door);
+        return refusal === undefined ? 'operating' : { refusal };
+      },
     },
     get playerEyeHeightMetres() {
       return playerEyeHeightMetres();
@@ -4204,6 +4307,7 @@ export const createSession = (options: SessionOptions) => {
           snipingAdsUid: primaryFirearm()?.uid === snipingAdsUid ? snipingAdsUid : undefined,
           handlingPausedForKnockout,
           ladder: ladderHold.snapshotState(),
+          seat: playerSeat.snapshotState(),
         }),
         aim,
         survival,

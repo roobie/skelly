@@ -1,3 +1,4 @@
+import { actionText } from '@skelly/engine/input';
 import { getBuildRevision } from '@skelly/engine/packs';
 import { playerTuning } from '@skelly/engine/sim';
 import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
@@ -5,6 +6,7 @@ import { countText, decimalText, hundredthsText, percentText } from '@skelly/eng
 import {
   type CarriedVehicle,
   type DriveReading,
+  driverSeatOf,
   NEUTRAL_GEAR,
   REVERSE_GEAR,
   type VehicleInstance,
@@ -23,8 +25,9 @@ import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './co
 import { DRIVE_CAMERA_MODES, DriveCamera, driverEyeOf } from './driveCamera.ts';
 import { DRIVE_KEYS, DriveControls, type DriveKeys } from './driveControls.ts';
 import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
-import { driverHipsOf, driverSeatAt } from './driverSeat.ts';
+import { driverSeatAt } from './driverSeat.ts';
 import { atan2Of } from './exactTrig.ts';
+import { createExitKey, EXIT_ACTION } from './exitKey.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { LookAheadCircles } from './lookAhead.ts';
 import { PerfRecorder, perfReportJson, rampLengthsOf } from './perfRecorder.ts';
@@ -72,9 +75,9 @@ interface TakenCar {
   readonly model: CarModel;
   /** What its parts sound like; empty for a build whose parts carry no voice data. */
   readonly voices: VehicleVoices;
-  readonly eye: readonly [number, number, number] | undefined;
-  /** Where its driver's hips rest, in the vehicle frame; undefined for a build with no seat. */
-  readonly hips: readonly [number, number, number] | undefined;
+  /** The driver's eye and where the driver's hips rest, in the vehicle frame. */
+  readonly eye: readonly [number, number, number];
+  readonly hips: readonly [number, number, number];
 }
 
 /**
@@ -101,8 +104,8 @@ export interface JsonFiles {
 
 export interface DriveSpike {
   /**
-   * Lifts the parked build nearest the player into the spike world, drops it there and puts the player at the wheel,
-   * in the view named `view` when it names one.
+   * Lifts the parked build nearest the player into the spike world, drops it there and seats the player at its wheel,
+   * in the view named `view` when it names one. A build with no driver's seat is refused.
    */
   takeNearestCar: (view?: string) => Promise<void>;
   cycleSurface: () => void;
@@ -177,7 +180,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   let taken: TakenCar | undefined;
   let view: DetachedView | undefined;
   let seat: FigureSeat | undefined;
-  let driving = false;
+  /** A seat a load restored is being taken up again, which waits for Rapier. */
+  let resuming = false;
   let clock: number | undefined;
   let recorder: Recorder = IDLE;
   let lap: Lap | undefined;
@@ -194,6 +198,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   const camera = new DriveCamera(playerTuning(registry).aim.lookSensitivityRadiansPerPixel);
 
   const label = (action: string): string => hooks.keyboard.registry.label(action);
+
+  /** The player drives while the session seats their living body in the taken build. */
+  const driving = (): boolean => !hooks.sim.dead && taken !== undefined && hooks.seat.occupied?.vehicleId === taken.id;
 
   const nearestBuild = (): { id: number; vehicle: VehicleInstance } | undefined => {
     const [px, , pz] = hooks.body.pos;
@@ -236,8 +243,16 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
   };
 
-  /** Makes `build` the taken car, handing the previous one back to where it is parked, meshes and all. */
-  const take = ({ id, vehicle }: { id: number; vehicle: VehicleInstance }): TakenCar => {
+  /**
+   * Makes `build` the taken car and seats the player at its wheel, handing the previous car back to where it is parked,
+   * meshes and all; undefined, with a notice, for a build with no driver's seat.
+   */
+  const take = ({ id, vehicle }: { id: number; vehicle: VehicleInstance }): TakenCar | undefined => {
+    const driverSeat = driverSeatOf(registry, vehicle);
+    if (!driverSeat || hooks.seat.sit(id) === 'noSeat') {
+      hooks.showNotice('This build has no seat to drive from');
+      return undefined;
+    }
     if (taken && taken.id !== id) {
       hooks.vehicleMeshes.carry(taken.id, undefined);
       carryBuild(taken.id, undefined);
@@ -250,8 +265,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       parked: parkedPlacementOf(vehicle, blockSize),
       model,
       voices: voicesOfCar(registry, vehicle, model),
-      eye: driverEyeOf(registry, vehicle),
-      hips: driverHipsOf(registry, vehicle),
+      eye: driverEyeOf(driverSeat.hips),
+      hips: driverSeat.hips,
     };
     return taken;
   };
@@ -313,7 +328,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       finishReplay(spike, recorder.lap);
     }
-    return driving ? controls.step(heldKeys()) : PARKED_INPUT;
+    return driving() ? controls.step(heldKeys()) : PARKED_INPUT;
   };
 
   const openWorld = (): SpikeWorld => {
@@ -422,15 +437,75 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     hooks.showNotice(`Lap recorded: ${countText(steps.length)} steps; ${label('debug.drive-spike-replay')} replays`);
   };
 
-  /**
-   * Hands the view back to the avatar and leaves the car held where it stopped. Only the avatar's drawing sat in the
-   * car: its body stood untouched meanwhile, so it is drawn standing there again at once.
-   */
-  const leave = (): void => {
+  /** Hands the view back to the avatar and leaves the car held where it stopped. */
+  const letGo = (): void => {
     interrupt();
-    driving = false;
     view = undefined;
     seat = undefined;
+    // The exit key's release reaches the game on foot, not the spike, so its press is dropped here.
+    exitKey.cancel();
+  };
+
+  /**
+   * Gets the player out beside the car, which stays held where it stopped; refused while the door by the seat is shut
+   * and where there is no room to.
+   */
+  const leave = (): void => {
+    const outcome = hooks.seat.leave();
+    if (outcome === 'doorShut') {
+      hooks.showNotice(actionText(registry).vehicleParts.doorShut);
+    } else if (outcome === 'noRoom') {
+      hooks.showNotice('No room to get out here');
+    } else {
+      letGo();
+    }
+  };
+
+  /** Opens or shuts the door by the driver's seat, as a tap on it from outside does. */
+  const door = (): void => {
+    const outcome = hooks.seat.door();
+    if (outcome === 'noDoor') {
+      hooks.showNotice('This seat has no door');
+    } else if (outcome !== 'operating') {
+      hooks.showNotice(outcome.refusal);
+    }
+  };
+
+  const exitKey = createExitKey({ held: () => hooks.keyboard.held(EXIT_ACTION), door, leave });
+
+  /**
+   * Takes up a seat the player got into on foot or a load restored, in a build the spike does not hold: the car is set
+   * down where its build is placed, as a save keeps no carry.
+   */
+  const resume = async (id: number): Promise<void> => {
+    const vehicle = hooks.inventory.vehicles.get(id);
+    if (!vehicle) {
+      return;
+    }
+    await rapier.awaitRapier();
+    world ??= openWorld();
+    interrupt();
+    const car = take({ id, vehicle });
+    if (car) {
+      putDown(world, car, car.parked, LIFT_METRES);
+    }
+  };
+
+  /**
+   * Lets go of the view once the player no longer drives, as when they die or the seat's build is gone, so the game gets
+   * the input back, and takes up a seat the player got into on foot or a load restored.
+   */
+  const followSeat = (): void => {
+    if (!driving() && view) {
+      letGo();
+    }
+    const { occupied } = hooks.seat;
+    if (occupied && occupied.vehicleId !== taken?.id && !resuming) {
+      resuming = true;
+      void resume(occupied.vehicleId).finally(() => {
+        resuming = false;
+      });
+    }
   };
 
   const reset = (): void => {
@@ -444,9 +519,6 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
 
   const cycleCamera = (): void => {
     camera.cycle();
-    if (camera.mode === 'seat' && !taken?.eye) {
-      hooks.showNotice('This build has no seat to view from');
-    }
   };
 
   /**
@@ -472,10 +544,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
     const drawn = trail.drawn(pose, spike.stepShare);
     hooks.vehicleMeshes.carry(car.id, carryOf(car.parked, drawn, car.model, spike.wheelPoses()));
-    if (!driving) {
+    if (!driving()) {
       return;
     }
-    seat = car.hips && driverSeatAt(car.hips, drawn);
+    seat = driverSeatAt(car.hips, drawn);
     const { position, yaw, pitch, roll, ownEyes } = camera.view(drawn, car.eye, simSeconds, pose.speed);
     const shape = lookAheadFor(pose, simSeconds);
     view = {
@@ -491,7 +563,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   /** Sounds the car while the player drives it, and nothing otherwise: a car left standing is switched off. */
   const sound = (spike: SpikeWorld, car: TakenCar, terrain: TerrainSource): void => {
     const pose = spike.carPose();
-    if (!(driving && pose)) {
+    if (!(driving() && pose)) {
       hooks.vehicleAudio.feed([]);
       return;
     }
@@ -521,13 +593,16 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       world ??= openWorld();
       interrupt();
       const car = take(build);
+      if (!car) {
+        return;
+      }
       putDown(world, car, car.parked, LIFT_METRES);
-      driving = true;
       const mode = DRIVE_CAMERA_MODES.find((known) => known === viewName);
       if (mode) {
         camera.show(mode);
       }
-      hooks.showNotice(`Driving ${car.name}; ${label('debug.drive-leave')} leaves`);
+      const exit = label(EXIT_ACTION);
+      hooks.showNotice(`Driving ${car.name}; ${exit} opens the door, hold ${exit} to get out`);
     },
     cycleSurface() {
       interrupt();
@@ -552,20 +627,24 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         return;
       }
       const pose = world?.carPose();
-      if (!(taken && pose && source)) {
+      const build = taken && hooks.inventory.vehicles.get(taken.id);
+      if (!(taken && build && pose && source)) {
         hooks.showNotice('Take a car before recording a lap');
         return;
       }
+      const car = driving() ? taken : take({ id: taken.id, vehicle: build });
+      if (!car) {
+        return;
+      }
       const start = uprightAt(source, placementOf(pose));
-      restartAt(taken, start);
-      recorder = { kind: 'recording', car: taken.key, start, steps: [] };
-      driving = true;
+      restartAt(car, start);
+      recorder = { kind: 'recording', car: car.key, start, steps: [] };
       hooks.showNotice(`Recording a lap; ${label('debug.drive-spike-record')} stops`);
     },
     togglePerfRecording() {
       if (perf) {
         stopPerf();
-      } else if (taken && driving && world?.carPresent) {
+      } else if (taken && driving() && world?.carPresent) {
         startPerf(taken);
       } else {
         hooks.showNotice('Drive a car before recording performance');
@@ -584,10 +663,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         return;
       }
       await rapier.awaitRapier();
-      restartAt(take(build), lap.start);
+      const car = take(build);
+      if (!car) {
+        return;
+      }
+      restartAt(car, lap.start);
       recorder = { kind: 'replaying', lap, at: 0 };
       controls.replay();
-      driving = true;
       hooks.showNotice(`Replaying a lap on ${contact} over ${surface}`);
     },
     saveLap() {
@@ -612,8 +694,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
     },
     handleAction(action) {
-      if (action === 'debug.drive-leave') {
-        leave();
+      if (action === EXIT_ACTION) {
+        exitKey.press(performance.now());
       } else if (action === 'debug.drive-reset') {
         reset();
       } else if (action === 'debug.drive-camera') {
@@ -624,6 +706,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return true;
     },
     handleRelease(action) {
+      if (action === EXIT_ACTION) {
+        exitKey.release(performance.now());
+        return true;
+      }
       return controls.release(action);
     },
     toggleWireframe() {
@@ -636,15 +722,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       hooks.showNotice(lookAheadOn ? 'Spike view: meshing the circle ahead' : 'Spike view: meshing the full circle');
     },
     look(movementX, movementY) {
-      if (driving) {
+      if (driving()) {
         camera.look.turn(movementX, movementY);
       }
     },
     advance() {
-      // A dead player drives nothing, so the game's menus get the input back.
-      if (hooks.sim.dead) {
-        leave();
-      }
+      exitKey.update(performance.now());
+      followSeat();
       if (!world) {
         return;
       }
@@ -679,7 +763,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     },
     readout() {
       const pose = world?.carPose();
-      if (!(driving && world && pose)) {
+      if (!(driving() && world && pose)) {
         return;
       }
       const wheels = world.wheelPoses();

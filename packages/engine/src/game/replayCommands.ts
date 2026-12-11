@@ -56,6 +56,7 @@ export type ReplayActionPayload =
       itemUid: number;
     } & VehicleWorkPlacement)
   | { kind: 'vehicle.part'; vehicleId: number; fittingId: string }
+  | { kind: 'vehicle.seat'; vehicleId: number; fittingId: string }
   | { kind: 'consumable.load'; deviceUid: number; consumableUid: number }
   | { kind: 'consumable.unload'; deviceUid: number; target: TargetState }
   | { kind: 'craft.start'; recipeId: string; preference?: CraftPreference; sources?: CraftSources }
@@ -138,6 +139,7 @@ const PAYLOAD_KINDS = [
   'firearm.attachment.remove',
   'vehicle.work',
   'vehicle.part',
+  'vehicle.seat',
   'consumable.load',
   'consumable.unload',
   'craft.start',
@@ -540,6 +542,7 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'vehicle.work':
       return isVehicleWorkPayload(payload);
     case 'vehicle.part':
+    case 'vehicle.seat':
       return isVehiclePartPayload(payload);
     case 'consumable.load':
       return isUid(payload.deviceUid) && isUid(payload.consumableUid);
@@ -606,6 +609,8 @@ export interface ReplayCommandOwners {
   ) => string | undefined;
   /** Opens a shut vehicle part or shuts an open one, as handling. */
   operateVehiclePart: (vehicleId: number, fittingId: string) => string | undefined;
+  /** Seats the player in a vehicle seat from outside, through the door by it. */
+  enterSeat: (vehicleId: number, fittingId: string) => string | undefined;
   /** Puts a consumable into a device from the device's consumable slot on its item card. */
   loadConsumable: (deviceUid: number, consumableUid: number) => string | undefined;
   /** Takes a device's consumable out of its item-card slot to the chosen place. */
@@ -784,6 +789,8 @@ export const applyReplayActionPayload = (
       );
     case 'vehicle.part':
       return owners.operateVehiclePart(payload.vehicleId, payload.fittingId);
+    case 'vehicle.seat':
+      return owners.enterSeat(payload.vehicleId, payload.fittingId);
     case 'consumable.load':
       return owners.loadConsumable(payload.deviceUid, payload.consumableUid);
     case 'consumable.unload':

@@ -149,6 +149,7 @@ const applyCommand = (
     quickbar: runtime.quickbar,
     vehicleWork: runtime.session.beginVehicleWork,
     operateVehiclePart: runtime.session.operateVehiclePart,
+    enterSeat: runtime.session.seat.enter,
     craftTakeApartCell: () => undefined,
     cutCell: (cell) => runtime.session.cutCell(cell),
     search: (uid) => {
@@ -786,6 +787,7 @@ describe('input replay', () => {
         supportedBy: [],
       },
       'vehicle.part': { kind: 'vehicle.part', vehicleId: 1, fittingId: 'fixture' },
+      'vehicle.seat': { kind: 'vehicle.seat', vehicleId: 1, fittingId: 'fixture' },
       'consumable.load': { kind: 'consumable.load', deviceUid: 1, consumableUid: 2 },
       'consumable.unload': { kind: 'consumable.unload', deviceUid: 1, target: { kind: 'hand', side: 'left' } },
       'craft.start': { kind: 'craft.start', recipeId: 'fixture' },

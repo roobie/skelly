@@ -11,6 +11,7 @@ read_if:
   - you stow a vessel in a vehicle's load-out, or change how full a stowed vessel comes
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
   - you change how a vehicle's stowed kit is drawn, where it sits in its slot, what it blocks or how it is picked
+  - you change how the player gets in, rides in or gets out of a vehicle
 ---
 
 # Content vehicles
@@ -335,6 +336,23 @@ cell that turned solid around a body would trap it, so a build that stopped arou
 stands, stays passable until the body has left, as a door shuts only on a clear doorway
 (`packages/engine/src/game/vehicleStanding.ts`, `vehicleStanding`).
 
+The player rides a build in one of its seats, and the seat holds the body: it sits at the seat's hips wherever the
+build is, so it is hit, heard and reaches from there, and nothing of the player stays where they got in
+(`packages/engine/src/game/playerSeat.ts`, `PlayerSeat`). A seated body is among no other bodies, because its build
+is the obstacle where it sits: actors pass through it, and a build, a door or a part shuts without waiting for it, or
+a build that stopped with its driver aboard would never stand. Nor are its feet on the ground, so a trap under
+the build does not catch it, and it sits upright whatever stance it got in from, so its hit box and reach are the
+seated figure's. A body gets in and out by the door by its seat, the
+part that opens nearest it, so both are refused while that door is shut, as a body passes a building's door only
+once it is open; a seat with no part that opens is reached without one. Getting in needs the seat itself in reach,
+not some nearer part of the build, or a long build would seat a player standing at its far end. A wall or a slope the door cannot swing
+against therefore keeps the driver in. Getting out stands the body on free floor beside the build, on the seat's side
+first, and is refused when no such floor can be seen from the seat, so a body never gets out into a wall. A standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or
+turned, so the search goes on past the first spot clear of the boxes, and only ground other than the build counts as
+floor: otherwise a driver who stopped anywhere but on the grid could not get out, or got out onto the build's roof. A
+driver takes the seat nearest a steering control
+(`packages/engine/src/core/vehicleSeat.ts`, `driverSeatOf`).
+
 A carry is not saved, because its only mover is a debug bench that saves nothing; driving as a simulation system
 saves where a build is (#322). A load therefore finds every build where it is placed, where a body may have walked in
 since the build left. So a save does name the builds that did not stand where they are placed, those carried off and
@@ -342,7 +360,8 @@ those waiting, and a load has each of them wait at its placement, passable until
 bodies (`packages/engine/src/core/vehicleInstances.ts`, `VehicleInstancesState`). A build that stood when saved stands
 again at once. Making every build wait on a load would be simpler, but a build that stood around a body when saved
 would then come back passable, and a resumed game must go on exactly as the saved one would have; see
-`docs/decisions/0002-saves.md`, "Decision".
+`docs/decisions/0002-saves.md`, "Decision". The seat is saved, so a load seats the player in their build where it is
+placed.
 
 ### Opening parts
 

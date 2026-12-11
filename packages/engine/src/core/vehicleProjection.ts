@@ -171,6 +171,27 @@ const vehicleFramePose = (frame: VehicleFittingTransform): RigidPose => {
   return { rotation: [cos, 0, sin, 0, 1, 0, -sin, 0, cos], translation: frame.position };
 };
 
+/** Where a build is placed: its vehicle frame in world metres, before anything carries it. */
+const placedFrame = (vehicle: VehicleInstance, blockSize: number): VehicleFittingTransform => ({
+  position: vehicle.origin.map((value) => value * blockSize) as Vec3,
+  yaw: yawForFacing(vehicle.facing),
+  mirror: false,
+});
+
+/**
+ * A stored build's frame in world metres where it is: where it is placed, then carried wherever its mover has taken it.
+ * A point given in the vehicle frame lands through this where the build's cells and picks put it.
+ */
+export const buildFramePose = (vehicles: VehicleInstances, blockSize: number, vehicleId: number): RigidPose => {
+  const vehicle = vehicles.get(vehicleId);
+  if (!vehicle) {
+    throw new Error(`Unknown vehicle ${vehicleId}`);
+  }
+  const placed = vehicleFramePose(placedFrame(vehicle, blockSize));
+  const carried = vehicles.carried(vehicleId)?.pose;
+  return carried ? composePoses(carried, placed) : placed;
+};
+
 /** A vehicle's fittings placed in its own frame, and that frame in the world, from which any pose of its parts is read. */
 interface VehicleRig {
   readonly vehicle: VehicleInstance;
@@ -217,11 +238,7 @@ const rigVehicle = (
   carried,
   placed: placedFittings(registry, vehicle),
   stowed: vehicle.fittings.map((fitting) => stowedBodies(registry, fitting)),
-  frame: {
-    position: vehicle.origin.map((value) => value * blockSize) as Vec3,
-    yaw: yawForFacing(vehicle.facing),
-    mirror: false,
-  },
+  frame: placedFrame(vehicle, blockSize),
 });
 
 /** One part held part of the way along its motion: `clock` 0 shut, 1 open. */
