@@ -75,9 +75,7 @@ describe('a through road', () => {
     expect(sides[0]).toBeDefined();
     expect(sides[1]).toBe(OPPOSITE[sides[0]!]);
     expect([through.points[0], through.points.at(-1)]).toEqual(record.exits);
-  });
-
-  it('passes layout validation with its ends on the bounds', () => {
+    // Its ends on the bounds pass layout validation.
     expect(authoredLayoutIssues(layout, registry).filter(([at]) => at.startsWith('.tracks'))).toEqual([]);
   });
 

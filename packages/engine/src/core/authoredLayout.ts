@@ -39,10 +39,10 @@ const insideLayout = (bounds: Rect, [x, z]: LayoutPoint, inset = 0): boolean =>
 const HEAD_ON_TOLERANCE = 1e-6;
 
 /**
- * Whether a track's point is an end that meets a side of the bounds head-on: it lies on that side, a half-width clear
- * of the sides across it, and its last run leaves straight inward. Such an end's surface reaches only along the side
- * from it, so the surface stays on the land, and a road may leave the land there; every other point keeps its
- * half-width inside the bounds.
+ * Whether a track's point is an end where the road leaves the land: it lies on a side of the bounds, a half-width
+ * clear of the sides across it, and its last run leaves straight inward. The road then keeps its full width on the
+ * land up to the edge, and only its end's rounded cap lies past it, off the land; a slanted end would cut its width
+ * across the edge. Every other point keeps its half-width inside the bounds.
  */
 const endsHeadOn = (
   bounds: Rect,
