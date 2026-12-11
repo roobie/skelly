@@ -80,6 +80,40 @@ describe('the ground under a road on a hillside', () => {
   });
 });
 
+describe('two roads whose shoulders meet on a hillside', () => {
+  // A track forks off the road and climbs away up the flank, so near the fork each column lies within both shoulders,
+  // below one road's shelf and above the other's.
+  const fork = createAuthoredGround(
+    data([
+      road,
+      {
+        points: [
+          [ROAD_X, 100],
+          [ROAD_X + 20, 160],
+        ],
+        width: 2.5,
+        surface: undefined,
+      },
+    ]),
+  );
+
+  it('leaves no step past a block between neighbouring columns', () => {
+    const [x0, x1] = [Math.floor((ROAD_X - 12) / BLOCK), Math.floor((ROAD_X + 30) / BLOCK)];
+    const [z0, z1] = [Math.floor(90 / BLOCK), Math.floor(170 / BLOCK)];
+    const steep: string[] = [];
+    for (let x = x0; x < x1; x++) {
+      for (let z = z0; z < z1; z++) {
+        const here = fork.height(x, z, 0);
+        const step = Math.max(Math.abs(fork.height(x + 1, z, 0) - here), Math.abs(fork.height(x, z + 1, 0) - here));
+        if (step > 1) {
+          steep.push(`${x},${z} steps ${step} blocks`);
+        }
+      }
+    }
+    expect(steep).toEqual([]);
+  });
+});
+
 describe('ground a road levels that something else holds', () => {
   // A building's outline and a spawn, each standing on the road's east half, where levelling would lower the hillside.
   const outline = { x0: ROAD_X + 1, z0: 120, x1: ROAD_X + 3, z1: 124 };

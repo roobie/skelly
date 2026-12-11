@@ -114,17 +114,28 @@ export function createAuthoredGround(data: AuthoredGroundData) {
     return Math.min(buildingWeight(noiseBuildings.in(cx, cz), xm, zm), spawnWeight(noiseSpawns.in(cx, cz), xm, zm));
   };
   /**
-   * The profile levelled across the nearest track to its centreline: the profile at the track's nearest point on the
-   * surface, blending back to the column's own over the shoulder, so a road on a hillside is a cut shelf, not a tilted
-   * strip. A lot's or a spawn's ground keeps its profile, as it keeps off noise.
+   * The profile levelled across the tracks to their centrelines: the profile at a track's nearest point on the surface,
+   * blending back to the column's own over the shoulder, so a road on a hillside is a cut shelf, not a tilted strip.
+   * Where shoulders overlap, at a junction, between close roads or inside a bend, the shelf is the mean of each
+   * segment's centreline weighted by its pull: taking only the nearest one would jump between two heights where the
+   * nearest changes, a ledge no walker climbs. A lot's or a spawn's ground keeps its profile, as it keeps off noise.
    */
   const levelled = (profile: number, xm: number, zm: number, held: number): number => {
-    const near = ways.nearest(xm, zm, tracks.length);
-    if (!near || near.clearance >= topography.roadShoulderMetres || held === 0) {
+    if (held === 0) {
       return profile;
     }
-    const centre = shaped.height(near.at, profile);
-    return profile + (centre - profile) * (1 - shoulderWeight(near.clearance)) * held;
+    let pull = 0;
+    let total = 0;
+    let sum = 0;
+    ways.eachNear(xm, zm, tracks.length, (at, clearance) => {
+      const weight = clearance >= topography.roadShoulderMetres ? 0 : 1 - shoulderWeight(clearance);
+      if (weight > 0) {
+        pull = Math.max(pull, weight);
+        total += weight;
+        sum += weight * shaped.height(at, profile);
+      }
+    });
+    return total === 0 ? profile : profile + (sum / total - profile) * pull * held;
   };
   /** One steps way with its climb worked out: treads rise a block each from the connection's ground to the door. */
   interface Flight {
