@@ -72,7 +72,7 @@ const ownerState = (inventory: Inventory): string =>
     inventory.version,
     inventory.entities.version,
     inventory.entities.standing,
-    inventory.vehicles.version,
+    inventory.vehicles.revision,
     inventory.foodClock(),
   ]);
 

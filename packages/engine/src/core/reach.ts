@@ -306,9 +306,8 @@ const reachableVehicleContainers = (player: ReachPlayer): ReachVehicleContainer[
 interface Cached {
   inventoryVersion: number;
   entityVersion: number;
-  vehicleVersion: number;
-  /** A moving build comes into reach and leaves it without a revision. */
-  vehicleMotion: number;
+  /** Moves with every change of a build, a moving build's step among them, which carries it into reach or out. */
+  vehicleRevision: number;
   obstacleVersion: number | undefined;
   blockSize: number;
   /** Piles are measured from the feet, not the chest, so the feet are a key of their own. */
@@ -330,8 +329,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
     previous &&
     previous.inventoryVersion === inventory.version &&
     previous.entityVersion === inventory.entities.version &&
-    previous.vehicleVersion === inventory.vehicles.version &&
-    previous.vehicleMotion === inventory.vehicles.motion &&
+    previous.vehicleRevision === inventory.vehicles.revision &&
     previous.obstacleVersion === player.obstacles?.version &&
     previous.blockSize === blockSize &&
     previous.position.every((value, axis) => value === position[axis]) &&
@@ -407,8 +405,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
   snapshots.set(player, {
     inventoryVersion: inventory.version,
     entityVersion: inventory.entities.version,
-    vehicleVersion: inventory.vehicles.version,
-    vehicleMotion: inventory.vehicles.motion,
+    vehicleRevision: inventory.vehicles.revision,
     obstacleVersion: player.obstacles?.version,
     blockSize,
     position: [position[0], position[1], position[2]],

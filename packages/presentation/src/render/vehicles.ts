@@ -235,7 +235,7 @@ export class VehicleMeshes {
    */
   sync({ vehicles, version }: Pick<Inventory, 'vehicles' | 'version'>, time: number): void {
     if (this.occupied?.vehicles !== vehicles) {
-      this.occupied = { vehicles, light: new VehicleOccupancy(this.registry, vehicles, this.blockSize, 'light') };
+      this.occupied = { vehicles, light: VehicleOccupancy.of(this.registry, vehicles, this.blockSize, 'light') };
     }
     this.modelsLoaded = this.models.version !== this.modelsSeen;
     this.modelsSeen = this.models.version;

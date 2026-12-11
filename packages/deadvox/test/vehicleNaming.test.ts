@@ -147,7 +147,7 @@ describe('vehicle site and build names', () => {
     const now = () => ({
       state: inventory.snapshotState(),
       vehicles: inventory.vehicles.snapshotState(),
-      versions: [inventory.version, inventory.vehicles.version],
+      versions: [inventory.version, inventory.vehicles.revision],
     });
     const before = now();
     // Each read on its own, so two writes that undo each other cannot hide.

@@ -4,7 +4,8 @@ import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
 import { planVehicleRemovalPiles } from './furnitureMove.ts';
 import type { Inventory, VehicleTransfer } from './inventory.ts';
-import { projectBuild, VehicleOccupancy } from './vehicleProjection.ts';
+import { VehicleOccupancy } from './vehicleOccupancy.ts';
+import { projectBuild } from './vehicleProjection.ts';
 
 interface RemovalContext {
   readonly terrain: CanonicalTerrain;
@@ -54,7 +55,7 @@ const attemptRemoval = (context: RemovalContext, request: VehicleTransfer): stri
   } catch {
     return coreMessage(inventory.registry, 'partSupportsOthers');
   }
-  const occupancy = new VehicleOccupancy(inventory.registry, after.vehicles, blockSize);
+  const occupancy = VehicleOccupancy.of(inventory.registry, after.vehicles, blockSize);
   const plan = planVehicleRemovalPiles(
     {
       inventory,
