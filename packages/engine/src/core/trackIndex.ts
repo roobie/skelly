@@ -83,6 +83,30 @@ export class TrackSegments {
   }
 
   /**
+   * The point on the nearest track below `limit` and its clearance there (its distance past the track's half-width);
+   * undefined when no segment of one is filed in the point's column. Exact within `reach`: past it a nearer segment
+   * may sit in another column.
+   */
+  nearest(x: number, z: number, limit: number): { at: [number, number]; clearance: number } | undefined {
+    let best: { at: [number, number]; clearance: number } | undefined;
+    for (const { track, a, b, halfWidth } of this.index.in(Math.floor(x / this.span), Math.floor(z / this.span))) {
+      if (track >= limit) {
+        break;
+      }
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const length2 = dx * dx + dz * dz;
+      const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / length2));
+      const at: [number, number] = [a[0] + t * dx, a[1] + t * dz];
+      const clearance = Math.hypot(x - at[0], z - at[1]) - halfWidth;
+      if (!best || clearance < best.clearance) {
+        best = { at, clearance };
+      }
+    }
+    return best;
+  }
+
+  /**
    * The least of `weigh` over every track's clearance at the point (its distance past the track's half-width), starting
    * from 1. `weigh` must return 1 for any clearance beyond `reach`: a track with no segment in the point's column, or
    * whose nearest segment lies outside it, is that far away.

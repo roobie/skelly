@@ -1,44 +1,11 @@
 import type { Vec3 } from './coords.ts';
 import type { ActorDef } from './schema.ts';
-import { actorBodyDimensions } from './spawnClearance.ts';
+import { footprintReach, footprintsTouch, type SpawnFootprint, spawnFootprint } from './spawnClearance.ts';
 
 export interface HordeKind {
   readonly type: ActorDef;
   readonly count: number;
 }
-
-/** One placed or candidate member's footprint, in blocks about its centre. */
-interface Footprint {
-  readonly x: number;
-  readonly z: number;
-  readonly halfWidth: number;
-  readonly halfDepth: number;
-  /** A fused mass collides as its own shape turned to its facing; every other body collides as an unturned box. */
-  readonly turned: boolean;
-}
-
-/** How far a turned body can reach from its centre: its box's half diagonal, whichever way it faces. */
-const reach = ({ halfWidth, halfDepth }: Footprint): number => Math.hypot(halfWidth, halfDepth);
-
-/**
- * Whether two members could touch, judged as they collide (`src/core/physics.ts`, `overlapsBody`): two unturned
- * bodies as boxes, a turned one by its reach against the other's box, and two turned ones by their reaches.
- */
-const touches = (one: Footprint, other: Footprint): boolean => {
-  if (one.turned && other.turned) {
-    return Math.hypot(one.x - other.x, one.z - other.z) < reach(one) + reach(other);
-  }
-  if (one.turned || other.turned) {
-    const [circle, box] = one.turned ? [one, other] : [other, one];
-    const nearestX = Math.min(Math.max(circle.x, box.x - box.halfWidth), box.x + box.halfWidth);
-    const nearestZ = Math.min(Math.max(circle.z, box.z - box.halfDepth), box.z + box.halfDepth);
-    return Math.hypot(circle.x - nearestX, circle.z - nearestZ) < reach(circle);
-  }
-  return (
-    Math.abs(one.x - other.x) < one.halfWidth + other.halfWidth &&
-    Math.abs(one.z - other.z) < one.halfDepth + other.halfDepth
-  );
-};
 
 /**
  * Member offsets, in blocks from the release centre, for every kind of one release, in the order the kinds are
@@ -57,13 +24,9 @@ export const hordeSpread = (kinds: readonly HordeKind[], blockSize: number): Vec
     innerMetres = Math.max(innerMetres, type.agent.hordeSpacing.innerMetres);
     stepMetres = Math.max(stepMetres, type.agent.hordeSpacing.stepMetres);
   }
-  const bodies = kinds.map(({ type }) => {
-    const { halfWidth, halfDepth } = actorBodyDimensions(type, blockSize);
-    return { halfWidth, halfDepth: halfDepth ?? halfWidth, turned: type.model === 'fused-mass' };
-  });
-  const sizes = bodies.map((body) => reach({ ...body, x: 0, z: 0 }));
+  const sizes = kinds.map(({ type }) => footprintReach(spawnFootprint(type, blockSize, 0, 0)));
   const order = kinds.map((_, index) => index).sort((left, right) => sizes[right]! - sizes[left]! || left - right);
-  const placed: Footprint[] = [];
+  const placed: SpawnFootprint[] = [];
   const offsets: Vec3[][] = kinds.map(() => []);
   let point = 0;
   for (const kind of order) {
@@ -73,8 +36,8 @@ export const hordeSpread = (kinds: readonly HordeKind[], blockSize: number): Vec
       point += 1;
       const x = (Math.cos(angle) * distanceMetres) / blockSize;
       const z = (Math.sin(angle) * distanceMetres) / blockSize;
-      const member = { ...bodies[kind]!, x, z };
-      if (placed.some((other) => touches(member, other))) {
+      const member = spawnFootprint(kinds[kind]!.type, blockSize, x, z);
+      if (placed.some((other) => footprintsTouch(member, other))) {
         continue;
       }
       placed.push(member);

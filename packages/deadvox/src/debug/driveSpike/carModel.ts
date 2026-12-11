@@ -2,6 +2,8 @@ import type { Registry } from '@skelly/engine/content';
 import {
   type AntiRollBar,
   assembledBuild,
+  brakesOf,
+  buildDrive,
   type DrivePlan,
   drivePlanOf,
   type PlacedFitting,
@@ -10,6 +12,7 @@ import {
   suspensionOf,
   type VehicleInstance,
   type VehicleTyre,
+  type WheelBrake,
   yawForFacing,
 } from '@skelly/engine/vehicles';
 
@@ -71,6 +74,8 @@ export interface CarModel {
   readonly beams: readonly SuspensionBeam[];
   /** The anti-roll bars its axles carry across pairs of wheels, indexed into `wheels`, as stiff as their parts state. */
   readonly bars: readonly AntiRollBar[];
+  /** What its braked parts hold each wheel back with, indexed like `wheels`; a wheel on no such part is unbraked. */
+  readonly brakes: readonly WheelBrake[];
 }
 
 /** Where a parked build stands: the vehicle frame's origin in metres and its turn about up. */
@@ -155,7 +160,7 @@ export const laidTrack = (wrapped: readonly WheelFitting[], bandMassKg: number):
 export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarModel => {
   const { fittings: placed, massKg, centreOfMass, inertiaDiagonal } = assembledBuild(registry, vehicle);
   const steered = resting(placed, 'steered');
-  const drive = drivePlanOf(placed);
+  const drive = drivePlanOf(buildDrive(vehicle, placed));
   const legOf = (id: string): number | undefined => {
     const leg = drive?.legs.findIndex(({ carries }) => carries.has(id));
     return leg === undefined || leg < 0 ? undefined : leg;
@@ -201,8 +206,9 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     return [{ track, bandMetres, rims, x: mean(rims.map(({ axle }) => axle[0])) }];
   });
   const middle = mean(runs.map(({ x }) => x));
-  const tracked = runs.flatMap(({ track, bandMetres, rims, x }) =>
-    laidTrack(
+  const bands = runs.map(({ track, bandMetres, rims, x }) => ({
+    track,
+    stations: laidTrack(
       rims.map((rim) => ({
         ...rim,
         rollingRadiusMetres: rim.rollingRadiusMetres + bandMetres,
@@ -212,9 +218,15 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
       })),
       track.massKg,
     ),
-  );
+  }));
   const runningGear = new Set([...tracks.map(({ id }) => id), ...trackOf.keys()]);
-  const wheels = [...wheelsOn(undefined), ...tracked];
+  const roadWheels = wheelsOn(undefined);
+  const wheels = [...roadWheels, ...bands.flatMap(({ stations }) => stations)];
+  // A road wheel turns on its own; everything a band runs under turns with the band.
+  const turning = [
+    ...roadWheels.map(({ fittingId }) => fittingId),
+    ...bands.flatMap(({ track, stations }) => stations.map(() => track.id)),
+  ];
   const { beams, bars } = suspensionOf(placed, wheels);
   return {
     massKg,
@@ -228,6 +240,7 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     drive,
     beams,
     bars,
+    brakes: brakesOf(placed, turning),
   };
 };
 

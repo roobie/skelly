@@ -47,6 +47,11 @@ const Watts = pipe(NonNegative, exact(POWER_UNITS.rate));
 const Efficiency = pipe(Positive, maxValue(1), exact(POWER_UNITS.efficiency));
 const Identity = pipe(string(), nonEmpty());
 const common = { id: Identity, priority: pipe(number(), finite()) };
+/**
+ * What a source sounds like while it produces, and how far an actor of hearing 1 hears it; without one it is silent.
+ * Its output never scales it (`packages/deadvox/docs/holdout.md`, "Waves and attention").
+ */
+const hum = optional(strictObject({ sound: Id, radiusMetres: Positive }));
 
 export const PowerDeviceSchema = variant('kind', [
   strictObject({
@@ -54,6 +59,7 @@ export const PowerDeviceSchema = variant('kind', [
     kind: literal('generator'),
     outputWatts: Watts,
     burnLitresPerGameHour: pipe(Positive, exact(POWER_UNITS.rate)),
+    hum,
   }),
   strictObject({
     ...common,
@@ -75,11 +81,7 @@ export const PowerDeviceSchema = variant('kind', [
     ...common,
     kind: literal('inexhaustible'),
     outputWatts: Watts,
-    /**
-     * What the module sounds like while it produces, and how far an actor of hearing 1 hears it; without one it is
-     * silent. Its output never scales it (`packages/deadvox/docs/holdout.md`, "Waves and attention").
-     */
-    hum: optional(strictObject({ sound: Id, radiusMetres: Positive })),
+    hum,
   }),
   strictObject({ ...common, kind: literal('consumer'), demandWatts: Watts }),
   strictObject({ ...common, kind: literal('switch') }),

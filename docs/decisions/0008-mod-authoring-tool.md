@@ -24,10 +24,13 @@ the schema's transitive neutral thing-core contract is not a direct geometry-too
 The thing and gun authoring tools own geometry and model export; this tool links their outputs.
 
 The tool writes Jsonnet, following `docs/jsonnet.md`, "Jsonnet authoring", rather than
-inventing a project language or maintaining separate repository and browser authoring
-formats. Compilation produces the game's admitted data, not a second content contract.
+inventing a project language. Compilation produces the game's admitted data, not a second content contract.
 Browser evaluation is a dependency of editing, not permission to save unevaluable source;
-#801 owns browser Jsonnet support and imports of bundled sources.
+#801 owns browser Jsonnet support and imports of bundled sources. The tool keeps Jsonnet
+although first-party content is TypeScript: the browser must evaluate an unknown author's
+source, which Jsonnet does safely and TypeScript does not; see
+`docs/decisions/0011-typescript-content.md`, "Reasons". How the tool changes first-party
+TypeScript content stays open on #2536.
 
 ### Loader authority and editing
 

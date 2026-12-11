@@ -1,13 +1,24 @@
-// Holdout's large sites as a seed composes them: each compound takes one whole fill cell, is shut with its gates
-// closed, closes each barrier inside it but at its openings, and has every building reachable through each gate
-// alone; and each great prize stands once in every run, in its large site. Why a large site is a compound:
-// `docs/holdout.md`, "Large sites".
+// Holdout's large sites: each compound is shut with its gates closed, closes each barrier inside it but at its
+// openings, and has every building reachable through each gate alone; each takes one whole fill cell of the land a
+// seed composes; and each great prize stands once in every run, in its large site, and ranks a tier above the site's
+// other buildings. Why a large site is a compound: `docs/holdout.md`, "Large sites".
 import { buildingFootprint, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
-import type { CompoundAskDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
-import { turned } from '@skelly/engine/internal/core/templates.ts';
+import { LOOT_TIERS, withLootDepth } from '@skelly/engine/internal/core/loot.ts';
+import { askPools, askTemplates } from '@skelly/engine/internal/core/scenarioComposition.ts';
+import type { ComposedSiteDef, CompoundAskDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
+import type { MapAssemblyDef, MapPoolDef } from '@skelly/engine/internal/core/schema.ts';
+import {
+  type CompiledTemplate,
+  compileAssembly,
+  compileMapPiece,
+  compileTemplate,
+  kitSlotChoices,
+  turned,
+} from '@skelly/engine/internal/core/templates.ts';
 import { describe, expect, it } from 'vitest';
 import { startupContent } from './baseRegistry.ts';
+import { sweepGroup } from './sweeps.ts';
 
 /** Blocks per metre. */
 const PER_METRE = 2;
@@ -26,18 +37,56 @@ const scenario = (() => {
 })();
 const compounds = scenario.asks.filter((ask): ask is CompoundAskDef => ask.kind === 'compound');
 
-const layouts = new Map<number, ReturnType<typeof composeLayout>>();
-/** The seed's whole land, composed once for every compound walked in it. */
-const composedLand = (seed: number) => {
-  if (!layouts.has(seed)) {
-    layouts.set(seed, composeLayout(seed, registry, scenario));
-  }
-  return layouts.get(seed)!;
+type Composed = ReturnType<typeof composeLayout>;
+/** Composes a seed's land for a compound, once per seed and land. */
+type Land = (ask: CompoundAskDef, seed: number) => Composed;
+
+const memo = (compose: (ask: CompoundAskDef, seed: number) => Composed): Land => {
+  const done = new Map<string, Composed>();
+  return (ask, seed) => {
+    const key = `${ask.id}:${seed}`;
+    if (!done.has(key)) {
+      done.set(key, compose(ask, seed));
+    }
+    return done.get(key)!;
+  };
 };
 
+/** The seed's whole Holdout land, composed once for every compound walked in it. */
+const wholeLand = memo((_ask, seed) => composeLayout(seed, registry, scenario));
+
+/** Cells along each side of a plan's land: enough that some cell and turn give the plan a gate opening onto land. */
+const PLAN_LAND_CELLS = 3;
+
+/**
+ * The compound alone in one cell of a small flat land of Holdout's grid, its start at its gate: the plan as a seed
+ * places and turns it, without composing the whole land. The land is more than its one cell because the game refuses a
+ * plan whose every gate opens off the land, and a one-cell land puts every gate at its edge. Its walks read only its
+ * own children, so the rest of the land changes none of them.
+ */
+const planLand = memo((ask, seed) => {
+  const { x0, z0 } = scenario.bounds;
+  const span = PLAN_LAND_CELLS * ask.cellMetres;
+  const site: ComposedSiteDef = {
+    ...scenario,
+    bounds: { x0, z0, x1: x0 + span, z1: z0 + span },
+    relief: undefined,
+    woodlands: [],
+    start: { ask: ask.id, stand: 'door' },
+    asks: [{ ...ask, distance: undefined }],
+    links: [],
+    anchors: [],
+    population: { ...scenario.population, roaming: [] },
+    eventRules: [],
+    waves: undefined,
+    guarantee: {},
+  };
+  return composeLayout(seed, registry, site);
+});
+
 /** One compound as the seed placed it: its record and its children's layout buildings. */
-const composed = (ask: CompoundAskDef, seed: number) => {
-  const { layout, composition } = composedLand(seed);
+const composed = (land: Land, ask: CompoundAskDef, seed: number) => {
+  const { layout, composition } = land(ask, seed);
   const record = composition.compounds.find((compound) => compound.ask === ask.id);
   if (!record) {
     throw new Error(`seed ${seed} placed no ${ask.id}`);
@@ -53,9 +102,9 @@ type Parity = 'as authored or a half turn' | 'a quarter turn off';
 const PARITIES: readonly Parity[] = ['as authored or a half turn', 'a quarter turn off'];
 
 /** The compound of the first seed whose plan stands in a turn of the given parity, found when a case first asks. */
-const turnedBy = (ask: CompoundAskDef, parity: Parity) => {
+const turnedBy = (land: Land, ask: CompoundAskDef, parity: Parity) => {
   for (let seed = 1; seed <= SEARCH; seed++) {
-    const world = composed(ask, seed);
+    const world = composed(land, ask, seed);
     if (world.record.turn % 2 === PARITIES.indexOf(parity)) {
       return world;
     }
@@ -267,11 +316,12 @@ it('Holdout asks for its large sites as compounds', () => {
   expect(compounds.length, 'the case table below walks every compound Holdout asks for').toBeGreaterThan(0);
 });
 
-describe.each(compounds.flatMap((ask) => PARITIES.map((parity) => [ask.id, parity, ask] as const)))(
-  'Holdout compound %s, %s',
-  (_, parity, ask) => {
+const CASES = compounds.flatMap((ask) => PARITIES.map((parity) => [ask.id, parity, ask] as const));
+
+sweepGroup('Holdout compounds in the land a seed composes', () => {
+  describe.each(CASES)('Holdout compound %s, %s', (_, parity, ask) => {
     it('takes one whole fill cell, its children inside its rectangle, and the fill builds nothing else there', () => {
-      const { composition, record, children } = turnedBy(ask, parity);
+      const { composition, record, children } = turnedBy(wholeLand, ask, parity);
       const { cellMetres } = ask;
       const column = Math.floor((record.rect.x0 - scenario.bounds.x0) / cellMetres);
       const row = Math.floor((record.rect.z0 - scenario.bounds.z0) / cellMetres);
@@ -288,77 +338,124 @@ describe.each(compounds.flatMap((ask) => PARITIES.map((parity) => [ask.id, parit
       const cells = composition.fills.flatMap(({ cells: filled }) => filled);
       expect(cells.find((cell) => cell.column === column && cell.row === row)?.outcome).toBe('held');
     });
+  });
+});
 
-    it('has more than one way in, and with every gate shut a walker outside reaches no cell of its plan', () => {
-      const world = turnedBy(ask, parity);
-      const { record } = world;
-      expect(record.gates.length, 'the compound has more than one way in').toBeGreaterThan(1);
-      const shut = walkGrid(world, 'none');
-      const reached = shut.reach(shut.outside);
-      const { x0, z0, x1, z1 } = record.rect;
-      const breaches: string[] = [];
-      for (let z = z0 * PER_METRE; z < z1 * PER_METRE; z++) {
-        for (let x = x0 * PER_METRE; x < x1 * PER_METRE; x++) {
-          if (reached(x, z)) {
-            breaches.push(`${x / PER_METRE},${z / PER_METRE}`);
-          }
+describe.each(CASES)("Holdout compound %s's plan, %s", (_, parity, ask) => {
+  it('has more than one way in, and with every gate shut a walker outside reaches no cell of its plan', () => {
+    const world = turnedBy(planLand, ask, parity);
+    const { record } = world;
+    expect(record.gates.length, 'the compound has more than one way in').toBeGreaterThan(1);
+    const shut = walkGrid(world, 'none');
+    const reached = shut.reach(shut.outside);
+    const { x0, z0, x1, z1 } = record.rect;
+    const breaches: string[] = [];
+    for (let z = z0 * PER_METRE; z < z1 * PER_METRE; z++) {
+      for (let x = x0 * PER_METRE; x < x1 * PER_METRE; x++) {
+        if (reached(x, z)) {
+          breaches.push(`${x / PER_METRE},${z / PER_METRE}`);
         }
       }
-      expect(breaches.slice(0, 8), 'cells of the plan a walker reaches with every gate shut').toEqual([]);
-    });
+    }
+    expect(breaches.slice(0, 8), 'cells of the plan a walker reaches with every gate shut').toEqual([]);
+  });
 
-    it('closes each barrier inside its perimeter everywhere but at its openings', () => {
-      const world = turnedBy(ask, parity);
-      const inner = barriers(world).filter(({ perimeter }) => !perimeter);
-      expect(inner.length, 'the compound has a barrier inside its perimeter').toBeGreaterThan(0);
-      const gate = world.record.gates[0]!;
-      const start = outsideGate(gate);
-      for (const { pieces, extent } of inner) {
-        const openings = pieces.filter(opensThrough);
-        const within = (reached: (x: number, z: number) => boolean) => {
-          const found: string[] = [];
-          for (let z = extent.z0; z < extent.z1; z++) {
-            for (let x = extent.x0; x < extent.x1; x++) {
-              if (reached(x, z)) {
-                found.push(`${x / PER_METRE},${z / PER_METRE}`);
-              }
+  it('closes each barrier inside its perimeter everywhere but at its openings', () => {
+    const world = turnedBy(planLand, ask, parity);
+    const inner = barriers(world).filter(({ perimeter }) => !perimeter);
+    expect(inner.length, 'the compound has a barrier inside its perimeter').toBeGreaterThan(0);
+    const gate = world.record.gates[0]!;
+    const start = outsideGate(gate);
+    for (const { pieces, extent } of inner) {
+      const openings = pieces.filter(opensThrough);
+      const within = (reached: (x: number, z: number) => boolean) => {
+        const found: string[] = [];
+        for (let z = extent.z0; z < extent.z1; z++) {
+          for (let x = extent.x0; x < extent.x1; x++) {
+            if (reached(x, z)) {
+              found.push(`${x / PER_METRE},${z / PER_METRE}`);
             }
           }
-          return found;
-        };
-        const names = pieces.map(({ origin }) => origin.child).join(', ');
-        expect(openings.length, `${names} is more than its openings`).toBeLessThan(pieces.length);
-        expect(within(walkGrid(world, gate).reach(start)).length, `a walker gets inside ${names}`).toBeGreaterThan(0);
-        expect(
-          within(walkGrid(world, gate, openings).reach(start)).slice(0, 8),
-          `cells inside ${names} a walker reaches with its openings shut`,
-        ).toEqual([]);
-      }
-    });
+        }
+        return found;
+      };
+      const names = pieces.map(({ origin }) => origin.child).join(', ');
+      expect(openings.length, `${names} is more than its openings`).toBeLessThan(pieces.length);
+      expect(within(walkGrid(world, gate).reach(start)).length, `a walker gets inside ${names}`).toBeGreaterThan(0);
+      expect(
+        within(walkGrid(world, gate, openings).reach(start)).slice(0, 8),
+        `cells inside ${names} a walker reaches with its openings shut`,
+      ).toEqual([]);
+    }
+  });
 
-    it('lets a walker through each gate alone to every building entrance', () => {
-      const world = turnedBy(ask, parity);
-      const { record, children } = world;
-      const entrances = children
-        .filter(({ origin }) => origin.part === 'building')
-        .map(({ building, origin }) => {
-          const { template, origin: at, turn } = placementOf(registry, building);
-          const entrance = template.access?.entrance;
-          expect(entrance, `building ${origin.child} has an entrance`).toBeDefined();
-          const [u, v] = turned(template.size, turn, entrance![0], entrance![2]);
-          return { child: origin.child, cell: [at[0] + u, at[2] + v] as [number, number] };
-        });
-      expect(entrances.length, 'the compound has buildings').toBeGreaterThan(1);
-      for (const gate of record.gates) {
-        // Every other gate shut, so no walker comes round through another.
-        const reached = walkGrid(world, gate).reach(outsideGate(gate));
-        for (const { child, cell } of entrances) {
-          expect(reached(...cell), `${child} from ${gate.child}`).toBe(true);
+  it('lets a walker through each gate alone to every building entrance', () => {
+    const world = turnedBy(planLand, ask, parity);
+    const { record, children } = world;
+    const entrances = children
+      .filter(({ origin }) => origin.part === 'building')
+      .map(({ building, origin }) => {
+        const { template, origin: at, turn } = placementOf(registry, building);
+        const entrance = template.access?.entrance;
+        expect(entrance, `building ${origin.child} has an entrance`).toBeDefined();
+        const [u, v] = turned(template.size, turn, entrance![0], entrance![2]);
+        return { child: origin.child, cell: [at[0] + u, at[2] + v] as [number, number] };
+      });
+    expect(entrances.length, 'the compound has buildings').toBeGreaterThan(1);
+    for (const gate of record.gates) {
+      // Every other gate shut, so no walker comes round through another.
+      const reached = walkGrid(world, gate).reach(outsideGate(gate));
+      for (const { child, cell } of entrances) {
+        expect(reached(...cell), `${child} from ${gate.child}`).toBe(true);
+      }
+    }
+  });
+});
+
+type Registry = typeof registry;
+
+/**
+ * Every way `asks` can place one of `prizes` other than by naming it: a row of a pool an ask draws from, or a slot of
+ * any building they place, followed down through nested assemblies, each with the path that reaches it.
+ */
+const unnamedPlacements = (
+  content: Registry,
+  asks: readonly ComposedSiteDef['asks'][number][],
+  prizes: ReadonlySet<string>,
+): string[] => {
+  const found: string[] = [];
+  const walked = new Set<string>();
+  const walkSlots = (id: string, via: string) => {
+    if (walked.has(id)) {
+      return;
+    }
+    walked.add(id);
+    for (const slot of content.mapAssemblies.get(id)?.slots ?? []) {
+      for (const { ref } of kitSlotChoices(content, slot)) {
+        if (ref.kind === 'assembly') {
+          reach(ref.id, `${via} > ${id} slot ${slot.id}`);
         }
       }
-    });
-  },
-);
+    }
+  };
+  const reach = (id: string, via: string) => {
+    if (prizes.has(id)) {
+      found.push(`${via}: ${id}`);
+    }
+    walkSlots(id, via);
+  };
+  for (const ask of asks) {
+    for (const template of askTemplates(ask)) {
+      walkSlots(template, `ask ${ask.id}`);
+    }
+    for (const pool of askPools(ask)) {
+      for (const { ref } of content.mapPools.get(pool)?.choices ?? []) {
+        reach(ref.id, `ask ${ask.id} pool ${pool}`);
+      }
+    }
+  }
+  return found;
+};
 
 /** The land's great prizes, each by the brief its buildings answer. */
 const PRIZES = [
@@ -366,18 +463,43 @@ const PRIZES = [
   { prize: 'the armoury', brief: 'armoury' },
 ] as const;
 
+/** A compound child's template, or each one its pool may draw, compiled. */
+const childTemplates = ({ template, pool }: CompoundAskDef['children'][number]): CompiledTemplate[] => {
+  const ids = template === undefined ? registry.mapPools.get(pool!)!.choices.map(({ ref }) => ref.id) : [template];
+  return ids.map((id) => {
+    const assembly = registry.mapAssemblies.get(id);
+    if (assembly) {
+      return compileAssembly(registry, assembly, { seed: 1, siteId: 'holdout' });
+    }
+    const piece = registry.mapPieces.get(id);
+    return piece ? compileMapPiece(registry, piece) : compileTemplate(registry, registry.templates.get(id)!);
+  });
+};
+
+/**
+ * The highest tier rank of any container or ground loot point of the template, placed as Holdout places it:
+ * in the land's tier, but where a range the template hands down reaches the point
+ * (`packages/engine/src/core/authoredPlacement.ts`, `placementOf`).
+ */
+const deepestRank = (template: CompiledTemplate): number =>
+  Math.max(
+    -1,
+    ...[
+      ...template.pieces.filter(({ furniture }) => registry.furniture.get(furniture)?.container !== undefined),
+      ...(template.groundLoot ?? []),
+    ].map(({ lootDepth }) => LOOT_TIERS.indexOf(withLootDepth(scenario.lootContext, lootDepth).tier)),
+  );
+
 describe.each(PRIZES)('$prize', ({ brief }) => {
   /** The prize's assemblies, the ones that answer its brief. */
   const prizes = new Set(
     [...registry.mapAssemblies.values()].filter((assembly) => assembly.brief === brief).map(({ id }) => id),
   );
 
-  it('is in no map pool, so no draw ever adds one', () => {
+  it('stands in no pool Holdout draws from and no slot of what it places, so nothing but its ask adds one', () => {
     expect(prizes.size, 'some assembly answers the prize').toBeGreaterThan(0);
-    const drawn = [...registry.mapPools.values()].flatMap(({ id, choices }) =>
-      choices.filter(({ ref }) => prizes.has(ref.id)).map(({ ref }) => `${id}: ${ref.id}`),
-    );
-    expect(drawn).toEqual([]);
+    expect(scenario.asks.flatMap(askPools).length, 'Holdout draws from some pool').toBeGreaterThan(0);
+    expect(unnamedPlacements(registry, scenario.asks, prizes)).toEqual([]);
   });
 
   it('is named by exactly one ask, as a child of a large site, so every run holds one', () => {
@@ -392,4 +514,51 @@ describe.each(PRIZES)('$prize', ({ brief }) => {
     });
     expect(named, 'the asks that name the prize').toEqual([expect.objectContaining({ kind: 'compound' })]);
   });
+
+  it('ranks a tier above any other building of its large site, so it stays the find worth the crossing', () => {
+    const site = compounds.find(({ children }) => children.some(({ template }) => prizes.has(template ?? '')))!;
+    const ranks = site.children.map((child) => ({
+      id: child.id,
+      prize: prizes.has(child.template ?? ''),
+      rank: Math.max(...childTemplates(child).map(deepestRank)),
+    }));
+    const top = Math.max(...ranks.filter(({ prize }) => prize).map(({ rank }) => rank));
+    expect(top, 'the prize holds loot').toBeGreaterThanOrEqual(0);
+    expect(ranks.filter((child) => !child.prize && child.rank >= top).map(({ id }) => id)).toEqual([]);
+  });
+});
+
+it('finds a prize a drawn building holds through nested slots, by choice and by slot pool', () => {
+  const prize = [...registry.mapAssemblies.values()].find((assembly) => assembly.brief === PRIZES[0].brief)!;
+  const shell = [...registry.mapAssemblies.values()].find((assembly) => assembly.brief === undefined)!;
+  const slot = { id: 'nested', at: [0, 0, 0] as [number, number, number], size: shell.size, turn: 0 as const };
+  const assemblies: MapAssemblyDef[] = [
+    {
+      ...shell,
+      id: 'fixture_outer',
+      slots: [{ ...slot, choices: [{ ref: { kind: 'assembly', id: 'fixture_inner' }, weight: 1 }] }],
+    },
+    { ...shell, id: 'fixture_inner', slots: [{ ...slot, pool: 'fixture_slot_pool' }] },
+  ];
+  const pool = (id: string, ref: string): MapPoolDef => ({
+    id,
+    choices: [{ ref: { kind: 'assembly', id: ref }, weight: 1 }],
+  });
+  const content: Registry = {
+    ...registry,
+    mapAssemblies: new Map([
+      ...registry.mapAssemblies,
+      ...assemblies.map((assembly) => [assembly.id, assembly] as const),
+    ]),
+    mapPools: new Map([
+      ...registry.mapPools,
+      ...[pool('fixture_ask_pool', 'fixture_outer'), pool('fixture_slot_pool', prize.id)].map(
+        (row) => [row.id, row] as const,
+      ),
+    ]),
+  };
+  const ask = { kind: 'place' as const, id: 'fixture_ask', pool: 'fixture_ask_pool', supplies: [] };
+  expect(unnamedPlacements(content, [ask], new Set([prize.id]))).toEqual([
+    `ask fixture_ask pool fixture_ask_pool > fixture_outer slot nested > fixture_inner slot nested: ${prize.id}`,
+  ]);
 });

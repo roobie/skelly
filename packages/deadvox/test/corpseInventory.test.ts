@@ -37,13 +37,19 @@ const setup = (inventory = new Inventory(registry), placement = spec) => {
   return { inventory, record, slot, item: record.worn[slot]! };
 };
 
-const makeRotSession = (restore?: Readonly<SaveSnapshot>, actorReady = () => true) => {
+type DeadBodyTuning = (typeof registry.inventory extends ReadonlyMap<string, infer T> ? T : never)['deadBodies'];
+
+const makeRotSession = (
+  restore?: Readonly<SaveSnapshot>,
+  actorReady = () => true,
+  deadBodies: Partial<DeadBodyTuning> = { rotSimSeconds: simSeconds(1) },
+) => {
   const tuning = claimed(registry.inventory, 'player')!;
   const content = {
     ...registry,
     inventory: new Map(registry.inventory).set(tuning.id, {
       ...tuning,
-      deadBodies: { ...tuning.deadBodies, rotSimSeconds: simSeconds(1) },
+      deadBodies: { ...tuning.deadBodies, ...deadBodies },
     }),
     items: new Map(registry.items).set('fixture_blocker', {
       ...stock,
@@ -79,6 +85,25 @@ const makeRotSession = (restore?: Readonly<SaveSnapshot>, actorReady = () => tru
   });
   session.sim.paused = false;
   return session;
+};
+
+const saveRoundTrip = async (session: ReturnType<typeof makeRotSession>): Promise<Readonly<SaveSnapshot>> => {
+  const version = {
+    simulationHash: '0'.repeat(64),
+    schemaVersion: SAVE_SCHEMA_VERSION,
+    generators: {},
+    contentPacks: [],
+  };
+  const encoded = await encodeSave(session.snapshot({ worldId: 'rot-world', characterId: 'rot-player' }), {
+    generation: 1,
+    version,
+    worldOptions: { blockSize: 0.5, site: 'forest', storeys: 1, density: null },
+  });
+  const decoded = await decodeSave(encoded, {
+    version,
+    contentLookup: (...query) => contentLookup(session.inventory.registry, ...query),
+  });
+  return decoded.snapshot;
 };
 
 const itemCounts = (inventory: Inventory) => {
@@ -149,23 +174,7 @@ describe('saved corpse ownership', () => {
     const counts = itemCounts(session.inventory);
     expect(Object.keys(counts).length).toBeGreaterThan(0);
     session.frame(0.25);
-    const snapshot = session.snapshot({ worldId: 'rot-world', characterId: 'rot-player' });
-    const version = {
-      simulationHash: '0'.repeat(64),
-      schemaVersion: SAVE_SCHEMA_VERSION,
-      generators: {},
-      contentPacks: [],
-    };
-    const encoded = await encodeSave(snapshot, {
-      generation: 1,
-      version,
-      worldOptions: { blockSize: 0.5, site: 'forest', storeys: 1, density: null },
-    });
-    const decoded = await decodeSave(encoded, {
-      version,
-      contentLookup: (...query) => contentLookup(session.inventory.registry, ...query),
-    });
-    const loaded = makeRotSession(decoded.snapshot);
+    const loaded = makeRotSession(await saveRoundTrip(session));
     const tick = 1 / ACTIVE_ACTOR_RATE;
     for (const run of [session, loaded]) {
       run.frame(record.rotAtSimTimestamp + tick - run.sim.time);
@@ -219,33 +228,32 @@ describe('saved corpse ownership', () => {
     expect(() => Inventory.restoreState(registry, invalid)).toThrow('unknown wear slot');
   });
 
-  it('budget eviction purges kit atomically and its claimed origin cannot respawn it', () => {
-    const tuning = claimed(registry.inventory, 'player')!;
-    const content = {
-      ...registry,
-      inventory: new Map(registry.inventory).set(tuning.id, {
-        ...tuning,
-        deadBodies: { ...tuning.deadBodies, capacity: 2 },
-      }),
-    };
-    const inventory = new Inventory(content);
-    inventory.furnish(spec, [{ type: stock.id, count: 1, condition: 1 }]);
-    const first = [...inventory.deadBodies.values()][0]!;
-    const identities = [...inventory.items()].map(({ item }) => item.uid);
-    expect(identities.length).toBeGreaterThan(0);
-    for (let index = 0; index < claimed(content.inventory, 'player')!.deadBodies.capacity; index++) {
-      inventory.furnish({ ...spec, pos: [index + 1, 0, 0] });
+  it('kills past the body budget leave an authored body’s nested kit on the ground, through a save, and its origin cannot respawn it', async () => {
+    const capacity = 2;
+    const session = makeRotSession(undefined, () => true, { capacity });
+    const { record, item } = setup(session.inventory, floorSpec);
+    const pocketItem = item.pockets![0]![0]!.item;
+    const type = registry.actors.get('shambler')!;
+    for (let kill = 0; kill <= capacity; kill++) {
+      const actorId = session.actors.add(type, [4 + 2 * kill, 1, 4]);
+      session.actors.injureVitals(actorId, 1000);
+      expect(session.actors.store.get(actorId)).toBeUndefined();
     }
-    expect(inventory.deadBodies.has(first.id)).toBe(false);
-    for (const uid of identities) {
-      expect(inventory.itemByUid(uid)).toBeUndefined();
-    }
-    const saved = inventory.snapshotState();
-    const restored = Inventory.restoreState(content, saved);
-    restored.furnish(spec);
-    expect(restored.snapshotState()).toEqual(saved);
-    for (const uid of identities) {
-      expect(restored.itemByUid(uid)).toBeUndefined();
+    const counts = itemCounts(session.inventory);
+    const loaded = makeRotSession(await saveRoundTrip(session), () => true, { capacity });
+    const tick = 1 / ACTIVE_ACTOR_RATE;
+    for (const run of [session, loaded]) {
+      run.frame(tick);
+      expect(run.inventory.deadBodies.has(record.id)).toBe(false);
+      expect(run.inventory.deadBodies.size).toBe(capacity);
+      const dropped = run.inventory.itemByUid(item.uid)!;
+      expect(dropped).toBeDefined();
+      expect(run.inventory.placeOf(run.inventory.locate(dropped)!)).toMatchObject({ kind: 'pile' });
+      expect(dropped.pockets![0]![0]!.item.uid).toBe(pocketItem.uid);
+      expect(itemCounts(run.inventory)).toEqual(counts);
+      run.inventory.furnish(floorSpec);
+      expect(run.inventory.deadBodies.has(record.id)).toBe(false);
+      expect(itemCounts(run.inventory)).toEqual(counts);
     }
   });
 });

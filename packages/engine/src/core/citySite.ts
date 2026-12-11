@@ -1,7 +1,7 @@
 import type { CityPlan } from './cityPlan.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
-import { type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
+import { type LootContext, type LootPointSource, type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
 import { cityLotWays } from './lotApproach.ts';
 import { PlacementColumns } from './placementColumns.ts';
 import type { PublicCartographicFeature } from './publicCartography.ts';
@@ -54,16 +54,7 @@ export class CitySite implements Site {
       structures: plan.structures,
       placements: terrainPlacements(plan.placements),
     };
-    this.lootColumns = lootPointsByColumn(
-      plan.placements.flatMap((placement) =>
-        lootSourcesOf(
-          registry,
-          'city',
-          placement,
-          plan.composition?.lootSources.find((source) => source.placement === placement)?.fixedLoot,
-        ),
-      ),
-    );
+    this.lootColumns = lootPointsByColumn(plan.placements.flatMap((_, index) => this.buildingLoot(index)));
     this.columns = new PlacementColumns(plan.placements, [...this.lootColumns.values()].flat());
     this.spawn = { pos: plan.spawn.map((value) => value * scale.blockSize) as Vec3, yaw: -Math.PI / 2 };
     const paved = plan.grid.paving ?? [
@@ -99,6 +90,17 @@ export class CitySite implements Site {
 
   get placements() {
     return this.plan.placements;
+  }
+
+  /** The loot points of one placement, as `AuthoredSite`'s `buildingLoot` gives them. */
+  buildingLoot(index: number, context?: LootContext): LootPointSource[] {
+    const placement = this.plan.placements[index]!;
+    return lootSourcesOf(
+      this.registry,
+      'city',
+      context === undefined ? placement : { ...placement, lootContext: context },
+      this.plan.composition?.lootSources.find((source) => source.placement === placement)?.fixedLoot,
+    );
   }
   get bounds() {
     return this.plan.bounds;
