@@ -7,6 +7,8 @@ import type { ActorSystem, ActorSystemState } from './actorSystem.ts';
 import type { AimSnapshotState } from './aim.ts';
 import type { SavedBlockDamage } from './blockDamage.ts';
 import type { Character, CharacterState } from './character.ts';
+import type { SavedDug } from './dugCells.ts';
+import type { SavedFire } from './fire.ts';
 import type { RustleClock } from './foliageRustle.ts';
 import { assertFoodExposure, foodMillisecondsAt } from './food.ts';
 import type { FootstepClock } from './footsteps.ts';
@@ -15,11 +17,11 @@ import type { Inventory, InventoryState } from './inventory.ts';
 import type { LongActionState } from './longAction.ts';
 import type { PlayerCombat, PlayerCombatState } from './playerCombat.ts';
 import type { PlayerState } from './playerState.ts';
-import type { PowerNetwork, PowerState } from './power.ts';
 import type { SavedRubble } from './rubble.ts';
 import type { ScenarioRunState } from './scenarioRun.ts';
 import type { Simulation, SimulationState } from './sim.ts';
 import type { SimulationWorld } from './simulationTerrain.ts';
+import type { SavedSitePower, SitePower } from './sitePower.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { SoundPickerState } from './soundPicker.ts';
 import type { SavedSupport } from './structureSupport.ts';
@@ -29,14 +31,18 @@ import type { SavedColumn } from './world.ts';
 export interface SaveSnapshot {
   world: {
     id: string;
+    name?: string;
     columns: SavedColumn[];
     blockDamage: SavedBlockDamage;
+    fire: SavedFire;
     rubble: SavedRubble;
     support: SavedSupport;
+    dug: SavedDug;
     vehicles: VehicleInstancesState;
-    power?: PowerState;
+    power?: SavedSitePower;
     actors: ActorSystemState;
     spawned: readonly string[];
+    actorSpawnEligibility: ReturnType<ActorSpawner['snapshotEligibility']>;
     rolledColumns: readonly string[];
   };
   character: {
@@ -67,7 +73,7 @@ export interface PlayerAudioSnapshot {
 
 export interface SnapshotSessionInput {
   worldId: string;
-  power?: PowerNetwork;
+  power?: SitePower;
   characterId: string;
   scenarioRun: Readonly<ScenarioRunState> | null;
   world: SimulationWorld;
@@ -140,11 +146,14 @@ export const snapshotSession = ({
       ...(power ? { power: power.snapshot() } : {}),
       columns: world.snapshotColumns(blockContentId) as SavedColumn[],
       blockDamage: world.blockDamage.snapshotState() as SavedBlockDamage,
+      fire: world.fire.snapshotState() as SavedFire,
       rubble: world.rubble.snapshotState() as SavedRubble,
       support: world.support.snapshotState() as SavedSupport,
+      dug: world.dug.snapshotState() as SavedDug,
       vehicles: inventory.vehicles.snapshotState(foodTimestamp) as VehicleInstancesState,
-      actors: actors.snapshotState() as ActorSystemState,
+      actors: actors.snapshotState(foodTimestamp) as ActorSystemState,
       spawned: [...spawner.snapshotState()],
+      actorSpawnEligibility: spawner.snapshotEligibility(),
       rolledColumns: [...rolledColumns],
     },
     character: {

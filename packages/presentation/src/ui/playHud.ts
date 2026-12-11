@@ -107,6 +107,7 @@ export interface PlayStatus {
   readonly speed: number;
   readonly paused: boolean;
   readonly needs: Readonly<Needs>;
+  readonly exertion: { readonly amount: number; readonly maximum: number; readonly share: number };
   readonly pain: Readonly<PainReading>;
   readonly painTier: string | undefined;
   readonly health: number;
@@ -132,12 +133,15 @@ export interface PlayHudState extends PlayStatus {
 }
 
 /** The readout's view of the pools `character` holds. */
-export const heldPoolsStatus = (character: Character, registry: Registry): PlayStatus['pools'] =>
-  character.heldPools().map((pool) => ({
-    name: registry.pools.get(pool)!.name,
-    amount: character.poolAmount(pool)!,
-    maximum: character.poolMaximum(pool)!,
-  }));
+export const heldPoolsStatus = (character: Character, registry: Registry, exertion: string): PlayStatus['pools'] =>
+  character
+    .heldPools()
+    .filter((pool) => pool !== exertion)
+    .map((pool) => ({
+      name: registry.pools.get(pool)!.name,
+      amount: character.poolAmount(pool)!,
+      maximum: character.poolMaximum(pool)!,
+    }));
 
 type StatsText = ScreenText['stats'];
 /** Readout entries on one line are spaced apart rather than punctuated. */
@@ -145,15 +149,15 @@ const GAP = '   ';
 const whole = (template: string, value: number): string => fillText(template, { value: countText(value) });
 
 export const playNeedsText = (
-  { needs, pain, painTier, health, blood, bleeding, lightCharge, pools }: PlayStatus,
+  { needs, exertion, pain, painTier, health, blood, bleeding, lightCharge, pools }: PlayStatus,
   text: StatsText,
 ): string => {
-  const { calories, hydration, fatigue, stamina } = needs;
+  const { calories, hydration, fatigue } = needs;
   return [
     [
       whole(text.health, health),
       whole(text.blood, blood),
-      whole(text.stamina, stamina),
+      whole(text.stamina, exertion.share * 100),
       ...(lightCharge === undefined ? [] : [whole(text.light, lightCharge * 100)]),
       // A recovering pool reads its fraction, so a cast it refuses never shows the cost rounded up as held.
       ...pools.map(({ name, amount, maximum }) =>
@@ -283,9 +287,14 @@ const doorInteractionText = (
 export const playCarryText = (setDown: HintText, text: InteractionText, keys: KeyLabels): TemplateResult =>
   html`${setDown} · ${fillHint(text.turn, { key: keyCap(keys, 'carry.turn') })} · ${fillHint(text.tip, { key: keyCap(keys, 'carry.tip') })}`;
 
-/** The placement pick's line: what it would build or why it can't, with the key that turns its ghost. */
-export const playPickingText = (build: HintText, text: InteractionText, keys: KeyLabels): TemplateResult =>
-  html`${build} · ${fillHint(text.turn, { key: keyCap(keys, 'carry.turn') })}`;
+/** The placement pick's line: what it would build or why it can't, with the keys that turn its ghost and leave picking. */
+export const playPickingText = (
+  build: HintText,
+  text: InteractionText,
+  keys: KeyLabels,
+  canTurn: boolean,
+): TemplateResult =>
+  html`${build}${canTurn ? html` · ${fillHint(text.turn, { key: keyCap(keys, 'carry.turn') })}` : ''} · ${fillHint(text.cancel, { key: keyCap(keys, 'handling.stop') })}`;
 
 /** Describes an already selected target; never selects/executes the interaction. */
 export const playInteractionText = (

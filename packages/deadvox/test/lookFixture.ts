@@ -5,6 +5,8 @@ import type { LookDefaults, SunShadowTuning } from '@skelly/engine/look';
 export const SUN_SHADOW_FIXTURE: SunShadowTuning = {
   defaultReachMetres: 20,
   debugReachMetres: [12, 20, 64],
+  redraw: { positionTexels: 0.5, directionChordSquared: 1e-8, idleFrames: 2, meshFrames: 2 },
+  redrawTrace: { windowFrames: 4, rowCap: 8 },
 };
 
 export const LOOK_FIXTURE: LookDefaults = {
@@ -29,6 +31,7 @@ export const LOOK_FIXTURE: LookDefaults = {
     rollSettleRealSeconds: 0.25,
   },
   mobActors: {
+    poseTrace: { windowRealSeconds: 10, radiusMetres: 20 },
     corpseLieSimSeconds: 5,
     corpseSinkSimSeconds: 1,
     corpseSinkDepthMetres: 1,

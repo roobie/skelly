@@ -1,12 +1,13 @@
 import type { MoveStart } from '@skelly/engine/internal/core/handling.ts';
-import { vehicleCells } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { caseLandingCue, handlingMoveCompleteCue } from '@skelly/engine/sound';
+import { VehicleOccupancy } from '@skelly/engine/vehicles';
 import { World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistryWith } from './baseRegistry.ts';
 
 import { buildFixtureRegistry } from './economyFixtures.ts';
+import { fixtureResistance } from './fixtures/damageKinds.ts';
 
 const ids = { item: 'fixture_drop', part: 'fixture_part', family: 'fixture_character', material: 'fixture_surface' };
 const fixture = () => {
@@ -47,7 +48,14 @@ const fixture = () => {
             vehicle: { ...part.vehicle, drops: { default: events[2]! } },
           },
         ],
-        furnitureMaterials: [{ id: ids.material, blowSound: sound.id, drops: { default: events[2]! } }],
+        furnitureMaterials: [
+          {
+            id: ids.material,
+            blowSounds: { noDamage: sound.id, damage: sound.id },
+            resistance: fixtureResistance(),
+            drops: { default: events[2]! },
+          },
+        ],
         furniture: [
           {
             id: 'fixture_crate',
@@ -154,13 +162,13 @@ describe('pile drop receiver sounds', () => {
 
   it('uses the first authored receiving vehicle part in a shared air cell', () => {
     const f = fixture();
-    f.inventory.registerVehicle({
+    const id = f.inventory.registerVehicle({
       blueprint: 'fixture_car',
       placementKey: 'fixture-car',
       origin: [0, 10, 0],
       facing: 'n',
     });
-    const cells = [...vehicleCells(f.registry, f.inventory.vehicles, 1)];
+    const cells = VehicleOccupancy.of(f.registry, f.inventory.vehicles, 1).cellsOf(id);
     expect(cells.length).toBeGreaterThan(0);
     const cell = cells.reduce((top, candidate) => (candidate[1] > top[1] ? candidate : top));
     expect(f.cue([cell[0], cell[1] + 1, cell[2]])?.event).toBe(f.events[3]);

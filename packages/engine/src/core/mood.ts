@@ -68,6 +68,7 @@ export type LookDefaults = Omit<LookState & MoodState, 'bloomClip'> & {
     readonly rollSettleRealSeconds: number;
   };
   readonly mobActors: {
+    readonly poseTrace: { readonly windowRealSeconds: number; readonly radiusMetres: number };
     readonly corpseLieSimSeconds: number;
     readonly corpseSinkSimSeconds: number;
     readonly corpseSinkDepthMetres: number;
@@ -107,10 +108,26 @@ export interface ShadowState {
   distance: number;
 }
 
-/** The content-owned sun-shadow reach and debug cycle. */
+/** The content-owned sun-shadow reach and debug cycle, when its map is redrawn and how much of that debug keeps. */
 export interface SunShadowTuning {
   readonly defaultReachMetres: number;
   readonly debugReachMetres: readonly number[];
+  readonly redraw: {
+    /** Texels the map's box steps before the map is wrong. */
+    readonly positionTexels: number;
+    /** Squared chord between the drawn and the present light direction past which the map is wrong. */
+    readonly directionChordSquared: number;
+    /** Frames between redraws while nothing the map shows has changed, since animated actors still move. */
+    readonly idleFrames: number;
+    /** Maximum frames a pending mesh change waits, sharing a window with subsequent arrivals. */
+    readonly meshFrames: number;
+  };
+  readonly redrawTrace: {
+    /** Latest frames the debug counts cover. */
+    readonly windowFrames: number;
+    /** Latest frames the debug export holds. */
+    readonly rowCap: number;
+  };
 }
 
 export const SHADOW_DISTANCE_RANGE = { min: 12, max: 96 } as const;

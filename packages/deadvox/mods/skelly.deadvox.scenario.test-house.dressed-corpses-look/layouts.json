@@ -1,0 +1,184 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bays": [
+        {
+          "facing": "e",
+          "position": [-19, 21, -7]
+        },
+        {
+          "facing": "e",
+          "position": [-14, 21, -7]
+        }
+      ],
+      "bounds": {
+        "x0": -240,
+        "x1": 270,
+        "z0": -80,
+        "z1": 340
+      },
+      "buildings": [
+        {
+          "grid": "test_house",
+          "position": [-12.5, 20.5, -3],
+          "rotation": 0,
+          "template": "test_house_showroom"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "id": "testHouseDressedCorpses",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 90,
+        "position": [-10.5, 21.5, -1]
+      },
+      "showroom": {
+        "capacity": 3,
+        "facing": "s",
+        "focusDistance": 1,
+        "grid": "test_house",
+        "row": [-12, 21.5, -1],
+        "slots": [
+          {
+            "furniture": "dead_officer_body",
+            "items": [
+              {
+                "count": 1,
+                "item": "bandage"
+              }
+            ],
+            "placement": {
+              "facing": "n",
+              "position": [-11.5, 21.5, 0.5]
+            }
+          },
+          {
+            "furniture": "dressed_corpses_fixture_researcher",
+            "items": [
+              {
+                "count": 1,
+                "item": "bandage"
+              }
+            ],
+            "placement": {
+              "facing": "n",
+              "position": [-8.5, 21.5, 0.5]
+            }
+          },
+          {
+            "furniture": "dressed_corpses_fixture_soldier",
+            "items": [
+              {
+                "count": 1,
+                "item": "bandage"
+              }
+            ],
+            "placement": {
+              "facing": "n",
+              "position": [-11.5, 21.5, -2]
+            }
+          }
+        ],
+        "spacing": 1
+      },
+      "terrain": [
+        {
+          "centre": [-48, -25],
+          "kind": "hill",
+          "radii": [30, 24],
+          "rise": 5
+        },
+        {
+          "centre": [40, -12],
+          "kind": "hill",
+          "radii": [25, 24],
+          "rise": 3
+        },
+        {
+          "centre": [-60, 38],
+          "kind": "hill",
+          "radii": [45, 32],
+          "rise": 5
+        },
+        {
+          "centre": [30, 115],
+          "depth": 9,
+          "kind": "basin",
+          "radii": [190, 95]
+        },
+        {
+          "kind": "ridge",
+          "points": [[-200, 210], [-90, 235], [60, 230], [225, 205]],
+          "rise": 26,
+          "width": 70
+        },
+        {
+          "centre": [115, 235],
+          "kind": "hill",
+          "radii": [65, 48],
+          "rise": 36
+        }
+      ],
+      "tracks": [
+        {
+          "points": [[-4, -0.5], [3.5, -0.5]],
+          "surface": "dressed_stone",
+          "width": 1
+        },
+        {
+          "points": [[6, 6], [6, 12], [12, 25]],
+          "surface": "dressed_stone",
+          "width": 1
+        }
+      ],
+      "vehicles": [
+        {
+          "blueprint": "hatchback",
+          "facing": "e",
+          "placementKey": "testHouse.parked-hatchback",
+          "position": [-19, 21, -7]
+        },
+        {
+          "blueprint": "military_cargo_truck_bogie",
+          "facing": "n",
+          "placementKey": "testHouse.bogie-truck",
+          "position": [-30, 21, 5]
+        }
+      ],
+      "water": [
+        {
+          "level": 19.5,
+          "polygon": [[-165, 115], [-120, 35], [25, 20], [165, 35], [225, 115], [165, 195], [25, 215], [-120, 195]],
+          "shore": 2
+        }
+      ],
+      "weatheringProfile": "proper",
+      "woodlands": [
+        {
+          "polygon": [[-85, -65], [-32, -65], [-28, -18], [-26, 45], [-80, 65]],
+          "profile": "woodland"
+        }
+      ]
+    }
+  ]
+}

@@ -5,6 +5,8 @@ export interface RayHit {
   /** Face that was hit, pointing out of the block. Zero if the ray starts inside it. */
   normal: Vec3;
   distance: number;
+  /** The cell the hit shape fills, where that is not `block`: the open cell a slope fills above its ground block. */
+  shapeCell?: Vec3;
 }
 
 /** The axis whose next grid boundary is closest along the ray. */
@@ -17,8 +19,60 @@ const nearestAxis = (tMax: Vec3): 0 | 1 | 2 => {
 
 export type SolidAt = (x: number, y: number, z: number) => boolean;
 
+/**
+ * Intersects a bounded cell-local shape; distances remain parameters of the original ray. A hit names its `owner`, the
+ * offset from the shape's cell to the block it belongs to, when that is another block: a slope fills the open cell
+ * above its ground.
+ */
+export type RayShape = (
+  origin: Vec3,
+  direction: Vec3,
+  maximum: number,
+) => (Pick<RayHit, 'distance' | 'normal'> & { readonly owner?: Readonly<Vec3> }) | undefined;
+export type RayAt = (x: number, y: number, z: number) => boolean | RayShape;
+
+const hitCell = (
+  query: boolean | RayShape,
+  cell: Vec3,
+  ray: { origin: Vec3; dir: Vec3; enter: number; exit: number; normal: Vec3 },
+): RayHit | undefined => {
+  const candidate = query;
+  if (!candidate) {
+    return undefined;
+  }
+  if (candidate === true) {
+    return { block: [...cell], normal: ray.normal, distance: ray.enter };
+  }
+  const local = ray.origin.map((v, axis) => v - cell[axis]!) as Vec3;
+  const hit = candidate(local, ray.dir, ray.exit);
+  if (!(hit && hit.distance <= ray.exit)) {
+    return undefined;
+  }
+  const { owner, normal, distance } = hit;
+  // A shape bounded by its cell cannot be entered before the cell.
+  const reached = { normal, distance: Math.max(distance, ray.enter) };
+  return owner
+    ? { ...reached, block: cell.map((value, axis) => value + owner[axis]!) as Vec3, shapeCell: [...cell] }
+    : { ...reached, block: [...cell] };
+};
+
+/**
+ * The open cell across the face a hit met, where a block placed against it goes: one step along each axis the face
+ * points along, so a slanted strut face places as an axis face does. A shape filling a cell other than its block's, a
+ * slope, counts as the face its normal leans toward most: its top places in the cell the slope fills, and its side
+ * beside that cell rather than beside the ground block under it.
+ */
+export const faceCell = ({ block, normal, shapeCell }: RayHit): Vec3 => {
+  if (!shapeCell) {
+    return block.map((value, axis) => value + Math.sign(normal[axis]!)) as Vec3;
+  }
+  const leaning = [1, 0, 2].reduce((best, axis) => (Math.abs(normal[axis]!) > Math.abs(normal[best]!) ? axis : best));
+  const from = leaning === 1 ? block : shapeCell;
+  return from.map((value, axis) => value + (axis === leaning ? Math.sign(normal[axis]!) : 0)) as Vec3;
+};
+
 /** Walks the voxel grid along a ray (Amanatides & Woo) and returns the first solid block. */
-export const raycast = (origin: Vec3, dir: Vec3, maxDistance: number, isSolid: SolidAt): RayHit | undefined => {
+export const raycast = (origin: Vec3, dir: Vec3, maxDistance: number, isSolid: RayAt): RayHit | undefined => {
   const pos: Vec3 = [Math.floor(origin[0]), Math.floor(origin[1]), Math.floor(origin[2])];
   const step: Vec3 = [0, 0, 0];
   const tMax: Vec3 = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
@@ -36,8 +90,15 @@ export const raycast = (origin: Vec3, dir: Vec3, maxDistance: number, isSolid: S
     }
   }
 
-  if (isSolid(...pos)) {
-    return { block: [...pos], normal: [0, 0, 0], distance: 0 };
+  const initial = hitCell(isSolid(...pos), pos, {
+    origin,
+    dir,
+    enter: 0,
+    exit: Math.min(maxDistance, ...tMax),
+    normal: [0, 0, 0],
+  });
+  if (initial) {
+    return initial;
   }
 
   for (;;) {
@@ -48,10 +109,15 @@ export const raycast = (origin: Vec3, dir: Vec3, maxDistance: number, isSolid: S
     }
     pos[a] += step[a];
     tMax[a] += tDelta[a];
-    if (isSolid(...pos)) {
-      const normal: Vec3 = [0, 0, 0];
-      normal[a] = -step[a];
-      return { block: [...pos], normal, distance: t };
+    const candidate = isSolid(...pos);
+    if (!candidate) {
+      continue;
+    }
+    const normal: Vec3 = [0, 0, 0];
+    normal[a] = -step[a];
+    const hit = hitCell(candidate, pos, { origin, dir, enter: t, exit: Math.min(maxDistance, ...tMax), normal });
+    if (hit) {
+      return hit;
     }
   }
 };

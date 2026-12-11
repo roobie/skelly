@@ -1,0 +1,353 @@
+import { type DriveReading, restingLoadShares, standingAtRest } from '@skelly/engine/vehicles';
+import { MathUtils, Quaternion, Vector3 } from 'three';
+import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
+import { type DriveInput, STRAIGHT_AHEAD, type WheelPose } from './driveInput.ts';
+import { drivelineOf } from './driveline.ts';
+import { sinCosOf } from './exactTrig.ts';
+import { STEP_SECONDS } from './spikeWorld.ts';
+import { axlesOf, FORWARD, LEFT, UP, wheelbaseOf } from './vehicleFrame.ts';
+import { driveRequest, idleFor, passCommands, readingNow, steersByTracks, tracksAsBody } from './wheelDrive.ts';
+
+const { clamp } = MathUtils;
+
+/** A step across both ground axes, far smaller than any cell, that takes a point off a line of grid nodes. */
+const OFF_GRID_NUDGE = new Vector3(0.01, 0, 0.01);
+
+/**
+ * The feel of the arcade car; every number is a tuning choice, none is derived from the build.
+ *
+ * @internal Exported for tests, which hold the model to the deceleration it states.
+ */
+export const ARCADE_TUNING = {
+  suspensionHz: 2.2,
+  suspensionDamping: 0.8,
+  /** Springs reach this far past a wheel's rolling radius before the car counts as airborne. */
+  travelMetres: 0.35,
+  /** Ground steeper than this from level is a wall, not something to drive on. */
+  steepestDriveable: 0.5,
+  brakeDecel: 10,
+  /**
+   * The most the engine's torque moves the car, either way. This model has no tyre to slip, so the stand-in for grip is
+   * a flat limit rather than a friction circle on each wheel; the raycast model has the circle.
+   */
+  tractionAccel: 5,
+  /** Below this speed over the ground, with no throttle, the car stays put: it has a parking hold, so it never creeps. */
+  holdSpeed: 0.4,
+  /** Lateral slip dies at this rate per second, from slow to fast; faster cars slide more. */
+  gripSlow: 10,
+  gripFast: 4,
+  gripHandbrake: 1.2,
+  gripFastSpeed: 12,
+  /** The most a wheeled car turns, whatever its steer, speed, wheelbase and weight placement. */
+  yawMax: 1.5,
+  yawFalloffSpeed: 14,
+  /** The share of the yaw rate lost by `yawFalloffSpeed`. */
+  yawFalloff: 0.6,
+  /** How fast a build that steers by its tracks turns with them run full against each other, at any speed and at rest. */
+  trackYawMax: 0.7,
+  /** How strongly a front-heavy car turns less; a rear-heavy one turns more. */
+  loadTransfer: 0.6,
+  alignRate: 8,
+  alignMaxRate: 3,
+  /** An edge is a ground that falls this far below the wheels. */
+  dropLimitMetres: 1,
+  edgeMarginMetres: 0.6,
+  edgeStopMargin: 1.3,
+  /** How high above the ground the drop probe starts, so it reads ground that rises as well as ground that falls. */
+  edgeProbeLiftMetres: 0.5,
+  /** How much harder than the brake the car slows when it is moving towards a drop. */
+  edgeBrakeFactor: 1.5,
+  maxLookaheadMetres: 6,
+} as const;
+
+const tanOf = (angle: number): number => {
+  const { sin, cos } = sinCosOf(angle);
+  return sin / cos;
+};
+
+const sign = (value: number): number => (value < 0 ? -1 : 1);
+
+/** The body's pose and its own axes, in the world. */
+interface Frame {
+  readonly q: Quaternion;
+  readonly position: Vector3;
+  readonly up: Vector3;
+  readonly forward: Vector3;
+  readonly left: Vector3;
+}
+
+/** Whether a drop lies within stopping distance ahead of the nose and behind the tail. */
+interface Edges {
+  readonly forward: boolean;
+  readonly behind: boolean;
+}
+
+interface Ground {
+  readonly lengthMetres: number;
+  readonly normal: Vector3;
+}
+
+const vectorOf = ({ x, y, z }: { readonly x: number; readonly y: number; readonly z: number }): Vector3 =>
+  new Vector3(x, y, z);
+
+const frameOf = (body: ContactContext['body']): Frame => {
+  const { x, y, z, w } = body.rotation();
+  const q = new Quaternion(x, y, z, w);
+  return {
+    q,
+    position: vectorOf(body.translation()),
+    up: UP.clone().applyQuaternion(q),
+    forward: FORWARD.clone().applyQuaternion(q),
+    left: LEFT.clone().applyQuaternion(q),
+  };
+};
+
+/**
+ * One rigid body that is kept on the ground rather than rolled on it. A ray under each wheel finds the ground and
+ * springs hold the hull up; grip, yaw rate, speed and the refusal of drops are tuned curves applied to the velocity,
+ * and pitch and roll are the ground's own. The weight placement shows only as a front-heavy car turning less, through
+ * `loadTransfer`. With no throttle, a car slower over the ground than `holdSpeed` is held still in every direction, so
+ * it does not creep down a slope that lies along or across it. It refuses to drive off a ledge that falls more than
+ * `dropLimitMetres` below the wheels: it cuts the throttle and brakes so it stops short. It does not stop a car pushed
+ * or slid over an edge sideways.
+ */
+export const createArcadeModel = ({
+  api,
+  world,
+  body,
+  car,
+  powertrain,
+  groundKnownAt,
+}: ContactContext): ContactModel => {
+  const { Ray } = api;
+  const { massKg } = car;
+  const driveline = drivelineOf(car);
+  const byTracks = steersByTracks(car);
+  const idle = idleFor(car);
+  let reading: DriveReading | undefined;
+  const astern = (): boolean => powertrain?.astern ?? false;
+  const wheels = car.wheels.map(({ axle, rollingRadiusMetres, steered }) => ({
+    axle: new Vector3(...axle),
+    radius: rollingRadiusMetres,
+    steered,
+  }));
+  let steer = 0;
+  const spins = wheels.map(() => 0);
+  const offsets = wheels.map(() => -ARCADE_TUNING.travelMetres);
+  const grounded = wheels.map(() => false);
+  const pressings = wheels.map(() => 0);
+  const loads = restingLoadShares(car.wheels, car.centreOfMass).map((share) => share * massKg);
+  const stiffness = loads.map(
+    (load) => load * (2 * Math.PI * ARCADE_TUNING.suspensionHz) * (2 * Math.PI * ARCADE_TUNING.suspensionHz),
+  );
+  const damping = loads.map((load, index) => 2 * ARCADE_TUNING.suspensionDamping * Math.sqrt(stiffness[index]! * load));
+  const frontZ = Math.max(...wheels.map(({ axle }) => axle.z));
+  const rearZ = Math.min(...wheels.map(({ axle }) => axle.z));
+  // Axles that grip alike balance about their mean, so a car is front-heavy by how far its weight sits ahead of that:
+  // the middle of its first and last axles would put a tandem rear's balance too far back, and the mean of its tyres
+  // would count twin tyres twice.
+  const axleStations = axlesOf(car).map((axle) => wheels[axle[0]!]!.axle.z);
+  const axlesMidZ = axleStations.reduce((sum, z) => sum + z, 0) / axleStations.length;
+  const frontHeaviness = frontZ === rearZ ? 0 : clamp((car.centreOfMass[2] - axlesMidZ) / (frontZ - rearZ), -0.5, 0.5);
+  // Half of the wheels that stand at rest: a track's rise to its sprocket and idler never reaches level ground.
+  const groundedWheels = Math.max(2, Math.ceil(standingAtRest(car.wheels).filter(Boolean).length / 2));
+  const wheelbase = wheelbaseOf(car);
+  const yawGain = 1 - ARCADE_TUNING.loadTransfer * frontHeaviness;
+  const tallestWheel = Math.max(...wheels.map(({ radius }) => radius));
+
+  /** Every wheel rolling at `along` over the ground, in radians a second. */
+  const speedsAt = (along: number): number[] => wheels.map(({ radius }) => along / radius);
+
+  const cast = (origin: Vector3, direction: Vector3, length: number): Ground | undefined => {
+    const hit = world.castRayAndGetNormal(
+      new Ray(origin, direction),
+      length,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      body,
+    );
+    return hit ? { lengthMetres: hit.timeOfImpact, normal: vectorOf(hit.normal) } : undefined;
+  };
+
+  /** Whether the ground `distance` ahead along `heading` falls away. */
+  const edgeAhead = ({ position, up }: Frame, heading: Vector3, distance: number): boolean => {
+    const probe = position.clone().addScaledVector(heading, distance);
+    if (!groundKnownAt(probe)) {
+      return false;
+    }
+    const lift = ARCADE_TUNING.edgeProbeLiftMetres;
+    const reach = lift + ARCADE_TUNING.dropLimitMetres + tallestWheel;
+    const down = up.clone().negate();
+    const from = probe.addScaledVector(up, lift);
+    // Rapier's heightfield can let a ray straight down slip through along one line of its grid nodes, so a miss is a
+    // drop only when a ray just off every grid line misses too.
+    return cast(from, down, reach) === undefined && cast(from.add(OFF_GRID_NUDGE), down, reach) === undefined;
+  };
+
+  /**
+   * Springs every wheel that finds drivable ground and returns the mean ground normal with how many found it. A
+   * wheel's offset from its axle is where its centre must sit to touch the ground, or full droop in the air.
+   */
+  const holdUp = (frame: Frame): { normal: Vector3; touching: number } => {
+    const normalSum = new Vector3();
+    let touching = 0;
+    const velocity = vectorOf(body.linvel());
+    const spin = vectorOf(body.angvel());
+    const down = frame.up.clone().negate();
+    wheels.forEach(({ axle, radius }, index) => {
+      const point = axle.clone().applyQuaternion(frame.q).add(frame.position);
+      const ground = cast(point, down, radius + ARCADE_TUNING.travelMetres);
+      grounded[index] = ground !== undefined && ground.normal.y >= ARCADE_TUNING.steepestDriveable;
+      pressings[index] = 0;
+      if (!(ground && grounded[index])) {
+        offsets[index] = -ARCADE_TUNING.travelMetres;
+        return;
+      }
+      const rest = radius + ARCADE_TUNING.travelMetres / 2;
+      const pointVelocity = spin.clone().cross(point.clone().sub(frame.position)).add(velocity);
+      const force = Math.max(
+        0,
+        stiffness[index]! * (rest - ground.lengthMetres) - damping[index]! * pointVelocity.dot(frame.up),
+      );
+      body.addForceAtPoint(frame.up.clone().multiplyScalar(force), point, false);
+      pressings[index] = force;
+      offsets[index] = radius - ground.lengthMetres;
+      normalSum.add(ground.normal);
+      touching += 1;
+    });
+    return { normal: normalSum.divideScalar(Math.max(1, touching)), touching };
+  };
+
+  /** Whether a drop lies within the distance this car needs to stop in, along `heading`, from `reach` ahead of the origin. */
+  const dropWithin = (frame: Frame, heading: Vector3, reach: number, speedAlong: number): boolean => {
+    const approach = Math.max(speedAlong, 0);
+    const stopping = ((approach * approach) / (2 * ARCADE_TUNING.brakeDecel)) * ARCADE_TUNING.edgeStopMargin;
+    const distance = Math.min(ARCADE_TUNING.maxLookaheadMetres, reach + ARCADE_TUNING.edgeMarginMetres + stopping);
+    return edgeAhead(frame, heading, distance);
+  };
+
+  /**
+   * The change in speed along the nose from the engine, as far as a drop ahead allows: the wheels' torques at the
+   * speed the wheels roll at, held to what the tyres could grip. The engine's own braking is among them. The wheels
+   * answer to the drive by rolling at the speed its pull and the `resisting` change from the tyres and the brakes leave
+   * the body with; the air's drag has already been taken this step.
+   */
+  const driving = (input: DriveInput, along: number, edge: Edges, resisting: number): number => {
+    const { demand, weights } = driveRequest(car, input, astern());
+    const pushed = (torques: readonly number[]): number => {
+      const pull = torques.reduce((sum, torque, index) => sum + torque / wheels[index]!.radius, 0) / massKg;
+      // A pull against the way the car moves, the engine's braking, takes it away from any edge it is heading for.
+      const blocked = pull * along >= 0 && (pull > 0 ? edge.forward : edge.behind);
+      return (blocked ? 0 : clamp(pull, -ARCADE_TUNING.tractionAccel, ARCADE_TUNING.tractionAccel)) * STEP_SECONDS;
+    };
+    reading = powertrain?.step(demand, {
+      speeds: speedsAt(along),
+      weights,
+      answer: (torques) => speedsAt(along + pushed(torques) + resisting),
+    });
+    return pushed(reading?.torques ?? []);
+  };
+
+  const slowing = (along: number, rate: number): number =>
+    -sign(along) * Math.min(Math.abs(along), rate * STEP_SECONDS);
+
+  /** The change in speed along the nose from the tyres and the brakes. */
+  const braking = (input: DriveInput, along: number): number => {
+    const brakes = ARCADE_TUNING.brakeDecel * Math.max(input.brake, input.handbrake ? 1 : 0);
+    return slowing(along, driveline.rollingDecel + brakes);
+  };
+
+  /** The extra braking that stops a car short of a drop it is moving towards. */
+  const edgeStop = (along: number, edge: Edges): number =>
+    (along > 0 && edge.forward) || (along < 0 && edge.behind)
+      ? slowing(along, ARCADE_TUNING.brakeDecel * ARCADE_TUNING.edgeBrakeFactor)
+      : 0;
+
+  /** How fast the car turns about the ground's normal, and the slow lean that lays its roll and pitch onto the ground. */
+  const turning = (input: DriveInput, frame: Frame, normal: Vector3, along: number): Vector3 => {
+    const speed = Math.abs(along);
+    const falloff = 1 - ARCADE_TUNING.yawFalloff * clamp(speed / ARCADE_TUNING.yawFalloffSpeed, 0, 1);
+    // A car left on one axle has no wheelbase to turn about.
+    const bicycleYaw = wheelbase > 0 ? (along * tanOf(-input.steer * MAX_STEER_RADIANS)) / wheelbase : 0;
+    const yawCurve = clamp(bicycleYaw * falloff * yawGain, -ARCADE_TUNING.yawMax, ARCADE_TUNING.yawMax);
+    // Tracks run against each other turn the build whichever way it rolls, and where it stands.
+    const yaw = byTracks ? -tracksAsBody(input, astern()).turn * ARCADE_TUNING.trackYawMax : yawCurve;
+    const aligned = frame.up.clone().cross(normal).multiplyScalar(ARCADE_TUNING.alignRate);
+    aligned.clampLength(0, ARCADE_TUNING.alignMaxRate);
+    return normal.clone().multiplyScalar(yaw).add(aligned);
+  };
+
+  const gripRateOf = (input: DriveInput, along: number): number =>
+    input.handbrake
+      ? ARCADE_TUNING.gripHandbrake
+      : ARCADE_TUNING.gripSlow +
+        (ARCADE_TUNING.gripFast - ARCADE_TUNING.gripSlow) * clamp(Math.abs(along) / ARCADE_TUNING.gripFastSpeed, 0, 1);
+
+  /** The velocity after this step's driving, braking, grip and hold. */
+  const slid = (velocity: Vector3, input: DriveInput, frame: Frame, edge: Edges): Vector3 => {
+    const along = velocity.dot(frame.forward);
+    const across = velocity.dot(frame.left);
+    // Not `Math.hypot` or `Math.exp`, which engines round differently; square roots and divisions are exactly rounded in every engine.
+    if (input.throttle === 0 && Math.sqrt(along * along + across * across) < ARCADE_TUNING.holdSpeed) {
+      return velocity.clone().addScaledVector(frame.forward, -along).addScaledVector(frame.left, -across);
+    }
+    // The share of the slip lost in one step is 1 - exp(-x), here its [2/2] Pade approximant x / (1 + x/2 + x^2/12).
+    const decay = gripRateOf(input, along) * STEP_SECONDS;
+    const deltaAcross = -across * (decay / (1 + decay / 2 + (decay * decay) / 12));
+    const resisting = braking(input, along) + edgeStop(along, edge);
+    const deltaAlong = driving(input, along, edge, resisting) + resisting;
+    return velocity.clone().addScaledVector(frame.forward, deltaAlong).addScaledVector(frame.left, deltaAcross);
+  };
+
+  return {
+    step(input: DriveInput) {
+      passCommands(powertrain, input, () => speedsAt(vectorOf(body.linvel()).dot(frameOf(body).forward)));
+      if (!idle(input)) {
+        body.wakeUp();
+      }
+      ({ steer } = input);
+      // A sleeping body keeps the forces added to it, so a car held still is left alone until the driver asks again.
+      if (body.isSleeping()) {
+        return;
+      }
+      // A force at a point also adds a torque, which persists like the force; left in place, one uneven landing spins the car.
+      body.resetForces(false);
+      body.resetTorques(false);
+      const frame = frameOf(body);
+      const { normal, touching } = holdUp(frame);
+      const velocity = vectorOf(body.linvel());
+      const speed = velocity.length();
+      if (speed > 0) {
+        velocity.multiplyScalar(1 - Math.min(1, (driveline.dragDecel(speed) * STEP_SECONDS) / speed));
+        body.setLinvel(velocity, false);
+      }
+      const along = velocity.dot(frame.forward);
+      if (touching >= groundedWheels) {
+        const edge = {
+          forward: dropWithin(frame, frame.forward, frontZ, along),
+          behind: dropWithin(frame, frame.forward.clone().negate(), -rearZ, -along),
+        };
+        body.setLinvel(slid(velocity, input, frame, edge), false);
+        body.setAngvel(turning(input, frame, normal, along), false);
+      }
+      // A wheel rolls at the speed its own side of the body has, so the two sides of a build turning where it stands
+      // roll against each other.
+      const yawRate = vectorOf(body.angvel()).dot(frame.up);
+      wheels.forEach((wheel, index) => {
+        spins[index] = spins[index]! + ((along - yawRate * wheel.axle.x) / wheel.radius) * STEP_SECONDS;
+      });
+    },
+    driveReading: () => readingNow(powertrain, reading),
+    wheelPoses(): readonly WheelPose[] {
+      return wheels.map(({ steered }, index) => ({
+        steer: steered ? sinCosOf(-steer * MAX_STEER_RADIANS) : STRAIGHT_AHEAD,
+        spinRadians: spins[index]!,
+        suspensionMetres: offsets[index]!,
+        inContact: grounded[index]!,
+        loadNewtons: pressings[index]!,
+      }));
+    },
+  };
+};

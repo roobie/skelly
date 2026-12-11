@@ -1,0 +1,35 @@
+{
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.deadvox.actors",
+    "skelly.deadvox.scenario.test-house.debug",
+    "skelly.graphics",
+    "skelly.hand-tools",
+    "skelly.light-sources",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.packaged-foods",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "content.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.loading-slow-look",
+  "optIn": true,
+  "overrides": [
+    {
+      "entry": "graphics:core",
+      "pack": "skelly.graphics"
+    },
+    {
+      "entry": "graphics:core",
+      "pack": "skelly.deadvox.actors"
+    }
+  ],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

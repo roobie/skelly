@@ -15,6 +15,7 @@ import { inventorySelectionChanged } from './inventory-selection.ts';
 import { lookTo } from './lookInput.mjs';
 import { observationPlugin, timePhase } from './primary-action-observation.mjs';
 import { enterLoadedWorld, loadStartScreen, openStagePage, playTestUrl } from './primaryActionPage.mjs';
+import { savedBodyFlow } from './saved-body-flow.mjs';
 import { installScopedGun } from './scoped-gun.mjs';
 import { waitForSimulation } from './simulation-wait.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
@@ -33,7 +34,7 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  * @import { centreDepth } from './water-depth.ts'
  */
 
-/** @typedef {'held' | 'optic-zoom' | 'optic-sights' | 'lake'} PixelGroup */
+/** @typedef {'held' | 'saved-bodies' | 'optic-zoom' | 'optic-sights' | 'lake'} PixelGroup */
 /** @typedef {(chromium: Browser, port: number) => Promise<void>} PixelCheck */
 
 const projectRoot = resolve(process.env.PRIMARY_ACTION_ROOT ?? fileURLToPath(new URL('../..', import.meta.url)));
@@ -104,7 +105,7 @@ const lakeNoonMod = inlineStartMod('fixture.primary-action-pixel.lake', {
  * @param {string} name
  * @returns {name is PixelGroup}
  */
-const isPixelGroup = (name) => ['held', 'optic-zoom', 'optic-sights', 'lake'].includes(name);
+const isPixelGroup = (name) => ['held', 'saved-bodies', 'optic-zoom', 'optic-sights', 'lake'].includes(name);
 const [, , group = ''] = process.argv;
 assert.ok(isPixelGroup(group), 'choose a pixel contract group');
 /**
@@ -175,9 +176,9 @@ const measureGlowstickFloor = async (page, uid, label, capture) => {
 // its card differ visibly between the first frame that shows the card and the next frame, drawn
 // with only the card hidden. A page screenshot costs seconds per frame on the software renderer in
 // CI, so this reads the drawing buffer in one page call, each image once its frame's draws have
-// finished; on the held layer's stack the frame is not complete below render scale 1
-// (render/screenScale.ts, ScreenScale.render), and the unrendered strips' artifacts would count as
-// card changes, letting a missing card pass. The shown window also comes back as a PNG for the
+// finished; on the held layer's stack the post target has not yet been presented
+// (`packages/presentation/src/render/mood.ts`, `Mood.render`), so reading the canvas there
+// would compare stale frames, letting a missing card pass. The shown window also comes back as a PNG for the
 // artifact.
 /** @param {Page} page */
 const heldCompassCardChange = (page) =>
@@ -659,9 +660,8 @@ const opticZoomRecord = ({ opticType, gunType, endpoint, refit, withGear }) => {
 // Puts a helmet on and takes it off, reading the edge/centre ratio of the frames either side. The reads sit a few
 // frames apart because reads seconds apart can see a different daylit scene, and they use the drawing buffer because
 // a page screenshot costs seconds on CI's software renderer. Each read runs once the frame's draws have finished:
-// below render scale 1 the scene is drawn into a sub-viewport that only a later upscale covers
-// (render/screenScale.ts, ScreenScale.render), so a read on the held layer's stack would measure the unrendered
-// strips, and the adaptive scale's step changes between reads would pass for a scene change.
+// the held layer still draws into the post target (`packages/presentation/src/render/mood.ts`, `Mood.render`),
+// so reading the canvas on that stack would measure a stale frame instead of the completed view.
 /** @param {Page} page */
 const visorRatios = (page) =>
   page.evaluate(async () => {
@@ -807,6 +807,9 @@ const enterTestHouse = async (chromium, port, startMod) => {
       { dominantHand: 'left' },
     );
     await enterLoadedWorld(page);
+    process.stdout.write(
+      `PRIMARY_ACTION_SCENE ${JSON.stringify(await page.evaluate(() => ({ savedBodies: globalThis.primaryActionTest.inventory.deadBodies.size })))}\n`,
+    );
   });
   const clip = await page.locator('#view canvas').boundingBox();
   assert(clip, 'the loaded scene has a canvas');
@@ -1777,6 +1780,8 @@ try {
   /** @type {Record<PixelGroup, PixelCheck>} */
   const checks = {
     held: heldItemChecks,
+    'saved-bodies': (chromium, stagePort) =>
+      timePhase('saved-bodies', () => savedBodyFlow(chromium, stagePort, projectRoot, newStagePage)),
     'optic-zoom': opticZoomCheck,
     'optic-sights': opticZoomCheck,
     lake: lakeChecks,

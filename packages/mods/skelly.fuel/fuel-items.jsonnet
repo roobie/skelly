@@ -2,6 +2,7 @@
   liquids: [
     { id: 'lamp_fuel', name: 'Lamp oil', densityGramsPerMillilitre: 0.8 },
     { id: 'gasoline', name: 'Gasoline', densityGramsPerMillilitre: 0.755 },
+    { id: 'diesel', name: 'Diesel', densityGramsPerMillilitre: 0.832 },
   ],
   items: [
     {
@@ -12,7 +13,7 @@
       size: [1, 2],
       stack: 2,
       description: 'Fuel for a blowtorch.',
-      canister: { capacity: 3 },
+      consumable: { capacity: 3 },
     },
   ],
 })

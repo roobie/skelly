@@ -1,12 +1,13 @@
 import type { BlockEntities } from './blockEntities.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
+import { FurnitureBoundsView } from './furnitureBounds.ts';
+import { OccluderBoundsView, type VehicleOccluders } from './occluderBounds.ts';
 import type { SkyBlocker, SkyBounds } from './skylight.ts';
 import {
   type CapturedSky,
   captureSky,
   containsSky,
-  furnitureBounds,
   growSky,
   overlapsSky,
   SKY_SHELL,
@@ -15,30 +16,16 @@ import {
   skyDependencyBounds,
 } from './skySnapshot.ts';
 import { buildSkyResult, type SkyResult, sampleSky } from './skyTransport.ts';
-import { footprint, type Placement } from './templates.ts';
+import { type Placement, placementBounds } from './templates.ts';
 import { type ChunkSource, NOT_LOADED } from './terrainRead.ts';
 
 /** One sky box per finished authored footprint, in blocks; simulation and renderer enumerate the same fields. */
-export const authoredSkyBoxes = (placements: readonly Placement[]): SkyBounds[] =>
-  placements.map((placement) => {
-    const [width, depth] = footprint(placement);
-    const { origin } = placement;
-    return {
-      min: [...origin] as Vec3,
-      max: [origin[0] + width, origin[1] + placement.template.size[1], origin[2] + depth] as Vec3,
-    };
-  });
+export const authoredSkyBoxes = (placements: readonly Placement[]): SkyBounds[] => placements.map(placementBounds);
 
 export interface SkyFieldOwner {
   world: ChunkSource;
   entities: BlockEntities;
   registry: Registry;
-}
-
-/** Light blockers that are neither blocks nor standing pieces, such as parked vehicles; `version` changes whenever `boxes` may. */
-export interface SkyOccluders {
-  readonly version: number;
-  readonly boxes: () => readonly SkyBlocker[];
 }
 
 /** Hands a snapshot to an off-thread build; false when it cannot take one now. */
@@ -72,7 +59,6 @@ interface Entry extends SkyField {
 const COLUMN_STRIDE = 1 << 22;
 const columnOf = (cx: number, cz: number): number => cx * COLUMN_STRIDE + cz;
 const NO_ENTRIES: readonly never[] = [];
-const boxKey = ({ min, max, shade }: SkyBlocker): string => `${min.join()},${max.join()},${shade}`;
 
 /**
  * The simulation's sky-visibility cache: one field per sky box, each a pure function of world state.
@@ -93,18 +79,12 @@ export class SkyFields {
   /** The fields whose dependency box reaches into each world column. */
   private readonly columns = new Map<number, Entry[]>();
   private unwatch: (() => void) | undefined;
-  private occluders: SkyOccluders | undefined;
-  /** Counts `setOccluders` calls, so a new source at an old source's version still rescans. */
-  private occluderSource = 0;
-  /** The blocking boxes by key, with how many blockers have each, at one standing and occluder version. */
-  private standing = {
-    version: '',
-    boxes: [] as SkyBlocker[],
-    counts: new Map<string, { box: SkyBlocker; count: number }>(),
-  };
+  private readonly occluders = new OccluderBoundsView();
+  private readonly furnitureBounds: FurnitureBoundsView;
 
   constructor(owner: SkyFieldOwner, range: { bottom: number; top: number }, boxes: readonly SkyBounds[] = []) {
     this.owner = owner;
+    this.furnitureBounds = new FurnitureBoundsView(owner.entities);
     this.boxes = boxes;
     this.range = range;
     this.entries = boxes.map((box) => {
@@ -158,9 +138,8 @@ export class SkyFields {
    * Adds blockers the world does not hold, such as a session's parked vehicles. A change to them rechecks only the
    * fields whose dependency box a changed box reaches, as a standing piece's change does.
    */
-  setOccluders(occluders: SkyOccluders | undefined): void {
-    this.occluders = occluders;
-    this.occluderSource += 1;
+  setOccluders(occluders: VehicleOccluders | undefined): void {
+    this.occluders.setSource(occluders);
   }
 
   /** Stops watching the world; a cache dropped before its world calls this so the world does not keep it alive. */
@@ -265,33 +244,17 @@ export class SkyFields {
   }
 
   /**
-   * One scan of the blockers that are not blocks, per change to the standing pieces or the occluders, shared by
-   * every field's capture and currency check; transport treats them all as furniture. It marks stale each field
-   * that a box added or removed since the last scan overlaps; a field reads boxes as a set, so order does not matter.
+   * Transport treats pieces and external occluders alike; only changed bounds stale overlapping fields.
    */
-  private furniture(): readonly SkyBlocker[] {
-    const version = `${this.owner.entities.standing}:${this.occluderSource}:${this.occluders?.version}`;
-    if (this.standing.version !== version) {
-      const boxes = [...furnitureBounds(this.owner.entities), ...(this.occluders?.boxes() ?? [])];
-      const counts = new Map<string, { box: SkyBlocker; count: number }>();
-      for (const box of boxes) {
-        const key = boxKey(box);
-        const seen = counts.get(key);
-        counts.set(key, { box, count: (seen?.count ?? 0) + 1 });
-      }
-      for (const [key, { box, count }] of counts) {
-        if (this.standing.counts.get(key)?.count !== count) {
-          this.staleAround(box);
-        }
-      }
-      for (const [key, { box }] of this.standing.counts) {
-        if (!counts.has(key)) {
-          this.staleAround(box);
-        }
-      }
-      this.standing = { version, boxes, counts };
-    }
-    return this.standing.boxes;
+  private furniture(): Iterable<SkyBlocker> {
+    this.furnitureBounds.refresh((box) => this.staleAround(box));
+    this.occluders.refresh((box) => this.staleAround(box));
+    return { [Symbol.iterator]: () => this.allFurniture() };
+  }
+
+  private *allFurniture(): IterableIterator<SkyBlocker> {
+    yield* this.furnitureBounds.boxes();
+    yield* this.occluders.boxes();
   }
 
   private staleAround(box: SkyBounds): void {

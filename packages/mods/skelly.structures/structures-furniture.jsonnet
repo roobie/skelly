@@ -2,6 +2,7 @@ local shape = import 'tools/jsonnet/lib/furniture-shape.libsonnet';
 local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
 local detail = import 'tools/jsonnet/lib/door-detail.libsonnet';
 local forcing = import 'tools/jsonnet/lib/door-forcing.libsonnet';
+local resistance = (import 'tools/jsonnet/lib/damage-resistance.libsonnet').resistance;
 local woodDoor = {
   id: 'wood_door',
   name: 'Burglary-safe wooden door',
@@ -52,6 +53,7 @@ local crate = {
   name: 'Crate',
   size: [2, 2, 2],
   color: '#9a7b4f',
+  serves: ['storage'],
   wear: { from: 0.1, to: 0.6 },
   shape: [
     { position: [0.1, 0.05, 0.1], size: [1.8, 1.79, 1.8] },
@@ -276,6 +278,7 @@ local basics = shape.colliding({
       // Split logs stacked ends out, the winter's fuel for a wood stove; courses alternate bark tones so the stack
       // reads as logs, and the cut ends show on the front.
       id: 'log_pile', name: 'Log pile', size: [3, 3, 2], color: '#6b5137', material: 'wood',
+      serves: ['firewood'],
       shape: [
         { position: [0.05, 0.5 * course, 0.1], size: [2.9, 0.46, 1.85], color: ['#6b5137', '#5c4630'][course % 2] }
         for course in std.range(0, 4)
@@ -413,7 +416,9 @@ local unshaped = [
 {
   furnitureMaterials: [
     {
-      id: 'plastic', drops: { default: 'item_drop_wood' }, blowSound: 'door_bash',
+      id: 'plastic', drops: { default: 'item_drop_wood' }, blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' },
+      // Heat melts plastic through fastest, as players expect, so it lands whole like every other kind.
+      resistance: resistance(0, 0, 0, 0, 0, 0, 0, 0, 0),
       damaged: [
         { from: 0.01, tint: '#4a4a44', strength: 0.15 },
         { from: 0.4, tint: '#4a4a44', strength: 0.35 },

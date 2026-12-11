@@ -1,5 +1,6 @@
 import { claimed } from './capabilities.ts';
 import { fitIssue } from './cargoSpace.ts';
+import { ChangeJournal } from './changeJournal.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { MapEntityStore } from './entities.ts';
@@ -7,8 +8,15 @@ import { type Item, type ItemState, restoreItem, snapshotItem } from './items.ts
 import type { VehicleFittingDef } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { Facing } from './templates.ts';
-import { partMoves, placeFitting, supportProblems, vehicleSitesIssues } from './vehicleBlueprint.ts';
-import { carriedIssues } from './vehiclePose.ts';
+import {
+  type PlacedFitting,
+  partMoves,
+  placeFitting,
+  supportProblems,
+  vehicleSitesIssues,
+} from './vehicleBlueprint.ts';
+import { admitDrive, type DriveTopology } from './vehicleDriveline.ts';
+import { carriedIssues, type RigidPose } from './vehiclePose.ts';
 
 /** A site's saved service rules: the work an authored site asks for in place of its part's own. */
 type VehicleService = NonNullable<VehicleFittingDef['service']>;
@@ -45,7 +53,7 @@ export const copyVehicleWorkPlacement = ({ at, mirror, supportedBy }: VehicleWor
   ...(mirror === undefined ? {} : { mirror }),
 });
 
-export type VehiclePlacement = Pick<VehicleFittingDef, 'id' | 'at' | 'mirror' | 'supportedBy' | 'behind'> & {
+export type VehiclePlacement = Pick<VehicleFittingDef, 'id' | 'at' | 'mirror' | 'supportedBy' | 'behind' | 'drive'> & {
   service?: VehicleService | undefined;
   site?: VehicleSiteRef | undefined;
 };
@@ -116,6 +124,11 @@ export interface VehicleInstancesState {
   instances: { id: number; vehicle: VehicleBuild<ItemState> }[];
   /** Placement keys of builds that ended, so registering their placement again does not rebuild them. */
   ended: string[];
+  /**
+   * Ids of the builds that did not stand where they are placed: carried off, or waiting for a body to leave. A carry
+   * is not saved, so a load finds each at its placement, where a body may have walked in since, and it waits there.
+   */
+  unsettled: number[];
 }
 export type VehicleInstance = VehicleBuild<Item>;
 
@@ -127,12 +140,14 @@ export const copyVehiclePlacement = ({
   service,
   site,
   behind,
+  drive,
 }: VehiclePlacement): VehiclePlacement => ({
   id,
   at: [...at],
   ...(mirror === undefined ? {} : { mirror }),
   ...(site === undefined ? {} : { site: { ...site } }),
   ...(behind === undefined ? {} : { behind }),
+  ...(drive === undefined ? {} : { drive: { ...drive } }),
   ...(service === undefined
     ? {}
     : {
@@ -182,6 +197,7 @@ const validPlacement = (value: VehiclePlacement, ids: Set<string>): boolean =>
   value.supportedBy.every(Boolean) &&
   new Set(value.supportedBy).size === value.supportedBy.length &&
   (value.behind === undefined || (Boolean(value.behind) && value.behind !== value.id)) &&
+  (value.drive === undefined || (Boolean(value.drive.from) && value.drive.output !== '')) &&
   validService(value.service);
 
 const assertPlacements = (values: readonly VehiclePlacement[]): void => {
@@ -207,6 +223,12 @@ export const assertVehicleState = (state: VehicleInstancesState): void => {
   const ended = new Set(state.ended);
   if (ended.size !== state.ended.length || state.ended.some((key) => !key)) {
     throw new Error('Invalid ended vehicle placement keys');
+  }
+  if (
+    new Set(state.unsettled).size !== state.unsettled.length ||
+    state.unsettled.some((id) => store.get(id) === undefined)
+  ) {
+    throw new Error('Invalid unsettled vehicle ids');
   }
   const keys = new Set<string>();
   for (const { vehicle } of state.instances) {
@@ -255,6 +277,22 @@ const assertSites = (registry: Registry, vehicle: VehicleInstance): void => {
   }
 };
 
+/**
+ * A live build's drive, admitted under the rule blueprints load by (`vehicleDriveline.ts`, `admitDrive`): its links are
+ * its sites', and `placed` its fittings as they stand. It throws for a drive that is unsound, so `validateBuild` turns
+ * such a build away and every build held has one.
+ */
+export const buildDrive = (
+  vehicle: Pick<VehicleInstance, 'sites'>,
+  placed: readonly PlacedFitting[],
+): DriveTopology => {
+  const admission = admitDrive(vehicle.sites, placed);
+  if (!admission.ok) {
+    throw new Error(`Invalid vehicle drive: ${admission.issues.map(([id, message]) => `${id} ${message}`).join('; ')}`);
+  }
+  return admission.topology;
+};
+
 const validateBuild = (registry: Registry, vehicle: VehicleInstance): void => {
   if (vehicle.blueprint !== undefined && !registry.vehicleBlueprints.has(vehicle.blueprint)) {
     throw new Error(`Unknown vehicle blueprint ${vehicle.blueprint}`);
@@ -294,13 +332,61 @@ const validateBuild = (registry: Registry, vehicle: VehicleInstance): void => {
       throw new Error(`Invalid vehicle cargo containment: ${issue}`);
     }
   }
+  buildDrive(vehicle, placed);
 };
+
+/**
+ * A build away from its placement. Whatever moves it is the one owner of where it is, so nothing else keeps a pose
+ * for it. A moving build blocks no cell: it sweeps them, which is its mover's own collision to answer until the
+ * simulation has swept collision (#322). Once it stops it comes to stand, and blocks the cells it stands in as a parked
+ * build does, when no body is in them: a cell that turned solid around a body would trap it.
+ */
+export interface CarriedVehicle {
+  /** The rigid move, in world metres, from where the build is placed to where it is. */
+  readonly pose: RigidPose;
+  readonly moving: boolean;
+}
+
+const sameCarry = (a: CarriedVehicle | undefined, b: CarriedVehicle | undefined): boolean =>
+  a === b ||
+  (a !== undefined &&
+    b !== undefined &&
+    a.moving === b.moving &&
+    a.pose.rotation.every((value, at) => value === b.pose.rotation[at]) &&
+    a.pose.translation.every((value, at) => value === b.pose.translation[at]));
 
 export class VehicleInstances {
   private readonly store = new MapEntityStore<VehicleInstance>();
   private ended = new Set<string>();
-  /** Changes with a build or pose replacement, so derived physical projections rebuild. */
-  version = 0;
+  private readonly carries = new Map<number, CarriedVehicle>();
+  /** The builds that stopped, or were put back where they are placed, and have not come to stand yet. */
+  private readonly waiting = new Set<number>();
+  /**
+   * The build each `revision` step changed, so what is derived from the collection redoes only those
+   * (`changesSince`). The store records only which build changed; whether that changes what a reader derives, such as
+   * the cells a build blocks, is the reader's to work out, so each derived cache keeps its own revision.
+   */
+  private readonly journal = new ChangeJournal<number>();
+
+  /**
+   * Goes up when a build changes: added, rebuilt (a part opened or shut among them), ended, carried, come to stand,
+   * or restowed.
+   */
+  get revision(): number {
+    return this.journal.stamp;
+  }
+
+  /**
+   * The builds changed since `revision` had the given value, repeats included; undefined when the journal no longer
+   * reaches back that far, so the reader must look at every build.
+   */
+  changesSince(revision: number): readonly number[] | undefined {
+    return this.journal.since(revision);
+  }
+
+  private changed(id: number): void {
+    this.journal.record(id, this.store.size);
+  }
 
   get records(): IterableIterator<[number, VehicleInstance]> {
     return this.store.entries();
@@ -319,6 +405,92 @@ export class VehicleInstances {
     return undefined;
   }
 
+  /** Where build `id` is carried to; undefined while it stands where it is placed. */
+  carried(id: number): CarriedVehicle | undefined {
+    return this.carries.get(id);
+  }
+
+  /** Whether build `id` stands, and so blocks the cells it is in. */
+  stands(id: number): boolean {
+    return !(this.carries.get(id)?.moving || this.waiting.has(id));
+  }
+
+  /** Whether some build waits to come to stand, so `settle` has work. */
+  get unsettled(): boolean {
+    return this.waiting.size > 0;
+  }
+
+  /**
+   * Carries build `id` away from its placement, or puts it back there once `carried` is undefined. A build put
+   * anywhere new does not stand until `settle` finds it clear. A carry is not saved, since nothing that saves moves a
+   * build before #322; which builds did not stand is, so a load has each of them wait where it is placed.
+   */
+  carry(id: number, carried: CarriedVehicle | undefined): void {
+    if (!this.store.get(id)) {
+      throw new Error(`Unknown vehicle ${id}`);
+    }
+    if (sameCarry(this.carries.get(id), carried)) {
+      return;
+    }
+    if (carried) {
+      this.carries.set(id, carried);
+    } else {
+      this.carries.delete(id);
+    }
+    if (carried?.moving) {
+      this.waiting.delete(id);
+    } else {
+      this.waiting.add(id);
+    }
+    this.changed(id);
+  }
+
+  /**
+   * Records that kit came into, left or changed in a stowage slot of the fitted part `part`, if a build holds it. Kit
+   * blocks and is picked with its build, but a part's pockets are the inventory's to change in place, so the inventory
+   * reports it, as it does furniture contents.
+   */
+  restowed(part: Item): void {
+    const fitted = this.fittingOf(part);
+    if (fitted) {
+      this.changed(fitted.vehicleId);
+    }
+  }
+
+  /** The build and fitting the part `part` is fitted in, if any. */
+  fittingOf(part: Item): { readonly vehicleId: number; readonly fittingId: string } | undefined {
+    for (const [vehicleId, vehicle] of this.records) {
+      const fitting = vehicle.fittings.find(({ item }) => item === part);
+      if (fitting) {
+        return { vehicleId, fittingId: fitting.id };
+      }
+    }
+    return undefined;
+  }
+
+  /** Stands every stopped build `clear` finds free to block its cells; the rest wait for the next call. */
+  settle(clear: (id: number) => boolean): void {
+    for (const id of [...this.waiting]) {
+      if (clear(id)) {
+        this.waiting.delete(id);
+        this.changed(id);
+      }
+    }
+  }
+
+  /** Takes every build to where `other` has it, standing or not, so a plan made on a copy meets each one there. */
+  carryAs(other: VehicleInstances): void {
+    this.carries.clear();
+    this.waiting.clear();
+    for (const [id, carried] of other.carries) {
+      this.carries.set(id, carried);
+    }
+    for (const id of other.waiting) {
+      this.waiting.add(id);
+    }
+    this.journal.restart();
+  }
+
   /** Whether the build placed under `key` ended; its placement then stays empty. */
   hasEnded(key: string): boolean {
     return this.ended.has(key);
@@ -329,9 +501,9 @@ export class VehicleInstances {
       throw new Error('Duplicate vehicle placement key');
     }
     validateBuild(registry, vehicle);
-    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [] });
+    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [] });
     const id = this.store.add(vehicle);
-    this.version += 1;
+    this.changed(id);
     return id;
   }
 
@@ -345,11 +517,11 @@ export class VehicleInstances {
       throw new Error('Duplicate vehicle placement key');
     }
     validateBuild(registry, vehicle);
-    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [] });
+    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [] });
     if (!this.store.replace(id, vehicle)) {
       throw new Error(`Unknown vehicle ${id}`);
     }
-    this.version += 1;
+    this.changed(id);
   }
 
   /** Opens or shuts one fitted part, through the same validation as any rebuild, so only a part that opens can. */
@@ -382,7 +554,9 @@ export class VehicleInstances {
       throw new Error(`Unknown vehicle ${id}`);
     }
     this.ended.add(vehicle.placementKey);
-    this.version += 1;
+    this.carries.delete(id);
+    this.waiting.delete(id);
+    this.changed(id);
   }
 
   snapshotState(foodAt?: number): Readonly<VehicleInstancesState> {
@@ -400,6 +574,7 @@ export class VehicleInstances {
         },
       })),
       ended: [...this.ended],
+      unsettled: [...this.records].flatMap(([id]) => (this.carries.has(id) || this.waiting.has(id) ? [id] : [])),
     });
   }
 
@@ -417,6 +592,11 @@ export class VehicleInstances {
     });
     this.store.restore(entries, state.nextId);
     this.ended = new Set(state.ended);
-    this.version += 1;
+    this.carries.clear();
+    this.waiting.clear();
+    for (const id of state.unsettled) {
+      this.waiting.add(id);
+    }
+    this.journal.restart();
   }
 }

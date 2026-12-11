@@ -37,8 +37,6 @@ it('lets a player charge a nearby rechargeable cell from the test-house spawn', 
     notice: () => undefined,
     onRead: () => undefined,
   });
-  const charger = [...session.entities.records].find((entity) => registry.furniture.get(entity.type)?.charger);
-  expect(charger, 'test-house power binds an ordinary charger endpoint').toBeDefined();
   const columns = new Set([
     `${toChunk(start.position[0])},${toChunk(start.position[2])}`,
     ...source.powerDevices.map(({ pos }) => `${toChunk(pos[0])},${toChunk(pos[2])}`),
@@ -48,6 +46,8 @@ it('lets a player charge a nearby rechargeable cell from the test-house spawn', 
     source.simulationWorld.arrive(cx, cz);
     session.onColumn(cx, cz, source);
   }
+  const charger = [...session.entities.records].find((entity) => registry.furniture.get(entity.type)?.charger);
+  expect(charger, 'test-house power binds an ordinary charger endpoint').toBeDefined();
   session.sim.paused = false;
   const finishHandling = () => {
     for (let frame = 0; session.queue.busy && frame < 3600; frame++) {
@@ -59,7 +59,7 @@ it('lets a player charge a nearby rechargeable cell from the test-house spawn', 
   expect(session.search(charger!)).toBeUndefined();
   finishHandling();
   const nearby = session.reach().entries;
-  const cell = nearby.find(({ item }) => registry.items.get(item.type)?.battery?.rechargeable)?.item;
+  const cell = nearby.find(({ item }) => registry.items.get(item.type)?.consumable?.rechargeable)?.item;
   const lamp = nearby.find(({ item }) => registry.items.get(item.type)?.light)?.item;
   expect(cell, 'a rechargeable cell is available without travel or debug inventory edits').toBeDefined();
   expect(lamp, 'a light is beside the cell').toBeDefined();

@@ -20,6 +20,7 @@ import {
   turnActorBodyLook,
   turnActorHeadLook,
   unit,
+  WalkingSpeedOwner,
 } from './actorMotion.ts';
 import type { PlayerSense } from './actorSense.ts';
 import { type Actor, type AgentMode, copy } from './actorState.ts';
@@ -32,14 +33,19 @@ import {
   hearVocalNoise,
   sameInvestigationFloor,
   seesPlayer,
+  seesSpotDark,
   visibleLightTarget,
 } from './agentPerception.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityStore } from './entities.ts';
+import { isSpentLight, renewSpentLights, sameLightPlace, spendActiveLight } from './lightMemory.ts';
+import { resolveBodyStrike } from './meleeStrike.ts';
 import { type Body, CONTACT_SKIN, type PhysicsParams, stepBody } from './physics.ts';
 import type { SolidAt } from './raycast.ts';
 
 export class AgentController {
+  private readonly walking: WalkingSpeedOwner;
+
   private readonly options: Pick<
     ActorSystemOptions,
     | 'isSoundBlocking'
@@ -50,6 +56,8 @@ export class AgentController {
     | 'terrainFloor'
     | 'physics'
     | 'bashObstacle'
+    | 'meleeClasses'
+    | 'damageKinds'
     | 'bashableAhead'
     | 'isSolid'
     | 'meleeBlocker'
@@ -73,6 +81,7 @@ export class AgentController {
     holdSpitGround: AgentController['holdSpitGround'];
   }) {
     this.options = options;
+    this.walking = new WalkingSpeedOwner(options);
     this.tickScratch = tickScratch;
     this.store = store;
     this.agentHorde = agentHorde;
@@ -97,7 +106,7 @@ export class AgentController {
 
   updatePerception(): void {
     const scratch = this.tickScratch;
-    const { actor, type, pos, player, dayState, blockSize, isOpaque, time, rng, perception } = scratch;
+    const { actor, type, pos, player, dayState, blockSize, isOpaque, sightCells, time, rng, perception } = scratch;
     const soundBlocking = this.options.isSoundBlocking ?? scratch.isSolid;
     perception.def = type;
     perception.from = pos;
@@ -106,27 +115,28 @@ export class AgentController {
     perception.dayPhase = dayState.phase;
     perception.sightBlend = dayState.sightBlend;
     perception.blockSize = blockSize;
-    perception.isSolid = isOpaque;
+    perception.isSolid = sightCells;
     perception.isSunExposedAt = this.options.isSunExposedAt;
     perception.tuning = this.options.tuning;
     scratch.sees = seesPlayer(perception);
-    scratch.lightTarget = visibleLightTarget({
+    const lightView = {
       def: type,
       from: pos,
       facing: actor.facing,
-      player,
       dayPhase: dayState.phase,
       blockSize,
       isOpaque,
       isSunExposedAt: this.options.isSunExposedAt,
       tuning: this.options.tuning,
-    });
-    if (
-      scratch.lightTarget &&
-      actor.agent!.lastPerceived?.every((coordinate, axis) => coordinate === scratch.lightTarget![axis])
-    ) {
-      scratch.lightTarget = undefined;
-    }
+    };
+    renewSpentLights(
+      actor.agent!,
+      (finishedAt) => time - finishedAt >= type.agent!.spentLightMemorySimSeconds,
+      (spot) => seesSpotDark(lightView, spot, player.lightPlace),
+    );
+    scratch.lightTarget = visibleLightTarget(lightView, player.lightSources, (place) =>
+      isSpentLight(actor.agent!, place),
+    );
     if (scratch.sees && actor.agent!.obstacleWanderRemaining > 0) {
       actor.agent!.obstacleWanderRemaining = 0;
       actor.agent!.obstacleWanderHeading = undefined;
@@ -167,8 +177,7 @@ export class AgentController {
       return true;
     }
     if (actor.agent!.hesitationFrom === 'stroll') {
-      actor.agent!.mode = 'investigate';
-      setActorChaseStance(actor, false);
+      this.setMode(actor, 'investigate');
       actor.agent!.stimulusAt = time;
     } else {
       actor.agent!.leanTarget = copy(actor.agent!.lastPerceived!);
@@ -204,8 +213,7 @@ export class AgentController {
       player.vocalNoise!.radiusMetres < actor.type.agent!.hearingModel.loudNoiseRadiusMetres
     ) {
       actor.agent!.hesitationFrom = previous;
-      actor.agent!.mode = 'hesitate';
-      setActorChaseStance(actor, false);
+      this.setMode(actor, 'hesitate');
       actor.agent!.modeTimer = inRange(actor.agent!.behaviorRng, actor.type.agent!.hearingModel.hesitationSimSeconds);
     }
     if (actor.agent!.mode !== 'hesitate') {
@@ -252,8 +260,7 @@ export class AgentController {
         ) {
           continue;
         }
-        actor.agent.mode = 'investigate';
-        setActorChaseStance(actor, false);
+        this.setMode(actor, 'investigate');
         actor.agent.hesitationFrom = undefined;
         actor.agent.investigationTier = 'far';
         actor.agent.searchAnchor = undefined;
@@ -272,9 +279,11 @@ export class AgentController {
   private resolveAttention(): void {
     const scratch = this.tickScratch;
     const { actor, player, pos, tier, sees, vocal, blockSize, lightTarget } = scratch;
+    const { activeLight } = actor.agent!;
+    const sameLightTarget = lightTarget && activeLight && sameLightPlace(activeLight.pos, lightTarget.pos);
     if (sees) {
-      actor.agent!.mode = 'chase';
-      setActorChaseStance(actor, true);
+      actor.agent!.activeLight = undefined;
+      this.setMode(actor, 'chase');
       actor.agent!.investigationTier = undefined;
       actor.agent!.searchAnchor = undefined;
       actor.agent!.searchTimer = 0;
@@ -282,21 +291,23 @@ export class AgentController {
       actor.agent!.lastPerceived = copy(player.pos);
       this.agentHorde.attendSighting(actor, player.pos, scratch.dayState.phase);
     } else if (tier === 'near') {
-      actor.agent!.mode = 'investigate';
-      setActorChaseStance(actor, false);
+      actor.agent!.activeLight = undefined;
+      this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'near';
       actor.agent!.searchAnchor = undefined;
       actor.agent!.searchTimer = 0;
       actor.agent!.searchStrolling = false;
       actor.agent!.lastPerceived = copy(vocal?.tier === 'near' ? vocal.target : player.pos);
     } else if (lightTarget) {
-      actor.agent!.mode = 'investigate';
-      setActorChaseStance(actor, false);
-      actor.agent!.investigationTier = 'near';
-      actor.agent!.searchAnchor = undefined;
-      actor.agent!.searchTimer = 0;
-      actor.agent!.searchStrolling = false;
-      actor.agent!.lastPerceived = copy(lightTarget);
+      if (!sameLightTarget || actor.agent!.mode === 'chase') {
+        this.setMode(actor, 'investigate');
+        actor.agent!.investigationTier = 'near';
+        actor.agent!.searchAnchor = undefined;
+        actor.agent!.searchTimer = 0;
+        actor.agent!.searchStrolling = false;
+        actor.agent!.lastPerceived = copy(lightTarget.pos);
+      }
+      actor.agent!.activeLight = lightTarget;
     } else if (
       tier === 'far' &&
       (actor.agent!.mode === 'idle' ||
@@ -304,8 +315,8 @@ export class AgentController {
         actor.agent!.mode === 'search' ||
         actor.agent!.mode === 'hesitate')
     ) {
-      actor.agent!.mode = 'investigate';
-      setActorChaseStance(actor, false);
+      actor.agent!.activeLight = undefined;
+      this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'far';
       actor.agent!.searchAnchor = undefined;
       actor.agent!.searchTimer = 0;
@@ -328,17 +339,25 @@ export class AgentController {
         );
       }
     } else if (actor.agent!.mode === 'chase') {
-      actor.agent!.mode = 'investigate';
-      setActorChaseStance(actor, false);
+      this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'near';
     }
-    if (sees || tier || lightTarget) {
+    if (sees || tier || (lightTarget && !sameLightTarget)) {
       actor.agent!.stimulusAt = scratch.time;
     }
-    const groupTarget = sees || tier ? undefined : this.agentHorde.hordeTarget(actor);
-    if (groupTarget) {
-      actor.agent!.mode = 'investigate';
-      setActorChaseStance(actor, false);
+    const liveLightWork =
+      actor.agent!.activeLight !== undefined && (actor.agent!.mode === 'investigate' || actor.agent!.mode === 'search');
+    const groupTarget = sees || tier || lightTarget || liveLightWork ? undefined : this.agentHorde.hordeTarget(actor);
+    const wanderHome = groupTarget && this.agentHorde.wanderHome(actor);
+    if (wanderHome) {
+      actor.agent!.home = wanderHome;
+      actor.agent!.lastPerceived = undefined;
+      actor.agent!.stimulusAt = undefined;
+      if (actor.agent!.mode !== 'idle' && actor.agent!.mode !== 'stroll') {
+        this.beginIdle(actor);
+      }
+    } else if (groupTarget) {
+      this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'far';
       actor.agent!.searchAnchor = undefined;
       actor.agent!.searchTimer = 0;
@@ -349,21 +368,21 @@ export class AgentController {
 
   forgetIndividualStimulus(actor: Actor, time: number): void {
     if (
-      actor.agent!.hordeId !== undefined ||
+      (actor.agent!.hordeId !== undefined && actor.agent!.activeLight === undefined) ||
       actor.agent!.mode !== 'investigate' ||
       actor.agent!.stimulusAt === undefined ||
       time - actor.agent!.stimulusAt < actor.type.agent!.stimulusMemorySimSeconds
     ) {
       return;
     }
+    spendActiveLight(actor.agent!, time);
     actor.agent!.stimulusAt = undefined;
     actor.agent!.lastPerceived = undefined;
     actor.agent!.investigationTier = undefined;
     actor.agent!.searchAnchor = undefined;
     actor.agent!.searchTimer = 0;
     actor.agent!.searchStrolling = false;
-    actor.agent!.mode = 'return';
-    setActorChaseStance(actor, false);
+    this.setMode(actor, 'return');
   }
 
   checkInvestigationArrival(): void {
@@ -408,9 +427,18 @@ export class AgentController {
     turnActorHeadLook(actor, type, dt, actor.agent!.headYawTarget);
   }
 
+  /** Every mode change goes through here, so the chase stance and the horde's chasing members follow it. */
+  private setMode(actor: Actor, mode: AgentMode): void {
+    const chasing = mode === 'chase';
+    if ((actor.agent!.mode === 'chase') !== chasing) {
+      this.agentHorde.chaseChanged(actor, chasing);
+    }
+    actor.agent!.mode = mode;
+    setActorChaseStance(actor, chasing);
+  }
+
   beginIdle(actor: Actor): void {
-    actor.agent!.mode = 'idle';
-    setActorChaseStance(actor, false);
+    this.setMode(actor, 'idle');
     actor.agent!.investigationTier = undefined;
     actor.agent!.searchAnchor = undefined;
     actor.agent!.searchTimer = 0;
@@ -437,19 +465,22 @@ export class AgentController {
       ]);
       actor.agent!.leanTarget = undefined;
     }
+    const travelSpeed = this.walking.walkingSpeed(actor, 'wander');
     const endpoint: Vec3 = [
-      body.pos[0] + (heading[0] * type.speed.wanderMetresPerSimSecond * duration) / this.options.blockSize,
+      body.pos[0] + (heading[0] * travelSpeed * duration) / this.options.blockSize,
       body.pos[1],
-      body.pos[2] + (heading[2] * type.speed.wanderMetresPerSimSecond * duration) / this.options.blockSize,
+      body.pos[2] + (heading[2] * travelSpeed * duration) / this.options.blockSize,
     ];
-    if (horizontalDistance(endpoint, home) * this.options.blockSize > type.agent!.wander.leashMetres) {
+    const leash = this.agentHorde.wanderHome(actor)
+      ? type.agent!.hordeWanderLeashMetres
+      : type.agent!.wander.leashMetres;
+    if (horizontalDistance(endpoint, home) * this.options.blockSize > leash) {
       heading = unit([home[0] - body.pos[0], 0, home[2] - body.pos[2]]);
     }
     if (Math.hypot(...heading) === 0) {
       heading = headingAt(behaviorRng.range(-Math.PI, Math.PI));
     }
-    actor.agent!.mode = 'stroll';
-    setActorChaseStance(actor, false);
+    this.setMode(actor, 'stroll');
     actor.agent!.investigationTier = undefined;
     actor.agent!.searchAnchor = undefined;
     actor.agent!.searchTimer = 0;
@@ -463,8 +494,7 @@ export class AgentController {
   private beginSearch(actor: Actor): void {
     const { type } = actor;
     const { behaviorRng: rng } = actor.agent!;
-    actor.agent!.mode = 'search';
-    setActorChaseStance(actor, false);
+    this.setMode(actor, 'search');
     actor.agent!.investigationTier = undefined;
     actor.agent!.searchAnchor = copy(actor.agent!.lastPerceived ?? actor.body.pos);
     actor.agent!.searchTimer = inRange(rng, type.agent!.hearingModel.searchSimSeconds);
@@ -485,10 +515,11 @@ export class AgentController {
     }
     const duration = Math.min(inRange(rng, type.agent!.hearingModel.searchStrollSimSeconds), actor.agent!.searchTimer);
     let heading = headingAt(rng.range(-Math.PI, Math.PI));
+    const travelSpeed = this.walking.walkingSpeed(actor, 'wander');
     const endpoint: Vec3 = [
-      body.pos[0] + (heading[0] * type.speed.wanderMetresPerSimSecond * duration) / this.options.blockSize,
+      body.pos[0] + (heading[0] * travelSpeed * duration) / this.options.blockSize,
       body.pos[1],
-      body.pos[2] + (heading[2] * type.speed.wanderMetresPerSimSecond * duration) / this.options.blockSize,
+      body.pos[2] + (heading[2] * travelSpeed * duration) / this.options.blockSize,
     ];
     if (
       horizontalDistance(endpoint, searchAnchor) * this.options.blockSize >
@@ -624,7 +655,8 @@ export class AgentController {
     actor.agent!.modeTimer -= dt;
     scratch.direction = obstacleDirection ?? actor.agent!.strollHeading;
     scratch.aimDirection = scratch.direction;
-    scratch.desiredSpeed = obstacleDirection || actor.agent!.modeTimer > 0 ? type.speed.wanderMetresPerSimSecond : 0;
+    scratch.desiredSpeed =
+      obstacleDirection || actor.agent!.modeTimer > 0 ? this.walking.walkingSpeed(actor, 'wander') : 0;
     scratch.direction = steer(actor, scratch.direction, (type.motion.bodyTurnDegreesPerSimSecond * Math.PI * dt) / 180);
     turnActorHeadLook(actor, type, dt, 0);
   }
@@ -634,8 +666,8 @@ export class AgentController {
     const { actor, type, dt, obstacleDirection, pos } = scratch;
     actor.agent!.searchTimer -= dt;
     if (actor.agent!.searchTimer <= 0) {
-      actor.agent!.mode = 'return';
-      setActorChaseStance(actor, false);
+      spendActiveLight(actor.agent!, scratch.time);
+      this.setMode(actor, 'return');
       actor.agent!.searchAnchor = undefined;
       actor.agent!.searchStrolling = false;
       scratch.target = actor.agent!.home;
@@ -646,7 +678,7 @@ export class AgentController {
         scratch.direction,
         (type.motion.bodyTurnDegreesPerSimSecond * Math.PI * dt) / 180,
       );
-      scratch.desiredSpeed = type.speed.wanderMetresPerSimSecond;
+      scratch.desiredSpeed = this.walking.walkingSpeed(actor, 'wander');
     } else if (actor.agent!.searchStrolling) {
       actor.agent!.modeTimer -= dt;
       if (actor.agent!.modeTimer <= 0) {
@@ -656,7 +688,7 @@ export class AgentController {
       } else {
         scratch.direction = obstacleDirection ?? actor.agent!.searchHeading;
         scratch.aimDirection = scratch.direction;
-        scratch.desiredSpeed = type.speed.wanderMetresPerSimSecond;
+        scratch.desiredSpeed = this.walking.walkingSpeed(actor, 'wander');
         scratch.direction = steer(
           actor,
           scratch.direction,
@@ -695,9 +727,9 @@ export class AgentController {
       if (scratch.seeking) {
         const motion = stepChaseMotion(actor, dt, actor.agent!.behaviorRng);
         scratch.direction = headingAt(angleOf(scratch.direction) + motion.sway);
-        scratch.desiredSpeed = type.speed.chaseMetresPerSimSecond * motion.speedFactor;
+        scratch.desiredSpeed = this.walking.walkingSpeed(actor, 'chase') * motion.speedFactor;
       } else if (!scratch.returnArrived) {
-        scratch.desiredSpeed = type.speed.wanderMetresPerSimSecond;
+        scratch.desiredSpeed = this.walking.walkingSpeed(actor, 'wander');
       }
       const turnRadians = (type.motion.bodyTurnDegreesPerSimSecond * Math.PI * dt) / 180;
       scratch.direction = steer(actor, scratch.direction, turnRadians, toward);
@@ -793,21 +825,29 @@ export class AgentController {
     this.bashObstacle(bodyAhead);
   }
 
+  private obstacleBashInterval(actor: Actor): number | null {
+    if (this.agentHorde.wanderHome(actor)) {
+      return null;
+    }
+    const hordeMode = this.agentHorde.hordeMode(actor);
+    let rule: 'chase' | 'noise' | 'release' | 'investigate' = 'investigate';
+    if (actor.agent!.mode === 'chase') {
+      rule = 'chase';
+    } else if (hordeMode === 'release') {
+      rule = 'release';
+    } else if (hordeMode !== undefined && hordeMode !== 'light') {
+      rule = 'noise';
+    }
+    const interval = actor.type.agent!.obstacleBashIntervalSimSeconds[rule];
+    return interval !== null && interval > 0 && actor.agent!.obstacleBashWait > 0 ? null : interval;
+  }
+
   /**
-   * An actor held up on the way to its target bashes what holds it, once per attack cooldown, but only where that is
-   * its one way through (`packages/deadvox/DESIGN.md`, "Senses and AI"): a piece it can walk past is left to its slide and wander.
-   * Whether the blow does anything is the piece's gate, not the actor's (`packages/deadvox/DESIGN.md`, "Base building and
-   * electricity"); a type of strength 0 never bashes. An actor whose blow lands stays at the piece instead of sliding
-   * or wandering off along the wall.
-   *
-   * The way-past probe walks a body ahead per heading, so it asks first whether a bashable piece is ahead at all
-   * (#1957): bare terrain never hides one, and a wall then costs no probe. Whatever a probe found, the actor waits
-   * `wander.wayAroundProbeIntervalSimSeconds` before the next, so a crowd held up at one piece cannot spend the
-   * frame probing. That wait gates only the probe, never the blow: a bashable piece ahead still takes its blows on
-   * the attack cooldown alone, whatever the interval. A change to the obstruction near the actor — a piece placed,
-   * opened, closed, broken or removed, a terrain block placed or dug, or vehicle obstruction appearing or
-   * vanishing — ends the wait (`ActorSystem.syncObstructionChanges`), so a route that closes never delays a first
-   * blow; contact alone, arriving or ending, never resets the clock.
+   * Passable clutter does not warrant destruction; a landed blow commits the actor instead of sliding it away.
+   * Probes walk a body ahead, so asking for a bashable piece first avoids that cost at bare terrain (#1957).
+   * Probe throttling must not change blow urgency; obstruction changes invalidate only the probe's wait.
+   * See `packages/deadvox/DESIGN.md`, "Senses and AI"; and
+   * `packages/engine/src/core/actorSystem.ts`, `ActorSystem.syncObstructionChanges`.
    */
   private bashObstacle(bodyAhead: (aim: Vec3) => Body): void {
     const scratch = this.tickScratch;
@@ -815,11 +855,15 @@ export class AgentController {
     const { bashObstacle, bashableAhead } = this.options;
     if (
       !(bashObstacle && bashableAhead && obstacleContact && aimDirection) ||
-      type.strength <= 0 ||
+      type.bashStrike === undefined ||
       (actor.agent!.mode !== 'chase' && actor.agent!.mode !== 'investigate') ||
       actor.attackWait > 0 ||
       actor.attackWindup > 0
     ) {
+      return;
+    }
+    const interval = this.obstacleBashInterval(actor);
+    if (interval === null) {
       return;
     }
     const ahead = bodyAhead(aimDirection);
@@ -844,11 +888,13 @@ export class AgentController {
       // into a target. A committed actor (slide and wander cleared by the blow that landed) is not held here.
       return;
     }
-    const outcome = bashObstacle(ahead, type.strength);
-    if (!outcome) {
+    const strike = resolveBodyStrike(this.options, type.bashStrike, actor);
+    const landed = bashObstacle(ahead, { strength: strike.impulse, kind: strike.kind }, actor.body);
+    if (!landed) {
       return;
     }
-    actor.agent!.bashResisted = outcome === 'resisted';
+    actor.agent!.bashResisted = landed.outcome === 'resisted' && !landed.shoved;
+    actor.agent!.obstacleBashWait = interval;
     setActorAttackWait(actor, type.attack!.cooldownSimSeconds);
     actor.agent!.obstacleSlideSide = 0;
     actor.agent!.obstacleWanderHeading = undefined;
@@ -900,8 +946,11 @@ export class AgentController {
 
   backgroundIntent(scratch: ActorTickScratch): { direction: Vec3; speed: number } {
     const { actor, player, blockSize, dt } = scratch;
+    const calm = actor.agent!.mode === 'idle' || actor.agent!.mode === 'stroll';
     let target =
-      actor.agent!.mode === 'hesitate' ? undefined : (this.agentHorde.hordeTarget(actor) ?? actor.agent!.lastPerceived);
+      actor.agent!.mode === 'hesitate' || calm
+        ? undefined
+        : (this.agentHorde.hordeTarget(actor) ?? actor.agent!.lastPerceived);
     scratch.sees = actor.agent!.mode === 'chase';
     if (scratch.sees) {
       target = player.pos;
@@ -915,7 +964,7 @@ export class AgentController {
       speed =
         distance > 0.5
           ? Math.min(
-              actor.type.speed.chaseMetresPerSimSecond,
+              this.walking.walkingSpeed(actor, 'chase'),
               actor.type.agent!.speed.backgroundStepMetres / dt,
               distance / dt,
             )

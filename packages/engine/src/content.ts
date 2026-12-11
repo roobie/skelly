@@ -25,13 +25,17 @@ export {
   type ActorDef,
   actorFigureFileIssues,
   authoringIssues,
+  type BuildingFits,
   blockColors,
   blockId,
+  buildingFits,
   buildRegistry,
   type ContentIssue,
   type ContentSource,
   type FigureDef,
+  type FigurePartNames,
   type FurnitureDef,
+  figurePartNames,
   type ItemDef,
   type MeleeClassDef,
   type ModelDef,
@@ -64,7 +68,7 @@ export type { AttemptPolicyDef, MetricsLimits } from './core/schema/attemptPolic
 export type { ContentFile } from './core/schema/files.ts';
 export type { GuidanceDef, GuidanceGate } from './core/schema/guidance.ts';
 export type { RuleDef } from './core/schema/rules.ts';
-export type { StartDef } from './core/schema/starts.ts';
+export type { ReentryDef, StartDef } from './core/schema/starts.ts';
 export {
   ARM_SEGMENTS,
   type ArmRigDef,
@@ -83,6 +87,7 @@ export {
   FIGURE_LIMBS,
   type FigureJoint,
   type FigureLimb,
+  figurePartModels,
   type GraphicsTuningDef,
   type GunModelDef,
   type HandPoseDef,
@@ -93,6 +98,7 @@ export {
   type LegSegment,
   type LookDefaultsDef,
   ModelSchema,
+  mountedArmSegments,
   type NightVision,
   PILE_DISPLAY_KIND,
   type PlayerDef,
@@ -108,7 +114,6 @@ export {
   type WeatheringDef,
 } from './core/schema.ts';
 export {
-  assembledVehicle,
   loadVehicleBlueprint,
   type PlacedFitting,
   rollingRadius,

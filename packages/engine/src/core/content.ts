@@ -6,10 +6,11 @@
 
 import { type BaseIssue, safeParse } from 'valibot';
 import { actionMenuIssues } from './actionMenuContent.ts';
+import { checkActorOutfits } from './actorOutfits.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
-import { buildingBriefIssues } from './buildingBriefs.ts';
+import { type BriefIssue, buildingBriefIssues } from './buildingBriefs.ts';
 import type { BundleAdmission } from './bundleAdmission.ts';
 import { capabilityIssues, claimed } from './capabilities.ts';
 import { cityBenchmarkIssues, excludedPoolChoiceIssues, scenarioFitIssues, scenarioPlanIssues } from './cityPlan.ts';
@@ -17,6 +18,7 @@ import { resolveSpawnTime, type SpawnTimeWindow } from './clock.ts';
 import { composedSiteIssues } from './composeLayout.ts';
 import { checkDamageKinds } from './damageContent.ts';
 import { checkDropSounds } from './dropSounds.ts';
+import { hordeMemberIssues } from './eventRules.ts';
 import { isBoltAction } from './firearmAction.ts';
 import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
@@ -42,9 +44,11 @@ import { magazineWellCalibre } from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
 import { type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
+import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
 import { plantInstrumentIssues } from './plantInstruments.ts';
 import { POWER_UNITS } from './powerContent.ts';
+import { RegistryReadMemo } from './registryReads.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import { scenarioSources } from './scenarioComposition.ts';
 import {
@@ -55,6 +59,7 @@ import {
   actorClipIssues,
   actorFigureKey,
   actorFigureKeyParts,
+  actorFigureOwner,
 } from './schema/actors.ts';
 import { START_ROW_LISTS, type StartRow, type StartRowList, startRowKey } from './schema/starts.ts';
 import {
@@ -74,6 +79,7 @@ import {
   type FigureDef,
   type FigureLimb,
   type FurnitureDef,
+  figurePartModels,
   type HandsModelDef,
   HELD_DISPLAY_KIND,
   type ItemDef,
@@ -92,6 +98,7 @@ import { stowageSlot } from './stowage.ts';
 import { ownershipShapeIssues } from './templateOwnership.ts';
 import {
   templateDoorIssues,
+  templateFrontOpening,
   templateGroundLootIssues,
   templateSpatialIssues,
   templateSpawnClearanceIssues,
@@ -100,9 +107,12 @@ import { compileTemplate, findPieces, pieceSize, templateLockIds, templateResolv
 import { vehicleContentIssues } from './vehicleBlueprint.ts';
 import { contentVehicleBlocks } from './vehicleShapeSolid.ts';
 import { checkWearSlots } from './wearSlotContent.ts';
+import { MESH_REACH } from './world.ts';
+import { validateWornState, wornSlotOf } from './wornState.ts';
 
 export type {
   ActorDef,
+  DamageKindDef,
   FigureDef,
   FurnitureDef,
   ItemDef,
@@ -158,7 +168,7 @@ const RECIPE_COMBINATION_CAP = 1024n;
 
 type Issue = BaseIssue<unknown>;
 
-/** "items[0].light.power", with palette characters in brackets: `palette["#"]`. */
+/** "items[0].light.beam", with palette characters in brackets: `palette["#"]`. */
 const formatPath = (issue: Issue): string => {
   const keys = (issue.path ?? []).map((item) => item.key as string | number);
   return keys
@@ -538,8 +548,8 @@ const vesselHasState = (item: ItemDef, registry: Registry): boolean =>
     item.light,
     item.igniter,
     item.explosive,
-    item.battery,
-    item.canister,
+    item.consumable,
+    item.consumableSlot,
     item.model && registry.models.get(item.model)?.gun,
   ].some(Boolean);
 
@@ -710,39 +720,41 @@ const checkItemHeldDisplay = (item: ItemDef, registry: Registry, report: Report)
   }
 };
 
-const checkItemBatteries = (item: ItemDef, registry: Registry, report: Report) => {
-  const { light } = item;
-  const batteries = light?.power ? [light.power.battery, ...(light.power.compatibleBatteries ?? [])] : [];
-  for (const [index, battery] of batteries.entries()) {
-    if (registry.items.get(battery)?.battery === undefined) {
-      const path = index === 0 ? '.light.power.battery' : `.light.power.compatibleBatteries[${index - 1}]`;
-      report('items', item.id, path, `"${battery}" is not an item with a battery component`);
+const checkItemConsumable = (item: ItemDef, registry: Registry, report: Report) => {
+  for (const [index, type] of (item.consumableSlot?.accepts ?? []).entries()) {
+    if (registry.items.get(type)?.consumable === undefined) {
+      report('items', item.id, `.consumableSlot.accepts[${index}]`, `"${type}" is not a consumable`);
     }
   }
+  if (item.consumable && item.consumableSlot) {
+    report('items', item.id, '.consumableSlot', 'a consumable cannot draw on a consumable of its own');
+  }
   if (
-    item.battery?.rechargeable &&
-    !Number.isSafeInteger(item.battery.capacity * item.battery.rechargeable.microjoulesPerCharge)
+    item.consumable?.rechargeable &&
+    !Number.isSafeInteger(item.consumable.capacity * item.consumable.rechargeable.microjoulesPerCharge)
   ) {
-    report('items', item.id, '.battery', 'rechargeable capacity must be a safe integer number of microjoules');
+    report('items', item.id, '.consumable', 'rechargeable capacity must be a safe integer number of microjoules');
   }
 };
 
 const checkItemLight = (item: ItemDef, hasIgniter: boolean, registry: Registry, report: Report) => {
   const { light, igniter } = item;
-  checkItemBatteries(item, registry, report);
   if (igniter && igniter.perIgnition > igniter.capacity) {
     report('items', item.id, '.igniter.perIgnition', 'must not exceed fuel capacity');
   }
-  if (light?.power && light.burnTimeGameHours !== undefined) {
-    report('items', item.id, '.light.burnTimeGameHours', 'battery lights cannot also have a burn time');
-  }
-  if (light?.fuelPerGameHour !== undefined && !igniter && !item.tool?.fuel) {
+  if (light && item.consumableSlot && light.burnTimeGameHours !== undefined) {
     report(
       'items',
       item.id,
-      '.light.fuelPerGameHour',
-      'self-fuelled lights need an igniter or a swappable fuel canister',
+      '.light.burnTimeGameHours',
+      'lights that draw on a consumable cannot also have a burn time',
     );
+  }
+  if (light?.fuelPerGameHour !== undefined && !igniter) {
+    report('items', item.id, '.light.fuelPerGameHour', 'self-fuelled lights need an igniter');
+  }
+  if (light?.fuelPerGameHour !== undefined && item.consumableSlot) {
+    report('items', item.id, '.light.fuelPerGameHour', 'lights that draw on a consumable cannot also fuel themselves');
   }
   if (light?.fuelPerGameHour !== undefined && light.burnTimeGameHours !== undefined) {
     report('items', item.id, '.light.fuelPerGameHour', 'self-fuelled lights cannot also have a burn time');
@@ -768,9 +780,8 @@ const checkLiquidFuel = (item: ItemDef, registry: Registry, report: Report): voi
   }
   if (
     !item.vessel ||
-    light.power ||
+    item.consumableSlot ||
     item.igniter ||
-    item.tool?.fuel ||
     light.burnTimeGameHours !== undefined ||
     light.fuelPerGameHour !== undefined
   ) {
@@ -1238,15 +1249,19 @@ const checkFigureAttachment = (item: ItemDef, index: number, registry: Registry,
       report('items', item.id, `${path}.frame`, `figure "${figure.id}" has no frame "${entry.frame}"`);
       continue;
     }
-    const model = frame.part === 'body' ? figure.body.model : figure.limbs[frame.part].model;
-    const drawn = registry.models.get(model);
+    const models = figurePartModels(figure, frame.part);
+    const draws = (name: string): boolean =>
+      models.some((id) => {
+        const drawn = registry.models.get(id);
+        return drawn?.parts?.[name] !== undefined || drawn?.pieces?.includes(name) === true;
+      });
     for (const [coverIndex, name] of (entry.covers ?? []).entries()) {
-      if (!(drawn?.parts?.[name] || drawn?.pieces?.includes(name))) {
+      if (!draws(name)) {
         report(
           'items',
           item.id,
           `${path}.covers[${coverIndex}]`,
-          `figure "${figure.id}": model "${model}" has no part or region "${name}"`,
+          `figure "${figure.id}": part "${frame.part}" draws no part or region "${name}"`,
         );
       }
     }
@@ -1268,6 +1283,11 @@ const checkItemMass = (item: ItemDef, registry: Registry, report: Report): void 
         ? 'an assembly sums its model parts and cannot author an item weight'
         : 'an atom needs an authored item weight',
     );
+  }
+  // Stowed, an item weighs and blocks where its seat puts its parts (`stowage.ts`, `stowedBodies`); an atom has none
+  // to place.
+  if (!hasParts && model?.stowage?.seats !== undefined) {
+    report('items', item.id, '.model', 'a stowable item needs a model with parts, which place its mass in a slot');
   }
 };
 
@@ -1327,11 +1347,9 @@ const checkVessel = (item: ItemDef, registry: Registry, report: Report): void =>
     report('items', item.id, '.stack', 'liquid vessels cannot stack');
   }
   if (
-    item.canister ||
-    item.battery ||
+    item.consumable ||
+    item.consumableSlot ||
     item.igniter ||
-    item.tool?.fuel ||
-    item.light?.power ||
     item.light?.burnTimeGameHours !== undefined ||
     item.light?.fuelPerGameHour !== undefined ||
     item.serving ||
@@ -1356,9 +1374,31 @@ const checkVessel = (item: ItemDef, registry: Registry, report: Report): void =>
   }
 };
 
+/** A vehicle part holds liquid exactly when it is a fuel tank, so a placement can fill only a tank. */
+const checkFuelTank = (item: ItemDef, report: Report): void => {
+  if (item.vehicle && item.vehicle.capabilities.includes('fuel') !== (item.vessel !== undefined)) {
+    report('items', item.id, '.vessel', 'a vehicle part is a vessel exactly when it has the fuel capability');
+  }
+};
+
+const checkDebugStartKits = (items: readonly ItemDef[], report: Report): void => {
+  const kits = items.filter((item) => item.debugStartKit);
+  if (kits.length > 1) {
+    for (const item of kits) {
+      report('items', item.id, '.debugStartKit', 'only one item may be the debug start kit');
+    }
+  }
+  for (const item of kits) {
+    if (!item.wearable) {
+      report('items', item.id, '.debugStartKit', 'the debug start kit must be wearable');
+    }
+  }
+};
+
 const checkItems = (registry: Registry, report: Report) => {
   const items = [...registry.items.values()];
   checkInventoryNameCollisions(items, report);
+  checkDebugStartKits(items, report);
   const obtainable = obtainableItems(registry);
   const qualities = new Set(items.flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
   const hasIgniter = items.some((item) => item.igniter !== undefined);
@@ -1376,6 +1416,8 @@ const checkItems = (registry: Registry, report: Report) => {
     checkPackaging(item, registry, report);
     checkItemMass(item, registry, report);
     checkVessel(item, registry, report);
+    checkFuelTank(item, report);
+    checkItemConsumable(item, registry, report);
     checkItemLight(item, hasIgniter, registry, report);
     checkItemLightModel(item, registry, report);
     checkItemHeldDisplay(item, registry, report);
@@ -1389,7 +1431,7 @@ const checkItems = (registry: Registry, report: Report) => {
     checkBook(item, registry, report);
     checkPaperMap(item, report);
     checkStockpileStack(item, report);
-    checkToolFuel(item, registry, report);
+    checkToolCut(item, registry, report);
     checkWearableModels(item, registry, report);
     if (item.model !== undefined && !registry.models.has(item.model)) {
       report('items', item.id, '.model', `no model "${item.model}"`);
@@ -1522,10 +1564,14 @@ const checkMaterial = (registry: Registry, furniture: FurnitureDef, report: Repo
   }
 };
 
-const checkMaterialSounds = (registry: Registry, report: Report) => {
-  for (const material of registry.furnitureMaterials.values()) {
-    if (!registry.sounds.get(material.blowSound)?.noise.enabled) {
-      report('furnitureMaterials', material.id, '.blowSound', 'blows need a sound that alerts hearing');
+const checkBlowSounds = (registry: Registry, report: Report, section: 'furnitureMaterials' | 'blockMaterials') => {
+  const materials =
+    section === 'furnitureMaterials' ? registry.furnitureMaterials.values() : registry.blockMaterials.values();
+  for (const material of materials) {
+    for (const [result, sound] of Object.entries(material.blowSounds)) {
+      if (!registry.sounds.get(sound)?.noise.enabled) {
+        report(section, material.id, `.blowSounds.${result}`, 'blows need a sound that alerts hearing');
+      }
     }
   }
 };
@@ -1561,20 +1607,42 @@ const checkForcingFuel = (
     if ((item.tool?.qualities[method.quality] ?? 0) < method.level) {
       continue;
     }
-    const canister = item.tool?.fuel?.canister;
-    const capacity = canister === undefined ? undefined : registry.items.get(canister)?.canister?.capacity;
+    const capacity = smallestConsumableCapacity(registry, item);
     if (capacity === undefined) {
-      report('furniture', at.furniture, `${at.path}.fuel`, `"${item.id}" meets the method but has no fuel canister`);
+      report('furniture', at.furniture, `${at.path}.fuel`, `"${item.id}" meets the method but has no consumable slot`);
     } else if (capacity < method.fuel!) {
-      report('furniture', at.furniture, `${at.path}.fuel`, `a full canister for "${item.id}" cannot cover one cut`);
+      report('furniture', at.furniture, `${at.path}.fuel`, `a full consumable for "${item.id}" cannot cover one cut`);
     }
   }
 };
 
-const checkToolFuel = (item: ItemDef, registry: Registry, report: Report) => {
-  const canister = item.tool?.fuel?.canister;
-  if (canister !== undefined && registry.items.get(canister)?.canister === undefined) {
-    report('items', item.id, '.tool.fuel.canister', `"${canister}" is not an item with a canister component`);
+/** The fill of the smallest full consumable the device accepts; undefined without a consumable slot. */
+const smallestConsumableCapacity = (registry: Registry, item: ItemDef): number | undefined => {
+  const capacities = (item.consumableSlot?.accepts ?? []).flatMap((type) => {
+    const capacity = registry.items.get(type)?.consumable?.capacity;
+    return capacity === undefined ? [] : [capacity];
+  });
+  return capacities.length === 0 ? undefined : Math.min(...capacities);
+};
+
+const checkToolCut = (item: ItemDef, registry: Registry, report: Report) => {
+  const cut = item.tool?.cut;
+  if (!cut) {
+    return;
+  }
+  if (!registry.sounds.get(cut.strikeSound)?.noise.enabled) {
+    report('items', item.id, '.tool.cut.strikeSound', 'cutting strikes need a sound that alerts hearing');
+  }
+  const capacity = smallestConsumableCapacity(registry, item);
+  const clockRatio = registry.dayCycle?.clockRatio;
+  const slot = item.consumableSlot;
+  if (
+    slot &&
+    capacity !== undefined &&
+    clockRatio !== undefined &&
+    capacity < slot.drainPerGameHour * cut.strikeIntervalSimSeconds * clockRatio
+  ) {
+    report('items', item.id, '.consumableSlot.drainPerGameHour', 'a full consumable cannot cover one cutting strike');
   }
 };
 
@@ -1582,7 +1650,7 @@ const checkChargerBattery = (registry: Registry, furniture: FurnitureDef, type: 
   const charger = furniture.charger!;
   const grid = furniture.container?.pockets[charger.pocket]?.grid;
   const item = registry.items.get(type);
-  if (!item?.battery?.rechargeable) {
+  if (!item?.consumable?.rechargeable) {
     report('furniture', furniture.id, '.charger.batteries', `"${type}" is not rechargeable`);
   } else if (
     grid &&
@@ -1650,7 +1718,7 @@ const checkBoardingRecovery = (registry: Registry, qualities: ReadonlySet<string
 
 const checkFurniture = (registry: Registry, report: Report) => {
   const cellMetres = claimed(registry.inventory, 'player')?.cellMetres;
-  checkMaterialSounds(registry, report);
+  checkBlowSounds(registry, report, 'furnitureMaterials');
   const qualities = new Set([...registry.items.values()].flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
   for (const furniture of registry.furniture.values()) {
     if (liftableFurniture(furniture) && furniture.massKg === undefined) {
@@ -1735,8 +1803,21 @@ const checkCorpse = (registry: Registry, furniture: FurnitureDef, report: Report
   const figure = registry.figures.get(corpse.figure);
   if (!figure) {
     report('furniture', furniture.id, '.corpse.figure', `no figure "${corpse.figure}"`);
-  } else if (!Object.hasOwn(figure.outfits, corpse.outfit)) {
-    report('furniture', furniture.id, '.corpse.outfit', `figure "${figure.id}" has no outfit "${corpse.outfit}"`);
+  }
+  const worn: Record<string, { type: string }> = {};
+  for (const type of corpse.worn) {
+    const item = { type };
+    const slot = registry.items.has(type) ? wornSlotOf(registry, item) : undefined;
+    if (!slot || worn[slot]) {
+      report('furniture', furniture.id, '.corpse.worn', `invalid or overlapping garment "${type}"`);
+    } else {
+      worn[slot] = item;
+    }
+  }
+  try {
+    validateWornState(registry, worn);
+  } catch (error) {
+    report('furniture', furniture.id, '.corpse.worn', error instanceof Error ? error.message : String(error));
   }
 };
 
@@ -1950,6 +2031,13 @@ const templateFitIssues = (registry: Registry): { section: 'templates'; id: stri
         ...templateSpawnClearanceIssues(registry, compiled),
         ...templateSpatialIssues(registry, compiled),
       );
+      // A declared way attaches at a front-edge opening, so one with none draws nothing and hides a mistake.
+      if (compiled.access?.approach && !templateFrontOpening(registry, compiled)) {
+        issues.push([
+          '.access.approach',
+          'declares a way but the entrance reaches no ground-storey opening on the front edge',
+        ]);
+      }
     }
     return issues.map(([path, message]) => ({ section: 'templates' as const, id: template.id, path, message }));
   });
@@ -1967,17 +2055,25 @@ const compiledIfSound = (registry: Registry, template: TemplateDef): ReturnType<
 
 const checkTemplates = (registry: Registry, report: Report) => {
   for (const template of registry.templates.values()) {
-    for (const [char, entry] of Object.entries(template.palette)) {
-      const at = `.palette["${char}"]`;
-      if (typeof entry !== 'string') {
-        for (const [path, message] of checkPaletteThing(registry, template, char, entry)) {
-          report('templates', template.id, `${at}${path}`, message);
-        }
-      } else if (!registry.blockIds.has(entry)) {
-        report('templates', template.id, at, `no block "${entry}"`);
-      }
+    checkTemplatePalette(registry, template, report);
+    const approach = template.access?.approach;
+    if (approach && !registry.blockIds.has(approach.surface)) {
+      report('templates', template.id, '.access.approach.surface', `no block "${approach.surface}"`);
     }
     checkTemplateSpace(registry, template, report);
+  }
+};
+
+const checkTemplatePalette = (registry: Registry, template: TemplateDef, report: Report): void => {
+  for (const [char, entry] of Object.entries(template.palette)) {
+    const at = `.palette["${char}"]`;
+    if (typeof entry !== 'string') {
+      for (const [path, message] of checkPaletteThing(registry, template, char, entry)) {
+        report('templates', template.id, `${at}${path}`, message);
+      }
+    } else if (!registry.blockIds.has(entry)) {
+      report('templates', template.id, at, `no block "${entry}"`);
+    }
   }
 };
 
@@ -2059,9 +2155,11 @@ interface ActorFigureContent {
       | 'bodyScale'
       | 'spawnEnvelope'
       | 'figureSeeds'
+      | 'shadowCapsules'
       | 'regions'
       | 'deathFall'
       | 'severedItems'
+      | 'figureOf'
     >
   >;
   readonly figures: ReadonlyMap<string, unknown>;
@@ -2120,10 +2218,18 @@ const severedItemIssues = (
 };
 
 const figureTypeIssues = (
-  type: Pick<ActorDef, 'id' | 'model' | 'figure' | 'bodyScale' | 'spawnEnvelope' | 'regions' | 'severedItems'>,
+  type: Pick<
+    ActorDef,
+    'id' | 'model' | 'figure' | 'bodyScale' | 'spawnEnvelope' | 'regions' | 'severedItems' | 'shadowCapsules'
+  >,
   body: ActorBody,
 ): [string, string][] => {
   const issues: [string, string][] = [];
+  for (const capsule of type.shadowCapsules) {
+    if (!body.bones.some((bone) => bone.id === capsule.bone)) {
+      issues.push(['.shadowCapsules', `unknown capsule bone "${capsule.bone}" for actor type "${type.id}"`]);
+    }
+  }
   if (body.model !== figureVariantOf(type)) {
     issues.push(['.body.model', `must be the figure variant of actor type "${type.id}"`]);
   }
@@ -2154,8 +2260,25 @@ const figureTypeIssues = (
   return issues;
 };
 
+/** Why a borrowing type's `figureOf` names no figures: its lender must be an actor type that draws its own. */
+const figureLenderIssue = (
+  actors: ActorFigureContent['actors'],
+  type: Pick<ActorDef, 'figureOf'>,
+): string | undefined => {
+  if (type.figureOf === undefined) {
+    return undefined;
+  }
+  const lender = actors.get(type.figureOf);
+  if (!lender) {
+    return `no actor type "${type.figureOf}"`;
+  }
+  return lender.figureOf === undefined
+    ? undefined
+    : `actor type "${lender.id}" borrows its own figures; figureOf takes one level`;
+};
+
 /**
- * Built figure rows admit when every seed an actor type draws has one, the fused mass's fixed seed included, and each
+ * Built figure rows admit when every seed an actor type draws has one, a borrowing type's from its lender, the fused mass's fixed seed included, and each
  * row's key names an actor type, or an authored figure such as the player's. The browser has no figure bytes, so
  * `actorFigureFileIssues` checks them in Node.
  */
@@ -2168,9 +2291,14 @@ export const actorFigureIssues = (content: ActorFigureContent): ActorFigureIssue
     }
   }
   for (const type of content.actors.values()) {
+    const lender = figureLenderIssue(content.actors, type);
+    if (lender) {
+      issues.push({ section: 'actors', id: type.id, path: '.figureOf', message: lender });
+      continue;
+    }
     const seeds = type.model === 'fused-mass' ? [FUSED_MASS_FIGURE_SEED] : (type.figureSeeds ?? []);
     seeds.forEach((seed, i) => {
-      const key = actorFigureKey(type.id, seed);
+      const key = actorFigureKey(actorFigureOwner(type), seed);
       if (!content.actorFigures.has(key)) {
         const path = type.model === 'fused-mass' ? '.model' : `.figureSeeds[${i}]`;
         issues.push({ section: 'actors', id: type.id, path, message: `no actor figure "${key}"` });
@@ -2204,9 +2332,28 @@ const parseFigureFiles = (
   };
 };
 
+/** What one actor type that draws a built body disagrees with in that body and its clips. */
+const drawingTypeIssues = (
+  type: ActorFigureContent['actors'] extends ReadonlyMap<string, infer T> ? T : never,
+  body: ActorBody,
+  clips: ActorClips,
+): [string, string][] => {
+  const issues = figureTypeIssues(type, body);
+  if (crawlsAfterLegLoss(body) && clips.crawling === undefined) {
+    issues.push(['.clips.crawling', `actor type "${type.id}" crawls after losing a leg and needs a crawling set`]);
+  }
+  if (type.deathFall === 'baked' && !bakesDeathFall(clips)) {
+    issues.push([
+      '.clips.standing.death',
+      `actor type "${type.id}" falls by its baked death fall and needs a death pair`,
+    ]);
+  }
+  return issues;
+};
+
 /**
  * What one figure row's body and clips, parsed from the files it names, disagree with: their schemas, the row's key,
- * the body's clips and its actor type.
+ * the body's clips and every actor type that draws it.
  */
 export const actorFigureFileIssues = (
   content: Pick<ActorFigureContent, 'actors' | 'figures'>,
@@ -2227,19 +2374,16 @@ export const actorFigureFileIssues = (
   for (const message of actorClipIssues(body, clips)) {
     report('.clips', message);
   }
-  const type = content.actors.get(body.type);
-  if (type) {
-    for (const [path, message] of figureTypeIssues(type, body)) {
-      report(path, message);
-    }
-    if (crawlsAfterLegLoss(body) && clips.crawling === undefined) {
-      report('.clips.crawling', `actor type "${type.id}" crawls after losing a leg and needs a crawling set`);
-    }
-    if (type.deathFall === 'baked' && !bakesDeathFall(clips)) {
-      report('.clips.standing.death', `actor type "${type.id}" falls by its baked death fall and needs a death pair`);
-    }
-  } else if (!content.figures.has(body.type)) {
+  if (!(content.actors.has(body.type) || content.figures.has(body.type))) {
     report('.body.type', `no actor type or figure "${body.type}"`);
+  }
+  // The owner and every type borrowing its figures draw this body, so each must agree with it.
+  for (const type of content.actors.values()) {
+    if (actorFigureOwner(type) === body.type) {
+      for (const [path, message] of drawingTypeIssues(type, body, clips)) {
+        report(path, message);
+      }
+    }
   }
   return issues;
 };
@@ -2250,17 +2394,52 @@ const checkActorFigures = (registry: Registry, report: Report) => {
   }
 };
 
+/** A move, pounce or bash strike names a body strike of its own, never the player's fists claimant. */
+const checkActorStrikes = (registry: Registry, actor: ActorDef, report: Report): void => {
+  const check = (path: string, id: string): void => {
+    const meleeClass = registry.meleeClasses.get(id);
+    if (!meleeClass?.body) {
+      report('actors', actor.id, path, `no body strike "${id}"`);
+    } else if (meleeClass.capability === 'unarmed') {
+      report('actors', actor.id, path, `"${id}" is the player's fists; an actor strikes with its own body`);
+    }
+  };
+  actor.attack?.moves.forEach((move, i) => {
+    check(`.attack.moves[${i}].strike`, move.strike);
+  });
+  actor.pounce?.moves.forEach((move, i) => {
+    check(`.pounce.moves[${i}].strike`, move.strike);
+  });
+  if (actor.bashStrike !== undefined) {
+    check('.bashStrike', actor.bashStrike);
+  }
+};
+
+const checkActorCapsules = (registry: Registry, actor: ActorDef, report: Report): void => {
+  const capsuleBudget = claimed(registry.senses, 'player')?.light.capsuleShadow.capsulesPerMob;
+  if (capsuleBudget !== undefined && actor.shadowCapsules.length > capsuleBudget) {
+    report(
+      'actors',
+      actor.id,
+      '.shadowCapsules',
+      `actor type "${actor.id}" has ${actor.shadowCapsules.length} shadow capsules, exceeding capsulesPerMob ${capsuleBudget}`,
+    );
+  }
+};
+
 const checkActors = (registry: Registry, report: Report) => {
   const qualities = new Set([...registry.items.values()].flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
   for (const actor of registry.actors.values()) {
     checkSeveredItems(registry, actor, report);
     checkActorFigure(actor, report);
+    checkActorCapsules(registry, actor, report);
     if (actor.footstepSound !== undefined && !registry.soundFamilies.has(actor.footstepSound)) {
       report('actors', actor.id, '.footstepSound', `no sound family "${actor.footstepSound}"`);
     }
     if (actor.loot !== undefined && !registry.loot.has(actor.loot)) {
       report('actors', actor.id, '.loot', `no loot table "${actor.loot}"`);
     }
+    checkActorStrikes(registry, actor, report);
     const quality = actor.downed?.dismember.quality;
     if (quality !== undefined && !qualities.has(quality)) {
       report('actors', actor.id, '.downed.dismember.quality', `no tool quality "${quality}"`);
@@ -2316,6 +2495,26 @@ const checkRecipeRepair = (registry: Registry, recipe: RecipeDef, report: Report
   }
 };
 
+const checkFacingBlocks = (registry: Registry, recipe: RecipeDef, report: Report): void => {
+  if (
+    'block' in recipe.result &&
+    registry.blocks[registry.blockIds.get(recipe.result.block)!]?.loadPath?.kind === 'beam' &&
+    !recipe.facingBlocks
+  ) {
+    report('recipes', recipe.id, '.facingBlocks', 'beam recipes require both run axes');
+  }
+  for (const [axis, block] of Object.entries(recipe.facingBlocks ?? {})) {
+    const facingId = registry.blockIds.get(block);
+    if (
+      facingId === undefined ||
+      registry.blocks[facingId]?.loadPath?.kind !== 'beam' ||
+      registry.blocks[facingId]?.loadPath.axis !== axis
+    ) {
+      report('recipes', recipe.id, `.facingBlocks.${axis}`, `no solid ${axis}-axis beam "${block}"`);
+    }
+  }
+};
+
 const checkRecipeResult = (registry: Registry, recipe: RecipeDef, report: Report): void => {
   const { result } = recipe;
   if ('item' in result) {
@@ -2329,12 +2528,16 @@ const checkRecipeResult = (registry: Registry, recipe: RecipeDef, report: Report
     if (id === undefined || !registry.blocks[id]!.solid) {
       report('recipes', recipe.id, '.result.block', `no solid block "${result.block}"`);
     }
+    checkFacingBlocks(registry, recipe, report);
   } else if ('boarding' in result) {
     if (!registry.boardings.has(result.boarding)) {
       report('recipes', recipe.id, '.result.boarding', `no boarding "${result.boarding}"`);
     }
   } else if (!registry.furniture.has(result.entity)) {
     report('recipes', recipe.id, '.result.entity', `no furniture "${result.entity}"`);
+  } else if ((registry.furniture.get(result.entity)!.power?.fuelLitres ?? 0) > 0) {
+    // A piece's fuel is its type's, found or built, so a built one would come with fuel no recipe put in.
+    report('recipes', recipe.id, '.result.entity', `builds "${result.entity}", whose type starts with fuel`);
   }
   if (recipe.kind === 'repair' || recipe.activation) {
     report('recipes', recipe.id, '.result', 'world placement cannot repair or activate an item');
@@ -2586,7 +2789,7 @@ const checkLayoutGuidance = (layout: SiteLayoutDef, registry: Registry, report: 
     }
   }
   const light = layout.practice?.light;
-  if (light && registry.items.get(light.light)?.light?.power?.battery !== light.battery) {
+  if (light && !registry.items.get(light.light)?.consumableSlot?.accepts.includes(light.battery)) {
     report('layouts', layout.id, '.practice.light', `"${light.light}" is not a light that takes "${light.battery}"`);
   }
 };
@@ -2616,27 +2819,8 @@ const checkLayoutReferences = (layout: SiteLayoutDef, registry: Registry, report
 };
 
 const checkLayoutVehicles = (layout: SiteLayoutDef, registry: Registry, report: Report): void => {
-  const keys = new Set<string>();
-  for (const [index, vehicle] of (layout.vehicles ?? []).entries()) {
-    const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
-    if (!blueprint) {
-      report('layouts', layout.id, `.vehicles[${index}].blueprint`, `no vehicle blueprint "${vehicle.blueprint}"`);
-    }
-    const unknown = Object.keys(vehicle.wear ?? {}).filter(
-      (fittingId) => blueprint && !blueprint.fittings.some(({ id }) => id === fittingId),
-    );
-    for (const fittingId of unknown) {
-      report(
-        'layouts',
-        layout.id,
-        `.vehicles[${index}].wear.${fittingId}`,
-        `no fitting "${fittingId}" on the blueprint`,
-      );
-    }
-    if (keys.has(vehicle.placementKey)) {
-      report('layouts', layout.id, `.vehicles[${index}].placementKey`, 'duplicate vehicle placement key');
-    }
-    keys.add(vehicle.placementKey);
+  for (const [index, path, message] of parkedVehicleIssues(registry, layout.vehicles ?? [])) {
+    report('layouts', layout.id, `.vehicles[${index}]${path}`, message);
   }
 };
 
@@ -2693,28 +2877,15 @@ const checkEventRules = (registry: Registry, scenario: ScenarioDef, report: Repo
     }
     ids.add(rule.id);
     rule.effects.forEach((effect, effectIndex) => {
+      const path = `.eventRules[${index}].effects[${effectIndex}].members`;
+      const total = effect.members.reduce((sum, { count }) => sum + count, 0);
       if (scenario.hordeCountBudget === undefined) {
-        report(
-          'scenarios',
-          scenario.id,
-          `.eventRules[${index}].effects[${effectIndex}].count`,
-          'needs an authored horde count budget',
-        );
-      } else if (effect.count > scenario.hordeCountBudget) {
-        report(
-          'scenarios',
-          scenario.id,
-          `.eventRules[${index}].effects[${effectIndex}].count`,
-          `exceeds horde count budget ${scenario.hordeCountBudget}`,
-        );
+        report('scenarios', scenario.id, path, 'needs an authored horde count budget');
+      } else if (total > scenario.hordeCountBudget) {
+        report('scenarios', scenario.id, path, `exceeds horde count budget ${scenario.hordeCountBudget}`);
       }
-      if (!registry.actors.has(effect.actor)) {
-        report(
-          'scenarios',
-          scenario.id,
-          `.eventRules[${index}].effects[${effectIndex}].actor`,
-          `no actor type "${effect.actor}"`,
-        );
+      for (const [memberPath, message] of hordeMemberIssues(registry, effect.members, { path, row: 'member' })) {
+        report('scenarios', scenario.id, memberPath, message);
       }
     });
   });
@@ -2835,11 +3006,8 @@ const checkHeartbeatSounds = (registry: Registry, report: Report): void => {
   }
 };
 
-/**
- * Each figure part's model exists and holds every anchor the row names on it, and each limb model holds its rig's
- * parts and pivots, so neither the view nor a stance bends a part that isn't there.
- */
-interface FigurePartNames {
+/** A model a figure row draws, with the anchors and parts the row names on it. */
+export interface FigurePartNames {
   path: string;
   model: string;
   /** Each named anchor as the row path that names it and the anchor name. */
@@ -2848,14 +3016,35 @@ interface FigurePartNames {
   parts: [string, string][];
 }
 
-const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
+/**
+ * @internal Each model a figure draws, with what the row names on it, so a check can find each anchor and part on the
+ * model that holds it: neither the view nor a stance may bend a part that isn't there.
+ */
+export const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
+  const segmentParts = (segment: ArmSegment): [string, string][] =>
+    figure.armRig[segment].parts.map((part, index) => [`.armRig.${segment}.parts[${index}]`, part]);
+  const armSegments = ARM_SEGMENTS.filter((segment) => figure.armRig[segment].mount === undefined);
   const rigAnchors: [string, string][] = [
-    ...ARM_SEGMENTS.map((segment): [string, string] => [`.armRig.${segment}.pivot`, figure.armRig[segment].pivot]),
+    ...ARM_SEGMENTS.map((segment): [string, string] => {
+      const { mount, pivot } = figure.armRig[segment];
+      return mount ? [`.armRig.${segment}.mount.anchor`, mount.anchor] : [`.armRig.${segment}.pivot`, pivot];
+    }),
     ['.armRig.grip', figure.armRig.grip],
   ];
-  const rigParts = ARM_SEGMENTS.flatMap((segment): [string, string][] =>
-    figure.armRig[segment].parts.map((part, index) => [`.armRig.${segment}.parts[${index}]`, part]),
-  );
+  const rigParts = armSegments.flatMap(segmentParts);
+  const mountedSegments = ARM_SEGMENTS.flatMap((segment): FigurePartNames[] => {
+    const { mount, pivot } = figure.armRig[segment];
+    return mount
+      ? [
+          {
+            path: `.armRig.${segment}.mount`,
+            model: mount.model,
+            anchors: [[`.armRig.${segment}.pivot`, pivot]],
+            parts: segmentParts(segment),
+          },
+        ]
+      : [];
+  });
   const legAnchors = LEG_SEGMENTS.map((segment): [string, string] => [
     `.legRig.${segment}.pivot`,
     figure.legRig[segment].pivot,
@@ -2878,9 +3067,15 @@ const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
           figure.body[joint].pivot,
         ]),
         ...figure.body.eyes.map((eye, index): [string, string] => [`.body.eyes[${index}]`, eye]),
+        ...Object.entries(figure.body.clavicle.joints).map(([side, { anchor }]): [string, string] => [
+          `.body.clavicle.joints.${side}.anchor`,
+          anchor,
+        ]),
       ],
       parts: (['spine', 'neck', 'head'] as const).map((joint) => [`.body.${joint}.part`, figure.body[joint].part]),
     },
+    { path: '.body.clavicle', model: figure.body.clavicle.model, anchors: [], parts: [] },
+    ...mountedSegments,
     ...FIGURE_LIMBS.map((limb): FigurePartNames => {
       const arm = isArm(limb);
       return {
@@ -2895,14 +3090,40 @@ const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
 
 const isArm = (limb: FigureLimb): boolean => FIGURE_LIMB_JOINTS[limb].endsWith('Shoulder');
 
+interface ArmRigCoverage {
+  id: string;
+  path: string;
+  segmentOf: Map<string, ArmSegment>;
+}
+
+/** The part map a segment's own model shares with every other segment drawn from it, added on first use. */
+const segmentModelParts = (covered: ArmRigCoverage[], model: string, segment: ArmSegment): Map<string, ArmSegment> => {
+  const known = covered.find(({ id }) => id === model);
+  if (known !== undefined) {
+    return known.segmentOf;
+  }
+  const segmentOf = new Map<string, ArmSegment>();
+  covered.push({ id: model, path: `.armRig.${segment}.mount.model`, segmentOf });
+  return segmentOf;
+};
+
 /**
- * Every arm-model part turns with exactly one arm segment: the first-person view draws only the parts the rig hangs,
- * so a part left out would vanish from view, and a part listed twice would be hung twice.
+ * Every part of an arm model, or of a model an arm segment mounts, turns with exactly one arm segment: the
+ * first-person view draws only the parts the rig hangs, so a part left out would vanish from view, and a part listed
+ * twice would be hung twice.
  */
 const checkArmRigCoverage = (registry: Registry, report: Report, figure: FigureDef): void => {
-  const segmentOf = new Map<string, ArmSegment>();
+  // A segment without a model of its own hangs parts of each arm's model, so both arms share one part map.
+  const armParts = new Map<string, ArmSegment>();
+  const covered: ArmRigCoverage[] = FIGURE_LIMBS.filter(isArm).map((limb) => ({
+    id: figure.limbs[limb].model,
+    path: `.limbs.${limb}.model`,
+    segmentOf: armParts,
+  }));
   for (const segment of ARM_SEGMENTS) {
-    figure.armRig[segment].parts.forEach((part, index) => {
+    const { mount, parts } = figure.armRig[segment];
+    const segmentOf = mount === undefined ? armParts : segmentModelParts(covered, mount.model, segment);
+    parts.forEach((part, index) => {
       const owner = segmentOf.get(part);
       if (owner === undefined) {
         segmentOf.set(part, segment);
@@ -2916,11 +3137,10 @@ const checkArmRigCoverage = (registry: Registry, report: Report, figure: FigureD
       }
     });
   }
-  for (const limb of FIGURE_LIMBS.filter(isArm)) {
-    const id = figure.limbs[limb].model;
+  for (const { id, path, segmentOf } of covered) {
     for (const part of Object.keys(registry.models.get(id)?.parts ?? {})) {
       if (!segmentOf.has(part)) {
-        report('figures', figure.id, `.limbs.${limb}.model`, `model "${id}" part "${part}" is in no arm rig segment`);
+        report('figures', figure.id, path, `model "${id}" part "${part}" is in no arm rig segment`);
       }
     }
   }
@@ -2957,6 +3177,11 @@ const attachmentPivots = (figure: FigureDef, part: FigureDef['attachmentFrames']
 
 const checkFigures = (registry: Registry, report: Report): void => {
   for (const figure of registry.figures.values()) {
+    const model = registry.models.get(figure.body.model);
+    const bounds = model?.drawnBounds;
+    if (model && !bounds?.max.every((value, axis) => value > bounds.min[axis]!)) {
+      report('figures', figure.id, '.body.model', 'body model needs nonempty drawn bounds for prone search');
+    }
     for (const part of figurePartNames(figure)) {
       checkFigurePart(registry, report, figure, part);
     }
@@ -3042,20 +3267,142 @@ const checkHands = (modelId: string, hands: HandsModelDef, report: Report): void
   }
 };
 
+const checkBurnResults = (registry: Registry, report: Report): void => {
+  for (const material of registry.blockMaterials.values()) {
+    if (!material.flammability) {
+      continue;
+    }
+    const result = registry.blocks[registry.blockIds.get(material.flammability.burnsTo) ?? -1];
+    const char = result && registry.blockMaterials.get(result.material);
+    if (!result?.solid || char?.span !== 0) {
+      report(
+        'blockMaterials',
+        material.id,
+        '.flammability.burnsTo',
+        'burn-out needs a solid block with zero material span',
+      );
+    }
+  }
+};
+
+const checkFallResult = (
+  registry: Registry,
+  report: Report,
+  owner: { section: 'blocks' | 'blockMaterials'; id: string; result: NonNullable<BlockDef['fallsTo']> },
+): void => {
+  const { section, id, result } = owner;
+  if ('block' in result) {
+    const rubble = registry.blockIds.get(result.block);
+    if (rubble === undefined || !registry.blocks[rubble]?.solid) {
+      report(section, id, '.fallsTo.block', `no solid rubble block "${result.block}"`);
+    }
+  } else {
+    result.yields.forEach(({ item }, index) => {
+      if (!registry.items.has(item)) {
+        report(section, id, `.fallsTo.yields[${index}].item`, `no item "${item}"`);
+      }
+    });
+  }
+};
+
+const checkBeamShape = (registry: Registry, block: BlockDef, report: Report): void => {
+  if (block.loadPath?.kind !== 'beam') {
+    return;
+  }
+  if (!registry.blockMaterials.get(block.material)?.structural) {
+    report('blocks', block.id, '.loadPath', 'beams require a structural material');
+  }
+  if (!block.solid || block.strut || block.wireMesh || block.fencePosts || block.liquid) {
+    report('blocks', block.id, '.loadPath', 'beams require solid bodies and no other shape');
+  }
+};
+
+const checkBlockShape = (registry: Registry, block: BlockDef, report: Report): void => {
+  checkBeamShape(registry, block, report);
+  if (block.loadPath?.kind === 'strut' && !block.strut) {
+    report('blocks', block.id, '.loadPath', 'strut load paths require a strut shape');
+  }
+  if (block.strut) {
+    const opposite = { '+x': '-x', '-x': '+x', '+z': '-z', '-z': '+z' } as const;
+    if (!registry.blockMaterials.get(block.material)?.structural) {
+      report('blocks', block.id, '.strut', 'struts require a structural material');
+    }
+    const fall = block.fallsTo ?? registry.blockMaterials.get(block.material)?.fallsTo;
+    if (!(fall && 'yields' in fall)) {
+      report('blocks', block.id, '.fallsTo', 'struts must fall to yields');
+    }
+    if (
+      block.loadPath?.kind !== 'strut' ||
+      block.loadPath.bearing !== opposite[block.strut.rise] ||
+      !block.solid ||
+      block.opaque !== false ||
+      block.wireMesh ||
+      block.fencePosts ||
+      block.liquid
+    ) {
+      report(
+        'blocks',
+        block.id,
+        '.strut',
+        'struts need their diagonal bearing, solid bodies, open sight and no other shape',
+      );
+    }
+  }
+};
+
+/** A ramp reaches past its chunk only as far as the mesher's border, so an edit dirties no more chunks than a cube does. */
+const checkRampLength = (block: BlockDef, report: Report): void => {
+  const length = block.rampLength ?? 0;
+  if (length > MESH_REACH) {
+    report('blocks', block.id, '.rampLength', `ramp lengths reach at most ${MESH_REACH} cells, the mesh border`);
+  }
+  if (length > 0 && (!block.solid || block.liquid || block.strut || block.wireMesh || block.fencePosts)) {
+    report('blocks', block.id, '.rampLength', 'ramps require solid bodies and no other shape');
+  }
+};
+
+const checkBlockBurnResult = (registry: Registry, block: BlockDef, report: Report): void => {
+  const burn = registry.blockMaterials.get(block.material)?.flammability;
+  if ((block.strut || block.loadPath?.kind === 'beam') && burn && !block.burnsTo) {
+    report('blocks', block.id, '.burnsTo', 'flammable members need a burn result');
+  }
+  if (block.burnsTo) {
+    if (!burn) {
+      report('blocks', block.id, '.burnsTo', 'burn overrides require a flammable material');
+    }
+    const result = registry.blocks[registry.blockIds.get(block.burnsTo) ?? -1];
+    if (
+      !result?.solid ||
+      registry.blockMaterials.get(result.material)?.span !== 0 ||
+      result.strut?.rise !== block.strut?.rise ||
+      (block.loadPath?.kind === 'beam' && result.loadPath !== undefined)
+    ) {
+      report(
+        'blocks',
+        block.id,
+        '.burnsTo',
+        'burn-out must preserve strut orientation, discard beam orientation and use a solid zero-span material so char cannot bridge unsupported gaps',
+      );
+    }
+  }
+};
+
 const checkBlockMaterials = (registry: Registry, report: Report): void => {
+  checkBurnResults(registry, report);
+  checkBlowSounds(registry, report, 'blockMaterials');
   for (const block of registry.blocks.slice(1)) {
+    checkBlockShape(registry, block, report);
+    checkRampLength(block, report);
+    checkBlockBurnResult(registry, block, report);
+    if (block.fallsTo) {
+      checkFallResult(registry, report, { section: 'blocks', id: block.id, result: block.fallsTo });
+    }
     if (!registry.blockMaterials.has(block.material)) {
       report('blocks', block.id, '.material', `no block material "${block.material}"`);
     }
   }
   for (const material of registry.blockMaterials.values()) {
-    const rubble = registry.blockIds.get(material.fallsTo);
-    if (rubble === undefined || !registry.blocks[rubble]?.solid) {
-      report('blockMaterials', material.id, '.fallsTo', `no solid rubble block "${material.fallsTo}"`);
-    }
-    if (!registry.sounds.get(material.blowSound)?.noise.enabled) {
-      report('blockMaterials', material.id, '.blowSound', 'blows need a sound that alerts hearing');
-    }
+    checkFallResult(registry, report, { section: 'blockMaterials', id: material.id, result: material.fallsTo });
     if (material.breakable && material.rubble.length === 0) {
       report('blockMaterials', material.id, '.rubble', 'breakable materials need a yield');
     }
@@ -3089,8 +3436,14 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
   for (const tuning of registry.body.values()) {
     named('body', tuning.id, '.pain.attributes.knockoutAt', tuning.pain.attributes?.knockoutAt);
   }
-  for (const meleeClass of registry.meleeClasses.values()) {
-    named('meleeClasses', meleeClass.id, '.attributes.impulse', meleeClass.attributes?.impulse);
+  for (const kind of registry.damageKinds.values()) {
+    named('damageKinds', kind.id, '.attributes.damage', kind.attributes?.damage);
+    named('damageKinds', kind.id, '.attributes.impulse', kind.attributes?.impulse);
+  }
+  for (const tuning of registry.player.values()) {
+    named('player', tuning.id, '.stanceChange.attributes', tuning.stanceChange.attributes);
+    named('player', tuning.id, '.movement.attributes', tuning.movement.attributes);
+    named('player', tuning.id, '.jumpEffects.attributes', tuning.jumpEffects?.attributes);
   }
   for (const progression of registry.skillProgression.values()) {
     named('skillProgression', progression.id, '.attributes.practice', progression.attributes?.practice);
@@ -3101,6 +3454,7 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
   }
   for (const actor of registry.actors.values()) {
     named('actors', actor.id, '.attributes', actor.attributes);
+    named('actors', actor.id, '.speed.attributes', actor.speed.attributes);
   }
   for (const item of registry.items.values()) {
     item.modifiers?.forEach(({ attribute }, index) => {
@@ -3113,6 +3467,11 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
 
 /** An ability names the rule it casts and the pool it draws on; an item names the ability it casts. */
 const checkAbilities = (registry: Registry, report: Report): void => {
+  for (const body of registry.body.values()) {
+    if (!registry.pools.has(body.resources.exertion)) {
+      report('body', body.id, '.resources.exertion', `no pool "${body.resources.exertion}"`);
+    }
+  }
   for (const ability of registry.abilities.values()) {
     if (!registry.rules.has(ability.rule)) {
       report('abilities', ability.id, '.rule', `no rule "${ability.rule}"`);
@@ -3162,6 +3521,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>): Cont
     }
   }
   checkWearSlots(registry, report);
+  checkActorOutfits(registry, report);
   checkItems(registry, report);
   checkModelPartItems(registry, report);
   checkModelPieces(registry, report);
@@ -3218,7 +3578,7 @@ const checkGoreChunkModels = (registry: Registry, report: Report): void => {
 
 const checkHumSounds = (registry: Registry, report: Report): void => {
   for (const device of registry.powerDevices.values()) {
-    const sound = device.kind === 'inexhaustible' ? device.hum?.sound : undefined;
+    const sound = 'hum' in device ? device.hum?.sound : undefined;
     if (sound !== undefined && !registry.sounds.has(sound)) {
       report('powerDevices', device.id, '.hum.sound', `no sound event "${sound}"`);
     }
@@ -3320,11 +3680,16 @@ export const requiredContentIssues = (registry: Registry): ContentIssue[] => {
   return issues;
 };
 
+/** Building fits computed over one registry, reused over another wherever they read alike; see `authoringIssues`. */
+export type BuildingFits = RegistryReadMemo<BriefIssue[]>;
+export const buildingFits = (): BuildingFits => new RegistryReadMemo();
+
 /**
  * Checks only an author needs: nothing the game reads depends on them, so the registry build, which every load, test
- * and bundle stamp pays for, skips them and `validate` runs them.
+ * and bundle stamp pays for, skips them and `validate` runs them. A run that checks several selections passes one
+ * `fits` to each, so a building's fit, the dearest check, is walked again only where a selection changed what it reads.
  */
-export const authoringIssues = (registry: Registry): ContentIssue[] =>
+export const authoringIssues = (registry: Registry, { fits }: { fits?: BuildingFits } = {}): ContentIssue[] =>
   [
     ...templateFitIssues(registry),
     ...mapKitFitIssues(registry),
@@ -3339,7 +3704,7 @@ export const authoringIssues = (registry: Registry): ContentIssue[] =>
         : [],
     ),
     ...excludedPoolChoiceIssues(registry),
-    ...buildingBriefIssues(registry),
+    ...buildingBriefIssues(registry, fits),
   ].map(({ section, id, path, message }) => {
     const origin = registry.contentOrigins.get(`${section}:${id}`)!;
     return { source: origin.source, path: `${origin.path}${path}`, message };
@@ -3444,6 +3809,15 @@ function checkCoverProfileReferences(registry: Registry, report: Report) {
           if (!(coverProfiles && Object.hasOwn(coverProfiles, region.profile))) {
             report(section, definition.id, `.woodlands[${index}].profile`, `no cover profile "${region.profile}"`);
           }
+        });
+      }
+      if ('cover' in definition) {
+        definition.cover?.rules.forEach((rule, index) => {
+          rule.classes.forEach((profile, at) => {
+            if (!(coverProfiles && Object.hasOwn(coverProfiles, profile))) {
+              report(section, definition.id, `.cover.rules[${index}].classes[${at}]`, `no cover profile "${profile}"`);
+            }
+          });
         });
       }
     }

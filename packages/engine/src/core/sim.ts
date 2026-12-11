@@ -2,7 +2,7 @@
 // systems registered on it. Pure, so scenario tests run it headless.
 
 import { Body, type BodyImpact, type BodyRegion, type BodyState, type DamageKind, type Touch } from './body.ts';
-import { type ClockSettings, calendarAt, simToGameHours } from './clock.ts';
+import { type ClockSettings, calendarAt, continueClock, SECONDS_PER_HOUR, sameClock } from './clock.ts';
 import { Compression, type CompressionLimits, type CompressionOwner, longActionLimits } from './compression.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
@@ -14,17 +14,26 @@ import {
   type ExposureContact,
 } from './damageExposure.ts';
 import { EventQueue, type EventReader } from './events.ts';
-import { LongActions } from './longAction.ts';
+import { alwaysRunsAt1x, LongActions, type RestAction, strikeJobRefusal } from './longAction.ts';
 import type { EffectActor } from './modifiers.ts';
-import { awakeRates, causeOf, type Needs, needsAllowRecovery, type RecoveryState, stepNeeds } from './needs.ts';
+import {
+  awakeRates,
+  causeOf,
+  type Need,
+  type Needs,
+  needsAllowRecovery,
+  type RecoveryState,
+  stepNeeds,
+} from './needs.ts';
 import type { AnalgesicLookup } from './pain.ts';
 import { Rng } from './random.ts';
+import type { ResourcePools } from './resourcePools.ts';
 import { Scheduler, type SchedulerState } from './scheduler.ts';
 import type { BodyTuningDef, CompressionCaps } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { SoundId } from './soundEvents.ts';
 import type { SoundEmission } from './soundPicker.ts';
-import type { SimSeconds } from './time.ts';
+import { gameSecondsOver, type SimSeconds, simTimeAtElapsed } from './time.ts';
 
 /** Events systems emit. Sound choices and their hearing stimuli are committed before playback. */
 export type SimEvent =
@@ -43,6 +52,8 @@ export interface SimulationState {
   seed: number;
   clock: ClockSettings;
   time: number;
+  /** When the controlled character entered, so survival is measured per character across restores. */
+  enteredAt: number;
   scheduler: SchedulerState;
   needs: Needs;
   body: BodyState;
@@ -57,6 +68,8 @@ export interface SimOptions {
   /** Where the simulation's refusals and notices are worded. */
   registry: Pick<Registry, 'ui'>;
   bodyTuning: BodyTuningDef;
+  resources?: ResourcePools;
+  onSleepingRecovery?: ((before: Readonly<Needs>, after: Readonly<Needs>) => void) | undefined;
   /** Whose attributes and modifiers the body's numbers resolve against; without it they read as average. */
   effects?: EffectActor;
   /** The painkillers content defines, by item type; without it nothing can be taken. */
@@ -81,17 +94,19 @@ export class Simulation {
   readonly scheduler = new Scheduler();
   readonly events = new EventQueue<Timed<SimEvent>>();
   readonly compression: Compression;
-  readonly actions: LongActions;
-  readonly needs: Needs;
-  readonly body: Body;
-  readonly exposures: DamageExposures;
-  private readonly onImpact: SimOptions['onImpact'];
-  private readonly impervious: NonNullable<SimOptions['impervious']>;
-  private readonly protectionShare: NonNullable<SimOptions['protectionShare']>;
+  actions: LongActions;
+  needs: Needs;
+  body: Body;
+  exposures: DamageExposures;
+  private onImpact: SimOptions['onImpact'];
+  private onSleepingRecovery: SimOptions['onSleepingRecovery'];
+  private impervious: NonNullable<SimOptions['impervious']>;
+  private protectionShare: NonNullable<SimOptions['protectionShare']>;
   /** Esc pauses everything; the inventory screen doesn't. */
   paused = false;
-  /** Set when health reaches 0; from then on nothing advances. */
+  /** Terminal for the controlled character, not the world scheduler. */
   dead: { cause: string; time: number } | undefined;
+  enteredAt = 0;
   /** Debug-only control is owned by the game; damage sources still run normally. */
   godMode = false;
   private readonly interrupts: EventReader<Timed<SimEvent>>;
@@ -103,50 +118,62 @@ export class Simulation {
     this.registry = options.registry;
     this.clock = options.clock;
     this.body = new Body(options.bodyTuning, undefined, options.effects, options.analgesics);
+    if (options.resources) {
+      this.body.connectResources(options.resources);
+    }
     this.onImpact = options.onImpact;
+    this.onSleepingRecovery = options.onSleepingRecovery;
     this.impervious = options.impervious ?? (() => false);
     this.protectionShare = options.protectionShare ?? (() => 0);
     this.exposures = new DamageExposures(options.bodyTuning, (id) => this.rng(`exposure:${id}`).next());
     this.scheduler.register({
       id: 'damage-exposure',
-      enabled: () => this.exposures.active,
+      enabled: () => !this.dead && this.exposures.active,
       rate: 60,
       maxStep: NEEDS_MAX_STEP,
       tick: (_dt, time) => this.advanceExposuresTo(time),
     });
     this.needs = this.body.spawnNeeds;
+    this.body.bindExertionNeeds(this.needs);
     this.compressionCaps = options.compressionCaps;
     // A start without its own limits (debug compression, a restored skip) passes time like a wait.
     this.compression = new Compression(longActionLimits(options.compressionCaps.wait));
     this.interrupts = this.events.reader();
     this.scheduler.register({
       id: 'needs',
+      enabled: () => !this.dead,
       rate: NEEDS_RATE,
       maxStep: NEEDS_MAX_STEP,
-      tick: (dt) => {
-        const { restRate } = this.actions;
+      tick: (dt, time) => {
+        const { boundaries, rest, start, onsetEnd, wake } = this.needsTiming(time, dt);
         const awake = awakeRates(this.body);
-        for (const reason of stepNeeds(this.needs, this.body, simToGameHours(this.clock, dt), {
-          damageImmune: this.godMode,
-          rates: restRate === undefined ? awake : { ...awake, fatigue: restRate },
-          recoveryFactor: this.recoveryFactor,
-          state: this.recoveryState,
-        })) {
-          this.emit({ kind: 'interrupt', reason });
+        for (let index = 1; index < boundaries.length && this.body.health > 0; index += 1) {
+          const a = boundaries[index - 1]!;
+          const b = boundaries[index]!;
+          this.advanceNeedsSegment({ rest, a, start, onsetEnd, wake, b, awake });
         }
         if (this.body.health <= 0) {
           this.die(coreMessage(this.registry, causeOf(this.needs) ?? 'causeInjuries'));
         }
       },
     });
-    // A due treatment resolves before this tick advances an early infection to antibiotic-only.
+    // Long actions tick after needs, which preserves the preceding sleep boundary, and before the body, so a due
+    // treatment resolves before this tick advances an early infection to antibiotic-only.
     this.actions = new LongActions(this);
     this.scheduler.register({
+      id: 'long-action',
+      enabled: () => !this.dead,
+      rate: 1,
+      maxStep: 30,
+      tick: (_dt, time) => this.actions.advance(time),
+    });
+    this.scheduler.register({
       id: 'body',
+      enabled: () => !this.dead,
       rate: NEEDS_RATE,
       maxStep: NEEDS_MAX_STEP,
-      tick: (dt) => {
-        const cause = this.body.advance(dt, this.godMode, dt * this.clock.ratio, {
+      tick: (dt, time) => {
+        const cause = this.body.advance(dt, this.godMode, gameSecondsOver(this.clock, dt, time), {
           recovering: needsAllowRecovery(this.needs, this.body, this.recoveryState),
           recoveryFactor: this.recoveryFactor,
         });
@@ -155,6 +182,94 @@ export class Simulation {
         }
       },
     });
+  }
+
+  replaceCharacter(options: SimOptions): void {
+    if (!this.dead) {
+      throw new Error('Only a dead character can be replaced');
+    }
+    this.actions.cancel();
+    const fresh = new Simulation(options);
+    this.body = fresh.body;
+    this.needs = fresh.needs;
+    this.exposures = fresh.exposures;
+    this.exposures.seek(this.time);
+    this.actions = new LongActions(this);
+    this.onImpact = fresh.onImpact;
+    this.onSleepingRecovery = fresh.onSleepingRecovery;
+    this.impervious = fresh.impervious;
+    this.protectionShare = fresh.protectionShare;
+    this.pendingInterrupt = undefined;
+    this.interrupts.read();
+    this.compression.stop();
+    this.compression.snap();
+    this.godMode = false;
+    this.dead = undefined;
+    this.enteredAt = this.time;
+  }
+
+  private advanceNeedsSegment({
+    rest,
+    a,
+    start,
+    onsetEnd,
+    wake,
+    b,
+    awake,
+  }: {
+    rest: RestAction | undefined;
+    a: number;
+    start: number;
+    onsetEnd: number;
+    wake: number;
+    b: number;
+    awake: Readonly<Record<Need, number>>;
+  }): void {
+    const recovering =
+      rest !== undefined &&
+      this.actions.rest === rest &&
+      this.compression.active &&
+      a >= start &&
+      a >= onsetEnd &&
+      a < wake;
+    const asleep = recovering && rest.kind === 'sleep';
+    for (const reason of stepNeeds(this.needs, this.body, gameSecondsOver(this.clock, b - a, b) / SECONDS_PER_HOUR, {
+      damageImmune: this.godMode,
+      rates: recovering ? { ...awake, fatigue: rest.rate } : awake,
+      recoveryFactor: asleep ? this.body.sleepRecoveryFactor : 1,
+      state: asleep ? 'asleep' : 'awake',
+      onSleepingRecovery: this.onSleepingRecovery,
+      interruptRest:
+        rest === undefined
+          ? undefined
+          : (interruptionReason) => {
+              this.compression.interrupt(interruptionReason);
+              this.actions.syncInterruption();
+            },
+    })) {
+      this.emit({ kind: 'interrupt', reason });
+    }
+  }
+
+  private needsTiming(time: number, dt: number) {
+    const { job } = this.actions;
+    const rest =
+      job && !job.stopped && this.compression.active && (job.jobType === 'rest' || job.jobType === 'sleep')
+        ? job.rest
+        : undefined;
+    const from = time - dt;
+    const start = rest ? Math.max(from, job!.last) : time;
+    const onsetEnd = rest?.sleepOnset
+      ? job!.last + (rest.sleepOnset.durationGameSeconds - rest.sleepOnset.elapsedGameSeconds) / this.clock.ratio
+      : start;
+    const wake =
+      rest?.wakeAtGameTimestamp === undefined
+        ? Number.POSITIVE_INFINITY
+        : simTimeAtElapsed(this.clock, rest.wakeAtGameTimestamp - this.clock.start);
+    const boundaries = [...new Set([from, time, start, onsetEnd, wake].filter((t) => t >= from && t <= time))].sort(
+      (a, b) => a - b,
+    );
+    return { boundaries, rest, start, onsetEnd, wake };
   }
 
   /** Sleep multiplies health, regional and blood recovery. */
@@ -171,8 +286,9 @@ export class Simulation {
   snapshotState(): Readonly<SimulationState> {
     return freezeSnapshot({
       seed: this.seed,
-      clock: { ratio: this.clock.ratio, start: this.clock.start },
+      clock: structuredClone(this.clock),
       time: this.time,
+      enteredAt: this.enteredAt,
       scheduler: this.scheduler.snapshotState() as SchedulerState,
       needs: { ...this.needs },
       body: this.body.snapshotState() as BodyState,
@@ -192,23 +308,18 @@ export class Simulation {
 
   /** Restores onto a freshly constructed runtime after registering its systems. */
   restoreState(state: SimulationState): void {
-    if (state.seed !== this.seed || state.clock.ratio !== this.clock.ratio || state.clock.start !== this.clock.start) {
+    const continued = continueClock(state.clock, state.time, this.clock.ratio);
+    if (state.seed !== this.seed || !sameClock(this.clock, continued)) {
       throw new Error('Simulation identity does not match snapshot');
+    }
+    if (!(Number.isFinite(state.enteredAt) && state.enteredAt >= 0 && state.enteredAt <= state.time)) {
+      throw new Error('Invalid character entry time');
     }
     if (!Number.isFinite(state.compression.c) || state.compression.c < 1) {
       throw new Error('Invalid compression state');
     }
     if (state.pendingInterrupt !== undefined && (typeof state.pendingInterrupt !== 'string' || state.dead)) {
       throw new Error('Invalid pending interruption state');
-    }
-    const staminaDelay = state.needs.staminaRegenDelayRemainingSimSeconds;
-    if (
-      !Number.isFinite(staminaDelay) ||
-      staminaDelay < 0 ||
-      staminaDelay > this.body.tuning.staminaRegenDelaySimSeconds ||
-      (state.needs.stamina > 0 && staminaDelay !== 0)
-    ) {
-      throw new Error('Invalid stamina recovery delay');
     }
     Object.assign(this.needs, state.needs);
     this.body.restoreState(state.body);
@@ -226,6 +337,7 @@ export class Simulation {
       this.compression.start(undefined, state.compression.owner);
     }
     this.dead = state.dead === undefined ? undefined : { ...state.dead };
+    this.enteredAt = state.enteredAt;
     this.pendingInterrupt = undefined;
     this.scheduler.restoreState(state.scheduler);
     if (state.pendingInterrupt !== undefined) {
@@ -247,7 +359,7 @@ export class Simulation {
 
   /** Explicit debug-panel time travel; skipped time is not simulated. */
   setDebugCalendarTime(calendarSeconds: number): void {
-    const time = (calendarSeconds - this.clock.start) / this.clock.ratio;
+    const time = simTimeAtElapsed(this.clock, calendarSeconds - this.clock.start);
     if (!Number.isFinite(time) || time < this.time) {
       throw new Error(`Invalid debug calendar time ${calendarSeconds}`);
     }
@@ -434,6 +546,7 @@ export class Simulation {
       return;
     }
     this.dead = { cause, time: this.time };
+    this.actions.cancel();
     this.pendingInterrupt = undefined;
     this.compression.stop();
     this.compression.snap();
@@ -445,8 +558,10 @@ export class Simulation {
    * emitted interruption, such as a hit, stops it (`packages/deadvox/DESIGN.md`, "Long actions").
    */
   compress(limits?: CompressionLimits): { ok: true } | { ok: false; reason: string } {
-    if (this.actions.job?.jobType === 'forceDoor' && !this.actions.job.stopped) {
-      return { ok: false, reason: coreMessage(this.registry, 'busyForcing') };
+    const { job } = this.actions;
+    const striking = job && alwaysRunsAt1x(job.jobType) ? strikeJobRefusal(this.registry, job) : undefined;
+    if (striking) {
+      return { ok: false, reason: striking };
     }
     return this.compression.start(undefined, 'debug', limits);
   }
@@ -474,7 +589,7 @@ export class Simulation {
 
   /** Advances by an already-planned Sim-time step. Real-time conversion belongs to the outer frame driver. */
   frame(simDt: SimSeconds, until?: number): number {
-    if (this.paused || this.dead) {
+    if (this.paused) {
       return 0;
     }
     // Events emitted between frames (input, debug keys) count too.
@@ -482,11 +597,15 @@ export class Simulation {
     const { c } = this.compression;
     const wanted = Math.min(simDt, this.compression.limits.maxSimPerFrame ?? Number.POSITIVE_INFINITY);
     const dt = until === undefined ? wanted : Math.min(wanted, Math.max(0, until - this.time));
-    const hadAction = this.actions.job !== undefined;
+    const wasDead = this.dead !== undefined;
+    const hadAction = !wasDead && this.actions.job !== undefined;
     const advanced = this.scheduler.advance(
       dt,
       c,
-      () => this.dead !== undefined || this.checkInterruptions() || (hadAction && this.actions.job === undefined),
+      () =>
+        (!wasDead && this.dead !== undefined) ||
+        this.checkInterruptions() ||
+        (hadAction && this.actions.job === undefined),
     );
     this.actions.syncInterruption();
     return advanced;
@@ -494,7 +613,7 @@ export class Simulation {
 
   /** Advances one replay step in Real time, scaled by the recorded compression. */
   frameReplay(realSeconds: number): number {
-    if (this.paused || this.dead) {
+    if (this.paused) {
       return 0;
     }
     if (!Number.isFinite(realSeconds) || realSeconds < 0) {
@@ -503,11 +622,15 @@ export class Simulation {
     this.checkInterruptions();
     const { c } = this.compression;
     const dt = Math.min(realSeconds * c, this.compression.limits.maxSimPerFrame);
-    const hadAction = this.actions.job !== undefined;
+    const wasDead = this.dead !== undefined;
+    const hadAction = !wasDead && this.actions.job !== undefined;
     const advanced = this.scheduler.advance(
       dt,
       c,
-      () => this.dead !== undefined || this.checkInterruptions() || (hadAction && this.actions.job === undefined),
+      () =>
+        (!wasDead && this.dead !== undefined) ||
+        this.checkInterruptions() ||
+        (hadAction && this.actions.job === undefined),
     );
     this.actions.syncInterruption();
     return advanced;

@@ -220,6 +220,32 @@ export const craftCatalogueFlow = async ({ page, url, resizeViewport, output, de
     await page.evaluate(() => new Promise(requestAnimationFrame));
   };
   const query = page.locator('.craft-query');
+  await tapAction(page, 'inventory.find');
+  assert.equal(
+    await query.evaluate((field) => document.activeElement === field),
+    true,
+    'Find focuses Crafting’s recipe query',
+  );
+  await query.fill('synthetic');
+  await query.press('Enter');
+  assert.equal(await query.evaluate((field) => document.activeElement === field), false, 'Enter leaves Crafting Find');
+  const releaseFindClear = await holdAction(page, 'inventory.find');
+  try {
+    await page.waitForFunction(() => {
+      const field = document.querySelector('.craft-query');
+      return field instanceof HTMLInputElement && field.value === '';
+    });
+    assert.equal(
+      await query.evaluate((field) => document.activeElement === field),
+      false,
+      'hold clears Crafting Find without focusing it',
+    );
+  } finally {
+    await releaseFindClear();
+  }
+  await tapAction(page, 'inventory.find');
+  await query.press('Escape');
+  assert.equal(await query.evaluate((field) => document.activeElement === field), false, 'Escape leaves Crafting Find');
   await query.fill('synthetic');
   await activate(page.locator('.craft-catalogue .craft-pages button').last());
   const firstOnPage = await page.locator('[data-craft-result]').first().getAttribute('data-craft-result');
@@ -429,6 +455,25 @@ const placementFlow = async ({ page, url, output }) => {
   await pressAction(page, 'ui.inventory-tab-crafting');
   await page.waitForFunction(() => Boolean(document.querySelector('.craft-query')));
   const query = page.locator('.craft-query');
+  await query.fill('Beam');
+  const beam = page.locator('[data-craft-result="build_timber_beam"]');
+  assert.equal(await beam.count(), 1, 'the look offers a beam run');
+  await activate(beam);
+  await activate(page.locator('.craft-pick-spot'));
+  await screenClosed();
+  await page.evaluate(() => globalThis.skellyPlayTest.input.lock());
+  const turnKey = await page.evaluate(async () => {
+    const { inputBindings } = await import('/src/product/input.ts');
+    return inputBindings.label('carry.turn');
+  });
+  await page.waitForFunction(
+    (label) => [...document.querySelectorAll('#prompt .keycap')].some((cap) => cap.textContent === label),
+    turnKey,
+  );
+  await pressAction(page, 'carry.turn');
+  await pressAction(page, 'handling.stop');
+  await pressAction(page, 'ui.inventory-tab-crafting');
+  await page.waitForFunction(() => Boolean(document.querySelector('.craft-query')));
   await query.fill('Shelf');
   const result = page.locator('[data-craft-result="build_wood_shelf"]');
   assert.equal(await result.count(), 1, 'the look offers the real shelf recipe');
@@ -457,12 +502,12 @@ const placementFlow = async ({ page, url, output }) => {
   const buildLine = await promptLine();
   assert.ok((buildLine ?? '').length > 0, 'the pick names what it would build');
   process.stdout.write('placement: refused spot\n');
-  // The player's own feet: the ghost's own cell is taken, and the engine's live refusal names it in the prompt line.
+  // A free footprint can still intersect the player's body.
   await lookDownAtFeet();
   await page.waitForFunction(() => {
     const { registry } = globalThis.skellyPlayTest.session.inventory;
     const ui = [...registry.ui.values()].find((row) => row.capability === 'interface');
-    return ui && document.querySelector('#prompt')?.textContent?.includes(ui.furnitureMoveMessages.noRoom);
+    return ui && document.querySelector('#prompt')?.textContent?.includes(ui.furnitureMoveMessages.playerInWay);
   });
   if (output) {
     await page.screenshot({ path: join(output, 'placement-refused.png') });
@@ -538,7 +583,8 @@ const placementFlow = async ({ page, url, output }) => {
   }, spot);
   // One build is one and done: reopening the recipe reviews an unpinned spot again.
   await pressAction(page, 'ui.inventory-tab-crafting');
-  await page.waitForFunction(() => Boolean(document.querySelector('.craft-pick-spot')));
+  // Closed reviews retain their DOM until the frame-owned craft panel syncs with the reopened screen.
+  await page.locator('#crafting:not([hidden]) .craft-pick-spot').waitFor({ state: 'visible' });
   assert.equal(await start.getAttribute('aria-disabled'), 'true', 'a finished build leaves no pinned spot');
   process.stdout.write('placement: build stood and pin cleared\n');
 };
@@ -682,8 +728,8 @@ export const aimVehiclePart = (page, want) =>
       }
       return { name: item.name, color: band.color };
     };
-    const aims = session.vehicleParts
-      .all()
+    const aims = [...session.vehicles.records]
+      .flatMap(([id]) => session.vehicleParts.partsOf(id))
       .filter((part) =>
         'fittingId' in wanted ? part.fittingId === wanted.fittingId : part.item.condition < 1 === wanted.worn,
       )
@@ -1270,22 +1316,15 @@ const worldWorkFlow = async ({ page, resizeViewport, output, depicted, activate,
     page.evaluate(async () => {
       const witness = globalThis.skellyPlayTest;
       globalThis.reachLib ??= await import('/@stage/@skelly/engine/internal/core/reach.ts');
-      const { furnitureDistance, reachTuning } = globalThis.reachLib;
-      const player = {
-        inventory: witness.session.inventory,
-        position: witness.session.body.pos,
-        blockSize: witness.engine.config.scale.blockSize,
-        clock: witness.session.sim.clock,
-      };
-      const reach = reachTuning(player.inventory.registry).reachMetres;
+      const { reachTuning } = globalThis.reachLib;
+      const { entityDistance } = witness.session;
+      const reach = reachTuning(witness.session.inventory.registry).reachMetres;
       /** @param {string} type */
       const of = (type) => {
         const [entity] = [...witness.session.inventory.entities.all]
           .filter((value) => value.type === type)
-          .sort((a, b) => furnitureDistance(player, a) - furnitureDistance(player, b));
-        return entity
-          ? { distance: furnitureDistance(player, entity), pos: [...entity.pos], size: [...entity.size] }
-          : undefined;
+          .sort((a, b) => entityDistance(a) - entityDistance(b));
+        return entity ? { distance: entityDistance(entity), pos: [...entity.pos], size: [...entity.size] } : undefined;
       };
       return { reach, chair: of('chair'), workbench: of('workbench') };
     });
@@ -1342,20 +1381,12 @@ const worldWorkFlow = async ({ page, resizeViewport, output, depicted, activate,
         if (!globalThis.reachLib) {
           return false;
         }
-        const { furnitureDistance, reachTuning } = globalThis.reachLib;
-        const player = {
-          inventory: witness.session.inventory,
-          position: witness.session.body.pos,
-          blockSize: witness.engine.config.scale.blockSize,
-          clock: witness.session.sim.clock,
-        };
-        const [workbench] = [...witness.session.inventory.entities.all]
+        const { reachTuning } = globalThis.reachLib;
+        const { entityDistance, inventory } = witness.session;
+        const [workbench] = [...inventory.entities.all]
           .filter((value) => value.type === 'workbench')
-          .sort((a, b) => furnitureDistance(player, a) - furnitureDistance(player, b));
-        return (
-          workbench !== undefined &&
-          furnitureDistance(player, workbench) > reachTuning(player.inventory.registry).reachMetres + 0.3
-        );
+          .sort((a, b) => entityDistance(a) - entityDistance(b));
+        return workbench !== undefined && entityDistance(workbench) > reachTuning(inventory.registry).reachMetres + 0.3;
       },
       undefined,
       { polling: 100 },

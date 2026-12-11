@@ -34,6 +34,7 @@ const floorAt = (height: number, padding = 0): MeshData => {
   return {
     positions,
     normals: new Int8Array(quads * 12),
+    cellOffsets: new Float32Array(quads * 12),
     colors: new Uint8Array(quads * 12),
     patterns: new Uint8Array(quads * 4),
     weatherable: new Uint8Array(quads * 4),
@@ -88,6 +89,54 @@ describe('chunk batch', () => {
     expect([groundAt(meshes, 0), groundAt(meshes, 10)]).toEqual([undefined, 1]);
     shadowPass(meshes);
     expect([groundAt(meshes, 0), groundAt(meshes, 10)]).toEqual([1, undefined]);
+  });
+
+  it('restores main-view culling and front-to-back sorting after a shadow face', () => {
+    const meshes = new ChunkMeshes(BLOCK_M, BUNDLED_CONTENT.registry);
+    meshes.set('terrain', [0, 0, -CHUNK], floorAt(1));
+    meshes.selectShadowCasters(() => true, DoubleSide);
+    shadowPass(meshes);
+    expect(meshes.batch.perObjectFrustumCulled).toBe(true);
+    expect(meshes.batch.sortObjects).toBe(false);
+
+    mainPass(meshes);
+    expect(meshes.batch.perObjectFrustumCulled).toBe(false);
+    expect(meshes.batch.sortObjects).toBe(true);
+    meshes.dispose();
+  });
+
+  it('submits the caster inside each supplied face, rebuilding even when range selection is unchanged', () => {
+    const meshes = new ChunkMeshes(BLOCK_M, BUNDLED_CONTENT.registry);
+    meshes.set('front', [0, 0, -2 * CHUNK], floorAt(1));
+    meshes.set('back', [0, 0, 2 * CHUNK], floorAt(1));
+    meshes.selectShadowCasters(() => true, DoubleSide);
+    meshes.batch.updateMatrixWorld();
+    const face = new PerspectiveCamera(90, 1, 0.1, 100);
+    face.position.set((CHUNK * BLOCK_M) / 2, 2, 0);
+    const draws = meshes.batch as unknown as {
+      _multiDrawCount: number;
+      _indirectTexture: { image: { data: Uint32Array } };
+    };
+    const submitted = () => Array.from(draws._indirectTexture.image.data.slice(0, draws._multiDrawCount));
+    for (const [direction, expected] of [
+      [-1, 0],
+      [1, 1],
+      [-1, 0],
+    ] as const) {
+      face.lookAt(face.position.x, face.position.y, direction);
+      face.updateMatrixWorld();
+      meshes.batch.onBeforeShadow(
+        null as never,
+        null as never,
+        sortingCamera,
+        face,
+        meshes.batch.geometry,
+        new MeshDepthMaterial(),
+        null as never,
+      );
+      expect(submitted()).toEqual([expected]);
+    }
+    meshes.dispose();
   });
 
   it("keeps each chunk's latest terrain through replacement, removal and growth of the batch", () => {

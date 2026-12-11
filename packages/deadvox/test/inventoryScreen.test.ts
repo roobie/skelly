@@ -1,7 +1,7 @@
 import { buildRegistry } from '@skelly/engine/content';
 import { BindingRegistry, inventoryTabForAction, type ReplayActionPayload } from '@skelly/engine/input';
+import { swapConsumable } from '@skelly/engine/internal/core/consumableSlot.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
-import { swapBattery } from '@skelly/engine/internal/core/lights.ts';
 import { toHands, wieldOrPocket } from '@skelly/engine/internal/core/options.ts';
 import { worldRubbleClearing } from '@skelly/engine/internal/core/rubble.ts';
 import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.ts';
@@ -17,6 +17,7 @@ import {
 } from '@skelly/engine/internal/game/replayCommands.ts';
 import { createScreenCommandDispatcher } from '@skelly/engine/internal/game/screenCommandDispatcher.ts';
 import {
+  CONSUMABLE_SLOT,
   claimed,
   conditionBand,
   firearmSlotIds,
@@ -39,12 +40,19 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
-import { withDefaultMountedLight } from './firearmAttachmentFixture.ts';
+import {
+  firearmCertifying,
+  firearmCertifyingItem,
+  firearmWithDefaults,
+  withDefaultMountedLight,
+} from './firearmAttachmentFixture.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { BODY_TUNING_FIXTURE, Simulation } from './simulationFixture.ts';
 import { wearSlotsLookRegistry } from './wearSlotsLookFixture.ts';
 
 const registry = baseRegistry();
+const FOREGRIP_RIFLE = firearmCertifyingItem(registry, 'foregrip');
 const inputBindings = new BindingRegistry(INPUT_BINDINGS);
 const WORD_BREAK = /\W+/;
 
@@ -66,6 +74,7 @@ for (const key of [
   'KeyboardEvent',
   'Document',
   'DocumentFragment',
+  'MutationObserver',
 ] as const) {
   Object.defineProperty(globalThis, key, { configurable: true, value: dom[key] });
 }
@@ -165,6 +174,60 @@ describe('inventory bound control navigation', () => {
     }
   });
 
+  it('leaves Crafting query arrows to the native field', () => {
+    const { screen, hooks } = setup();
+    const review = document.createElement('section');
+    review.innerHTML = '<input data-inventory-find aria-label="Find">';
+    document.body.append(review);
+    Object.assign(hooks, { reviewControls: () => review });
+    const input = new KeyboardInput(new BindingRegistry(INPUT_BINDINGS));
+    const command = vi.fn();
+    input.context = () => ({ context: 'inventory', debug: false });
+    input.command = command;
+    const remove = input.install();
+    try {
+      screen.selectTab('crafting');
+      const field = review.querySelector<HTMLInputElement>('input')!;
+      field.focus();
+      const event = new KeyboardEvent('keydown', {
+        code: 'ArrowDown',
+        key: 'ArrowDown',
+        bubbles: true,
+        cancelable: true,
+      });
+      field.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(command).not.toHaveBeenCalled();
+    } finally {
+      remove();
+      review.remove();
+    }
+  });
+
+  it('clears only the active panel’s Find', () => {
+    const { root, screen, hooks } = setup();
+    const itemFind = root.querySelector<HTMLInputElement>('[data-inventory-find]')!;
+    itemFind.value = 'beans';
+    itemFind.dispatchEvent(new Event('input', { bubbles: true }));
+    let craftQuery = 'recipe';
+    const focus = vi.fn();
+    Object.assign(hooks, {
+      activeFind: () => ({
+        focus,
+        clear: () => {
+          craftQuery = '';
+        },
+      }),
+    });
+    screen.selectTab('crafting');
+    screen.onAction('inventory.find');
+    screen.onAction('inventory.clear-find');
+    expect(focus).toHaveBeenCalledOnce();
+    expect(craftQuery).toBe('');
+    screen.selectTab('items');
+    expect(itemFind.value).toBe('beans');
+  });
+
   it('uses rebound navigation from a query field and leaves native caret keys alone', () => {
     const { root, screen, lastPayload } = setup();
     const bindings = new BindingRegistry(INPUT_BINDINGS);
@@ -191,7 +254,7 @@ describe('inventory bound control navigation', () => {
       expect(key('PageDown').defaultPrevented).toBe(false);
       expect(document.activeElement).toBe(field);
       expect(key('Insert').defaultPrevented).toBe(true);
-      expect(document.activeElement).toBe(root.querySelector('.inv-help summary'));
+      expect(document.activeElement).toBe(root.querySelector('[data-put-target]'));
       field.focus();
       expect(key('Enter', true).defaultPrevented).toBe(true);
       expect(document.activeElement).not.toBe(field);
@@ -201,6 +264,24 @@ describe('inventory bound control navigation', () => {
     }
   });
 });
+
+/** A light and a tool, each with what its consumable slot takes: one card slot serves both. */
+const DEVICES = [
+  { device: 'flashlight', consumable: 'aa_battery' },
+  { device: 'blowtorch', consumable: 'gas_canister' },
+] as const;
+
+/** Lays the device on the ground with a consumable fitted, fitting one when it comes empty. */
+const groundDevice = (inv: Inventory, device: string, consumable: string) => {
+  const item = inv.create(device);
+  if (!inv.add(item, { kind: 'pile', pos: [0, 0, 0] })) {
+    throw new Error(`Fixture could not place the ${device} on the ground`);
+  }
+  if (!item.slots?.consumable) {
+    inv.fitSlot(item, CONSUMABLE_SLOT, inv.create(consumable));
+  }
+  return { item, fitted: item.slots!.consumable! };
+};
 
 function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right') {
   document.body.innerHTML = '<div id="inventory" hidden></div><div id="inventory-drag-root"></div>';
@@ -239,7 +320,7 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
   let needs = 'health 100% · stamina 100% · food 100% · water 100% · fatigue 0';
   let lastPayload: ReplayActionPayload | undefined;
   let workHandler = (_uid: number, _operation: WorkOperation): string | undefined => undefined;
-  let loadHandler = (_lightUid: number, _batteryUid: number): string | undefined => undefined;
+  let loadHandler = (_deviceUid: number, _consumableUid: number): string | undefined => undefined;
   let alarm: { gameHour: number | undefined } | undefined;
   const commandOwners: ReplayCommandOwners = {
     inventory: inv,
@@ -248,6 +329,7 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
     vehicleWork: () => undefined,
     operateVehiclePart: () => undefined,
     craftTakeApartCell: () => undefined,
+    cutCell: () => undefined,
     search: (uid) => {
       if (uid !== entity.uid || entity.searched || searching.has(entity)) {
         return;
@@ -256,8 +338,8 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
       queue.enqueueAction('furniture.search', 'Search furniture', 5);
     },
     work: (uid, operation) => workHandler(uid, operation),
-    loadBattery: (lightUid, batteryUid) => loadHandler(lightUid, batteryUid),
-    unloadBattery: () => undefined,
+    loadConsumable: (deviceUid, consumableUid) => loadHandler(deviceUid, consumableUid),
+    unloadConsumable: () => undefined,
     toHands: (uid, feet) => toHands(inv, queue, inv.itemByUid(uid)!, feet),
     wieldOrPocket: (uid, feet) => wieldOrPocket(inv, queue, inv.itemByUid(uid)!, feet),
     pickup: () => undefined,
@@ -287,7 +369,13 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
   };
   const hooks = {
     bindings: inputBindings,
-    reach: bindReach({ inventory: inv, position: [0, 0, 0], blockSize: 1, clock: BASE_CLOCK }),
+    reach: bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory: inv,
+      position: [0, 0, 0],
+      blockSize: 1,
+      clock: BASE_CLOCK,
+    }),
     feet: () => [0, 0, 0] as [number, number, number],
     nearby: () => [...inv.piles.values()],
     distance: () => 0,
@@ -300,7 +388,8 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
     },
     searching: (target: typeof entity) => searching.has(target),
     notice: (text: string) => notices.push(text),
-    refusal: (text: string) => refusals.push(text),
+    refusal: (text: import('@skelly/engine/text').ActionRefusal) =>
+      refusals.push(typeof text === 'string' ? text : text.reason),
     describe: (_item: typeof beans) => ['test description'],
     workOptions: (_uid: number): WorkOption[] => [],
     character: () => character,
@@ -311,7 +400,7 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
     attachmentCandidates: (_firearmUid: number, _slotId: string) => [{ item: beans }],
   };
   const root = document.querySelector<HTMLElement>('#inventory')!;
-  const screen = new InventoryScreen(root, inv, queue, hooks);
+  const screen = new InventoryScreen(root, inv, () => queue, hooks);
   screen.open();
   return {
     root,
@@ -443,7 +532,6 @@ it('keeps a model-less item as a text tile when pictures are enabled', () => {
     pictures: new ItemPictures(
       merged,
       {
-        version: 1,
         has: () => true,
         groundLook: () => new Group(),
       },
@@ -873,9 +961,12 @@ describe('inventory screen Lit rendering', () => {
     const world = new World();
     const cell: [number, number, number] = [0, 1, 0];
     const material = [...registry.blockMaterials.values()].find(
-      (row) => registry.blocks[registry.blockIds.get(row.fallsTo)!]?.solid,
+      (row) => 'block' in row.fallsTo && registry.blocks[registry.blockIds.get(row.fallsTo.block)!]?.solid,
     )!;
-    const rubble = registry.blockIds.get(material.fallsTo)!;
+    if (!('block' in material.fallsTo)) {
+      throw new Error('Fixture needs a block fall result');
+    }
+    const rubble = registry.blockIds.get(material.fallsTo.block)!;
     world.setBlock(...cell, rubble);
     inv.rubble = worldRubbleClearing(world, registry);
     screen.openCellWork(cell, 'take_apart');
@@ -1243,9 +1334,10 @@ describe('inventory screen Lit rendering', () => {
     expect(row?.querySelector('.inv-skill-progress')?.getAttribute('aria-valuenow')).toBe(decimalText(practice));
   });
   it('shows the nested battery slot of a mounted light in firearm details', () => {
-    const mounted = withDefaultMountedLight(registry, 'rifle_assault', 'flashlight');
+    const firearmType = firearmCertifying(registry, 'flashlight-mount');
+    const mounted = withDefaultMountedLight(registry, firearmType, 'flashlight');
     const { screen, inv, root } = setup(mounted.registry);
-    const firearm = inv.create('rifle_assault');
+    const firearm = inv.create(firearmType);
     if (!inv.add(firearm, { kind: 'pile', pos: [0, 0, 0] })) {
       throw new Error('Fixture firearm could not be placed on the ground');
     }
@@ -1254,7 +1346,7 @@ describe('inventory screen Lit rendering', () => {
     screen.update();
 
     const light = firearm.slots![mounted.fitted.mountedAt]!;
-    const battery = root.querySelector<HTMLElement>(`[data-target="battery:${light.uid}"]`);
+    const battery = root.querySelector<HTMLElement>(`[data-target="consumable:${light.uid}"]`);
     expect(battery?.dataset.occupied).toBe('true');
   });
 
@@ -1392,23 +1484,22 @@ describe('inventory screen Lit rendering', () => {
     t.screen.close();
   });
 
-  it('loads a battery dragged onto the battery slot of a light card', () => {
+  it.each(DEVICES)('loads $consumable dragged onto the consumable slot of a $device card', ({ device, consumable }) => {
     const t = setup();
-    const light = t.inv.create('flashlight');
-    const spare = t.inv.create('aa_battery');
-    if (!(t.inv.add(light, { kind: 'pile', pos: [0, 0, 0] }) && t.inv.add(spare, { kind: 'hand', side: 'left' }))) {
-      throw new Error('Fixture could not place the light on the ground and the battery in hand');
+    const { item: owner, fitted } = groundDevice(t.inv, device, consumable);
+    const spare = t.inv.create(consumable);
+    if (!t.inv.add(spare, { kind: 'hand', side: 'left' })) {
+      throw new Error(`Fixture could not place the ${consumable} in hand`);
     }
-    const fitted = light.slots!.battery!;
-    t.setLoadHandler((lightUid, batteryUid) =>
-      swapBattery(t.inv, t.inv.itemByUid(lightUid)!, t.inv.itemByUid(batteryUid)!, () => ({
+    t.setLoadHandler((deviceUid, consumableUid) =>
+      swapConsumable(t.inv, t.inv.itemByUid(deviceUid)!, t.inv.itemByUid(consumableUid)!, () => ({
         kind: 'pile',
         pos: [0, 0, 0],
       })),
     );
-    t.screen.selected = light;
+    t.screen.selected = owner;
     t.screen.update();
-    const slot = t.root.querySelector<HTMLElement>(`[data-target="battery:${light.uid}"]`)!;
+    const slot = t.root.querySelector<HTMLElement>(`[data-target="consumable:${owner.uid}"]`)!;
     const hitTest = vi.spyOn(document, 'elementsFromPoint').mockImplementation(() => [slot]);
 
     t.root
@@ -1424,44 +1515,43 @@ describe('inventory screen Lit rendering', () => {
     );
     hitTest.mockRestore();
 
-    expect(t.lastPayload()).toEqual({ kind: 'light.battery.load', lightUid: light.uid, batteryUid: spare.uid });
-    expect(light.slots?.battery).toBe(spare);
+    expect(t.lastPayload()).toEqual({ kind: 'consumable.load', deviceUid: owner.uid, consumableUid: spare.uid });
+    expect(owner.slots?.consumable).toBe(spare);
     expect(t.inv.locate(fitted)?.kind).toBe('pile');
     t.screen.close();
   });
 
-  it('asks to take a fitted battery out of its card slot when it is dragged to a hand, as from an inventory slot', () => {
-    const t = setup();
-    const light = t.inv.create('flashlight');
-    if (!t.inv.add(light, { kind: 'pile', pos: [0, 0, 0] })) {
-      throw new Error('Fixture could not place the light on the ground');
-    }
-    const fitted = light.slots!.battery!;
-    t.screen.selected = light;
-    t.screen.update();
-    const hand = t.root.querySelector<HTMLElement>('[data-target="hand:left"]')!;
-    const hitTest = vi.spyOn(document, 'elementsFromPoint').mockImplementation(() => [hand]);
+  it.each(DEVICES)(
+    'asks to take a fitted $consumable out of the $device card slot when it is dragged to a hand',
+    ({ device, consumable }) => {
+      const t = setup();
+      const { item: owner, fitted } = groundDevice(t.inv, device, consumable);
+      t.screen.selected = owner;
+      t.screen.update();
+      const hand = t.root.querySelector<HTMLElement>('[data-target="hand:left"]')!;
+      const hitTest = vi.spyOn(document, 'elementsFromPoint').mockImplementation(() => [hand]);
 
-    t.root
-      .querySelector<HTMLElement>(`[data-target="battery:${light.uid}"] .inv-item[data-uid="${fitted.uid}"]`)!
-      .dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: 10, clientY: 10 }),
+      t.root
+        .querySelector<HTMLElement>(`[data-target="consumable:${owner.uid}"] .inv-item[data-uid="${fitted.uid}"]`)!
+        .dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: 10, clientY: 10 }),
+        );
+      globalThis.window.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 30, clientY: 10 }),
       );
-    globalThis.window.dispatchEvent(
-      new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 30, clientY: 10 }),
-    );
-    globalThis.window.dispatchEvent(
-      new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1, clientX: 30, clientY: 10 }),
-    );
-    hitTest.mockRestore();
+      globalThis.window.dispatchEvent(
+        new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1, clientX: 30, clientY: 10 }),
+      );
+      hitTest.mockRestore();
 
-    expect(t.lastPayload()).toEqual({
-      kind: 'light.battery.unload',
-      lightUid: light.uid,
-      target: { kind: 'hand', side: 'left' },
-    });
-    t.screen.close();
-  });
+      expect(t.lastPayload()).toEqual({
+        kind: 'consumable.unload',
+        deviceUid: owner.uid,
+        target: { kind: 'hand', side: 'left' },
+      });
+      t.screen.close();
+    },
+  );
 
   it('shows the battery slot of a light with no battery as an open slot that still takes a drop', () => {
     const t = setup();
@@ -1469,21 +1559,21 @@ describe('inventory screen Lit rendering', () => {
     if (!t.inv.add(light, { kind: 'pile', pos: [0, 0, 0] })) {
       throw new Error('Fixture could not place the light on the ground');
     }
-    t.inv.fitSlot(light, 'battery', undefined);
+    t.inv.fitSlot(light, CONSUMABLE_SLOT, undefined);
     t.screen.selected = light;
     t.screen.update();
-    const slot = t.root.querySelector<HTMLElement>(`.inv-slot[data-target="battery:${light.uid}"]`)!;
+    const slot = t.root.querySelector<HTMLElement>(`.inv-slot[data-target="consumable:${light.uid}"]`)!;
     expect(slot.dataset.occupied).toBe('false');
     expect(slot.querySelector('.inv-item')).toBeNull();
     t.screen.close();
   });
 
-  it('fits a foregrip from an inventory pocket onto the held AR through the inventory control', () => {
+  it('fits a foregrip from an inventory pocket onto the held rifle through the inventory control', () => {
     const test = setup();
-    const firearm = test.inv.create('rifle_assault');
+    const firearm = test.inv.create(FOREGRIP_RIFLE);
     const foregrip = test.inv.create('foregrip');
     const pocketOwner = test.inv.worn.legs;
-    const model = registry.models.get('rifle_assault')!;
+    const model = registry.models.get(registry.items.get(FOREGRIP_RIFLE)!.model!)!;
     const slot = model.gun!.attachmentSlots!.find(
       (candidate) =>
         candidate.mount === 'rail-bottom' && model.gun!.compatibility?.[candidate.id]?.includes('foregrip'),
@@ -1497,7 +1587,7 @@ describe('inventory screen Lit rendering', () => {
         test.inv.add(foregrip, { kind: 'pocket', owner: pocketOwner, pocket: 0 })
       )
     ) {
-      throw new Error('Fixture could not place the AR in hand and foregrip in an inventory pocket');
+      throw new Error('Fixture could not place the rifle in hand and foregrip in an inventory pocket');
     }
     const handling = new FirearmAttachmentHandling(test.inv, test.queue, () => [0, 0, 0]);
     test.hooks.attachmentCandidates = (firearmUid, slotId) => handling.offers(firearmUid, slotId);
@@ -1509,12 +1599,13 @@ describe('inventory screen Lit rendering', () => {
         search: () => undefined,
         work: () => undefined,
         craftTakeApartCell: () => undefined,
+        cutCell: () => undefined,
         fitAttachment: (uid, targetSlot, attachmentUid) => handling.fit(uid, targetSlot, attachmentUid),
         removeAttachment: (uid, targetSlot) => handling.remove(uid, targetSlot),
         vehicleWork: () => undefined,
         operateVehiclePart: () => undefined,
-        loadBattery: () => undefined,
-        unloadBattery: () => undefined,
+        loadConsumable: () => undefined,
+        unloadConsumable: () => undefined,
         toHands: () => undefined,
         pickup: () => undefined,
         interact: () => undefined,
@@ -1540,7 +1631,7 @@ describe('inventory screen Lit rendering', () => {
         commitCast: () => undefined,
       });
     const paint = vi.fn(() => `data:image/png;base64,${paint.mock.calls.length}`);
-    const models = { version: 0, has: () => models.version > 0, groundLook: () => new Group() };
+    const models = { loaded: false, has: () => models.loaded, groundLook: () => new Group() };
     const pictures = new ItemPictures(registry, models, registry.graphics.get('core')!.itemPictureCacheCapacity, {
       painter: { paint, view: vi.fn(), dispose: vi.fn() },
     });
@@ -1548,7 +1639,7 @@ describe('inventory screen Lit rendering', () => {
     test.screen.selected = firearm;
     test.screen.update();
     expect(test.root.querySelector(`[data-uid="${firearm.uid}"] .inv-item-picture`)).toBeNull();
-    models.version += 1;
+    models.loaded = true;
     test.screen.update();
     const picture = () =>
       test.root.querySelector<HTMLImageElement>(`[data-uid="${firearm.uid}"] .inv-item-picture`)!.src;
@@ -1578,9 +1669,11 @@ describe('inventory screen Lit rendering', () => {
 
   it('shows exported slots and dispatches fitting and removal for held and ground firearms', () => {
     const { screen, inv, root, lastPayload, beans } = setup();
-    const groundFirearm = inv.create('rifle_assault');
+    // The test needs both an open slot to fit and an occupied one to remove, so the rifle ships with a default.
+    const defaulted = firearmWithDefaults(registry);
+    const groundFirearm = inv.create(defaulted.id);
     inv.consume(beans);
-    const heldFirearm = inv.create('rifle_assault');
+    const heldFirearm = inv.create(defaulted.id);
     if (
       !(
         inv.add(groundFirearm, { kind: 'pile', pos: [0, 0, 0] }) &&
@@ -1590,7 +1683,7 @@ describe('inventory screen Lit rendering', () => {
       throw new Error('Fixture firearms could not be placed');
     }
 
-    const slotIds = registry.models.get('rifle_assault')!.gun!.attachmentSlots!.map((slot) => slot.id);
+    const slotIds = registry.models.get(defaulted.model!)!.gun!.attachmentSlots!.map((slot) => slot.id);
     for (const firearm of [groundFirearm, heldFirearm]) {
       screen.selected = firearm;
       screen.update();
@@ -1603,6 +1696,60 @@ describe('inventory screen Lit rendering', () => {
       occupiedRow.querySelector('button')!.click();
       expect(lastPayload()).toMatchObject({ kind: 'firearm.attachment.remove', firearmUid: firearm.uid });
     }
+  });
+
+  it('does not rebuild the view model for a needs-only change', () => {
+    const test = setup();
+    const firearm = test.inv.create(firearmWithDefaults(registry).id);
+    if (!(test.inv.consume(test.beans) && test.inv.add(firearm, { kind: 'pile', pos: [0, 0, 0] }))) {
+      throw new Error('Fixture could not place the firearm');
+    }
+    const candidates = vi.fn(() => []);
+    test.hooks.attachmentCandidates = candidates;
+    test.screen.selected = firearm;
+    test.screen.update();
+    expect(candidates).toHaveBeenCalled();
+
+    candidates.mockClear();
+    for (const health of [90, 80, 70]) {
+      test.setNeeds(`health ${health}% · stamina 100% · food 100% · water 100% · fatigue 0`);
+      test.screen.update();
+    }
+
+    expect(candidates).not.toHaveBeenCalled();
+  });
+
+  it('removes fit offers after the selected firearm loses reach to their pile', () => {
+    const test = setup();
+    const firearm = test.inv.create(FOREGRIP_RIFLE);
+    const foregrip = test.inv.create('foregrip');
+    const model = registry.models.get(registry.items.get(FOREGRIP_RIFLE)!.model!)!;
+    const slot = model.gun!.attachmentSlots!.find(
+      (candidate) =>
+        candidate.mount === 'rail-bottom' && model.gun!.compatibility?.[candidate.id]?.includes('foregrip'),
+    );
+    if (
+      !(
+        slot &&
+        test.inv.consume(test.beans) &&
+        test.inv.add(firearm, { kind: 'hand', side: 'right' }) &&
+        test.inv.add(foregrip, { kind: 'pile', pos: [0, 0, 0] })
+      )
+    ) {
+      throw new Error('Fixture could not place the held rifle and pile foregrip');
+    }
+    const handling = new FirearmAttachmentHandling(test.inv, test.queue, () => [0, 0, 0]);
+    test.hooks.attachmentCandidates = (firearmUid, slotId) => handling.offers(firearmUid, slotId);
+    test.screen.selected = firearm;
+    test.screen.update();
+    const fitButton = () => test.root.querySelector(`[data-attachment-slot="${slot.id}"] button.inv-option`);
+    expect(fitButton()).not.toBeNull();
+
+    test.inv.canReach = () => false;
+    test.hooks.nearby = () => [];
+    test.screen.update();
+
+    expect(fitButton()).toBeNull();
   });
 
   it('names every firearm slot from its mount kind in content, never by its raw id', () => {
@@ -2336,7 +2483,16 @@ describe('inventory screen Lit rendering', () => {
     const node = t.root.querySelector<HTMLElement>(`[data-uid="${t.beans.uid}"]`)!;
     const canvas = document.createElement('canvas');
     document.body.append(canvas);
-    const input = { locked: true, menuPointer: true, cursorX: 100, cursorY: 100, moveMenuCursor: () => undefined };
+    const input = {
+      locked: true,
+      menuPointer: true,
+      cursorX: 100,
+      cursorY: 100,
+      moveMenuCursor: (movementX: number, movementY: number) => {
+        input.cursorX += movementX;
+        input.cursorY += movementY;
+      },
+    };
     const adapter = mountMenuPointer({ input, canvas, cursor: document.createElement('div') });
     const hit = vi.spyOn(document, 'elementFromPoint').mockReturnValue(node);
     const modifiers = {
@@ -2361,8 +2517,9 @@ describe('inventory screen Lit rendering', () => {
       expect(t.screen.selected).toBe(t.beans);
       expect(t.inv.hands.right).toBe(t.beans);
       expect(t.queue.jobs).toHaveLength(0);
-      input.cursorX += 10;
-      canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1 }));
+      const dragMove = new PointerEvent('pointermove', { bubbles: true, pointerId: 1, buttons: 1 });
+      Object.defineProperty(dragMove, 'movementX', { value: 10 });
+      canvas.dispatchEvent(dragMove);
       expect(document.querySelector('.inv-ghost')).not.toBeNull();
       canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
       expect(document.querySelector('#inventory-drag-root')?.textContent).toBe('');

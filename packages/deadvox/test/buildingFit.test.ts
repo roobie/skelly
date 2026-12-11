@@ -1,9 +1,15 @@
-import { authoringIssues, buildRegistry, type ContentIssue } from '@skelly/engine/content';
+import {
+  authoringIssues,
+  buildingFits,
+  buildRegistry,
+  type ContentIssue,
+  type ContentSource,
+} from '@skelly/engine/content';
 import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
 import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
-import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterials } from './economyFixtures.ts';
+import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
 
 // The map kit fixture's route assembly answers a fixture brief; each case breaks one fit rule.
 const KITS = JSON.parse(compileJsonnetFile('packages/deadvox/test/fixtures/jsonnet/map-kits.jsonnet')) as ContentFile;
@@ -59,6 +65,58 @@ const freeFloorNook = (id: string, boxed: boolean): Piece => {
   };
 };
 
+/**
+ * A tiny hall whose only ground-storey opening is a south doorway two cells wide, with two cells of wall beyond
+ * the walk on north and west, so the entrance walk reaches the south edge alone; `open: false` walls it shut.
+ */
+const frontHall = (id: string, open: boolean): Piece => {
+  const doorway = open ? '==..==' : '======';
+  const passage = open ? 'SSRRSS' : 'SSSSSS';
+  const walls = ['======', '======', '==...=', '==...=', '==...=', doorway];
+  const claims = ['SSSSSS', 'SSSSSS', 'SSRRRS', 'SSRRRS', 'SSRRRS', passage];
+  return {
+    id,
+    style: roomA.style,
+    size: [6, 5, 6],
+    lootContext: roomA.lootContext,
+    palette: { ...roomA.palette },
+    layers: [['======', '======', '======', '======', '======', '======'], walls, walls, walls, walls],
+    ownership: {
+      layers: [['SSSSSS', 'SSSSSS', 'SSSSSS', 'SSSSSS', 'SSSSSS', 'SSSSSS'], claims, claims, claims, claims],
+    },
+    anchors: {},
+    ports: [],
+  };
+};
+
+/** The hall as an answer whose declared front edge is `front`, over the open or shut doorway piece. */
+const frontAnswer = (front: 'n' | 'e' | 's' | 'w', open = true): Assembly => ({
+  id: 'fixture_answer',
+  brief: 'fixture_brief',
+  eligibility: { settlementKinds: ['fixture_kind'] },
+  lootContext: route.lootContext,
+  size: [6, 5, 6],
+  slots: [
+    {
+      id: 'hall',
+      at: [0, 0, 0],
+      size: [6, 5, 6],
+      turn: 0,
+      choices: [{ ref: { kind: 'piece', id: open ? 'front_hall' : 'front_hall_shut' }, weight: 1 }],
+    },
+  ],
+  joins: [],
+  anchors: { entry: { kind: 'standing', at: [3, 1, 4] }, objective: { kind: 'standing', at: [4, 1, 3] } },
+  ports: [],
+  access: { ground: 'ground', entrance: [3, 1, 4], storeys: [{ id: 'ground', floor: 1 }], stairs: [], front },
+});
+
+const frontContent = (): Partial<ContentFile> => ({
+  mapPieces: [...KITS.mapPieces!, frontHall('front_hall', true), frontHall('front_hall_shut', false)],
+});
+
+const frontBrief = (): Brief => brief({ plot: { along: 6, depth: 6 } });
+
 const [, , NOOK_AT] = route.size;
 
 /** The route answer with a nook slot behind its front room, built from `choices`. */
@@ -92,6 +150,7 @@ const fixtureFurniture = (id: string, serves?: string[]): NonNullable<ContentFil
 
 const serviceContent = (): Partial<ContentFile> => ({
   furnitureMaterials: fixtureMaterials(),
+  sounds: fixtureSounds(),
   furniture: [fixtureFurniture('fixture_fixture', [SERVICE]), fixtureFurniture('fixture_crate')],
   mapPieces: [
     ...KITS.mapPieces!,
@@ -139,14 +198,14 @@ const brief = (overrides: Partial<Brief> = {}): Brief => ({
   ...overrides,
 });
 
-const contentIssues = (
+const fitContent = (
   assembly: Assembly,
   answered: Brief,
   data: Partial<ContentFile> = {},
   setting: Partial<Setting> = {},
-): ContentIssue[] => {
+): ContentFile => {
   const kits = structuredClone(KITS);
-  const content: ContentFile = {
+  return {
     ...kits,
     ...data,
     mapAssemblies: [...kits.mapAssemblies!, assembly],
@@ -163,7 +222,10 @@ const contentIssues = (
     ],
     buildingBriefs: [answered],
   };
-  const { registry, issues } = buildRegistry([{ source: 'fit-fixture.json', data: content }]);
+};
+
+const contentIssues = (...args: Parameters<typeof fitContent>): ContentIssue[] => {
+  const { registry, issues } = buildRegistry([{ source: 'fit-fixture.json', data: fitContent(...args) }]);
   return [...issues, ...authoringIssues(registry)];
 };
 
@@ -213,8 +275,37 @@ describe('building fit check', () => {
     expect(issues[0]!.message).toContain('style "fixture_third"');
   });
 
-  it('reports an entrance that reaches no opening on the street edge', () => {
-    // Two empty rows on the north side leave the entrance no floor to walk to the street edge.
+  it('reports a style a pool asks of a wrapper whose one slot sets its own', () => {
+    // The work sites' wrapper: one slot builds the whole route in a style of its own, so the pool's style reaches
+    // nothing and the place that asked for it would get the slot's.
+    const wrapper = answer({
+      slots: [
+        {
+          id: 'build',
+          at: [0, 0, 0],
+          size: route.size,
+          turn: 0,
+          choices: [{ ref: { kind: 'assembly', id: 'fixture_route', style: 'fixture_style' }, weight: 1 }],
+        },
+      ],
+      joins: [],
+      ports: route.ports.map(({ id }) => ({ id, port: id, slot: 'build' })),
+    });
+    const issues = fitIssues(wrapper, brief(), {
+      mapPools: [
+        {
+          id: 'fixture_pool',
+          choices: [{ ref: { kind: 'assembly', id: 'fixture_answer', style: 'fixture_other' }, weight: 1 }],
+        },
+      ],
+    });
+    expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.slots`, rule: 'styles' }]);
+    expect(issues[0]!.message).toContain('builds no piece in it');
+  });
+
+  it('reports an entrance that reaches no opening on the front edge it defaults to', () => {
+    // Two empty rows on the north side leave the entrance no floor to walk to the north edge, which is the front an
+    // answer without `access.front` declares.
     const setback = 2;
     const shifted = structuredClone(route);
     const issues = fitIssues(
@@ -236,6 +327,53 @@ describe('building fit check', () => {
       brief({ plot: { along: route.size[0], depth: route.size[2] + setback } }),
     );
     expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.access.entrance`, rule: 'entrance' }]);
+  });
+
+  it('accepts an entrance on the edge the building declares as its front', () => {
+    // The hall's walk reaches only its south edge, and that is the edge it declares.
+    expect(contentIssues(frontAnswer('s'), frontBrief(), frontContent())).toEqual([]);
+  });
+
+  it('reports an entrance that reaches no opening on the declared front edge', () => {
+    const issues = fitIssues(frontAnswer('n'), frontBrief(), frontContent());
+    expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.access.entrance`, rule: 'entrance' }]);
+  });
+
+  it('reports a front entrance the building itself obstructs', () => {
+    const issues = fitIssues(frontAnswer('s', false), frontBrief(), frontContent());
+    expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.access.entrance`, rule: 'entrance' }]);
+  });
+
+  /** The hall's answer with a declared local way from its lot's road connection to its door. */
+  const approachAnswer = (front: 'n' | 's', surface = 'fixture_floor'): Assembly => {
+    const hall = frontAnswer(front);
+    return { ...hall, access: { ...hall.access!, approach: { kind: 'trail', surface } } };
+  };
+
+  it('accepts an approach over a doorway the entrance walk reaches', () => {
+    expect(contentIssues(approachAnswer('s'), frontBrief(), frontContent())).toEqual([]);
+  });
+
+  it('reports an approach whose entrance reaches no opening on the front edge', () => {
+    const issues = contentIssues(approachAnswer('n'), frontBrief(), frontContent());
+    expect(issues.filter(({ message }) => message.includes('declares a way'))).toEqual([
+      {
+        source: 'fit-fixture.json',
+        path: `${ANSWER}.access.approach`,
+        message: 'declares a way but the entrance reaches no ground-storey opening on the front edge',
+      },
+    ]);
+  });
+
+  it('reports an approach surface no block provides', () => {
+    const issues = contentIssues(approachAnswer('s', 'no_such_block'), frontBrief(), frontContent());
+    expect(issues.filter(({ message }) => message.includes('no block'))).toEqual([
+      {
+        source: 'fit-fixture.json',
+        path: `${ANSWER}.access.approach.surface`,
+        message: 'no block "no_such_block"',
+      },
+    ]);
   });
 
   it('reports a program room without a standing anchor', () => {
@@ -360,6 +498,7 @@ const doorContent = (): Partial<ContentFile> => {
   };
   return {
     furnitureMaterials: fixtureMaterials(),
+    sounds: fixtureSounds(),
     furniture: [door, fixtureFurniture('fixture_crate')],
     items: [
       {
@@ -472,6 +611,28 @@ describe('building doorway contract', () => {
     expect(issues.map(({ path }) => path)).toEqual([`${ANSWER}.slots`]);
     expect(issues[0]!.message).toContain(`door=piece:${blocked}`);
     expect(issues[0]!.message).toContain(reason);
+  });
+});
+
+describe('building fits across selections', () => {
+  it('walks an assembly again in a selection whose opt-in overrides a piece the assembly places', () => {
+    const fits = buildingFits();
+    // Parsed again for each registry, as validate parses every file again for each selection.
+    const defaults = () => ({
+      source: 'fit-fixture.json',
+      data: fitContent(
+        servicedAnswer(['fitted_room', 'fitted_other_room']),
+        brief({ program: SERVICED_PROGRAM }),
+        serviceContent(),
+      ),
+    });
+    const fitOf = (sources: ContentSource[]) => {
+      const { registry } = buildRegistry(sources);
+      return authoringIssues(registry, { fits }).filter(({ message }) => message.includes('brief "fixture_brief"'));
+    };
+    expect(fitOf([defaults()])).toEqual([]);
+    const bare = { source: 'opt-in.json', data: { mapPieces: [serviceRoom('fitted_room', false)] } };
+    expect(rulesOf(fitOf([defaults(), bare]))).toEqual([{ path: `${ANSWER}.slots`, rule: 'services' }]);
   });
 });
 

@@ -1,4 +1,3 @@
-// Run under Xvfb for Firefox: `timeout 300 xvfb-run -a node test/browser/save-storage.mjs firefox`.
 // The production-bundle stages serve a bundle built before the script starts; their package scripts build it.
 // biome-ignore-all lint/correctness/noNodejsModules: opt-in browser contract launches Vite and Playwright
 // biome-ignore-all lint/performance/noAwaitInLoops: backend and crash-stage matrix is deliberately sequential
@@ -10,18 +9,19 @@ import { existsSync } from 'node:fs';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { preview as vitePreview } from 'vite';
-import { launchChromium, loadPlaywright } from './chromium.mjs';
+import { launchChromium } from './chromium.mjs';
 import { observeFailures } from './failure-diagnostics.mjs';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
 import { createRequestTimeline } from './requestTimeline.mjs';
 import { outgoingCancellation } from './save-request-cancellation.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { SaveBackend } from '@skelly/engine/save'
  * @import { SaveLockTimeoutDetails, SaveStorage, SaveStorageOptions } from '@skelly/presentation/internal/presentation/saveStorage.ts'
- * @import { Browser, BrowserContext, BrowserServer, Page, Request } from 'playwright'
+ * @import { Browser, BrowserContext, Page, Request } from 'playwright'
  * @import { PreviewServer, ViteDevServer } from 'vite'
  */
 
@@ -84,7 +84,7 @@ const BUSY_LOCK_START = inlineStartMod('fixture.save-storage.busy-lock', {
 });
 const STAGE_TIMEOUT_MS = 30_000;
 const OVERALL_TIMEOUT_MS = 180_000;
-const browserName = process.argv[2] ?? 'chromium';
+const browserName = 'chromium';
 const autosaveOnly = process.env.SAVE_AUTOSAVE_ONLY === '1';
 const navigationOnly = process.env.SAVE_NAVIGATION_ONLY === '1';
 const requestedAutosaveBackend = process.env.SAVE_AUTOSAVE_BACKEND;
@@ -93,13 +93,8 @@ const replacementTitleOnly = autosaveOnly && autosaveScenario === 'replacement-t
 const replacementRecoveryOnly = autosaveOnly && autosaveScenario === 'replacement-recovery';
 const busyLockOnly = autosaveOnly && autosaveScenario === 'busy-lock';
 const productionBundleStage =
-  navigationOnly ||
-  (autosaveOnly &&
-    autosaveScenario === 'continue' &&
-    ((browserName === 'chromium' && requestedAutosaveBackend === 'opfs') ||
-      (browserName === 'firefox' && requestedAutosaveBackend === 'indexeddb')));
-const continueBundleStageId =
-  browserName === 'chromium' ? 'save-storage-opfs-continue' : 'save-storage-indexeddb-continue';
+  navigationOnly || (autosaveOnly && autosaveScenario === 'continue' && requestedAutosaveBackend === 'opfs');
+const continueBundleStageId = 'save-storage-opfs-continue';
 const productionBundleStageId = navigationOnly ? 'save-storage-navigation' : continueBundleStageId;
 const stageId = productionBundleStage ? productionBundleStageId : 'save-storage';
 if (!['continue', 'replacement', 'replacement-title', 'replacement-recovery', 'busy-lock'].includes(autosaveScenario)) {
@@ -108,10 +103,6 @@ if (!['continue', 'replacement', 'replacement-title', 'replacement-recovery', 'b
 if (requestedAutosaveBackend && !['opfs', 'indexeddb'].includes(requestedAutosaveBackend)) {
   throw new Error(`Unsupported save backend ${requestedAutosaveBackend}`);
 }
-if (!['chromium', 'firefox'].includes(browserName)) {
-  throw new Error(`Expected browser name chromium or firefox, got ${browserName}`);
-}
-const { firefox } = loadPlaywright();
 const { expect } = await import('playwright/test');
 const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
 const viteConfig = fileURLToPath(new URL('../../vite.config.ts', import.meta.url));
@@ -140,12 +131,13 @@ const withTimeout = async (label, task, timeoutMs = STAGE_TIMEOUT_MS) => {
  * @template T
  * @param {string} label
  * @param {() => Promise<T>} action
+ * @param {number} [timeoutMs]
  */
-const navigationPhase = async (label, action) => {
+const navigationPhase = async (label, action, timeoutMs = STAGE_TIMEOUT_MS) => {
   const startedRealMs = performance.now();
   process.stdout.write(`SAVE_NAV_PHASE ${JSON.stringify({ label, event: 'start', at: Date.now() })}\n`);
   try {
-    const result = await withTimeout(label, action());
+    const result = await withTimeout(label, action(), timeoutMs);
     process.stdout.write(
       `SAVE_NAV_PHASE ${JSON.stringify({ label, event: 'end', elapsedRealMs: performance.now() - startedRealMs, at: Date.now() })}\n`,
     );
@@ -187,8 +179,6 @@ const devServer = async () => {
 const startStageServer = productionBundleStage ? previewServer : devServer;
 /** @type {Browser | undefined} */
 let browser;
-/** @type {BrowserServer | undefined} */
-let firefoxServer;
 try {
   const port = await (navigationOnly
     ? navigationPhase('Vite startup', startStageServer)
@@ -199,21 +189,14 @@ try {
       : `http://127.0.0.1:${port}/test/browser/save-storage-contract.html`;
   /** @type {BrowserContext} */
   let context;
-  if (browserName === 'chromium') {
-    browser = await launchChromium(stageId, {
-      headless: true,
-      args: ['--disable-extensions', '--password-store=basic', '--window-size=1280,900'],
-      ...(navigationOnly ? { channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] } : {}),
-      timeout: STAGE_TIMEOUT_MS,
-    });
-    context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  } else {
-    // The managed server exposes public child-process diagnostics without reaching into Playwright internals.
-    firefoxServer = await withTimeout('Playwright Firefox launch', firefox.launchServer({ headless: false }));
-    browser = await withTimeout('Playwright Firefox connection', firefox.connect(firefoxServer.wsEndpoint()));
-    context = await browser.newContext();
-  }
-  await observeFailures(context, browser, firefoxServer?.process());
+  browser = await launchChromium(stageId, {
+    headless: true,
+    args: ['--disable-extensions', '--password-store=basic', '--window-size=1280,900'],
+    ...(navigationOnly ? { channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] } : {}),
+    timeout: STAGE_TIMEOUT_MS,
+  });
+  context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await observeFailures(context, browser, undefined);
   if (navigationOnly || busyLockOnly) {
     await context.addInitScript(() => {
       globalThis.__lifecycleLockWarnings = [];
@@ -439,7 +422,6 @@ try {
     process.stdout.write(
       `SAVE_REQUEST_FAILURE ${JSON.stringify({ url: request.url(), failure, resourceType: request.resourceType(), requestStartAbsoluteRealMs: request.timing().startTime, generation, currentGeneration: state?.generation, ownedOutgoing: Boolean(navigation), navigation })}\n`,
     );
-    // Firefox cancels outgoing-document module fetches during reload; destination-page failures remain errors.
     if (navigation) {
       process.stdout.write(
         `${browserName}: ignored outgoing-page request cancellation during ${navigation.label}: ${request.url()} from ${JSON.stringify(navigation.source)}\n`,
@@ -546,11 +528,6 @@ try {
             globalThis.clearTimeout(timer);
           }
         };
-        /** @param {string} label */
-        const namespaceFor = async (label) => {
-          const digest = await crypto.subtle.digest('SHA-256', encoder.encode(label));
-          return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-        };
         /**
          * @param {NonNullable<SaveStorageOptions['backend']>} backend
          * @param {SaveStorageOptions} [extra]
@@ -560,9 +537,12 @@ try {
          * @param {SaveStorage} storage
          * @param {string} namespace
          * @param {string} value
+         * @param {number | null} [expectedGeneration]
          */
-        const saveValue = (storage, namespace, value) =>
-          storage.save(namespace, async (generation) => encoder.encode(`${generation}:${value}`));
+        const saveValue = (storage, namespace, value, expectedGeneration = null) =>
+          storage.save(namespace, async (generation) => encoder.encode(`${generation}:${value}`), {
+            expectedGeneration,
+          });
         /** @param {SaveBackend} backend */
         const testRoundTrip = async (backend) => {
           const storage = create(backend);
@@ -570,9 +550,9 @@ try {
           if (status.backend !== backend) {
             throw new Error(`Forced ${backend} selected ${status.backend}`);
           }
-          const namespace = await namespaceFor(`round-trip:${backend}`);
+          const namespace = crypto.randomUUID();
           await stage(`${backend} first generation write`, saveValue(storage, namespace, 'first'));
-          await stage(`${backend} second generation write`, saveValue(storage, namespace, 'second'));
+          await stage(`${backend} second generation write`, saveValue(storage, namespace, 'second', 1));
           const loaded = await stage(`${backend} read newest generation`, storage.load(namespace));
           if (loaded?.generation !== 2 || decoder.decode(loaded?.payload ?? new Uint8Array()) !== '2:second') {
             throw new Error(`${backend} did not load its newest complete record`);
@@ -583,25 +563,47 @@ try {
         };
         /** @param {SaveBackend} backend */
         const testTwoTabs = async (backend) => {
-          const namespace = await namespaceFor(`two-tabs:${backend}`);
+          const namespace = crypto.randomUUID();
           const left = create(backend);
           const right = create(backend);
           await stage(`${backend} two-tab capability probes`, Promise.all([left.status(), right.status()]));
+          const locksDescriptor = Object.getOwnPropertyDescriptor(navigator, 'locks');
+          if (backend === 'indexeddb') {
+            Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
+          }
           const results = await stage(
             `${backend} two-tab concurrent commits`,
-            Promise.all([saveValue(left, namespace, 'tab-left'), saveValue(right, namespace, 'tab-right')]),
-          );
+            Promise.allSettled([saveValue(left, namespace, 'tab-left'), saveValue(right, namespace, 'tab-right')]),
+          ).finally(() => {
+            if (backend === 'indexeddb') {
+              if (locksDescriptor) {
+                Object.defineProperty(navigator, 'locks', locksDescriptor);
+              } else {
+                Reflect.deleteProperty(navigator, 'locks');
+              }
+            }
+          });
           const loaded = await stage(`${backend} two-tab final read`, left.load(namespace));
-          const generations = results.map(({ generation }) => generation).sort((a, b) => a - b);
-          if (generations[0] !== 1 || generations[1] !== 2 || loaded?.generation !== 2) {
-            throw new Error(`${backend} two-tab writes were not serialized: ${generations.join(',')}`);
+          const successes = results.filter((result) => result.status === 'fulfilled');
+          const failure = results.find((result) => result.status === 'rejected');
+          if (successes.length !== 1 || failure?.reason.kind !== 'stale' || loaded?.generation !== 1) {
+            throw new Error(`${backend} stale session overwrote another session`);
           }
+          const stale = results[0]?.status === 'rejected' ? left : right;
+          const laterRefusal = await saveValue(stale, namespace, 'stale-retry').then(
+            () => undefined,
+            (error) => error.kind,
+          );
+          if (laterRefusal !== 'stale' || (await left.load(namespace))?.generation !== loaded.generation) {
+            throw new Error(`${backend} stale session overwrote progress on retry`);
+          }
+          const generations = successes.map(({ value }) => value.generation);
           left.close();
           right.close();
           return { backend, generations };
         };
         const testReadWaitsForOpenWriter = async () => {
-          const namespace = await namespaceFor('open-opfs-writer-read');
+          const namespace = crypto.randomUUID();
           const seed = create('opfs');
           const writer = create('opfs');
           const reader = create('opfs');
@@ -615,11 +617,15 @@ try {
           /** @type {PromiseWithResolvers<void>} */
           const { promise: payloadGate, resolve: releasePayload } = Promise.withResolvers();
           try {
-            const write = writer.save(namespace, async (generation) => {
-              markEncodingStarted();
-              await payloadGate;
-              return encoder.encode(`${generation}:new`);
-            });
+            const write = writer.save(
+              namespace,
+              async (generation) => {
+                markEncodingStarted();
+                await payloadGate;
+                return encoder.encode(`${generation}:new`);
+              },
+              { expectedGeneration: 1 },
+            );
             await stage('OPFS writer holds exclusive lock', encodingStarted);
             const read = reader.load(namespace);
             const readFinishedEarly = await Promise.race([
@@ -662,7 +668,7 @@ try {
           }
         };
         const testBusyWriterDeadline = async () => {
-          const namespace = await namespaceFor('busy-writer-deadline');
+          const namespace = crypto.randomUUID();
           const writer = create('indexeddb');
           const waiting = create('indexeddb', { requestTimeoutMs: 2000 });
           await stage('busy-writer capability probes', Promise.all([writer.status(), waiting.status()]));
@@ -699,7 +705,7 @@ try {
             }
             release();
             await stage('original writer commits after its waiter expires', write);
-            await stage('later writer can acquire normally', saveValue(waiting, namespace, 'later'));
+            await stage('later writer can acquire normally', saveValue(waiting, namespace, 'later', 1));
             const loaded = await stage('load later committed generation', waiting.load(namespace));
             if (loaded?.generation !== 2 || decoder.decode(loaded.payload) !== '2:later') {
               throw new Error('Acquisition deadline interfered with serialized commits');
@@ -713,11 +719,19 @@ try {
           }
         };
         /**
+         * @param {string} payload
+         * @param {boolean} writeFailed
+         * @param {CrashStage} crashAt
+         */
+        const validCrashOutcome = (payload, writeFailed, crashAt) =>
+          ['1:old', '2:new'].includes(payload) &&
+          (writeFailed ? !['after-flush', 'after-commit'].includes(crashAt) : payload === '2:new');
+        /**
          * @param {SaveBackend} backend
          * @param {CrashStage} crashAt
          */
         const testCrashStage = async (backend, crashAt) => {
-          const namespace = await namespaceFor(`crash:${backend}:${crashAt}`);
+          const namespace = crypto.randomUUID();
           const seedStorage = create(backend);
           await stage(`${backend}/${crashAt} seed probe`, seedStorage.status());
           await stage(`${backend}/${crashAt} seed old generation`, saveValue(seedStorage, namespace, 'old'));
@@ -727,24 +741,85 @@ try {
           await stage(`${backend}/${crashAt} crash probe`, crashedStorage.status());
           let writeFailed = false;
           try {
-            await stage(`${backend}/${crashAt} injected write`, saveValue(crashedStorage, namespace, 'new'));
+            await stage(`${backend}/${crashAt} injected write`, saveValue(crashedStorage, namespace, 'new', 1));
           } catch {
             writeFailed = true;
           }
           crashedStorage.close();
-          if (!writeFailed) {
-            throw new Error(`${backend} crash injection at ${crashAt} reported success`);
-          }
-
           const reader = create(backend);
           await stage(`${backend}/${crashAt} recovery probe`, reader.status());
           const loaded = await stage(`${backend}/${crashAt} recovery read`, reader.load(namespace));
           const payload = loaded ? decoder.decode(loaded.payload) : '';
-          if (!(loaded && ['1:old', '2:new'].includes(payload))) {
-            throw new Error(`${backend} crash at ${crashAt} left no whole generation (${payload})`);
+          if (!(loaded && validCrashOutcome(payload, writeFailed, crashAt))) {
+            throw new Error(
+              `${backend} crash at ${crashAt} returned an invalid recovery (${payload}, failure=${writeFailed})`,
+            );
           }
           reader.close();
-          return { backend, stage: crashAt, loadedGeneration: loaded.generation, payload };
+          return { backend, stage: crashAt, loadedGeneration: loaded.generation, payload, writeFailed };
+        };
+
+        /** @param {SaveBackend} backend */
+        const testWorldRetention = async (backend) => {
+          const storage = create(backend);
+          const victim = crypto.randomUUID();
+          const replacement = crypto.randomUUID();
+          await saveValue(storage, victim, 'old');
+          await saveValue(storage, victim, 'old-progress', 1);
+          const old = await storage.load(victim);
+          if (!old) {
+            throw new Error('Retention fixture has no victim');
+          }
+          await storage
+            .save(replacement, () => Promise.reject(new Error('fixture first write failed')))
+            .then(
+              () => {
+                throw new Error('Failed encoding was acknowledged');
+              },
+              () => undefined,
+            );
+          if (
+            (await storage.retire(replacement)) !== 'none' ||
+            (await storage.load(victim))?.generation !== old.generation
+          ) {
+            throw new Error('First-write failure retired the only valid world');
+          }
+          await storage.save(replacement, async () => encoder.encode('replacement'), {
+            expectedGeneration: null,
+            retirement: { worldId: victim, generation: old.generation },
+          });
+          const committed = await storage.load(replacement);
+          if (!committed || committed.ordinal <= old.ordinal || committed.generation >= old.generation) {
+            throw new Error('World recency used generation rather than successful commit order');
+          }
+          if (
+            !(await storage.load(victim)) ||
+            (await storage.retire(replacement)) !== 'deleted' ||
+            (await storage.retire(replacement)) !== 'deleted' ||
+            (await storage.load(victim))
+          ) {
+            throw new Error('Post-commit retirement was not guarded and idempotent');
+          }
+          storage.close();
+          return { backend, guardedRetirement: true };
+        };
+
+        /** @param {SaveBackend} backend */
+        const testRetirementConflict = async (backend) => {
+          const storage = create(backend);
+          const changed = crypto.randomUUID();
+          const owner = crypto.randomUUID();
+          await saveValue(storage, changed, 'selected');
+          await storage.save(owner, async () => encoder.encode('owner'), {
+            expectedGeneration: null,
+            retirement: { worldId: changed, generation: 1 },
+          });
+          await saveValue(storage, changed, 'advanced', 1);
+          if ((await storage.retire(owner)) !== 'conflict' || (await storage.load(changed))?.generation !== 2) {
+            throw new Error('Retirement deleted a victim that advanced since selection');
+          }
+          storage.close();
+          return { backend, victimGenerationGuard: true };
         };
 
         const autoStorage = create('auto');
@@ -760,9 +835,12 @@ try {
         const backendResults = [];
         const concurrentBackendResults = [];
         const crashResults = [];
+        const retirementResults = [];
         const openWriterReadResults = [];
         for (const backend of backends) {
           backendResults.push(await testRoundTrip(backend));
+          retirementResults.push(await testWorldRetention(backend));
+          retirementResults.push(await testRetirementConflict(backend));
           concurrentBackendResults.push(await testTwoTabs(backend));
           if (backend === 'opfs') {
             openWriterReadResults.push(await testReadWaitsForOpenWriter());
@@ -780,6 +858,7 @@ try {
           autoBackend: autoStatus.backend,
           backendResults,
           concurrentBackendResults,
+          retirementResults,
           crashResults,
           openWriterReadResults,
           busyWriterDeadline,
@@ -804,11 +883,15 @@ try {
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: browser contract exercises save entry, recovery, and replacement end to end.
   const testTitleAndAutosave = async (backend) => {
     const appUrl = browserStageUrl(stageId, `http://127.0.0.1:${port}/?save-backend=${backend}&save-test=1#{seed:73}`);
-    /** @param {string} step */
-    const readGeneration = async (step) => {
+    /** @param {string} step
+     * @param {string} [address]
+     */
+    const readGeneration = async (step, address) => {
       try {
         const generation = await page.evaluate(
-          async () => (await globalThis.skellySaveTest.storage.load(globalThis.skellySaveTest.namespace))?.generation,
+          async (world) =>
+            (await globalThis.skellySaveTest.storage.load(world ?? globalThis.skellySaveTest.namespace))?.generation,
+          address,
         );
         if (generation === undefined || !Number.isInteger(generation)) {
           throw new Error('no committed generation was returned');
@@ -904,6 +987,8 @@ try {
       undefined,
       `${backend} fresh storage must have no saved world`,
     );
+    assert.equal(await page.locator('#world-name').inputValue(), '', `${backend} naming is blank by default`);
+    await page.locator('#world-name').fill('  Browser fixture camp  ');
     await page.click('#go', { timeout: STAGE_TIMEOUT_MS });
     await page.waitForFunction(() => globalThis.skellySaveTest?.controller.isEntered, undefined, {
       timeout: STAGE_TIMEOUT_MS,
@@ -953,6 +1038,16 @@ try {
     if (restoreMenu.disabled !== false) {
       throw new Error(`${backend} saved generation was not Continue-compatible: ${restoreMenu.status}`);
     }
+    assert.equal(
+      await page.locator('#world-name').inputValue(),
+      '',
+      `${backend} the new-world name is not the saved name`,
+    );
+    assert.equal(
+      await page.evaluate(() => globalThis.skellySaveTest.controller.restored?.world.name),
+      'Browser fixture camp',
+      `${backend} the labelled title input names the saved world`,
+    );
     const savedWorldId = await page.evaluate(() => {
       const { restored } = globalThis.skellySaveTest.controller;
       if (!restored) {
@@ -1108,7 +1203,7 @@ try {
       savedWorldId,
       `${backend} replacement must start a different world`,
     );
-    if ((await readGeneration('after replacement confirmation')) !== beforeContinue) {
+    if ((await readGeneration('after replacement confirmation', savedWorldId)) !== beforeContinue) {
       throw new Error(`${backend} replaced the prior A/B generation before a new snapshot`);
     }
     await page.evaluate(() => {
@@ -1126,7 +1221,7 @@ try {
       undefined,
       { timeout: STAGE_TIMEOUT_MS },
     );
-    if ((await readGeneration('after injected write failure')) !== beforeContinue) {
+    if ((await readGeneration('after injected write failure', savedWorldId)) !== beforeContinue) {
       throw new Error(`${backend} failed replacement write damaged the previous generation`);
     }
     await page.evaluate(() => {
@@ -1155,8 +1250,47 @@ try {
     ) {
       throw new Error(`${backend} failed write hid the previous valid Continue generation: ${failureRecovery.status}`);
     }
+    await page.click('#go', { timeout: STAGE_TIMEOUT_MS });
+    await page.click('#save-replace-confirm', { timeout: STAGE_TIMEOUT_MS });
+    await page.waitForFunction(() => globalThis.skellySaveTest?.controller.isEntered, undefined, {
+      timeout: STAGE_TIMEOUT_MS,
+    });
+    await page.evaluate(() => globalThis.skellySaveTest.controller.beforeSleep());
+    await page.waitForFunction(
+      () => {
+        const state = globalThis.skellySaveTest.saveState();
+        return !state.writing && (state.savedGeneration > 0 || state.failure);
+      },
+      undefined,
+      { timeout: STAGE_TIMEOUT_MS },
+    );
+    const retirement = await page.evaluate(async (victim) => {
+      const test = globalThis.skellySaveTest;
+      return {
+        world: test.namespace,
+        failure: test.saveState().failure,
+        victimPresent: (await test.storage.load(victim)) !== undefined,
+        replacementPresent: (await test.storage.load(test.namespace)) !== undefined,
+      };
+    }, savedWorldId);
+    assert.equal(retirement.failure, '', `${backend} first durable replacement save must complete`);
+    assert.notEqual(retirement.world, savedWorldId, `${backend} replacement must own another address`);
+    assert.equal(retirement.victimPresent, false, `${backend} committed replacement must retire its victim`);
+    assert.equal(retirement.replacementPresent, true, `${backend} cleanup must retain its owner`);
+    await page.evaluate(() => globalThis.skellySaveTest.controller.halt());
+    await navigatePage('reload after successful retirement', () =>
+      page.reload({ waitUntil: 'domcontentloaded', timeout: STAGE_TIMEOUT_MS }),
+    );
+    await page.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready === true, undefined, {
+      timeout: STAGE_TIMEOUT_MS,
+    });
+    assert.equal(
+      await page.evaluate(() => globalThis.skellySaveTest.namespace),
+      retirement.world,
+      `${backend} cleanup replay must keep the durable replacement selected`,
+    );
     await page.evaluate(() => globalThis.skellySaveTest.storage.close());
-    return { backend, replacementConfirmed: true, failedWriteRetainedContinue: true };
+    return { backend, replacementConfirmed: true, failedWriteRetainedContinue: true, durableRetirement: true };
   };
   const autosaveResults = [];
   /** @type {SaveBackend[]} */
@@ -1191,6 +1325,9 @@ try {
         { timeout: STAGE_TIMEOUT_MS },
       );
     });
+    // The frozen marker shows as soon as the session binds, while loading still has the page busy: a page.evaluate
+    // before loading ends waits on that work, so the loading verdict comes first, on its own work-scaled deadline.
+    await navigationPhase('world loading', () => waitForWorldLoaded(page), OVERALL_TIMEOUT_MS);
     await navigationPhase('checkpoint instrumentation', instrumentNavigationSave);
     await navigationPhase('checkpoint capture', () =>
       page.evaluate(() => globalThis.skellySaveTest.controller.beforeSleep()),
@@ -1208,9 +1345,16 @@ try {
       await waitForNavigationIdle();
     });
     await navigationPhase('reload and save discovery', async () => {
-      await navigatePage('navigation-only reload after checkpoint', () =>
-        page.reload({ timeout: STAGE_TIMEOUT_MS, waitUntil: 'domcontentloaded' }),
-      );
+      const confirmation = page.waitForEvent('dialog').then(async (dialog) => {
+        assert.equal(dialog.type(), 'beforeunload');
+        await dialog.accept();
+      });
+      await Promise.all([
+        confirmation,
+        navigatePage('navigation-only reload after checkpoint', () =>
+          page.reload({ timeout: STAGE_TIMEOUT_MS, waitUntil: 'domcontentloaded' }),
+        ),
+      ]);
       await page.waitForFunction(
         () => {
           const resume = document.querySelector('#continue');
@@ -1240,7 +1384,7 @@ try {
         return {
           writing,
           locks: await navigator.locks.query(),
-          namespace: controller.namespace,
+          namespace: controller.worldKey,
           generation: discoveredGeneration,
           savedGeneration,
         };
@@ -1316,7 +1460,7 @@ try {
           held: (locks.held ?? []).filter((lock) => lock.name === 'skelly-save-storage'),
           pending: (locks.pending ?? []).filter((lock) => lock.name === 'skelly-save-storage'),
           warnings: globalThis.__lifecycleLockWarnings ?? [],
-          namespace: controller?.namespace,
+          namespace: controller?.worldKey,
           generation: save?.discoveredGeneration,
           savedGeneration: save?.savedGeneration,
           statusText: save?.statusText,
@@ -1639,9 +1783,6 @@ try {
   throw error;
 } finally {
   await withTimeout('browser shutdown', browser?.close() ?? Promise.resolve(), 5000).catch((error) => {
-    process.stderr.write(`Cleanup warning: ${String(error)}\n`);
-  });
-  await withTimeout('Firefox server shutdown', firefoxServer?.close() ?? Promise.resolve(), 5000).catch((error) => {
     process.stderr.write(`Cleanup warning: ${String(error)}\n`);
   });
   if (vite) {

@@ -1,6 +1,8 @@
 import { BEDROCK, type Neighbourhood, neighbourhoodOf, PADDED } from '@skelly/engine/internal/core/meshInput.ts';
 import { OCCLUSION_RADIUS, WIDE } from '@skelly/engine/internal/core/occlusion.ts';
+import { RampSwitch } from '@skelly/engine/internal/core/rampSwitch.ts';
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
+import { RenderWorld } from '@skelly/engine/internal/game/renderWorld.ts';
 import { SentChunks } from '@skelly/engine/internal/game/sentChunks.ts';
 import { Streamer } from '@skelly/engine/internal/game/streamer.ts';
 import { hash3 } from '@skelly/engine/math';
@@ -162,6 +164,30 @@ it.each([
   expect(meshBytes(mesh)).toEqual(meshBytes(referenceMesh(world, [0, 0, 0], bottomCy, init)));
 });
 
+it('keeps landed cells masked across later column publication and edits, then reveals canonical values', () => {
+  const world = new RenderWorld();
+  const cell: Vec3 = [0, 0, 0];
+  world.setBlock(...cell, 1);
+  const init = waterInit();
+  const mesh = () => {
+    const [request] = sendRequest(chunkLink(), world, [0, 0, 0], 0);
+    return buildRequestedMesh(init, request);
+  };
+  expect(mesh().indices.length).toBeGreaterThan(0);
+  world.mask(cell);
+  expect(mesh().indices.length).toBe(0);
+  // The next cascade step republishes the same column, including a changed landing.
+  const published = new Chunk(0, 0, 0);
+  published.set(...cell, 2);
+  world.addChunk(published);
+  world.setBlock(...cell, 3);
+  expect(world.getBlock(...cell)).toBe(3);
+  expect(mesh().indices.length).toBe(0);
+  world.unmask(cell);
+  expect(world.meshChunk(0, 0, 0)?.get(...cell)).toBe(3);
+  expect(mesh().indices.length).toBeGreaterThan(0);
+});
+
 it('hands the mesher the blocks the world holds when requests rely on kept blocks', () => {
   const bottomCy = -1;
   const world = new World();
@@ -217,6 +243,96 @@ it('hands the mesher the blocks the world holds when requests rely on kept block
   expect(meshBytes(mesh)).toEqual(meshBytes(referenceMesh(world, east, bottomCy, init)));
 });
 
+it('unmasks several cascade cells in one chunk with one remesh', () => {
+  const scale = { ...makeScale(0.5), minCy: 0, maxCy: 0 };
+  const world = new RenderWorld();
+  const mesher = new CloningMesher();
+  const streamer = new Streamer({
+    world,
+    meshes: { keys: () => [], set: vi.fn(), remove: vi.fn(), setRevealedColumns: vi.fn() } as never,
+    mesher: { count: 1, create: () => mesher },
+    terrain: fixtureTerrain({ scale, floor: 0, blocks: { grass: 1, dirt: 2, rock: 3, sand: 4, water: WATER } }),
+    colors: waterInit().colors,
+    patterns: waterInit().patterns,
+    weatherable: waterInit().weatherable,
+    scale,
+    radius: 0,
+    preloadRings: 0,
+    columnsPerFrame: 1,
+    hysteresis: 1,
+  });
+  const flush = () => {
+    for (let step = 0; step < 32; step += 1) {
+      streamer.update(0, 0);
+      for (const request of mesher.waiting.splice(0)) {
+        mesher.reply(request);
+      }
+    }
+  };
+  flush();
+  const cells: Vec3[] = [
+    [12, 12, 12],
+    [13, 12, 12],
+    [14, 12, 12],
+  ];
+  for (const cell of cells) {
+    streamer.markEdited(world.setBlock(...cell, 1), 'supportCascade');
+  }
+  streamer.maskLanded(cells);
+  flush();
+  const post = vi.spyOn(mesher, 'post');
+  streamer.unmaskLanded(cells);
+  flush();
+  expect(
+    post.mock.calls.filter(([message]) => message.type === 'mesh').map(([message]) => (message as MeshRequest).key),
+  ).toEqual(['0,0,0']);
+});
+
+it('meshes every drawn chunk again with slopes when they are turned on', () => {
+  const scale = { ...makeScale(0.5), minCy: 0, maxCy: 0 };
+  const drawn = new Map<string, unknown>();
+  const meshes = {
+    keys: () => drawn.keys(),
+    set: (key: string) => drawn.set(key, key),
+    remove: (key: string) => drawn.delete(key),
+    setRevealedColumns: vi.fn(),
+  };
+  const mesher = new CloningMesher();
+  const ramps = new RampSwitch(false);
+  const streamer = new Streamer({
+    world: new World(),
+    meshes: meshes as never,
+    mesher: { count: 1, create: () => mesher },
+    terrain: fixtureTerrain({ scale, floor: 20, blocks: { grass: 1, dirt: 2, rock: 3, sand: 4, water: WATER } }),
+    colors: new Uint8Array(256 * 3).fill(200),
+    patterns: new Uint8Array(256),
+    weatherable: new Uint8Array(256),
+    ramps,
+    scale,
+    radius: 0,
+    preloadRings: 0,
+    columnsPerFrame: 1,
+    hysteresis: 1,
+  });
+  const flush = () => {
+    for (let step = 0; step < 32; step += 1) {
+      streamer.update(0, 0);
+      for (const request of mesher.waiting.splice(0)) {
+        mesher.reply(request);
+      }
+    }
+  };
+  flush();
+  const before = [...drawn.keys()].sort();
+  expect(before.length).toBeGreaterThan(0);
+  const post = vi.spyOn(mesher, 'post');
+  ramps.set(true);
+  flush();
+  const requests = post.mock.calls.flatMap(([message]) => (message.type === 'mesh' ? [message] : []));
+  expect(requests.map(({ key }) => key).sort()).toEqual(before);
+  expect(requests.every(({ slopes }) => slopes === true)).toBe(true);
+});
+
 it('draws the blocks as they are after an edit lands while their chunk is being meshed', () => {
   const scale = { ...makeScale(0.5), minCy: 0, maxCy: 0 };
   const world = new World();
@@ -245,7 +361,7 @@ it('draws the blocks as they are after an edit lands while their chunk is being 
   const stale = nextRequest();
   expect(stale.key).toBe('0,0,0');
   // A block in the neighbour east, within the centre chunk's border: it changes the centre's occlusion.
-  streamer.markEdited(world.setBlock(CHUNK, 21, CHUNK / 2, 3));
+  streamer.markEdited(world.setBlock(CHUNK, 21, CHUNK / 2, 3), 'debugBuild');
   const staleMesh = mesher.reply(stale);
   expect(meshes.set).not.toHaveBeenCalled();
   const current = nextRequest();
@@ -254,5 +370,5 @@ it('draws the blocks as they are after an edit lands while their chunk is being 
   const expected = referenceMesh(world, [0, 0, 0], scale.minCy, mesher.init!);
   expect(meshBytes(expected)).not.toEqual(meshBytes(staleMesh));
   expect(meshBytes(mesh)).toEqual(meshBytes(expected));
-  expect(meshes.set).toHaveBeenCalledExactlyOnceWith('0,0,0', [0, 0, 0], mesh);
+  expect(meshes.set).toHaveBeenCalledExactlyOnceWith('0,0,0', [0, 0, 0], mesh, undefined);
 });

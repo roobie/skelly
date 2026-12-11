@@ -72,6 +72,9 @@ export const furnitureActionsFor = (
   } else if (movableRefusal(inventory, entity) === undefined) {
     actions.push({ id: 'lift', label: text.worldService.lift });
   }
+  if (entity.bar) {
+    actions.push({ id: 'lift_bar', label: text.interaction.liftBar });
+  }
   const repair = repairAction(inventory, entity, knownRecipes);
   if (repair) {
     actions.push(repair);

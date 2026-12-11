@@ -1,14 +1,18 @@
 import type { Body } from './body.ts';
 import { type Character, dominantSide, offSide } from './character.ts';
 import type { Vec3 } from './coords.ts';
+import { setInitialFill } from './fill.ts';
 import type { Inventory, Target } from './inventory.ts';
 import { type Item, setInitialCylinder } from './items.ts';
 import { toggleLight } from './lights.ts';
-import type { StartDef, StartKitEntry } from './schema/starts.ts';
+import type { PersonalStartDef, StartDef, StartKitEntry } from './schema/starts.ts';
+
+export const DEBUG_START_KIT_ID = 'debug_start_kit';
 
 export const startKitOrder = (
   kit: readonly StartKitEntry[],
   fail: (entry: StartKitEntry, suffix: string, message: string) => void,
+  externalParents: ReadonlySet<string> = new Set(),
 ): StartKitEntry[] | undefined => {
   // Kit rows are keyed, so the schema has already refused a repeated id.
   const parents = new Map(kit.map((entry) => [entry.id, entry]));
@@ -31,7 +35,7 @@ export const startKitOrder = (
       const parent = parents.get(destination.parent);
       if (parent) {
         visit(parent);
-      } else {
+      } else if (!externalParents.has(destination.parent)) {
         fail(entry, '.destination.parent', `missing parent "${destination.parent}"`);
         valid = false;
       }
@@ -56,6 +60,9 @@ const createStartItem = (inventory: Inventory, entry: StartKitEntry): Item => {
   }
   if (entry.cylinder !== undefined) {
     setInitialCylinder(inventory.registry, item, entry.cylinder);
+  }
+  if (entry.fill !== undefined) {
+    setInitialFill(inventory.registry, item, entry.fill);
   }
   return item;
 };
@@ -88,10 +95,14 @@ export const assembleStartKit = (
       return undefined;
     }
   }
-  // Replaced defaults must not veto siblings that are certified together in the completed kit.
-  for (const { entry, destination } of fittings) {
+  // Replaced or removed defaults must not veto siblings that are certified together in the completed kit.
+  const emptied = [
+    ...ordered.flatMap((entry) => (entry.emptySlots ?? []).map((slot) => ({ entry, parent: entry.id, slot }))),
+    ...fittings.map(({ entry, destination }) => ({ entry, parent: destination.parent, slot: destination.slot })),
+  ];
+  for (const { entry, parent, slot } of emptied) {
     try {
-      inventory.fitSlot(items.get(destination.parent)!, destination.slot, undefined);
+      inventory.fitSlot(items.get(parent)!, slot, undefined);
     } catch (error) {
       fail(entry, error);
       return undefined;
@@ -140,16 +151,44 @@ const placeEntry = (
   }
 };
 
-const startFailure = (inventory: Inventory, start: StartDef, path: string, reason: unknown): never => {
+const startFailure = (inventory: Inventory, start: PersonalStartDef, path: string, reason: unknown): never => {
   const origin = inventory.registry.contentOrigins.get(`starts:${start.id}`);
   throw new Error(`Start "${start.id}" (${origin?.source ?? 'unattributed start'}) ${path}: ${String(reason)}`);
 };
 
-export const applyStartKit = (inventory: Inventory, start: StartDef, calendar = 0): void => {
+const applyStartFires = (
+  inventory: Inventory,
+  start: StartDef,
+  igniteCell: ((cell: Vec3, strength: number) => boolean) | undefined,
+): void => {
+  for (const [index, entry] of (start.fires ?? []).entries()) {
+    try {
+      if (!igniteCell?.(entry.cell, entry.strength)) {
+        throw new Error('ignition refused');
+      }
+    } catch (error) {
+      startFailure(inventory, start, `fires[${index}]`, error);
+    }
+  }
+};
+
+export const applyStartKit = (
+  inventory: Inventory,
+  start: PersonalStartDef,
+  calendar = 0,
+  externalParents: ReadonlyMap<string, Item> = new Map(),
+): void => {
   const fail = (entry: StartKitEntry, reason: unknown): never =>
     startFailure(inventory, start, `kit entry "${entry.id}"`, reason);
-  const ordered = startKitOrder(start.kit, (entry, _suffix, message) => fail(entry, message))!;
+  const ordered = startKitOrder(
+    start.kit,
+    (entry, _suffix, message) => fail(entry, message),
+    new Set(externalParents.keys()),
+  )!;
   const parents = assembleStartKit(inventory, ordered, fail)!;
+  for (const [id, item] of externalParents) {
+    parents.set(id, item);
+  }
   for (const entry of ordered) {
     try {
       const item = parents.get(entry.id)!;
@@ -180,34 +219,134 @@ export const startSkills = (
   };
 };
 
+export const debugStartKitFor = (
+  registry: Pick<Inventory['registry'], 'items'>,
+  start: Pick<PersonalStartDef, 'kit'>,
+) => {
+  const kit = [...registry.items.values()].find((item) => item.debugStartKit);
+  if (!kit?.wearable) {
+    return;
+  }
+  const { slot } = kit.wearable;
+  return start.kit.some(
+    (entry) => entry.destination.kind === 'worn' && registry.items.get(entry.item)?.wearable?.slot === slot,
+  )
+    ? undefined
+    : kit;
+};
+
+const applyDebugStartKit = (
+  inventory: Inventory,
+  start: PersonalStartDef,
+  calendar: number | undefined,
+): Item | undefined => {
+  const kit = debugStartKitFor(inventory.registry, start);
+  if (kit?.wearable && !inventory.worn[kit.wearable.slot]) {
+    applyStartKit(
+      inventory,
+      { ...start, kit: [{ id: DEBUG_START_KIT_ID, item: kit.id, destination: { kind: 'worn' } }] },
+      calendar,
+    );
+    return inventory.worn[kit.wearable.slot];
+  }
+  return undefined;
+};
+
+const debugStartParents = (
+  inventory: Inventory,
+  start: PersonalStartDef,
+  enabled: boolean | undefined,
+  calendar: number | undefined,
+): ReadonlyMap<string, Item> => {
+  const debugKit = enabled ? applyDebugStartKit(inventory, start, calendar) : undefined;
+  return debugKit === undefined ? new Map() : new Map([[DEBUG_START_KIT_ID, debugKit]]);
+};
+
 export const applyStartState = (
   inventory: Inventory,
   start: StartDef,
   context: {
     fresh: boolean;
+    /** Wears the content-selected debug kit before the start kit, when its wear slot is free. */
+    debugStartKit?: boolean;
     calendar?: number;
     character: Character;
     body: Body;
     /** Records authored damage on a terrain cell, through the session's own damage owner. */
     damageCell: (cell: Vec3, damage: number) => void;
+    /** Ignites an authored cell through the session's fire owner. */
+    igniteCell?: (cell: Vec3, strength: number) => boolean;
     loseSupport?: (cell: Vec3) => void;
+    /** Switches a placed piece on through the player's power switch; answers why it can't. */
+    switchOn?: (furniture: string, at: Vec3) => string | undefined;
   },
 ): void => {
   if (!context.fresh) {
     return;
   }
-  applyStartKit(inventory, start, context.calendar);
+  applyPersonalStartState(inventory, start, context);
+  applyStartKit(inventory, { ...start, kit: startKitByOwner(start.kit).world }, context.calendar);
   for (const cell of start.supportLoss ?? []) {
     if (!context.loseSupport) {
       throw new Error('A collapsing start needs a support owner');
     }
     context.loseSupport([...cell]);
   }
+  for (const [index, entry] of (start.blockDamage ?? []).entries()) {
+    try {
+      context.damageCell(entry.cell, entry.damage);
+    } catch (error) {
+      startFailure(inventory, start, `blockDamage[${index}]`, error);
+    }
+  }
+  applyStartFires(inventory, start, context.igniteCell);
+  for (const [index, { furniture, at }] of (start.switchedOn ?? []).entries()) {
+    const refusal = context.switchOn ? context.switchOn(furniture, [...at]) : 'the session has no power owner';
+    if (refusal !== undefined) {
+      startFailure(inventory, start, `switchedOn[${index}]`, refusal);
+    }
+  }
+};
+
+const startKitByOwner = (kit: readonly StartKitEntry[]) => {
+  const world = new Set<string>();
+  for (const entry of startKitOrder(
+    kit,
+    (_entry, _suffix, message) => {
+      throw new Error(message);
+    },
+    new Set([DEBUG_START_KIT_ID]),
+  )!) {
+    const { destination } = entry;
+    if (
+      destination.kind === 'pile' ||
+      ((destination.kind === 'slot' || destination.kind === 'pocket') && world.has(destination.parent))
+    ) {
+      world.add(entry.id);
+    }
+  }
+  return { world: kit.filter((entry) => world.has(entry.id)), personal: kit.filter((entry) => !world.has(entry.id)) };
+};
+
+export const applyPersonalStartState = (
+  inventory: Inventory,
+  start: PersonalStartDef,
+  context: Pick<Parameters<typeof applyStartState>[2], 'calendar' | 'debugStartKit' | 'character' | 'body'>,
+): void => {
+  applyStartKit(
+    inventory,
+    { ...start, kit: startKitByOwner(start.kit).personal },
+    context.calendar,
+    debugStartParents(inventory, start, context.debugStartKit, context.calendar),
+  );
   try {
     context.character.initializeAttributes(start.attributes ?? {});
     context.character.initializeProgression(startSkills(inventory.registry.skills, start), start.recipes);
     // After the kit and attributes, so each pool fills to the maximum they resolve.
-    context.character.initializeMagic(start);
+    context.character.initializeMagic({
+      ...start,
+      pools: [{ pool: context.body.tuning.resources.exertion }, ...start.pools],
+    });
   } catch (error) {
     startFailure(inventory, start, 'progression', error);
   }
@@ -217,13 +356,6 @@ export const applyStartState = (
       context.body.impact(0, wound.region, { bleeding: tier, infectionAtRisk: false });
     } catch (error) {
       startFailure(inventory, start, `wounds[${index}]`, error);
-    }
-  }
-  for (const [index, entry] of (start.blockDamage ?? []).entries()) {
-    try {
-      context.damageCell(entry.cell, entry.damage);
-    } catch (error) {
-      startFailure(inventory, start, `blockDamage[${index}]`, error);
     }
   }
 };

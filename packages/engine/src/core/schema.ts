@@ -12,10 +12,18 @@ export type {
   HeldPosesDef,
   LegSegment,
 } from './schema/figures.ts';
-export { ARM_SEGMENTS, FIGURE_LIMB_JOINTS, FIGURE_LIMBS, LEG_SEGMENTS } from './schema/figures.ts';
+export {
+  ARM_SEGMENTS,
+  FIGURE_LIMB_JOINTS,
+  FIGURE_LIMBS,
+  figurePartModels,
+  LEG_SEGMENTS,
+  mountedArmSegments,
+} from './schema/figures.ts';
 export type {
   ActorDef,
   ActorFigureDef,
+  Approach,
   BlockDef,
   BlockMaterialDef,
   BoardingDef,
@@ -26,6 +34,7 @@ export type {
   ContentFile,
   ContentPatch,
   ContentSection,
+  DamageKindDef,
   DayCycleDef,
   DoorLockDef,
   FigureDef,
@@ -39,6 +48,7 @@ export type {
   KitAnchor,
   KitPort,
   KitRef,
+  LayoutVehicle,
   LookDefaultsDef,
   LootEntry,
   MapAssemblyDef,
@@ -73,7 +83,15 @@ export type {
   MeleeCharge,
   NightVision,
   RoundFeedPoseTuning,
+  VehicleAntiRoll,
+  VehicleBrake,
   VehicleCapability,
+  VehicleDriveLink,
+  VehicleEngine,
+  VehicleGearbox,
+  VehicleSplit,
+  VehicleSuspension,
+  VehicleTyre,
   WearSlot,
 } from './schema/items.ts';
 export { BeamSpillSchema, HELD_DISPLAY_KIND, PILE_DISPLAY_KIND, VEHICLE_ADDON_FACES } from './schema/items.ts';

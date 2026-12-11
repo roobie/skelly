@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs';
 import type { ContentSource } from '@skelly/engine/content';
 import { pileLayout } from '@skelly/engine/internal/core/pileLayout.ts';
-import { Inventory, PILE_GRID, type Pile, spentCaseItemId, toggleLight } from '@skelly/engine/inventory';
+import {
+  CONSUMABLE_SLOT,
+  Inventory,
+  PILE_GRID,
+  type Pile,
+  spentCaseItemId,
+  toggleLight,
+  wantedConsumable,
+} from '@skelly/engine/inventory';
 import type { Vec3 } from '@skelly/engine/world';
 import { createCompass } from '@skelly/presentation/internal/render/compass.ts';
 import { presentHeldDisplay } from '@skelly/presentation/internal/render/heldDisplay.ts';
@@ -35,6 +43,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
 import { loadFigureModels } from './figureModels.ts';
+import { firearmCertifyingItem } from './firearmAttachmentFixture.ts';
 import { fitFixtureOptic } from './fixtures/debugStarts.ts';
 
 import { modFileBytes } from './modFile.ts';
@@ -311,7 +320,7 @@ describe('piles with models', () => {
   });
 
   it("keeps items in the bundle while their model can't be drawn", () => {
-    const { models, bundle } = pileLayout(registry, pile, S, () => false);
+    const { models, bundle } = pileLayout(registry, pile, S, { hasModel: () => false });
     expect(models).toEqual([]);
     expect(bundle.map((p) => p.item.type)).toEqual(['lamp', 'lamp', 'fixture_bundle']);
   });
@@ -435,10 +444,8 @@ describe('piles with models', () => {
       const render = (on: boolean) => {
         const items = new Inventory(registry);
         const light = items.create(definition.id);
-        if (on && definition.tool?.fuel) {
-          const canister = items.create(definition.tool.fuel.canister);
-          canister.charges = registry.items.get(canister.type)!.canister!.capacity;
-          items.fitSlot(light, 'canister', canister);
+        if (on && definition.consumableSlot && !light.slots?.consumable) {
+          items.fitSlot(light, CONSUMABLE_SLOT, items.create(wantedConsumable(registry, definition.id)));
         }
         if (on) {
           expect(toggleLight(registry, light, 0)).toBeUndefined();
@@ -672,9 +679,10 @@ describe('fitted attachment model frames', () => {
   });
 
   it('keeps a fitted optic along the bore and seated on its rail', async () => {
-    const firearm = registry.models.get('rifle_assault')!;
+    const hostType = firearmCertifyingItem(registry, 'optic_lpvo_1_6x');
+    const firearm = registry.models.get(registry.items.get(hostType)!.model!)!;
     const inventory = new Inventory(registry);
-    const rifle = inventory.create('rifle_assault');
+    const rifle = inventory.create(hostType);
     fitFixtureOptic(inventory, rifle, 'optic_lpvo_1_6x');
     const look = itemLook(registry, rifle)!;
     const slot = look.slots.find(({ model }) => model === registry.items.get('optic_lpvo_1_6x')!.model)!;
@@ -735,8 +743,9 @@ describe('fitted magazine model frame', () => {
     if (!node?.translation) {
       throw new Error('Exported rifle has no magazine node transform');
     }
+    // The model JSON carries the node's translation rounded to the micrometre; the GLB keeps it unrounded.
     node.translation.forEach((coordinate, axis) => {
-      expect(coordinate).toBeCloseTo(firearm.gun!.slots!.magazine!.at[axis]!, 12);
+      expect(coordinate).toBeCloseTo(firearm.gun!.slots!.magazine!.at[axis]!, 6);
     });
     expect(slot.at).toEqual(firearm.gun.slots.magazine.at);
   });

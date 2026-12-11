@@ -5,6 +5,7 @@ import { bindReach, Survival } from '@skelly/engine/sim';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
 const registry = baseRegistry();
@@ -13,7 +14,13 @@ const setup = () => {
   const sim = new Simulation({ seed: 1 });
   const inventory = new Inventory(registry);
   const queue = new HandlingQueue(inventory);
-  const player = { inventory, position: [0, 0, 0] as [number, number, number], blockSize: 1, clock: BASE_CLOCK };
+  const player = {
+    inventory,
+    position: [0, 0, 0] as [number, number, number],
+    blockSize: 1,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    clock: BASE_CLOCK,
+  };
   const survival = new Survival(sim, inventory, queue, {
     reach: bindReach(player),
     feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
@@ -115,8 +122,8 @@ describe('made light burn state', () => {
   it('gives the night-vision view only while the goggles are worn, on and charged', () => {
     const { sim, inventory, survival, hold } = setup();
     const goggles = hold('night_vision_goggles');
-    const light = registry.items.get('night_vision_goggles')!.light!;
-    const view = light.nightVision;
+    const { light, consumableSlot } = registry.items.get('night_vision_goggles')!;
+    const view = light!.nightVision;
     expect(view).toBeDefined();
     expect(survival.use(goggles)).toBeUndefined();
     expect(wornNightVision(inventory)).toBeUndefined();
@@ -130,7 +137,7 @@ describe('made light burn state', () => {
     expect(wornNightVision(inventory)).toBeUndefined();
 
     expect(survival.toggleWornLights()).toBeUndefined();
-    const runtime = (chargeOf(registry, goggles)! / light.power!.chargePerGameHour) * simSecondsPerHour(sim.clock);
+    const runtime = (chargeOf(registry, goggles)! / consumableSlot!.drainPerGameHour) * simSecondsPerHour(sim.clock);
     sim.scheduler.advance(runtime + 1, runtime, () => !goggles.on);
     expect(chargeOf(registry, goggles)).toBe(0);
     expect(wornNightVision(inventory)).toBeUndefined();

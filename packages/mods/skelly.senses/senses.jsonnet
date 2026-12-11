@@ -7,9 +7,9 @@ local crouch = {
   senses: [
     {
       id: 'player', capability: 'player',
-      chestEyeFraction: 0.62,
       // Holding the crouch key this long lies down instead of toggling crouch.
       crouchProneHoldRealSeconds: 0.5,
+      standing: { hearingRangeScale: 1, sightRangeScale: 1 },
       crouch: crouch,
       // Hearing and sight copy crouch's until BR rules on lying down (#550).
       prone: {
@@ -49,9 +49,16 @@ local crouch = {
         // Lights a room the size of the test-house garage, with its strip lights and lamp, all at once, so walking
         // around never swaps which fixture is dark. Each slot adds light work to every lit pixel.
         renderedFixtureLimit: 8,
+        terrainFire: {
+          color: '#ff6a00',
+          intensity: 2,
+          radiusMetres: 6,
+          flame: { coreColor: '#fff1ae', heightMetres: 0.6, opacity: 0.8, radiusMetres: 0.2, tipColor: '#ff4a00' },
+        },
         // Each item lamp slot casts a cube shadow and costs every frame whether lit or dark, so these are a budget.
         heldLamps: 2,
         droppedLamps: 2,
+        capsuleShadow: { mobsPerLight: 2, capsulesPerMob: 11, emitterRadiusMetres: 0.08 },
         itemShadow: { faceSize: 256, bias: -0.0001, normalBiasMetres: 0.015, radius: 1, nearMetres: 0.02 },
         throwArmSpeedMetresPerRealSecond: 9,
         throwArmEnergyJoules: 60,

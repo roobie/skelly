@@ -23,7 +23,7 @@ local toggle(label, default=false) = { label: label, default: default, options: 
     skyPreloadRings: 1,
     columnsPerFrame: 2,
     terrainWorkers: { count: 1, lookaheadColumns: 8, maxOutstandingColumns: 12 },
-    gpuUploadsPerFrame: 8,
+    gpuLoadingRealSecondsPerFrame: 0.008,
     loadingRealSecondsPerWorkUnit: 0.5,
     unbuiltSkyCap: 0.5,
     vehicleReflection: { cubeSize: 32, skyDrift: 0.02, zenithHeight: 0.08, groundEdge: 0.3, strength: 0.6, horizonGain: 4.5, coatGrazing: 0.05 },
@@ -35,6 +35,8 @@ local toggle(label, default=false) = { label: label, default: default, options: 
     sunShadow: {
       defaultReachMetres: 36,
       debugReachMetres: [12, 16, 24, 36, 40, 64],
+      redraw: { positionTexels: 8, directionChordSquared: 1e-8, idleFrames: 2, meshFrames: 2 },
+      redrawTrace: { windowFrames: 300, rowCap: 10800 },
     },
     itemViewer: {
       framing: 1.1,

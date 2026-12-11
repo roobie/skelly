@@ -1,5 +1,7 @@
 import type { GuidanceDef, GuidanceGate } from '@skelly/engine/content';
+import { rubbleBlockIds } from '@skelly/engine/internal/core/rubble.ts';
 import { Inventory } from '@skelly/engine/inventory';
+import { World } from '@skelly/engine/world';
 import { type GuidanceObservation, GuidedSteps } from '@skelly/presentation/internal/presentation/guidedSteps.ts';
 import { selectedGuidanceHint } from '@skelly/presentation/internal/ui/guidedSteps.ts';
 import { expect, it } from 'vitest';
@@ -34,7 +36,7 @@ const fixture = () => {
       { id: 'travelled', when: { kind: 'displacement', blocks: 3 }, enabled: gate(), at: [] },
       { id: 'turned', when: { kind: 'turn', radians: 0.5 }, enabled: gate(), at: [] },
       { id: 'ate', when: { kind: 'consumed', item: 'fixture_food' }, enabled: gate(), at: [] },
-      { id: 'changed', when: { kind: 'battery-swapped', item: 'fixture_lamp' }, enabled: gate(['extra']), at: [] },
+      { id: 'changed', when: { kind: 'consumable-swapped', item: 'fixture_lamp' }, enabled: gate(['extra']), at: [] },
     ],
     steps: [
       step('supplies', gate(['ate'])),
@@ -82,18 +84,42 @@ it('selects authored hint cases in order using the live inventory context', () =
   expect(selectedGuidanceHint(guide, { ...state, inventoryOpen: true })).toBe(hints[0]!.parts);
 });
 
+it('does not select a carried hint for an item left in a pile or buried', () => {
+  const { guide, definition } = fixture();
+  const registry = baseRegistry();
+  const inventory = new Inventory(registry);
+  const world = new World();
+  inventory.burial = world.rubble;
+  const item = inventory.create('weapon_sling');
+  const hints = [
+    { when: { carried: item.type }, parts: [{ text: 'Carried fixture' }] },
+    { when: {}, parts: [{ text: 'Not carried fixture' }] },
+  ];
+  definition.steps[0]!.hints = hints;
+  const state = { inventory, inventoryOpen: false, lightOn: false };
+  expect(inventory.add(item, { kind: 'hand', side: 'right' })).toBe(true);
+  expect(selectedGuidanceHint(guide, state)).toBe(hints[0]!.parts);
+  const cell: [number, number, number] = [0, 1, 0];
+  expect(inventory.move(item, { kind: 'pile', pos: cell }).ok).toBe(true);
+  expect(selectedGuidanceHint(guide, state)).toBe(hints[1]!.parts);
+  world.setBlock(...cell, registry.blockIds.get([...rubbleBlockIds(registry)][0]!)!);
+  world.rubble.bury(cell, inventory.buryPile(cell));
+  expect(inventory.itemByUid(item.uid)).toBeDefined();
+  expect(selectedGuidanceHint(guide, state)).toBe(hints[1]!.parts);
+});
+
 it('does not credit optional outcomes before the authored choice is available and selected', () => {
   const { guide } = fixture();
   guide.choose('extra');
-  guide.batterySwapped('fixture_lamp');
+  guide.consumableSwapped('fixture_lamp');
   guide.consumed('fixture_food');
   guide.observe({ ...observation(), position: [3, 0, 0], yaw: 1 });
   expect(guide.stage).toBe('done');
   guide.choose('extra');
   expect(guide.stage).toBe('swap');
-  guide.batterySwapped('another_lamp');
+  guide.consumableSwapped('another_lamp');
   expect(guide.stage).toBe('swap');
-  guide.batterySwapped('fixture_lamp');
+  guide.consumableSwapped('fixture_lamp');
   expect(guide.stage).toBe('done');
   expect(guide.canChoose('extra')).toBe(false);
 });

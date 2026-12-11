@@ -5,6 +5,7 @@ import {
   applyOverlay,
   decodeFrame,
   idleBase,
+  idleBlendWeight,
   sampleClip,
   stanceFit,
   stanceMotion,
@@ -14,11 +15,12 @@ import {
 import { type ActorFigureFile, type ActorFigureFiles, actorFigure } from './actorFigureFiles.ts';
 import { bodyPlanModel, figureVariantOf } from './actorModels.ts';
 import type { Actor } from './actorState.ts';
-import { applyPoint, IDENTITY_M, type Mat3, mulMM, mulMV, rotX, rotY, rotZ } from './boneMath.ts';
+import { applyPoint, IDENTITY_M, type Mat3, mulMM, mulMV, quatToMat3, rotX, rotY, rotZ } from './boneMath.ts';
 import { type Bone, bodySkeleton } from './bones.ts';
 import { severedBoneSet } from './boneTree.ts';
 import type { Vec3 } from './coords.ts';
 import { fusedMassSeveredBones } from './fusedMassFigure.ts';
+import { type GroundLie, groundLie, LEVEL_LIE, type LieGround, lieRotation } from './groundLie.ts';
 import { crawlsAfterLegLoss, type LeaperGait, type LostLegs, leaperGaitOf, lostLegs } from './legLoss.ts';
 import { blendPose, boneTransforms, type Pose } from './pose.ts';
 import {
@@ -67,6 +69,8 @@ export interface ActorPoseInput {
   readonly lostLegs?: LostLegs;
   readonly severed: readonly string[];
   readonly blockSize: number;
+  /** The ground the body rests on, which a body on its crawl set lies along; omitted, the body is upright. */
+  readonly ground?: LieGround | undefined;
 }
 
 export interface PoseRootOverride {
@@ -126,12 +130,14 @@ export const gaitPhaseGain = (actor: Actor, { body, clips }: ActorFigureFile, tr
 export interface ActorPoseScene {
   readonly blockSize: number;
   readonly actorFigureFiles: ActorFigureFiles;
+  /** The world's ground, which a crawling body lies along; omitted, every body is upright. */
+  readonly ground?: LieGround | undefined;
 }
 
 export const actorPoseInputFor = (
   actor: Actor,
   id: number,
-  { blockSize, actorFigureFiles }: ActorPoseScene,
+  { blockSize, actorFigureFiles, ground }: ActorPoseScene,
   root?: PoseRootOverride,
 ): ActorPoseInput => {
   const position = root?.position ?? actor.body.pos;
@@ -160,6 +166,8 @@ export const actorPoseInputFor = (
     lostLegs: lostLegs(actor, figure.body),
     severed: actor.severed,
     blockSize,
+    // A body in the air lies on nothing, so it does not swing to a slope it has not landed on.
+    ...(ground && actor.body.onGround ? { ground } : {}),
   };
 };
 
@@ -168,9 +176,13 @@ export interface PosedActor {
   readonly transforms: ReturnType<typeof boneTransforms>;
   readonly bones: readonly Bone[];
   readonly hidden: ReadonlySet<string>;
-  readonly yaw: Mat3;
+  /** How the posed body is turned in the world: its facing, then laid along the ground it lies on. */
+  readonly orientation: Mat3;
+  /** Where the body's root is, in block units: the input's position, raised or lowered by its lie. */
   readonly position: Vec3;
   readonly blockSize: number;
+  /** The ground the body lies along; undefined, it is upright. */
+  readonly lie: GroundLie | undefined;
 }
 
 // ---- built clip lookup ----
@@ -182,7 +194,12 @@ type ClipSetName = keyof ActorClips;
 const figureKeyOf = ({ body }: ActorFigureFile): string => actorFigureKey(body.type, body.seed);
 
 /** The clip set the pose reads: a legless body and an injured standing one move on their crawl set. */
-const locomotionOf = (input: ActorPoseInput): Locomotion =>
+interface LocomotionInput {
+  readonly crawling?: boolean | undefined;
+  readonly figure: Pick<ActorFigureFile, 'body' | 'clips'>;
+}
+
+const locomotionOf = (input: LocomotionInput): Locomotion =>
   input.crawling || input.figure.clips.standing === undefined ? 'crawling' : 'standing';
 
 const clipSetOf = (input: ActorPoseInput, locomotion: ClipSetName): ClipSet => {
@@ -344,6 +361,22 @@ export const advanceStanceWeight = (current: number, target: number, dt: number)
   const delta = target - current;
   const maxDelta = dt / STANCE_CROSSFADE_SECONDS;
   return Math.abs(delta) <= maxDelta + 1e-12 ? target : current + Math.sign(delta) * maxDelta;
+};
+
+export const actorLocomotionTrace = (input: ActorPoseInput) => {
+  const model = bodyPlanModel(input.model ?? 'humanoid');
+  const clipSet =
+    model === 'leaper' ? leaperGaitOf(input.lostLegs ?? { left: false, right: false }).set : locomotionOf(input);
+  const blendSpeed =
+    model === 'humanoid' && clipSet === 'standing'
+      ? (clipOf(clipSetOf(input, 'standing'), 'walk', 'pose').idleBlendSpeed ?? null)
+      : null;
+  return {
+    clipSet: model === 'fused-mass' ? 'body-rest' : clipSet,
+    idleBlendSpeed: blendSpeed,
+    idleBlendWeight: blendSpeed === null ? null : idleBlendWeight(input.speed, blendSpeed),
+    stanceWeight: input.stanceWeight ?? targetStanceWeight(input),
+  };
 };
 
 // ---- composition ----
@@ -552,9 +585,10 @@ const posedFusedMass = (input: ActorPoseInput): PosedActor => {
     transforms: boneTransforms(bones, pose),
     bones,
     hidden: fusedMassSeveredBones(figure, input.severed),
-    yaw: yawOf(input.facing),
+    orientation: yawOf(input.facing),
     position: input.position,
     blockSize: input.blockSize,
+    lie: undefined,
   };
 };
 
@@ -568,7 +602,7 @@ export const posedMouth = (input: ActorPoseInput): Vec3 => {
   const { anchors, scale } = input.figure.body;
   const anchor = anchors.mouth ?? { bone: highest.id, position: highest.tail };
   const local = applyPoint(posed.transforms.get(anchor.bone)!, anchor.position);
-  const world = mulMV(posed.yaw, [local[0] * scale, local[1] * scale, local[2] * scale]);
+  const world = mulMV(posed.orientation, [local[0] * scale, local[1] * scale, local[2] * scale]);
   return [
     posed.position[0] + world[0] / posed.blockSize,
     posed.position[1] + world[1] / posed.blockSize,
@@ -585,15 +619,59 @@ const posedAcid = (input: ActorPoseInput): PosedActor => {
     transforms: boneTransforms(bones, pose),
     bones,
     hidden: severedBoneSet(bones, input.severed),
-    yaw: yawOf(input.facing),
+    orientation: yawOf(input.facing),
     position: input.position,
     blockSize: input.blockSize,
+    lie: undefined,
   };
+};
+
+/** Whether a body lies along the ground under it: a humanoid on its crawl set. */
+const liesAlongGround = (input: LocomotionInput): boolean =>
+  input.figure.body.bodyPlan === 'humanoid' && locomotionOf(input) === 'crawling';
+
+/** Whether `posedActor` may lay this actor along the ground, so where it is and how it faces shape its pose. */
+export const actorLiesAlongGround = (actor: Actor, figure: LocomotionInput['figure']): boolean =>
+  liesAlongGround({ figure, crawling: actorCrawls(actor, figure.body) });
+
+/**
+ * How a humanoid on its crawl set lies along the ground under it, or undefined while it is upright or the ground is
+ * level. Its span is the posed body's own reach along and across its facing, so the drawn body and its hit regions
+ * rest on the ground the body covers.
+ */
+const crawlLie = (
+  input: ActorPoseInput,
+  bones: readonly Bone[],
+  transforms: ReturnType<typeof boneTransforms>,
+  hidden: ReadonlySet<string>,
+): GroundLie | undefined => {
+  if (!(input.ground && liesAlongGround(input))) {
+    return undefined;
+  }
+  let [ahead, behind, halfWidth] = [0, 0, 0];
+  for (const bone of bones) {
+    if (hidden.has(bone.id)) {
+      continue;
+    }
+    for (const point of [bone.head, bone.tail]) {
+      const [x, , z] = applyPoint(transforms.get(bone.id)!, point);
+      [ahead, behind, halfWidth] = [Math.max(ahead, z), Math.max(behind, -z), Math.max(halfWidth, Math.abs(x))];
+    }
+  }
+  const toBlocks = input.figure.body.scale / input.blockSize;
+  const [facingX, , facingZ] = input.facing;
+  const length = Math.hypot(facingX, facingZ);
+  const lie = groundLie(input.ground, input.position, [facingX / length, facingZ / length], {
+    ahead: ahead * toBlocks,
+    behind: behind * toBlocks,
+    halfWidth: halfWidth * toBlocks,
+  });
+  return lie === LEVEL_LIE ? undefined : lie;
 };
 
 /**
  * The shared living-actor pose source. Rendering and hit-region FK consume the same simulation-driven pose,
- * composed from the built clips over the built body's skeleton.
+ * composed from the built clips over the built body's skeleton, and a crawling body laid along its ground.
  */
 export const posedActor = (input: ActorPoseInput): PosedActor => {
   const model = bodyPlanModel(input.model ?? 'humanoid');
@@ -605,14 +683,19 @@ export const posedActor = (input: ActorPoseInput): PosedActor => {
   }
   const bones = bodySkeleton(input.figure.body);
   const pose = model === 'leaper' ? leaperPose(input) : humanoidPose(input);
+  const transforms = boneTransforms(bones, pose);
+  const hidden = severedBoneSet(bones, input.severed);
+  const lie = crawlLie(input, bones, transforms, hidden);
+  const [x, y, z] = input.position;
   return {
     pose,
-    transforms: boneTransforms(bones, pose),
+    transforms,
     bones,
-    hidden: severedBoneSet(bones, input.severed),
-    yaw: yawOf(input.facing),
-    position: input.position,
+    hidden,
+    orientation: lie ? mulMM(quatToMat3(lieRotation(lie)), yawOf(input.facing)) : yawOf(input.facing),
+    position: lie ? [x, y + lie.lift, z] : input.position,
     blockSize: input.blockSize,
+    lie,
   };
 };
 

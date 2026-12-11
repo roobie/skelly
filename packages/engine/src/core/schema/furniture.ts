@@ -20,6 +20,7 @@ import {
 } from 'valibot';
 import { POWER_UNITS, unitCount } from '../powerContent.ts';
 import { shapeBlocks } from '../shapeSolid.ts';
+import { BlowSoundsSchema } from './blowSounds.ts';
 import { capabilitySelection } from './capability.ts';
 import { ContainerSchema, ReadableSchema, RecoveryWorkSchema } from './items.ts';
 import { PlantInstrumentsSchema } from './plantInstruments.ts';
@@ -48,8 +49,9 @@ const FiniteBlocks = pipe(number(), finite());
 export const FurnitureMaterialSchema = pipe(
   strictObject({
     id: Id,
-    /** What a blow on a piece of this material sounds like; it must alert hearing, since every blow is heard. */
-    blowSound: Id,
+    blowSounds: BlowSoundsSchema,
+    /** Per damage kind, the share of a blow's strength a piece of this material shrugs off, read as a block material's. */
+    resistance: record(Id, Fraction),
     drops: optional(record(Id, Id)),
     /** Forcing methods a door of this material admits; a door's material must list them. */
     methods: optional(array(Id)),
@@ -245,7 +247,8 @@ const SlotAnchorSchema = strictObject({
 });
 
 /**
- * Content-named services, such as a toilet or cooking, that a home needs; furniture serves them and briefs require them
+ * Content-named services, such as a toilet, cooking or storage, that a building needs; furniture serves them and briefs
+ * require them. A service claims a reachable fitting, never that it works
  * (`packages/deadvox/docs/building-pathway.md`, "Services").
  */
 export const ServicesSchema = pipe(
@@ -375,10 +378,10 @@ export const FurnitureSchema = pipe(
       }),
     ),
     /**
-     * A dead human, drawn as the figure lying in its corpse pose and dressed in the named outfit of that figure
+     * Seeds a saved human body and its worn items; the furniture definition owns neither
      * (`packages/deadvox/DESIGN.md`, "Dead humans").
      */
-    corpse: optional(strictObject({ figure: Id, outfit: Id })),
+    corpse: optional(strictObject({ figure: Id, worn: array(Id) })),
     /** Boxes in cell coordinates that the piece is drawn as. */
     shape: optional(ShapeBoxes),
     /**
@@ -426,6 +429,10 @@ export const FurnitureSchema = pipe(
     power: optional(
       strictObject({
         device: Id,
+        /**
+         * The fuel every piece of this type starts with, found or built; a type a recipe builds has none, so building
+         * never makes fuel (`src/core/content.ts`, `checkRecipeResult`).
+         */
         fuelLitres: pipe(
           NonNegative,
           check((value) => unitCount(value, POWER_UNITS.amount) !== undefined, 'fuel must be exact in power units'),

@@ -5,13 +5,14 @@ import { type PlacementLootSource, pieceItemIssues, placementLootIssues } from '
 import { composeStart, type ScenarioStart, type StartPlacementDef, startTemplate } from './scenarioStart.ts';
 import type { ComposedSiteDef } from './schema/scenarios.ts';
 import type { StartDef } from './schema/starts.ts';
-import type { CityScenarioDef, FixedLootOverrideDef, ScenarioDef } from './schema.ts';
-import { admittedChoices, cityRowDepth } from './settlementPools.ts';
+import type { CityScenarioDef, FixedLootOverrideDef, ScenarioDef, TemplateDef } from './schema.ts';
+import { admittedChoices, cityRowDepth, frontFacingTurn } from './settlementPools.ts';
 import {
   type CompiledTemplate,
   cellsOf,
   compileAssembly,
   compileTemplate,
+  footprint,
   type Placement,
   pieceSize,
   placedGroundLoot,
@@ -86,6 +87,15 @@ const leadPlacementIssues = (scenario: CityScenarioDef, index: number, size: Vec
     : [];
 };
 
+/**
+ * An incidental utility fills an ordinary city row with its declared front to the street, so its front-facing
+ * footprint must fit the row the fill turns it into.
+ */
+const incidentalFitsRow = (template: TemplateDef, city: CityScenarioDef['city']): boolean => {
+  const [along, depth] = footprint({ template, turn: frontFacingTurn(template.access?.front) });
+  return along <= city.blockX - 2 * city.pad && 2 * depth <= city.blockZ - 2 * city.pad;
+};
+
 const extraTemplateIssues = (
   registry: Registry,
   scenario: CityScenarioDef,
@@ -122,7 +132,7 @@ const extraTemplateIssues = (
     ) {
       issues.push([path, 'landmark must fit outside every service turn in the reserved block']);
     }
-  } else if (template.size[0] > city.blockX - 2 * city.pad || 2 * template.size[2] > city.blockZ - 2 * city.pad) {
+  } else if (!incidentalFitsRow(template, city)) {
     issues.push([path, 'incidental utility must fit an ordinary city row']);
   }
   return issues;
@@ -474,11 +484,59 @@ export const startFixedLootIssues = (
   });
 };
 
-/** Every building a composed site's ask may place: its template, or each pool row it can draw. */
-const askSources = (registry: Registry, ask: ComposedSiteDef['asks'][number]): string[] =>
-  ask.template === undefined
-    ? (registry.mapPools.get(ask.pool!)?.choices ?? []).filter(({ weight }) => weight > 0).map(({ ref }) => ref.id)
-    : [ask.template];
+type Ask = ComposedSiteDef['asks'][number];
+
+/** The parts of an ask that each stand one building, by template or by pool: a place ask itself, or a compound's children. */
+const askSingles = (ask: Ask): { template?: string | undefined; pool?: string | undefined }[] => {
+  switch (ask.kind) {
+    case 'place':
+      return [ask];
+    case 'compound':
+      return ask.children;
+    case 'fill':
+    case 'roads':
+      return [];
+    default: {
+      const unknown: never = ask;
+      throw new Error(`no buildings known for ask ${JSON.stringify(unknown)}`);
+    }
+  }
+};
+
+/** The map pools a composed site's ask draws from: its own, each of its compound children's, or each of its fill rows'. */
+export const askPools = (ask: Ask): string[] => {
+  switch (ask.kind) {
+    case 'place':
+    case 'compound':
+      return askSingles(ask).flatMap(({ pool }) => (pool === undefined ? [] : [pool]));
+    case 'fill':
+      return [...ask.mix.map(({ pool }) => pool), ask.rest.pool];
+    case 'roads':
+      return [];
+    default: {
+      const unknown: never = ask;
+      throw new Error(`no pools known for ask ${JSON.stringify(unknown)}`);
+    }
+  }
+};
+
+/** The templates and map assemblies a composed site's ask names outright: its own, or each of its compound children's. */
+export const askTemplates = (ask: Ask): string[] =>
+  askSingles(ask).flatMap(({ template }) => (template === undefined ? [] : [template]));
+
+/** Every building a composed site's ask may place: each template it names, and each row of every pool it can draw from. */
+const askSources = (registry: Registry, ask: Ask): string[] => [
+  ...askTemplates(ask),
+  ...poolSources(registry, askPools(ask)),
+];
+
+/** Every row each pool can draw. */
+const poolSources = (registry: Registry, pools: string[]): string[] =>
+  pools.flatMap((pool) =>
+    (registry.mapPools.get(pool)?.choices ?? [])
+      .filter(({ weight, atLeast }) => weight > 0 || atLeast !== undefined)
+      .map(({ ref }) => ref.id),
+  );
 
 export const scenarioSources = (
   registry: Registry,

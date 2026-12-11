@@ -54,6 +54,17 @@ const touchedBlocks = ({ furniture, ground }: Supply): Vec3[] => [
   ...ground.map(({ pos }) => pos),
 ];
 
+/** The columns an area lies in plus every source whose authored destinations intersect it. */
+const supplyColumns = (source: ColumnSource, area: Rect): Column[] => {
+  const columns: Column[] = [...source.supplySourcesIn(area)];
+  for (let cx = Math.floor(area.x0 / CHUNK); cx < Math.ceil(area.x1 / CHUNK); cx++) {
+    for (let cz = Math.floor(area.z0 / CHUNK); cz < Math.ceil(area.z1 / CHUNK); cz++) {
+      columns.push([cx, cz]);
+    }
+  }
+  return columns;
+};
+
 const ownerState = (inventory: Inventory): string =>
   JSON.stringify([
     inventory.snapshotState(),
@@ -61,14 +72,32 @@ const ownerState = (inventory: Inventory): string =>
     inventory.version,
     inventory.entities.version,
     inventory.entities.standing,
-    inventory.vehicles.version,
+    inventory.vehicles.revision,
     inventory.foodClock(),
   ]);
 
 /** Arrival and event planning share the same complete furnishing program. */
 export const createColumnSupply = (inventory: Inventory, consumed: Set<string>, seed: number, blockSize: number) => {
   const owner: SupplyOwner = { inventory, consumed, seed, blockSize };
+  // Arrival is never undone, so a block once furnished stays furnished.
+  const furnished = new Set<string>();
   return {
+    /** Whether every column that supplies anything to the block's vertical line has been furnished. */
+    furnishedAt(x: number, z: number, source: ColumnSource): boolean {
+      const column: Column = [Math.floor(x), Math.floor(z)];
+      const key = keyOf(column);
+      if (furnished.has(key)) {
+        return true;
+      }
+      const [x0, z0] = column;
+      const complete = supplyColumns(source, { x0, z0, x1: x0 + 1, z1: z0 + 1 }).every((supply) =>
+        consumed.has(keyOf(supply)),
+      );
+      if (complete) {
+        furnished.add(key);
+      }
+      return complete;
+    },
     project: (source: ColumnSource) => new SupplyProjection(owner, source),
     /** Whether the column a piece's origin belongs to has been furnished, so the piece exists unless something removed it. */
     arrived: (origin: Readonly<Vec3>): boolean => consumed.has(keyOf([toChunk(origin[0]), toChunk(origin[2])])),
@@ -148,13 +177,7 @@ class SupplyProjection {
 
   /** Admit terrain read columns plus every source whose authored destinations intersect the query. */
   read(area: Rect): boolean {
-    const columns: Column[] = [...this.source.supplySourcesIn(area)];
-    for (let cx = Math.floor(area.x0 / CHUNK); cx < Math.ceil(area.x1 / CHUNK); cx++) {
-      for (let cz = Math.floor(area.z0 / CHUNK); cz < Math.ceil(area.z1 / CHUNK); cz++) {
-        columns.push([cx, cz]);
-      }
-    }
-    return this.includeColumns(columns);
+    return this.includeColumns(supplyColumns(this.source, area));
   }
 
   private assertCurrent(): void {

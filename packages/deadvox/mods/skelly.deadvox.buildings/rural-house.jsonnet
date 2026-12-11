@@ -14,6 +14,7 @@ local palette = {
   s: { role: 'shell', material: 'plinth' },
   i: { role: 'interior_wall', material: 'partition' },
   f: { role: 'trim', material: 'window_head' },
+  w: { role: 'support', material: 'bearing_lintel' },
   '=': { role: 'support', material: 'footing' },
   p: { role: 'interior_floor', material: 'floor' },
   t: { role: 'interior_floor', material: 'kitchen_floor' },
@@ -43,7 +44,7 @@ local base = piece('rural_flat_house_base', [18, 1, 14], [[
   '.================.',
   '.=pppppppppppppp=.',
   '.=pppppppppppppp=.',
-  '.=pppppppppppppp=.',
+  '.=======pppppp===.',
   '.=pppppppppppppp=.',
   '.=pppppppppppppp=.',
   '.================.',
@@ -111,13 +112,15 @@ local back(plan, wall, bay, inside) = [row(wall, inside)] + [row(bay, plan.rooms
   + [row(wall, plan.rooms)];
 local backClaim(plan, bay, inside) = [row('S', inside)] + [row(bay, plan.roomClaims[z - 8]) for z in std.range(8, 10)]
   + [row('S', plan.roomClaims[3])];
+// Bearing partitions flank the existing central walk; their timber lintel carries
+// the front-room slab without putting a support in that reserved circulation.
 local shell(id, plan) = piece(id, [18, 6, 14], [
   [
     '..................',
     '.sssssss..sssssss.',
     '.s..............s.',
     '.s..............s.',
-    '.s..............s.',
+    '.siiiiii......iis.',
     '.s..............s.',
     '.s..............s.',
   ] + back(plan, 's', 's', plan.partition) + [
@@ -129,7 +132,7 @@ local shell(id, plan) = piece(id, [18, 6, 14], [
     '.######b..b######.',
     '.#..............#.',
     '.#..............#.',
-    '.#..............#.',
+    '.#iiiiii......ii#.',
     '.#..............#.',
     '.#..............#.',
   ] + back(plan, '#', '#', plan.partition) + [
@@ -142,7 +145,7 @@ local shell(id, plan) = piece(id, [18, 6, 14], [
     '.##...#b..b#...##.',
     '.#..............#.',
     '..................',
-    '..................',
+    '..iiiiii......ii..',
     '..................',
     '.#..............#.',
   ] + back(plan, '#', '.', plan.partition) + [
@@ -156,7 +159,7 @@ local shell(id, plan) = piece(id, [18, 6, 14], [
     '.##...#bbbb#...##.',
     '.#..............#.',
     '..................',
-    '..................',
+    '..iiiiii......ii..',
     '..................',
     '.#..............#.',
   ] + back(plan, '#', '.', head) + [
@@ -168,7 +171,7 @@ local shell(id, plan) = piece(id, [18, 6, 14], [
     '.##fff#bbbb#fff##.',
     '.#..............#.',
     '.f..............f.',
-    '.f..............f.',
+    '.fiiiiiiwwwwwwiif.',
     '.f..............f.',
     '.#..............#.',
   ] + back(plan, '#', 'f', head) + [
@@ -176,17 +179,17 @@ local shell(id, plan) = piece(id, [18, 6, 14], [
     '..................',
   ],
 ], [
-  [porch, '.SSSSSSS..SSSSSSS.', porchWalk, hallWalk, hallWalk, doorWalk, doorWalk]
+  [porch, '.SSSSSSS..SSSSSSS.', porchWalk, hallWalk, '.SSSSSSSRRRRRRSSS.', doorWalk, doorWalk]
   + backClaim(plan, 'S', plan.partitionClaim) + ['.SSSSSSSSSSSS..SS.', outside]
   for _ in [1, 2]
 ] + [
-  [porch, '.SS...SS..SS...SS.', porchWalk, hallWalkBay, hallWalkBay, doorWalkBay, doorWalk]
+  [porch, '.SS...SS..SS...SS.', porchWalk, hallWalkBay, '..SSSSSSRRRRRRSS..', doorWalkBay, doorWalk]
   + backClaim(plan, '.', plan.partitionClaim) + ['.SSS...SSSSSS..SS.', outside]
   for _ in [3, 4]
 ] + [
-  [porch, '.SS...SSSSSS...SS.', porchWalk, hallWalkBay, hallWalkBay, doorWalkBay, doorWalk]
+  [porch, '.SS...SSSSSS...SS.', porchWalk, hallWalkBay, '..SSSSSSRRRRRRSS..', doorWalkBay, doorWalk]
   + backClaim(plan, '.', headClaim) + ['.SSS...SSSSSSSSSS.', outside],
-  [porch, closed, porchWalk, hallWalk, hallWalk, doorWalk, doorWalk]
+  [porch, closed, porchWalk, hallWalk, closed, doorWalk, doorWalk]
   + backClaim(plan, 'S', headClaim) + [closed, outside],
 ]);
 // The slab runs out to the assembly edge as the cornice; the parapet and its
@@ -221,6 +224,39 @@ local roof = piece('rural_flat_house_roof', [18, 4, 14], [
   withFlue(ringClaim('A'), 'S'),
   withFlue([outside for _ in std.range(0, 13)], 'S'),
 ]) + { palette+: chimney + rainwater };
+// A corner projects diagonally past both walls. A corbel tied to the wall top
+// gives its adjacent slab cell direct bearing instead of relying on diagonal span.
+local cornerCorbels = piece('rural_flat_house_corner_corbels', [18, 1, 14], [[
+  '.=..............=.',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '.=..............=.',
+]], [[
+  '.S..............S.',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '..................',
+  '.S..............S.',
+]]);
 // The downspout's run down the wall, to the ground beside the back corner.
 local downspout = piece('rural_flat_house_downspout', [1, 6, 1], [['P'] for _ in std.range(1, 6)],
   [['S'] for _ in std.range(1, 6)]) + { palette+: rainwater };
@@ -232,12 +268,12 @@ local downspout = piece('rural_flat_house_downspout', [1, 6, 1], [['P'] for _ in
 // back door, with the walk to the back door kept clear past them, since a cellar's
 // area stair is reached through it.
 local living = furnished('rural_flat_house_living', [14, 6, 5], [
-  ['.aaaa.--ee....', '.aaaa.------..', '......------..', '..------OO--xx', '..------OO--xx'],
-  ['.aaaa.--ee....', '.aaaa.------..', '......------..', '..------OO--xx', '..------OO--xx'],
-  ['......--ee....', '......------..', '......------..', '..------OO--..', '..------OO--..'],
-  ['......--ee....', '......------..', '......------..', '..------..--..', '..------H.--..'],
+  ['.aaaa.--ee....', '.aaaa.------..', '--------------', '..------OO--xx', '..------OO--xx'],
+  ['.aaaa.--ee....', '.aaaa.------..', '--------------', '..------OO--xx', '..------OO--xx'],
+  ['......--ee....', '......------..', '--------------', '..------OO--..', '..------OO--..'],
+  ['......--ee....', '......------..', '--------------', '..------..--..', '..------H.--..'],
 ] + [
-  ['......--......', '......------..', '......------..', '..------..--..', '..------H.--..']
+  ['......--......', '......------..', '--------------', '..------..--..', '..------H.--..']
   for _ in [5, 6]
 ], chimney + {
   a: { furniture: 'sofa', facing: 's' },
@@ -306,17 +342,45 @@ local wcKitchen = furnished('rural_flat_house_wc_kitchen', [4, 6, 4], [
 });
 // The cellar under a house: stone walls on the house's wall lines over a footing, and
 // one doorway in the back wall, since a house of the setting is entered from its
-// yard, not through its floor. The floor slab of the house above is its ceiling.
+// yard, not through its floor. Each joist has its own pillar, so their joined
+// crosshead can sit against the ceiling without a lower bearing course. A sideways-
+// held crosshead alone cannot anchor the joists on that same row.
 local cellarDepth = 8;
-local cellarWall(doorway) = [outside, '.ssssssssssssssss.'] + ['.s..............s.' for _ in std.range(2, 11)]
-  + [if doorway then '.s..sssssssssssss.' else '.ssssssssssssssss.'];
-local cellarClaim(doorway) = [outside, closed] + ['.S..............S.' for _ in std.range(2, 11)]
-  + [if doorway then '.S..SSSSSSSSSSSSS.' else closed];
-local cellarWalls = piece('rural_flat_house_cellar_walls', [18, cellarDepth, 13],
-  [[outside] + ['.================.' for _ in std.range(1, 12)]]
-  + [cellarWall(true) for _ in [1, 2, 3, 4]] + [cellarWall(false) for _ in [5, 6, 7]],
-  [[outside] + [closed for _ in std.range(1, 12)]]
-  + [cellarClaim(true) for _ in [1, 2, 3, 4]] + [cellarClaim(false) for _ in [5, 6, 7]]);
+local cellarWall(doorway) = [
+  outside,
+  '.ssssssssssssssss.',
+  '.s..............s.',
+  '.s..............s.',
+  '.s..............s.',
+  '.s..............s.',
+  '.s..............s.',
+  '.s...w.....w....s.',
+  '.s..............s.',
+  '.s..............s.',
+  '.s..............s.',
+  '.s..............s.',
+  if doorway then '.s..sssssssssssss.' else '.ssssssssssssssss.',
+];
+local cellarLayers = [[outside] + ['.================.' for _ in std.range(1, 12)]]
+  + [cellarWall(true) for _ in [1, 2, 3, 4]] + [cellarWall(false) for _ in [5, 6]] + [[
+    outside,
+    '.ssssssssssssssss.',
+    '.s...w.....w....s.',
+    '.s...w.....w....s.',
+    '.s...w.....w....s.',
+    '.s...w.....w....s.',
+    '.s...w.....w....s.',
+    '.s...wwwwwww....s.',
+    '.s...w.....w....s.',
+    '.s...w.....w....s.',
+    '.s...w.....w....s.',
+    '.s...w.....w....s.',
+    '.ssssssssssssssss.',
+  ]];
+local cellarWalls = piece('rural_flat_house_cellar_walls', [18, cellarDepth, 13], cellarLayers, [
+  [std.join('', [if mark == '.' then '.' else 'S' for mark in std.stringChars(row)]) for row in layer]
+  for layer in cellarLayers
+]);
 // The area stair: a sunken flight along the back wall from the back door's landing
 // down to the cellar door, between stone retaining walls whose tops are the yard's
 // ground. Each tread is a step of footing, and the stairwell's air is reserved up to
@@ -341,16 +405,20 @@ local areaStair = piece('rural_flat_house_area_stair', [18, cellarDepth + 5, 3],
 // front wall, the floor clear from the door to the corner, so a twist can restock it
 // without touching the plant.
 local cellarRoom = furnished('rural_flat_house_cellar_room', [14, 7, 10], [
-  ['xxyy,,,,,,,,,,', 'xxyy,,,,,,,,,,', ',,,,,,,,,,,,,,', 'e,,,,,,,,,,,,,', 'e,,,,,,,------']
-  + [',,,,,,,,------' for _ in std.range(5, 9)]
+  ['xxyy,,,,,,,,,,', 'xxyy,,,,,,,,,,', ',,,,,,,,,,,,,,', 'e,,,,,,,,,,,,,', 'e,,,,,,,------',
+   ',,,-,,,,------', ',,,,,,,,------', ',,,,,,,,------', ',,,,,,,,------', ',,,,,,,,------']
   for _ in [1, 2]
 ] + [
-  [',,,,,,,,,,,,,,', ',,,,,,,,,,,,,,', ',,,,,,,,,,,,,,', 'e,,,,,,,,,,,,,', 'e,,,,,,,------']
-  + [',,,,,,,,------' for _ in std.range(5, 9)]
+  [',,,,,,,,,,,,,,', ',,,,,,,,,,,,,,', ',,,,,,,,,,,,,,', 'e,,,,,,,,,,,,,', 'e,,,,,,,------',
+   ',,,-,,,,------', ',,,,,,,,------', ',,,,,,,,------', ',,,,,,,,------', ',,,,,,,,------']
   for _ in [3, 4]
 ] + [
-  [',,,,,,,,,,,,,,' for _ in std.range(0, 3)] + [',,,,,,,,------' for _ in std.range(4, 9)]
-  for _ in [5, 6, 7]
+  [',,,,,,,,,,,,,,', ',,,,,,,,,,,,,,', ',,,,,,,,,,,,,,', ',,,,,,,,,,,,,,', ',,,,,,,,------',
+   ',,,-,,,,------', ',,,,,,,,------', ',,,,,,,,------', ',,,,,,,,------', ',,,,,,,,------'],
+  [',,,,,,,,,,,,,,', ',,,,,,,,,,,,,,', ',,,,,,,,,,,,,,', ',,,,,,,,,,,,,,', ',,,,,,,,------',
+   ',,,-,,,,------', ',,,,,,,,------', ',,,,,,,,------', ',,,,,,,,------', ',,,,,,,,------'],
+  [',,,-,,,,,-,,,,', ',,,-,,,,,-,,,,', ',,,-,,,,,-,,,,', ',,,-,,,,,-,,,,', ',,,-,,,,------',
+   ',,,-----------', ',,,-,,,,------', ',,,-,,,,------', ',,,-,,,,------', ',,,-,,,,------'],
 ], {
   x: { furniture: 'crate', loot: 'junk' },
   y: { furniture: 'crate', loot: 'junk' },
@@ -385,6 +453,7 @@ local rendered = {
   plinth: { role: 'shell', block: 'dressed_stone' },
   partition: { role: 'interior_wall', block: 'plaster' },
   window_head: { role: 'trim', block: 'window_frame' },
+  bearing_lintel: { role: 'support', block: 'planks' },
   footing: { role: 'support', block: 'concrete' },
   floor: { role: 'interior_floor', block: 'planks' },
   kitchen_floor: { role: 'interior_floor', block: 'tiles' },
@@ -423,6 +492,7 @@ local house(id, shellId, back, anchors) = {
     window('west_back', [1, 3, 8], 'w'),
     window('east_front', [16, 3, 3], 'e'),
     window('east_back', [16, 3, 8], 'e'),
+    slot('corner_corbels', [0, 6, 0], cornerCorbels.size, only(cornerCorbels.id)),
     slot('downspout', [17, 1, 12], [1, 6, 1], only('rural_flat_house_downspout')),
     slot('roof', [0, 7, 0], [18, 4, 14], only('rural_flat_house_roof')),
   ],
@@ -433,7 +503,14 @@ local house(id, shellId, back, anchors) = {
     kitchen: { kind: 'standing', at: [13, 1, 10] },
   } + anchors,
   ports: [],
-  access: { ground: 'ground', entrance: [9, 1, 3], storeys: [{ id: 'ground', floor: 1 }], stairs: [] },
+  access: {
+    ground: 'ground',
+    entrance: [9, 1, 3],
+    // The door's own way to the road: a trodden dirt trail, the surface the rural lots already walk.
+    approach: { kind: 'trail', surface: 'dirt' },
+    storeys: [{ id: 'ground', floor: 1 }],
+    stairs: [],
+  },
 };
 // The house over a cellar answers its twin's brief: the house rises a storey onto the
 // cellar, the area stair takes the strip behind it, and the cellar's door, room and
@@ -450,7 +527,7 @@ local withCellar(house) = house + {
     slot('area_stair', [0, 0, 13], areaStair.size, only(areaStair.id)),
   ],
   anchors: { [id]: house.anchors[id] + { at: up(house.anchors[id].at) } for id in std.objectFields(house.anchors) }
-           + { cellar: { kind: 'standing', at: [6, 1, 8] } },
+           + { cellar: { kind: 'standing', at: [7, 1, 8] } },
   access: house.access + {
     entrance: up(house.access.entrance),
     storeys: [{ id: 'cellar', floor: 1 }] + [level + { floor: level.floor + cellarDepth } for level in house.access.storeys],
@@ -478,6 +555,7 @@ local houses = [
     shell('rural_flat_house_shell', plans.twoRooms),
     shell('rural_flat_house_wc_shell', plans.withWc),
     roof,
+    cornerCorbels,
     downspout,
     living,
     bedroom,
@@ -488,7 +566,15 @@ local houses = [
     cellarWalls,
     areaStair,
     cellarRoom,
-  ] + cellarPlant.mapPieces + doors + windows.mapPieces,
+  // The east pillar leaves the plant's fittings and their access clear; its joist passes beside the bulb.
+  ] + [part + { ownership: { layers: [
+    std.slice(part.ownership.layers[level], 0, 1, 1)
+    + [if level < 4 then 'R.RRRS' else 'R.RRRA']
+    + std.slice(part.ownership.layers[level], 2, 6, 1)
+    for level in std.range(0, 5)
+  ] + [
+    ['R.RRRA', '..RRRA', 'R.SRRA', 'R.RRRA', 'A.AAAA', 'A.AAAA'],
+  ] } } for part in cellarPlant.mapPieces] + doors + windows.mapPieces,
   // The house, and the modernised house with its WC, each answering its own brief,
   // and each again over a cellar.
   mapAssemblies: houses + [withCellar(building) for building in houses],

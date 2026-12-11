@@ -1,22 +1,22 @@
 import { readFileSync } from 'node:fs';
 import { buildRegistry, type ContentSource } from '@skelly/engine/content';
 import { simSecondsPerHour } from '@skelly/engine/internal/core/clock.ts';
+import { swapConsumable } from '@skelly/engine/internal/core/consumableSlot.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { freshnessWord, isRotten, spoilage } from '@skelly/engine/internal/core/food.ts';
-import { chargeOf, drainLight, swapBattery } from '@skelly/engine/internal/core/lights.ts';
-import { canSprint, consume, stepNeeds, stepStamina } from '@skelly/engine/internal/core/needs.ts';
-import { gameHours, gameSeconds } from '@skelly/engine/internal/core/time.ts';
+import { chargeOf, darkLightReason, drainLight } from '@skelly/engine/internal/core/lights.ts';
+import { consume, stepNeeds } from '@skelly/engine/internal/core/needs.ts';
+import { gameHours, gameSeconds, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { freshDropTarget, Inventory, type Item, ItemFactory, type Target, toggleLight } from '@skelly/engine/inventory';
 import { Body, type Needs } from '@skelly/engine/sim';
 import { describe, expect, it } from 'vitest';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
-import { BODY_TUNING_FIXTURE, Simulation } from './simulationFixture.ts';
+import { BODY_TUNING_FIXTURE, EXERTION_POOL_FIXTURE, resourceBody, Simulation } from './simulationFixture.ts';
 
 const HOUR = simSecondsPerHour(BASE_CLOCK); // 450 simulation seconds
 const fixtureBody = new Body(BODY_TUNING_FIXTURE);
 const SPAWN_NEEDS: Needs = fixtureBody.spawnNeeds;
-const STAMINA = fixtureBody.staminaRules;
 const base = (file: string): ContentSource => {
   const source = `mods/skelly.deadvox.actors/${file}`;
   const data = JSON.parse(readFileSync(source, 'utf8'));
@@ -124,8 +124,6 @@ describe('need rates', () => {
       calories: 80,
       hydration: 80,
       fatigue: 10,
-      stamina: 100,
-      staminaRegenDelayRemainingSimSeconds: 0,
     };
     const fedBody = bodyAtHealth(50);
     stepNeeds(fed, fedBody, 5);
@@ -135,8 +133,6 @@ describe('need rates', () => {
       calories: 0,
       hydration: 80,
       fatigue: 10,
-      stamina: 100,
-      staminaRegenDelayRemainingSimSeconds: 0,
     };
     const starvingBody = bodyAtHealth(50);
     stepNeeds(starving, starvingBody, 5);
@@ -146,8 +142,6 @@ describe('need rates', () => {
       calories: 0,
       hydration: 0,
       fatigue: 10,
-      stamina: 100,
-      staminaRegenDelayRemainingSimSeconds: 0,
     };
     const bothBody = bodyAtHealth(50);
     stepNeeds(both, bothBody, 2);
@@ -180,8 +174,6 @@ describe('catch-up', () => {
       calories: 31,
       hydration: 90,
       fatigue: 0,
-      stamina: 100,
-      staminaRegenDelayRemainingSimSeconds: 0,
     };
     const caught = { ...start };
     const live = { ...start };
@@ -231,9 +223,9 @@ describe('flashlight', () => {
   /** The registry's drain rate, the charge of a fresh battery and how long that charge lasts on. */
   const drain = () => {
     const { light } = lit();
-    const rate = registry.items.get(light.type)!.light!.power!.chargePerGameHour;
+    const rate = registry.items.get(light.type)!.consumableSlot!.drainPerGameHour;
     const full = chargeOf(registry, light)!;
-    return { rate, full, lifetime: full / rate, batteryType: light.slots!.battery!.type };
+    return { rate, full, lifetime: full / rate, batteryType: light.slots!.consumable!.type };
   };
 
   it('drains the registry rate in one step as ticking every second, and goes out when the battery dies', () => {
@@ -254,7 +246,7 @@ describe('flashlight', () => {
     expect(drainLight(registry, caught, gameSeconds(lifetime))).toBeCloseTo(lifetime - span, 6);
     expect(caught.on).toBe(false);
     expect(chargeOf(registry, caught)).toBe(0);
-    expect(toggleLight(registry, caught)).toBe(coreMessage(registry, 'batteryDead'));
+    expect(toggleLight(registry, caught)).toBe(darkLightReason(registry, caught));
   });
 
   it('takes a fresh battery from a stack, and gives back the old one if it had charge left', () => {
@@ -264,7 +256,7 @@ describe('flashlight', () => {
     const batteries = inventory.create(batteryType, 3);
     inventory.add(batteries, { kind: 'hand', side: 'left' });
     const feet = (): Target => ({ kind: 'pile', pos: [0, 0, 0] });
-    expect(swapBattery(inventory, light, batteries, feet)).toBeUndefined();
+    expect(swapConsumable(inventory, light, batteries, feet)).toBeUndefined();
     expect(batteries.count).toBe(2);
     expect(chargeOf(registry, light)).toBe(full);
     const spent = inventory.pileAt([0, 0, 0])!.items[0]!.item;
@@ -272,15 +264,17 @@ describe('flashlight', () => {
     expect(chargeOf(registry, spent)).toBeCloseTo(full / 2, 9);
 
     drainLight(registry, light, gameSeconds(lifetime * 2)); // dead
-    expect(swapBattery(inventory, light, batteries, feet)).toBeUndefined();
+    expect(swapConsumable(inventory, light, batteries, feet)).toBeUndefined();
     expect(inventory.pileAt([0, 0, 0])!.items).toHaveLength(1); // the dead one is thrown away
-    expect(swapBattery(inventory, light, light, feet)).toBe(coreMessage(registry, 'wrongBattery'));
+    expect(swapConsumable(inventory, light, light, feet)).toBe(
+      coreMessage(registry, 'wrongConsumable', { item: inventory.name(light).toLowerCase() }),
+    );
   });
 
   const halfSpent = () => {
     const { inventory, light } = lit();
     drainLight(registry, light, gameHours(2));
-    const old = light.slots!.battery!;
+    const old = light.slots!.consumable!;
     const batteries = inventory.create('aa_battery', 3);
     inventory.add(batteries, { kind: 'hand', side: 'left' });
     return { inventory, light, old, batteries };
@@ -290,14 +284,14 @@ describe('flashlight', () => {
     const { inventory, light, old, batteries } = halfSpent();
     inventory.landing = () => undefined;
     const spent = (item: Item) => freshDropTarget(inventory, item, [0, 0, 0]);
-    expect(swapBattery(inventory, light, batteries, spent)).toBe(coreMessage(inventory.registry, 'noLanding'));
-    expect(light.slots!.battery).toBe(old);
+    expect(swapConsumable(inventory, light, batteries, spent)).toBe(coreMessage(inventory.registry, 'noLanding'));
+    expect(light.slots!.consumable).toBe(old);
     expect(batteries.count).toBe(3);
   });
 
   it('plans where the old battery lands with the charge it comes out with', () => {
     const { inventory, light } = lit();
-    const old = light.slots!.battery!;
+    const old = light.slots!.consumable!;
     const batteries = inventory.create('aa_battery', 3);
     inventory.add(batteries, { kind: 'hand', side: 'left' });
     // The feet pile has room only by merging into fresh batteries; the old one's charge, once written, won't merge.
@@ -311,7 +305,7 @@ describe('flashlight', () => {
       // Fill the cells left between the lights.
     }
     const spent = (item: Item) => freshDropTarget(inventory, item, [0, 0, 0]);
-    expect(swapBattery(inventory, light, batteries, spent)).toBeUndefined();
+    expect(swapConsumable(inventory, light, batteries, spent)).toBeUndefined();
     const at = inventory.locate(old);
     expect(at?.kind).toBe('pile');
     expect(at?.kind === 'pile' && at.pile.pos).not.toEqual([0, 0, 0]);
@@ -324,43 +318,50 @@ describe('flashlight', () => {
     while (inventory.add(filler(), pile)) {
       // Fill with the displaced footprint, without merging charged batteries.
     }
-    expect(swapBattery(inventory, light, batteries, () => pile)).toBe(coreMessage(inventory.registry, 'noGroundRoom'));
-    expect(light.slots!.battery).toBe(old);
+    expect(swapConsumable(inventory, light, batteries, () => pile)).toBe(
+      coreMessage(inventory.registry, 'noGroundRoom'),
+    );
+    expect(light.slots!.consumable).toBe(old);
     expect(batteries.count).toBe(3);
   });
 });
 
-describe('stamina', () => {
-  it('runs out after 20 s of sprinting, and you need some back before sprinting again', () => {
-    const needs = { ...SPAWN_NEEDS };
-    stepStamina(needs, 20, true, STAMINA);
-    expect(needs.stamina).toBe(0);
-    expect(canSprint(needs, true, STAMINA)).toBe(false);
-    stepStamina(needs, 2, false, STAMINA);
-    expect(canSprint(needs, false, STAMINA)).toBe(false);
-    stepStamina(needs, 0.5, false, STAMINA);
-    expect(needs.stamina).toBe(STAMINA.recoverPerSimSecond * 2.5);
-    expect(canSprint(needs, false, STAMINA)).toBe(true);
+describe('exertion admission', () => {
+  it('uses resolved capacity for shares and restart admission while costs stay absolute', () => {
+    const body = resourceBody({ modifiers: [{ source: 'fixture', effect: 'pool.maximum', multiply: 2 }] });
+    const needs = body.spawnNeeds;
+    const before = body.exertion.amount;
+    expect(body.spendExertion(needs, 75)).toBe(75);
+    expect(body.exertion.amount).toBe(before - 75);
+    expect(body.exertion.share).toBe(body.exertion.amount / body.exertion.maximum);
+    expect(body.windedBelow).toBe((body.exertion.maximum * body.tuning.exertion.windedBelow) / 100);
   });
 
-  it('waits out the remaining simulation-time delay before stamina recovers', () => {
-    const needs = { ...SPAWN_NEEDS };
-    const delayed = { ...STAMINA, staminaRegenDelaySimSeconds: BODY_TUNING_FIXTURE.staminaRegenDelaySimSeconds };
-    stepStamina(needs, needs.stamina / STAMINA.sprintPerSimSecond, true, delayed);
-    expect(needs.stamina).toBe(0);
-    const remaining = needs.staminaRegenDelayRemainingSimSeconds;
-    expect(remaining).toBeGreaterThan(0);
-
-    stepStamina(needs, remaining / 2, false, delayed);
-    expect(needs.stamina).toBe(0);
-    stepStamina(needs, remaining, false, delayed);
-    expect(needs.stamina).toBeGreaterThan(0);
+  it('disables sprint at zero capacity without a nonfinite share', () => {
+    const body = resourceBody({ modifiers: [{ source: 'fixture', effect: 'pool.maximum', multiply: 0 }] });
+    expect(body.exertion.share).toBe(0);
+    expect(body.canExert()).toBe(false);
+    expect(body.canExert(true)).toBe(false);
   });
-
-  it('comes back at half speed when you are worn down', () => {
-    const needs = { ...SPAWN_NEEDS, stamina: 0, hydration: 5 };
-    stepStamina(needs, 1, false, STAMINA);
-    expect(needs.stamina).toBe(STAMINA.recoverPerSimSecond * STAMINA.wornRecoveryFactor);
+  it('keeps running below the restart share but requires breath back after emptying', () => {
+    const body = resourceBody();
+    const needs = body.spawnNeeds;
+    body.spendExertion(needs, body.exertion.amount - body.windedBelow / 2);
+    expect(body.canExert(true)).toBe(true);
+    expect(body.canExert()).toBe(false);
+    body.spendExertion(needs, body.exertion.amount);
+    expect(body.canExert(true)).toBe(false);
+    const { recovery } = EXERTION_POOL_FIXTURE;
+    if (recovery.clock !== 'sim') {
+      throw new Error('Fixture clock');
+    }
+    body.recoverResources(
+      gameSeconds(0),
+      simSeconds(body.exertion.delay + body.windedBelow / recovery.perSimSecond),
+      needs,
+      false,
+    );
+    expect(body.canExert()).toBe(true);
   });
 });
 
@@ -389,10 +390,8 @@ describe('death', () => {
     const cause = coreMessage(live.registry, 'causeThirstAndHunger');
     expect(live.dead!.cause).toBe(cause);
     expect(fast.dead!.cause).toBe(cause);
-    // Nothing moves after death.
-    const at = live.time;
-    expect(live.frame(1)).toBe(0);
-    expect(live.time).toBe(at);
+    // The world runs on after death, and the character dies once.
+    live.frame(1);
     expect(events.read().filter((e) => e.kind === 'death')).toHaveLength(1);
   });
 

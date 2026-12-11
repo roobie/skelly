@@ -3,9 +3,9 @@ import type {
   HeardNoise,
   HearingInput,
   HearingTier,
+  LightPlaceQuery,
   PerceptionInput,
   PlayerMovement,
-  PlayerSense,
   SensedLightSource,
   SoundHearing,
   SoundSource,
@@ -16,7 +16,8 @@ import type { ActorDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { DayPhase } from './dayPhase.ts';
 import { reaches } from './illumination.ts';
-import { lightSenseRangeScale } from './lights.ts';
+import { type LightSpot, lightSpotOf } from './lightMemory.ts';
+import { lightSenseRangeScale, lightSkyPoint } from './lights.ts';
 import type { PlayerStance } from './playerStance.ts';
 import type { Rng } from './random.ts';
 import { raycast, type SolidAt } from './raycast.ts';
@@ -56,8 +57,14 @@ export const hearingTier = ({
   isSolid,
   tuning,
 }: Omit<HearingInput, 'rng'>): HearingTier | undefined => {
-  const range =
-    hearingRange(actor, player.movement) * (loweredStanceTuning(tuning, player.stance)?.hearingRangeScale ?? 1);
+  const factors = player.hearingRangeFactors;
+  const range = factors
+    ? actor.agent!.hearing *
+      (actor.agent!.hearingRange.walk * factors.walk +
+        actor.agent!.hearingRange.jog * factors.jog +
+        actor.agent!.hearingRange.sprint * factors.sprint)
+    : hearingRange(actor, player.movement) *
+      (loweredStanceTuning(tuning, player.stance) ?? tuning.standing).hearingRangeScale;
   if (range <= 0) {
     return undefined;
   }
@@ -235,35 +242,36 @@ export const seesPlayer = ({
   if (player.lit && clear && playerLightScale > 0) {
     sightRange = Math.max(sightRange, player.lightSeenFrom * playerLightScale * lightSpotScale);
   } else {
-    sightRange *= loweredStanceTuning(tuning, player.stance)?.sightRangeScale ?? 1;
+    sightRange *= (player.stanceScales ?? loweredStanceTuning(tuning, player.stance) ?? tuning.standing)
+      .sightRangeScale;
   }
   return clear && metres <= sightRange;
 };
 
-const canSeeLight = ({
-  def: actor,
-  from,
-  look,
-  source,
-  dayPhase,
-  blockSize,
-  isOpaque,
-  isSunExposedAt,
-  tuning,
-}: {
+interface LightView {
   def: ActorDef;
   from: Vec3;
-  look: Vec3;
-  source: SensedLightSource;
+  facing: Vec3;
   dayPhase: DayPhase;
   blockSize: number;
   isOpaque: SolidAt;
   isSunExposedAt?: ((position: Vec3) => boolean) | undefined;
   tuning: SenseDef;
-}): number | undefined => {
+}
+
+const canSeeLight = (
+  { def: actor, from, facing, dayPhase, blockSize, isOpaque, isSunExposedAt, tuning }: LightView,
+  source: SensedLightSource,
+  nearerThan = Number.POSITIVE_INFINITY,
+): number | undefined => {
   const delta = sub(source.pos, from);
   const distance = Math.hypot(delta[0], delta[2]) * blockSize;
-  const sunlit = source.sunlit ?? isSunExposedAt?.(source.pos) ?? dayPhase === 'day';
+  // Equal distances keep the earlier source; only a visible source tightens this bound.
+  if (distance >= nearerThan) {
+    return undefined;
+  }
+  const target: Vec3 = [source.pos[0], source.pos[1] + source.heightMetres / blockSize, source.pos[2]];
+  const sunlit = source.sunlit ?? isSunExposedAt?.(lightSkyPoint(source, blockSize)) ?? dayPhase === 'day';
   const exposure = source.carried ? 'carried' : 'world';
   if (
     distance <= 0 ||
@@ -272,63 +280,46 @@ const canSeeLight = ({
   ) {
     return undefined;
   }
+  const look = unit(facing);
   const direction = unit(delta);
   const dot = Math.max(-1, Math.min(1, look[0] * direction[0] + look[2] * direction[2]));
   if (dot < Math.cos((actor.agent!.sightCone * Math.PI) / 180)) {
     return undefined;
   }
   const origin: Vec3 = [from[0], from[1] + actor.eyeHeightMetres / blockSize, from[2]];
-  const target: Vec3 = [source.pos[0], source.pos[1] + source.heightMetres / blockSize, source.pos[2]];
   // The one wall check for light, so the sense and the picture agree on what a cover stops.
   return reaches(origin, target, isOpaque, source.body) ? distance : undefined;
 };
 
-export const visibleLightTarget = ({
-  def: actor,
-  from,
-  facing,
-  player,
-  dayPhase,
-  blockSize,
-  isOpaque,
-  isSunExposedAt,
-  tuning,
-}: {
-  def: ActorDef;
-  from: Vec3;
-  facing: Vec3;
-  player: PlayerSense;
-  dayPhase: DayPhase;
-  blockSize: number;
-  isOpaque: SolidAt;
-  isSunExposedAt?: ((position: Vec3) => boolean) | undefined;
-  tuning: SenseDef;
-}): Vec3 | undefined => {
-  const look = unit(facing);
+/** A remembered spot is dark when the light test would see it lit from here and the light owners say nothing there is. */
+export const seesSpotDark = (view: LightView, spot: LightSpot, lightPlace: LightPlaceQuery | undefined): boolean => {
+  const place = lightPlace?.(spot);
+  return place?.kind === 'dark' && canSeeLight(view, { ...spot, body: place.body }) !== undefined;
+};
+
+/** The nearest light in view that `skips` leaves eligible. */
+export const visibleLightTarget = (
+  view: LightView,
+  sources: readonly SensedLightSource[] | undefined,
+  skips: (pos: Vec3) => boolean,
+): LightSpot | undefined => {
   let nearest: SensedLightSource | undefined;
   let nearestDistance = Number.POSITIVE_INFINITY;
-  for (const source of player.lightSources ?? []) {
-    const distance = canSeeLight({
-      def: actor,
-      from,
-      look,
-      source,
-      dayPhase,
-      blockSize,
-      isOpaque,
-      isSunExposedAt,
-      tuning,
-    });
+  for (const source of sources ?? []) {
+    if (skips(source.pos)) {
+      continue;
+    }
+    const distance = canSeeLight(view, source, nearestDistance);
     if (distance !== undefined && distance < nearestDistance) {
       nearest = source;
       nearestDistance = distance;
     }
   }
-  return nearest ? copy(nearest.pos) : undefined;
+  return nearest && lightSpotOf(nearest);
 };
 
-/** Returns true for sight or either audible tier, using metres for distances and angles. */
-export const perceivePlayer = (input: PerceptionInput): boolean =>
+/** Returns true for sight or either audible tier, using metres for distances and angles; one block test stops both. */
+export const perceivePlayer = (input: PerceptionInput & { isSolid: SolidAt }): boolean =>
   seesPlayer(input) || hearingTier(input) !== undefined;
 export const sameInvestigationFloor = (
   a: Vec3,

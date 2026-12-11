@@ -27,6 +27,9 @@ export const PackManifestSchema = strictObject({
   product: boolean(),
   defaultStart: optional(name),
   optIn: optional(literal(true)),
+  debugOnly: optional(literal(true)),
+  /** Select this opt-in pack automatically for a debug run. */
+  debugStartKit: optional(literal(true)),
   dependencies: array(name),
   overrides: array(strictObject({ pack: name, entry: name })),
   files: array(strictObject({ path: filePath, kind: picklist(['content', 'json', 'asset']) })),
@@ -164,6 +167,9 @@ const indexPacks = (inputs: readonly PackInput[], fail: Report): Map<string, Pac
     if (!parsed.success) {
       fail(pack, 'manifest', `Invalid pack manifest: ${parsed.issues.map(({ message }) => message).join('; ')}`);
       continue;
+    }
+    if (pack.manifest.debugStartKit && !pack.manifest.debugOnly) {
+      fail(pack, 'debugOnly', 'A debug start kit pack must be debug-only');
     }
     const { id } = pack.manifest;
     if (byId.has(id)) {

@@ -1,13 +1,16 @@
 import type { FurnitureDef, Registry } from '@skelly/engine/content';
 import {
   advanceFloorLockedPlacement,
+  commitFurnitureSlide,
   type FurnitureMover,
   furnitureMoveStamina,
   liftFurniture,
   movableRefusal,
   placeFurniture,
   placement,
+  planFurnitureSlide,
   slidableFurniture,
+  slideDestination,
   slideFurniture,
   tipCarried,
   turnCarried,
@@ -22,7 +25,7 @@ import { makeScale, type Vec3, World } from '@skelly/engine/world';
 import { CarriedPiece } from '@skelly/presentation/internal/render/carriedPiece.ts';
 import { FurnitureMeshes } from '@skelly/presentation/internal/render/furniture.ts';
 import { contentLookup } from '@skelly/presentation/ui';
-import { Box3, Quaternion } from 'three';
+import { Box3, InstancedMesh, Quaternion } from 'three';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
@@ -54,6 +57,28 @@ const registry: Registry = {
         id: 'slide_fixture',
         size: [4, 4, 2] as Vec3,
         shape: [{ position: [0, 0, 0] as Vec3, size: [4, 4, 2] as Vec3 }],
+        solidFill: 0.1,
+        massKg: liftKg * 4,
+      },
+    ],
+    [
+      'slide_fixture_edge',
+      {
+        ...template,
+        id: 'slide_fixture_edge',
+        size: [1, 1, 1] as Vec3,
+        shape: [{ position: [0, 0, 0] as Vec3, size: [1, 1, 1] as Vec3 }],
+        solidFill: 0.1,
+        massKg: liftKg * 4,
+      },
+    ],
+    [
+      'slide_fixture_wide',
+      {
+        ...template,
+        id: 'slide_fixture_wide',
+        size: [2, 1, 1] as Vec3,
+        shape: [{ position: [0, 0, 0] as Vec3, size: [2, 1, 1] as Vec3 }],
         solidFill: 0.1,
         massKg: liftKg * 4,
       },
@@ -129,6 +154,139 @@ const runtime = (restore?: SaveSnapshot, spawn = player().pos) => {
     },
   };
 };
+
+describe('shared furniture spatial planner', () => {
+  const space = (mover: FurnitureMover) => ({
+    inventory: mover.inventory,
+    terrainSolid: mover.terrainSolid,
+    blockSize: mover.blockSize,
+    bodies: [mover.player, ...mover.others],
+  });
+
+  it.each([
+    { source: [3, 1, 6], direction: [1, 0] },
+    { source: [11, 1, 6], direction: [-1, 0] },
+    { source: [7, 1, 3], direction: [0, 1] },
+    { source: [7, 1, 9], direction: [0, -1] },
+    { source: [5, 1, 4], direction: [1, 0] },
+  ] as const)('takes the dominant direction away from $source, with x winning ties', ({ source, direction }) => {
+    const { entity, mover } = fixture();
+    const destination = slideDestination({ pos: [...source] }, entity);
+    expect(destination).toEqual([entity.pos[0] + direction[0], entity.pos[1], entity.pos[2] + direction[1]]);
+    const context = space(mover);
+    const plan = planFurnitureSlide(context, entity, [destination[0] - entity.pos[0], destination[2] - entity.pos[2]]);
+    expect(plan).not.toBeTypeOf('string');
+    if (typeof plan === 'string') {
+      throw new Error(plan);
+    }
+    commitFurnitureSlide(context, plan);
+    expect(entity.pos).toEqual(destination);
+  });
+
+  it('has no player reach, stamina or carry-instead admission and publishes changed obstruction on commit only', () => {
+    const { inventory, mover } = fixture();
+    const entity = inventory.furnish({ type: 'slide_fixture_small', pos: [20, 1, 20], size: [1, 1, 1], facing: 'n' })!;
+    expect(slideFurniture({ ...mover, stamina: 0 }, entity, 'push')).toBe(messages.carryInstead);
+    inventory.canReachEntity = () => false;
+    const context = space(mover);
+    const mark = inventory.entities.standing;
+    const plan = planFurnitureSlide(context, entity, [1, 0]);
+    expect(plan).not.toBeTypeOf('string');
+    expect(inventory.entities.standingChangesSince(mark)).toEqual([]);
+    expect(inventory.entities.filling(20, 1, 20)).toBe(entity);
+    if (typeof plan === 'string') {
+      throw new Error(plan);
+    }
+    commitFurnitureSlide(context, plan);
+    expect(inventory.entities.standingChangesSince(mark)).toContain(entity);
+    expect(inventory.entities.filling(20, 1, 20)).toBeUndefined();
+    expect(inventory.entities.filling(21, 1, 20)).toBe(entity);
+  });
+
+  it.each(['body', 'wall', 'piece', 'work', 'fixed', 'mounted', 'partial', 'unsupported'] as const)(
+    'refuses %s without committing or crushing',
+    (obstacle) => {
+      const content =
+        obstacle === 'mounted'
+          ? {
+              ...registry,
+              furniture: new Map(registry.furniture).set(spec.type, {
+                ...registry.furniture.get(spec.type)!,
+                mount: 'wall' as const,
+              }),
+            }
+          : registry;
+      const setup = fixture(content);
+      const { inventory, mover } = setup;
+      const entity =
+        obstacle === 'fixed' ? inventory.furnish({ ...spec, pos: [20, 1, 20], fixed: true })! : setup.entity;
+      const context = {
+        ...space(mover),
+        bodies: [] as ReturnType<typeof player>[],
+        crush: () => {
+          throw new Error('refused plan crushed a body');
+        },
+        beforeRelocate: () => {
+          throw new Error('refused plan notified relocation');
+        },
+      };
+      switch (obstacle) {
+        case 'body':
+          context.bodies.push({ ...player(), pos: [9.5, 1, 6] });
+          break;
+        case 'wall':
+          context.terrainSolid = (x, y, z) => y === 0 || (x === 9 && y === 1 && z === 5);
+          break;
+        case 'piece':
+          expect(
+            inventory.furnish({ type: 'slide_fixture_small', pos: [9, 1, 5], size: [1, 1, 1], facing: 'n' }),
+          ).toBeDefined();
+          break;
+        case 'work':
+          inventory.entities.hostWork(entity, inventory.create('canned_beans'));
+          break;
+        case 'partial':
+          context.terrainSolid = (x, y) => y === 0 && x < 9;
+          break;
+        case 'unsupported':
+          context.terrainSolid = () => false;
+          break;
+        default:
+          break;
+      }
+      const before = [...entity.pos];
+      const mark = inventory.entities.standing;
+      const expected = {
+        body: messages.otherInWay,
+        work: messages.reserved,
+        mounted: messages.fastened,
+        fixed: messages.fastened,
+        partial: messages.floorOnly,
+        unsupported: messages.floorOnly,
+        wall: messages.taken,
+        piece: messages.taken,
+      }[obstacle];
+      expect(planFurnitureSlide(context, entity, [1, 0])).toBe(expected);
+      expect(entity.pos).toEqual(before);
+      expect(inventory.entities.standingChangesSince(mark)).toEqual([]);
+    },
+  );
+
+  it('blocks a body at the crossed cell boundary even for a thin drawn placement', () => {
+    const type = 'slide_fixture_small';
+    const content: Registry = {
+      ...registry,
+      furniture: new Map(registry.furniture).set(type, {
+        ...registry.furniture.get(type)!,
+        shape: [{ position: [0, 0, 0], size: [0.1, 1, 1] }],
+      }),
+    };
+    const { inventory, mover } = fixture(content);
+    const entity = inventory.furnish({ type, pos: [20, 1, 20], size: [1, 1, 1], facing: 'n' })!;
+    const body = { ...player(), pos: [20.99, 1, 20.5] as Vec3, halfWidth: 0.05, height: 0.8 };
+    expect(planFurnitureSlide({ ...space(mover), bodies: [body] }, entity, [1, 0])).toBe(messages.otherInWay);
+  });
+});
 
 describe('floor furniture steps', () => {
   it('drains stamina faster for a heavier carried piece under the same content curve', () => {
@@ -247,14 +405,14 @@ describe('floor furniture steps', () => {
     const { session, advance, setWalking } = runtime();
     const entity = session.inventory.furnish(spec)!;
     expect(session.liftFurniture(entity.uid, true)).toBeUndefined();
-    const held = session.sim.needs.stamina;
+    const held = session.sim.body.exertion.amount;
 
     advance(1);
-    expect(session.sim.needs.stamina).toBe(held);
+    expect(session.sim.body.exertion.amount).toBe(held);
 
     setWalking(true);
     advance(1);
-    expect(session.sim.needs.stamina).toBeLessThan(held);
+    expect(session.sim.body.exertion.amount).toBeLessThan(held);
   });
 
   it('uses the hold path without changing floor height for any aimed height', () => {
@@ -355,6 +513,21 @@ describe('floor furniture steps', () => {
     expect(slidableFurniture(inventory, entity)).toBe(false);
     expect(movableRefusal(inventory, entity)).toBeUndefined();
   });
+  it('lifts a piece too heavy at average once a debug write raises the attributes lift reads, on the next try', () => {
+    const character = new Character(registry);
+    const inventory = new Inventory(registry, undefined, undefined, character);
+    const entity = inventory.furnish(spec)!;
+    const mover = { ...fixture().mover, inventory };
+    expect(liftFurniture(mover, entity)).toBe(messages.tooHeavy);
+    const { lift } = registry.inventory.get(fixtureIds.player)!.furnitureMove;
+    const raised = Object.keys(lift.attributes ?? {});
+    expect(raised.length).toBeGreaterThan(0);
+    for (const id of raised) {
+      expect(character.setAttribute(id, 100 * ATTRIBUTE_AVERAGE)).toBe(true);
+    }
+    expect(liftFurniture(mover, entity)).toBeUndefined();
+    expect(inventory.entities.carrying()).toBe(entity);
+  });
 
   const fixedKinds: Record<string, Partial<FurnitureDef>> = {
     mount: { mount: 'wall' },
@@ -386,13 +559,13 @@ describe('floor furniture steps', () => {
     (way) => {
       const { session, advance } = runtime();
       const entity = session.inventory.furnish(spec)!;
-      const before = session.sim.needs.stamina;
+      const before = session.sim.body.exertion.amount;
       expect(session.slideFurniture(entity.uid, way)).toBeUndefined();
       advance(tuning.stepSimSeconds / 2);
       expect(entity.pos).toEqual(spec.pos);
       advance(tuning.stepSimSeconds / 2);
       expect(entity.pos).toEqual([6, 1, 5]);
-      expect(session.sim.needs.stamina).toBeLessThan(before);
+      expect(session.sim.body.exertion.amount).toBeLessThan(before);
       expect(session.playerAudio.vocalNoise?.radiusMetres).toBeGreaterThan(
         registry.sounds.get('furniture_scrape')!.noise.radiusMetres,
       );
@@ -411,7 +584,7 @@ describe('floor furniture steps', () => {
     advance(tuning.stepSimSeconds);
     expect(entity.pos).toEqual(spec.pos);
     expect(session.playerAudio.vocalNoise).toBeUndefined();
-    expect(session.slideFurniture(entity.uid, 'push')).toBe(messages.noRoom);
+    expect(session.slideFurniture(entity.uid, 'push')).toBe(messages.taken);
     expect(session.queue.busy).toBe(false);
   });
 
@@ -459,22 +632,103 @@ describe('floor furniture steps', () => {
         facing: 'n',
       }),
     ).toBeDefined();
-    expect(slideFurniture(mover, entity, 'push')).toBe(messages.noRoom);
+    expect(slideFurniture(mover, entity, 'push')).toBe(messages.taken);
   });
 
-  it.each(['hole', 'step'] as const)('refuses a %s in the destination floor', (obstacle) => {
-    const { entity, mover } = fixture();
-    const terrainSolid = (x: number, y: number, z: number) =>
-      (y === 0 && !(obstacle === 'hole' && x === 9 && z === 5)) ||
-      (obstacle === 'step' && x === 9 && y === 1 && z === 5);
-    expect(slideFurniture({ ...mover, terrainSolid }, entity, 'push')).toBe(
-      obstacle === 'hole' ? messages.floorOnly : messages.noRoom,
+  it('pushes a piece off an edge through the ruin landing plan', () => {
+    const { inventory, mover } = fixture();
+    const edge = inventory.furnish({ type: 'slide_fixture_edge', pos: [15, 1, 5], size: [1, 1, 1], facing: 'n' })!;
+    const mounted = inventory.furnish({
+      type: 'slide_fixture_small',
+      pos: [15, 2, 5],
+      size: [1, 1, 1],
+      facing: 'n',
+      fixed: true,
+    })!;
+    const terrainSolid = (x: number, y: number) => (y === 0 && x === 15) || (y === -1 && x === 16);
+
+    const crushes: Vec3[] = [];
+    expect(
+      slideFurniture(
+        { ...mover, player: { ...player(), pos: [13, 1, 6] }, terrainSolid, crush: (path) => crushes.push(path) },
+        edge,
+        'push',
+      ),
+    ).toBeUndefined();
+    expect(edge.pos).toEqual([16, 0, 5]);
+    expect(inventory.entities.byUid(mounted.uid)).toBe(mounted);
+    expect(crushes).toEqual([[16, 0, 5]]);
+  });
+
+  it('round-trips a push-off landing through save and restore', async () => {
+    const { session, world, advance } = runtime();
+    const edge = session.inventory.furnish({
+      type: 'slide_fixture_edge',
+      pos: [5, 1, 5],
+      size: [1, 1, 1],
+      facing: 'n',
+    })!;
+    world.setBlock(6, 0, 5, registry.blockIds.get('air')!);
+    world.setBlock(6, -1, 5, registry.blockIds.get('stone')!);
+
+    expect(session.slideFurniture(edge.uid, 'push')).toBeUndefined();
+    advance(tuning.stepSimSeconds);
+    expect(edge.pos).toEqual([6, 0, 5]);
+    const snapshot = session.snapshot({ worldId: 'edge-world', characterId: 'edge-character' });
+    const decoded = await decodeSave(await encodeFixture(snapshot), {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(registry, ...query),
+    });
+    const loaded = runtime(decoded.snapshot);
+
+    expect(loaded.session.entities.byUid(edge.uid)?.pos).toEqual(edge.pos);
+  });
+
+  it('refuses an edge with no reachable landing without moving the piece', () => {
+    const { inventory, mover } = fixture();
+    const edge = inventory.furnish({ type: 'slide_fixture_edge', pos: [15, 1, 5], size: [1, 1, 1], facing: 'n' })!;
+    const terrainSolid = (x: number, y: number) => y === 0 && x === 15;
+
+    expect(slideFurniture({ ...mover, player: { ...player(), pos: [13, 1, 6] }, terrainSolid }, edge, 'push')).toBe(
+      messages.nowhereToLand,
     );
+    expect(inventory.entities.byUid(edge.uid)).toBe(edge);
+    expect(edge.pos).toEqual([15, 1, 5]);
+  });
+
+  it('refuses a target footprint with a floor hole or blocked edge landing without moving the piece', () => {
+    const { inventory, entity, mover } = fixture();
+    const wide = inventory.furnish({ type: 'slide_fixture_wide', pos: [15, 1, 5], size: [2, 1, 1], facing: 'n' })!;
+    const partialFloor = (x: number, y: number) => y === 0 && (x === 15 || x === 16);
+    expect(
+      slideFurniture({ ...mover, player: { ...player(), pos: [13, 1, 6] }, terrainSolid: partialFloor }, wide, 'push'),
+    ).toBe(messages.floorOnly);
+    expect(wide.pos).toEqual([15, 1, 5]);
+
+    const step = (x: number, y: number, z: number) => y === 0 || (x === 9 && y === 1 && z === 5);
+    expect(slideFurniture({ ...mover, terrainSolid: step }, entity, 'push')).toBe(messages.taken);
     expect(entity.pos).toEqual(spec.pos);
-    expect(liftFurniture(mover, entity, true)).toBeUndefined();
-    expect(advanceFloorLockedPlacement({ ...mover, terrainSolid }, [8, 40, 6])).toEqual({ pos: spec.pos });
-    expect(entity.carried).toBe(true);
-    expect(entity.pos).toEqual(spec.pos);
+
+    const edge = mover.inventory.furnish({
+      type: 'slide_fixture_edge',
+      pos: [25, 1, 5],
+      size: [1, 1, 1],
+      facing: 'n',
+    })!;
+    const terrainSolid = (x: number, y: number) => (y === 0 && x === 25) || (y === -1 && x === 26);
+    expect(
+      slideFurniture(
+        {
+          ...mover,
+          player: { ...player(), pos: [23, 1, 6] },
+          terrainSolid,
+          others: [{ ...player(), pos: [26.5, 0, 5.5] }],
+        },
+        edge,
+        'push',
+      ),
+    ).toBe(messages.fallsOnOther);
+    expect(edge.pos).toEqual([25, 1, 5]);
   });
 
   it('refuses fastened pieces, carry-sized pieces, exhaustion and destinations occupied by a body', () => {
@@ -487,18 +741,57 @@ describe('floor furniture steps', () => {
     expect(slidableFurniture(inventory, small)).toBe(false);
     expect(slideFurniture(mover, small, 'push')).toBe(messages.carryInstead);
     expect(slideFurniture({ ...mover, stamina: 0 }, entity, 'push')).toBe(messages.slideTired);
+    inventory.canReachEntity = () => false;
+    expect(slideFurniture(mover, entity, 'push')).toBe(messages.outOfReach);
+    inventory.canReachEntity = () => true;
     expect(slideFurniture({ ...mover, others: [{ ...player(), pos: [9.5, 1, 6] }] }, entity, 'push')).toBe(
       messages.otherInWay,
     );
   });
 
-  it('settles unsupported pieces and loose items once, leaving a partly supported stack in place', () => {
+  it('removes a falling piece from its landed batch and restores it without a simulation edit', () => {
+    const { inventory, entity } = fixture();
+    const meshes = new FurnitureMeshes(0.5);
+    const count = () =>
+      meshes.group.children.reduce((sum, child) => sum + (child instanceof InstancedMesh ? child.count : 0), 0);
+    meshes.sync(inventory.entities);
+    expect(count()).toBe(1);
+    meshes.sync(inventory.entities, [], new Set([entity.uid]));
+    expect(count()).toBe(0);
+    meshes.sync(inventory.entities);
+    expect(count()).toBe(1);
+    meshes.dispose();
+  });
+
+  it('reports a standing piece drop with its source and landing', () => {
+    const { inventory, entity } = fixture();
+    const records = inventory.entities.falls.reader();
+    const from = [...entity.pos];
+    inventory.entities.drop(entity, entity.pos[1] - 1);
+    expect(records.read()).toEqual([{ kind: 'piece', uid: entity.uid, from, to: entity.pos }]);
+  });
+
+  it('reports no fall for a level slide or the pile it shunts aside', () => {
+    const { inventory, entity, mover } = fixture();
+    const item = inventory.create('canned_beans');
+    expect(inventory.add(item, { kind: 'pile', pos: [9, 1, 5] })).toBe(true);
+    const records = inventory.entities.falls.reader();
+    expect(slideFurniture(mover, entity, 'push')).toBeUndefined();
+    expect(inventory.locate(item)).not.toMatchObject({ pile: { pos: [9, 1, 5] } });
+    expect(records.read()).toEqual([]);
+  });
+
+  it('reports a pile fall only when its floor is lost, leaving a supported stack in place', () => {
     const { inventory, entity, mover } = fixture();
     const top = inventory.furnish({ ...spec, type: 'slide_fixture_small', pos: [5, 5, 5], size: [1, 1, 1] })!;
     const supported = inventory.furnish({ ...spec, type: 'slide_fixture_small', pos: [7, 5, 5], size: [1, 1, 1] })!;
     const item = inventory.create('canned_beans');
     expect(inventory.add(item, { kind: 'pile', pos: [5, 6, 5] })).toBe(true);
+    const records = inventory.entities.falls.reader();
     expect(slideFurniture(mover, entity, 'push')).toBeUndefined();
+    expect(records.read().filter((record) => record.kind === 'pile')).toEqual([
+      { kind: 'pile', uid: item.uid, from: [5, 6, 5], to: [5, 2, 5] },
+    ]);
     expect(top.pos).toEqual([5, 1, 5]);
     expect(supported.pos).toEqual([7, 5, 5]);
     expect(inventory.pileAt([5, 2, 5])?.items.some((placed) => placed.item === item)).toBe(true);

@@ -1,103 +1,79 @@
 import { inPolygon, type LayoutPoint } from './authoredLayout.ts';
-import { layoutHeight, polylineDistance, polylineDistanceAt, rectDistance, smoothstep } from './authoredTerrain.mjs';
+import { groundIndex, LOT_BLEND_M, LOT_REACH_M, lotBlendDistance, smoothstep } from './authoredTerrain.mjs';
 import type { Chunk } from './chunk.ts';
+import { ColumnIndex, touchedColumns } from './columnIndex.ts';
 import { CHUNK, toChunk } from './coords.ts';
 import { simplexNoise2 } from './random.ts';
 import type { ContentFile, SiteLayoutDef } from './schema.ts';
 import { rectDistance as floorDistance, type Rect } from './site.ts';
 import { stampPlacement } from './templates.ts';
 import type { TerrainPlacement } from './terrainPlan.ts';
+import { TrackSegments } from './trackIndex.ts';
 import { leafLitterAt, stampTrees, TreeIndex, type TreePlacement } from './vegetation.ts';
 import type { Surface } from './worldgen.ts';
+
+/** One steps way: the ground climbs in half-metre treads from the road connection to a door above it; see
+ * `packages/engine/src/core/lotApproach.ts`, `layoutApproaches`. */
+export interface GroundApproach {
+  /** The road connection and the doorstep, in metres. */
+  readonly from: LayoutPoint;
+  readonly to: LayoutPoint;
+  /** The way's width in metres. */
+  readonly width: number;
+  /** The tread surface's block, resolved as a track's surface is. */
+  readonly surface: number | undefined;
+  /** The ground at the doorstep, in metres. */
+  readonly floor: number;
+}
 
 export interface AuthoredGroundData {
   readonly blockSize: number;
   readonly seed: number;
   readonly topography: NonNullable<ContentFile['siteGeneration']>[number]['topography'];
   readonly layout: Pick<SiteLayoutDef, 'bounds' | 'ground' | 'terrain' | 'water'>;
-  readonly tracks: readonly (Pick<SiteLayoutDef['tracks'][number], 'points' | 'width'> & {
+  readonly tracks: readonly {
+    readonly points: readonly (readonly [number, number])[];
+    readonly width: number;
     surface: number | undefined;
-  })[];
-  readonly protectedBuildings: readonly Rect[];
+  }[];
+  /** The declared approaches whose kind is steps; trails arrive as tracks. */
+  readonly approaches: readonly GroundApproach[];
+  /** Buildings' footprints and parked vehicles' outlines in metres, whose ground and lot reach no noise moves. */
+  readonly protectedOutlines: readonly Rect[];
   readonly spawnPoints: readonly [number, number][];
   readonly lots: readonly { rect: Rect; floor: number; key: string }[];
   readonly catalogue: CatalogueFloor | undefined;
 }
 
 export function createAuthoredGround(data: AuthoredGroundData) {
-  const { blockSize: s, seed, topography, protectedBuildings, layout, spawnPoints, lots, catalogue, tracks } = data;
-  type NoiseTrack = AuthoredGroundData['tracks'][number];
-  interface NoiseInfluences {
-    buildings: Rect[];
-    tracks: NoiseTrack[];
-    spawns: [number, number][];
-  }
-  const noiseColumns = new Map<number, Map<number, NoiseInfluences>>();
+  const { blockSize: s, seed, topography, protectedOutlines, layout, spawnPoints, lots, catalogue, tracks } = data;
+  const shaped = groundIndex(layout, lots, CHUNK * s);
   const columnSpanMetres = CHUNK * s;
-  const addNoiseInfluence = <K extends keyof NoiseInfluences>(
-    bounds: Rect,
-    kind: K,
-    value: NoiseInfluences[K][number],
-  ): void => {
-    const cx0 = Math.floor(bounds.x0 / columnSpanMetres);
-    const cx1 = Math.floor(bounds.x1 / columnSpanMetres);
-    const cz0 = Math.floor(bounds.z0 / columnSpanMetres);
-    const cz1 = Math.floor(bounds.z1 / columnSpanMetres);
-    for (let cx = cx0; cx <= cx1; cx++) {
-      let row = noiseColumns.get(cx);
-      if (!row) {
-        row = new Map();
-        noiseColumns.set(cx, row);
-      }
-      for (let cz = cz0; cz <= cz1; cz++) {
-        let column = row.get(cz);
-        if (!column) {
-          column = { buildings: [], tracks: [], spawns: [] };
-          row.set(cz, column);
-        }
-        (column[kind] as NoiseInfluences[K][number][]).push(value);
-      }
-    }
-  };
-  const buildingReach = topography.buildingMarginMetres + s;
-  for (const rect of protectedBuildings) {
-    addNoiseInfluence(
-      {
-        x0: rect.x0 - buildingReach,
-        x1: rect.x1 + buildingReach,
-        z0: rect.z0 - buildingReach,
-        z1: rect.z1 + buildingReach,
-      },
-      'buildings',
-      rect,
+  const columnsOf = (centre: Rect, reach: number): Rect =>
+    touchedColumns(
+      { x0: centre.x0 - reach, z0: centre.z0 - reach, x1: centre.x1 + reach, z1: centre.z1 + reach },
+      columnSpanMetres,
     );
-  }
-  const roadReach = topography.roadShoulderMetres + s;
-  for (const track of tracks) {
-    let x0 = Number.POSITIVE_INFINITY;
-    let x1 = Number.NEGATIVE_INFINITY;
-    let z0 = Number.POSITIVE_INFINITY;
-    let z1 = Number.NEGATIVE_INFINITY;
-    for (const [x, z] of track.points) {
-      x0 = Math.min(x0, x);
-      x1 = Math.max(x1, x);
-      z0 = Math.min(z0, z);
-      z1 = Math.max(z1, z);
-    }
-    const reach = track.width / 2 + roadReach;
-    addNoiseInfluence({ x0: x0 - reach, x1: x1 + reach, z0: z0 - reach, z1: z1 + reach }, 'tracks', track);
-  }
+  // Noise keeps off a lot's whole reach and fades in past it, so the ground a lot shapes is built exactly as levelled
+  // and the shared walk test reads the built step; see `authoredLayout.ts`, `walkableAround`.
+  const buildingReach = topography.buildingMarginMetres + LOT_REACH_M + s;
+  const noiseBuildings = new ColumnIndex(protectedOutlines, (rect) => columnsOf(rect, buildingReach));
   const spawnReach = topography.spawnMarginMetres + s;
-  for (const [x, z] of spawnPoints) {
-    addNoiseInfluence({ x0: x - spawnReach, x1: x + spawnReach, z0: z - spawnReach, z1: z + spawnReach }, 'spawns', [
-      x,
-      z,
-    ]);
-  }
+  const noiseSpawns = new ColumnIndex(spawnPoints, ([x, z]) => columnsOf({ x0: x, z0: z, x1: x, z1: z }, spawnReach));
+  // The tracks come first, so a track's position in this index is its position in `tracks`. A steps way keeps even
+  // shoulders like a road, so its banks read as cut ground rather than noise.
+  const ways = new TrackSegments(
+    [
+      ...tracks,
+      ...data.approaches.map((approach) => ({ points: [approach.from, approach.to], width: approach.width })),
+    ],
+    s,
+    topography.roadShoulderMetres,
+  );
   const buildingWeight = (buildings: readonly Rect[], xm: number, zm: number): number => {
     let weight = 1;
     for (const rect of buildings) {
-      const distance = rectDistance(rect, xm, zm, s);
+      const distance = Math.max(0, lotBlendDistance(rect, xm, zm) - LOT_BLEND_M);
       const candidate =
         topography.buildingMarginMetres === 0
           ? Number(distance > 0)
@@ -109,25 +85,18 @@ export function createAuthoredGround(data: AuthoredGroundData) {
     }
     return weight;
   };
-  const trackWeight = (influences: readonly NoiseTrack[], xm: number, zm: number): number => {
-    let weight = 1;
-    for (const track of influences) {
-      const distance = polylineDistanceAt(xm, zm, track.points) - track.width / 2;
-      const candidate =
-        topography.roadShoulderMetres === 0
-          ? Number(distance > 0)
-          : smoothstep(Math.min(1, Math.max(0, distance) / topography.roadShoulderMetres));
-      weight = Math.min(weight, candidate);
-      if (weight === 0) {
-        return 0;
-      }
-    }
-    return weight;
-  };
+  const shoulderWeight = (clearance: number): number =>
+    topography.roadShoulderMetres === 0
+      ? Number(clearance > 0)
+      : smoothstep(Math.min(1, Math.max(0, clearance) / topography.roadShoulderMetres));
   const spawnWeight = (spawns: readonly [number, number][], xm: number, zm: number): number => {
     let weight = 1;
     for (const [spawnX, spawnZ] of spawns) {
-      const distance = Math.hypot(xm - spawnX, zm - spawnZ);
+      // Measured from the column's cell, so the column a spawn stands in keeps its profile exactly.
+      const distance = Math.hypot(
+        Math.max(0, Math.abs(xm - spawnX) - s / 2),
+        Math.max(0, Math.abs(zm - spawnZ) - s / 2),
+      );
       const candidate =
         topography.spawnMarginMetres === 0
           ? Number(distance > 0)
@@ -139,33 +108,104 @@ export function createAuthoredGround(data: AuthoredGroundData) {
     }
     return weight;
   };
-  const noiseWeight = (x: number, z: number, xm: number, zm: number): number => {
-    const column = noiseColumns.get(toChunk(x))?.get(toChunk(z));
-    if (!column) {
-      return 1;
+  /** How much the ground may move off its profile here: none on a lot's reach or a spawn's column, fully past them. */
+  const heldWeight = (xm: number, zm: number): number => {
+    const [cx, cz] = [toChunk(Math.floor(xm / s)), toChunk(Math.floor(zm / s))];
+    return Math.min(buildingWeight(noiseBuildings.in(cx, cz), xm, zm), spawnWeight(noiseSpawns.in(cx, cz), xm, zm));
+  };
+  /**
+   * The profile levelled across the nearest track to its centreline: the profile at the track's nearest point on the
+   * surface, blending back to the column's own over the shoulder, so a road on a hillside is a cut shelf, not a tilted
+   * strip. A lot's or a spawn's ground keeps its profile, as it keeps off noise.
+   */
+  const levelled = (profile: number, xm: number, zm: number, held: number): number => {
+    const near = ways.nearest(xm, zm, tracks.length);
+    if (!near || near.clearance >= topography.roadShoulderMetres || held === 0) {
+      return profile;
     }
-    return Math.min(
-      buildingWeight(column.buildings, xm, zm),
-      trackWeight(column.tracks, xm, zm),
-      spawnWeight(column.spawns, xm, zm),
-    );
+    const centre = shaped.height(near.at, profile);
+    return profile + (centre - profile) * (1 - shoulderWeight(near.clearance)) * held;
+  };
+  /** One steps way with its climb worked out: treads rise a block each from the connection's ground to the door. */
+  interface Flight {
+    readonly approach: GroundApproach;
+    /** The unnoised, levelled ground at the road connection, in metres on the half-metre grid. */
+    readonly connection: number;
+    readonly climb: number;
+  }
+  const projection = (
+    approach: GroundApproach,
+    xm: number,
+    zm: number,
+  ): { readonly flight: Flight; readonly fromDoor: number } | undefined => {
+    const [ax, az] = approach.from;
+    const [bx, bz] = approach.to;
+    const length2 = (bx - ax) ** 2 + (bz - az) ** 2;
+    const t = Math.max(0, Math.min(1, ((xm - ax) * (bx - ax) + (zm - az) * (bz - az)) / length2));
+    const distance = Math.hypot(xm - (ax + t * (bx - ax)), zm - (az + t * (bz - az)));
+    return distance <= approach.width / 2
+      ? { flight: flightOf(approach), fromDoor: (1 - t) * Math.sqrt(length2) }
+      : undefined;
+  };
+  const flights = new Map<GroundApproach, Flight>();
+  const flightOf = (approach: GroundApproach): Flight => {
+    let flight = flights.get(approach);
+    if (!flight) {
+      const [xm, zm] = approach.from;
+      const ground = levelled(shaped.height(approach.from, layout.ground), xm, zm, heldWeight(xm, zm));
+      const connection = Math.round(ground * 2) / 2;
+      flight = { approach, connection, climb: approach.floor - connection };
+      flights.set(approach, flight);
+    }
+    return flight;
+  };
+  const stepsAt = (xm: number, zm: number): { readonly flight: Flight; readonly fromDoor: number } | undefined => {
+    for (const approach of data.approaches) {
+      const stepped = projection(approach, xm, zm);
+      if (stepped && stepped.flight.climb >= s) {
+        return stepped;
+      }
+    }
+    return undefined;
   };
   const height = (x: number, z: number, natural: number): number => {
     const xm = (x + 0.5) * s;
     const zm = (z + 0.5) * s;
-    const profile = layoutHeight(layout, lots, [xm, zm], natural * s);
+    const steps = stepsAt(xm, zm);
+    if (steps) {
+      // The doorstep is the door's own ground; each half-metre of run away from it drops one block, clamped at the
+      // connection, and no noise moves a tread.
+      const metres = Math.max(
+        steps.flight.connection,
+        steps.flight.approach.floor - s * Math.floor(steps.fromDoor / s),
+      );
+      return catalogue ? catalogueHeight(catalogue, x, z, Math.round(metres / s)) : Math.round(metres / s);
+    }
+    const held = heldWeight(xm, zm);
+    const profile = levelled(shaped.height([xm, zm], natural * s), xm, zm, held);
     const noise = simplexNoise2(seed + 0x51_7e, xm / topography.wavelengthMetres, zm / topography.wavelengthMetres);
-    const ground = Math.round((profile + noise * topography.amplitudeMetres * noiseWeight(x, z, xm, zm)) / s);
+    const weight = Math.min(held, ways.leastWeight(xm, zm, shoulderWeight));
+    const ground = Math.round((profile + noise * topography.amplitudeMetres * weight) / s);
     return catalogue ? catalogueHeight(catalogue, x, z, ground) : ground;
   };
-  const trackAt = (x: number, z: number) =>
-    tracks.find((track) => polylineDistance([(x + 0.5) * s, (z + 0.5) * s], track.points) <= track.width / 2);
+  const trackAt = (x: number, z: number): AuthoredGroundData['tracks'][number] | undefined =>
+    tracks[ways.firstWithin((x + 0.5) * s, (z + 0.5) * s, 0, tracks.length)];
+  /** Whether a track's surface, widened by `margin` metres, reaches a point in metres. */
+  const nearTrack = (xm: number, zm: number, margin: number): boolean =>
+    ways.firstWithin(xm, zm, margin, tracks.length) >= 0;
+  const stepTop = (x: number, z: number): number | undefined =>
+    stepsAt((x + 0.5) * s, (z + 0.5) * s)?.flight.approach.surface;
   const { water, sandy } = siteWater(layout, s, height);
   return {
+    data,
     height,
+    /** The relief's own height in metres at a point in metres, before lots, ways and noise shape it. */
+    profile: shaped.profile,
     ...(water && { water }),
     sandy,
     trackAt,
+    nearTrack,
+    stepTop,
   };
 }
 
@@ -189,6 +229,10 @@ export function createAuthoredTerrain(data: {
       }
       if (ground.sandy(x, z)) {
         return sand;
+      }
+      const step = ground.stepTop(x, z);
+      if (step !== undefined) {
+        return step;
       }
       const track = ground.trackAt(x, z);
       if (track) {

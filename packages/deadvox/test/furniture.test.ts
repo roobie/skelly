@@ -59,6 +59,19 @@ const panelCorners = (box: ReturnType<typeof doorPanel>): Vector3[] =>
 const maxCornerError = (expected: Vector3[], actual: Vector3[]): number =>
   Math.max(...expected.map((point) => Math.min(...actual.map((other) => point.distanceTo(other)))));
 
+const drawnPanelMatrix = (furniture: FurnitureMeshes, panel: Mesh, index: number, open: boolean): Matrix4 => {
+  if (open) {
+    return panel.matrixWorld;
+  }
+  const batch = furniture.group.children.find(
+    (child): child is InstancedMesh =>
+      child instanceof InstancedMesh && child.geometry === panel.geometry && child.material === panel.material,
+  )!;
+  const instance = new Matrix4();
+  batch.getMatrixAt(index, instance);
+  return instance.premultiply(batch.matrixWorld);
+};
+
 /** A cupboard next to a player in a hoodie, and a can of beans in the cupboard. */
 const kitchen = () => {
   const inv = new Inventory(registry);
@@ -383,7 +396,7 @@ describe('furniture', () => {
     };
     furniture.sync(entities);
     const intact = colours();
-    for (let blows = 0; entities.bash(door, 1e6) !== 'broken'; blows++) {
+    for (let blows = 0; entities.bash(door, { strength: 1e6, kind: 'blunt' }) !== 'broken'; blows++) {
       expect(blows).toBeLessThan(1000);
     }
     furniture.sync(entities);
@@ -406,7 +419,7 @@ describe('furniture', () => {
     furniture.sync(entities);
     const intact = colours();
     const { durability } = entities.defOf(door).breach;
-    expect(entities.bash(door, durability * 0.8)).toBe('damaged');
+    expect(entities.bash(door, { strength: durability * 0.8, kind: 'blunt' })).toBe('damaged');
     furniture.sync(entities);
     expect(door.broken).toBeUndefined();
     expect(colours()).not.toEqual(intact);
@@ -417,11 +430,11 @@ describe('furniture', () => {
     const door = entities.add({ type: 'wood_door', pos: [4, 1, 0], size: [2, 4, 1], facing: 'n' })!;
     const { durability, minimumStrength } = entities.defOf(door).breach;
     const furniture = new FurnitureMeshes(BLOCK_SIZE);
-    entities.bash(door, durability * 0.8);
+    entities.bash(door, { strength: durability * 0.8, kind: 'blunt' });
     furniture.sync(entities);
     const [drawn] = furniture.group.children;
     const { standing } = entities;
-    expect(entities.bash(door, minimumStrength)).toBe('damaged');
+    expect(entities.bash(door, { strength: minimumStrength, kind: 'blunt' })).toBe('damaged');
     expect(entities.standing).toBe(standing);
     furniture.sync(entities);
     expect(furniture.group.children[0]).toBe(drawn);
@@ -438,7 +451,7 @@ describe('furniture', () => {
     const before = [...furniture.group.children];
 
     const { durability } = entities.defOf(door).breach;
-    expect(entities.bash(door, durability * 0.8)).toBe('damaged');
+    expect(entities.bash(door, { strength: durability * 0.8, kind: 'blunt' })).toBe('damaged');
     furniture.sync(entities);
     const after = [...furniture.group.children];
     expect(after).toContain(drawnCrate);
@@ -625,13 +638,15 @@ describe('furniture', () => {
       for (let index = 0; index < doors.length; index++) {
         const door = doors[index]!;
         const box = doorPanel(door, 0.5);
-        const group = furniture.group.children[index]!;
-        const panel = group.children[0] as import('three').Mesh;
+        const standalone = furniture.pieceMesh(door, registry.furniture.get(door.type)!) as import('three').Group;
+        standalone.updateMatrixWorld(true);
+        const panel = standalone.children[0] as import('three').Mesh;
         // A detailed leaf is built in its own hinge frame: its core slab spans the panel's length and height, and its
         // depth is the panel's thin side.
         const { max } = panel.geometry.boundingBox!;
         const slab = new Matrix4().makeScale(2 * max.x, 2 * max.y, Math.min(...box.size));
-        const error = maxCornerError(panelCorners(box), renderedCorners(panel.matrixWorld.clone().multiply(slab)));
+        const matrix = drawnPanelMatrix(furniture, panel, index, open);
+        const error = maxCornerError(panelCorners(box), renderedCorners(matrix.clone().multiply(slab)));
         expect(error, `${door.facing} door ${open ? 'open' : 'closed'}`).toBeLessThan(0.001);
       }
     }

@@ -29,7 +29,8 @@ import { HUMANOID_REGION_NAMES } from '../humanoidRegionNames.ts';
 import { MELEE_MOTIONS } from '../meleeMotion.ts';
 import { simRate } from '../time.ts';
 import { AttributeValues } from './attributes.ts';
-import { capabilityClaimsField } from './capability.ts';
+import { capabilityClaimsField, capabilitySelection } from './capability.ts';
+import { effectFeeds } from './effectFeeds.ts';
 import {
   Color,
   Count,
@@ -44,6 +45,7 @@ import {
   SimAcceleration,
   SimDurationRange,
   SimRate,
+  SkillLevel,
 } from './primitives.ts';
 
 // ---- actors ----
@@ -71,19 +73,20 @@ const DamageResistanceSchema = record(
 );
 
 /** What a landed hit can be, picked by weight as it lands (`packages/deadvox/DESIGN.md`, "Bleeding"). */
-const DamageMoveSchema = strictObject({
+const MoveSchema = strictObject({
   id: Id,
   weight: Positive,
-  damage: Positive,
-  damageKind: Id,
   hitRegions: pipe(
     array(strictObject({ region: picklist(BODY_REGIONS), weight: Positive })),
     nonEmpty('needs at least one hit region'),
   ),
 });
 
+/** A body blow names the strike (a melee class with a body) that owns its damage, kind and impulse. */
+const StrikeMoveSchema = strictObject({ ...MoveSchema.entries, strike: Id });
+
 const MeleeMovesSchema = pipe(
-  array(strictObject({ ...DamageMoveSchema.entries, motion: picklist(MELEE_MOTIONS) })),
+  array(strictObject({ ...StrikeMoveSchema.entries, motion: picklist(MELEE_MOTIONS) })),
   nonEmpty('needs at least one move'),
 );
 
@@ -103,7 +106,11 @@ const AcidSpitSchema = pipe(
       splashRadiusMetres: Positive,
       splashRealSeconds: PositiveRealSeconds,
     }),
-    moves: pipe(array(DamageMoveSchema), nonEmpty('needs at least one move')),
+    /** A glob is no body blow, so it carries its own damage and kind. */
+    moves: pipe(
+      array(strictObject({ ...MoveSchema.entries, damage: Positive, damageKind: Id })),
+      nonEmpty('needs at least one move'),
+    ),
     puddle: strictObject({
       damageKind: Id,
       lifetimeSimSeconds: PositiveSimSeconds,
@@ -124,7 +131,7 @@ const PounceSchema = pipe(
   strictObject({
     rangeBand: strictObject({ nearMetres: Positive, farMetres: Positive }),
     cooldownSimSeconds: PositiveSimSeconds,
-    moves: pipe(array(DamageMoveSchema), nonEmpty('needs at least one move')),
+    moves: pipe(array(StrikeMoveSchema), nonEmpty('needs at least one move')),
   }),
   check(({ rangeBand }) => rangeBand.nearMetres < rangeBand.farMetres, 'range band near edge must be inside far edge'),
   check(({ moves }) => new Set(moves.map(({ id }) => id)).size === moves.length, 'actor move ids must be unique'),
@@ -164,21 +171,36 @@ const AgentSchema = strictObject({
   lightSightScale: optional(Positive),
   /** Sim seconds before a heard or seen stimulus is forgotten. */
   stimulusMemorySimSeconds: Positive,
+  /** Sim seconds before a lamp it has finished with can draw it again unchanged. */
+  spentLightMemorySimSeconds: Positive,
   /** Half-angle of the sight cone, in degrees. */
   sightCone: pipe(Positive, maxValue(180, 'must be at most 180')),
   /** A horde of this type stands on a golden-angle spiral whose radius grows from `innerMetres` by `stepMetres` × √member. */
   hordeSpacing: strictObject({ innerMetres: NonNegative, stepMetres: Positive }),
   /** How far a horde of this type strays around its last attention while nothing draws it. */
   hordeStrayRadiusMetres: Positive,
-  /** How near a horde of this type must come to a sound it follows to have arrived; arrival is near the sound, not at its source. */
+  hordeWanderLeashMetres: Positive,
+  hordeRiledSimSeconds: PositiveSimSeconds,
+  hordeRiledNearMetres: Positive,
+  /**
+   * Per situation, how often an actor held up by a bashable piece may land a blow: `0` bashes on every attack
+   * cooldown, a positive value waits at least that many sim seconds between landed blows, and `null` never bashes.
+   */
+  obstacleBashIntervalSimSeconds: strictObject({
+    chase: nullable(union([literal(0), PositiveSimSeconds])),
+    noise: nullable(union([literal(0), PositiveSimSeconds])),
+    release: nullable(union([literal(0), PositiveSimSeconds])),
+    investigate: nullable(union([literal(0), PositiveSimSeconds])),
+  }),
+  /** How near a horde of this type must come to a source it follows to have arrived; arrival is near the source, not at it. */
   hordeArrivalRadiusMetres: Positive,
   /** How long a horde within its arrival radius may gain no ground before it has arrived. */
   hordeArrivalStallSimSeconds: Positive,
-  /** The least gain toward a followed sound that counts as progress, so shuffling in place is no approach. */
+  /** The least gain toward a followed source that counts as progress, so shuffling in place is no approach. */
   hordeArrivalProgressMetres: Positive,
   /** How long blows that do a piece in the way no harm still hold a horde at it before stall time runs. */
   hordeResistedBashHoldSimSeconds: Positive,
-  /** How long a sound the horde got used to must stay silent before the horde forgets it. */
+  /** How long a source the horde got used to must stay silent or dark before the horde forgets it. */
   hordeHabituationCoolOffSimSeconds: Positive,
   wander: strictObject({
     obstacleWanderChance: Fraction,
@@ -271,9 +293,17 @@ export const ActorSchema = strictObject({
   cause: Name,
   /** Innate attribute values every individual of this type spawns with; an attribute left out is average. */
   attributes: AttributeValues,
+  skills: optional(record(capabilitySelection('skills'), SkillLevel)),
   model: BODY_PLAN,
+  /** Bone-space capsule radii; endpoints follow the rig's head and tail through its drawn pose. */
+  shadowCapsules: optional(array(strictObject({ bone: pipe(string(), nonEmpty()), radius: Positive })), []),
   breathes: optional(vBoolean(), true),
   figure: optional(picklist(Object.keys(FIGURE_VARIANTS) as ActorModel[])),
+  /**
+   * The actor type whose built figures this one draws, so a type can differ in behaviour while sharing a baked body.
+   * See `src/core/schema/actors.ts`, `actorFigureOwner`.
+   */
+  figureOf: optional(Id),
   /**
    * The uniform scale a fused mass's built body was baked at, not a further multiplier: resizing changes the body in
    * the asset pipeline, and admission holds this value to the built body's scale. See `src/core/content.ts`, `figureTypeIssues`.
@@ -314,6 +344,7 @@ export const ActorSchema = strictObject({
     wanderMetresPerSimSecond: SimRate,
     chaseMetresPerSimSecond: SimRate,
     crawlMetresPerSimSecond: SimRate,
+    ...effectFeeds('movement.speed'),
   }),
   /** Metres advanced by one half-cycle of the leg gait. */
   stepLength: Positive,
@@ -323,10 +354,10 @@ export const ActorSchema = strictObject({
   canJumpObstacles: vBoolean(),
   jumpMetresPerSimSecond: pipe(Positive, transform(simRate)),
   /**
-   * Force of a bash against a closed door it is pressed against, in the N·s of a melee weapon's `impulse`, so a
-   * player's strike and a bash meet the same door gate. It bashes once per attack cooldown; 0 never damages a door.
+   * The strike (a melee class with a body) of a bash against a door or terrain it is pressed against, once per
+   * attack cooldown; omitted means the type never bashes.
    */
-  strength: NonNegative,
+  bashStrike: optional(Id),
   /**
    * How it moves relative to its facing: `forward` walks only along its facing, so it turns before it heads
    * somewhere new; `omnidirectional` moves straight toward its goal whatever its facing, which still turns to
@@ -590,6 +621,7 @@ export const ActorBodySchema = pipe(
     bones: pipe(array(ActorBoneSchema), nonEmpty('needs at least one bone')),
     anchors: record(string(), strictObject({ bone: BoneName, position: Vec3Schema })),
     regions: optional(record(string(), array(BoneName))),
+    paintable: optional(array(string())),
     boxes: optional(record(string(), array(BoneVoxelBoxSchema))),
     severableParts: optional(record(string(), array(BoneName))),
     burstBones: array(BoneName),
@@ -710,7 +742,7 @@ export type ActorBody = InferOutput<typeof ActorBodySchema>;
 
 export const QuatSchema = tuple([Finite, Finite, Finite, Finite]);
 
-const UnitQuatSchema = pipe(
+export const UnitQuatSchema = pipe(
   QuatSchema,
   check((q) => nearUnit(vecLength(q)), 'quaternion must be unit length'),
 );
@@ -1146,6 +1178,10 @@ export const actorClipIssues = (body: ActorBody, clips: ActorClips): string[] =>
 
 /** The registry key of one built figure, named as the asset submodule names its files. */
 export const actorFigureKey = (type: string, seed: number): string => `${type}.${seed}`;
+
+/** The actor type whose built figures a type draws: the one it borrows from, else itself. */
+export const actorFigureOwner = (type: { readonly id: string; readonly figureOf?: string | undefined }): string =>
+  type.figureOf ?? type.id;
 
 const FIGURE_KEY = /^(.+)\.(\d+)$/;
 

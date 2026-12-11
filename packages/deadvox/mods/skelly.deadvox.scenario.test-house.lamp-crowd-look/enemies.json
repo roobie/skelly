@@ -1,0 +1,660 @@
+{
+  "actors": [
+    {
+      "abilities": [],
+      "attack": {
+        "cooldownSimSeconds": 1.5,
+        "grabBandMetres": 1.7,
+        "moves": [
+          {
+            "hitRegions": [
+              {
+                "region": "torso",
+                "weight": 6
+              },
+              {
+                "region": "head",
+                "weight": 2
+              },
+              {
+                "region": "leftArm",
+                "weight": 1
+              },
+              {
+                "region": "rightArm",
+                "weight": 1
+              }
+            ],
+            "id": "clobber",
+            "motion": "swing",
+            "strike": "shambler_clobber",
+            "weight": 3
+          },
+          {
+            "hitRegions": [
+              {
+                "region": "leftArm",
+                "weight": 3
+              },
+              {
+                "region": "rightArm",
+                "weight": 3
+              },
+              {
+                "region": "torso",
+                "weight": 2
+              },
+              {
+                "region": "head",
+                "weight": 1
+              }
+            ],
+            "id": "bite",
+            "motion": "wrestle",
+            "strike": "shambler_bite",
+            "weight": 1
+          }
+        ],
+        "reach": 1.2,
+        "windupSimSeconds": 0.29999999999999999
+      },
+      "attributes": {
+        "strength": 125
+      },
+      "authoredOnly": true,
+      "bashStrike": "shambler_clobber",
+      "breathes": false,
+      "canJumpObstacles": true,
+      "cause": "a shambler",
+      "chaseMotion": {
+        "lurchSimSeconds": 1,
+        "speedMultiplier": {
+          "max": 1.2,
+          "min": 0.59999999999999998
+        },
+        "stumbleChancePerSimSecond": 0.16,
+        "stumbleDecelerationMetresPerSimSecondSquared": 14,
+        "stumbleDurationSimSeconds": {
+          "max": 0.75,
+          "min": 0.55000000000000004
+        },
+        "stumbleEaseSimSeconds": 0.20000000000000001,
+        "stumbleSpeedFraction": 0.040000000000000001,
+        "swayDegrees": 25,
+        "swayIntervalSimSeconds": {
+          "max": 1.1000000000000001,
+          "min": 0.69999999999999996
+        }
+      },
+      "damageResistance": {
+        "acid": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "blast": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "blunt": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "breach": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "crush": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "cut": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "fragment": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "heat": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "pierce": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        }
+      },
+      "deathFall": "ragdoll",
+      "dismember": {
+        "chance": 0.14999999999999999,
+        "headOnKillChance": 0.25
+      },
+      "downed": {
+        "dismember": {
+          "level": 1,
+          "quality": "cutting",
+          "simSeconds": 15
+        },
+        "finishOff": {
+          "simSeconds": 3
+        }
+      },
+      "earHeightMetres": 1.3,
+      "eyeHeightMetres": 1.3,
+      "figureOf": "shambler",
+      "figureSeeds": [1, 2, 3, 4, 5, 6, 7, 8],
+      "footstepSound": "shambler",
+      "id": "lamp_crowd_shambler",
+      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "loot": "shambler_pockets",
+      "model": "humanoid",
+      "motion": {
+        "bodyTurnDegreesPerSimSecond": 90,
+        "headTurnDegreesPerSimSecond": 120,
+        "movementAccelerationMetresPerSimSecondSquared": 4
+      },
+      "name": "Shambler",
+      "regions": {
+        "head": 60,
+        "leftArm": 24,
+        "leftLeg": 24,
+        "rightArm": 24,
+        "rightLeg": 24,
+        "torso": 60
+      },
+      "severedImpulseScale": 1.3,
+      "severedItems": {
+        "forearm.L": [
+          {
+            "item": "shambler_forearm_l",
+            "without": []
+          },
+          {
+            "item": "shambler_forearm_l_without_hand_l",
+            "without": ["hand.L"]
+          }
+        ],
+        "forearm.R": [
+          {
+            "item": "shambler_forearm_r",
+            "without": []
+          },
+          {
+            "item": "shambler_forearm_r_without_hand_r",
+            "without": ["hand.R"]
+          }
+        ],
+        "hand.L": [
+          {
+            "item": "shambler_hand_l",
+            "without": []
+          }
+        ],
+        "hand.R": [
+          {
+            "item": "shambler_hand_r",
+            "without": []
+          }
+        ],
+        "head": [
+          {
+            "item": "shambler_head",
+            "without": []
+          }
+        ],
+        "thigh.L": [
+          {
+            "item": "shambler_thigh_l",
+            "without": []
+          }
+        ],
+        "thigh.R": [
+          {
+            "item": "shambler_thigh_r",
+            "without": []
+          }
+        ],
+        "upperArm.L": [
+          {
+            "item": "shambler_upper_arm_l",
+            "without": []
+          },
+          {
+            "item": "shambler_upper_arm_l_without_hand_l",
+            "without": ["hand.L"]
+          },
+          {
+            "item": "shambler_upper_arm_l_without_forearm_l",
+            "without": ["forearm.L"]
+          }
+        ],
+        "upperArm.R": [
+          {
+            "item": "shambler_upper_arm_r",
+            "without": []
+          },
+          {
+            "item": "shambler_upper_arm_r_without_hand_r",
+            "without": ["hand.R"]
+          },
+          {
+            "item": "shambler_upper_arm_r_without_forearm_r",
+            "without": ["forearm.R"]
+          }
+        ]
+      },
+      "severedSpurt": {
+        "droplets": 14,
+        "lifetimeRealSeconds": 4.5,
+        "partVelocityShare": 0.80000000000000004,
+        "speedMetresPerRealSecond": 5,
+        "spreadFraction": 1.5
+      },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
+      "sounds": {
+        "alert": "shambler_alert",
+        "attack": "shambler_attack",
+        "hurt": "shambler_hurt",
+        "idle": "shambler_idle"
+      },
+      "spawnWeight": 1,
+      "speed": {
+        "chaseMetresPerSimSecond": 2.7999999999999998,
+        "crawlMetresPerSimSecond": 0.40000000000000002,
+        "wanderMetresPerSimSecond": 0.80000000000000004
+      },
+      "stagger": {
+        "durationSimSeconds": 0.80000000000000004,
+        "impulseThreshold": 12
+      },
+      "stepLength": 0.59999999999999998
+    },
+    {
+      "abilities": [],
+      "attack": {
+        "cooldownSimSeconds": 1.7,
+        "grabBandMetres": 1.7,
+        "moves": [
+          {
+            "hitRegions": [
+              {
+                "region": "leftLeg",
+                "weight": 1
+              },
+              {
+                "region": "rightLeg",
+                "weight": 1
+              }
+            ],
+            "id": "bite",
+            "motion": "wrestle",
+            "strike": "crawler_bite",
+            "weight": 1
+          }
+        ],
+        "reach": 1.2,
+        "windupSimSeconds": 0.40000000000000002
+      },
+      "attributes": {
+        "strength": 75
+      },
+      "authoredOnly": true,
+      "bashStrike": "crawler_bash",
+      "breathes": false,
+      "canJumpObstacles": true,
+      "cause": "a crawler",
+      "chaseMotion": {
+        "lurchSimSeconds": 1,
+        "speedMultiplier": {
+          "max": 1,
+          "min": 0.69999999999999996
+        },
+        "stumbleChancePerSimSecond": 0.080000000000000002,
+        "stumbleDecelerationMetresPerSimSecondSquared": 14,
+        "stumbleDurationSimSeconds": {
+          "max": 0.75,
+          "min": 0.55000000000000004
+        },
+        "stumbleEaseSimSeconds": 0.20000000000000001,
+        "stumbleSpeedFraction": 0.040000000000000001,
+        "swayDegrees": 12,
+        "swayIntervalSimSeconds": {
+          "max": 1.2,
+          "min": 0.80000000000000004
+        }
+      },
+      "damageResistance": {
+        "acid": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "blast": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "blunt": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "breach": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "crush": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "cut": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "fragment": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "heat": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "pierce": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        }
+      },
+      "deathFall": "ragdoll",
+      "dismember": {
+        "chance": 0.050000000000000003,
+        "headOnKillChance": 0.14999999999999999
+      },
+      "downed": {
+        "dismember": {
+          "level": 1,
+          "quality": "cutting",
+          "simSeconds": 15
+        },
+        "finishOff": {
+          "simSeconds": 3
+        }
+      },
+      "earHeightMetres": 1.3,
+      "eyeHeightMetres": 1.3,
+      "figure": "legless-humanoid",
+      "figureOf": "crawler",
+      "figureSeeds": [1, 2, 3, 5, 6, 7, 11],
+      "id": "lamp_crowd_crawler",
+      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "loot": "shambler_pockets",
+      "model": "humanoid",
+      "motion": {
+        "bodyTurnDegreesPerSimSecond": 90,
+        "headTurnDegreesPerSimSecond": 120,
+        "movementAccelerationMetresPerSimSecondSquared": 4
+      },
+      "name": "Crawler",
+      "regions": {
+        "head": 40,
+        "leftArm": 18,
+        "leftLeg": 10,
+        "rightArm": 18,
+        "rightLeg": 10,
+        "torso": 50
+      },
+      "severedImpulseScale": 1.3,
+      "severedItems": {
+        "forearm.L": [
+          {
+            "item": "crawler_forearm_l",
+            "without": []
+          },
+          {
+            "item": "crawler_forearm_l_without_hand_l",
+            "without": ["hand.L"]
+          }
+        ],
+        "forearm.R": [
+          {
+            "item": "crawler_forearm_r",
+            "without": []
+          },
+          {
+            "item": "crawler_forearm_r_without_hand_r",
+            "without": ["hand.R"]
+          }
+        ],
+        "hand.L": [
+          {
+            "item": "crawler_hand_l",
+            "without": []
+          }
+        ],
+        "hand.R": [
+          {
+            "item": "crawler_hand_r",
+            "without": []
+          }
+        ],
+        "head": [
+          {
+            "item": "crawler_head",
+            "without": []
+          }
+        ],
+        "thigh.L": [
+          {
+            "item": "crawler_thigh_l",
+            "without": []
+          }
+        ],
+        "thigh.R": [
+          {
+            "item": "crawler_thigh_r",
+            "without": []
+          }
+        ],
+        "upperArm.L": [
+          {
+            "item": "crawler_upper_arm_l",
+            "without": []
+          },
+          {
+            "item": "crawler_upper_arm_l_without_hand_l",
+            "without": ["hand.L"]
+          },
+          {
+            "item": "crawler_upper_arm_l_without_forearm_l",
+            "without": ["forearm.L"]
+          }
+        ],
+        "upperArm.R": [
+          {
+            "item": "crawler_upper_arm_r",
+            "without": []
+          },
+          {
+            "item": "crawler_upper_arm_r_without_hand_r",
+            "without": ["hand.R"]
+          },
+          {
+            "item": "crawler_upper_arm_r_without_forearm_r",
+            "without": ["forearm.R"]
+          }
+        ]
+      },
+      "severedSpurt": {
+        "droplets": 14,
+        "lifetimeRealSeconds": 4.5,
+        "partVelocityShare": 0.80000000000000004,
+        "speedMetresPerRealSecond": 5,
+        "spreadFraction": 1.5
+      },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        }
+      ],
+      "sounds": {
+        "alert": "crawler_alert",
+        "attack": "crawler_attack",
+        "hurt": "crawler_hurt",
+        "idle": "crawler_idle"
+      },
+      "spawnWeight": 0.080000000000000002,
+      "speed": {
+        "chaseMetresPerSimSecond": 1.1000000000000001,
+        "crawlMetresPerSimSecond": 0.40000000000000002,
+        "wanderMetresPerSimSecond": 0.34999999999999998
+      },
+      "stepLength": 0.45000000000000001
+    }
+  ]
+}

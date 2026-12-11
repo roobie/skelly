@@ -12,6 +12,7 @@ const HASH_KEYS = {
   radius: 'number',
   actors: 'string',
   decals: 'boolean',
+  ramps: 'boolean',
   at: 'numbers',
   focus: 'string',
   cam: 'numbers',
@@ -52,6 +53,8 @@ const HASH_KEYS = {
   weatheringMossColor: 'string',
   weatheringSplit: 'number',
   interactionray: 'boolean',
+  shadowredraws: 'boolean',
+  actorposetrace: 'boolean',
   ragdollSweep: 'number',
   wobbleFlat: 'number',
   wobbleNoiseScale: 'number',
@@ -60,10 +63,12 @@ const HASH_KEYS = {
   mannequin: 'string',
   mannequinWear: 'strings',
   avatarStudy: 'strings',
+  drive: 'string',
   plan: 'numbers',
   i: 'number',
   quick: 'boolean',
   shamblers: 'numbers',
+  rampCost: 'boolean',
 } as const satisfies Record<string, HashKind>;
 
 type HashKeys = typeof HASH_KEYS;

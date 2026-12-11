@@ -9,7 +9,7 @@ import {
   planCraft,
 } from '@skelly/engine/inventory';
 import type { Session } from '@skelly/engine/session';
-import { fillText } from '@skelly/engine/text';
+import { type ActionRefusal, fillText, refusalText } from '@skelly/engine/text';
 import type { BlockEntity, WorldDestination } from '@skelly/engine/world';
 import { Group, type Matrix4, type Object3D, Vector3 } from 'three';
 import { type ItemPictures, type ReferencePose, surfaceRect, viewCamera } from '../render/itemPictures.ts';
@@ -18,6 +18,7 @@ import { siteMarks, socketBoxes } from '../render/slotSockets.ts';
 import { cataloguePage, categoryPath, craftCatalogue, initialCraftCatalogue } from './craftCatalogue.ts';
 import { type CraftCatalogueView, type CraftPanelActions, type CraftPartsView, renderCrafting } from './crafting.ts';
 import { type CraftRow, craftingText, craftRows, pieceWorkRow, takeApartRow } from './craftReadout.ts';
+import type { FindActions } from './findField.ts';
 import type { WorldOperation } from './inventoryTabs.ts';
 import type { WorkSite, WorkSiteProducer } from './workSite.ts';
 
@@ -59,7 +60,7 @@ export const mountCraftPanel = (
   },
   controls: {
     notice: (text: string) => void;
-    dispatch: (payload: ReplayActionPayload) => string | undefined;
+    dispatch: (payload: ReplayActionPayload) => ActionRefusal | undefined;
     sites: WorkSiteProducer;
     /** Absent in render-free play. */
     targetView?: TargetView | undefined;
@@ -127,13 +128,13 @@ export const mountCraftPanel = (
       ...(sources[id] ? { sources: sources[id] } : {}),
     };
   };
-  const dispatch = (payload: ReplayActionPayload | undefined): string | undefined => {
+  const dispatch = (payload: ReplayActionPayload | undefined): ActionRefusal | undefined => {
     if (!payload) {
       return undefined;
     }
     const reason = controls.dispatch(payload);
     if (reason) {
-      controls.notice(reason);
+      controls.notice(refusalText(reason));
     }
     return reason;
   };
@@ -517,7 +518,13 @@ export const mountCraftPanel = (
       Reflect.deleteProperty(panel.dataset, 'worldOperation');
     }
   };
+  const catalogueFind: FindActions = {
+    focus: () => panel.querySelector<HTMLInputElement>('.craft-query')?.focus(),
+    clear: () => actions.browse!({ query: '', page: 0 }),
+  };
   return {
+    /** The catalogue owns its query; world-work reviews have no Find. */
+    find: () => (open && !(world || cellWorld) ? catalogueFind : undefined),
     /** Pins a spot a placement recipe's picking confirmed, and points the review at its recipe. */
     pinPlacement: (recipeId: string, destination: WorldDestination, spot?: string) => {
       if (session.character.knownRecipes.has(recipeId)) {

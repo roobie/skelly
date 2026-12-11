@@ -5,6 +5,7 @@ import { makeScale, type SolidAt, World } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry, startupContent } from './baseRegistry.ts';
+import { bodyStrikeClass, withMeleeClasses } from './fixtures/bodyStrike.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { withoutCombatSkills } from './fixtures/withoutCombatSkills.ts';
 
@@ -12,22 +13,23 @@ const registry = baseRegistry();
 const FLAT: SolidAt = (_x, y) => y === 0;
 const SCALE = makeScale(0.5);
 const shambler = registry.actors.get('shambler')!;
+const STRIKE = bodyStrikeClass('fixture_hit', { damage: 12 });
+const STRIKE_DAMAGE = STRIKE.body!.damage;
 const move: NonNullable<ActorDef['attack']>['moves'][number] = {
   id: 'fixture-hit',
   motion: 'swing',
   weight: 1,
-  damage: 12,
-  damageKind: 'blunt',
+  strike: STRIKE.id,
   hitRegions: [{ region: 'leftArm', weight: 1 }],
 };
 const attacker: ActorDef = { ...shambler, attack: { ...shambler.attack!, moves: [move] } };
 const leaperContent = startupContent().registry;
 const leaper = leaperContent.actors.get('leaper')!;
+const POUNCE_STRIKE = bodyStrikeClass('fixture_pounce', { damage: 17 });
 const pounceMove: NonNullable<ActorDef['pounce']>['moves'][number] = {
   id: 'fixture-pounce',
   weight: 1,
-  damage: 17,
-  damageKind: 'blunt',
+  strike: POUNCE_STRIKE.id,
   hitRegions: [{ region: 'leftArm', weight: 1 }],
 };
 const pouncer: ActorDef = { ...leaper, pounce: { ...leaper.pounce!, moves: [pounceMove] } };
@@ -58,19 +60,14 @@ const withFullBlockChance = (chance: number, content = registry) => ({
 /** A player who starts winded and stays so for the whole fixture, as after a long sprint. */
 const winded = {
   ...registry,
-  body: new Map([
-    [
-      'player',
-      {
-        ...playerBody,
-        needs: {
-          ...playerBody.needs,
-          spawn: { ...playerBody.needs.spawn, stamina: 0 },
-          stamina: { ...playerBody.needs.stamina, recoverPerSimSecond: simRate(0.001) },
-        },
-      },
-    ],
-  ]),
+  pools: new Map(
+    [...registry.pools].map(([id, pool]) => [
+      id,
+      id === playerBody.resources.exertion
+        ? { ...pool, recovery: { clock: 'sim' as const, perSimSecond: simRate(0.001) } }
+        : pool,
+    ]),
+  ),
 };
 
 const strike = ({
@@ -84,7 +81,7 @@ const strike = ({
   const sounds: string[] = [];
   const blocks: { jolt: number; full: boolean }[] = [];
   const session = createSession({
-    registry: content,
+    registry: withMeleeClasses(content, STRIKE, POUNCE_STRIKE),
     actorFigureFiles: stackActorFigureFiles(content),
     world: new World(),
     isSolid: FLAT,
@@ -115,6 +112,9 @@ const strike = ({
       blocks.push({ jolt: jolt.strength, full });
     },
   });
+  if (content.pools === winded.pools) {
+    session.sim.body.spendExertion(session.sim.needs, session.sim.body.exertion.amount);
+  }
   session.sim.paused = false;
   session.actors.add(actor, [at, 1, 0], [-1, 0, 0]);
   const hit = vi.spyOn(session.sim, 'hit');
@@ -127,7 +127,7 @@ const strike = ({
     causes: hit.mock.calls.map(([, cause]) => cause),
     blockSounds: sounds.filter((event) => event.startsWith('player_block_')),
     blocks,
-    stamina: session.sim.needs.stamina,
+    stamina: session.sim.body.exertion.amount,
     practice: session.character.practice[fixtureIds.meleeCombat] ?? 0,
   };
 };
@@ -138,18 +138,18 @@ describe('melee blocking in a session', () => {
     expect(issues).toEqual([]);
     const guarded = strike({ content: withFullBlockChance(0, content) });
     expect(guarded.hits).toHaveLength(1);
-    expect(guarded.hits[0]!.damage).toBeLessThan(move.damage);
+    expect(guarded.hits[0]!.damage).toBeLessThan(STRIKE_DAMAGE);
     expect(guarded.blocks).toHaveLength(1);
     expect(guarded.practice).toBe(0);
   });
   it('passes a partial block’s leftover to the same region and kind, paid for in stamina', () => {
     const open = strike({ content: withFullBlockChance(0), blocking: false });
     const guarded = strike({ content: withFullBlockChance(0) });
-    expect(open.hits).toEqual([{ damage: move.damage, region: 'leftArm', effects: { kind: 'blunt' } }]);
+    expect(open.hits).toEqual([{ damage: STRIKE_DAMAGE, region: 'leftArm', effects: { kind: 'blunt' } }]);
     expect(open.causes).toEqual([attacker.cause]);
     expect(guarded.hits).toHaveLength(1);
     expect(guarded.hits[0]!.damage).toBeGreaterThan(0);
-    expect(guarded.hits[0]!.damage).toBeLessThan(move.damage);
+    expect(guarded.hits[0]!.damage).toBeLessThan(STRIKE_DAMAGE);
     expect(guarded.hits[0]).toMatchObject({ region: 'leftArm', effects: { kind: 'blunt' } });
     expect(guarded.stamina).toBeLessThan(open.stamina);
     expect(guarded.practice).toBeGreaterThan(open.practice);
@@ -168,7 +168,7 @@ describe('melee blocking in a session', () => {
 
   it('absorbs nothing while winded, even when the roll would be a full block', () => {
     const guarded = strike({ content: withFullBlockChance(1, winded) });
-    expect(guarded.hits).toEqual([{ damage: move.damage, region: 'leftArm', effects: { kind: 'blunt' } }]);
+    expect(guarded.hits).toEqual([{ damage: STRIKE_DAMAGE, region: 'leftArm', effects: { kind: 'blunt' } }]);
     expect(guarded.blockSounds).toEqual([]);
     expect(guarded.blocks).toEqual([]);
   });
@@ -182,7 +182,7 @@ describe('melee blocking in a session', () => {
         simSeconds: 10,
       });
       expect(pounced.hits, `full-block chance ${chance}`).toEqual([
-        { damage: pounceMove.damage, region: 'leftArm', effects: { kind: 'blunt' } },
+        { damage: POUNCE_STRIKE.body!.damage, region: 'leftArm', effects: { kind: 'blunt' } },
       ]);
       expect(pounced.blocks, `full-block chance ${chance}`).toEqual([]);
     }

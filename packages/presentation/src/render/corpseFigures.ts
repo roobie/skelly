@@ -1,36 +1,25 @@
-// Dead humans (`packages/deadvox/DESIGN.md`, "Dead humans"): each corpse piece drawn as its figure lying in the figure's corpse pose,
-// dressed in the outfit its furniture row names. Only the drawing lives here; the piece stays furniture for loot,
-// picking and saves.
-
-import type { FurnitureDef, Registry } from '@skelly/engine/content';
+import type { Registry } from '@skelly/engine/content';
+import type { DeadBody, Inventory } from '@skelly/engine/inventory';
 import type { ColumnReveal } from '@skelly/engine/mesh';
-import { type BlockEntities, type BlockEntity, type Body, rotationOf } from '@skelly/engine/world';
-import { Group, Matrix4, Vector3 } from 'three';
+import { groundLie, LEVEL_LIE, type LieGround, lieRotation } from '@skelly/engine/pose';
+import type { Body } from '@skelly/engine/world';
+import { Group, Quaternion, Vector3 } from 'three';
 import { bakeMeshes, disposeBaked } from './bakedMeshes.ts';
 import { type ModelLibrary, visibleBounds } from './models.ts';
-import { FIGURE_PIVOT, PlayerMeshes } from './playerFigure.ts';
+import { FIGURE_PIVOT, figureModelIds, PlayerMeshes, type WornPresentation } from './playerFigure.ts';
 import { freezeMatrices } from './staticMatrices.ts';
+import { wornModelIds } from './wornModels.ts';
 
-/** The world's default layer: a corpse blocks the flashlight's shadow like any other piece. */
-const WORLD_LAYER = 0;
-
-/** One dead body: `group` stands as the piece stands, and `laid` holds the figure lying in it. */
 interface Corpse {
   group: Group;
   laid: Group;
   meshes: PlayerMeshes;
-  /** Whether the figure is laid out and can be shown. */
+  worn: WornPresentation;
+  key: string;
   settled: boolean;
-  /** The settled figure merged in place of `laid`, so a body in the world costs a few draws, not one per part. */
   baked?: Group;
 }
-
 const STILL_BODY: Body = { pos: [0, 0, 0], vel: [0, 0, 0], halfWidth: 0, height: 0, onGround: true };
-
-/**
- * Draws parts loaded since the last call; once all have, lays the figure with its head toward the piece's +x, centred
- * over the footprint and resting on its floor.
- */
 const settle = (corpse: Corpse): void => {
   if (corpse.settled) {
     return;
@@ -45,12 +34,12 @@ const settle = (corpse: Corpse): void => {
     stance: 'standing',
     dt: 0,
     thirdPerson: true,
+    wornItems: corpse.worn,
   });
   if (!meshes.loaded) {
     return;
   }
   corpse.settled = true;
-  // Measured detached, so the figure's own frame is the world frame whether or not the piece is placed yet.
   group.remove(laid);
   laid.updateMatrixWorld(true);
   const head = meshes.group.getObjectByName(FIGURE_PIVOT.head)!.getWorldPosition(new Vector3());
@@ -59,18 +48,10 @@ const settle = (corpse: Corpse): void => {
   const centre = box.getCenter(new Vector3());
   laid.position.set(-centre.x, -box.min.y, -centre.z);
   group.add(laid);
+  corpse.baked = bakeMeshes(laid);
+  group.remove(laid);
+  group.add(corpse.baked);
 };
-
-/** Swaps a settled figure for its merged stand-in; a settled figure never moves again within its piece. */
-const bake = (corpse: Corpse): void => {
-  if (!corpse.settled || corpse.baked) {
-    return;
-  }
-  corpse.baked = bakeMeshes(corpse.laid);
-  corpse.group.remove(corpse.laid);
-  corpse.group.add(corpse.baked);
-};
-
 const dispose = (corpse: Corpse): void => {
   if (corpse.baked) {
     disposeBaked(corpse.baked);
@@ -78,100 +59,107 @@ const dispose = (corpse: Corpse): void => {
   corpse.meshes.dispose();
 };
 
-/** Stands the corpse's frame where `entity` stands: its footprint's bottom centre, turned as it is turned. */
-const place = (corpse: Corpse, entity: BlockEntity, def: FurnitureDef, blockSize: number): void => {
-  const [x, y, z] = entity.pos;
-  const [width, height, depth] = entity.size;
-  const [right, up, back] = rotationOf(entity).map((axis) => new Vector3(...axis));
-  corpse.group.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(right!, up!, back!));
-  corpse.group.position
-    .set(x + width / 2, y + height / 2, z + depth / 2)
-    .addScaledVector(up!, -def.size[1] / 2)
-    .multiplyScalar(blockSize);
-};
+/** The ground dead bodies lie along, and a version that moves whenever the slopes under one may have changed. */
+export interface RestingGround extends LieGround {
+  readonly version: () => number;
+}
 
+/** Human appearance is a reader of the same saved owners as killed actors. */
 export class CorpseFigures {
   readonly group = new Group();
+  private readonly corpses = new Map<number, Corpse>();
   private readonly blockSize: number;
   private readonly registry: Registry;
   private readonly models: ModelLibrary;
   private readonly reveal: ColumnReveal | undefined;
-  private corpses = new Map<BlockEntity, Corpse>();
-  private drawn = '';
-
-  constructor(blockSize: number, registry: Registry, models: ModelLibrary, reveal?: ColumnReveal) {
+  private readonly ground: RestingGround | undefined;
+  constructor(
+    blockSize: number,
+    registry: Registry,
+    models: ModelLibrary,
+    { reveal, ground }: { reveal?: ColumnReveal; ground?: RestingGround | undefined } = {},
+  ) {
     this.blockSize = blockSize;
     this.registry = registry;
     this.models = models;
     this.reveal = reveal;
+    this.ground = ground;
   }
 
-  /** Follows the pieces as they are added, moved or taken away, and finishes figures whose models have loaded. */
-  sync(entities: BlockEntities): void {
-    const key = `${entities.standing}:${this.models.version}:${this.reveal?.revealVersion ?? 0}`;
-    if (key === this.drawn) {
-      return;
-    }
-    this.drawn = key;
-    const corpses = new Map<BlockEntity, Corpse>();
-    for (const entity of entities.all) {
-      const def = entities.defOf(entity);
-      if (!def.corpse) {
+  sync(inventory: Inventory): void {
+    const present = new Set<number>();
+    for (const record of inventory.deadBodies.values()) {
+      if (!('figure' in record.look)) {
         continue;
       }
-      const corpse = this.corpses.get(entity) ?? this.corpse(def.corpse);
+      present.add(record.id);
+      const figure = this.registry.figures.get(record.look.figure)!;
+      const ids = [...figureModelIds(figure), ...wornModelIds(this.registry, record.worn)];
+      const key = JSON.stringify([record.worn, ids.map((id) => this.models.has(id))]);
+      let corpse = this.corpses.get(record.id);
+      if (!corpse || corpse.key !== key) {
+        if (corpse) {
+          this.group.remove(corpse.group);
+          dispose(corpse);
+        }
+        const meshes = new PlayerMeshes(this.blockSize, figure, this.registry.models, this.models);
+        meshes.setLayer(0);
+        meshes.holdPose(figure.corpsePose);
+        const laid = new Group().add(meshes.group);
+        corpse = {
+          group: new Group().add(laid),
+          laid,
+          meshes,
+          worn: { registry: this.registry, worn: record.worn },
+          key,
+          settled: false,
+        };
+        this.corpses.set(record.id, corpse);
+        this.group.add(corpse.group);
+      }
       settle(corpse);
-      bake(corpse);
-      place(corpse, entity, def, this.blockSize);
-      corpse.group.visible = corpse.settled && (this.reveal?.isRevealed(entity.pos[0], entity.pos[2]) ?? true);
-      // Each sync re-places before freezing, so a moved body recomposes once and then stands still until
-      // the next sync. A body still loading stays unfrozen: `settle` moves its parts in place, and the
-      // carried `figure` clones stay unfrozen with their holder.
+      this.place(corpse, record);
+      corpse.group.visible =
+        corpse.settled && (this.reveal?.isRevealed(record.body.pos[0], record.body.pos[2]) ?? true);
       if (corpse.settled) {
         freezeMatrices(corpse.group);
       }
-      corpses.set(entity, corpse);
     }
-    for (const [entity, corpse] of this.corpses) {
-      if (corpses.get(entity) !== corpse) {
-        dispose(corpse);
+    this.pruneMissingBodies(present);
+  }
+  private place(corpse: Corpse, record: DeadBody) {
+    corpse.group.rotation.set(0, Math.atan2(-record.facing[2], record.facing[0]), 0);
+    corpse.group.position.set(...record.body.pos);
+    if (this.ground && 'type' in record.look) {
+      const { size } = this.registry.furniture.get(record.look.type)!;
+      const lie = groundLie(this.ground, record.body.pos, [record.facing[0], record.facing[2]], {
+        ahead: size[0] / 2,
+        behind: size[0] / 2,
+        halfWidth: size[2] / 2,
+      });
+      if (lie !== LEVEL_LIE) {
+        corpse.group.quaternion.premultiply(new Quaternion(...lieRotation(lie)));
+        corpse.group.position.y += lie.lift;
       }
     }
-    this.group.clear();
-    for (const corpse of corpses.values()) {
-      this.group.add(corpse.group);
-    }
-    this.corpses = corpses;
+    corpse.group.position.multiplyScalar(this.blockSize);
   }
 
-  /** Frees what the drawn bodies own; the shared models and their materials stay with the model library. */
+  private pruneMissingBodies(present: Set<number>) {
+    for (const [id, corpse] of this.corpses) {
+      if (!present.has(id)) {
+        this.group.remove(corpse.group);
+        dispose(corpse);
+        this.corpses.delete(id);
+      }
+    }
+  }
+
   dispose(): void {
     for (const corpse of this.corpses.values()) {
       dispose(corpse);
     }
     this.corpses.clear();
     this.group.clear();
-    this.drawn = '';
-  }
-
-  /**
-   * A corpse built as it lies where `entity` stands, for drawing it away from the world, such as carried. It stays
-   * unbaked: its holder drops it without freeing anything, and one body is no draw cost worth owning geometry for.
-   */
-  figure(entity: BlockEntity, def: FurnitureDef): Group {
-    const corpse = this.corpse(def.corpse!);
-    settle(corpse);
-    place(corpse, entity, def, this.blockSize);
-    corpse.group.visible = corpse.settled;
-    return corpse.group;
-  }
-
-  private corpse({ figure: figureId, outfit }: NonNullable<FurnitureDef['corpse']>): Corpse {
-    const figure = this.registry.figures.get(figureId)!;
-    const meshes = new PlayerMeshes(this.blockSize, figure, this.registry.models, this.models);
-    meshes.dress({ outfit: figure.outfits[outfit]!, layer: WORLD_LAYER });
-    meshes.holdPose(figure.corpsePose);
-    const laid = new Group().add(meshes.group);
-    return { group: new Group().add(laid), laid, meshes, settled: false };
   }
 }

@@ -594,6 +594,7 @@
         "lift": "furniture_scrape"
       },
       "name": "Crate",
+      "serves": ["storage"],
       "shape": [
         {
           "position": [0.10000000000000001, 0.050000000000000003, 0.10000000000000001],
@@ -3923,6 +3924,7 @@
         "lift": "furniture_scrape"
       },
       "name": "Log pile",
+      "serves": ["firewood"],
       "shape": [
         {
           "color": "#6b5137",
@@ -4712,7 +4714,10 @@
   ],
   "furnitureMaterials": [
     {
-      "blowSound": "door_bash",
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
       "damaged": [
         {
           "from": 0.01,
@@ -4733,7 +4738,18 @@
       "drops": {
         "default": "item_drop_wood"
       },
-      "id": "plastic"
+      "id": "plastic",
+      "resistance": {
+        "acid": 0,
+        "blast": 0,
+        "blunt": 0,
+        "breach": 0,
+        "crush": 0,
+        "cut": 0,
+        "fragment": 0,
+        "heat": 0,
+        "pierce": 0
+      }
     }
   ]
 }

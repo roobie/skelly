@@ -4,6 +4,7 @@ import {
   array,
   check,
   finite,
+  gtValue,
   type InferOutput,
   integer,
   literal,
@@ -31,7 +32,6 @@ import { MELEE_PROFILES } from '../meleePose.ts';
 import { MODIFIED_EFFECT_NAMES } from '../modifiers.ts';
 import { hasReadableWords, isReadablePlainText, READABLE_TEXT_LIMIT, READABLE_TITLE_LIMIT } from '../readable.ts';
 import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '../skillLevels.ts';
-import { attributeFeeds } from './attributes.ts';
 import { capabilityField, capabilitySelection } from './capability.ts';
 import {
   CalibreId,
@@ -50,10 +50,12 @@ import {
   PositiveRealSeconds,
   PositiveSimSeconds,
   QualityLevel,
+  range,
   SimSeconds,
   SkillLevel,
 } from './primitives.ts';
 import { slotted } from './ui.ts';
+import { EngineVoiceSchema, TyreVoiceSchema } from './vehicleVoices.ts';
 
 // ---- items ----
 
@@ -76,8 +78,13 @@ const ITEM_CATEGORIES = [
 
 /** What a fitted vehicle part provides; the game supports these, so content naming another is refused. */
 const VEHICLE_CAPABILITIES = [
+  /** A part that turns the wheel it carries, or one resting on it. */
   'steered',
-  'driven',
+  /** What the driver steers by; the driver's seat is the one nearest it. */
+  'steering_control',
+  /** Gears or divides the engine's drive on its way to the wheels; it drives none itself. */
+  'transmission',
+  /** Makes the drive: an engine. */
   'power',
   'fuel',
   'electricity',
@@ -92,6 +99,8 @@ const VEHICLE_CAPABILITIES = [
   'structure',
   /** A road wheel, the part a vehicle rolls on. */
   'wheel',
+  /** A band of links round the fittings it rests on; a vehicle on two of them steers by running them at different speeds. */
+  'track',
   /** Raises heavy loads; the part names its rated load. */
   'lift',
   /** Braces a lifting vehicle against the ground; a vehicle that lifts needs one. */
@@ -213,17 +222,46 @@ const FoodSchema = pipe(
   ),
 );
 
+/** The blow a tool lands on a terrain cell each strike of a cut; the cell's resistance decides whether it cuts. */
+const ToolCutSchema = strictObject({
+  strength: Positive,
+  damageKind: Id,
+  strikeIntervalSimSeconds: PositiveSimSeconds,
+  /** Plays on each strike; it must alert hearing. */
+  strikeSound: Id,
+});
+
 const ToolSchema = strictObject({
   /** Quality levels, such as { "prying": 2 }. */
   qualities: record(Id, QualityLevel),
-  /** It runs on a swappable canister: the item type that fits it, and Sim seconds to swap one in. */
-  fuel: optional(strictObject({ canister: Id, swapSimSeconds: PositiveSimSeconds })),
+  cut: optional(ToolCutSchema),
 });
 
-/** The fill shape of a battery, for a canister a fuelled tool draws on. */
-const CanisterSchema = strictObject({
-  /** Fill when full, in the units a forcing method's `fuel` spends. */
+/**
+ * The slot takes one swappable consumable component the device draws down, a light while lit and a tool while working.
+ * It names no kind of consumable, so a worn part can be one as a battery or a gas cartridge is.
+ */
+const ConsumableSlotSchema = pipe(
+  strictObject({
+    /** The consumable item types that fit. */
+    accepts: pipe(array(Id), nonEmpty('needs at least one accepted consumable')),
+    /** The consumable a new device comes with fitted; absent, a new one comes empty. */
+    comesWith: optional(Id),
+    swapSimSeconds: PositiveSimSeconds,
+    /** Fill drawn per Game hour of drawing, in the consumable's own units. */
+    drainPerGameHour: GamePerHour,
+  }),
+  check(
+    (slot) => slot.comesWith === undefined || slot.accepts.includes(slot.comesWith),
+    'the consumable it comes with must be one it accepts',
+  ),
+);
+
+/** What a device's consumable slot draws down. */
+const ConsumableSchema = strictObject({
+  /** Fill when full, in the units its device's `drainPerGameHour` and a forcing method's `fuel` spend. */
   capacity: Positive,
+  rechargeable: optional(strictObject({ microjoulesPerCharge: pipe(number(), safeInteger(), minValue(1)) })),
 });
 
 /** Holding the attack past the wind-up builds a stronger strike. Doc: `packages/deadvox/docs/charged-attacks.md`. */
@@ -278,11 +316,9 @@ const WeaponSchema = strictObject({
 
 /** The bare-handed attack, which no item supplies. */
 const UnarmedAttackSchema = strictObject({
-  damageKind: Id,
   swingSound: Id,
   hitSound: Id,
   motion: picklist(MELEE_MOTIONS),
-  damage: Positive,
   /** Metres beyond the player's hand; the arm's reach is added when swinging. */
   reach: Positive,
   /** Sim seconds between swings. */
@@ -290,24 +326,44 @@ const UnarmedAttackSchema = strictObject({
   stamina: NonNegative,
   contactFraction: Fraction,
   windupCapSimSeconds: PositiveSimSeconds,
-  impulse: NonNegative,
 });
 
+/** The natural weapon a body strikes with: the damage, its kind and the impulse of one blow. */
+const MeleeBodySchema = strictObject({ damageKind: Id, damage: Positive, impulse: NonNegative });
+
+const hasSwingFields = (meleeClass: {
+  readonly damageVariance?: number | undefined;
+  readonly headDamageMultiplier?: number | undefined;
+  readonly limbDamageMultiplier?: number | undefined;
+  readonly speedMultiplier?: number | undefined;
+}): boolean =>
+  meleeClass.damageVariance !== undefined ||
+  meleeClass.headDamageMultiplier !== undefined ||
+  meleeClass.limbDamageMultiplier !== undefined ||
+  meleeClass.speedMultiplier !== undefined;
+
+/**
+ * A class with a pose is swung by a held weapon or the fists, and carries the four swing fields a swing reads. A
+ * body-only class, which an actor's moves and bashes name, has a body and none of them: nothing reads them there.
+ */
 export const MeleeClassSchema = pipe(
   strictObject({
     id: Id,
     capability: capabilityField('meleeClasses'),
-    pose: picklist(MELEE_PROFILES),
-    /** Fractional spread applied symmetrically around base weapon damage. */
-    damageVariance: Fraction,
-    headDamageMultiplier: Positive,
-    limbDamageMultiplier: Positive,
-    /** Multiplies swing speed; cooldown is divided by this value. */
-    speedMultiplier: Positive,
+    /** The swing a held weapon of this class draws; a body-only class is struck by no held weapon and has none. */
+    pose: optional(picklist(MELEE_PROFILES)),
+    /** Fractional spread applied symmetrically around base weapon damage; swung classes only. */
+    damageVariance: optional(Fraction),
+    /** Swung classes only. */
+    headDamageMultiplier: optional(Positive),
+    /** Swung classes only. */
+    limbDamageMultiplier: optional(Positive),
+    /** Multiplies swing speed; cooldown is divided by this value. Swung classes only. */
+    speedMultiplier: optional(Positive),
     /** No weapon item supplies the unarmed attack. */
     unarmed: optional(UnarmedAttackSchema),
-    /** Attributes that scale every strike's impulse in this class. */
-    attributes: optional(strictObject({ impulse: attributeFeeds('melee.impulse') })),
+    /** The strike of a body part rather than a held weapon; an actor's moves name it, and the player's fists carry it. */
+    body: optional(MeleeBodySchema),
   }),
   check(
     (meleeClass) => (meleeClass.capability === 'unarmed') === (meleeClass.pose === 'fists'),
@@ -316,6 +372,25 @@ export const MeleeClassSchema = pipe(
   check(
     (meleeClass) => (meleeClass.capability === 'unarmed') === (meleeClass.unarmed !== undefined),
     'the unarmed capability requires an unarmed attack, and only its claimant may carry one',
+  ),
+  check(
+    (meleeClass) => meleeClass.capability !== 'unarmed' || meleeClass.body !== undefined,
+    'the unarmed class needs a body strike for its damage',
+  ),
+  check(
+    (meleeClass) =>
+      (meleeClass.pose !== undefined) === (meleeClass.body === undefined || meleeClass.capability === 'unarmed'),
+    'a class has a pose exactly when a held weapon or the fists swing it, and a body-only class has none',
+  ),
+  check(
+    (meleeClass) =>
+      meleeClass.pose === undefined
+        ? !hasSwingFields(meleeClass)
+        : meleeClass.damageVariance !== undefined &&
+          meleeClass.headDamageMultiplier !== undefined &&
+          meleeClass.limbDamageMultiplier !== undefined &&
+          meleeClass.speedMultiplier !== undefined,
+    'a class with a pose needs damageVariance, headDamageMultiplier, limbDamageMultiplier and speedMultiplier, and a body-only class carries none of them',
   ),
 );
 
@@ -509,15 +584,6 @@ const LightSchema = strictObject({
   ),
   /** Size of the drawn flame, in metres, standing on the model's `flame` anchor while lit. */
   flame: optional(strictObject({ heightMetres: Positive, radiusMetres: Positive })),
-  /** What powers it: an item with a battery component, and charge used per Game hour. */
-  power: optional(
-    strictObject({
-      battery: Id,
-      compatibleBatteries: optional(array(Id)),
-      chargePerGameHour: GamePerHour,
-      swapSimSeconds: PositiveSimSeconds,
-    }),
-  ),
   /** Stays lit while worn and answers the worn-light control, so a source not in the hand needs no new key. */
   wornSwitch: optional(vBoolean()),
   /** How the view looks through it while worn, on and charged (`packages/deadvox/DESIGN.md`, "Light"). */
@@ -533,7 +599,16 @@ const ExplosiveSchema = strictObject({
    * Region health taken from every region of a body whose centre the blast sees, and the push in N·s on it, both
    * falling to none at the radius.
    */
-  blast: strictObject({ damageKind: Id, radiusMetres: Positive, damage: Positive, impulse: Positive }),
+  blast: strictObject({
+    damageKind: Id,
+    radiusMetres: Positive,
+    damage: Positive,
+    /** Strength applied to cells and pieces; body damage stays independent. */
+    materialStrength: Positive,
+    /** Most terrain and piece blow sounds (and their noise events) one detonation emits. */
+    strikeSoundLimit: Count,
+    impulse: Positive,
+  }),
   /**
    * Seeded rays through the shot hit test; each takes `damage` from the region it strikes. Every ray is traced
    * against the bodies in range when the charge goes off, so the count sets that moment's cost.
@@ -586,12 +661,6 @@ const FirearmAttachmentEffectsSchema = variant('kind', [
     wearPerShot: Fraction,
   }),
 ]);
-
-const BatterySchema = strictObject({
-  /** Charge when full, in the units lights use per hour. */
-  capacity: Positive,
-  rechargeable: optional(strictObject({ microjoulesPerCharge: pipe(number(), safeInteger(), minValue(1)) })),
-});
 
 export const HELD_DISPLAY_KIND = { compass: 'compass' } as const;
 
@@ -757,12 +826,164 @@ const VehicleServiceFields = {
  */
 const VehicleSiteNamesSchema = record(Id, union([Name, record(Id, Name)]));
 
+/**
+ * A beam that shares what its wheels meet. `articulationMetres` is the most one end may rise over the other, a height
+ * rather than an angle so the beam is posed without trigonometry.
+ */
+const VehicleSuspensionSchema = variant('kind', [
+  /**
+   * A beam axle: its near and far wheel roll it about its middle. Its springs sit `springTrackMetres` apart, inboard of
+   * the wheels, so a wheel pushed up tips the beam and presses the other down rather than lifting it.
+   */
+  strictObject({ kind: literal('solid'), articulationMetres: Positive, springTrackMetres: Positive }),
+  /** A tandem bogie: on each side a beam carries the wheels of two axles and pitches about `pivot`, in the part's frame. */
+  strictObject({ kind: literal('bogie'), articulationMetres: Positive, pivot: ModelPointSchema }),
+]);
+
+export type VehicleSuspension = InferOutput<typeof VehicleSuspensionSchema>;
+
+/**
+ * An anti-roll bar across the two wheels resting on the part, one on each side. For each metre one wheel's spring is
+ * compressed past the other's it presses that wheel down and the other up by `stiffnessNewtonsPerMetre`, and for each
+ * metre per second that difference grows by `dampingNewtonSimSecondsPerMetre`, so it resists roll and leaves a level bump
+ * alone.
+ */
+const VehicleAntiRollSchema = strictObject({
+  stiffnessNewtonsPerMetre: Positive,
+  dampingNewtonSimSecondsPerMetre: Positive,
+});
+
+export type VehicleAntiRoll = InferOutput<typeof VehicleAntiRollSchema>;
+
+/**
+ * The brakes of the wheels that rest on the part, or of the track that runs round it: the most torque they hold those
+ * wheels back with together, with the pedal fully down and, where the part has a handbrake, with that on. A torque,
+ * not a deceleration, so the same brakes stop a laden build later.
+ */
+const VehicleBrakeSchema = strictObject({
+  torqueNewtonMetres: Positive,
+  handbrakeNewtonMetres: optional(Positive),
+});
+
+export type VehicleBrake = InferOutput<typeof VehicleBrakeSchema>;
+
+/** How one direction of a tyre grips: the friction it peaks at, the slip at which it does, and how far its tread yields. */
+const TyreAxisSchema = strictObject({
+  /** The largest force in this direction, as a multiple of the load pressing the tyre down. */
+  friction: Positive,
+  /**
+   * The slip at which the force peaks: for the way the tyre rolls, the share by which its surface runs faster or slower
+   * than the ground; across it, the tangent of the angle between where it points and where it travels.
+   */
+  peakSlip: Positive,
+  /**
+   * How far the tyre rolls or is pushed in this direction, in metres, before its force builds to most of what its slip
+   * asks: the tread yields that far before the contact slides. A standing tyre holds a slope by it
+   * (`src/core/vehicleTyres.ts`, `tyreCreep`).
+   */
+  relaxationMetres: Positive,
+});
+
+/**
+ * How a tyre grips the ground. Its force in each direction grows with its slip up to that direction's friction, and the
+ * two together stay within the ellipse those frictions make (`src/core/vehicleTyres.ts`, `tyreForce`).
+ */
+const VehicleTyreSchema = strictObject({
+  longitudinal: TyreAxisSchema,
+  lateral: TyreAxisSchema,
+});
+
+export type VehicleTyre = InferOutput<typeof VehicleTyreSchema>;
+
 /** Which part-provided site a placement is: the providing part's item, its site key, and the position it takes. */
 export const VehicleSiteRefSchema = strictObject({
   provider: Id,
   key: Id,
   position: optional(Id),
 });
+
+/**
+ * What an engine gives: its torque at each engine speed with the throttle fully open, and the drag of a closed
+ * throttle. The curve spans idle to redline, so every speed the engine runs at has a torque.
+ */
+const VehicleEngineSchema = pipe(
+  strictObject({
+    idleRevs: Positive,
+    redlineRevs: Positive,
+    /** Pairs of engine speed in revolutions a minute and torque in newton metres, by rising speed. */
+    torqueCurve: pipe(
+      array(tuple([Positive, NonNegative])),
+      minLength(2, 'needs at least two points'),
+      check((curve) => curve.every(([revs], index) => index === 0 || revs > curve[index - 1]![0]), 'speeds must rise'),
+    ),
+    /** The drag torque of a closed throttle at the redline in newton metres; it falls to nothing at idle. */
+    brakingNm: NonNegative,
+    /** How long the starter must be held to start a stalled engine, in simulation seconds. */
+    startSimSeconds: PositiveSimSeconds,
+    /** The liquid the engine burns, which every fuel tank of a vehicle it powers must take. */
+    fuel: Id,
+  }),
+  check(({ idleRevs, redlineRevs }) => idleRevs < redlineRevs, 'idle must be below the redline'),
+  check(
+    ({ idleRevs, redlineRevs, torqueCurve }) => torqueCurve[0]![0] <= idleRevs && torqueCurve.at(-1)![0] >= redlineRevs,
+    'the torque curve must span idle to the redline',
+  ),
+);
+
+export type VehicleEngine = InferOutput<typeof VehicleEngineSchema>;
+
+/** Forward ratios of engine turns to output turns, from the lowest gear, each lower than the one before. */
+const GearRatiosSchema = pipe(
+  array(Positive),
+  nonEmpty('needs at least one gear'),
+  check((ratios) => ratios.every((ratio, index) => index === 0 || ratio < ratios[index - 1]!), 'ratios must fall'),
+);
+
+/**
+ * A gearbox's gears and who shifts them. An `automatic` box picks its own gear and never stalls its engine. A `manual`
+ * box holds the gear the driver asks for behind a clutch that works itself (`src/core/vehicleDriveline.ts`,
+ * `Powertrain`).
+ */
+const VehicleGearboxSchema = variant('shift', [
+  strictObject({
+    shift: literal('automatic'),
+    ratios: GearRatiosSchema,
+    reverseRatio: Positive,
+    /** The share by which another gear's pull at the wheels must beat the current gear's before the box shifts to it. */
+    shiftMargin: NonNegative,
+  }),
+  strictObject({
+    shift: literal('manual'),
+    ratios: GearRatiosSchema,
+    reverseRatio: Positive,
+    /** How long a shift leaves the drive open before the gear takes it up, in simulation seconds. */
+    shiftSimSeconds: SimSeconds,
+    /**
+     * How long the clutch may slip under the throttle while the wheels would turn the engine below its idle, in
+     * simulation seconds, before the engine stalls.
+     */
+    slipSimSeconds: PositiveSimSeconds,
+  }),
+]);
+
+export type VehicleGearbox = InferOutput<typeof VehicleGearboxSchema>;
+
+/** The share of the drive each output of a part that divides it takes; the shares sum to one. */
+const VehicleSplitSchema = pipe(
+  record(Id, Fraction),
+  check((split) => Object.keys(split).length >= 2, 'needs at least two outputs'),
+  check(
+    (split) => Math.abs(Object.values(split).reduce((sum, share) => sum + share, 0) - 1) < 1e-9,
+    'shares must sum to 1',
+  ),
+);
+
+export type VehicleSplit = InferOutput<typeof VehicleSplitSchema>;
+
+/** Where a fitting takes its drive from: the fitting that feeds it, and which output of that fitting when it splits. */
+const VehicleDriveLinkSchema = strictObject({ from: Id, output: optional(Id) });
+
+export type VehicleDriveLink = InferOutput<typeof VehicleDriveLinkSchema>;
 
 /**
  * A change an item makes to an attribute or an effect while it is worn or wielded, so taking it off or out of the
@@ -821,6 +1042,8 @@ export const ItemSchema = strictObject({
   /** How the contents are found: loot and stock spawn them filled in this holder, up to `count` units. */
   packaging: optional(strictObject({ holder: Id, count: Cells })),
   wearable: optional(WearableSchema),
+  /** Worn on a fresh debug run when its slot is free. */
+  debugStartKit: optional(literal(true)),
   modifiers: optional(array(ItemModifierSchema)),
   figureModels: optional(
     array(
@@ -876,8 +1099,8 @@ export const ItemSchema = strictObject({
   book: optional(BookSchema),
   /** Held, the item casts this ability; the ability, not the item, is what the caster must know. */
   casting: optional(strictObject({ ability: Id })),
-  battery: optional(BatterySchema),
-  canister: optional(CanisterSchema),
+  consumable: optional(ConsumableSchema),
+  consumableSlot: optional(ConsumableSlotSchema),
   vessel: optional(VesselSchema),
   /** A working alarm clock: carried, it lets a sleep run to a chosen wake hour. */
   alarm: optional(literal(true)),
@@ -917,6 +1140,11 @@ export const ItemSchema = strictObject({
       look: strictObject({ color: Color, thickness: Positive }),
     }),
   ),
+  /**
+   * A power cable: paid out from one powered piece and connected at another whose straight-line gap it spans
+   * (`packages/deadvox/docs/electricity.md`, "Cable").
+   */
+  cable: optional(strictObject({ lengthMetres: Positive })),
   /** Its model (the `models` section); without one it's a bundle in a pile and a box in the hand. */
   model: optional(Id),
   /** A vehicle part: blueprints may fit it, and its model must export parts with baked collision. */
@@ -965,6 +1193,39 @@ export const ItemSchema = strictObject({
       ),
       /** The heaviest load a `lift` part raises; one rating, not a chart over reach. */
       ratedLoadKg: optional(Positive),
+      /** How a `power` part sounds while its vehicle is driven; without one the engine is silent. */
+      engineVoice: optional(EngineVoiceSchema),
+      /** How a `wheel` part's tyre sounds on the ground; without one the wheel is silent. */
+      tyreVoice: optional(TyreVoiceSchema),
+      /**
+       * How the part couples the wheels resting on it (`src/core/vehicleSuspension.ts`, `suspensionOf`). A wheel
+       * with no such part on its support chain hangs on its own spring.
+       */
+      suspension: optional(VehicleSuspensionSchema),
+      /** How the part resists the two wheels resting on it rolling against each other (`src/core/vehicleSuspension.ts`, `suspensionOf`). */
+      antiRoll: optional(VehicleAntiRollSchema),
+      /** How the part brakes what turns on it (`src/core/vehicleBrakes.ts`, `brakesOf`); a wheel on no such part is unbraked. */
+      brake: optional(VehicleBrakeSchema),
+      /** How a wheel or a track grips the ground; a `wheel` or `track` part has one, and no other part. */
+      tyre: optional(VehicleTyreSchema),
+      /** An engine's torque and speed range; only a `power` part has one (`src/core/vehicleDriveline.ts`, `drivePlanOf`). */
+      engine: optional(VehicleEngineSchema),
+      /** A gearbox's gears; only a `transmission` part has them. */
+      gearbox: optional(VehicleGearboxSchema),
+      /** The ratio a part gears the drive down by on its way to the wheels it carries; an axle, a strut or a sprocket has one. */
+      finalDrive: optional(Positive),
+      /** How a part that divides the drive shares it among its outputs, which the fittings fed from it name. */
+      split: optional(VehicleSplitSchema),
+      /**
+       * Whether a part that divides the drive turns its outputs together, as a transfer case with no differential does,
+       * instead of letting each turn at its own speed (`src/core/vehicleDriveline.ts`, `DriveCoupling`).
+       */
+      coupled: optional(vBoolean()),
+      /**
+       * The ratio a `transmission` part gears the drive behind it down by in its low range, which its driver puts in
+       * and out; a part without one has the one range (`src/core/vehicleDriveline.ts`, `Powertrain`).
+       */
+      lowRange: optional(pipe(number(), finite(), gtValue(1, 'must gear the drive down, so be above 1'))),
       /**
        * A cargo space: a block whose footprint is its one pocket (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**).
        * Its block is a fitting's `cargo` cells, whatever voxels its model is drawn in.
@@ -993,6 +1254,11 @@ const VehicleFittingSchema = strictObject({
   spin: optional(literal(true)),
   /** Every fitting it rests on; an authored structural choice, not inferred from contact. */
   supportedBy: array(Id),
+  /**
+   * The fitting that feeds it drive: a wheel is driven when links from the engine through a gearbox reach a part with a
+   * final drive that carries it. A strip of the chain, as a missing fitting, ends the drive there.
+   */
+  drive: optional(VehicleDriveLinkSchema),
   /** A factory cargo space's size in inventory cells along x, y and z; its pocket is z by x. */
   cargo: optional(tuple([Cells, Cells, Cells])),
   /** The `finishes` entry this copy of the part is painted when the vehicle spawns; the part owns it after. */
@@ -1003,6 +1269,11 @@ const VehicleFittingSchema = strictObject({
   site: optional(VehicleSiteRefSchema),
   /** The factory load-out: an item made into each of the part's stowage slot pockets, by slot id, when it spawns. */
   stowed: optional(record(Id, Id)),
+  /**
+   * How full each stowed vessel that leaves its factory holding liquid comes, by slot id, as shares of its capacity,
+   * inclusive; drawn per world and vehicle (`src/core/inventory.ts`, `Inventory.registerVehicle`).
+   */
+  stowedFill: optional(record(Id, range(Fraction))),
   /** The fitting with an opening that closes this part away: its contents are out of reach while that is shut. */
   behind: optional(Id),
 });

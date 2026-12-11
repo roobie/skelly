@@ -1225,7 +1225,7 @@
       },
       "corpse": {
         "figure": "player",
-        "outfit": "special_ops_uniform"
+        "worn": ["jacket", "cargo_pants", "rubber_boots", "stab_vest", "riot_helmet"]
       },
       "id": "gauntlet_dead_special_ops",
       "massKg": 16,
@@ -2525,6 +2525,150 @@
       ]
     },
     {
+      "anchors": {},
+      "id": "gauntlet_city_twin_shell",
+      "joins": [],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "ports": [],
+      "size": [18, 7, 16],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "gauntlet_city_twin_shell_walls",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "walls",
+          "size": [18, 7, 16],
+          "turn": 0
+        },
+        {
+          "at": [3, 2, 2],
+          "choices": [
+            {
+              "ref": {
+                "id": "gauntlet_city_window_n_clear",
+                "kind": "piece"
+              },
+              "weight": 3
+            },
+            {
+              "ref": {
+                "id": "gauntlet_city_window_n_broken",
+                "kind": "piece"
+              },
+              "weight": 2
+            },
+            {
+              "ref": {
+                "id": "gauntlet_city_window_n_boarded",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "front_west",
+          "size": [3, 3, 1],
+          "turn": 0
+        },
+        {
+          "at": [7, 2, 2],
+          "choices": [
+            {
+              "ref": {
+                "id": "gauntlet_city_window_n_clear",
+                "kind": "piece"
+              },
+              "weight": 3
+            },
+            {
+              "ref": {
+                "id": "gauntlet_city_window_n_broken",
+                "kind": "piece"
+              },
+              "weight": 2
+            },
+            {
+              "ref": {
+                "id": "gauntlet_city_window_n_boarded",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "front_east",
+          "size": [3, 3, 1],
+          "turn": 0
+        },
+        {
+          "at": [5, 2, 15],
+          "choices": [
+            {
+              "ref": {
+                "id": "gauntlet_city_window_s_clear",
+                "kind": "piece"
+              },
+              "weight": 3
+            },
+            {
+              "ref": {
+                "id": "gauntlet_city_window_s_broken",
+                "kind": "piece"
+              },
+              "weight": 2
+            },
+            {
+              "ref": {
+                "id": "gauntlet_city_window_s_boarded",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "back_west",
+          "size": [3, 3, 1],
+          "turn": 0
+        },
+        {
+          "at": [8, 2, 15],
+          "choices": [
+            {
+              "ref": {
+                "id": "gauntlet_city_window_s_clear",
+                "kind": "piece"
+              },
+              "weight": 3
+            },
+            {
+              "ref": {
+                "id": "gauntlet_city_window_s_broken",
+                "kind": "piece"
+              },
+              "weight": 2
+            },
+            {
+              "ref": {
+                "id": "gauntlet_city_window_s_boarded",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "back_east",
+          "size": [3, 3, 1],
+          "turn": 0
+        }
+      ]
+    },
+    {
       "access": {
         "entrance": [8, 1, 8],
         "ground": "floor_0",
@@ -2573,6 +2717,7 @@
       "id": "gauntlet_city_2",
       "joins": [],
       "lootContext": {
+        "abundance": 0.75,
         "tier": "Tier1",
         "usage": ["Residential"]
       },
@@ -2976,6 +3121,7 @@
       "id": "gauntlet_city_3",
       "joins": [],
       "lootContext": {
+        "abundance": 0.75,
         "tier": "Tier1",
         "usage": ["Residential"]
       },
@@ -3459,6 +3605,7 @@
       "id": "gauntlet_city_1",
       "joins": [],
       "lootContext": {
+        "abundance": 0.75,
         "tier": "Tier1",
         "usage": ["Residential"]
       },
@@ -3751,6 +3898,7 @@
       "id": "gauntlet_city_1_cellar",
       "joins": [],
       "lootContext": {
+        "abundance": 0.75,
         "tier": "Tier1",
         "usage": ["Residential"]
       },
@@ -4162,7 +4310,7 @@
           "kind": "standing"
         },
         "street": {
-          "at": [8, 9, 1],
+          "at": [12, 9, 1],
           "kind": "standing"
         },
         "upper": {
@@ -4177,6 +4325,7 @@
       "id": "gauntlet_city_2_cellar",
       "joins": [],
       "lootContext": {
+        "abundance": 0.75,
         "tier": "Tier1",
         "usage": ["Residential"]
       },
@@ -4203,7 +4352,7 @@
           "choices": [
             {
               "ref": {
-                "id": "gauntlet_city_shell",
+                "id": "gauntlet_city_twin_shell",
                 "kind": "assembly"
               },
               "weight": 1
@@ -4214,7 +4363,7 @@
           "turn": 0
         },
         {
-          "at": [7, 9, 2],
+          "at": [11, 9, 2],
           "choices": [
             {
               "ref": {
@@ -4248,35 +4397,35 @@
           "choices": [
             {
               "ref": {
-                "id": "gauntlet_city_lower_meal",
+                "id": "gauntlet_city_spandrel_meal",
                 "kind": "piece"
               },
               "weight": 3
             },
             {
               "ref": {
-                "id": "gauntlet_city_lower_packed",
+                "id": "gauntlet_city_spandrel_packed",
                 "kind": "piece"
               },
               "weight": 3
             },
             {
               "ref": {
-                "id": "gauntlet_city_lower_failed_barricade",
+                "id": "gauntlet_city_spandrel_failed_barricade",
                 "kind": "piece"
               },
               "weight": 2
             },
             {
               "ref": {
-                "id": "gauntlet_city_lower_searched",
+                "id": "gauntlet_city_spandrel_searched",
                 "kind": "piece"
               },
               "weight": 2
             },
             {
               "ref": {
-                "id": "gauntlet_city_lower_calm",
+                "id": "gauntlet_city_spandrel_calm",
                 "kind": "piece"
               },
               "weight": 2
@@ -4287,7 +4436,7 @@
           "turn": 0
         },
         {
-          "at": [1, 9, 5],
+          "at": [1, 9, 4],
           "choices": [
             {
               "ref": {
@@ -4298,7 +4447,7 @@
             }
           ],
           "id": "stairs",
-          "size": [11, 8, 2],
+          "size": [11, 8, 3],
           "turn": 0
         },
         {
@@ -4601,35 +4750,35 @@
           "choices": [
             {
               "ref": {
-                "id": "gauntlet_yard_open",
+                "id": "gauntlet_yard_open_mirrored",
                 "kind": "piece"
               },
               "weight": 1
             },
             {
               "ref": {
-                "id": "gauntlet_yard_shrubs",
+                "id": "gauntlet_yard_shrubs_mirrored",
                 "kind": "piece"
               },
               "weight": 3
             },
             {
               "ref": {
-                "id": "gauntlet_yard_tarp",
+                "id": "gauntlet_yard_tarp_mirrored",
                 "kind": "piece"
               },
               "weight": 1
             },
             {
               "ref": {
-                "id": "gauntlet_yard_fenced",
+                "id": "gauntlet_yard_fenced_mirrored",
                 "kind": "piece"
               },
               "weight": 2
             },
             {
               "ref": {
-                "id": "gauntlet_yard_overgrown",
+                "id": "gauntlet_yard_overgrown_mirrored",
                 "kind": "piece"
               },
               "weight": 2
@@ -4691,7 +4840,7 @@
           "kind": "standing"
         },
         "street": {
-          "at": [8, 9, 1],
+          "at": [12, 9, 1],
           "kind": "standing"
         },
         "upper": {
@@ -4706,6 +4855,7 @@
       "id": "gauntlet_city_3_cellar",
       "joins": [],
       "lootContext": {
+        "abundance": 0.75,
         "tier": "Tier1",
         "usage": ["Residential"]
       },
@@ -4732,7 +4882,7 @@
           "choices": [
             {
               "ref": {
-                "id": "gauntlet_city_shell",
+                "id": "gauntlet_city_twin_shell",
                 "kind": "assembly"
               },
               "weight": 1
@@ -4743,7 +4893,7 @@
           "turn": 0
         },
         {
-          "at": [7, 9, 2],
+          "at": [11, 9, 2],
           "choices": [
             {
               "ref": {
@@ -4777,35 +4927,35 @@
           "choices": [
             {
               "ref": {
-                "id": "gauntlet_city_lower_meal",
+                "id": "gauntlet_city_spandrel_meal",
                 "kind": "piece"
               },
               "weight": 3
             },
             {
               "ref": {
-                "id": "gauntlet_city_lower_packed",
+                "id": "gauntlet_city_spandrel_packed",
                 "kind": "piece"
               },
               "weight": 3
             },
             {
               "ref": {
-                "id": "gauntlet_city_lower_failed_barricade",
+                "id": "gauntlet_city_spandrel_failed_barricade",
                 "kind": "piece"
               },
               "weight": 2
             },
             {
               "ref": {
-                "id": "gauntlet_city_lower_searched",
+                "id": "gauntlet_city_spandrel_searched",
                 "kind": "piece"
               },
               "weight": 2
             },
             {
               "ref": {
-                "id": "gauntlet_city_lower_calm",
+                "id": "gauntlet_city_spandrel_calm",
                 "kind": "piece"
               },
               "weight": 2
@@ -4816,7 +4966,7 @@
           "turn": 0
         },
         {
-          "at": [1, 9, 5],
+          "at": [1, 9, 4],
           "choices": [
             {
               "ref": {
@@ -4827,7 +4977,7 @@
             }
           ],
           "id": "stairs",
-          "size": [11, 8, 2],
+          "size": [11, 8, 3],
           "turn": 0
         },
         {
@@ -5205,35 +5355,35 @@
           "choices": [
             {
               "ref": {
-                "id": "gauntlet_yard_open",
+                "id": "gauntlet_yard_open_mirrored",
                 "kind": "piece"
               },
               "weight": 1
             },
             {
               "ref": {
-                "id": "gauntlet_yard_shrubs",
+                "id": "gauntlet_yard_shrubs_mirrored",
                 "kind": "piece"
               },
               "weight": 3
             },
             {
               "ref": {
-                "id": "gauntlet_yard_tarp",
+                "id": "gauntlet_yard_tarp_mirrored",
                 "kind": "piece"
               },
               "weight": 1
             },
             {
               "ref": {
-                "id": "gauntlet_yard_fenced",
+                "id": "gauntlet_yard_fenced_mirrored",
                 "kind": "piece"
               },
               "weight": 2
             },
             {
               "ref": {
-                "id": "gauntlet_yard_overgrown",
+                "id": "gauntlet_yard_overgrown_mirrored",
                 "kind": "piece"
               },
               "weight": 2
@@ -5293,6 +5443,7 @@
       "id": "gauntlet_city_cellar_secret",
       "joins": [],
       "lootContext": {
+        "abundance": 0.75,
         "tier": "Tier1",
         "usage": ["Residential"]
       },
@@ -11372,6 +11523,7 @@
       "id": "gauntlet_city_villa",
       "joins": [],
       "lootContext": {
+        "abundance": 0.75,
         "tier": "Tier1",
         "usage": ["Residential"]
       },
@@ -11682,7 +11834,7 @@
             }
           ],
           "id": "front_bedroom",
-          "size": [7, 7, 5],
+          "size": [7, 6, 5],
           "turn": 0
         },
         {
@@ -12290,6 +12442,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -12552,6 +12708,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -12816,6 +12976,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -13089,6 +13253,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -13147,8 +13315,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -13161,8 +13329,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -13252,8 +13420,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -13266,8 +13434,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -13360,6 +13528,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -13620,6 +13792,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -13884,6 +14060,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -14147,6 +14327,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -14419,6 +14603,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -14685,6 +14873,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -14743,8 +14935,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -14757,8 +14949,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -14848,8 +15040,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -14862,8 +15054,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -14956,6 +15148,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -15216,6 +15412,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -15480,6 +15680,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -15743,6 +15947,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -16016,6 +16224,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -16074,8 +16286,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -16088,8 +16300,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -16179,8 +16391,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -16193,8 +16405,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -16287,6 +16499,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -16439,7 +16655,7 @@
             "RASSSSAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "SSAAAAAARRRRRR"
           ],
           [
@@ -16453,7 +16669,7 @@
             "RASSSSAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "SSAAAAAARRRRRR"
           ],
           [
@@ -16467,7 +16683,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16481,7 +16697,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16495,7 +16711,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16509,7 +16725,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16523,7 +16739,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ]
         ]
@@ -16547,6 +16763,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -16703,7 +16923,7 @@
             "RSASSSSSRRRRRR",
             "...........RRR",
             "...........RRR",
-            "SSRSSSSARRRRRR",
+            "SSASSSSARRRRRR",
             "SSAAAAAARRRRRR"
           ],
           [
@@ -16717,7 +16937,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "SSRSSSSARRRRRR",
+            "SSASSSSARRRRRR",
             "SSAAAAAARRRRRR"
           ],
           [
@@ -16731,7 +16951,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16745,7 +16965,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16759,7 +16979,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16773,7 +16993,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16787,7 +17007,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ]
         ]
@@ -16811,6 +17031,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -16975,7 +17199,7 @@
             "RASSSSSSRRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARASSSSRRRRRR",
+            "AAAASSSSRRRRRR",
             "SSSSSSSSRRRRRR"
           ],
           [
@@ -16989,7 +17213,7 @@
             "RASSSASSRRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "SSSSAAAARRRRRR"
           ],
           [
@@ -17003,7 +17227,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17017,7 +17241,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17031,7 +17255,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17045,7 +17269,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17059,7 +17283,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ]
         ]
@@ -17083,6 +17307,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -17142,8 +17370,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -17156,8 +17384,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -17247,8 +17475,8 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "SSRAAAAARRRRRR",
-            "SSAAAASSRRRRRR"
+            "AASSAAAARRRRRR",
+            "AASSAASSRRRRRR"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -17261,8 +17489,8 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "SSRAAAAARRRRRR",
-            "SSAAAASSRRRRRR"
+            "AASSAAAARRRRRR",
+            "AASSAASSRRRRRR"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -17275,7 +17503,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17289,7 +17517,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17303,7 +17531,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17317,7 +17545,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17331,7 +17559,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ]
         ]
@@ -17355,6 +17583,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -17615,6 +17847,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -17879,6 +18115,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -18142,6 +18382,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -18414,6 +18658,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -18680,6 +18928,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -18738,8 +18990,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -18752,8 +19004,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -18843,8 +19095,8 @@
             "RAAAAAAARRRRRR",
             "RRRRRRRRRRRRRR",
             "RRRRRRRRRRRRRR",
-            "SSAAAAAARRRRRR",
-            "SSAAAASSRRRRRR"
+            "AASSAAAARRRRRR",
+            "AASSAASSRRRRRR"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -18857,8 +19109,8 @@
             "RAAAAAAARRRRRR",
             "RRRRRRRRRRRRRR",
             "RRRRRRRRRRRRRR",
-            "SSAAAAAARRRRRR",
-            "SSAAAASSRRRRRR"
+            "AASSAAAARRRRRR",
+            "AASSAASSRRRRRR"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -18951,6 +19203,1361 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
+        "P": {
+          "facing": "e",
+          "fixed": true,
+          "furniture": "downspout"
+        },
+        "Z": {
+          "chance": 0.80000000000000004,
+          "spawn": "shambler"
+        },
+        "a": {
+          "furniture": "crate",
+          "loot": "junk"
+        },
+        "b": {
+          "fixed": true,
+          "furniture": "kitchen_cupboard",
+          "loot": "kitchen_cupboard"
+        },
+        "c": {
+          "facing": "s",
+          "furniture": "chair"
+        },
+        "p": {
+          "material": "floor",
+          "role": "interior_floor"
+        }
+      },
+      "ports": [],
+      "size": [14, 7, 12],
+      "style": "brick_townhouse"
+    },
+    {
+      "anchors": {},
+      "id": "gauntlet_city_spandrel_meal",
+      "layers": [
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".cbbb.........",
+          "..bbbd........",
+          "..............",
+          "..............",
+          "..............",
+          "aa............"
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".cbbb.........",
+          "..bbbd........",
+          "..............",
+          "..............",
+          "..............",
+          "aa............"
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RSSSSAAA......",
+            "RASSSSAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "SSAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RSSSSAAA......",
+            "RASSSSAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "SSAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ]
+        ]
+      },
+      "palette": {
+        "#": {
+          "material": "facade",
+          "role": "shell"
+        },
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "=": {
+          "material": "footing",
+          "role": "support"
+        },
+        "D": {
+          "furniture": "wood_door"
+        },
+        "H": {
+          "facing": "e",
+          "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
+        "P": {
+          "facing": "e",
+          "fixed": true,
+          "furniture": "downspout"
+        },
+        "Z": {
+          "chance": 0.80000000000000004,
+          "spawn": "shambler"
+        },
+        "a": {
+          "fixed": true,
+          "furniture": "kitchen_cupboard",
+          "loot": "gauntlet_home_kitchen"
+        },
+        "b": {
+          "furniture": "desk",
+          "loot": "desk"
+        },
+        "c": {
+          "facing": "e",
+          "furniture": "chair"
+        },
+        "d": {
+          "furniture": "chair"
+        },
+        "p": {
+          "material": "floor",
+          "role": "interior_floor"
+        }
+      },
+      "ports": [],
+      "size": [14, 7, 12],
+      "style": "brick_townhouse"
+    },
+    {
+      "anchors": {},
+      "id": "gauntlet_city_spandrel_packed",
+      "layers": [
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "......dd......",
+          "......dd......",
+          "..............",
+          "..............",
+          "..ccbbbb......",
+          "aaccbbbb......"
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "......dd......",
+          "......dd......",
+          "..............",
+          "..............",
+          "..cc..........",
+          "aacc.........."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "aa............"
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "aa............"
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAASS......",
+            "RAAAAASS......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AASSSSSS......",
+            "SSSSSSSS......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAASS......",
+            "RAAAAASS......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AASSAAAA......",
+            "SSSSAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "SSAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "SSAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ]
+        ]
+      },
+      "palette": {
+        "#": {
+          "material": "facade",
+          "role": "shell"
+        },
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "=": {
+          "material": "footing",
+          "role": "support"
+        },
+        "D": {
+          "furniture": "wood_door"
+        },
+        "H": {
+          "facing": "e",
+          "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
+        "P": {
+          "facing": "e",
+          "fixed": true,
+          "furniture": "downspout"
+        },
+        "Z": {
+          "chance": 0.80000000000000004,
+          "spawn": "shambler"
+        },
+        "a": {
+          "furniture": "wardrobe",
+          "loot": "gauntlet_home_wardrobe"
+        },
+        "b": {
+          "facing": "e",
+          "furniture": "bed"
+        },
+        "c": {
+          "furniture": "crate",
+          "loot": "gauntlet_packed_bag"
+        },
+        "d": {
+          "furniture": "crate",
+          "loot": "gauntlet_packed_bag"
+        },
+        "p": {
+          "material": "floor",
+          "role": "interior_floor"
+        }
+      },
+      "ports": [],
+      "size": [14, 7, 12],
+      "style": "brick_townhouse"
+    },
+    {
+      "aftermath": ["messy"],
+      "anchors": {},
+      "id": "gauntlet_city_spandrel_failed_barricade",
+      "layers": [
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".Z..........Z.",
+          ".c.aaaad......",
+          ".c.aaaad......",
+          "..............",
+          "..............",
+          "ee.bbbb.......",
+          "ee............"
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "ee.bbbb.......",
+          "ee............"
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RSASSSSS......",
+            "RSASSSSS......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "SSASSSSA......",
+            "SSAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "SSASSSSA......",
+            "SSAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ]
+        ]
+      },
+      "palette": {
+        "#": {
+          "material": "facade",
+          "role": "shell"
+        },
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "=": {
+          "material": "footing",
+          "role": "support"
+        },
+        "D": {
+          "furniture": "wood_door"
+        },
+        "H": {
+          "facing": "e",
+          "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
+        "P": {
+          "facing": "e",
+          "fixed": true,
+          "furniture": "downspout"
+        },
+        "Z": {
+          "chance": 0.80000000000000004,
+          "spawn": "shambler"
+        },
+        "a": {
+          "facing": "e",
+          "furniture": "wardrobe",
+          "loot": "wardrobe",
+          "tip": "back"
+        },
+        "b": {
+          "furniture": "shelf",
+          "loot": "shelf",
+          "tip": "left"
+        },
+        "c": {
+          "furniture": "chair",
+          "tip": "back"
+        },
+        "d": {
+          "facing": "e",
+          "furniture": "chair",
+          "tip": "left"
+        },
+        "e": {
+          "furniture": "crate",
+          "loot": "junk"
+        },
+        "p": {
+          "material": "floor",
+          "role": "interior_floor"
+        }
+      },
+      "ports": [],
+      "size": [14, 7, 12],
+      "style": "brick_townhouse"
+    },
+    {
+      "aftermath": ["messy"],
+      "anchors": {},
+      "id": "gauntlet_city_spandrel_searched",
+      "layers": [
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..dddecc......",
+          "..dddecc......",
+          "..............",
+          "..............",
+          "....bbbb......",
+          "aaaabbbb......"
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..ddd.cc......",
+          "..ddd.cc......",
+          "..............",
+          "..............",
+          "..............",
+          "aaaa.........."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RASSSSSS......",
+            "RASSSSSS......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAASSSS......",
+            "SSSSSSSS......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RASSSASS......",
+            "RASSSASS......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "SSSSAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ]
+        ]
+      },
+      "palette": {
+        "#": {
+          "material": "facade",
+          "role": "shell"
+        },
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "=": {
+          "material": "footing",
+          "role": "support"
+        },
+        "D": {
+          "furniture": "wood_door"
+        },
+        "H": {
+          "facing": "e",
+          "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
+        "P": {
+          "facing": "e",
+          "fixed": true,
+          "furniture": "downspout"
+        },
+        "Z": {
+          "chance": 0.80000000000000004,
+          "spawn": "shambler"
+        },
+        "a": {
+          "furniture": "wardrobe",
+          "loot": "gauntlet_searched",
+          "tip": "left"
+        },
+        "b": {
+          "facing": "e",
+          "furniture": "shelf",
+          "loot": "shelf",
+          "tip": "back"
+        },
+        "c": {
+          "furniture": "crate",
+          "loot": "junk",
+          "tip": "top"
+        },
+        "d": {
+          "furniture": "desk",
+          "loot": "gauntlet_searched"
+        },
+        "e": {
+          "facing": "e",
+          "furniture": "chair",
+          "tip": "left"
+        },
+        "p": {
+          "material": "floor",
+          "role": "interior_floor"
+        }
+      },
+      "ports": [],
+      "size": [14, 7, 12],
+      "style": "brick_townhouse"
+    },
+    {
+      "anchors": {},
+      "id": "gauntlet_city_spandrel_calm",
+      "layers": [
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "......c.......",
+          "..............",
+          "..............",
+          "..............",
+          "..aa..........",
+          "..aa..bb......"
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "......c.......",
+          "..............",
+          "..............",
+          "..............",
+          "..aa..........",
+          "..aa..bb......"
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ],
+        [
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          "..............",
+          ".............."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAASA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AASSAAAA......",
+            "AASSAASS......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAASA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AASSAAAA......",
+            "AASSAASS......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ],
+          [
+            "RRRRRRRRRRRRRR",
+            "...........RRR",
+            "...........RRR",
+            "...........RRR",
+            "RRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRR",
+            "RAAAAAAA......",
+            "RAAAAAAA......",
+            "RRRRRRRR......",
+            "RRRRRRRR......",
+            "AAAAAAAA......",
+            "AAAAAAAA......"
+          ]
+        ]
+      },
+      "palette": {
+        "#": {
+          "material": "facade",
+          "role": "shell"
+        },
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "=": {
+          "material": "footing",
+          "role": "support"
+        },
+        "D": {
+          "furniture": "wood_door"
+        },
+        "H": {
+          "facing": "e",
+          "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -19515,6 +21122,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -19643,7 +21254,7 @@
           "#..............#..",
           "#..............#..",
           "#..............#..",
-          "################P."
+          "#####LLLLLL#####P."
         ],
         [
           "..................",
@@ -19817,6 +21428,317 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
+        "P": {
+          "facing": "e",
+          "fixed": true,
+          "furniture": "downspout"
+        },
+        "Z": {
+          "chance": 0.80000000000000004,
+          "spawn": "shambler"
+        },
+        "p": {
+          "material": "floor",
+          "role": "interior_floor"
+        }
+      },
+      "ports": [],
+      "size": [18, 7, 16],
+      "style": "brick_townhouse"
+    },
+    {
+      "anchors": {},
+      "id": "gauntlet_city_twin_shell_walls",
+      "layers": [
+        [
+          "..................",
+          "..................",
+          "###########..###P.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#H.",
+          "#..............#H.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "################P."
+        ],
+        [
+          "..................",
+          "..................",
+          "###########..###P.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#H.",
+          "#..............#H.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "################P."
+        ],
+        [
+          "..................",
+          "..................",
+          "###...#...#..###P.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#H.",
+          "#..............#H.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#####......#####P."
+        ],
+        [
+          "..................",
+          "..................",
+          "###...#...#..###P.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#H.",
+          "#..............#H.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#####......#####P."
+        ],
+        [
+          "..................",
+          "..................",
+          "###...#...######P.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#H.",
+          "#..............#H.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#####......#####P."
+        ],
+        [
+          "..................",
+          "..................",
+          "################P.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#H.",
+          "#..............#H.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#####LLLLLL#####P."
+        ],
+        [
+          "..................",
+          "..................",
+          "################P.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "#..............#H.",
+          "#..............#H.",
+          "#..............#..",
+          "#..............#..",
+          "#..............#..",
+          "################P."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            "..................",
+            "..................",
+            "SSSSSSSSSSS..SSSSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SSA",
+            "S..............SSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "SSSSSSSSSSSSSSSSSA"
+          ],
+          [
+            "..................",
+            "..................",
+            "SSSSSSSSSSS..SSSSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SSA",
+            "S..............SSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "SSSSSSSSSSSSSSSSSA"
+          ],
+          [
+            "..................",
+            "..................",
+            "SSS...S...S..SSSSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SSA",
+            "S..............SSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "SSSSS......SSSSSSA"
+          ],
+          [
+            "..................",
+            "..................",
+            "SSS...S...S..SSSSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SSA",
+            "S..............SSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "SSSSS......SSSSSSA"
+          ],
+          [
+            "..................",
+            "..................",
+            "SSS...S...SSSSSSSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SSA",
+            "S..............SSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "SSSSS......SSSSSSA"
+          ],
+          [
+            "..................",
+            "..................",
+            "SSSSSSSSSSSSSSSSSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SSA",
+            "S..............SSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "SSSSSSSSSSSSSSSSSA"
+          ],
+          [
+            "..................",
+            "..................",
+            "SSSSSSSSSSSSSSSSSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SSA",
+            "S..............SSA",
+            "S..............SAA",
+            "S..............SAA",
+            "S..............SAA",
+            "SSSSSSSSSSSSSSSSSA"
+          ]
+        ]
+      },
+      "palette": {
+        "#": {
+          "material": "facade",
+          "role": "shell"
+        },
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "=": {
+          "material": "footing",
+          "role": "support"
+        },
+        "D": {
+          "furniture": "wood_door"
+        },
+        "H": {
+          "facing": "e",
+          "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -19946,7 +21868,7 @@
           "#..............#..",
           "#..............#..",
           "#..............#..",
-          "################P."
+          "#####LLLLLL#####P."
         ],
         [
           "..................",
@@ -20121,6 +22043,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -20208,6 +22134,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -20286,6 +22216,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -20366,6 +22300,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -20433,6 +22371,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -20499,6 +22441,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -20627,6 +22573,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "O": {
           "facing": "e",
@@ -20769,6 +22719,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "O": {
           "facing": "e",
           "fixed": true,
@@ -20909,6 +22863,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "O": {
           "facing": "e",
@@ -21051,6 +23009,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "O": {
           "facing": "e",
           "fixed": true,
@@ -21131,6 +23093,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -21153,14 +23119,14 @@
       "anchors": {},
       "id": "gauntlet_city_stairs_open",
       "layers": [
-        ["..p........", "..p........"],
-        ["...p.......", "...p......."],
-        ["....p......", "....p......"],
-        [".....p.....", ".....p....."],
-        ["......p....", "......p...."],
-        [".......p...", ".......p..."],
-        ["........p..", "........p.."],
-        [".........pp", ".........pp"]
+        ["..iiiiiii..", "..p........", "..p........"],
+        ["...iiiiii..", "...p.......", "...p......."],
+        ["....iiiii..", "....p......", "....p......"],
+        [".....iiii..", ".....p.....", ".....p....."],
+        ["......iii..", "......p....", "......p...."],
+        [".......ii..", ".......p...", ".......p..."],
+        ["........i..", "........p..", "........p.."],
+        ["-----------", ".........pp", ".........pp"]
       ],
       "lootContext": {
         "tier": "Tier1",
@@ -21168,20 +23134,24 @@
       },
       "ownership": {
         "layers": [
-          ["RRSRRRRRRRR", "RRSRRRRRRRR"],
-          ["RRRSRRRRRRR", "RRRSRRRRRRR"],
-          ["RRRRSRRRRRR", "RRRRSRRRRRR"],
-          ["RRRRRSRRRRR", "RRRRRSRRRRR"],
-          ["RRRRRRSRRRR", "RRRRRRSRRRR"],
-          ["RRRRRRRSRRR", "RRRRRRRSRRR"],
-          ["RRRRRRRRSRR", "RRRRRRRRSRR"],
-          ["RRRRRRRRRSS", "RRRRRRRRRSS"]
+          ["RRSSSSSSSRR", "RRSRRRRRRRR", "RRSRRRRRRRR"],
+          ["RRRSSSSSSRR", "RRRSRRRRRRR", "RRRSRRRRRRR"],
+          ["RRRRSSSSSRR", "RRRRSRRRRRR", "RRRRSRRRRRR"],
+          ["RRRRRSSSSRR", "RRRRRSRRRRR", "RRRRRSRRRRR"],
+          ["RRRRRRSSSRR", "RRRRRRSRRRR", "RRRRRRSRRRR"],
+          ["RRRRRRRSSRR", "RRRRRRRSRRR", "RRRRRRRSRRR"],
+          ["RRRRRRRRSRR", "RRRRRRRRSRR", "RRRRRRRRSRR"],
+          ["...........", "RRRRRRRRRSS", "RRRRRRRRRSS"]
         ]
       },
       "palette": {
         "#": {
           "material": "facade",
           "role": "shell"
+        },
+        "-": {
+          "material": "opening",
+          "role": "opening"
         },
         ".": {
           "material": "opening",
@@ -21198,6 +23168,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -21207,13 +23181,17 @@
           "chance": 0.80000000000000004,
           "spawn": "shambler"
         },
+        "i": {
+          "material": "partition",
+          "role": "interior_wall"
+        },
         "p": {
           "material": "floor",
           "role": "interior_floor"
         }
       },
       "ports": [],
-      "size": [11, 8, 2],
+      "size": [11, 8, 3],
       "style": "brick_townhouse"
     },
     {
@@ -21262,6 +23240,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -21604,7 +23586,7 @@
             {
               "count": 1,
               "fitted": {
-                "canister": "gas_canister"
+                "consumable": "gas_canister"
               },
               "item": "blowtorch"
             },
@@ -22215,6 +24197,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -22484,6 +24470,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -22763,6 +24753,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -23028,6 +25022,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -23295,6 +25293,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -23571,6 +25573,10 @@
           "facing": "e",
           "furniture": "ladder"
         },
+        "L": {
+          "material": "joists",
+          "role": "support"
+        },
         "P": {
           "facing": "e",
           "fixed": true,
@@ -23632,8 +25638,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -23646,8 +25652,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -23737,8 +25743,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRAAAA",
@@ -23751,8 +25757,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRAAAA",
@@ -23845,6 +25851,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -24001,7 +26011,7 @@
             "RRSSSSSS......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRSSSS......",
+            "RRAASSSS......",
             "SSSSSSSS......"
           ],
           [
@@ -24015,7 +26025,7 @@
             "RRSSSASS......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "SSSSAAAA......"
           ],
           [
@@ -24029,7 +26039,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -24043,7 +26053,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -24057,7 +26067,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -24071,7 +26081,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -24085,7 +26095,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ]
         ]
@@ -24109,6 +26119,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -24168,8 +26182,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -24182,8 +26196,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -24273,8 +26287,8 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSRRAAAA......",
-            "SSAAAASS......"
+            "RRSSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -24287,8 +26301,8 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSRRAAAA......",
-            "SSAAAASS......"
+            "RRSSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -24301,7 +26315,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -24315,7 +26329,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -24329,7 +26343,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -24343,7 +26357,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -24357,7 +26371,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ]
         ]
@@ -24381,6 +26395,10 @@
         "H": {
           "facing": "e",
           "furniture": "ladder"
+        },
+        "L": {
+          "material": "joists",
+          "role": "support"
         },
         "P": {
           "facing": "e",
@@ -25045,6 +27063,187 @@
           ["AAASSRRRRRRAASSAAA", "AAASSRRRRRRAASSAAA"],
           ["AAASSRRRRRRAASSAAA", "AAASSRRRRRRAASSAAA"],
           ["AAAAARRRRRRAAAAAAA", "AAAAARRRRRRAAAAAAA"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "G": {
+          "material": "tall_grass",
+          "role": "trim"
+        },
+        "S": {
+          "furniture": "shrub_tall"
+        },
+        "w": {
+          "furniture": "weed_tuft"
+        }
+      },
+      "ports": [],
+      "size": [18, 4, 2],
+      "style": "brick_townhouse"
+    },
+    {
+      "anchors": {},
+      "id": "gauntlet_yard_open_mirrored",
+      "layers": [
+        ["..................", ".................."],
+        ["..................", ".................."],
+        ["..................", ".................."],
+        ["..................", ".................."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ownership": {
+        "layers": [
+          ["AAAAAAARRRRRRAAAAA", "AAAAAAARRRRRRAAAAA"],
+          ["AAAAAAARRRRRRAAAAA", "AAAAAAARRRRRRAAAAA"],
+          ["AAAAAAARRRRRRAAAAA", "AAAAAAARRRRRRAAAAA"],
+          ["AAAAAAARRRRRRAAAAA", "AAAAAAARRRRRRAAAAA"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        }
+      },
+      "ports": [],
+      "size": [18, 4, 2],
+      "style": "brick_townhouse"
+    },
+    {
+      "anchors": {},
+      "id": "gauntlet_yard_shrubs_mirrored",
+      "layers": [
+        ["...BBB........BBB.", "...BBB........BBB."],
+        ["...BBB........BBB.", "...BBB........BBB."],
+        ["..................", ".................."],
+        ["..................", ".................."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ownership": {
+        "layers": [
+          ["AAASSSARRRRRRASSSA", "AAASSSARRRRRRASSSA"],
+          ["AAASSSARRRRRRASSSA", "AAASSSARRRRRRASSSA"],
+          ["AAAAAAARRRRRRAAAAA", "AAAAAAARRRRRRAAAAA"],
+          ["AAAAAAARRRRRRAAAAA", "AAAAAAARRRRRRAAAAA"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "B": {
+          "furniture": "gauntlet_yard_shrub"
+        }
+      },
+      "ports": [],
+      "size": [18, 4, 2],
+      "style": "brick_townhouse"
+    },
+    {
+      "anchors": {},
+      "id": "gauntlet_yard_tarp_mirrored",
+      "layers": [
+        ["...ttt............", "...ttt............"],
+        ["..................", ".................."],
+        ["..................", ".................."],
+        ["..................", ".................."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ownership": {
+        "layers": [
+          ["AAASSSARRRRRRAAAAA", "AAASSSARRRRRRAAAAA"],
+          ["AAAAAAARRRRRRAAAAA", "AAAAAAARRRRRRAAAAA"],
+          ["AAAAAAARRRRRRAAAAA", "AAAAAAARRRRRRAAAAA"],
+          ["AAAAAAARRRRRRAAAAA", "AAAAAAARRRRRRAAAAA"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "t": {
+          "furniture": "tarp"
+        }
+      },
+      "ports": [],
+      "size": [18, 4, 2],
+      "style": "brick_townhouse"
+    },
+    {
+      "anchors": {},
+      "id": "gauntlet_yard_fenced_mirrored",
+      "layers": [
+        ["..FFFF........BBB.", "..iiii........BBB."],
+        ["..FFFF........BBB.", "..iiii........BBB."],
+        ["..FFFF............", ".................."],
+        ["..................", ".................."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ownership": {
+        "layers": [
+          ["AASSSSARRRRRRASSSA", "AASSSSARRRRRRASSSA"],
+          ["AASSSSARRRRRRASSSA", "AASSSSARRRRRRASSSA"],
+          ["AASSSSARRRRRRAAAAA", "AAAAAAARRRRRRAAAAA"],
+          ["AAAAAAARRRRRRAAAAA", "AAAAAAARRRRRRAAAAA"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "B": {
+          "furniture": "gauntlet_yard_shrub"
+        },
+        "F": {
+          "furniture": "gauntlet_yard_fence"
+        },
+        "i": {
+          "furniture": "creeper_strip"
+        }
+      },
+      "ports": [],
+      "size": [18, 4, 2],
+      "style": "brick_townhouse"
+    },
+    {
+      "aftermath": ["dilapidated"],
+      "anchors": {},
+      "id": "gauntlet_yard_overgrown_mirrored",
+      "layers": [
+        ["GGGSSGw......SSGGG", "GwGSSwG......SSwGG"],
+        ["...SS........SS...", "...SS........SS..."],
+        ["...SS........SS...", "...SS........SS..."],
+        ["..................", ".................."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ownership": {
+        "layers": [
+          ["SSSSSSSRRRRRRSSSSS", "SSSSSSSRRRRRRSSSSS"],
+          ["AAASSAARRRRRRSSAAA", "AAASSAARRRRRRSSAAA"],
+          ["AAASSAARRRRRRSSAAA", "AAASSAARRRRRRSSAAA"],
+          ["AAAAAAARRRRRRAAAAA", "AAAAAAARRRRRRAAAAA"]
         ]
       },
       "palette": {
@@ -25951,6 +28150,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -26667,6 +28867,7 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -26719,6 +28920,7 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -26771,6 +28973,7 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -26823,6 +29026,7 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -26876,6 +29080,7 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -26928,6 +29133,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -26980,6 +29186,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -27036,6 +29243,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -27092,6 +29300,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -27144,6 +29353,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -27196,6 +29406,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -27248,6 +29459,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -27300,6 +29512,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -27352,6 +29565,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -27404,6 +29618,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -27460,6 +29675,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -27512,6 +29728,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -27564,6 +29781,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -28296,7 +30514,8 @@
         ]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29074,7 +31293,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29126,7 +31346,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29178,7 +31399,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29231,7 +31453,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29283,7 +31506,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29335,7 +31559,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29387,7 +31612,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29439,7 +31665,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29491,7 +31718,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29543,7 +31771,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29596,7 +31825,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29654,7 +31884,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29707,7 +31938,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29760,7 +31992,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29813,7 +32046,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29865,7 +32099,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29918,7 +32153,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -29971,7 +32207,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -30029,7 +32266,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -30081,7 +32319,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -30133,7 +32372,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -30185,7 +32425,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -30238,7 +32479,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -30291,7 +32533,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -30349,7 +32592,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -30407,7 +32651,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -30465,7 +32710,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -30523,7 +32769,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -30581,7 +32828,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -30637,7 +32885,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31501,7 +33750,8 @@
         ]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32279,7 +34529,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32335,7 +34586,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32387,7 +34639,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32440,7 +34693,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32498,7 +34752,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32551,7 +34806,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32609,7 +34865,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32662,7 +34919,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32715,7 +34973,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32768,7 +35027,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32821,7 +35081,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32875,7 +35136,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32928,7 +35190,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -32981,7 +35244,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -33039,7 +35303,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -33092,7 +35357,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -33145,7 +35411,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -33198,7 +35465,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -33251,7 +35519,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -33309,7 +35578,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -33362,7 +35632,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -33420,7 +35691,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -33476,7 +35748,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -33532,7 +35805,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -33590,7 +35864,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -33646,7 +35921,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -34438,7 +36714,8 @@
         ]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35112,7 +37389,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35165,7 +37443,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35218,7 +37497,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35271,7 +37551,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35324,7 +37605,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35377,7 +37659,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35430,7 +37713,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35482,7 +37766,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35538,7 +37823,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35590,7 +37876,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35643,7 +37930,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35701,7 +37989,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35753,7 +38042,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35805,7 +38095,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -44423,6 +46714,10 @@
           "material": "partition",
           "role": "interior_wall"
         },
+        "j": {
+          "material": "beam",
+          "role": "support"
+        },
         "k": {
           "material": "paving",
           "role": "support"
@@ -44449,7 +46744,7 @@
           ".#,,,,,,,,i,,---#.",
           ".#,,,,,,,,-,,---#.",
           ".#--,,,,,,-,,---#.",
-          ".#--,,,,,,i,,---#.",
+          ".#--j,,,,,i,,---#.",
           ".#------,,i,,---#.",
           ".#------,,i,,---#.",
           ".#------,,i,,---#.",
@@ -44463,7 +46758,7 @@
           ".#,,,,,,,,i,,---#.",
           ".#,,,,,,,,-,,---#.",
           ".#--,,,,,,-,,---#.",
-          ".#--,,,,,,i,,---#.",
+          ".#--j,,,,,i,,---#.",
           ".#------,,i,,---#.",
           ".#------,,i,,---#.",
           ".#------,,i,,---#.",
@@ -44477,7 +46772,7 @@
           ".#,,,,,,,,i,,---#.",
           ".#,,,,,,,,-,,---#.",
           ".#--,,,,,,-,,---#.",
-          ".#--,,,,,,i,,---#.",
+          ".#--j,,,,,i,,---#.",
           ".#------,,i,,---#.",
           ".#------,,i,,----.",
           ".#------,,i,,----.",
@@ -44491,7 +46786,7 @@
           ".#,,,,,,,,i,,---#.",
           ".#,,,,,,,,-,,---#.",
           ".#--,,,,,,-,,---#.",
-          ".#--,,,,,,i,,---#.",
+          ".#--j,,,,,i,,---#.",
           ".#------,,i,,---#.",
           ".#------,,i,,----.",
           ".#------,,i,,----.",
@@ -44505,7 +46800,7 @@
           ".#,,,,,,,,i,,---#.",
           ".#,,,,,,,,i,,---#.",
           ".#--,,,,,,i,,---#.",
-          ".#--,,,,,,i,,---#.",
+          ".#--j,,,,,i,,---#.",
           ".#------,,i,,---#.",
           ".#------,,i,,----.",
           ".#------,,i,,----.",
@@ -44519,7 +46814,7 @@
           ".#,,,,,,,,i,,---#.",
           ".#,,,,,,,,i,,---#.",
           ".#--,,,,,,i,,---#.",
-          ".#--,,,,,,i,,---#.",
+          ".#--j,,,,,i,,---#.",
           ".#------,,i,,---#.",
           ".#------,,i,,---#.",
           ".#------,,i,,---#.",
@@ -44533,7 +46828,7 @@
           ".#,,,,,,,,i,,---#.",
           ".#,,,,,,,,i,,---#.",
           ".#--,,,,,,i,,---#.",
-          ".#--,,,,,,i,,---#.",
+          ".#--jjjjjji,,---#.",
           ".#------,,i,,---#.",
           ".#------,,i,,---#.",
           ".#------,,i,,---#.",
@@ -44554,7 +46849,7 @@
             "ASRRRRRRRRSRR...SA",
             "ASRRRRRRRR.RR...SA",
             "AS..RRRRRR.RR...SA",
-            "AS..RRRRRRSRR...SA",
+            "AS..SRRRRRSRR...SA",
             "AS......RRSRR...SA",
             "AS......RRSRR...SA",
             "AS......RRSRR...SA",
@@ -44568,7 +46863,7 @@
             "ASRRRRRRRRSRR...SA",
             "ASRRRRRRRR.RR...SA",
             "AS..RRRRRR.RR...SA",
-            "AS..RRRRRRSRR...SA",
+            "AS..SRRRRRSRR...SA",
             "AS......RRSRR...SA",
             "AS......RRSRR...SA",
             "AS......RRSRR...SA",
@@ -44582,7 +46877,7 @@
             "ASRRRRRRRRSRR...SA",
             "ASRRRRRRRR.RR...SA",
             "AS..RRRRRR.RR...SA",
-            "AS..RRRRRRSRR...SA",
+            "AS..SRRRRRSRR...SA",
             "AS......RRSRR...SA",
             "AS......RRSRR....A",
             "AS......RRSRR....A",
@@ -44596,7 +46891,7 @@
             "ASRRRRRRRRSRR...SA",
             "ASRRRRRRRR.RR...SA",
             "AS..RRRRRR.RR...SA",
-            "AS..RRRRRRSRR...SA",
+            "AS..SRRRRRSRR...SA",
             "AS......RRSRR...SA",
             "AS......RRSRR....A",
             "AS......RRSRR....A",
@@ -44610,7 +46905,7 @@
             "ASRRRRRRRRSRR...SA",
             "ASRRRRRRRRSRR...SA",
             "AS..RRRRRRSRR...SA",
-            "AS..RRRRRRSRR...SA",
+            "AS..SRRRRRSRR...SA",
             "AS......RRSRR...SA",
             "AS......RRSRR....A",
             "AS......RRSRR....A",
@@ -44624,7 +46919,7 @@
             "ASRRRRRRRRSRR...SA",
             "ASRRRRRRRRSRR...SA",
             "AS..RRRRRRSRR...SA",
-            "AS..RRRRRRSRR...SA",
+            "AS..SRRRRRSRR...SA",
             "AS......RRSRR...SA",
             "AS......RRSRR...SA",
             "AS......RRSRR...SA",
@@ -44638,7 +46933,7 @@
             "ASRRRRRRRRSRR...SA",
             "ASRRRRRRRRSRR...SA",
             "AS..RRRRRRSRR...SA",
-            "AS..RRRRRRSRR...SA",
+            "AS..SSSSSSSRR...SA",
             "AS......RRSRR...SA",
             "AS......RRSRR...SA",
             "AS......RRSRR...SA",
@@ -44682,6 +46977,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -44755,6 +47054,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -44851,6 +47154,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -44959,11 +47266,11 @@
         ],
         [
           ".################.",
-          ".#------i-------#.",
-          ".#--,,--i-------#.",
-          ".#--,,iii-------#.",
-          ".#iiiii,,-------#.",
-          ".#,,,,i,,-------#.",
+          ".#------i.......#.",
+          ".#--,,--i.......#.",
+          ".#--,,iiijjjjjjj#.",
+          ".#iiiii,,.......#.",
+          ".#,,,,i,,.......#.",
           ".#,,,,iiiiiiiiii#.",
           ".#,,,,i,,-------#.",
           ".#,,,,i,,-------#.",
@@ -45064,11 +47371,11 @@
           ],
           [
             "ASSSSSSSSSSSSSSSSA",
-            "AS......S.......SA",
-            "AS..RR..S.......SA",
-            "AS..RRSSS.......SA",
-            "ASSSSSSRR.......SA",
-            "ASRRRRSRR.......SA",
+            "AS......SAAAAAAASA",
+            "AS..RR..SAAAAAAASA",
+            "AS..RRSSSSSSSSSSSA",
+            "ASSSSSSRRAAAAAAASA",
+            "ASRRRRSRRAAAAAAASA",
             "ASRRRRSSSSSSSSSSSA",
             "ASRRRRSRR.......SA",
             "ASRRRRSRR.......SA",
@@ -45111,6 +47418,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -45184,6 +47495,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -45270,6 +47585,10 @@
           "material": "partition",
           "role": "interior_wall"
         },
+        "j": {
+          "material": "beam",
+          "role": "support"
+        },
         "k": {
           "material": "paving",
           "role": "support"
@@ -45349,6 +47668,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -45550,6 +47873,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -45755,6 +48082,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -46037,6 +48368,10 @@
           "material": "partition",
           "role": "interior_wall"
         },
+        "j": {
+          "material": "beam",
+          "role": "support"
+        },
         "k": {
           "material": "paving",
           "role": "support"
@@ -46097,6 +48432,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -46159,6 +48498,10 @@
           "material": "partition",
           "role": "interior_wall"
         },
+        "j": {
+          "material": "beam",
+          "role": "support"
+        },
         "k": {
           "material": "paving",
           "role": "support"
@@ -46217,6 +48560,10 @@
           "material": "partition",
           "role": "interior_wall"
         },
+        "j": {
+          "material": "beam",
+          "role": "support"
+        },
         "k": {
           "material": "paving",
           "role": "support"
@@ -46274,6 +48621,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -46357,6 +48708,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -46447,6 +48802,10 @@
           "material": "partition",
           "role": "interior_wall"
         },
+        "j": {
+          "material": "beam",
+          "role": "support"
+        },
         "k": {
           "material": "paving",
           "role": "support"
@@ -46533,7 +48892,8 @@
           "furniture": "chair"
         },
         "f": {
-          "furniture": "fridge"
+          "furniture": "fridge",
+          "loot": "fridge"
         },
         "g": {
           "material": "lawn",
@@ -46542,6 +48902,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -46641,7 +49005,8 @@
           "tip": "left"
         },
         "f": {
-          "furniture": "fridge"
+          "furniture": "fridge",
+          "loot": "fridge"
         },
         "g": {
           "material": "lawn",
@@ -46650,6 +49015,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -46758,6 +49127,10 @@
           "material": "partition",
           "role": "interior_wall"
         },
+        "j": {
+          "material": "beam",
+          "role": "support"
+        },
         "k": {
           "material": "paving",
           "role": "support"
@@ -46855,6 +49228,10 @@
           "material": "partition",
           "role": "interior_wall"
         },
+        "j": {
+          "material": "beam",
+          "role": "support"
+        },
         "k": {
           "material": "paving",
           "role": "support"
@@ -46881,7 +49258,6 @@
         ["ww.....", ".......", ".......", ".......", "......."],
         ["ww.....", ".......", ".......", ".......", "......."],
         [".......", ".......", ".......", ".......", "......."],
-        [".......", ".......", ".......", ".......", "......."],
         [".......", ".......", ".......", ".......", "......."]
       ],
       "lootContext": {
@@ -46894,7 +49270,6 @@
           ["SSASSAA", "AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA"],
           ["SSAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA"],
           ["SSAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA"],
-          ["AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA"],
           ["AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA"],
           ["AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA"]
         ]
@@ -46936,6 +49311,10 @@
           "material": "partition",
           "role": "interior_wall"
         },
+        "j": {
+          "material": "beam",
+          "role": "support"
+        },
         "k": {
           "material": "paving",
           "role": "support"
@@ -46959,7 +49338,7 @@
         }
       },
       "ports": [],
-      "size": [7, 7, 5],
+      "size": [7, 6, 5],
       "style": "villa_brick"
     },
     {
@@ -46970,7 +49349,6 @@
         ["ww.RR..", ".......", "..xx...", "..xx...", "......."],
         ["ww.....", ".......", ".......", ".......", "......."],
         ["ww.....", ".......", ".......", ".......", "......."],
-        [".......", ".......", ".......", ".......", "......."],
         [".......", ".......", ".......", ".......", "......."],
         [".......", ".......", ".......", ".......", "......."]
       ],
@@ -46985,7 +49363,6 @@
           ["SSAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA"],
           ["SSAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA"],
           ["AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA"],
-          ["AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA"],
           ["AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA", "AAAAAAA"]
         ]
       },
@@ -47026,6 +49403,10 @@
           "material": "partition",
           "role": "interior_wall"
         },
+        "j": {
+          "material": "beam",
+          "role": "support"
+        },
         "k": {
           "material": "paving",
           "role": "support"
@@ -47049,7 +49430,7 @@
         }
       },
       "ports": [],
-      "size": [7, 7, 5],
+      "size": [7, 6, 5],
       "style": "villa_brick"
     },
     {
@@ -47127,6 +49508,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -47226,6 +49611,10 @@
         "i": {
           "material": "partition",
           "role": "interior_wall"
+        },
+        "j": {
+          "material": "beam",
+          "role": "support"
         },
         "k": {
           "material": "paving",
@@ -47770,6 +50159,10 @@
     },
     {
       "bindings": {
+        "beam": {
+          "block": "steel_joist",
+          "role": "support"
+        },
         "facade": {
           "block": "brick",
           "role": "shell"
@@ -47819,6 +50212,10 @@
     },
     {
       "bindings": {
+        "beam": {
+          "block": "steel_joist",
+          "role": "support"
+        },
         "facade": {
           "block": "plaster",
           "role": "shell"

@@ -4,9 +4,10 @@
 // captures is what the game runs. Sounds, notices and debug tools reach in through
 // callbacks; nothing here draws or listens.
 
+import type { StartDef } from '../content.ts';
 import { actionText, fillText } from '../core/actionText.ts';
 import { type ActorFigureFiles, actorFigure } from '../core/actorFigureFiles.ts';
-import type { PlayerMovement, VocalNoise } from '../core/actorSense.ts';
+import type { LightPlace, LightPlaceQuery, PlayerMovement, VocalNoise } from '../core/actorSense.ts';
 import { ActorSpawner } from '../core/actorSpawns.ts';
 import { type Actor, PLAYER_ARM_REACH_M } from '../core/actorState.ts';
 import {
@@ -18,6 +19,7 @@ import {
   type HitImpulse,
   type MeleeResult,
   type MeleeWeapon,
+  type ObstacleBlow,
 } from '../core/actorSystem.ts';
 import { loweredStanceTuning } from '../core/agentPerception.ts';
 import {
@@ -30,22 +32,26 @@ import {
 } from '../core/aim.ts';
 import { apertureShapes } from '../core/apertureCollision.ts';
 import { BearTraps } from '../core/bearTrap.ts';
-import { type BlockBlow, worldCellRepair } from '../core/blockDamage.ts';
+import { worldCellRepair } from '../core/blockDamage.ts';
 import {
   type BashOutcome,
   BlockEntities,
   type BlockEntity,
+  bodyInTheWay,
   boxIntersectsBody,
   searchTime,
 } from '../core/blockEntities.ts';
+import { blockRayQuery } from '../core/blockRay.ts';
+import type { Blow } from '../core/blow.ts';
 import { type BodyPointRole, clearBodyPoint } from '../core/bodyPointClearance.ts';
 import { bodySkeleton } from '../core/bones.ts';
 import { bookReadingHooks } from '../core/bookReading.ts';
 import type { CanonicalTerrain } from '../core/canonicalTerrain.ts';
 import { claimed, claimedId } from '../core/capabilities.ts';
 import type { CastShotEnd } from '../core/castVolleys.ts';
+import { cellCutPlan } from '../core/cellCutting.ts';
 import { Character, dominantSide, offSide } from '../core/character.ts';
-import { hourOfDay } from '../core/clock.ts';
+import { type ClockSettings, continueClock, hourOfDay } from '../core/clock.ts';
 import { collapseBlockingCells, reachableCollapseExit, refreshBurial } from '../core/collapse.ts';
 import {
   type LightBlocking,
@@ -55,16 +61,26 @@ import {
   worldSoundBlocking,
 } from '../core/collision.ts';
 import { createColumnSupply } from '../core/columnSupply.ts';
+import { consumableCovers, consumableRefusal, spendConsumable } from '../core/consumableSlot.ts';
 import { type RecipeDef, type Registry, requireDayCycle } from '../core/content.ts';
-import { CHUNK, toChunk, type Vec3 } from '../core/coords.ts';
-import { coreMessage } from '../core/coreText.ts';
+import { boxCentre, CHUNK, toChunk, type Vec3 } from '../core/coords.ts';
+import { type ActionRefusal, coreMessage } from '../core/coreText.ts';
 import { CraftCommands } from '../core/craftCommands.ts';
 import { type CraftPreference, planCraft } from '../core/crafting.ts';
 import { craftActionHooks } from '../core/craftWork.ts';
 import { dayPhaseAt } from '../core/dayPhase.ts';
 import { type EntityId, MapEntityStore } from '../core/entities.ts';
 import { advanceEventRules } from '../core/eventRules.ts';
-import { blastShare, bodyCentre, Fuses, fragmentDirections, fragmentHitsOnBody, inSight } from '../core/explosive.ts';
+import {
+  blastCells,
+  blastShare,
+  bodyCentre,
+  type ExplosiveSpec,
+  Fuses,
+  fragmentDirections,
+  fragmentHitsOnBody,
+  inSight,
+} from '../core/explosive.ts';
 import { isLongGun } from '../core/firearmFitting.ts';
 import {
   type FirearmsCombatTuning,
@@ -86,9 +102,11 @@ import {
   liftFurniture,
   placeFurniture,
   placement,
+  releaseFurniture,
   removalRefusal,
   removeFurniture,
   ruinFurniture,
+  shoveFurniture,
   slideDestination,
   slideFurniture,
   spreadActorDrop,
@@ -96,6 +114,7 @@ import {
   turnCarried,
 } from '../core/furnitureMove.ts';
 import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/furniturePick.ts';
+import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
 import { dropSpots, type HandSide, Inventory, type Location } from '../core/inventory.ts';
@@ -105,41 +124,59 @@ import { climb, LadderHold } from '../core/ladders.ts';
 import { LampReachCache } from '../core/lampReach.ts';
 import { advanceLean, createLeanGuard, leanFrame } from '../core/lean.ts';
 import { playerLeanBoxes } from '../core/leanCollision.ts';
-import { fixedLightSenseSourceFor, inventoryLightSources, SunExposureCache } from '../core/lights.ts';
+import {
+  fixedLightSenseSourceFor,
+  inventoryLightSources,
+  type LightSenseSource,
+  lightSkyPoint,
+  SunExposureCache,
+} from '../core/lights.ts';
 import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
-import { canSprint, spendStamina, stepStamina } from '../core/needs.ts';
 import { freshDropTarget } from '../core/options.ts';
 import {
   type Body,
+  bodyOverlapsBlock,
   bodyOverlapsTerrain,
   CONTACT_SKIN,
   type PhysicsParams,
-  type ShapeOf,
   stepBody,
 } from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
-import { playerEyePosition, playerHeldSeatFrame, playerLookPose } from '../core/playerLookPose.ts';
-import type { PlayerStance } from '../core/playerStance.ts';
+import {
+  figureStancePose,
+  playerEyePosition,
+  playerHeading,
+  playerHeldSeatFrame,
+  playerLookPose,
+  settledEyeMetres,
+} from '../core/playerLookPose.ts';
+import type { PlayerStance, StanceToggle } from '../core/playerStance.ts';
+import type { StanceTransitionState } from '../core/playerState.ts';
+import { playerTuning } from '../core/playerTuning.ts';
 import { pryPlan } from '../core/prying.ts';
+import { RampGround, slopeRays } from '../core/rampGround.ts';
 import { Rng } from '../core/random.ts';
-import { raycast, type SolidAt } from '../core/raycast.ts';
+import { faceCell, type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import {
   bindReach,
   pileDistance as distanceToPile,
   furnitureDistance,
+  reachOrigin,
   reachTuning,
+  stanceChests,
   vehicleDistance,
 } from '../core/reach.ts';
 import type { ReadRequest } from '../core/readable.ts';
-import { worldRubbleClearing } from '../core/rubble.ts';
+import { standingRubble, worldRubbleClearing } from '../core/rubble.ts';
 import { restorePlayerAudioState, type SaveSnapshot, snapshotSession } from '../core/saveState.ts';
 import type { Scale } from '../core/scale.ts';
 import { nearDiscoveryBox, type ScenarioDiscovery } from '../core/scenarioDiscovery.ts';
-import { assertScenarioRun, ScenarioRun } from '../core/scenarioRun.ts';
+import { ScenarioRun } from '../core/scenarioRun.ts';
 import type { ActorBody } from '../core/schema/actors.ts';
+import type { BlowSounds } from '../core/schema/blowSounds.ts';
 import type { EventRuleDef } from '../core/schema.ts';
 import { severedItem } from '../core/severedItem.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
@@ -147,7 +184,7 @@ import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
 import type { ColumnSource } from '../core/site.ts';
 import { siteGenerationOf } from '../core/sitePalette.ts';
-import { type PlacedPowerDevice, SitePower } from '../core/sitePower.ts';
+import { type CableOperation, type PlacedPowerDevice, type PowerControl, SitePower } from '../core/sitePower.ts';
 import {
   firearmShotPracticeSkill,
   firearmSteadinessSkill,
@@ -161,13 +198,14 @@ import { freezeSnapshot } from '../core/snapshotData.ts';
 import { type SolidBricks, worldBricks } from '../core/solidBricks.ts';
 import type { SoundId } from '../core/soundEvents.ts';
 import { type SoundEmission, type SoundEmissionMeta, SoundPicker } from '../core/soundPicker.ts';
-import { cascadeSupport, strikeTerrain } from '../core/terrainStrike.ts';
-import { simSeconds, simTimestamp, simToGameSeconds } from '../core/time.ts';
-import { spendFuel } from '../core/torch.ts';
+import { applyPersonalStartState, applyStartState } from '../core/startState.ts';
+import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
+import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
 import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
+import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
-import { VehicleOccupancy } from '../core/vehicleProjection.ts';
+import { seatedKitCells } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
@@ -205,16 +243,15 @@ import {
   isPressCheck,
 } from './firearmHandling.ts';
 import { MagazineHandling } from './magazineHandling.ts';
+import type { TerrainEditSource } from './meshSources.ts';
+import { OutwardSearch } from './outwardSearch.ts';
 import {
   createPlayerBody,
   type MoveIntent,
   movementPace,
-  nextStance,
   physicsFor,
   playerSenseTuning,
-  playerTuning,
   restorePlayer,
-  type StanceToggle,
   snapshotPlayer,
   steer,
 } from './player.ts';
@@ -223,17 +260,16 @@ import { Quickbar } from './quickbar.ts';
 import { RestController } from './rest.ts';
 import { Sharpening } from './sharpening.ts';
 import { ACTIVE_ACTOR_RATE } from './simulationRates.ts';
+import { StanceController } from './stance.ts';
 import { Survival } from './survival.ts';
 import { ThrowCharge } from './throwCharge.ts';
 import { UNPACK_ACTION, Unpacking } from './unpacking.ts';
 import { registerVehiclePartAction, VEHICLE_PART_ACTION } from './vehiclePartAction.ts';
+import { vehicleStanding } from './vehicleStanding.ts';
 import { registerWindowAction } from './windowAction.ts';
 
 export const PHYSICS_RATE = 60;
 export const HANDLING_RATE = 20;
-// Recovery is closed form, so the rate sets only how often a readout moves, and the step cap only bounds catch-up.
-const POOL_RECOVERY_RATE = 1;
-const POOL_RECOVERY_MAX_STEP = 30;
 const sessionFirearmsTuning = (
   mechanics: FirearmMechanics,
   tuning: FirearmsCombatTuning,
@@ -380,7 +416,7 @@ const advanceSessionAim = ({
   yaw,
   pitch,
   aimSway,
-  stance,
+  stanceDriftScale,
   firing,
   stridePhase,
   breath,
@@ -397,7 +433,7 @@ const advanceSessionAim = ({
   yaw: number;
   pitch: number;
   aimSway: number;
-  stance: PlayerStance;
+  stanceDriftScale: number;
   firing: boolean;
   stridePhase: number;
   breath: {
@@ -422,7 +458,7 @@ const advanceSessionAim = ({
     yaw,
     pitch,
     variance: skill.variance * aimSway,
-    stanceDriftScale: tuning.wobbleStanceDriftScale[stance],
+    stanceDriftScale,
     firing,
     recoilRecoveryRate: skill.recoilRecoveryRate,
     stridePhase,
@@ -528,6 +564,11 @@ export interface ResolvedFirearmTrajectory extends FirearmTrajectory {
 }
 
 export interface SessionOptions {
+  startState?: {
+    def: StartDef;
+    debugStartKit?: boolean;
+    loseSupport?: (cell: Vec3) => void;
+  };
   powerDevices?: readonly PlacedPowerDevice[];
   registry: Registry;
   /** The registry's figure rows decoded, every one resolved before the first tick. */
@@ -547,7 +588,7 @@ export interface SessionOptions {
   handedness?: Character['handedness'] | undefined;
   /** The world's seed. */
   seed: number;
-  /** Calendar seconds at the start of day 1. */
+  /** Calendar seconds at the start of day 1. Ignored when restoring. */
   start: number;
   /** Player feet, in blocks, when starting fresh. Ignored when restoring. */
   spawn: Vec3;
@@ -565,7 +606,7 @@ export interface SessionOptions {
   controls: SessionControls;
   audio: SessionAudio;
   /** A message that isn't an interruption, such as a completion notice. */
-  notice: (text: string) => void;
+  notice: (refusal: ActionRefusal) => void;
   /** Presentation cue for an action the handling queue refused. */
   refusal?: ((text: string) => void) | undefined;
   /** A held paper request selected by a live domain command; presentation owns its view. */
@@ -578,7 +619,7 @@ export interface SessionOptions {
   onHandlingOutcome?: (item: Item, outcome: FirearmOutcome) => void;
   onDischarge?: (item: Item, sighted: boolean) => void;
   onCompletedSwing?: (isFist: boolean) => void;
-  onBatterySwapped?: ((lightType: string) => void) | undefined;
+  onConsumableSwapped?: ((deviceType: string) => void) | undefined;
   /** An unpack opened a container in place; called with the container's type. */
   onOpened?: ((type: string) => void) | undefined;
   /** An unpack delivered its contents; called with their item type. */
@@ -590,7 +631,7 @@ export interface SessionOptions {
   /** Presentation-only trajectory for every committed round, including virtual automatic fire. */
   onFirearmTrajectory?: (trajectory: ResolvedFirearmTrajectory, time: number) => void;
   /** Output only, after admitted terrain removal; includes neighbouring chunks whose meshes read the edited cells. */
-  onTerrainEdited?: (chunks: Vec3[]) => void;
+  onTerrainEdited?: (chunks: Vec3[], source: TerrainEditSource) => void;
   /** Presentation-only: an explosive went off here, with this blast radius, both in metres. */
   onDetonation?: (at: Vec3, radiusMetres: number) => void;
   /** Presentation-only: a released explosive's fuse lit, so it sheds its lever (`packages/deadvox/DESIGN.md`, "Hand grenade"). */
@@ -645,47 +686,6 @@ interface RestoredLook {
   pitch: number;
   walk: boolean;
 }
-
-interface StanceBody {
-  readonly body: Body;
-  readonly heights: Readonly<Record<PlayerStance, number>>;
-  readonly isSolid: SolidAt;
-  readonly shapeOf: ShapeOf;
-  readonly text: Pick<ReturnType<typeof actionText>, 'play'>;
-}
-
-const setStanceHeight = (stance: StanceBody, current: PlayerStance): void => {
-  stance.body.height = stance.heights[current];
-};
-
-/** A lower stance shrinks the collision body; rising is refused, keeping the stance, without room overhead. */
-const settleStance = (
-  stance: StanceBody,
-  current: PlayerStance,
-  wanted: PlayerStance,
-  refuse: (text: string) => void,
-): PlayerStance => {
-  if (wanted === current) {
-    return current;
-  }
-  const height = stance.heights[wanted];
-  const candidate = { ...stance.body, height };
-  const blocked = () =>
-    stance.shapeOf(candidate)?.overlapsTerrain(candidate.pos) ?? bodyOverlapsTerrain(candidate, stance.isSolid);
-  if (height > stance.body.height && blocked()) {
-    refuse(wanted === 'standing' ? stance.text.play.noRoomToStand : stance.text.play.noRoomToCrouch);
-    return current;
-  }
-  setStanceHeight(stance, wanted);
-  return wanted;
-};
-
-const resolvePlayerEyeHeight = (
-  unconscious: boolean,
-  proneHeight: number,
-  eyeDrop: number | undefined,
-  eye: number,
-): number => (unconscious ? proneHeight : eye - (eyeDrop ?? 0));
 
 const movementIntent = (refusal: string | undefined, intent: MoveIntent): MoveIntent => (refusal ? IDLE : intent);
 
@@ -806,16 +806,19 @@ const scenarioRunWon = (run: ScenarioRun | undefined): boolean => run?.won ?? fa
 
 const restoreScenarioRun = (options: SessionOptions, sim: Simulation): ScenarioRun | undefined => {
   const restored = options.restore;
-  assertScenarioRun(restored?.character.scenarioRun ?? null, {
-    calendar: sim.calendar,
-    dead: sim.dead !== undefined,
-    ...(restored && options.scenario ? { scenario: options.scenario.id } : {}),
-  });
   if (restored?.character.scenarioRun && !options.scenario) {
     throw new Error('Unexpected scenario run');
   }
   const run = options.scenario
-    ? new ScenarioRun(options.scenario.id, sim.calendar, restored?.character.scenarioRun ?? undefined)
+    ? new ScenarioRun(
+        options.scenario.id,
+        sim.calendar,
+        restored ? (restored.character.scenarioRun ?? null) : undefined,
+        {
+          rules: options.scenario.eventRules?.map((rule) => rule.id) ?? [],
+          dead: sim.dead !== undefined,
+        },
+      )
     : undefined;
   if (run?.won) {
     sim.paused = true;
@@ -845,6 +848,31 @@ const observeScenarioMovement = (
   }
 };
 
+/** A restored world keeps its date and takes the running pace from there. */
+const sessionClock = ({ restore, start }: SessionOptions, ratio: number): ClockSettings => {
+  const saved = restore?.character.simulation;
+  return saved ? continueClock(saved.clock, saved.time, ratio) : { ratio, start };
+};
+
+/** A cable operation at a piece the player reaches and may use. */
+const workCable = (
+  power: SitePower,
+  inventory: Inventory,
+  entity: BlockEntity,
+  operation: CableOperation,
+): string | undefined => {
+  const { registry } = inventory;
+  if (operation.operation === 'connect') {
+    return power.connectCable(entity);
+  }
+  if (operation.operation === 'payOut') {
+    // The cable is paid out from what the player carries, never from a pile or another piece.
+    const item = inventory.carriedByUid(operation.itemUid);
+    return item ? power.payOutCable(entity, item) : coreMessage(registry, 'gone');
+  }
+  return power.takeUpCable(entity, operation.itemUid);
+};
+
 const createSessionPower = (
   options: SessionOptions,
   sim: Simulation,
@@ -852,21 +880,23 @@ const createSessionPower = (
   arrived: (origin: Readonly<Vec3>) => boolean,
 ): SitePower | undefined => {
   const saved = options.restore?.world.power;
-  if (!options.powerDevices?.length) {
+  // A site without authored power still has it where its content has powered pieces, since the player can build one.
+  if (![...options.registry.furniture.values()].some((def) => def.power !== undefined)) {
     if (saved) {
-      throw new Error('Saved power has no authored devices');
+      throw new Error('Saved power has no powered pieces');
     }
     return undefined;
   }
   if (options.restore && !saved) {
-    throw new Error('Save is missing authored power state');
+    throw new Error('Save is missing power state');
   }
   const power = new SitePower({
     registry: options.registry,
     inventory,
     arrived,
-    devices: options.powerDevices,
+    devices: options.powerDevices ?? [],
     clock: sim.clock,
+    blockSize: options.scale.blockSize,
     cycle: requireDayCycle(options.registry),
     ...(saved ? { saved } : {}),
   });
@@ -885,6 +915,29 @@ const sessionSkyFields = (shared: SkyFields | undefined, owner: SkyFieldOwner, s
 /** Housing baselines derive from the world seed, so a new game's entities carry it. */
 const newGameEntities = ({ entities, registry, seed }: SessionOptions): BlockEntities =>
   entities ?? new BlockEntities(registry, seed);
+
+const prepareSessionResources = (
+  inventory: Inventory,
+  start: SessionOptions['startState'],
+  context: Parameters<typeof applyStartState>[2],
+  restored: boolean,
+): void => {
+  if (restored) {
+    if (context.character.poolAmount(context.body.tuning.resources.exertion) === undefined) {
+      throw new Error('Saved character is missing its body resource');
+    }
+    return;
+  }
+  if (start) {
+    applyStartState(inventory, start.def, {
+      ...context,
+      debugStartKit: start.debugStartKit ?? false,
+      ...(start.loseSupport ? { loseSupport: start.loseSupport } : {}),
+    });
+  } else {
+    context.character.initializeMagic({ abilities: [], pools: [{ pool: context.body.tuning.resources.exertion }] });
+  }
+};
 
 export const createSession = (options: SessionOptions) => {
   const { registry, world, isSolid, scale, seed, controls, audio, debug, actorFigureFiles } = options;
@@ -911,33 +964,72 @@ export const createSession = (options: SessionOptions) => {
   const restoredPlayer = restored ? restorePlayer(restored.character.player) : undefined;
   const senseTuning = playerSenseTuning(registry);
   let playerStance: PlayerStance = restoredPlayer?.stance ?? 'standing';
-  const body: Body = restoredPlayer?.body ?? createPlayerBody(scale, options.spawn, Player);
-  // The stance sets the collision height, so a lowered save loads lowered and retuned content applies.
-  const stanceBody: StanceBody = {
-    body,
-    heights: {
-      standing: Player.height / s,
-      crouching: Player.crouch.bodyHeightMetres / s,
-      prone: Player.prone.bodyHeightMetres / s,
-    },
-    isSolid: (x, y, z) => physicalSolid(x, y, z),
-    shapeOf: (candidateBody) => physics.shapeOf?.(candidateBody) ?? physics.terrainShapeOf?.(candidateBody),
-    text,
-  };
-  setStanceHeight(stanceBody, playerStance);
+  let body: Body = restoredPlayer?.body ?? createPlayerBody(scale, options.spawn, Player);
+  const chests = stanceChests(registry);
+  /** The chest the stance holds, resolved whenever the stance moves so every reach and noise reads it for free. */
+  let playerChestMetres = chests[playerStance];
+  const createStanceController = (settled: PlayerStance, restoredTransition: StanceTransitionState | null = null) =>
+    new StanceController(
+      settled,
+      {
+        heights: {
+          standing: Player.height / s,
+          crouching: Player.crouch.bodyHeightMetres / s,
+          prone: Player.prone.bodyHeightMetres / s,
+        },
+        durationSimSeconds: (from, to) =>
+          modified(
+            'movement.stanceChangeSimSeconds',
+            (Player.stanceChange[from] as Partial<Record<PlayerStance, number>>)[to]!,
+            character,
+            Player.stanceChange,
+          ),
+        clear: (height) => {
+          const candidate = { ...body, height };
+          const shape = physics.shapeOf?.(candidate) ?? physics.terrainShapeOf?.(candidate);
+          return !(shape?.overlapsTerrain(candidate.pos) ?? bodyOverlapsTerrain(candidate, physicalSolid));
+        },
+        apply: (height, at) => {
+          body.height = height;
+          playerChestMetres = at((stance) => chests[stance]);
+        },
+        blocked: (to) =>
+          (options.refusal ?? options.notice)(to === 'standing' ? text.play.noRoomToStand : text.play.noRoomToCrouch),
+      },
+      restoredTransition,
+    );
+  let stanceController = createStanceController(playerStance, restoredPlayer?.stanceTransition);
   const updateStance = (): void => {
     const toggle = controls.consumeStanceToggle?.();
-    const wanted = debug?.()?.noclip ? playerStance : nextStance(playerStance, toggle);
-    playerStance = settleStance(stanceBody, playerStance, wanted, options.refusal ?? options.notice);
+    if (sim.body.unconscious) {
+      stanceController.collapse();
+      playerStance = stanceController.settled;
+    } else if (toggle && !debug?.()?.noclip) {
+      stanceController.request(toggle, traps.holds(undefined) || ladderHold.on || sim.body.actionRefusal !== undefined);
+    }
   };
-  const loweredStance = () => loweredStanceTuning(Player, playerStance);
+  const advanceStance = (dt: number): void => {
+    stanceController.advance(dt, traps.holds(undefined) || ladderHold.on);
+    playerStance = stanceController.settled;
+  };
+  const stancePose = () => {
+    const figure = claimed(registry.figures, 'player')!;
+    const ads = aimingDownSights();
+    const from = figureStancePose(figure, playerStance, ads);
+    return Object.fromEntries(
+      Object.keys(from).map((key) => [
+        key,
+        stanceController.value((stance) => figureStancePose(figure, stance, ads)[key as keyof typeof from]),
+      ]),
+    ) as typeof from;
+  };
   const restoredLook: RestoredLook | undefined = restoredPlayer && {
     yaw: restoredPlayer.yaw,
     pitch: restoredPlayer.pitch,
     walk: restoredPlayer.walk,
   };
 
-  const character = createSessionCharacter(registry, options.handedness, restored, () => inventory.itemModifiers());
+  let character = createSessionCharacter(registry, options.handedness, restored, () => inventory.itemModifiers());
   const firearmsCombatTuning = readFirearmsCombatTuning(registry);
   const currentFirearmsCombatTuning = (): FirearmsCombatTuning => firearmsCombatTuning;
   const meleeCombatTuning = readMeleeCombatTuning(registry);
@@ -948,14 +1040,35 @@ export const createSession = (options: SessionOptions) => {
     ? Inventory.restoreState(registry, restored.character.inventory, options.entities, {
         character,
         vehicles: restored.world.vehicles,
+        actors: restored.world.actors.actors,
       })
     : new Inventory(registry, undefined, newGameEntities(options), character);
   options.registerVehicles?.(inventory);
-  const vehicleOccupancy = new VehicleOccupancy(registry, inventory.vehicles, s);
-  const vehicleSight = new VehicleOccupancy(registry, inventory.vehicles, s, 'sight');
-  const vehicleLight = new VehicleOccupancy(registry, inventory.vehicles, s, 'light');
+  const vehicleOccupancy = VehicleOccupancy.of(registry, inventory.vehicles, s);
+  const vehicleSight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'sight');
+  const vehicleLight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'light');
   physicalSolid = (x, y, z) => isSolid(x, y, z) || vehicleOccupancy.isSolid(x, y, z);
+  // Everything that touches the ground meets its slopes; grid systems stay on its blocks.
+  const ground = new RampGround(world, registry.blocks);
+  physics.slopes = ground.slopeAt;
+  const groundRays = (occupied: SolidAt): RayAt =>
+    slopeRays(
+      blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), occupied),
+      ground,
+    );
+  const rayCells = groundRays(physicalSolid);
+  const meleeRays = new Map<Parameters<typeof meleeBlocker>[0]['motion'], RayAt>();
+  const meleeRayCells = (motion: Parameters<typeof meleeBlocker>[0]['motion']) => {
+    let query = meleeRays.get(motion);
+    if (!query) {
+      query = groundRays(meleeBlocker({ kind: 'player', motion }));
+      meleeRays.set(motion, query);
+    }
+    return query;
+  };
+  const terrainRayCells = groundRays(isSolid);
   const apertureTerrain = terrainSolid(world, registry);
+  const apertureRay = groundRays(apertureTerrain);
   physics.terrainShapeOf = apertureShapes(
     inventory.entities,
     (x, y, z) =>
@@ -969,9 +1082,13 @@ export const createSession = (options: SessionOptions) => {
   const { isLightBlocking: furnitureLight = options.isOpaque } = options;
   const isLightBlocking = withLightVehicles(furnitureLight, vehicleLight);
   const columnSupply = createColumnSupply(inventory, rolledColumns, seed, scale.blockSize);
+  inventory.burial = world.rubble;
   const fuses = new Fuses(
     registry,
-    Array.from(inventory.items(), ({ item }) => item),
+    {
+      items: () => Array.from(inventory.items(), ({ item }) => item),
+      resolve: (uid) => inventory.itemByUid(uid),
+    },
     () => {
       inventory.version += 1; // The item now draws with or without its pin.
     },
@@ -980,41 +1097,28 @@ export const createSession = (options: SessionOptions) => {
     const selected = selectPrimaryAction(inventory);
     return selected.kind === 'firearm' ? selected.item : undefined;
   };
-  const aim = createSessionAim({
-    registry,
-    tuning: currentFirearmsCombatTuning(),
-    seed,
-    restored,
-    variance: initialAimVariance(registry, character, currentFirearmsCombatTuning(), primaryFirearm()),
-    wobbleFlatOverride: options.wobbleFlatOverride,
-    wobbleNoiseScaleOverride: options.wobbleNoiseScaleOverride,
-  });
+  const makeAim = (restore?: Readonly<SaveSnapshot>) =>
+    createSessionAim({
+      registry,
+      tuning: currentFirearmsCombatTuning(),
+      seed,
+      restored: restore,
+      variance: initialAimVariance(registry, character, currentFirearmsCombatTuning(), primaryFirearm()),
+      wobbleFlatOverride: options.wobbleFlatOverride,
+      wobbleNoiseScaleOverride: options.wobbleNoiseScaleOverride,
+    });
+  let aim = makeAim(restored);
   const { entities } = inventory;
-  // Actor ticks share vertical block geometry; revisions keep edits visible to every caller.
-  const sunExposureCache = new SunExposureCache(skyTop, scale.minCy * CHUNK, isLightBlocking);
+  const sunExposureCache = new SunExposureCache(skyTop, scale.minCy * CHUNK, isLightBlocking, {
+    world,
+    entities,
+    occluders: vehicleLight,
+  });
   // Rebuilt from restored world state and never saved, so a reload answers the same at the same position.
   const skyFields = sessionSkyFields(options.skyFields, { world, entities, registry }, scale, skyTop);
   skyFields.setOccluders(vehicleLight);
-  let cachedWorldVersion = world.version;
-  let cachedEntityVersion = entities.version;
-  let cachedVehicleVersion = inventory.vehicles.version;
-  const clearSunExposureCache = (): void => {
-    sunExposureCache.clear();
-    cachedWorldVersion = world.version;
-    cachedEntityVersion = entities.version;
-    cachedVehicleVersion = inventory.vehicles.version;
-  };
-  const isSunExposedAt = (pos: Vec3, hour: number): boolean => {
-    if (
-      cachedWorldVersion !== world.version ||
-      cachedEntityVersion !== entities.version ||
-      cachedVehicleVersion !== inventory.vehicles.version
-    ) {
-      clearSunExposureCache();
-    }
-    return sunExposureCache.isExposedAt(pos, hour, dayCycle);
-  };
-  const quickbar = new Quickbar();
+  const isSunExposedAt = (pos: Vec3, hour: number): boolean => sunExposureCache.isExposedAt(pos, hour, dayCycle);
+  let quickbar = new Quickbar();
   const spawner = new ActorSpawner();
   const actorStore = new MapEntityStore<Actor>();
 
@@ -1029,30 +1133,40 @@ export const createSession = (options: SessionOptions) => {
     get clock() {
       return sim.clock;
     },
+    get chestHeightMetres() {
+      return playerChestMetres;
+    },
     obstacles: {
       isSolid: (x: number, y: number, z: number) => physicalSolid(x, y, z),
       isSolidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) =>
         isSolid(x, y, z) || vehicleOccupancy.isSolidExcept(vehicleId, x, y, z),
       get version() {
-        return world.version + inventory.vehicles.version;
+        return world.version + vehicleOccupancy.version;
       },
     },
   };
-  const vehicleParts = new VehicleParts(registry, inventory.vehicles, s);
-  const reach = bindReach(reachPlayer, vehicleParts);
+  const vehicleParts = VehicleParts.of(registry, inventory.vehicles, s);
+  const reach = bindReach(reachPlayer);
   inventory.landing = (pos) => settleCell(pos, s, scale.minCy * CHUNK, physicalSolid);
   inventory.dropFeet = feet;
   inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
+  inventory.simTimestamp = () => sim.time;
   inventory.cellRepair = worldCellRepair(world, registry);
-  if (options.terrainDestruction) {
+  const bindWorldPlacement = () => {
+    if (!options.terrainDestruction) {
+      return;
+    }
     inventory.worldPlacement = createWorldPlacement({
       inventory,
       terrain: options.terrainDestruction.terrain,
+      player: body,
       bodies: () => [body, ...[...actorStore.entries()].map(([, actor]) => actor.body)],
       supply: { owner: columnSupply, source: options.terrainDestruction.source },
       occupied: (cell) => vehicleOccupancy.isSolid(...cell),
+      onTerrainEdited: (edited) => options.onTerrainEdited?.(edited, 'worldPlacement'),
     });
-  }
+  };
+  bindWorldPlacement();
   /** Why something resting on a rubble cell blocks clearing it: the piece or pile would lose its floor. */
   const restingOnRubble = (cell: Readonly<Vec3>): string | undefined => {
     const above: Vec3 = [cell[0], cell[1] + 1, cell[2]];
@@ -1067,43 +1181,31 @@ export const createSession = (options: SessionOptions) => {
   );
   inventory.rubble = rubbleClearing;
   /** Clears a pinned rubble episode's cell once its yield is planned; a refusal keeps the job paused. */
-  const clearRubbleCell = (cell: Readonly<Vec3>, epoch: number): string | undefined => {
-    const reason = rubbleClearing.refusal(cell, epoch);
-    if (reason) {
-      return reason;
-    }
+  const clearRubbleCell = (cell: Readonly<Vec3>): string | undefined => {
     world.rubble.release(cell);
     const edited = world.setBlock(cell[0], cell[1], cell[2], 0);
-    world.support.lost(registry, [...cell]);
-    options.onTerrainEdited?.(edited);
+    world.support.lost(registry, [...cell], s);
+    options.onTerrainEdited?.(edited, 'rubbleClearing');
     return undefined;
   };
   const pileDistance = (pos: Vec3) => distanceToPile(body.pos, pos, s);
-  const chest = (): Vec3 => [
-    body.pos[0],
-    body.pos[1] + reachTuning(inventory.registry).chestHeightMetres / s,
-    body.pos[2],
-  ];
+  const chest = (): Vec3 => reachOrigin(reachPlayer);
   const entityDistance = (entity: BlockEntity) => furnitureDistance(reachPlayer, entity);
 
   const bodyTuning = playerBodyTuning(registry, options.scenario?.body);
-  const sim = new Simulation({
+  const simulationOptions = (): ConstructorParameters<typeof Simulation>[0] => ({
     seed,
     registry,
     bodyTuning,
     effects: character,
+    resources: character.resources,
+    onSleepingRecovery: (before, after) => character.convertSleepingRecovery(before, after),
     ...playerWearHooks(inventory, bodyTuning),
     analgesics: (item) => registry.items.get(item)?.analgesic,
     compressionCaps: playerCompressionCaps(registry, options.scenario?.compression),
-    clock: { ratio: dayCycle.clockRatio, start: options.start },
+    clock: sessionClock(options, dayCycle.clockRatio),
   });
-  sim.scheduler.register({
-    id: 'pools',
-    rate: POOL_RECOVERY_RATE,
-    maxStep: POOL_RECOVERY_MAX_STEP,
-    enabled: () => character.heldPools().length > 0,
-    tick: (dt) => character.recoverPools(simToGameSeconds(sim.clock, simSeconds(dt))),
-  });
+  const sim = new Simulation(simulationOptions());
   const { compression } = sim;
   let scenarioRun: ScenarioRun | undefined;
   const audioEvents = sim.events.reader();
@@ -1227,15 +1329,15 @@ export const createSession = (options: SessionOptions) => {
         skills: character,
         damage,
         roll: sim.rng(`block:${attacker}:${sim.time}`).next(),
-        stamina: sim.needs.stamina,
-        windedBelow: sim.body.staminaRules.windedBelow,
+        stamina: sim.body.exertion.amount,
+        windedBelow: sim.body.windedBelow,
       },
       meleeCombatTuning,
     );
     if (block.absorbed <= 0) {
       return damage;
     }
-    spendStamina(sim.needs, block.staminaCost, bodyTuning.staminaRegenDelaySimSeconds);
+    sim.body.spendExertion(sim.needs, block.staminaCost, 'partial');
     if (meleeSkillId !== undefined) {
       const training = skillActivityPractice(registry, meleeSkillId, 'block');
       character.awardPractice(meleeSkillId, training.practice * block.absorbed, training.tier);
@@ -1244,182 +1346,209 @@ export const createSession = (options: SessionOptions) => {
     options.onBlock?.(blockJolt(block.absorbed, meleeCombatTuning), block.full);
     return damage - block.absorbed;
   };
-  const queue = new HandlingQueue(
-    inventory,
-    (move) =>
-      options.audio.onMoveStart?.(
-        move,
-        move.from.kind === 'pocket' ? inventory.locate(move.from.owner) : undefined,
-        chest(),
-        sim.time,
-      ),
-    (move) => {
-      awardInventoryPractice();
-      let source: Readonly<Vec3> | undefined;
-      if (move.from.kind === 'pile') {
-        source = move.from.pile.pos;
-      } else if (move.from.kind === 'furniture') {
-        source = move.from.entity.pos;
-      }
-      const { target } = move;
-      const carriedPocket =
-        target.kind === 'pocket' && [...inventory.carriedTree()].some(({ item }) => item === target.owner);
-      const acquired = target.kind === 'hand' || target.kind === 'worn' || carriedPocket;
-      if (
-        source &&
-        registry.items.get(move.item.type)?.readable &&
-        acquired &&
-        options.discovery?.clues.some((at) => at.every((value, axis) => value === source[axis]))
-      ) {
-        scenarioRun?.discover('clueRead', sim.calendar);
-      }
-      options.audio.onMoveComplete?.(move, sim.time);
-    },
-  );
+  const makeQueue = () =>
+    new HandlingQueue(
+      inventory,
+      (move) =>
+        options.audio.onMoveStart?.(
+          move,
+          move.from.kind === 'pocket' ? inventory.locate(move.from.owner) : undefined,
+          chest(),
+          sim.time,
+        ),
+      (move) => {
+        awardInventoryPractice();
+        let source: Readonly<Vec3> | undefined;
+        if (move.from.kind === 'pile') {
+          source = move.from.pile.pos;
+        } else if (move.from.kind === 'furniture') {
+          source = move.from.entity.pos;
+        }
+        const { target } = move;
+        const carriedPocket =
+          target.kind === 'pocket' && [...inventory.carriedTree()].some(({ item }) => item === target.owner);
+        const acquired = target.kind === 'hand' || target.kind === 'worn' || carriedPocket;
+        if (
+          source &&
+          registry.items.get(move.item.type)?.readable &&
+          acquired &&
+          options.discovery?.clues.some((at) => at.every((value, axis) => value === source[axis]))
+        ) {
+          scenarioRun?.discover('clueRead', sim.calendar);
+        }
+        options.audio.onMoveComplete?.(move, sim.time);
+      },
+    );
 
+  let queue = makeQueue();
   // Where bodies stopped the committed shot's pellets: `onShot` resolves them just before `onTrajectory` traces.
   let bodyStops: readonly (number | undefined)[] = [];
-  const firearms = new FirearmMechanics(inventory, queue, {
-    blockSize: s,
-    isSolid: physicalSolid,
-    clearMuzzle: (muzzle) => clearPlayerPoint(muzzle, 'held'),
-    pose: (uid) => firearmPose(uid),
-    shotInput: (uid, atSimSeconds) => firearmShotInput(uid, atSimSeconds),
-    onEjection: (effect) => options.onFirearmEjection?.(effect),
-    onCaseLanded: (caseSeed, item, instanceIndex, time) =>
-      options.onFirearmCaseLanded?.(caseSeed, item, instanceIndex, time),
-    onTrajectory: (trajectory, time) => {
-      const stops = bodyStops;
-      bodyStops = [];
-      const range = currentFirearmsCombatTuning().shotTraceRangeBlocks;
-      options.onFirearmTrajectory?.(
-        {
-          ...trajectory,
-          // A pellet a body stopped ends at that body, so no wall behind it is marked.
-          traces: trajectory.directions.flatMap((direction, index) =>
-            traceShot(trajectory.origin, [direction], Math.min(stops[index] ?? range, range), physicalSolid),
-          ),
-        },
-        time,
-      );
-    },
-    skills: character,
-    firearmsSkillZeroHandling: () => currentFirearmsCombatTuning().skillZeroHandling,
-    handlingSlowdown: () => sim.body.pain.effects.handlingSlowdown,
-    onCommittedShot: (shotSeed, recoilKickRadians, shotKind, firearmUid) => {
-      const tuning = sessionFirearmsTuning(firearms, currentFirearmsCombatTuning(), firearmUid);
-      aim.recordShot(
-        shotSeed,
-        recoilKickRadians,
-        firearmsSkillEffects(character, tuning, shotKind).recoilKickScale * firearms.recoilScaleFor(firearmUid),
-      );
-    },
-    onHandlingOutcome: (item, outcome) => options.onHandlingOutcome?.(item, outcome),
-    onShot: (shot, time, firearm, sighted) => {
-      options.onDischarge?.(firearm, sighted);
-      const skillId = firearmShotPracticeSkill(registry, defOf(registry, firearm.type), sighted);
-      if (skillId !== undefined) {
-        const shotTraining = skillActivityPractice(registry, skillId, 'shot');
-        character.awardPractice(skillId, shotTraining.practice, shotTraining.tier);
-      }
-      const { hits, stops } = actorSystem.firePellets(shot);
-      bodyStops = stops;
-      if (skillId !== undefined && hits > 0 && (skillId !== firearmsSkillId || firearmReadyWalking)) {
-        const training = skillActivityPractice(registry, skillId, 'hit');
-        character.awardPractice(skillId, training.practice, training.tier);
-      }
-      const sound = firearmShotSound(registry, firearm);
-      playPlayerSound(sound.event, time, {
-        sourceLabel: sound.sourceLabel,
-        noiseRadiusScale: firearms.noiseFactorFor(firearm),
-      });
-      if (sound.bodyEvent !== undefined) {
-        playPlayerSound(sound.bodyEvent, time, { sourceLabel: sound.sourceLabel });
-      }
-    },
-    onSound: (event, position, time) =>
-      position ? playWorldSound(event, position, time) : playPlayerSound(event, time),
-  });
+  const makeFirearms = (): FirearmMechanics =>
+    new FirearmMechanics(inventory, queue, {
+      blockSize: s,
+      isSolid: physicalSolid,
+      clearMuzzle: (muzzle) => clearPlayerPoint(muzzle, 'held'),
+      pose: (uid) => firearmPose(uid),
+      shotInput: (uid, atSimSeconds) => firearmShotInput(uid, atSimSeconds),
+      onEjection: (effect) => options.onFirearmEjection?.(effect),
+      onCaseLanded: (caseSeed, item, instanceIndex, time) =>
+        options.onFirearmCaseLanded?.(caseSeed, item, instanceIndex, time),
+      onTrajectory: (trajectory, time) => {
+        const stops = bodyStops;
+        bodyStops = [];
+        const range = currentFirearmsCombatTuning().shotTraceRangeBlocks;
+        options.onFirearmTrajectory?.(
+          {
+            ...trajectory,
+            // A pellet a body stopped ends at that body, so no wall behind it is marked.
+            traces: trajectory.directions.flatMap((direction, index) =>
+              traceShot(trajectory.origin, [direction], Math.min(stops[index] ?? range, range), rayCells),
+            ),
+          },
+          time,
+        );
+      },
+      skills: character,
+      firearmsSkillZeroHandling: () => currentFirearmsCombatTuning().skillZeroHandling,
+      handlingSlowdown: () => sim.body.pain.effects.handlingSlowdown,
+      onCommittedShot: (shotSeed, recoilKickRadians, shotKind, firearmUid) => {
+        const tuning = sessionFirearmsTuning(firearms, currentFirearmsCombatTuning(), firearmUid);
+        aim.recordShot(
+          shotSeed,
+          recoilKickRadians,
+          firearmsSkillEffects(character, tuning, shotKind).recoilKickScale * firearms.recoilScaleFor(firearmUid),
+        );
+      },
+      onHandlingOutcome: (item, outcome) => options.onHandlingOutcome?.(item, outcome),
+      onShot: (shot, time, firearm, sighted) => {
+        options.onDischarge?.(firearm, sighted);
+        const skillId = firearmShotPracticeSkill(registry, defOf(registry, firearm.type), sighted);
+        if (skillId !== undefined) {
+          const shotTraining = skillActivityPractice(registry, skillId, 'shot');
+          character.awardPractice(skillId, shotTraining.practice, shotTraining.tier);
+        }
+        const { hits, stops } = actorSystem.firePellets(shot);
+        bodyStops = stops;
+        if (skillId !== undefined && hits > 0 && (skillId !== firearmsSkillId || firearmReadyWalking)) {
+          const training = skillActivityPractice(registry, skillId, 'hit');
+          character.awardPractice(skillId, training.practice, training.tier);
+        }
+        const sound = firearmShotSound(registry, firearm);
+        playPlayerSound(sound.event, time, {
+          sourceLabel: sound.sourceLabel,
+          noiseRadiusScale: firearms.noiseFactorFor(firearm),
+        });
+        if (sound.bodyEvent !== undefined) {
+          playPlayerSound(sound.bodyEvent, time, { sourceLabel: sound.sourceLabel });
+        }
+      },
+      onSound: (event, position, time) =>
+        position ? playWorldSound(event, position, time) : playPlayerSound(event, time),
+    });
 
-  const firearmAttachments = new FirearmAttachmentHandling(inventory, queue, feet);
+  let firearms = makeFirearms();
+  let firearmAttachments = new FirearmAttachmentHandling(inventory, queue, feet);
 
-  const magazines = new MagazineHandling(inventory, queue, {
-    feet,
-    reloadFactor: () =>
-      firearmsSkillEffects(character, currentFirearmsCombatTuning()).reloadFactor *
-      sim.body.pain.effects.handlingSlowdown,
-    onSound: (event, time) => playPlayerSound(event, time),
-  });
+  const makeMagazines = () =>
+    new MagazineHandling(inventory, queue, {
+      feet,
+      reloadFactor: () =>
+        firearmsSkillEffects(character, currentFirearmsCombatTuning()).reloadFactor *
+        sim.body.pain.effects.handlingSlowdown,
+      onSound: (event, time) => playPlayerSound(event, time),
+    });
 
-  const survival = new Survival(sim, inventory, queue, {
-    reach,
-    feet: (item) => freshDropTarget(inventory, item, feet()),
-    notice: options.notice,
-    read: options.onRead,
-    readingLight: () => readingLight(),
-    consumed: options.onConsumed,
-    batterySwapped: options.onBatterySwapped,
-    bookRead: (bookUid) => {
-      const item = inventory.itemByUid(bookUid);
-      const book = item && registry.items.get(item.type)?.book;
-      return Boolean(book?.recipes.every((recipe) => character.knownRecipes.has(recipe)));
-    },
+  let magazines = makeMagazines();
+  let tickLights: (elapsed: ReturnType<typeof gameSecondsOver>) => void;
+  const makeSurvival = () =>
+    new Survival(sim, inventory, queue, {
+      scheduleLights: (tick) => {
+        tickLights = tick;
+      },
+      reach,
+      feet: (item) => freshDropTarget(inventory, item, feet()),
+      notice: options.notice,
+      read: options.onRead,
+      readingLight: () => readingLight(),
+      consumed: options.onConsumed,
+      consumableSwapped: options.onConsumableSwapped,
+      bookRead: (bookUid) => {
+        const item = inventory.itemByUid(bookUid);
+        const book = item && registry.items.get(item.type)?.book;
+        return Boolean(book?.recipes.every((recipe) => character.knownRecipes.has(recipe)));
+      },
+    });
+  let survival = makeSurvival();
+  sim.scheduler.register({
+    id: 'lights',
+    rate: 1,
+    maxStep: 30,
+    tick: (dt, time) => tickLights(gameSecondsOver(sim.clock, dt, time)),
   });
-  const unpacking = new Unpacking(inventory, queue, feet, {
-    calendar: () => sim.calendar,
-    opened: (type) => options.onOpened?.(type),
-    unpacked: (type) => options.onUnpacked?.(type),
-  });
-  const sharpening = new Sharpening(inventory, queue, {
-    character,
-    reach: () => reach(),
-    clockRatio: sim.clock.ratio,
-  });
-  sim.actions.craft = craftActionHooks(inventory, character, reach, {
-    feet,
-    calendar: () => sim.calendar,
-    pieces: {
-      removalRefusal: (entity) => removalRefusal(furnitureMover(), entity),
-      remove: (entity) => removePiece(entity),
-    },
-    rubble: { clear: clearRubbleCell },
-  });
-  sim.actions.reading = bookReadingHooks(inventory, character, () => readingLight());
-  sim.actions.treatment = playerTreatmentHooks(inventory, sim);
-  sim.actions.vehicleWork = vehicleWorkHooks(inventory, {
-    transfer: (request) => {
-      const context = options.terrainDestruction;
-      return request.kind === 'remove' && context
-        ? completeVehicleRemoval(
-            {
-              terrain: context.terrain,
-              supply: columnSupply.project(context.source),
-              blockSize: s,
-              feet: inventory.dropFeet()!,
-            },
-            request,
-          )
-        : inventory.vehicleTransfer(request);
-    },
-    output: () => ({ kind: 'pile', pos: feet() }),
-    quality: (quality) =>
-      Math.max(0, ...reach().entries.map(({ item }) => registry.items.get(item.type)?.tool?.qualities[quality] ?? 0)),
-  });
-  const rest = new RestController(sim, {
-    furniture: (uid) => {
-      const entity = entities.byUid(uid);
-      const restDef = entity && !entities.useRefusal(entity) && entities.defOf(entity).rest;
-      return restDef ? { quality: restDef.quality, sleepable: restDef.sleep === true } : undefined;
-    },
-    withinReach: (uid) => {
-      const entity = entities.byUid(uid);
-      return entity !== undefined && inventory.canReachEntity(entity);
-    },
-    notice: options.notice,
-    hasAlarm: () => [...inventory.carriedTree()].some(({ item }) => registry.items.get(item.type)?.alarm === true),
-    text,
-  });
+  const makeUnpacking = () =>
+    new Unpacking(inventory, queue, feet, {
+      calendar: () => sim.calendar,
+      opened: (type) => options.onOpened?.(type),
+      unpacked: (type) => options.onUnpacked?.(type),
+    });
+  let unpacking = makeUnpacking();
+  const makeSharpening = () =>
+    new Sharpening(inventory, queue, {
+      character,
+      reach: () => reach(),
+      clockRatio: sim.clock.ratio,
+    });
+  let sharpening = makeSharpening();
+  const bindPersonalActions = () => {
+    sim.actions.craft = craftActionHooks(inventory, character, reach, {
+      feet,
+      calendar: () => sim.calendar,
+      pieces: {
+        removalRefusal: (entity) => removalRefusal(furnitureMover(), entity),
+        remove: (entity) => removePiece(entity),
+      },
+      rubble: { clear: clearRubbleCell },
+    });
+    sim.actions.reading = bookReadingHooks(inventory, character, () => readingLight());
+    sim.actions.treatment = playerTreatmentHooks(inventory, sim);
+    sim.actions.vehicleWork = vehicleWorkHooks(inventory, {
+      transfer: (request) => {
+        const context = options.terrainDestruction;
+        return request.kind === 'remove' && context
+          ? completeVehicleRemoval(
+              {
+                terrain: context.terrain,
+                supply: columnSupply.project(context.source),
+                blockSize: s,
+                feet: inventory.dropFeet()!,
+              },
+              request,
+            )
+          : inventory.vehicleTransfer(request);
+      },
+      output: () => ({ kind: 'pile', pos: feet() }),
+      quality: (quality) =>
+        Math.max(0, ...reach().entries.map(({ item }) => registry.items.get(item.type)?.tool?.qualities[quality] ?? 0)),
+    });
+  };
+  bindPersonalActions();
+  const makeRest = () =>
+    new RestController(sim, {
+      furniture: (uid) => {
+        const entity = entities.byUid(uid);
+        const restDef = entity && !entities.useRefusal(entity) && entities.defOf(entity).rest;
+        return restDef ? { quality: restDef.quality, sleepable: restDef.sleep === true } : undefined;
+      },
+      withinReach: (uid) => {
+        const entity = entities.byUid(uid);
+        return entity !== undefined && inventory.canReachEntity(entity);
+      },
+      notice: options.notice,
+      hasAlarm: () => [...inventory.carriedTree()].some(({ item }) => registry.items.get(item.type)?.alarm === true),
+      text,
+    });
 
+  let rest = makeRest();
   const {
     sprinting: restoredSprinting,
     firearmReadyWalking: restoredFirearmReadyWalking,
@@ -1439,14 +1568,12 @@ export const createSession = (options: SessionOptions) => {
     const held = primaryFirearm();
     return held !== undefined && Boolean(controls.aimingDownSights?.()) && firearms.isAdsAcquired(held.uid);
   };
-  const soleLiftMetres = (): number => wornSoleLiftMetres(registry, inventory.worn, playerStance);
+  const soleLiftMetres = (): number =>
+    stanceController.value((stance) => wornSoleLiftMetres(registry, inventory.worn, stance));
+  /** Knockout drops the body prone, so it sees from the settled prone eye whatever the look last held. */
+  const unconsciousEyeMetres = settledEyeMetres(claimed(registry.figures, 'player')!, registry.models, 'prone');
   const playerEyeHeightMetres = (): number =>
-    resolvePlayerEyeHeight(
-      sim.body.unconscious,
-      sim.body.tuning.proneEyeHeightMetres,
-      loweredStance()?.eyeDropMetres,
-      Player.eye + soleLiftMetres(),
-    );
+    sim.body.unconscious ? unconsciousEyeMetres : (playerEye()[1] - body.pos[1]) * s;
   /** Where the player's figure stands: its body's feet raised by the worn soles. */
   const figureFeet = (): Vec3 => [body.pos[0], body.pos[1] + soleLiftMetres() / s, body.pos[2]];
   /** The sampled input's look at the player tick. */
@@ -1465,7 +1592,32 @@ export const createSession = (options: SessionOptions) => {
           point,
           marginBlocks: claimed(registry.figures, 'player')!.clearanceMetres[role] / s,
           isSolid: physicalSolid,
+          slopes: ground.slopeAt,
         });
+  /**
+   * The ground a prone player turned to `yaw` lies along, or nothing while the body is upright, in the air or on ground
+   * with no slopes. The body lies from its hips, legs behind and the rest ahead, as wide as it stands. The lie is read
+   * from where the box rests, not from the figure's soles, so worn soles raise a lying figure as they do a standing one.
+   */
+  const playerLie = (yaw: number): GroundLie | undefined => {
+    const proneWeight = stanceController.value((stance) => (stance === 'prone' ? 1 : 0));
+    if (proneWeight === 0 || !world.ramps.on || !body.onGround) {
+      return undefined;
+    }
+    const { hipHeightMetres } = claimed(registry.figures, 'player')!;
+    const lie = groundLie({ isSolid: physicalSolid, slopes: ground.slopeAt }, body.pos, playerHeading(yaw), {
+      ahead: (Player.height - hipHeightMetres) / s,
+      behind: hipHeightMetres / s,
+      halfWidth: Player.halfWidth / s,
+    });
+    // Level ground is no lie at all, so a body on it is posed exactly as it is with slopes off.
+    return lie === LEVEL_LIE
+      ? undefined
+      : {
+          gradient: [lie.gradient[0] * proneWeight, lie.gradient[1] * proneWeight],
+          lift: lie.lift * proneWeight,
+        };
+  };
   /** The eye the simulation aims and picks from; the drawn view's ADS blend never moves it. */
   const playerEye = (look: PlayerLook = playerLook()): Vec3 =>
     clearPlayerPoint(
@@ -1475,10 +1627,13 @@ export const createSession = (options: SessionOptions) => {
         yaw: look.yaw,
         pitch: look.pitch,
         stance: playerStance,
+        stancePose: stancePose(),
+        stanceValue: (read) => stanceController.value(read),
         lean: currentLean(),
         figure: claimed(registry.figures, 'player')!,
         models: registry.models,
         ads: playerAdsPose(inventory, aimingDownSights(), aim.frame),
+        lie: playerLie(look.yaw),
       }),
       'eye',
     );
@@ -1486,17 +1641,19 @@ export const createSession = (options: SessionOptions) => {
   let rustleClock = restoredRustleClock;
   let airbornePeakY = restoredAirbornePeakY;
   /** `packages/deadvox/DESIGN.md`, "Ladders and hatches". */
-  const ladderHold = new LadderHold({
-    entities,
-    body,
-    inventory,
-    reachBelow: physics.stepHeight,
-    reach: Player.reach / s,
-    bodyMassKg: Player.bodyMassKg,
-    restored: restoredPlayer?.ladder,
-  });
+  const makeLadderHold = (saved?: ConstructorParameters<typeof LadderHold>[0]['restored']) =>
+    new LadderHold({
+      entities,
+      body,
+      inventory,
+      reachBelow: physics.stepHeight,
+      reach: Player.reach / s,
+      bodyMassKg: Player.bodyMassKg,
+      restored: saved,
+    });
+  let ladderHold = makeLadderHold(restoredPlayer?.ladder);
   inventory.handHold = ladderHold;
-  const throwCharge = new ThrowCharge(inventory, ladderHold);
+  let throwCharge = new ThrowCharge(inventory, ladderHold);
   // A throw held when the ladder takes its hand ends there, so it is never released from the hand on the ladder.
   const refuseThrowForLadder = (): void => {
     const reason = throwCharge.refuseForLadder();
@@ -1504,7 +1661,7 @@ export const createSession = (options: SessionOptions) => {
       (options.refusal ?? options.notice)(reason);
     }
   };
-  const castCharge = new CastCharge(registry, inventory, ladderHold);
+  let castCharge = new CastCharge(registry, inventory, ladderHold);
   const refuseCastForLadder = (): void => {
     const reason = castCharge.refuseForLadder();
     if (reason) {
@@ -1519,10 +1676,11 @@ export const createSession = (options: SessionOptions) => {
     playerMovementForIntent(movementIntent(sim.body.actionRefusal, currentIntent()), playerStance, sprinting);
   const updateAim = (dt: number, firing: boolean, breathWanted: boolean): void => {
     const firearm = primaryFirearm();
+    const tuning = heldFirearmTuning(registry, currentFirearmsCombatTuning(), firearm);
     advanceSessionAim({
       aim,
       firearms,
-      tuning: heldFirearmTuning(registry, currentFirearmsCombatTuning(), firearm),
+      tuning,
       skills: character,
       firearmUid: firearm?.uid,
       timeSimSeconds: sim.time,
@@ -1532,13 +1690,13 @@ export const createSession = (options: SessionOptions) => {
       yaw: sampledInput().yaw,
       pitch: sampledInput().pitch,
       aimSway: sim.body.consequences.aimSway * sim.body.pain.effects.aimSway,
-      stance: playerStance,
+      stanceDriftScale: stanceController.value((stance) => tuning.wobbleStanceDriftScale[stance]),
       firing,
       stridePhase: footstepClock.stridePhase,
       breath: {
         wanted: breathWanted,
-        stamina: sim.needs.stamina,
-        windedBelow: sim.body.staminaRules.windedBelow,
+        stamina: sim.body.exertion.amount,
+        windedBelow: sim.body.windedBelow,
         painRatio: sim.body.pain.ratio,
       },
     });
@@ -1604,6 +1762,35 @@ export const createSession = (options: SessionOptions) => {
       }
     }
   };
+  const lightPlaceAt = ({ pos: [x, y, z], heightMetres }: Parameters<LightPlaceQuery>[0]): LightPlace => {
+    const fixed = power?.lampPlace([x, y, z]) ?? { kind: 'dark' };
+    if (fixed.kind !== 'dark') {
+      return fixed;
+    }
+    const source = options.terrainDestruction?.source;
+    if (!(source && actorReadinessFor(options)(x, z) && columnSupply.furnishedAt(x, z, source))) {
+      return { kind: 'unknown' };
+    }
+    // The sight ray never tests the cell it ends in, so a block put there would pass for a clear view of the place.
+    const cell = [x, y + heightMetres / s, z].map(Math.floor) as Vec3;
+    const { body: fixture } = fixed;
+    const inFixture = fixture && cell.every((value, axis) => value >= fixture.min[axis]! && value < fixture.max[axis]!);
+    return isOpaque(...cell) && !inFixture ? { kind: 'unknown' } : fixed;
+  };
+  /** Answers each place once per sense, so every agent in a pass reads one settled fact. */
+  const lightPlaceQuery = (sources: readonly LightSenseSource[]): LightPlaceQuery => {
+    const lit = new Set(sources.map(({ pos }) => pos.join()));
+    const places = new Map<string, LightPlace>();
+    return (place) => {
+      if (lit.has(place.pos.join())) {
+        return { kind: 'lit' };
+      }
+      const key = [...place.pos, place.heightMetres].join();
+      const known = places.get(key) ?? lightPlaceAt(place);
+      places.set(key, known);
+      return known;
+    };
+  };
   const playerSense = () => {
     const { yaw } = sampledInput();
     const eyeHeightMetres = playerEyeHeightMetres();
@@ -1615,28 +1802,50 @@ export const createSession = (options: SessionOptions) => {
         const source = fixedLightSenseSourceFor(light);
         return source ? [source] : [];
       }),
-    ].map((source) => ({
-      ...source,
-      sunlit: isSunExposedAt([source.pos[0], source.pos[1] + source.heightMetres / s, source.pos[2]], hour),
-    }));
+    ].map((source) => ({ ...source, sunlit: isSunExposedAt(lightSkyPoint(source, s), hour) }));
     const playerLightHeight: Vec3 = [body.pos[0], body.pos[1] + eyeHeightMetres / s, body.pos[2]];
     const [carriedLight] = lightSources.filter((source) => source.carried).sort((a, b) => b.seenFrom - a.seenFrom);
     return {
       pos: [body.pos[0], body.pos[1], body.pos[2]] as Vec3,
-      body: debug?.()?.noclip ? undefined : body,
+      body: sim.dead || debug?.()?.noclip ? undefined : body,
       facing: [-Math.sin(yaw), 0, -Math.cos(yaw)] as Vec3,
       movement: playerMovement(),
       stance: playerStance,
+      hearingRangeFactors: Object.fromEntries(
+        (['walk', 'jog', 'sprint'] as const).map((range) => [
+          range,
+          stanceController.value((stance) => {
+            const movement = playerMovementForIntent(
+              movementIntent(sim.body.actionRefusal, currentIntent()),
+              stance,
+              sprinting,
+            );
+            const selected = { walk: 'walking', jog: 'jogging', sprint: 'sprinting' }[range];
+            return movement === selected
+              ? (loweredStanceTuning(senseTuning, stance) ?? senseTuning.standing).hearingRangeScale
+              : 0;
+          }),
+        ]),
+      ) as { walk: number; jog: number; sprint: number },
+      stanceScales: {
+        sightRangeScale: stanceController.value(
+          (stance) => (loweredStanceTuning(senseTuning, stance) ?? senseTuning.standing).sightRangeScale,
+        ),
+      },
       vocalNoise:
         playerAudio.vocalNoise && sim.time <= playerAudio.vocalNoise.expiresAt ? playerAudio.vocalNoise : undefined,
       lit: carriedLight !== undefined,
       lightSeenFrom: carriedLight?.seenFrom ?? 40,
       eyeHeightMetres,
+      chestHeightMetres: playerChestMetres,
       sunlit: isSunExposedAt(playerLightHeight, hour),
       lightSources,
+      lightPlace: lightPlaceQuery(lightSources),
       soundSources: power?.sounds().map(({ key, pos, radiusMetres }) => ({ key, pos, radiusMetres })),
     };
   };
+  // A spawn batch and its active actor step read the same inputs; outside that step commands read live state.
+  let actorTickPlayerSense: ReturnType<typeof playerSense> | undefined;
   const heldItemUids = () => ({
     right: inventory.hands.right?.uid ?? null,
     left: inventory.hands.left?.uid ?? null,
@@ -1652,14 +1861,17 @@ export const createSession = (options: SessionOptions) => {
       models: registry.models,
       pitch,
       stance: playerStance,
+      stancePose: stancePose(),
+      stanceValue: (read) => stanceController.value(read),
       lean: currentLean(),
       ads: playerAdsPose(inventory, aimingDownSights(), aim.frame),
+      lying: { lie: playerLie(yaw), yaw },
     });
     return {
       feet: feet(),
       eye: playerEye(),
       stockSeat: look.stockSeats[inventory.hands.right?.uid === uid ? 'right' : 'left'],
-      seatFrame: playerHeldSeatFrame(look, pitch),
+      seatFrame: playerHeldSeatFrame(look),
       leanRollRadians: currentLean().rollRadians,
       adsEyes: look.eyes,
       yaw,
@@ -1691,21 +1903,32 @@ export const createSession = (options: SessionOptions) => {
     blockSize: s,
   });
   /**
-   * One blow on a piece, an actor's bash or the player's strike; every blow is heard, whatever it does, in the sound
-   * its material names. A blow that ruins a piece destroys it, and whatever came down with it, with the work that
-   * names them; where what it held has no room to fall, the piece stands until a blow finds room.
+   * A pane has its own strike sound; other blows use their material's sound for whether the blow recorded damage.
    */
+  const worldSoundFor = (sound: boolean): ((event: SoundId, position: Vec3) => void) =>
+    sound ? playNoisyWorldSound : () => undefined;
+  const blowSound = (sounds: BlowSounds, recordedDamage: boolean): SoundId =>
+    recordedDamage ? sounds.damage : sounds.noDamage;
+  const bashPieceSound = (target: BlockEntity, outcome: BashOutcome, sound: boolean): void => {
+    if (sound) {
+      playNoisyWorldSound(
+        blowSound(registry.furnitureMaterials.get(entities.defOf(target).material)!.blowSounds, outcome !== 'resisted'),
+        boxCentre(target.pos, target.size),
+      );
+    }
+  };
   const bashPiece = (
     target: BlockEntity | undefined,
-    strength: number,
+    blow: Blow,
     part?: FurniturePart,
+    sound = true,
   ): BashOutcome | undefined => {
     if (target && blowLandsOnPane(entities, target, part)) {
       const position = boxCentre(target.pos, target.size);
       return strikeWindowPane(
         {
           entities,
-          sound: playNoisyWorldSound,
+          sound: worldSoundFor(sound),
           emitItem: (type, count) => {
             const alongX = target.facing === 'n' || target.facing === 's';
             const normal = alongX ? 2 : 0;
@@ -1716,18 +1939,21 @@ export const createSession = (options: SessionOptions) => {
           },
         },
         target,
-        { force: strength, continuation: 0 },
+        { force: blow.strength, continuation: 0 },
         position,
       );
     }
-    const outcome = target && entities.bash(target, strength);
-    if (!(target && outcome)) {
+    return target && settlePiece(target, entities.bash(target, blow), sound);
+  };
+  const settlePiece = (
+    target: BlockEntity,
+    outcome: BashOutcome | undefined,
+    sound: boolean,
+  ): BashOutcome | undefined => {
+    if (!outcome) {
       return undefined;
     }
-    playNoisyWorldSound(
-      registry.furnitureMaterials.get(entities.defOf(target).material)!.blowSound,
-      boxCentre(target.pos, target.size),
-    );
+    bashPieceSound(target, outcome, sound);
     if (outcome === 'ruined') {
       for (const piece of ruinFurniture(furnitureMover(), target) ?? []) {
         forgetPiece(piece);
@@ -1735,43 +1961,99 @@ export const createSession = (options: SessionOptions) => {
     }
     return outcome;
   };
-  /** A climber a piece can't bear tears it off: it ruins as a blow of its whole durability would, and is as loud. */
-  const tearPiece = (piece: BlockEntity): void => {
-    bashPiece(piece, entities.defOf(piece).breach.durability);
+  /**
+   * A direct blow on a piece, the player's strike or an actor's bash: its damage, then apart from it a shove of the
+   * piece the damage left standing (`packages/deadvox/DESIGN.md`, "A blow shoves"). Blasts and tearing have no striker
+   * to shove away from, so they stay with `bashPiece`.
+   */
+  const strikeStandingPiece = (target: BlockEntity, blow: Blow, striker: Body): ObstacleBlow | undefined => {
+    const outcome = bashPiece(target, blow);
+    if (!outcome) {
+      return undefined;
+    }
+    const shoved = entities.byUid(target.uid) === target && shoveFurniture(furnitureMover(), target, blow, striker);
+    return { outcome, shoved };
   };
-  const strikeTerrainCell = (cell: Vec3, blow: BlockBlow): boolean => {
+  /** A climber a piece can't bear tears it off: the load decides it, so it ruins with no blow, as loud as one. */
+  const tearPiece = (piece: BlockEntity): void => {
+    settlePiece(piece, entities.ruin(piece), true);
+  };
+  /** Lands one blow on a terrain cell; undefined when nothing there takes it. */
+  const applyTerrainStrike = (
+    cell: Vec3,
+    blow: Blow,
+    origin: StrikeOrigin,
+    sound = true,
+  ): TerrainStrikeResult | undefined => {
     const context = options.terrainDestruction;
     if (!context) {
-      return false;
+      return undefined;
     }
     const block = registry.blocks[context.terrain.getBlock(...cell)];
     const result = strikeTerrain(
       {
         terrain: context.terrain,
-        supply: columnSupply.project(context.source),
+        project: () => columnSupply.project(context.source),
         mover: furnitureMover(),
         obstructed: (x, y, z) => vehicleOccupancy.isSolid(x, y, z),
       },
       cell,
       blow,
+      origin,
     );
     if (!result) {
-      return false;
+      return undefined;
     }
     if (result.cause === 'canopy') {
-      (options.refusal ?? options.notice)(coreMessage(registry, 'trunkHoldsCanopy'));
-      return true;
+      return result;
     }
     if (result.outcome === 'broken') {
-      options.onTerrainEdited?.(result.edited);
+      options.onTerrainEdited?.(result.edited, 'terrainDamage');
     }
     for (const destroyed of result.destroyed) {
       forgetPiece(destroyed);
     }
-    if (block?.solid) {
-      playNoisyWorldSound(registry.blockMaterials.get(block.material)!.blowSound, boxCentre(cell, [1, 1, 1]));
+    if (block?.solid && sound) {
+      playNoisyWorldSound(
+        blowSound(registry.blockMaterials.get(block.material)!.blowSounds, result.recordedDamage),
+        boxCentre(cell, [1, 1, 1]),
+      );
     }
-    return true;
+    return result;
+  };
+  /** The player's terrain blow, or a blast's; only the player hears why a trunk holding canopy refuses it. */
+  const strikeTerrainCell = (
+    cell: Vec3,
+    blow: Blow,
+    origin: StrikeOrigin,
+    { sound = true, refusal = true }: { readonly sound?: boolean; readonly refusal?: boolean } = {},
+  ): boolean => {
+    const result = applyTerrainStrike(cell, blow, origin, sound);
+    if (refusal && result?.cause === 'canopy') {
+      (options.refusal ?? options.notice)(coreMessage(registry, 'trunkHoldsCanopy'));
+    }
+    return result !== undefined;
+  };
+  /** The first solid, non-rubble terrain cell touching an actor's obstacle probe. */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: The body-volume scan must examine every cell on three axes.
+  const terrainCellTouching = (probe: Body): Vec3 | undefined => {
+    const context = options.terrainDestruction;
+    if (!context) {
+      return undefined;
+    }
+    const halfDepth = probe.halfDepth ?? probe.halfWidth;
+    for (let x = Math.floor(probe.pos[0] - probe.halfWidth); x <= Math.floor(probe.pos[0] + probe.halfWidth); x++) {
+      for (let y = Math.floor(probe.pos[1]); y <= Math.floor(probe.pos[1] + probe.height); y++) {
+        for (let z = Math.floor(probe.pos[2] - halfDepth); z <= Math.floor(probe.pos[2] + halfDepth); z++) {
+          const cell: Vec3 = [x, y, z];
+          const block = registry.blocks[context.terrain.getBlock(...cell)];
+          if (block?.solid && !standingRubble(world, registry, cell) && boxIntersectsBody(cell, [1, 1, 1], probe)) {
+            return cell;
+          }
+        }
+      }
+    }
+    return undefined;
   };
   inventory.buried = () => body.buried !== undefined;
   const collapseSolid = (x: number, y: number, z: number): boolean =>
@@ -1818,6 +2100,44 @@ export const createSession = (options: SessionOptions) => {
       victim.vel = [0, 0, 0];
     }
   };
+  const igniteTerrainCell = (cell: Vec3, strength: number): boolean => {
+    const context = options.terrainDestruction;
+    if (!context) {
+      return false;
+    }
+    const supply = columnSupply.project(context.source);
+    supply.readColumn(toChunk(cell[0]), toChunk(cell[2]));
+    let ignited = false;
+    supply.publish(
+      supply.revision,
+      (cx, cz) => context.terrain.ensureColumn(cx, cz),
+      () => {
+        ignited = world.fire.ignite(context.terrain, registry, cell, strength);
+      },
+    );
+    return ignited;
+  };
+  sim.scheduler.register({
+    id: 'fire',
+    rate: PHYSICS_RATE,
+    enabled: () => world.fire.burning,
+    tick: (dt, time) => {
+      const context = options.terrainDestruction;
+      const tuning = claimed(registry.fireTuning, 'fire');
+      if (!(context && tuning)) {
+        throw new Error('A fire needs terrain destruction and fire tuning');
+      }
+      const result = world.fire.tick(
+        context.terrain,
+        registry,
+        gameSecondsOver(sim.clock, dt, time),
+        tuning.cellsPerTick,
+      );
+      if (result.edited.length > 0) {
+        options.onTerrainEdited?.(result.edited, 'fire');
+      }
+    },
+  });
   /** Runs the saved support cascade up to its per-tick cap; the rest continues next tick. */
   const cascadeTick = (): void => {
     const context = options.terrainDestruction;
@@ -1835,7 +2155,7 @@ export const createSession = (options: SessionOptions) => {
       tuning.cascadeCellsPerTick,
     );
     if (result.edited.length > 0) {
-      options.onTerrainEdited?.(result.edited);
+      options.onTerrainEdited?.(result.edited, 'supportCascade');
     }
     for (const destroyed of result.destroyed) {
       forgetPiece(destroyed);
@@ -1856,17 +2176,18 @@ export const createSession = (options: SessionOptions) => {
       direction,
       maxDistance: reachBlocks,
       blockSize: s,
-      isSolid: physicalSolid,
+      isSolid: rayCells,
     });
+    const blow: Blow = { strength: weapon.impulse, kind: weapon.type };
     if (picked?.entity.window) {
-      return bashPiece(picked.entity, weapon.impulse, picked.part) !== undefined;
+      return bashPiece(picked.entity, blow, picked.part) !== undefined;
     }
-    const hit = raycast(origin, direction, reachBlocks, meleeBlocker({ kind: 'player', motion: weapon.motion }));
+    const hit = raycast(origin, direction, reachBlocks, meleeRayCells(weapon.motion));
     const piece = hit && entities.at(...hit.block);
     if (piece && entities.isSolid(...hit.block)) {
-      return bashPiece(piece, weapon.impulse) !== undefined;
+      return strikeStandingPiece(piece, blow, body) !== undefined;
     }
-    return hit ? strikeTerrainCell(hit.block, { strength: weapon.impulse, kind: weapon.type }) : false;
+    return hit ? strikeTerrainCell(hit.block, blow, 'work') : false;
   };
   /** Records authored start damage on a cell, admitted like a strike's retained damage: the column's supply is
    * read and published before the damage lands, so the damaged world survives streaming and saves. */
@@ -1910,6 +2231,11 @@ export const createSession = (options: SessionOptions) => {
     return 'discarded';
   };
   const actorSystem = new ActorSystem({
+    attributes: registry.attributes,
+    inventory,
+    rayCells,
+    meleeClasses: registry.meleeClasses,
+    damageKinds: registry.damageKinds,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
     store: actorStore,
@@ -1920,6 +2246,7 @@ export const createSession = (options: SessionOptions) => {
     isSolid: physicalSolid,
     solidBricks: solidBricksFor(world, registry, inventory, s),
     isOpaque,
+    sightCells: slopeRays(isOpaque, ground),
     isSoundBlocking: worldSoundBlocking(world, registry, {
       entities: inventory.entities,
       physical: physicalSolid,
@@ -1927,24 +2254,36 @@ export const createSession = (options: SessionOptions) => {
       blockSize: s,
     }),
     meleeBlocker,
-    bashObstacle: (ahead, strength) => bashPiece(entities.pieceTouching(ahead), strength),
-    bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
+    bashObstacle: (ahead, blow, striker) => {
+      const piece = entities.pieceTouching(ahead);
+      if (piece) {
+        return strikeStandingPiece(piece, blow, striker);
+      }
+      const cell = terrainCellTouching(ahead);
+      if (!cell) {
+        return;
+      }
+      const outcome = applyTerrainStrike(cell, blow, 'force')?.outcome;
+      // A refused terrain break leaves the obstacle intact without a landed blow, so the actor keeps looking for a way.
+      return outcome === undefined || outcome === 'refused' ? undefined : { outcome, shoved: false };
+    },
+    bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined || terrainCellTouching(ahead) !== undefined,
     standingChanges: {
       mark: () => entities.standing,
       changesSince: (mark) => entities.standingChangesSince(mark),
     },
     watchChunks: (changed) => world.watchChunks(changed),
-    vehicleObstruction: {
-      version: () => inventory.vehicles.version,
-      boxes: () => vehicleOccupancy.boxes(),
-    },
+    vehicleObstruction: vehicleOccupancy,
     blockSize: s,
     physics,
     tuning: senseTuning,
-    player: playerSense,
+    player: () => actorTickPlayerSense ?? playerSense(),
     dayPhase: () => dayPhaseAt(dayCycle, sim.calendar),
     isSunExposedAt: (position) => isSunExposedAt(position, hourOfDay(sim.calendar)),
     hurtPlayer: ({ damage: amount, hitRegions, attacker, kind, guardable }) => {
+      if (sim.dead) {
+        return;
+      }
       const source = actorStore.get(attacker);
       const dealt = source ? modified('attack.damage', amount, source) : amount;
       const damage = guardable ? blockedDamage(dealt, attacker) : dealt;
@@ -2034,42 +2373,46 @@ export const createSession = (options: SessionOptions) => {
       options.actorEffects?.onDeath?.(id, actor);
     },
   });
-  const playerCombat = new PlayerCombat(
-    {
-      playPlayerMeleeSwing: (origin, weapon) => actorSystem.playPlayerMeleeSwing(origin, weapon),
-      resolvePlayerMelee: (origin, direction, weapon, { isFist }) => {
-        const picked = pickFurnitureHit({
-          entities,
-          origin,
-          direction,
-          maxDistance: (PLAYER_ARM_REACH_M + weapon.reach) / s,
-          blockSize: s,
-          isSolid: physicalSolid,
-        });
-        const stopAt = picked?.entity.window ? picked.distanceBlocks : Number.POSITIVE_INFINITY;
-        return (
-          actorSystem.resolvePlayerMelee(origin, direction, weapon, { isFist, stopAtBlocks: stopAt }) ||
-          strikePiece(origin, direction, weapon)
-        );
+  inventory.actorItems = () => actorSystem.itemOwners();
+  inventory.downedBodyProxy = (actor) => actorSystem.searchBody(actor);
+  inventory.deadBodyProxy = (record) => actorSystem.deadBodySearch(record);
+  const makePlayerCombat = () =>
+    new PlayerCombat(
+      {
+        playPlayerMeleeSwing: (origin, weapon) => actorSystem.playPlayerMeleeSwing(origin, weapon),
+        resolvePlayerMelee: (origin, direction, weapon, { isFist }) => {
+          const picked = pickFurnitureHit({
+            entities,
+            origin,
+            direction,
+            maxDistance: (PLAYER_ARM_REACH_M + weapon.reach) / s,
+            blockSize: s,
+            isSolid: rayCells,
+          });
+          const stopAt = picked?.entity.window ? picked.distanceBlocks : Number.POSITIVE_INFINITY;
+          return (
+            actorSystem.resolvePlayerMelee(origin, direction, weapon, { isFist, stopAtBlocks: stopAt }) ||
+            strikePiece(origin, direction, weapon)
+          );
+        },
       },
-    },
-    character,
-    {
-      onWeaponHit: (uid) => wearMeleeWeaponOnHit(inventory, uid),
-      onLandedHit: () => {
-        if (meleeSkillId !== undefined) {
-          const training = skillActivityPractice(registry, meleeSkillId, 'hit');
-          character.awardPractice(meleeSkillId, training.practice, training.tier);
-        }
+      character,
+      {
+        onWeaponHit: (uid) => wearMeleeWeaponOnHit(inventory, uid),
+        onLandedHit: () => {
+          if (meleeSkillId !== undefined) {
+            const training = skillActivityPractice(registry, meleeSkillId, 'hit');
+            character.awardPractice(meleeSkillId, training.practice, training.tier);
+          }
+        },
+        onCompletedSwing: (isFist) => options.onCompletedSwing?.(isFist),
+        payChargeStamina: (wanted) => {
+          const paid = sim.body.spendExertion(sim.needs, wanted, 'partial');
+          return paid;
+        },
       },
-      onCompletedSwing: (isFist) => options.onCompletedSwing?.(isFist),
-      payChargeStamina: (wanted) => {
-        const paid = Math.min(wanted, Math.max(0, sim.needs.stamina));
-        spendStamina(sim.needs, paid, bodyTuning.staminaRegenDelaySimSeconds);
-        return paid;
-      },
-    },
-  );
+    );
+  let playerCombat = makePlayerCombat();
   let lastActorStep = 0;
   let lastBackgroundStep = 0;
   let backgroundSliceIndex = 0;
@@ -2120,18 +2463,59 @@ export const createSession = (options: SessionOptions) => {
     while (location?.kind === 'pocket' || location?.kind === 'slot' || location?.kind === 'work') {
       location = inventory.locate(location.owner);
     }
+    if (location?.kind === 'buried') {
+      return location.cell.map((value) => value + 0.5) as Vec3;
+    }
     if (location?.kind === 'pile') {
       const [x, y, z] = location.pile.pos;
       return [x + 0.5, y + 0.25, z + 0.5];
     }
     if (
-      (location?.kind === 'furniture' || location?.kind === 'pieceWork' || location?.kind === 'housing') &&
+      (location?.kind === 'furniture' ||
+        location?.kind === 'pieceWork' ||
+        location?.kind === 'housing' ||
+        location?.kind === 'cable') &&
       !location.entity.carried
     ) {
       const [x, y, z] = location.entity.pos;
       return [x + 0.5, y + 0.5, z + 0.5];
     }
     return location ? bodyCentre(body) : undefined;
+  };
+  const explosiveTerrainTargets = (at: Vec3, spec: ExplosiveSpec, directions: readonly Vec3[]) => {
+    const cells = [...blastCells({ origin: at, blast: spec.blast, blockSize: s, isSolid: apertureTerrain })].map(
+      ({ cell, share }) => ({ cell, strength: spec.blast.materialStrength * share, kind: 'blast' as const }),
+    );
+    const fragments = directions.flatMap((direction) => {
+      const hit = raycast(at, direction, spec.fragments.rangeMetres / s, apertureRay);
+      return hit ? [{ cell: hit.block, strength: spec.fragments.damage, kind: 'fragment' as const }] : [];
+    });
+    const pieces = [...entities.all].flatMap((piece) => {
+      const centre = boxCentre(piece.pos, piece.size);
+      const share = blastShare(spec.blast, Math.hypot(centre[0] - at[0], centre[1] - at[1], centre[2] - at[2]) * s);
+      return share > 0 &&
+        inSight(at, centre, (x, y, z) => (entities.at(x, y, z) === piece ? false : physicalSolid(x, y, z)))
+        ? [{ piece, strength: spec.blast.materialStrength * share }]
+        : [];
+    });
+    return { cells: [...cells, ...fragments], pieces };
+  };
+  const strikeExplosiveTerrain = (targets: ReturnType<typeof explosiveTerrainTargets>, soundLimit: number): void => {
+    let sounds = 0;
+    const sound = () => sounds < soundLimit;
+    for (const { cell, strength, kind } of targets.cells) {
+      if (strikeTerrainCell(cell, { strength, kind }, 'force', { sound: sound(), refusal: false }) && sound()) {
+        sounds += 1;
+      }
+    }
+    for (const { piece, strength } of targets.pieces) {
+      if (entities.byUid(piece.uid) !== piece) {
+        continue;
+      }
+      if (bashPiece(piece, { strength, kind: 'blast' }, undefined, sound()) && sound()) {
+        sounds += 1;
+      }
+    }
   };
   /** The explosive is used up; the blast and its fragments hurt actors and the player alike (`packages/deadvox/DESIGN.md`, "Hand grenade"). */
   const detonate = (item: Item): void => {
@@ -2146,6 +2530,7 @@ export const createSession = (options: SessionOptions) => {
     }
     const directions = fragmentDirections(sim.rng(`fragments:${item.uid}`), spec.fragments.count);
     const { damage, impulse, rangeMetres } = spec.fragments;
+    const terrainTargets = explosiveTerrainTargets(at, spec, directions);
     actorSystem.detonate({
       blast: spec.blast,
       fragments: { origin: at, directions, damage, impulse, rangeMetres, damageKind: spec.fragments.damageKind },
@@ -2162,11 +2547,12 @@ export const createSession = (options: SessionOptions) => {
       directions,
       rangeBlocks: rangeMetres / s,
       body,
-      isSolid: physicalSolid,
+      isSolid: rayCells,
       regionHeights: bodyTuning.fragmentRegionHeights,
     })) {
       sim.hit(damage, text.causes.grenade, region, { kind: spec.fragments.damageKind });
     }
+    strikeExplosiveTerrain(terrainTargets, spec.blast.strikeSoundLimit);
     options.onDetonation?.([at[0] * s, at[1] * s, at[2] * s], spec.blast.radiusMetres);
     // The blast is the player's doing, so it is heard as their noise, from where it went off.
     admitSound(spec.sound, at, sim.time, { player: true, sourceLabel: 'grenade' });
@@ -2180,21 +2566,36 @@ export const createSession = (options: SessionOptions) => {
         options.onFuseLit?.(item);
       };
       for (const item of fuses.advance(dt, (live) => inventory.locate(live)?.kind === 'hand', lit)) {
-        detonate(item);
+        const current = inventory.itemByUid(item.uid);
+        if (current) {
+          detonate(current);
+        }
       }
-      spawner.advance({ calendar: sim.calendar, registry, actors: actorSystem });
-      if (scenarioRun) {
-        advanceEventRules({
-          rules: options.scenario?.eventRules ?? [],
-          run: scenarioRun,
-          calendar: sim.calendar,
-          dayPhase: dayPhaseAt(dayCycle, sim.calendar).phase,
-          player: body.pos,
-          registry,
-          actors: actorSystem,
-        });
+      const support = claimed(registry.supportTuning, 'support');
+      for (const [id, actor] of [...actorStore.entries()]) {
+        if (refreshBurial(actor.body, collapseSolid) && actor.type.breathes) {
+          actorSystem.injureVitals(id, support!.suffocationDamagePerSimSecond * dt);
+        }
       }
-      actorSystem.tickActive(dt, time, heldItemUids());
+      actorTickPlayerSense = playerSense();
+      try {
+        spawner.advance({ calendar: sim.calendar, registry, actors: actorSystem });
+        if (scenarioRun) {
+          advanceEventRules({
+            rules: options.scenario?.eventRules ?? [],
+            run: scenarioRun,
+            calendar: sim.calendar,
+            dayPhase: dayPhaseAt(dayCycle, sim.calendar).phase,
+            player: body.pos,
+            registry,
+            actors: actorSystem,
+          });
+        }
+        inventory.rotDeadBodies(time, placeActorDrop);
+        actorSystem.tickActive(dt, time, heldItemUids());
+      } finally {
+        actorTickPlayerSense = undefined;
+      }
       traps.step(dt, {
         player: body.pos,
         actors: [...actorStore.entries()].map(([id, actor]) => [id, actor.body.pos] as const),
@@ -2223,6 +2624,27 @@ export const createSession = (options: SessionOptions) => {
   const standingActorBodies = (): Body[] =>
     [...actorStore.entries()].filter(([, actor]) => !actor.incapacitated).map(([, actor]) => actor.body);
 
+  inventory.stowingInTheWay = ({ vehicleId, ...seating }) => {
+    // A build that does not stand blocks nothing, so its kit can trap no one.
+    if (!inventory.vehicles.stands(vehicleId)) {
+      return;
+    }
+    const cells = seatedKitCells(registry, inventory.vehicles, s, { vehicleId, ...seating });
+    const blocker = bodyInTheWay(
+      (standing) => cells.some((cell) => bodyOverlapsBlock(standing, cell)),
+      body,
+      standingActorBodies(),
+    );
+    return blocker && actionText(registry).vehicleParts.inTheWay[blocker];
+  };
+
+  sim.scheduler.register({
+    id: 'vehicle-standing',
+    rate: PHYSICS_RATE,
+    enabled: () => inventory.vehicles.unsettled,
+    tick: vehicleStanding({ inventory, blockSize: s, player: () => body, others: standingActorBodies }),
+  });
+
   /** A world sound that actors hear when its content gives it a noise. */
   const playNoisyWorldSound = (event: SoundId, position: Vec3): void => {
     const noise = registry.sounds.get(event)?.noise;
@@ -2238,15 +2660,10 @@ export const createSession = (options: SessionOptions) => {
     blockSize: s,
     player: body,
     others: standingActorBodies(),
-    stamina: sim.needs.stamina,
+    stamina: sim.body.exertion.amount,
     crush: crushBodies,
     beforeRelocate: (entity) => power?.beforeRemove(simTimestamp(sim.time), entity),
   });
-  const boxCentre = (pos: Readonly<Vec3>, size: Readonly<Vec3>): Vec3 => [
-    pos[0] + size[0] / 2,
-    pos[1] + size[1] / 2,
-    pos[2] + size[2] / 2,
-  ];
   const liftPiece = (uid: number, floorLocked = false): string | undefined => {
     const entity = entities.byUid(uid);
     if (!entity) {
@@ -2257,18 +2674,14 @@ export const createSession = (options: SessionOptions) => {
     if (reason) {
       return reason;
     }
-    spendStamina(
-      sim.needs,
-      furnitureMoveStamina(inventory, entity, floorLocked ? 'drag' : 'lift'),
-      bodyTuning.staminaRegenDelaySimSeconds,
-    );
+    sim.body.spendExertion(sim.needs, furnitureMoveStamina(inventory, entity, floorLocked ? 'drag' : 'lift'));
     const sound = entities.defOf(entity).moveSounds?.[floorLocked ? 'drag' : 'lift'];
     if (sound !== undefined) {
       playNoisyWorldSound(sound, centre);
     }
     return undefined;
   };
-  queue.registerAction('furniture.slide', (params) => {
+  const slideAction: Parameters<HandlingQueue['registerAction']>[1] = (params) => {
     const entity = typeof params.entityUid === 'number' ? entities.byUid(params.entityUid) : undefined;
     if (!entity) {
       return coreMessage(registry, 'gone');
@@ -2283,14 +2696,16 @@ export const createSession = (options: SessionOptions) => {
     }
     const reason = slideFurniture(furnitureMover(), entity, params.way, { destination: params.destination as Vec3 });
     if (!reason) {
-      spendStamina(sim.needs, furnitureMoveStamina(inventory, entity, 'drag'), bodyTuning.staminaRegenDelaySimSeconds);
+      sim.body.spendExertion(sim.needs, furnitureMoveStamina(inventory, entity, 'drag'));
       const sound = entities.defOf(entity).moveSounds?.drag;
       if (sound !== undefined) {
         playNoisyWorldSound(sound, boxCentre(entity.pos, entity.size));
       }
     }
     return reason;
-  });
+  };
+  const bindSlideAction = () => queue.registerAction('furniture.slide', slideAction);
+  bindSlideAction();
   const slidePiece = (uid: number, way: FurnitureSlideWay): string | undefined => {
     const entity = entities.byUid(uid);
     if (!entity) {
@@ -2322,8 +2737,8 @@ export const createSession = (options: SessionOptions) => {
     }
     return reason;
   };
-  /** Worn out, the player sets the piece down in front, or beside, wherever it first fits. */
-  const putDownWornOut = (): void => {
+  /** Sets the carried piece down in front of the player, or beside, wherever it first fits; false when nowhere does. */
+  const setCarriedDownBeside = (): boolean => {
     const carried = entities.carrying()!;
     const [fx, , fz] = aimDirection(sampledInput().yaw, 0, NEUTRAL_AIM);
     const length = Math.hypot(fx, fz) || 1;
@@ -2335,9 +2750,57 @@ export const createSession = (options: SessionOptions) => {
       const dz = (fx * Math.sin(angle) + fz * Math.cos(angle)) / length;
       const aimed: Vec3 = [Math.floor(body.pos[0] + dx * clear), y, Math.floor(body.pos[2] + dz * clear)];
       if (!placePiece(aimed)) {
-        (options.refusal ?? options.notice)(claimed(registry.ui, 'interface')!.furnitureMoveMessages.wornOut);
-        return;
+        return true;
       }
+    }
+    return false;
+  };
+  /**
+   * Stands a dead character's piece at the first free spot an outward search from the body finds, at the body's
+   * height so it settles onto whatever floor lies below; a piece the search finds no room for goes, with what it holds.
+   */
+  const releaseCarriedNearby = (dead: NonNullable<Simulation['dead']>, carried: BlockEntity): void => {
+    const { radiusMetres, attempts } = reachTuning(registry).furnitureMove.deathRelease;
+    const origin: Vec3 = [body.pos[0] * s, feet()[1] * s, body.pos[2] * s];
+    const search = new OutwardSearch({
+      origin,
+      heightAt: () => origin[1],
+      radiusMetres,
+      rng: sim.rng(`death-release:${dead.time}`),
+      candidateAt: (metres) => [Math.floor(metres[0] / s), Math.floor(metres[1] / s), Math.floor(metres[2] / s)],
+    });
+    const mover = furnitureMover();
+    // Unloaded columns are skipped rather than awaited, since the release happens in one step.
+    const found = search.advance(
+      ([x, y, z]) => (options.ready(x, z) && !releaseFurniture(mover, [x, y, z]) ? 'clear' : 'blocked'),
+      attempts,
+    );
+    if (!found) {
+      forgetPiece(carried);
+      entities.destroy(carried);
+    }
+  };
+  /**
+   * The world lets go of a dead character as the next one is admitted: a trap stops holding its body, and a piece it
+   * carried, which the world owns, never passes to the next character.
+   */
+  const releaseDeadCharacterHolds = (dead: NonNullable<Simulation['dead']>): void => {
+    traps.releasePlayer();
+    const carried = entities.carrying();
+    if (!carried || (!carried.floorLocked && setCarriedDownBeside())) {
+      return;
+    }
+    // A dragged piece stands where the drag left it, and a lifted one with no room beside goes back where it came
+    // from; for one with room at neither, a bounded search looks for a free spot near the body.
+    if (!entities.covered(carried.pos, carried.size)) {
+      entities.place(carried, carried.pos);
+      return;
+    }
+    releaseCarriedNearby(dead, carried);
+  };
+  const putDownWornOut = (): void => {
+    if (setCarriedDownBeside()) {
+      (options.refusal ?? options.notice)(claimed(registry.ui, 'interface')!.furnitureMoveMessages.wornOut);
     }
   };
 
@@ -2346,9 +2809,9 @@ export const createSession = (options: SessionOptions) => {
     const origin = playerEye();
     const direction = aimDirection(input.yaw, input.pitch, NEUTRAL_AIM);
     const reachBlocks = reachTuning(registry).useReachMetres / s;
-    const hit = raycast(origin, direction, reachBlocks, physicalSolid);
+    const hit = raycast(origin, direction, reachBlocks, rayCells);
     const cell = hit
-      ? hit.block.map((coordinate, axis) => coordinate + hit.normal[axis]!)
+      ? faceCell(hit)
       : origin.map((coordinate, axis) => Math.floor(coordinate + direction[axis]! * reachBlocks));
     return [cell[0]!, cell[1]!, cell[2]!];
   };
@@ -2450,7 +2913,12 @@ export const createSession = (options: SessionOptions) => {
       castCharge.active;
     const steered = ladderHold.on && acting ? { ...pacedIntent, forward: 0, right: 0 } : pacedIntent;
     const ladder = holdLadder(pacedIntent.jump || sim.body.actionRefusal !== undefined);
-    steer(body, scale, { yaw: sampledInput().yaw, intent: { ...steered, onLadder: ladder !== undefined } }, Player);
+    steer(
+      body,
+      scale,
+      { yaw: sampledInput().yaw, intent: { ...steered, onLadder: ladder !== undefined }, actor: character },
+      Player,
+    );
     if (jumpStarted) {
       playPlayerSound(bodyTuning.sounds.strain, time);
     }
@@ -2579,7 +3047,7 @@ export const createSession = (options: SessionOptions) => {
     return readyGait;
   };
 
-  const guardPlayerLean = createLeanGuard();
+  let guardPlayerLean = createLeanGuard();
   const limitLean = (amount: number): number => {
     if (amount === 0) {
       return 0;
@@ -2594,6 +3062,7 @@ export const createSession = (options: SessionOptions) => {
         yaw,
         pitch,
         playerStance,
+        stanceController.transition?.progress,
         inventory.version,
         dominantSide(character),
         ...progress,
@@ -2602,7 +3071,7 @@ export const createSession = (options: SessionOptions) => {
         aiming ? aim.frame.pitch : 0,
         loweredPitchRadians,
       ],
-      spaceKey: [...body.pos, world.version, entities.version, inventory.vehicles.version],
+      spaceKey: [...body.pos, world.version, entities.version, vehicleOccupancy.version],
       offset: body.pos,
       amount,
       rollRadians: leanFrame(amount, Player.lean).rollRadians,
@@ -2614,6 +3083,8 @@ export const createSession = (options: SessionOptions) => {
             models: registry.models,
             pitch,
             stance: playerStance,
+            stancePose: stancePose(),
+            stanceValue: (read) => stanceController.value(read),
             ads,
             lean: leanFrame(at, Player.lean),
           }),
@@ -2634,12 +3105,12 @@ export const createSession = (options: SessionOptions) => {
   const updateSprinting = (intent: MoveIntent, handling: boolean, readyGait: boolean): void => {
     const carrying = entities.carrying() !== undefined;
     sprinting =
-      !(playerStance !== 'standing' || ladderHold.on || carrying) &&
+      !(stanceController.transition || playerStance !== 'standing' || ladderHold.on || carrying) &&
       intent.sprint &&
       (intent.forward !== 0 || intent.right !== 0) &&
       !handling &&
       !readyGait &&
-      canSprint(sim.needs, sprinting, sim.body.staminaRules);
+      sim.body.canExert(sprinting);
   };
 
   const preparePlayerStep = (dt: number, time: number) => {
@@ -2657,6 +3128,7 @@ export const createSession = (options: SessionOptions) => {
     const tick = playerTick;
     playerTick += 1;
     playerInput = controls.sampleAtPlayerTick?.(tick, live, time, sim.compression.c) ?? live;
+    updateStance();
     const moving =
       playerInput.active &&
       !playerInput.inputLocked &&
@@ -2674,6 +3146,7 @@ export const createSession = (options: SessionOptions) => {
     }
     const handling = queue.busy || firearms.busy;
     const readyGait = advancePlayerReadiness(dt, intent, moving);
+    advanceStance(dt);
     updateSprinting(intent, handling, readyGait);
     controls.consumeDominantUse?.();
     controls.consumeOffUse?.();
@@ -2717,15 +3190,14 @@ export const createSession = (options: SessionOptions) => {
     if (carried === undefined || (intent.forward === 0 && intent.right === 0 && !intent.jump)) {
       return;
     }
-    spendStamina(
-      sim.needs,
-      furnitureMoveStamina(inventory, carried, 'carry') * dt,
-      bodyTuning.staminaRegenDelaySimSeconds,
-    );
-    if (sim.needs.stamina <= 0) {
+    sim.body.spendExertion(sim.needs, furnitureMoveStamina(inventory, carried, 'carry') * dt, 'partial');
+    if (sim.body.exertion.amount <= 0) {
       putDownWornOut();
     }
   };
+
+  const stanceAllowsJump = (intent: MoveIntent): boolean =>
+    intent.jump && !stanceController.transition && playerStance !== 'prone';
 
   const advancePlayerMovement = (
     dt: number,
@@ -2737,29 +3209,35 @@ export const createSession = (options: SessionOptions) => {
     if (carrying) {
       advanceCarriedFurnitureStamina(dt, intent);
     } else if (aim.breathHeld) {
-      spendStamina(
-        sim.needs,
-        currentFirearmsCombatTuning().breathHold.staminaPerSimSecond * dt,
-        bodyTuning.staminaRegenDelaySimSeconds,
-      );
-    } else {
-      stepStamina(sim.needs, dt, sprinting, {
-        ...sim.body.staminaRules,
-        staminaRegenDelaySimSeconds: bodyTuning.staminaRegenDelaySimSeconds,
-      });
+      sim.body.spendExertion(sim.needs, currentFirearmsCombatTuning().breathHold.staminaPerSimSecond * dt, 'partial');
+    } else if (sprinting) {
+      sim.body.spendExertion(sim.needs, bodyTuning.exertion.sprintPerSimSecond * dt, 'partial');
     }
+    sim.body.recoverResources(
+      gameSecondsOver(sim.clock, dt, time),
+      simSeconds(dt),
+      sim.needs,
+      carrying || aim.breathHeld || sprinting,
+    );
     const readyFirearm = primaryFirearm();
     const readyMovementFactor =
       readyGait && readyFirearm ? firearms.stanceEffectsFor(readyFirearm.uid).readyMovementFactor : 1;
     const pacedIntent = movementPace(
-      { ...intent, sprint: sprinting, jump: intent.jump && playerStance !== 'prone' },
+      { ...intent, sprint: sprinting, jump: stanceAllowsJump(intent) },
       {
         grams: inventory.carriedWeight(),
         handling,
         readyMovementFactor,
         movementSpeed:
           sim.body.consequences.movementSpeed * (1 - Math.abs(leanAmount) * (1 - Player.lean.movementSpeedScale)),
-        stanceSpeed: loweredStance()?.speedMetresPerSimSecond,
+        stanceSpeed:
+          stanceController.transition || playerStance !== 'standing'
+            ? stanceController.value(
+                (stance) =>
+                  loweredStanceTuning(Player, stance)?.speedMetresPerSimSecond ??
+                  (intent.walk ? Player.walk : Player.jog),
+              )
+            : undefined,
         directionalSpeed: {
           sideways: Player.movement.sidewaysSpeedScale,
           backward: Player.movement.backwardSpeedScale,
@@ -2795,6 +3273,7 @@ export const createSession = (options: SessionOptions) => {
   // spends stamina: once winded, they jog until they've got their breath back.
   sim.scheduler.register({
     id: 'player',
+    enabled: () => !sim.dead,
     rate: PHYSICS_RATE,
     tick: (dt, time) => {
       lastPlayerStep = time;
@@ -2802,14 +3281,10 @@ export const createSession = (options: SessionOptions) => {
       if (refreshBurial(body, collapseSolid)) {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
-      for (const [id, actor] of [...actorSystem.store.entries()]) {
-        if (refreshBurial(actor.body, collapseSolid) && actor.type.breathes) {
-          actorSystem.injureVitals(id, tuning!.suffocationDamagePerSimSecond * dt);
-        }
-      }
       const step = preparePlayerStep(dt, time);
       applyAimViewPitchShift();
       if (!playerInput?.worldReady || body.buried) {
+        sim.body.recoverResources(gameSecondsOver(sim.clock, dt, time), simSeconds(dt), sim.needs, false);
         return;
       }
       advancePlayerMovement(dt, time, step);
@@ -2849,10 +3324,11 @@ export const createSession = (options: SessionOptions) => {
       (options.refusal ?? options.notice)(`${job.label}: ${reason.toLowerCase()}`);
     }
   };
-  sim.scheduler.register({ id: 'handling', rate: HANDLING_RATE, tick: tickHandling });
+  sim.scheduler.register({ id: 'handling', enabled: () => !sim.dead, rate: HANDLING_RATE, tick: tickHandling });
 
   sim.scheduler.register({
     id: 'firearms',
+    enabled: () => !sim.dead,
     rate: PHYSICS_RATE,
     tick: (_dt, time) => {
       if (sim.body.actionRefusal) {
@@ -2865,6 +3341,43 @@ export const createSession = (options: SessionOptions) => {
 
   /** Containers with a search queued, so pressing again doesn't queue another. */
   const searching = new Set<BlockEntity>();
+  queue.registerAction('body.search', (params): string | undefined => {
+    const record = inventory.deadBodies.get(Number(params.bodyId));
+    if (!record) {
+      return text.common.gone;
+    }
+    if (!inventory.canReachDeadBody(record)) {
+      return text.common.tooFar;
+    }
+    inventory.markDeadBodySearched(record.id);
+    return undefined;
+  });
+  const searchDeadBody = (id: number): string | undefined => {
+    const record = inventory.deadBodies.get(id);
+    if (!record) {
+      return text.common.gone;
+    }
+    if (!inventory.canReachDeadBody(record)) {
+      return text.common.tooFar;
+    }
+    if (
+      record.searched ||
+      queue.jobs.some((job) => job.kind === 'action' && job.jobType === 'body.search' && job.params.bodyId === id)
+    ) {
+      return undefined;
+    }
+    const name =
+      'actor' in record.look
+        ? registry.actors.get(record.look.actor)!.name
+        : registry.furniture.get(record.look.type)!.name;
+    queue.enqueueAction(
+      'body.search',
+      fillText(text.play.search, { furniture: name }),
+      inventory.scaleHandlingTime(reachTuning(registry).search.minSimSeconds),
+      { bodyId: id },
+    );
+    return undefined;
+  };
   const nameOf = (entity: BlockEntity) => entities.defOf(entity).name.toLowerCase();
   /** Cancels the work that names a piece leaving the world, so a save never names a missing piece. */
   const forgetPiece = (entity: BlockEntity): void => {
@@ -2889,7 +3402,7 @@ export const createSession = (options: SessionOptions) => {
     forgetPiece(entity);
     return removeFurniture(mover, entity);
   };
-  queue.registerAction('furniture.search', (params) => {
+  const searchAction: Parameters<HandlingQueue['registerAction']>[1] = (params) => {
     const uid = params.entityUid;
     if (typeof uid !== 'number' || !Number.isSafeInteger(uid)) {
       throw new Error('Invalid furniture search target');
@@ -2908,79 +3421,130 @@ export const createSession = (options: SessionOptions) => {
       entities.markSearched(entity);
     }
     return reached ? undefined : text.common.tooFar;
-  });
-  registerWindowAction(queue, inventory, () => [body, ...[...actorStore.entries()].map(([, actor]) => actor.body)]);
-  registerDoorAction({
-    queue,
-    inventory,
-    player: () => body,
-    others: standingActorBodies,
-    playWorldSound: playNoisyWorldSound,
-    closeBlockedMessages: claimed(registry.ui, 'interface')!.doorCloseBlockedMessages,
-  });
-  registerVehiclePartAction({
-    queue,
-    inventory,
-    parts: vehicleParts,
-    blockSize: s,
-    solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
-    player: () => body,
-    others: standingActorBodies,
-    playWorldSound: playNoisyWorldSound,
-  });
-  registerDownedBodyAction({ queue, player: reachPlayer, actors: actorSystem });
-  registerTrapActions({
-    queue,
-    inventory,
-    reach: () => reach(),
-    setCell: () => {
-      const [fx, , fz] = [-Math.sin(controls.yaw()), 0, -Math.cos(controls.yaw())];
-      const [x, y, z] = feet();
-      return inventory.landing([x + Math.round(fx), y, z + Math.round(fz)]);
-    },
-  });
-  sim.actions.forcing = {
-    validate: (entityUid, toolUid, method) => {
-      const entity = entities.byUid(entityUid);
-      if (!entity) {
-        return text.common.gone;
-      }
-      const reserved = entities.useRefusal(entity);
-      if (reserved) {
-        return reserved;
-      }
-      const plan = pryPlan(inventory, entity, { toolUid, method }, character);
+  };
+  const bindWorldActions = () => {
+    queue.registerAction('furniture.search', searchAction);
+    registerWindowAction(queue, inventory, () => [body, ...[...actorStore.entries()].map(([, actor]) => actor.body)]);
+    registerDoorAction({
+      queue,
+      inventory,
+      player: () => body,
+      others: standingActorBodies,
+      playWorldSound: playNoisyWorldSound,
+      closeBlockedMessages: claimed(registry.ui, 'interface')!.doorCloseBlockedMessages,
+    });
+    registerVehiclePartAction({
+      queue,
+      inventory,
+      parts: vehicleParts,
+      blockSize: s,
+      solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
+      player: () => body,
+      others: standingActorBodies,
+      playWorldSound: playNoisyWorldSound,
+    });
+    registerDownedBodyAction({ queue, player: reachPlayer, actors: actorSystem });
+    registerTrapActions({
+      queue,
+      inventory,
+      reach: () => reach(),
+      setCell: () => {
+        const [fx, , fz] = [-Math.sin(controls.yaw()), 0, -Math.cos(controls.yaw())];
+        const [x, y, z] = feet();
+        return inventory.landing([x + Math.round(fx), y, z + Math.round(fz)]);
+      },
+    });
+  };
+  bindWorldActions();
+  const bindForcing = () => {
+    sim.actions.forcing = {
+      validate: (entityUid, toolUid, method) => {
+        const entity = entities.byUid(entityUid);
+        if (!entity) {
+          return text.common.gone;
+        }
+        const reserved = entities.useRefusal(entity);
+        if (reserved) {
+          return reserved;
+        }
+        const plan = pryPlan(inventory, entity, { toolUid, method }, character);
+        return plan.ok ? undefined : plan.reason;
+      },
+      strike: (entityUid, toolUid, method, time) => {
+        const entity = entities.byUid(entityUid);
+        if (entity) {
+          const plan = pryPlan(inventory, entity, { toolUid, method }, character);
+          if (plan.ok) {
+            playPlayerSound(plan.strikeSound, time, { sourceLabel: 'forcing padlock' });
+          }
+        }
+      },
+      finish: (entityUid, toolUid, method) => {
+        const entity = entities.byUid(entityUid);
+        if (!entity) {
+          return text.common.gone;
+        }
+        const plan = pryPlan(inventory, entity, { toolUid, method }, character);
+        if (!plan.ok) {
+          return plan.reason;
+        }
+        const broken = entities.breakLock(entity);
+        if (broken === undefined && plan.fuel !== undefined) {
+          spendConsumable(inventory, plan.tool, plan.fuel);
+        }
+        return broken;
+      },
+    };
+  };
+  bindForcing();
+  const cutPlan = (cell: Readonly<Vec3>, toolUid?: number) =>
+    cellCutPlan(inventory, world, cell, {
+      clock: sim.clock,
+      toolUid,
+      progressOf: (tool, interval) => sim.actions.strikeProgress(cell, tool, interval),
+    });
+  const cutting: NonNullable<Simulation['actions']['cutting']> = {
+    validate: (cell, toolUid) => {
+      const plan = cutPlan(cell, toolUid);
       return plan.ok ? undefined : plan.reason;
     },
-    strike: (entityUid, toolUid, method, time) => {
-      const entity = entities.byUid(entityUid);
-      if (entity) {
-        const plan = pryPlan(inventory, entity, { toolUid, method }, character);
-        if (plan.ok) {
-          playPlayerSound(plan.strikeSound, time, { sourceLabel: 'forcing padlock' });
-        }
-      }
-    },
-    finish: (entityUid, toolUid, method) => {
-      const entity = entities.byUid(entityUid);
-      if (!entity) {
-        return text.common.gone;
-      }
-      const plan = pryPlan(inventory, entity, { toolUid, method }, character);
+    strike: (cell, toolUid, workedGameSeconds) => {
+      const progressOf = (_tool: number, spanSimSeconds: number) => ({
+        simSeconds: spanSimSeconds,
+        gameSeconds: workedGameSeconds,
+      });
+      const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid, progressOf });
       if (!plan.ok) {
-        return plan.reason;
+        return { stop: plan.reason };
       }
-      const broken = entities.breakLock(entity);
-      if (broken === undefined && plan.fuel !== undefined) {
-        spendFuel(inventory, plan.tool, plan.fuel);
+      spendConsumable(inventory, plan.tool, plan.strikeFuel);
+      const result = applyTerrainStrike([...cell], plan.blow, 'work', false);
+      if (!result) {
+        return { stop: coreMessage(registry, 'gone') };
       }
-      return broken;
+      playNoisyWorldSound(plan.strikeSound, boxCentre([...cell], [1, 1, 1]));
+      if (result.outcome === 'refused') {
+        return { stop: coreMessage(registry, result.cause === 'canopy' ? 'trunkHoldsCanopy' : 'noRoom') };
+      }
+      if (result.outcome === 'broken') {
+        return 'cut';
+      }
+      return consumableCovers(registry, plan.tool, plan.wholeStrikeFuel)
+        ? 'going'
+        : { stop: consumableRefusal(registry, [plan.tool]) };
     },
   };
-
+  const bindCutting = () => {
+    sim.actions.cutting = cutting;
+  };
+  bindCutting();
   const power = createSessionPower(options, sim, inventory, columnSupply.arrived);
+  /** Throws a piece's switch now; the player's control and a start's `switchedOn` both switch through it. */
+  const throwSwitch = (site: SitePower, control: PowerControl, enabled: boolean): void => {
+    site.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
+  };
   const lampReach = new LampReachCache(
-    { world, entities, isSightBlocking: isOpaque },
+    { world, entities, occluders: vehicleLight, isSightBlocking: isOpaque },
     isLightBlocking,
     s,
     claimed(registry.senses, 'player')!.light.illumination.reach,
@@ -3010,11 +3574,14 @@ export const createSession = (options: SessionOptions) => {
       return found;
     });
     world.blockDamage.restoreState(restored.world.blockDamage, registry, options.onRestoreIssue);
+    world.fire.restoreState(restored.world.fire, registry, options.onRestoreIssue);
     world.rubble.restoreState(restored.world.rubble, registry, options.onRestoreIssue);
     world.support.restoreState(restored.world.support, registry, options.onRestoreIssue);
+    world.dug.restoreState(restored.world.dug, options.onRestoreIssue);
     actorSystem.restoreState(restored.world.actors, (id) => registry.actors.get(id));
     playerCombat.restoreState(restored.character.playerCombat, registry);
     spawner.restoreState(restored.world.spawned);
+    spawner.restoreEligibility(restored.world.actorSpawnEligibility, (id) => registry.actors.has(id));
     sim.restoreState(restored.character.simulation);
     const schedulerState = sim.scheduler.snapshotState();
     lastActorStep = schedulerState.systems.find(({ id }) => id === 'actors')?.done ?? sim.time;
@@ -3028,6 +3595,7 @@ export const createSession = (options: SessionOptions) => {
   }
 
   scenarioRun = restoreScenarioRun(options, sim);
+  let wonByControlledCharacter = scenarioRunWon(scenarioRun);
   /** Why a held piece can't be used: it is no longer the live piece, or its deconstruction holds it. */
   const pieceRefusal = (entity: BlockEntity): string | undefined =>
     entities.byUid(entity.uid) === entity ? entities.useRefusal(entity) : text.common.gone;
@@ -3039,7 +3607,9 @@ export const createSession = (options: SessionOptions) => {
     );
   const castCommitPorts: CastCommitPorts = {
     registry,
-    character,
+    get character() {
+      return character;
+    },
     inventory,
     handRefusal: (hand) => sim.body.actionRefusal ?? ladderHold.refusal(hand),
     // The commit lands between actor steps, so the first shot flies only the rest of the step it is cast in.
@@ -3052,12 +3622,84 @@ export const createSession = (options: SessionOptions) => {
     return { origin: { x, y, z }, aim: { x: ax, y: ay, z: az } };
   };
 
-  return {
+  let crafting = new CraftCommands({ inventory, character, sim, queue, reach });
+  const retiredCharacters: { body: Body; health: Simulation['body']; character: Character }[] = [];
+  const session = {
+    /** Whether a new character's standing body fits at `position` without overlapping the world. */
+    characterFitsAt: (position: Readonly<Vec3>): boolean =>
+      !bodyOverlapsTerrain(createPlayerBody(scale, [...position], Player), physicalSolid),
+    /** Admits a new character in place of the dead one; the world, its owners and its history carry on. */
+    replaceControlledCharacter: ({
+      handedness,
+      spawn,
+      start,
+      debugStartKit = false,
+    }: {
+      handedness: HandSide;
+      spawn: Vec3;
+      start: Parameters<typeof applyPersonalStartState>[1];
+      debugStartKit?: boolean;
+    }): void => {
+      if (!sim.dead) {
+        throw new Error('Only a dead character can be replaced');
+      }
+      sim.actions.cancel();
+      queue.cancel();
+      releaseDeadCharacterHolds(sim.dead);
+      retiredCharacters.push({ body, health: sim.body, character });
+      character = createSessionCharacter(registry, handedness, undefined, () => inventory.itemModifiers());
+      inventory.replaceCharacter(character);
+      body = createPlayerBody(scale, spawn, Player);
+      playerStance = 'standing';
+      stanceController = createStanceController(playerStance);
+      bindWorldPlacement();
+      sim.replaceCharacter(simulationOptions());
+      audioEvents.read();
+      trapInterrupts.read();
+      playerAudio.vocalNoise = undefined;
+      footstepClock = initialFootstepClock();
+      rustleClock = initialRustleClock();
+      airbornePeakY = undefined;
+      playerInput = undefined;
+      sprinting = false;
+      firearmReadyWalking = false;
+      snipingAdsUid = undefined;
+      handlingPausedForKnockout = false;
+      leanAmount = 0;
+      guardPlayerLean = createLeanGuard();
+      bodyStops = [];
+      searching.clear();
+      queue = makeQueue();
+      firearms = makeFirearms();
+      firearmAttachments = new FirearmAttachmentHandling(inventory, queue, feet);
+      magazines = makeMagazines();
+      survival = makeSurvival();
+      unpacking = makeUnpacking();
+      sharpening = makeSharpening();
+      bindPersonalActions();
+      rest = makeRest();
+      ladderHold = makeLadderHold();
+      inventory.handHold = ladderHold;
+      throwCharge = new ThrowCharge(inventory, ladderHold);
+      castCharge = new CastCharge(registry, inventory, ladderHold);
+      playerCombat = makePlayerCombat();
+      quickbar = new Quickbar();
+      bindSlideAction();
+      bindWorldActions();
+      bindForcing();
+      bindCutting();
+      crafting = new CraftCommands({ inventory, character, sim, queue, reach });
+      applyPersonalStartState(inventory, start, { character, body: sim.body, calendar: sim.calendar, debugStartKit });
+      aim = makeAim();
+      scenarioRun?.replaceCharacter();
+      wonByControlledCharacter = false;
+      sim.paused = false;
+    },
     get scenarioRun() {
       return scenarioRunSnapshot(scenarioRun);
     },
     get won() {
-      return scenarioRunWon(scenarioRun);
+      return wonByControlledCharacter;
     },
     power,
     /** Where each powered lamp's light is walled off, for the picture to drop it by. */
@@ -3077,8 +3719,24 @@ export const createSession = (options: SessionOptions) => {
       if (refusal) {
         return refusal;
       }
-      power.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
+      throwSwitch(power, control, enabled);
       return undefined;
+    },
+    /**
+     * Pays a cable out from a piece, connects the one being paid out at another, or takes one up at either end; each
+     * at a piece the player reaches, so connecting needs both. A cable taken up goes to the first pocket with room,
+     * else a free hand.
+     */
+    cableControl: (operation: CableOperation): string | undefined => {
+      const entity = entities.byUid(operation.entityUid);
+      if (!(entity && power && inventory.canReachEntity(entity))) {
+        return coreMessage(registry, 'tooFar');
+      }
+      const refusal = entities.useRefusal(entity) ?? sim.body.actionRefusal;
+      if (refusal) {
+        return refusal;
+      }
+      return workCable(power, inventory, entity, operation);
     },
     chargerControl: (uid: number, operation: 'start' | 'stop'): string | undefined => {
       const entity = entities.byUid(uid);
@@ -3137,6 +3795,7 @@ export const createSession = (options: SessionOptions) => {
         return text.objective.blocked;
       }
       scenarioRun.complete(sim.calendar);
+      wonByControlledCharacter = true;
       sim.paused = true;
       return undefined;
     },
@@ -3148,6 +3807,17 @@ export const createSession = (options: SessionOptions) => {
     sim,
     /** Derived vehicle-aware world queries for presentation and input consumers. */
     physicalSolid,
+    slopes: ground.slopeAt,
+    pileFloor: ground.pileFloor,
+    /** The slopes, for a drawing that rests on them and is drawn again when `restingGroundVersion` moves. */
+    restingSlopes: ground.restingSlopeAt,
+    restingGroundVersion: () => ground.restingVersion,
+    /** Builds the slopes a column of arrived terrain still lacks, for a streamer's `warmColumn`. */
+    warmGround: (cx: number, cz: number): number => ground.warmColumn(cx, cz, [scale.minCy, scale.maxCy]),
+    /** Stops the session's ground following its world, for a session done with while its world lives on. */
+    dispose: () => ground.dispose(),
+    rayCells,
+    terrainRayCells,
     isOpaque,
     isSoundBlocking: worldSoundBlocking(world, registry, {
       entities: inventory.entities,
@@ -3157,14 +3827,24 @@ export const createSession = (options: SessionOptions) => {
     }),
     inventory,
     entities,
-    queue,
-    firearms,
+    get queue() {
+      return queue;
+    },
+    get firearms() {
+      return firearms;
+    },
     firearmShotInput,
-    firearmAttachments,
-    magazines,
+    get firearmAttachments() {
+      return firearmAttachments;
+    },
+    get magazines() {
+      return magazines;
+    },
     /** Explosives' pins and burning fuses; a pin is pulled here, and the fuse lights once the item leaves the hand. */
     fuses,
-    aim,
+    get aim() {
+      return aim;
+    },
     /** The gun a running press check checks, so the view can tell the check from a plain raise. */
     pressCheckedFirearm,
     /** The gun the simulation raises, so the view draws, aims and plays handling on the same one. */
@@ -3190,8 +3870,12 @@ export const createSession = (options: SessionOptions) => {
     setFirearmsSkillZeroHandling: (value: FirearmsSkillZeroHandling): void => {
       setSessionFirearmsSkillZeroHandling(firearms, primaryFirearm()?.uid, value);
     },
-    quickbar,
-    character,
+    get quickbar() {
+      return quickbar;
+    },
+    get character() {
+      return character;
+    },
     planCraft: (recipe: RecipeDef, prefer?: CraftPreference) => planCraft(recipe, reach(), character, prefer),
     forceDoor: (entity: BlockEntity, toolUid?: number, method?: string) => {
       const plan = pryPlan(inventory, entity, { toolUid, method }, character);
@@ -3203,24 +3887,44 @@ export const createSession = (options: SessionOptions) => {
           })
         : plan.reason;
     },
+    /** Starts cutting a terrain cell with a carried tool, or says why not. */
+    cutCell: (cell: Vec3, toolUid?: number) => {
+      const plan = cutPlan(cell, toolUid);
+      return plan.ok ? sim.actions.beginCutting(cell, plan.tool.uid, plan.strikeIntervalSimSeconds) : plan.reason;
+    },
+    searchDeadBody,
     downedBodyPlan: (id: EntityId, way: DownedBodyWay) => downedBodyPlan(reachPlayer, actorStore.get(id), way),
     /** Queues finishing off or dismembering a downed body; returns why not. */
     clearDownedBody: (id: EntityId, way: DownedBodyWay) =>
       queueDownedBody({ queue, player: reachPlayer, actors: actorSystem }, id, way),
-    crafting: new CraftCommands({ inventory, character, sim, queue, reach }),
-    survival,
-    unpacking,
-    sharpening,
-    rest,
+    get crafting() {
+      return crafting;
+    },
+    get survival() {
+      return survival;
+    },
+    get unpacking() {
+      return unpacking;
+    },
+    get sharpening() {
+      return sharpening;
+    },
+    get rest() {
+      return rest;
+    },
     actors: actorSystem,
-    playerCombat,
+    get playerCombat() {
+      return playerCombat;
+    },
     playerLook,
     playerLookDirection,
     playerEye,
     clearPlayerPoint,
     actorStore,
     spawner,
-    body,
+    get body() {
+      return body;
+    },
     /** Set when the session was restored: the view direction to hand back to the input. */
     restoredLook,
     vehicles: inventory.vehicles,
@@ -3284,9 +3988,18 @@ export const createSession = (options: SessionOptions) => {
     get stance() {
       return playerStance;
     },
+    get stancePose() {
+      return stancePose();
+    },
+    stanceValue: (read: (stance: PlayerStance) => number) => stanceController.value(read),
+    get stanceTransition() {
+      return stanceController.snapshot();
+    },
     get lean() {
       return currentLean();
     },
+    /** The ground the prone player lies along when turned to `yaw`; see `playerLie`. */
+    playerLie,
     get leanAmount() {
       return leanAmount;
     },
@@ -3297,11 +4010,17 @@ export const createSession = (options: SessionOptions) => {
       leanAmount = playerStance === 'prone' ? 0 : amount;
     },
     /** Whether the player climbs a ladder, so the pick reaches through it, and which hand is on it. */
-    ladderHold,
+    get ladderHold() {
+      return ladderHold;
+    },
     /** A held item's throw from press to release; play throws it and shows its notices. */
-    throwCharge,
+    get throwCharge() {
+      return throwCharge;
+    },
     /** A held source item's cast from press to release; its source never leaves the hand. */
-    castCharge,
+    get castCharge() {
+      return castCharge;
+    },
     /** A cast press with `hand`'s item, refused at once when the caster could not pay for it now. */
     beginCast: (hand: HandSide): CastBegin => {
       if (sim.body.actionRefusal) {
@@ -3368,6 +4087,7 @@ export const createSession = (options: SessionOptions) => {
       return figureFeet();
     },
     strikeTerrainCell,
+    igniteTerrainCell,
     damageTerrainCell,
     projectSupply: (source: ColumnSource) => columnSupply.project(source),
     /** Furniture (with its loot) and spawns arrive with their column; saved state makes revisits idempotent. */
@@ -3431,7 +4151,7 @@ export const createSession = (options: SessionOptions) => {
     slideFurniture: slidePiece,
     placeFurniture: placePiece,
     removeFurniture: removePiece,
-    /** One blow on a piece, landed as an actor's bash or the player's strike lands it. */
+    /** One blow's damage on a piece, without the shove a striker's blow adds. */
     bashFurniture: bashPiece,
     turnFurniture: () => turnCarried(inventory),
     tipFurniture: () => tipCarried(inventory),
@@ -3440,11 +4160,9 @@ export const createSession = (options: SessionOptions) => {
       entities.carrying()?.floorLocked ? floorLockedPlacement(furnitureMover()) : placement(furnitureMover(), aimed),
     /** Advances an explicit Sim-time step (through rest, if any) and the player's own sounds. */
     frame: (dt: number, until?: number): void => {
-      if (scenarioRun?.won) {
+      if (wonByControlledCharacter) {
         return;
       }
-      clearSunExposureCache();
-      updateStance();
       rest.frame(dt, until);
       for (const event of audioEvents.read()) {
         if (event.kind === 'damage') {
@@ -3453,11 +4171,9 @@ export const createSession = (options: SessionOptions) => {
       }
     },
     frameReplay: (realSeconds: number): void => {
-      if (scenarioRun?.won) {
+      if (wonByControlledCharacter) {
         return;
       }
-      clearSunExposureCache();
-      updateStance();
       rest.frameReplay(realSeconds);
       for (const event of audioEvents.read()) {
         if (event.kind === 'damage') {
@@ -3470,7 +4186,7 @@ export const createSession = (options: SessionOptions) => {
       snapshotSession({
         worldId,
         characterId,
-        ...(power ? { power: power.network } : {}),
+        ...(power ? { power } : {}),
         scenarioRun: scenarioRunSnapshot(scenarioRun),
         world,
         blockContentId: (id) => registry.blocks[id]!.id,
@@ -3482,6 +4198,7 @@ export const createSession = (options: SessionOptions) => {
           pitch: controls.pitch(),
           walk: controls.walking(),
           stance: playerStance,
+          stanceTransition: stanceController.snapshot(),
           sprinting,
           firearmReadyWalking,
           snipingAdsUid: primaryFirearm()?.uid === snipingAdsUid ? snipingAdsUid : undefined,
@@ -3504,6 +4221,28 @@ export const createSession = (options: SessionOptions) => {
         audio: soundPicker,
       }),
   };
+  prepareSessionResources(
+    inventory,
+    options.startState,
+    {
+      fresh: true,
+      calendar: sim.calendar,
+      character,
+      body: sim.body,
+      damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
+      igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
+      switchOn: (furniture, at) => {
+        const control = power?.placedControl({ type: furniture, pos: at });
+        if (power && control) {
+          throwSwitch(power, control, true);
+          return;
+        }
+        return `no piece with a switch stands placed as "${furniture}" at ${at.join(',')}`;
+      },
+    },
+    restored !== undefined,
+  );
+  return session;
 };
 
 export type Session = ReturnType<typeof createSession>;

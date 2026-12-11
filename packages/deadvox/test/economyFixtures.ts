@@ -10,7 +10,7 @@ import baseUiSounds from '../../mods/skelly.ui/ui-sounds.json' with { type: 'jso
 import baseSounds from '../mods/skelly.deadvox.actors/actors-sounds.json' with { type: 'json' };
 import { fixtureBlockMaterial } from './blockMaterialFixture.ts';
 
-import { fixtureDamageContent } from './fixtures/damageKinds.ts';
+import { fixtureDamageContent, fixtureResistance } from './fixtures/damageKinds.ts';
 
 export const fixtureEconomy = (): ItemEconomy => ({
   usage: ['Residential', 'Industrial', 'Medical', 'Hunting', 'Police', 'Military', 'Infected'],
@@ -26,10 +26,17 @@ export const fixtureBreach = () => ({ minimumStrength: 1, durability: 1 });
 export const FIXTURE_MATERIAL = 'fixture_material';
 /** The material table entry `FIXTURE_MATERIAL` names, for a fixture registry built without base content. */
 export const fixtureMaterials = () => [
-  { id: FIXTURE_MATERIAL, blowSound: FIXTURE_BLOW_SOUND, drops: { default: FIXTURE_BLOW_SOUND }, methods: [] },
+  {
+    id: FIXTURE_MATERIAL,
+    blowSounds: { noDamage: FIXTURE_BLOW_SOUND, damage: FIXTURE_DAMAGE_SOUND },
+    resistance: fixtureResistance(),
+    drops: { default: FIXTURE_BLOW_SOUND },
+    methods: [],
+  },
 ];
 /** The sound a blow on fixture furniture makes; materials must name one that alerts hearing. */
 export const FIXTURE_BLOW_SOUND = 'fixture_blow';
+export const FIXTURE_DAMAGE_SOUND = 'fixture_damage';
 export const fixtureSounds = () => [
   {
     id: FIXTURE_BLOW_SOUND,
@@ -42,7 +49,24 @@ export const fixtureSounds = () => [
     category: 'world' as const,
     noise: { enabled: true, radiusMetres: 10 },
   },
+  {
+    id: FIXTURE_DAMAGE_SOUND,
+    description: 'fixture damage',
+    variants: ['assets/audio/fixture-damage.ogg'],
+    gain: 1,
+    pitchJitter: [1, 1] as [number, number],
+    gainJitter: [1, 1] as [number, number],
+    minIntervalSimSeconds: simSeconds(0),
+    category: 'world' as const,
+    noise: { enabled: true, radiusMetres: 10 },
+  },
 ];
+/** `fixtureMaterials` with the blow sound and damage kinds they name, for a registry built from nothing else. */
+export const fixtureMaterialContent = () => ({
+  damageKinds: fixtureDamageContent().damageKinds,
+  furnitureMaterials: fixtureMaterials(),
+  sounds: fixtureSounds(),
+});
 /**
  * Base content's core UI entry and the refusal sound it names: the game reads its action text from there, and
  * copying the lines into a fixture would only drift. JSON imports keep this module loadable by browser proofs.
@@ -111,18 +135,8 @@ const fixtureEntry = (entry: unknown, section: string): unknown => {
   if (section === 'furniture') {
     return { breach: fixtureBreach(), material: FIXTURE_MATERIAL, massKg: 1, ...entry };
   }
-  const { buildings } = entry;
-  return {
-    lootContext: fixtureLootContext(),
-    ...entry,
-    ...(Array.isArray(buildings)
-      ? {
-          buildings: buildings.map((building: unknown) =>
-            object(building) ? { lootContext: fixtureLootContext(), ...building } : building,
-          ),
-        }
-      : {}),
-  };
+  // A building's own context is optional and overrides its template's, so only the layout's required one is filled.
+  return { lootContext: fixtureLootContext(), ...entry };
 };
 
 /** The fixture material file, then `sources` with the metadata content requires filled in. */

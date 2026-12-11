@@ -148,11 +148,11 @@ export const gauntletFlow = async (browser, baseUrl) => {
     );
     await pressAction(page, 'debug.panel-toggle');
     const releaseDebugGate = await holdAction(page, 'debug.gate');
-    const toolsHeader = page.locator('[data-group="tools"] .debug-group-header');
+    const toolsHeader = page.locator('#debug-group-player');
     if ((await toolsHeader.getAttribute('aria-expanded')) === 'false') {
       await toolsHeader.click();
     }
-    const kitControl = page.locator('[data-group="tools"] #debug-kit-overlay');
+    const kitControl = page.locator('#debug-kit-overlay');
     await kitControl.waitFor();
     if ((await kitControl.evaluate((node) => getComputedStyle(node).position)) === 'fixed') {
       throw new Error('Debug kit control is a fixed overlay again');
@@ -177,8 +177,8 @@ export const gauntletFlow = async (browser, baseUrl) => {
       if (!template?.reserved) {
         throw new Error('No compiled reserved void to inspect');
       }
-      const placementInput = document.querySelector('#debug-kit-overlay [aria-label="Kit placement"]');
-      const layer = document.querySelector('#debug-kit-overlay [aria-label="Kit layer"]');
+      const placementInput = document.querySelector('#debug-kit-overlay #debug-kit-placement');
+      const layer = document.querySelector('#debug-kit-overlay #debug-kit-layer');
       const canvas = document.querySelector('#debug-kit-overlay canvas');
       const pre = document.querySelector('#debug-kit-overlay pre');
       if (!(placementInput instanceof HTMLInputElement && layer instanceof HTMLInputElement && canvas && pre)) {
@@ -210,6 +210,40 @@ export const gauntletFlow = async (browser, baseUrl) => {
       if (!detail.includes('reserved void yes')) {
         throw new Error('Overlay lost reserved void');
       }
+    });
+    await page.evaluate(() => {
+      const { session } = globalThis.skellyPlayTest;
+      const header = document.querySelector('#debug-group-player');
+      if (header?.getAttribute('aria-expanded') === 'false') {
+        /** @type {HTMLButtonElement} */ (header).click();
+      }
+      /** @returns {HTMLInputElement} */
+      const field = () => {
+        const input = document.querySelector('[data-group="player"] input[data-attribute]');
+        if (!(input instanceof HTMLInputElement)) {
+          throw new Error('The debug panel lists no attribute');
+        }
+        return input;
+      };
+      const id = field().dataset.attribute ?? '';
+      const innate = session.character.attributes[id];
+      if (innate === undefined) {
+        throw new Error(`The debug panel lists attribute ${id}, which the character does not hold`);
+      }
+      /** @param {string} value */
+      const enter = (value) => {
+        field().value = value;
+        field().dispatchEvent(new Event('change'));
+      };
+      enter('0');
+      if (field().value !== String(innate) || session.character.attributes[id] !== innate) {
+        throw new Error('A refused attribute value stayed in the field or reached the character');
+      }
+      enter(String(innate * 10));
+      if (field().value !== String(innate * 10) || session.character.attributes[id] !== innate * 10) {
+        throw new Error('An accepted attribute value did not reach the character through the panel');
+      }
+      enter(String(innate));
     });
     await pressAction(page, 'debug.panel-toggle');
     await page.evaluate(async () => {
@@ -331,8 +365,8 @@ export const gauntletFlow = async (browser, baseUrl) => {
       /** @param {string} type */
       const roll = (type) => session.inventory.createRolled({ type, count: 1, condition: 1, charge: 1 });
       const lightType = [...registry.items.keys()].find((id) => {
-        const light = registry.items.get(id)?.light;
-        return light?.power && !light.burning && chargeOf(registry, roll(id)) > 0;
+        const def = registry.items.get(id);
+        return def?.light && def.consumableSlot && !def.light.burning && chargeOf(registry, roll(id)) > 0;
       });
       if (!lightType) {
         throw new Error('No content light charges for the reader');
@@ -405,6 +439,7 @@ export const gauntletFlow = async (browser, baseUrl) => {
       const { doorPlan } = await import('/@stage/@skelly/engine/internal/core/options.ts');
       const { DOOR_ACTION } = await import('/@stage/@skelly/engine/internal/game/doorAction.ts');
       const { ladderOutward } = await import('/@stage/@skelly/engine/internal/core/ladders.ts');
+      const { subtreeItems } = await import('/@stage/@skelly/engine/internal/core/itemTree.ts');
       const { descentLid, queueDescentLidOpening } = await import('/test/fixtures/descentLid.ts');
       const { IDLE } = await import('/@stage/@skelly/engine/session');
       const { CitySite } = await import('/@stage/@skelly/engine/internal/core/citySite.ts');
@@ -584,18 +619,25 @@ export const gauntletFlow = async (browser, baseUrl) => {
       };
       /** @param {Seal} seal */
       const sealStock = async (seal) => {
+        const body = seal.held ? session.inventory.authoredBodyAt(seal.key) : undefined;
+        if (body) {
+          session.searchDeadBody(body.id);
+          await until(() => body.searched, Math.ceil((session.queue.remaining + 1) * 60), 'keycard body search');
+          return [...Object.values(body.worn), ...body.carry].flatMap((item) => (item ? [...subtreeItems(item)] : []));
+        }
         const holder = seal.held ? engine.entities.at(...seal.key) : undefined;
         if (!holder) {
-          return session.inventory.pileAt(seal.key)?.items ?? [];
+          return (session.inventory.pileAt(seal.key)?.items ?? []).flatMap(({ item }) => [...subtreeItems(item)]);
         }
         session.search(holder);
         await until(() => holder.searched, Math.ceil((session.queue.remaining + 1) * 60), 'keycard container search');
-        return (holder.pockets ?? []).flat();
+        const roots = (holder.pockets ?? []).flat().map(({ item }) => item);
+        return roots.flatMap((item) => (item ? [...subtreeItems(item)] : []));
       };
       /** @param {Seal} seal */
       const takeCard = async (seal) => {
         const stock = await sealStock(seal);
-        const card = stock.find(({ item }) => engine.registry.items.get(item.type)?.key)?.item;
+        const card = stock.find((item) => engine.registry.items.get(item.type)?.key);
         if (!card) {
           throw new Error('Placed seal keycard absent');
         }
@@ -784,9 +826,36 @@ export const gauntletFlow = async (browser, baseUrl) => {
         const { writing, queued } = globalThis.skellySaveTest.saveState();
         return !(writing || queued);
       });
+      // The world keeps running behind the card, and the card admits a new character, twice in a row.
+      const diedAt = await deadPage.evaluate(() => globalThis.skellyPlayTest.session.sim.time);
+      await deadPage.waitForFunction((time) => globalThis.skellyPlayTest.session.sim.time > time, diedAt);
+      for (const hand of ['left', 'right']) {
+        const deadCharacter = await deadPage.evaluateHandle(() => globalThis.skellyPlayTest.session.character);
+        await deadPage.selectOption('#reentry-dominant-hand', hand);
+        await deadPage.click('#death button');
+        await deadPage.waitForFunction(() => !globalThis.skellyPlayTest.session.sim.dead);
+        assert.equal(await deadPage.locator('#death').isHidden(), true);
+        assert.equal(
+          await deadPage.evaluate(
+            (previous) => globalThis.skellyPlayTest.session.character !== previous,
+            deadCharacter,
+          ),
+          true,
+        );
+        await deadCharacter.dispose();
+        assert.equal(await deadPage.evaluate(() => globalThis.skellyPlayTest.session.character.handedness), hand);
+        await deadPage.evaluate(() =>
+          globalThis.skellyPlayTest.session.sim.hurt(9999, 'gauntlet second death fixture'),
+        );
+        await deadPage.locator('#death').waitFor({ state: 'visible' });
+      }
       await deadPage.reload();
       await deadPage.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready);
-      assert.equal(await deadPage.locator('#continue').isEnabled(), false);
+      assert.equal(await deadPage.locator('#continue').isEnabled(), true);
+      await deadPage.click('#continue');
+      await deadPage.locator('#death').waitFor({ state: 'visible' });
+      assert.equal(await deadPage.evaluate(() => globalThis.skellyPlayTest.session.sim.dead !== undefined), true);
+      assert.equal(await deadPage.evaluate(() => globalThis.skellyPlayTest.input.locked), false);
     } finally {
       await deadContext.close();
     }

@@ -5,16 +5,23 @@ local figureSeeds = std.range(1, 8);
 local crawlerFigureSeeds = [1, 2, 3, 5, 6, 7, 11];
 local acidFigureSeeds = [1, 2, 3, 4, 6, 8];
 local severed = import 'tools/jsonnet/lib/severed-parts.libsonnet';
+local capsules = import 'shadow-capsules.libsonnet';
 local resistanceFor(amount) = { [region]: amount for region in ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'] };
 local neutralDamageResistance = {
-  [kind]: resistanceFor(0) for kind in ['blunt', 'cut', 'pierce', 'acid', 'blast', 'fragment', 'breach', 'crush']
+  [kind]: resistanceFor(0) for kind in ['blunt', 'cut', 'pierce', 'acid', 'blast', 'fragment', 'breach', 'crush', 'heat']
 };
 local agent = {
-  sight: 25, nightSight: 10, stimulusMemorySimSeconds: 180, sightCone: 60,
+  sight: 25, nightSight: 10, stimulusMemorySimSeconds: 180, spentLightMemorySimSeconds: 3600, sightCone: 60,
   hearing: 1,
   hearingRange: { walk: 3, jog: 8, sprint: 15 },
   hordeSpacing: { innerMetres: 0.35, stepMetres: 0.38 },
   hordeStrayRadiusMetres: 6,
+  hordeWanderLeashMetres: 18,
+  hordeRiledSimSeconds: 180,
+  hordeRiledNearMetres: 20,
+  obstacleBashIntervalSimSeconds: {
+    chase: 0, noise: 4, release: 4, investigate: 4,
+  },
   hordeArrivalRadiusMetres: 30,
   hordeArrivalStallSimSeconds: 10,
   hordeArrivalProgressMetres: 0.5,
@@ -22,7 +29,7 @@ local agent = {
   hordeHabituationCoolOffSimSeconds: 300,
   speed: { backgroundStepMetres: 1 },
   idleSound: {
-    intervalSimSeconds: { min: 8, max: 20 },
+    intervalSimSeconds: { min: 60, max: 180 },
     density: { radiusMetres: 8, penaltyPerNeighbour: 0.25 },
   },
   wander: {
@@ -54,19 +61,20 @@ local chaseMotion = {
   stumbleEaseSimSeconds: 0.2, stumbleSpeedFraction: 0.04,
   stumbleDecelerationMetresPerSimSecondSquared: 14,
 };
-local clobber(damage, weight) = {
-  id: 'clobber', weight: weight, damage: damage, damageKind: 'blunt',
+local clobber(strike, weight) = {
+  id: 'clobber', weight: weight, strike: strike,
   hitRegions: [{ region: 'torso', weight: 6 }, { region: 'head', weight: 2 },
                { region: 'leftArm', weight: 1 }, { region: 'rightArm', weight: 1 }],
 };
 local bite = {
-  id: 'bite', weight: 1, damage: 5, damageKind: 'pierce',
+  id: 'bite', weight: 1, strike: 'shambler_bite',
   hitRegions: [{ region: 'leftArm', weight: 3 }, { region: 'rightArm', weight: 3 },
                { region: 'torso', weight: 2 }, { region: 'head', weight: 1 }],
 };
 local shambler = {
   id: 'shambler', name: 'Shambler', cause: 'a shambler', model: 'humanoid', breathes: false,
-  figureSeeds: figureSeeds, strength: 5, canJumpObstacles: true, spawnWeight: 1,
+  shadowCapsules: capsules.humanoid,
+  figureSeeds: figureSeeds, attributes: { strength: 125 }, bashStrike: 'shambler_clobber', canJumpObstacles: true, spawnWeight: 1,
   footstepSound: 'shambler',
   sounds: { idle: 'shambler_idle', alert: 'shambler_alert', attack: 'shambler_attack', hurt: 'shambler_hurt' },
   regions: { head: 60, torso: 60, leftArm: 24, rightArm: 24, leftLeg: 24, rightLeg: 24 },
@@ -75,7 +83,7 @@ local shambler = {
   eyeHeightMetres: 1.3, earHeightMetres: 1.3, motion: motion,
   agent: agent, chaseMotion: chaseMotion,
   attack: { reach: 1.2, cooldownSimSeconds: 1.5, windupSimSeconds: 0.3, grabBandMetres: 1.7,
-            moves: [clobber(9, 3), bite] },
+            moves: [clobber('shambler_clobber', 3), bite] },
   stagger: { impulseThreshold: 12, durationSimSeconds: 0.8 },
   dismember: { chance: 0.15, headOnKillChance: 0.25 },
   deathFall: 'ragdoll',
@@ -94,16 +102,16 @@ local actors = [
   shambler + { id: 'worker_shambler', name: 'Worker shambler', cause: 'a worker shambler', authoredOnly: true, loot: 'worker_pockets' },
   shambler + { id: 'medic_shambler', name: 'Medic shambler', cause: 'a medic shambler', authoredOnly: true, loot: 'medic_pockets' },
   shambler + {
-    id: 'brute_shambler', name: 'Brute shambler', cause: 'a brute shambler', figure: 'broad-humanoid', authoredOnly: true,
+    id: 'brute_shambler', name: 'Brute shambler', cause: 'a brute shambler', figure: 'broad-humanoid', attributes: { strength: 300 }, bashStrike: 'brute_slam', authoredOnly: true,
     // Heavy-hit response belongs to this figure's content (`docs/stagger.md`, "Which types stagger").
     stagger:: null,
     regions: { head: 120, torso: 120, leftArm: 48, rightArm: 48, leftLeg: 48, rightLeg: 48 },
     speed: { wanderMetresPerSimSecond: 0.8, chaseMetresPerSimSecond: 2.4 }, stepLength: 0.8,
     attack: { reach: 1.2, cooldownSimSeconds: 1.8, windupSimSeconds: 0.3, grabBandMetres: 1.7,
-              moves: [clobber(14, 5), bite] },
+              moves: [clobber('brute_slam', 5), bite] },
   },
   shambler + {
-    id: 'runner', name: 'Runner', cause: 'a runner', figure: 'slim-humanoid', strength: 4, spawnWeight: 0.12,
+    id: 'runner', name: 'Runner', cause: 'a runner', figure: 'slim-humanoid', attributes: { strength: 100 }, bashStrike: 'runner_clobber', spawnWeight: 0.12,
     footstepSound:: null, stagger:: null,
     sounds: { idle: 'runner_idle', alert: 'runner_alert', attack: 'runner_attack', hurt: 'runner_hurt' },
     regions: { head: 35, torso: 38, leftArm: 18, rightArm: 18, leftLeg: 18, rightLeg: 18 },
@@ -111,12 +119,13 @@ local actors = [
     chaseMotion: chaseMotion + { swayDegrees: 8, swayIntervalSimSeconds: { min: 0.8, max: 1.2 },
                                 speedMultiplier: { min: 0.85, max: 1.05 }, lurchSimSeconds: 0.7, stumbleChancePerSimSecond: 0.03 },
     attack: { reach: 1.2, cooldownSimSeconds: 1.3, windupSimSeconds: 0.25, grabBandMetres: 1.7,
-              moves: [clobber(9, 3), bite] },
+              moves: [clobber('runner_clobber', 3), bite] },
     dismember: { chance: 0.1, headOnKillChance: 0.2 },
   },
   shambler + {
     id: 'crawler', name: 'Crawler', cause: 'a crawler', figure: 'legless-humanoid', figureSeeds: crawlerFigureSeeds,
-    strength: 3, spawnWeight: 0.08, footstepSound:: null, stagger:: null,
+    shadowCapsules: capsules.crawler,
+    attributes: { strength: 75 }, bashStrike: 'crawler_bash', spawnWeight: 0.08, footstepSound:: null, stagger:: null,
     sounds: { idle: 'crawler_idle', alert: 'crawler_alert', attack: 'crawler_attack', hurt: 'crawler_hurt' },
     regions: { head: 40, torso: 50, leftArm: 18, rightArm: 18, leftLeg: 10, rightLeg: 10 },
     speed: { wanderMetresPerSimSecond: 0.35, chaseMetresPerSimSecond: 1.1 }, stepLength: 0.45,
@@ -124,13 +133,14 @@ local actors = [
     chaseMotion: chaseMotion + { swayDegrees: 12, swayIntervalSimSeconds: { min: 0.8, max: 1.2 },
                                 speedMultiplier: { min: 0.7, max: 1 }, stumbleChancePerSimSecond: 0.08 },
     attack: { reach: 1.2, cooldownSimSeconds: 1.7, windupSimSeconds: 0.4, grabBandMetres: 1.7,
-              moves: [{ id: 'bite', weight: 1, damage: 6, damageKind: 'pierce',
+              moves: [{ id: 'bite', weight: 1, strike: 'crawler_bite',
                         hitRegions: [{ region: 'leftLeg', weight: 1 }, { region: 'rightLeg', weight: 1 }] }] },
     dismember: { chance: 0.05, headOnKillChance: 0.15 },
   },
   shambler + {
     id: 'amalgam', name: 'Amalgam', cause: 'an amalgam', model: 'fused-mass', breathes: false, canJumpObstacles: false,
-    strength: 0, locomotion: 'omnidirectional', bodyScale: 4, soundPitchMultiplier: 0.5, authoredOnly: true,
+    shadowCapsules: capsules.fusedMass,
+    attributes: { strength: 100 }, bashStrike:: null, locomotion: 'omnidirectional', bodyScale: 4, soundPitchMultiplier: 0.5, authoredOnly: true,
     // A fused mass of bodies collapses as one janky physics prop, so its corpse freezes where it died (#1679).
     deathFall: 'frozen',
     // The built body's collision box; `validate` fails when it no longer matches the pinned body.
@@ -142,12 +152,13 @@ local actors = [
     speed: { wanderMetresPerSimSecond: 0.25, chaseMetresPerSimSecond: 1.4 },
     chaseMotion: chaseMotion + { swayDegrees: 0, speedMultiplier: { min: 1, max: 1 }, stumbleChancePerSimSecond: 0 },
     attack: { reach: 2.2, cooldownSimSeconds: 2.8, windupSimSeconds: 1,
-              moves: [{ id: 'tentacle_strike', weight: 1, damage: 22, damageKind: 'blunt', hitRegions: clobber(9, 3).hitRegions }] },
+              moves: [{ id: 'tentacle_strike', weight: 1, strike: 'amalgam_tentacle', hitRegions: clobber('shambler_clobber', 3).hitRegions }] },
     carving: { radiusMetresPerDamage: 0.0023, maxRadiusMetres: 0.75, interiorColor: '#7a1c16' },
   },
   shambler + {
     id: 'acid_zombie', name: 'Acid zombie', cause: 'an acid zombie', model: 'acid', breathes: false, figureSeeds: acidFigureSeeds, authoredOnly: true,
     deathFall: 'baked',
+    shadowCapsules: capsules.acid,
     acidBody: {
       color: '#9ad21e', charge: { idle: 0.5, charged: 2.5 }, light: { intensity: 0.31, radiusMetres: 3 },
       drips: { perRealSecond: 1.5, sizeMetres: 0.012 },

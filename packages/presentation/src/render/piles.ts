@@ -6,11 +6,14 @@ import {
   defOf,
   type EffectivePileDisplay,
   effectivePileDisplays,
+  FLAT_FLOOR,
   type Inventory,
   type Item,
   PILE_BUNDLE_WIDTH,
+  type PileFloor,
   type PileScatterPlacement,
   type Placed,
+  pileBundleBase,
   SPENT_CASE_SCATTER_CAP,
 } from '@skelly/engine/inventory';
 import type { ColumnReveal } from '@skelly/engine/mesh';
@@ -88,6 +91,15 @@ const pileSignature = (display: EffectivePileDisplay, looks: readonly (ItemLook 
     display.layout.bundle.map(({ item }) => item.uid),
   ]);
 
+/** The floor piles rest on, and a version that moves whenever that floor may have changed. */
+export interface PileGround {
+  readonly floor: PileFloor;
+  readonly version: () => number;
+}
+
+/** Ground with no slopes, where piles rest on their cells' floors. */
+export const FLAT_GROUND: PileGround = { floor: FLAT_FLOOR, version: () => 0 };
+
 export class PileMeshes {
   readonly group = new Group();
   private readonly geometry = new BoxGeometry(1, 1, 1);
@@ -111,6 +123,15 @@ export class PileMeshes {
   /** The model drawn for a piled item, if it has a loaded one. */
   drawnModel(uid: number): Object3D | undefined {
     return this.itemModels.get(uid);
+  }
+
+  /** A transient copy of a piled item's final look for a gravity-drop presentation. */
+  fallModel(uid: number): Object3D | undefined {
+    const model = this.itemModels.get(uid)?.clone();
+    model?.traverse((part) => {
+      part.matrixAutoUpdate = true;
+    });
+    return model;
   }
 
   private readonly beamLenses = new Map<number, Object3D>();
@@ -156,11 +177,14 @@ export class PileMeshes {
     freezeMatrices(this.glowsticks);
   }
 
-  /** Redraws the piles whose look changed when inventory, models, or transient throw visibility changed; keeps the rest. */
-  sync(inventory: Inventory, hiddenItemUids: ReadonlySet<number> = new Set()): void {
+  /**
+   * Redraws the piles whose look changed when inventory, models, transient throw visibility or the ground they rest on
+   * changed; keeps the rest.
+   */
+  sync(inventory: Inventory, hiddenItemUids: ReadonlySet<number> = new Set(), ground: PileGround = FLAT_GROUND): void {
     const hidden = [...hiddenItemUids].sort((a, b) => a - b).join(',');
     const modelsVersion = this.models?.version ?? 0;
-    const version = `${inventory.version}:${modelsVersion}:${hidden}:${this.reveal?.revealVersion ?? 0}`;
+    const version = `${inventory.version}:${modelsVersion}:${hidden}:${this.reveal?.revealVersion ?? 0}:${ground.version()}`;
     if (version === this.drawn) {
       return;
     }
@@ -178,6 +202,7 @@ export class PileMeshes {
       blockSize: this.blockSize,
       worldSeed: this.seed,
       hasModel: (id) => this.models?.has(id) ?? false,
+      floor: ground.floor,
       hiddenItemUids,
     });
     const present = new Set<string>();
@@ -193,7 +218,7 @@ export class PileMeshes {
     for (const plan of casePlans.values()) {
       this.drawCasePlan(plan, visibleCaseVisuals);
     }
-    this.drawEmissiveLights(inventory, hiddenItemUids);
+    this.drawEmissiveLights(inventory, hiddenItemUids, ground.floor);
     if (this.glowsticks.count > 0) {
       this.group.add(this.glowsticks);
     } else {
@@ -450,7 +475,7 @@ export class PileMeshes {
     }
   }
 
-  private drawEmissiveLights(inventory: Inventory, hiddenItemUids: ReadonlySet<number>): void {
+  private drawEmissiveLights(inventory: Inventory, hiddenItemUids: ReadonlySet<number>, floor: PileFloor): void {
     const sources = [...inventory.piles.values()].flatMap((pile) =>
       pile.items.flatMap(({ item }) => {
         if (hiddenItemUids.has(item.uid) || (this.reveal && !this.reveal.isRevealed(pile.pos[0], pile.pos[2]))) {
@@ -475,7 +500,7 @@ export class PileMeshes {
     for (const [index, { pile, light, uid }] of sources.entries()) {
       transform.position.set(
         (pile.pos[0] + 0.5) * this.blockSize,
-        (pile.pos[1] + 0.15) * this.blockSize,
+        (pileBundleBase(pile.pos, floor) + 0.15) * this.blockSize,
         (pile.pos[2] + 0.5) * this.blockSize,
       );
       transform.rotation.set(0, (index * Math.PI) / 4, 0);

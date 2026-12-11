@@ -1,0 +1,150 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": -40,
+        "x1": 660,
+        "z0": -80,
+        "z1": 80
+      },
+      "buildings": [
+        {
+          "position": [20, 20.5, 34],
+          "rotation": 0,
+          "template": "drive_spike_step"
+        },
+        {
+          "position": [40, 20.5, 34],
+          "rotation": 0,
+          "template": "drive_spike_bumps"
+        },
+        {
+          "position": [66, 20.5, 34],
+          "rotation": 0,
+          "template": "drive_spike_wall"
+        },
+        {
+          "position": [80, 20.5, 34],
+          "rotation": 0,
+          "template": "drive_spike_ledge"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "id": "driveSpike",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 0,
+        "position": [-8, 21, 21.5]
+      },
+      "terrain": [
+        {
+          "centre": [60, -45],
+          "kind": "hill",
+          "radii": [60, 30],
+          "rise": 6
+        },
+        {
+          "centre": [420, 44],
+          "kind": "hill",
+          "radii": [24, 18],
+          "rise": 2
+        },
+        {
+          "centre": [480, 44],
+          "kind": "hill",
+          "radii": [24, 18],
+          "rise": 2
+        },
+        {
+          "centre": [540, 44],
+          "kind": "hill",
+          "radii": [24, 18],
+          "rise": 2
+        }
+      ],
+      "tracks": [
+        {
+          "points": [[-14, 14], [620, 14]],
+          "surface": "asphalt",
+          "width": 10
+        },
+        {
+          "points": [[-14, 0], [130, 0]],
+          "surface": "dirt",
+          "width": 8
+        },
+        {
+          "points": [[-14, 40], [130, 40]],
+          "surface": "dirt",
+          "width": 8
+        },
+        {
+          "points": [[-14, -45], [130, -45]],
+          "surface": "dirt",
+          "width": 8
+        }
+      ],
+      "vehicles": [
+        {
+          "blueprint": "hatchback_ballast_front",
+          "facing": "n",
+          "placementKey": "driveSpike.hatchbackBallastFront",
+          "position": [-8, 21, 14]
+        },
+        {
+          "blueprint": "classic_4x4",
+          "facing": "n",
+          "placementKey": "driveSpike.classic4x4",
+          "position": [6, 21, 14]
+        },
+        {
+          "blueprint": "hatchback_ballast_aft",
+          "facing": "n",
+          "placementKey": "driveSpike.hatchbackBallastAft",
+          "position": [-8, 21, 10]
+        },
+        {
+          "blueprint": "classic_4x4_independent",
+          "facing": "n",
+          "placementKey": "driveSpike.classic4x4Independent",
+          "position": [6, 21, 6.5]
+        },
+        {
+          "blueprint": "military_cargo_truck",
+          "facing": "n",
+          "placementKey": "driveSpike.militaryCargoTruck",
+          "position": [6, 21, 17.5]
+        },
+        {
+          "blueprint": "military_cargo_truck_bogie",
+          "facing": "n",
+          "placementKey": "driveSpike.militaryCargoTruckBogie",
+          "position": [6, 21, 21.5]
+        },
+        {
+          "blueprint": "cv9040",
+          "facing": "n",
+          "placementKey": "driveSpike.cv9040",
+          "position": [-8, 21, 17.399999999999999]
+        },
+        {
+          "blueprint": "light_tactical_vehicle",
+          "facing": "n",
+          "placementKey": "driveSpike.lightTacticalVehicle",
+          "position": [6, 21, 10.5]
+        }
+      ],
+      "woodlands": [
+        {
+          "polygon": [[-40, -80], [660, -80], [660, 80], [-40, 80]],
+          "profile": "meadow"
+        }
+      ]
+    }
+  ]
+}

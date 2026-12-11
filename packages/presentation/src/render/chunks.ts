@@ -1,6 +1,13 @@
-import type { Registry, WeatheringDef } from '@skelly/engine/content';
-import type { ColumnReveal, MeshData } from '@skelly/engine/mesh';
-import { toChunk, type Vec3 } from '@skelly/engine/world';
+import { blockColors, type Registry, type WeatheringDef } from '@skelly/engine/content';
+import {
+  blockPatterns,
+  blockWeatherability,
+  buildMesh,
+  type ColumnReveal,
+  extractPadded,
+  type MeshData,
+} from '@skelly/engine/mesh';
+import { type MeshSource, toChunk, type Vec3, World } from '@skelly/engine/world';
 import {
   type Box3,
   BufferAttribute,
@@ -10,6 +17,7 @@ import {
   type DataTexture,
   Frustum,
   Matrix4,
+  Mesh,
   MeshLambertMaterial,
   type Side,
   Sphere,
@@ -128,7 +136,7 @@ const chunkMaterial = ({
     shader.uniforms.uWeatheringMossStrength = mossStrength;
     shader.uniforms.uWeatheringMixCeiling = mixCeiling;
     shader.uniforms.uWeatheringBlend = weatheringBlend;
-    shader.uniforms.uCamoPalette = { value: camo.palette.map(([r, g, b]) => new Vector3(r, g, b)) };
+    shader.uniforms.uCamoPalette = { value: new Float32Array(camo.palette.flat()) };
     shader.uniforms.uCamoWashout = { value: camo.washout };
     shader.uniforms.uCamoBaseColor = { value: new Vector3(...camo.baseColor) };
     patchHeightFog(shader, 'chunk');
@@ -136,7 +144,7 @@ const chunkMaterial = ({
       .replace('#include <color_pars_vertex>', centroidColorPars(COLOR_PARS_GUARD_VERTEX))
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uBlockSize;\nattribute float pattern;\nattribute float weatherable;\nattribute float occlusion;\n${CELL_VARYING}\n${PATTERN_VARYING}\n${OCCLUSION_VARYING}\nattribute vec2 weather;\n${WEATHER_VARYING}\n${WEATHERABLE_VARYING}`,
+        `#include <common>\nuniform float uBlockSize;\nattribute float pattern;\nattribute vec3 cellOffset;\nattribute float weatherable;\nattribute float occlusion;\n${CELL_VARYING}\n${PATTERN_VARYING}\n${OCCLUSION_VARYING}\nattribute vec2 weather;\n${WEATHER_VARYING}\n${WEATHERABLE_VARYING}`,
       )
       .replace(
         '#include <begin_vertex>',
@@ -149,7 +157,7 @@ chunkToWorld = modelMatrix * batchingMatrix;
 vOcclusion = occlusion;
 vWeather = weather;
 vWeatherable = weatherable;
-vCell = (chunkToWorld * vec4(position - normalize(normal) * 0.5, 1.0)).xyz / uBlockSize;
+vCell = (chunkToWorld * vec4(position - cellOffset, 1.0)).xyz / uBlockSize;
 vPattern = pattern;
 vWorld = (chunkToWorld * vec4(position, 1.0)).xyz;
 vFaceN = normalize(normal);`,
@@ -247,9 +255,23 @@ interface Chunk {
   /** Tight bounds in metres: a chunk with only ground in its bottom blocks gets a flat box, not one around the whole chunk. */
   readonly box: Box3;
   readonly instance: number;
+  readonly triangles: number;
   /** Whether its column is revealed; kept with the reveal set so per-frame culls don't rebuild column keys. */
   revealed: boolean;
 }
+
+export type MeshOperation = 'insert' | 'replace' | 'remove' | 'reveal';
+
+/** One step of `ChunkMeshes.version`. A replacement takes two steps, both named `replace`. */
+export interface MeshChange {
+  readonly version: number;
+  readonly operation: MeshOperation;
+  readonly sources: readonly MeshSource[];
+  /** The changed chunk and its box in metres; a reveal changes every chunk and has none. */
+  readonly chunk?: { readonly key: string; readonly box: Box3 };
+}
+
+const STREAMED: readonly MeshSource[] = ['streaming'];
 
 /**
  * Owns the chunks' terrain, keyed by chunk key, in one batch (chunkBatch.ts), and culls it: `cull`
@@ -302,7 +324,7 @@ export class ChunkMeshes implements ColumnReveal {
     }
     this.revealed = columns;
     this.revealChanges += 1;
-    this.changes += 1;
+    this.bumpVersion('reveal');
     for (const chunk of this.chunks.values()) {
       chunk.revealed = this.isRevealed(chunk.origin[0], chunk.origin[2]);
       if (!chunk.revealed) {
@@ -314,6 +336,32 @@ export class ChunkMeshes implements ColumnReveal {
 
   /** Mesh replacement/removal notification, including meshes with zero triangles. Data arrivals belong to Streamer. */
   onChange?: (origin: Vec3) => void;
+
+  /** Debug notification of every `version` step and its cause. */
+  onVersion?: (change: MeshChange) => void;
+
+  private readonly fallGeometry = new Map<number, BufferGeometry>();
+
+  blockModel(block: number, registry: Registry): Mesh {
+    let geometry = this.fallGeometry.get(block);
+    if (!geometry) {
+      const source = new World();
+      source.setBlock(0, 0, 0, block);
+      const padded = extractPadded(source, [0, 0, 0]);
+      geometry = chunkGeometry(
+        buildMesh(padded, blockColors(registry), {
+          patterns: blockPatterns(registry),
+          weatherable: blockWeatherability(registry),
+          wireMeshes: registry.blocks.map((row) => row.wireMesh),
+          fencePosts: registry.blocks.map((row) => row.fencePosts),
+        }),
+      );
+      this.fallGeometry.set(block, geometry);
+    }
+    const model = new Mesh(geometry, this.material);
+    model.scale.setScalar(this.blockSize);
+    return model;
+  }
 
   constructor(blockSize: number, registry: Registry) {
     this.material = chunkMaterial({
@@ -453,6 +501,15 @@ export class ChunkMeshes implements ColumnReveal {
     return this.chunks.size;
   }
 
+  /** Triangles in all the terrain held, in and out of view: what the mesher made, where a frame's count is what a view drew. */
+  get triangles(): number {
+    let total = 0;
+    for (const chunk of this.chunks.values()) {
+      total += chunk.triangles;
+    }
+    return total;
+  }
+
   keys(): IterableIterator<string> {
     return this.chunks.keys();
   }
@@ -464,10 +521,22 @@ export class ChunkMeshes implements ColumnReveal {
       .map((chunk) => chunk.origin);
   }
 
-  set(key: string, origin: [number, number, number], data: MeshData): void {
+  private bumpVersion(operation: MeshOperation, sources = STREAMED, key?: string, box?: Box3): void {
+    this.changes += 1;
+    this.onVersion?.({
+      version: this.changes,
+      operation,
+      sources,
+      ...(key !== undefined && box ? { chunk: { key, box } } : {}),
+    });
+  }
+
+  set(key: string, origin: [number, number, number], data: MeshData, sources?: readonly MeshSource[]): void {
     this.onChange?.(origin);
-    this.remove(key);
-    if (data.indices.length === 0) {
+    const drawn = data.indices.length > 0;
+    const replaced = drawn && this.chunks.has(key);
+    this.removeAs(replaced ? 'replace' : 'remove', key, sources);
+    if (!drawn) {
       return;
     }
     const geometry = chunkGeometry(data);
@@ -478,8 +547,8 @@ export class ChunkMeshes implements ColumnReveal {
     box.max.multiplyScalar(this.blockSize);
     const revealed = this.isRevealed(origin[0], origin[2]);
     this.batch.setPassVisible(instance, 'main', revealed);
-    this.chunks.set(key, { origin: [...origin], box, instance, revealed });
-    this.changes += 1;
+    this.chunks.set(key, { origin: [...origin], box, instance, triangles: data.indices.length / 3, revealed });
+    this.bumpVersion(replaced ? 'replace' : 'insert', sources, key, box);
   }
 
   shadowInputs(casts: (box: Box3) => boolean): readonly object[] {
@@ -520,7 +589,11 @@ export class ChunkMeshes implements ColumnReveal {
     }
   }
 
-  remove(key: string): void {
+  remove(key: string, sources?: readonly MeshSource[]): void {
+    this.removeAs('remove', key, sources);
+  }
+
+  private removeAs(operation: 'remove' | 'replace', key: string, sources?: readonly MeshSource[]): void {
     const chunk = this.chunks.get(key);
     if (!chunk) {
       return;
@@ -528,7 +601,7 @@ export class ChunkMeshes implements ColumnReveal {
     this.onChange?.([...chunk.origin]);
     this.batch.removeChunk(chunk.instance);
     this.chunks.delete(key);
-    this.changes += 1;
+    this.bumpVersion(operation, sources, key, chunk.box);
   }
 
   /**
@@ -539,6 +612,10 @@ export class ChunkMeshes implements ColumnReveal {
     this.batch.removeFromParent();
     this.batch.dispose();
     this.chunks.clear();
+    for (const geometry of this.fallGeometry.values()) {
+      geometry.dispose();
+    }
+    this.fallGeometry.clear();
     this.material.dispose();
     this.surfaceNoise.value?.dispose();
     this.surfaceNoise.value = null;
@@ -550,6 +627,7 @@ const chunkGeometry = (data: MeshData): BufferGeometry => {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
   geometry.setAttribute('normal', new BufferAttribute(data.normals, 3, true));
+  geometry.setAttribute('cellOffset', new BufferAttribute(data.cellOffsets, 3));
   geometry.setAttribute('color', new BufferAttribute(data.colors, 3, true));
   geometry.setAttribute('pattern', new BufferAttribute(data.patterns, 1));
   geometry.setAttribute('weatherable', new BufferAttribute(data.weatherable, 1));

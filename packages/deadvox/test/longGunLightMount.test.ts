@@ -12,6 +12,7 @@ import { Group, Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { CALIBRATED_NEAR_FIELD_M } from './flashlightFixture.ts';
 import { createPlayerBody } from './playerFixture.ts';
 import { Simulation } from './simulationFixture.ts';
@@ -52,7 +53,13 @@ const setup = () => {
   const handling = new FirearmAttachmentHandling(inventory, queue, () => [0, 0, 0]);
   const sim = new Simulation({ seed: 1 });
   const survival = new Survival(sim, inventory, queue, {
-    reach: bindReach({ inventory, position: [0, 0, 0], blockSize: 1, clock: BASE_CLOCK }),
+    reach: bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 1,
+      clock: BASE_CLOCK,
+    }),
     feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
     notice: () => undefined,
     readingLight: () => undefined,
@@ -83,7 +90,13 @@ describe('a light mount on a long gun', () => {
     const queue = new HandlingQueue(inventory);
     const sim = new Simulation({ seed: 1 });
     const position: [number, number, number] = [0, 0, 0];
-    const reach = bindReach({ inventory, position, blockSize: 1, clock: BASE_CLOCK });
+    const reach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position,
+      blockSize: 1,
+      clock: BASE_CLOCK,
+    });
     sim.actions.craft = craftActionHooks(inventory, character, reach, {
       feet: () => position,
       calendar: () => sim.calendar,
@@ -97,15 +110,15 @@ describe('a light mount on a long gun', () => {
         );
       }
     }
-    expect(commands.start(recipe.id)).toBeTypeOf('string');
+    expect(commands.start(recipe.id)).toMatchObject({ key: 'componentsShort' });
     const flashlight = inventory.create('flashlight');
-    const batteryUid = flashlight.slots!.battery!.uid;
+    const batteryUid = flashlight.slots!.consumable!.uid;
     expect(inventory.add(flashlight, { kind: 'pile', pos: position })).toBe(true);
     expect(commands.start(recipe.id)).toBeUndefined();
     const work = inventory.hands.right!;
     expect(work.work!.components.some((component) => component.uid === flashlight.uid)).toBe(true);
     const inProgress = Inventory.restoreState(registry, structuredClone(inventory.snapshotState()) as never);
-    expect(inProgress.itemByUid(flashlight.uid)?.slots?.battery?.uid).toBe(batteryUid);
+    expect(inProgress.itemByUid(flashlight.uid)?.slots?.consumable?.uid).toBe(batteryUid);
     sim.scheduler.advance(Math.ceil(work.work!.duration / sim.clock.ratio) + 1);
     expect(inventory.itemByUid(flashlight.uid)).toBeUndefined();
     expect(inventory.itemByUid(batteryUid)).toBeUndefined();
@@ -279,23 +292,23 @@ describe('a light mount on a long gun', () => {
     queue.tick(60);
     expect(toggleLight(registry, mount)).toBeUndefined();
     sim.scheduler.advance(1);
-    const old = mount.slots!.battery!;
+    const old = mount.slots!.consumable!;
     const before = chargeOf(registry, old)!;
     const replacement = inventory.create(old.type);
     expect(inventory.add(replacement, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
     // Both hands hold the gun, so the battery goes in through the light's slot on the card.
-    expect(survival.loadBattery(mount.uid, replacement.uid)).toBeUndefined();
-    expect(mount.slots!.battery).toBe(old);
+    expect(survival.loadConsumable(mount.uid, replacement.uid)).toBeUndefined();
+    expect(mount.slots!.consumable).toBe(old);
     queue.tick(60);
     expect(gun.slots![LIGHT_MOUNT_SLOT]).toBe(mount);
-    expect(mount.slots!.battery).toBe(replacement);
+    expect(mount.slots!.consumable).toBe(replacement);
     expect(chargeOf(registry, old)).toBe(before);
     expect(inventory.locate(old)?.kind).toBe('pile');
     const restored = Inventory.restoreState(registry, structuredClone(inventory.snapshotState()) as never);
     const saved = restored.itemByUid(gun.uid)!.slots![LIGHT_MOUNT_SLOT]!;
     expect(saved.uid).toBe(mount.uid);
     expect(saved.on).toBe(true);
-    expect(saved.slots!.battery!.uid).toBe(replacement.uid);
+    expect(saved.slots!.consumable!.uid).toBe(replacement.uid);
     expect(chargeOf(registry, saved)).toBe(chargeOf(registry, replacement));
   });
 
@@ -306,18 +319,18 @@ describe('a light mount on a long gun', () => {
     queue.tick(60);
     expect(toggleLight(registry, mount)).toBeUndefined();
     sim.scheduler.advance(1);
-    const battery = mount.slots!.battery!;
+    const battery = mount.slots!.consumable!;
     const charge = chargeOf(registry, battery)!;
-    expect(survival.unloadBatteryTo(mount.uid, { kind: 'pile', pos: [0, 0, 0] })).toBeUndefined();
-    expect(mount.slots!.battery).toBe(battery);
+    expect(survival.unloadConsumableTo(mount.uid, { kind: 'pile', pos: [0, 0, 0] })).toBeUndefined();
+    expect(mount.slots!.consumable).toBe(battery);
     queue.tick(60);
-    expect(mount.slots!.battery).toBeUndefined();
+    expect(mount.slots!.consumable).toBeUndefined();
     expect(mount.on).toBe(false);
     expect(inventory.locate(battery)?.kind).toBe('pile');
     expect(chargeOf(registry, battery)).toBe(charge);
     expect(gun.slots![LIGHT_MOUNT_SLOT]).toBe(mount);
     const restored = Inventory.restoreState(registry, structuredClone(inventory.snapshotState()) as never);
-    expect(restored.itemByUid(gun.uid)!.slots![LIGHT_MOUNT_SLOT]!.slots?.battery).toBeUndefined();
-    expect(survival.unloadBatteryTo(mount.uid, { kind: 'pile', pos: [0, 0, 0] })).toBeTypeOf('string');
+    expect(restored.itemByUid(gun.uid)!.slots![LIGHT_MOUNT_SLOT]!.slots?.consumable).toBeUndefined();
+    expect(survival.unloadConsumableTo(mount.uid, { kind: 'pile', pos: [0, 0, 0] })).toBeTypeOf('string');
   });
 });

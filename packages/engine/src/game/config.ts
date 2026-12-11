@@ -4,12 +4,13 @@ import { CHUNK } from '../core/coords.ts';
 import { GENERATED_SITES } from '../core/generatedSites.ts';
 import { BLOCK_SIZE, chunksFor, makeScale, type Scale } from '../core/scale.ts';
 import { VIEW_RADIUS_BOUNDS_M } from '../core/schema/graphics.ts';
+import type { StartDef } from '../core/schema/starts.ts';
 import type { WeatheringDef } from '../core/schema.ts';
 import { resolveWeatheringUrl, type WeatheringTuning } from '../core/weatheringUrl.ts';
 import type { VoicePitchOverrides } from './actorAudio.ts';
 import type { StartupContent } from './bundledContent.ts';
 import { sweepFromUrl } from './ragdollConfig.ts';
-import { requireStart, runStartId } from './startSelection.ts';
+import { requireStart, runStartId, type StartRefusal, selectStart, startRefusal } from './startSelection.ts';
 
 export interface GameConfig {
   content: StartupContent;
@@ -51,6 +52,12 @@ export interface GameConfig {
    */
   site: SiteName;
   authoredDecals: boolean;
+  /**
+   * The ground has its eased slopes, drawn and walked, in every start; hash `ramps` can turn them off, so the debug
+   * overlay's triangle count read with and without slopes shows what they cost. It sets the simulation world's
+   * `ramps` switch, which the debug action flips; see `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`.
+   */
+  ramps: boolean;
   /** The city's tallest buildings, in storeys, from the start. */
   storeys: number;
   /** Fixed occupancy from the start; null selects the frozen seeded field. */
@@ -78,6 +85,7 @@ export type DeveloperState = WeatheringTuning & {
   readonly radius?: number;
   readonly actors?: string;
   readonly decals?: boolean;
+  readonly ramps?: boolean;
   readonly at?: readonly number[];
   readonly focus?: string;
   readonly weatheringSplit?: number;
@@ -98,19 +106,34 @@ const requireGraphics = (content: StartupContent) => {
   return graphics;
 };
 
-/** The content's view radius, which a run takes unless a debug hash names another. */
+/** The content's view radius, which a run takes unless its start row or a debug hash names another. */
 export const defaultViewRadiusM = (content: StartupContent): number => requireGraphics(content).viewRadiusM;
+
+const radiusFields = (
+  scale: Scale,
+  content: StartupContent,
+  radiusM: number,
+): Pick<GameConfig, 'radiusM' | 'radiusChunks' | 'readyRadiusChunks'> => ({
+  radiusM,
+  radiusChunks: chunksFor(scale, radiusM),
+  readyRadiusChunks: chunksFor(scale, Math.min(radiusM, requireGraphics(content).readyRadiusM)),
+});
 
 const defaultStart = (content: StartupContent): number => requireDayCycle(content.registry).defaultStartGameTimeOfDay;
 
-/** The benchmark passes other block sizes; the game always uses BLOCK_SIZE. */
-export const makeConfig = (
-  seed: number,
-  radiusM: number,
-  content: StartupContent,
+const configForStart = ({
+  seed,
+  radiusM,
+  content,
+  selectedStart,
   blockSize = BLOCK_SIZE,
-): GameConfig => {
-  const selectedStart = requireStart(content, content.defaultStart);
+}: {
+  seed: number;
+  radiusM: number;
+  content: StartupContent;
+  selectedStart: StartDef;
+  blockSize?: number;
+}): GameConfig => {
   const scale = makeScale(blockSize);
   const profile = claimed(content.registry.weathering, 'defaultWeathering');
   const profileId = claimedId(content.registry.weathering, 'defaultWeathering');
@@ -120,9 +143,7 @@ export const makeConfig = (
     startId: selectedStart.id,
     seed,
     scale,
-    radiusM,
-    radiusChunks: chunksFor(scale, radiusM),
-    readyRadiusChunks: chunksFor(scale, Math.min(radiusM, graphics.readyRadiusM)),
+    ...radiusFields(scale, content, radiusM),
     streamHysteresisChunks: graphics.streamHysteresisM / (CHUNK * scale.blockSize),
     fogFarPlaneScale: graphics.fogFarPlaneScale,
     fogCurveExponent: graphics.fogCurveExponent,
@@ -130,6 +151,7 @@ export const makeConfig = (
     debug: false,
     site: selectedStart.site,
     authoredDecals: true,
+    ramps: true,
     storeys: selectedStart.storeys ?? 1,
     density: selectedStart.density ?? null,
     weatheringProfileId: profileId,
@@ -137,6 +159,15 @@ export const makeConfig = (
     actors: 'detailed',
   };
 };
+
+/** The benchmark passes other block sizes; the game always uses BLOCK_SIZE. */
+export const makeConfig = (
+  seed: number,
+  radiusM: number,
+  content: StartupContent,
+  blockSize = BLOCK_SIZE,
+): GameConfig =>
+  configForStart({ seed, radiusM, content, selectedStart: requireStart(content, content.defaultStart), blockSize });
 
 /** `boxes`; anything else (including absent) is 'detailed'. */
 export const actorRendererFromUrl = (actors: string | null | undefined): ActorRenderMode =>
@@ -187,24 +218,20 @@ const debugStartOf = ({ debug, at }: DeveloperState): DebugStart | undefined => 
 export const savingEnabledFromUrl = (hash: DeveloperState): boolean => hash.debug !== true || hash.save === true;
 
 /**
- * The site map page's `site` parameter, which the game page does not read. Authored scene names require admitted
- * rows; only generated-site selectors bypass that lookup.
+ * Whether the review map may show `site`: an admitted layout or scenario, or a generated site, the weathering test
+ * only in a debug run. Authored names need admitted rows, so a refused pack's site is unknown.
  */
-export const siteFromUrl = (
-  params: URLSearchParams,
-  fallback: SiteName,
+export const isReviewSite = (
+  site: SiteName,
   registry: Pick<Registry, 'layouts' | 'scenarios'>,
   debug = false,
-): Pick<GameConfig, 'site'> => {
-  const requested = params.get('site');
-  return {
-    site:
-      (requested !== null && GENERATED_SITES.has(requested) && (debug || requested !== 'weatheringTest')) ||
-      (requested !== null && (registry.layouts.has(requested) || registry.scenarios.has(requested)))
-        ? requested
-        : fallback,
-  };
-};
+): boolean =>
+  (GENERATED_SITES.has(site) && (debug || site !== 'weatheringTest')) ||
+  registry.layouts.has(site) ||
+  registry.scenarios.has(site);
+
+/** A fresh run's seed when neither the link nor the start names one. */
+export const randomSeed = (): number => crypto.getRandomValues(new Int32Array(1))[0]!;
 
 /** The site's authored weathering profile, or the default, with the debug tuning the hash carries. */
 export const applyWeatheringConfig = (
@@ -219,16 +246,8 @@ export const applyWeatheringConfig = (
   config.weathering = weathering?.settings;
 };
 
-const applyStartConfig = (config: GameConfig, hash: DeveloperState): void => {
-  const { content } = config;
-  const start = requireStart(content, runStartId(content), config.debug);
-  config.startId = start.id;
-  config.site = start.site;
-  config.seed = hash.seed === undefined ? (start.seed ?? crypto.getRandomValues(new Int32Array(1))[0]!) : hash.seed | 0;
-  config.storeys = start.storeys ?? 1;
-  config.density = start.density ?? null;
-  config.start = start.startTimeGameTimeOfDay ?? defaultStart(content);
-};
+const validHashRadius = ({ radius }: DeveloperState): number | undefined =>
+  radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max ? radius : undefined;
 
 /**
  * Starts the run from its start row (site, time of day and seed), then reads the developer state the product read
@@ -237,23 +256,30 @@ const applyStartConfig = (config: GameConfig, hash: DeveloperState): void => {
  * write look state, documented in `packages/deadvox/src/debug/lookUrl.ts`.
  * The product supplies where its ragdoll sweep places the viewer.
  */
-export const configFromUrl = (
+export const startConfigFromUrl = (
   query: URLSearchParams,
   hash: DeveloperState,
   content: StartupContent,
   ragdollSweepViewer: DebugStart,
-): GameConfig => {
-  const { radius } = hash;
-  const config = makeConfig(
-    (hash.seed ?? 0) | 0,
-    radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max
-      ? radius
-      : defaultViewRadiusM(content),
+): GameConfig | StartRefusal => {
+  const entryStart = selectStart(content, content.defaultStart);
+  if (startRefusal(entryStart)) {
+    return entryStart;
+  }
+  const debug = hash.debug === true;
+  const selectedStart = selectStart(content, runStartId(content), debug);
+  if (startRefusal(selectedStart)) {
+    return selectedStart;
+  }
+  const config = configForStart({
+    seed: hash.seed === undefined ? (selectedStart.seed ?? randomSeed()) : hash.seed | 0,
+    radiusM: validHashRadius(hash) ?? selectedStart.viewRadiusM ?? defaultViewRadiusM(content),
     content,
-  );
-  config.debug = hash.debug === true;
-  applyStartConfig(config, hash);
+    selectedStart,
+  });
+  config.debug = debug;
   config.authoredDecals = hash.decals !== false;
+  config.ramps = hash.ramps ?? config.ramps;
   Object.assign(config, sweepFromUrl(query, hash.ragdollSweep, config, ragdollSweepViewer));
   applyWeatheringConfig(config, hash);
   const weatheringSplit = debugWeatheringSplit(hash, config.site);
@@ -280,5 +306,20 @@ export const configFromUrl = (
     config.debugVoicePitch = { voicePitch: hash.voicePitch, voicePitchLarge: hash.voicePitchLarge };
   }
   config.actors = actorRendererFromUrl(hash.actors);
+  return config;
+};
+
+/** The throwing form for programmer callers that require a playable configuration. */
+export const configFromUrl = (
+  query: URLSearchParams,
+  hash: DeveloperState,
+  content: StartupContent,
+  ragdollSweepViewer: DebugStart,
+): GameConfig => {
+  const config = startConfigFromUrl(query, hash, content, ragdollSweepViewer);
+  if (startRefusal(config)) {
+    const id = config.kind === 'missing-entry-default' ? undefined : config.id;
+    throw new Error(`No admitted playable start "${id ?? '(entry default missing)'}"`);
+  }
   return config;
 };

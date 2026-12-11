@@ -4,12 +4,21 @@ import { disassemblyOutputs } from '@skelly/engine/internal/core/disassembly.ts'
 import { repairCeiling } from '@skelly/engine/internal/core/items.ts';
 import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.ts';
 import { FirearmAttachmentHandling } from '@skelly/engine/internal/game/firearmAttachmentHandling.ts';
-import { CraftCommands, HandlingQueue, type HandSide, Inventory, options, SLING_SLOT } from '@skelly/engine/inventory';
+import {
+  CraftCommands,
+  HandlingQueue,
+  type HandSide,
+  Inventory,
+  options,
+  planCraft,
+  SLING_SLOT,
+} from '@skelly/engine/inventory';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { bindReach, Character, dominantSide, offSide, practiceForNextLevel } from '@skelly/engine/sim';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
 const registry = baseRegistry();
@@ -36,14 +45,20 @@ const stockFor = (recipeId: string): [string, number][] => {
 // The recipe's three component types in order, then the tool type that provides its qualities.
 const [OTHER, LAST, TOOL] = ((stock) => [stock[0]![0], stock.at(-2)![0], stock.at(-1)![0]] as const)(stockFor(CRAFT));
 const REPAIR = 'repair_crowbar';
-const make = (handedness?: HandSide) => {
-  const character = new Character(registry, handedness ? { handedness } : {});
+const make = (handedness?: HandSide, content = registry) => {
+  const character = new Character(content, handedness ? { handedness } : {});
   character.initializeProgression({}, [CRAFT, SECOND_CRAFT, REPAIR, 'door_bar']);
-  const inventory = new Inventory(registry, undefined, undefined, character);
+  const inventory = new Inventory(content, undefined, undefined, character);
   const queue = new HandlingQueue(inventory);
   const sim = new Simulation({ seed: 1 });
   const position: [number, number, number] = [0, 0, 0];
-  const reach = bindReach({ inventory, position, blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position,
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   sim.actions.craft = craftActionHooks(inventory, character, reach, {
     feet: () => position,
     calendar: () => sim.calendar,
@@ -100,7 +115,7 @@ describe('live craft commands', () => {
     const recipe = registry.recipes.get('make_weapon_sling')!;
     r.character.learnRecipes([recipe.id]);
 
-    expect(r.commands.start(recipe.id)).toBe(coreMessage(registry, 'skillTooLow'));
+    expect(r.commands.start(recipe.id)).toMatchObject({ key: 'skillTooLow' });
 
     while (r.character.skills.crafting! < recipe.skills.crafting!) {
       r.character.awardPractice(
@@ -227,15 +242,20 @@ describe('live craft commands', () => {
     expect(recipe.result).toMatchObject({ item: r.inventory.hands.right?.type });
   });
 
-  it('native begin rechecks knowledge after planning before any escrow or compression', () => {
-    const r = make();
-    const result = r.commands.preview(CRAFT)!;
+  it('native begin checks its own character knowledge before any escrow or compression', () => {
+    const id = 'fixture_gated_recipe';
+    const recipe = { ...registry.recipes.get(CRAFT)!, id, skillUnlock: { skill: 'crafting' as const, level: 1 } };
+    const content = { ...registry, recipes: new Map(registry.recipes).set(id, recipe) };
+    const r = make(undefined, content);
+    const knowing = new Character(content);
+    knowing.learnRecipes([id]);
+    const result = planCraft(recipe, r.reach(), knowing);
     if (!('plan' in result)) {
       throw new Error(result.missing.reason);
     }
-    r.character.knownRecipes.delete(CRAFT);
+    expect(r.character.knownRecipes.has(id)).toBe(false);
     const before = r.inventory.snapshotState();
-    expect(r.sim.actions.beginCraft(result.plan)).toBeDefined();
+    expect(r.sim.actions.beginCraft(result.plan)).toMatchObject({ key: 'recipeUnknown' });
     expect(r.sim.compression.active).toBe(false);
     expect(r.inventory.snapshotState()).toEqual(before);
   });
@@ -296,14 +316,14 @@ describe('live craft commands', () => {
     const held = r.inventory.create(OTHER);
     r.inventory.add(held, { kind: 'hand', side: 'left' });
     const before = r.inventory.snapshotState();
-    expect(r.commands.start(CRAFT)).toBe(r.commands.startReason());
+    expect(r.commands.start(CRAFT)).toEqual(r.commands.startReason());
     expect(r.inventory.snapshotState()).toEqual(before);
   });
   it('refuses a pending handling chain before escrowing components', () => {
     const r = make();
     const knife = [...r.inventory.items()].find(({ item }) => item.type === TOOL)!.item;
     expect(r.queue.enqueue(knife, { kind: 'hand', side: 'right' }).ok).toBe(true);
-    expect(r.commands.start(CRAFT)).toBe(r.commands.startReason());
+    expect(r.commands.start(CRAFT)).toEqual(r.commands.startReason());
     expect(r.inventory.hands.right).toBeUndefined();
     expect(r.queue.jobs).toHaveLength(1);
   });

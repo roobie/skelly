@@ -1,7 +1,7 @@
 import { buildCityPlan, type CityGrid, cityGridOf } from './cityPlan.ts';
 import { CitySite } from './citySite.ts';
+import { ColumnIndex, ownerColumn } from './columnIndex.ts';
 import type { Registry } from './content.ts';
-import { toChunk, type Vec3 } from './coords.ts';
 import { hash3, Rng } from './random.ts';
 import type { Scale } from './scale.ts';
 import type { StartPlacementDef } from './scenarioStart.ts';
@@ -14,8 +14,8 @@ import { terrainHeight } from './worldgen.ts';
 
 export class ScenarioCitySite extends CitySite {
   readonly scenario: CityScenarioDef;
-  private readonly population = new Map<string, ActorSpawn[]>();
-  private readonly hordes = new Map<string, HordeSpawn[]>();
+  private readonly population: ColumnIndex<ActorSpawn>;
+  private readonly hordes: ColumnIndex<HordeSpawn>;
 
   constructor({
     seed,
@@ -46,16 +46,16 @@ export class ScenarioCitySite extends CitySite {
     );
     this.scenario = scenario;
     const population = scenarioCityPopulation(this, scenario);
-    this.population = population.actors;
-    this.hordes = population.hordes;
+    this.population = new ColumnIndex(population.actors, ({ pos }) => ownerColumn(pos));
+    this.hordes = new ColumnIndex(population.hordes, ({ pos }) => ownerColumn(pos));
   }
 
   override actorsIn(cx: number, cz: number): ActorSpawn[] {
-    return this.population.get(`${cx},${cz}`) ?? [];
+    return [...this.population.in(cx, cz)];
   }
 
   hordesIn(cx: number, cz: number): HordeSpawn[] {
-    return this.hordes.get(`${cx},${cz}`) ?? [];
+    return [...this.hordes.in(cx, cz)];
   }
 }
 
@@ -125,17 +125,11 @@ const hordeGroupStarts = (seed: number, starts: number[], population: CityScenar
 };
 
 export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, population }: CityScenarioDef) => {
-  const actors = new Map<string, ActorSpawn[]>();
-  const hordes = new Map<string, HordeSpawn[]>();
+  const actors: ActorSpawn[] = [];
+  const hordes: HordeSpawn[] = [];
   const { grid, floor } = site.plan;
   const ordinary = ordinaryBuildings(site);
   const weights = ordinarySpawnWeights(site.registry);
-  const append = <T extends { pos: Vec3 }>(columns: Map<string, T[]>, spawn: T) => {
-    const key = `${toChunk(spawn.pos[0])},${toChunk(spawn.pos[2])}`;
-    const column = columns.get(key) ?? [];
-    column.push(spawn);
-    columns.set(key, column);
-  };
   // Scale the ordinary settlement population by buildings, not by empty reserved-campus area.
   const { groupSize, roadsideOffset, extraStragglers, settlementPressure, authoredMarkers } = population;
   const starts = settlementPressure ? groupStarts(ordinary.length, groupSize) : [];
@@ -151,11 +145,10 @@ export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, populat
       roadsideOffset,
       extraWanderers: extraStragglers,
     })) {
-      append(actors, spawn);
+      actors.push(spawn);
     }
     if (hordeStarts.has(start)) {
-      append(
-        hordes,
+      hordes.push(
         settlementHordeSpawn(site.registry, seed, road, {
           roadHeightAt: () => floor,
           id: `scenario:${scenarioId}:horde:${start}`,
@@ -164,12 +157,17 @@ export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, populat
     }
   }
   for (const spawn of authoredHordeSpawns(site, population, scenarioId)) {
-    append(hordes, spawn);
+    hordes.push(spawn);
   }
   const authored = authoredMarkers ? site.placements.filter((placement) => !ordinary.includes(placement)) : [];
   for (const marker of authored.flatMap(placedSpawns)) {
     if (Rng.stream(site.seed, `scenario:${scenarioId}:spawn:${marker.pos.join(',')}`).chance(marker.chance)) {
-      append(actors, { type: marker.actor, pos: marker.pos, ...(marker.window ? { window: marker.window } : {}) });
+      actors.push({
+        type: marker.actor,
+        pos: marker.pos,
+        outfitMix: marker.outfitMix,
+        ...(marker.window ? { window: marker.window } : {}),
+      });
     }
   }
   return { actors, hordes };

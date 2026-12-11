@@ -12,6 +12,8 @@ import baseWeathering from '../../mods/skelly.weathering/weathering.json' with {
 import productWeathering from '../mods/skelly.deadvox.weathering/deadvox-weathering.json' with { type: 'json' };
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
+import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 
 const owner = vi.hoisted(() => ({ setup: undefined as unknown }));
 vi.mock('@skelly/engine/internal/game/worldSetup.ts', () => ({ createWorldSetup: () => owner.setup }));
@@ -51,7 +53,17 @@ it('benchmark engines use mod defaults despite saved graphics preferences', () =
     {
       source: 'fixture',
       data: {
-        starts: [{ id: 'fixture_graphics_start', site: 'city', kit: [], wounds: [], skills: {}, recipes: [] }],
+        starts: [
+          {
+            id: 'fixture_graphics_start',
+            reentry: fixtureReentry(),
+            site: 'city',
+            kit: [],
+            wounds: [],
+            skills: {},
+            recipes: [],
+          },
+        ],
         graphics: [
           {
             id: fixtureIds.graphics,
@@ -78,7 +90,7 @@ it('benchmark engines use mod defaults despite saved graphics preferences', () =
               horizonGain: 2,
               coatGrazing: 0.25,
             },
-            sunShadow: { defaultReachMetres: 20, debugReachMetres: [12, 20, 64] },
+            sunShadow: SUN_SHADOW_FIXTURE,
             debugCameraUrl: {
               settleRealSeconds: 1,
               positionWriteThresholdMetres: 5,
@@ -87,7 +99,7 @@ it('benchmark engines use mod defaults despite saved graphics preferences', () =
             skyJobsInFlight: 2,
             skyPreloadRings: 1,
             columnsPerFrame: 2,
-            gpuUploadsPerFrame: 2,
+            gpuLoadingRealSecondsPerFrame: 0.008,
             loadingRealSecondsPerWorkUnit: 0.5,
             terrainWorkers: { count: 1, lookaheadColumns: 1, maxOutstandingColumns: 1 },
             furnitureSectorChunks: 1,

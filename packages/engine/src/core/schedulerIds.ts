@@ -4,15 +4,16 @@
 export const KNOWN_SCHEDULER_IDS: ReadonlySet<string> = new Set([
   'damage-exposure',
   'needs',
-  'pools',
   'body',
   'long-action',
   'lights',
   'power',
   'actors',
   'actor-background',
+  'vehicle-standing',
   'player',
   'handling',
   'firearms',
   'support',
+  'fire',
 ]);

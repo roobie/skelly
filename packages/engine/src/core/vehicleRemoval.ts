@@ -4,7 +4,8 @@ import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
 import { planVehicleRemovalPiles } from './furnitureMove.ts';
 import type { Inventory, VehicleTransfer } from './inventory.ts';
-import { projectVehicleParts, VehicleOccupancy } from './vehicleProjection.ts';
+import { VehicleOccupancy } from './vehicleOccupancy.ts';
+import { blockingBoxes, projectBuild } from './vehicleProjection.ts';
 
 interface RemovalContext {
   readonly terrain: CanonicalTerrain;
@@ -30,10 +31,11 @@ const attemptRemoval = (context: RemovalContext, request: VehicleTransfer): stri
   if (!(vehicle && fitting)) {
     return coreMessage(inventory.registry, 'gone');
   }
-  const part = projectVehicleParts(inventory.registry, request.vehicleId, vehicle, blockSize).find(
+  const part = projectBuild(inventory.registry, inventory.vehicles, blockSize, request.vehicleId).find(
     (entry) => entry.fittingId === request.fittingId,
   )!;
-  const boxes = part.boxes.map(({ min, max }) => {
+  // The kit leaves with its part, so piles resting on either may fall.
+  const boxes = blockingBoxes(part).map(({ min, max }) => {
     const pos = min.map((value) => Math.floor(value / blockSize)) as Vec3;
     const size = max.map((value, axis) => Math.ceil(value / blockSize) - pos[axis]!) as Vec3;
     if (supply.read({ x0: pos[0], x1: pos[0] + size[0], z0: pos[2], z1: pos[2] + size[2] })) {
@@ -54,7 +56,7 @@ const attemptRemoval = (context: RemovalContext, request: VehicleTransfer): stri
   } catch {
     return coreMessage(inventory.registry, 'partSupportsOthers');
   }
-  const occupancy = new VehicleOccupancy(inventory.registry, after.vehicles, blockSize);
+  const occupancy = VehicleOccupancy.of(inventory.registry, after.vehicles, blockSize);
   const plan = planVehicleRemovalPiles(
     {
       inventory,

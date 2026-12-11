@@ -4,6 +4,9 @@ import type { Vec3 } from './coords.ts';
 import type { ActorFootstepClock } from './footsteps.ts';
 import { protectedCoreCell } from './fusedMassCarving.ts';
 import type { FusedMassFigure } from './fusedMassFigure.ts';
+import { type Item, type ItemState, snapshotItem } from './items.ts';
+import type { WornItems } from './itemTree.ts';
+import type { LightSpot, SpentLight } from './lightMemory.ts';
 import type { Modifier } from './modifiers.ts';
 import type { Body } from './physics.ts';
 import type { Rng, RngState } from './random.ts';
@@ -76,15 +79,22 @@ export interface AgentState {
   obstacleSlideSide: -1 | 0 | 1;
   /** Whether the last blow on a piece in the way did it no harm, so the horde stops counting it as progress in time. */
   bashResisted: boolean;
+  obstacleBashWait: number;
   bodyLookTarget: number;
   headYawTarget: number;
   lookTimer: number;
   lastPerceived?: Vec3 | undefined;
+  activeLight?: LightSpot | undefined;
+  /** Every lamp finished with and neither forgotten nor seen dark since, oldest first. */
+  spentLights: SpentLight[];
   stimulusAt?: number | undefined;
   lastAlertAt?: number | undefined;
 }
 
 export interface Actor {
+  outfit?: string;
+  readonly carry: Item[];
+  readonly worn: WornItems<Item>;
   agent?: AgentState;
   type: ActorDef;
   modifiers: Modifier[];
@@ -157,7 +167,10 @@ export interface Actor {
    * stored pre-expanded here (a cut part already implies everything below it). */
   severed: string[];
   /** Voxel-grid cells of a fused mass's realized figure that hits have knocked out, ascending; empty for every
-   * other type. Holes are flesh only: they never change regions, damage, severing or hit tests. */
+   * other type. Holes never change region health, damage or severing, but they change contact: a ray strikes
+   * the flesh behind a hole or passes through it, and the body's collision shape, which terrain and other bodies
+   * meet, loses them. See `src/core/fusedMassCarving.ts`, `fleshHit`; `src/core/fusedMassShape.ts`,
+   * `FusedMassShape.keep`; and `src/core/physics.ts`, `overlapsBox`. */
   carved: number[];
 }
 
@@ -196,8 +209,16 @@ export type SavedAgentState = Omit<AgentState, 'behaviorRng' | 'soundRng' | 'las
 };
 export type ActorState = Omit<
   Actor,
-  'agent' | 'type' | 'tier' | 'dismemberRng' | 'spitRng' | 'renderPrevious' | 'modifiers'
-> & { agent?: SavedAgentState; type: string; dismemberRng: RngState; spitRng: RngState };
+  'agent' | 'type' | 'tier' | 'dismemberRng' | 'spitRng' | 'renderPrevious' | 'modifiers' | 'worn' | 'carry'
+> & {
+  attributeMembers: string[];
+  agent?: SavedAgentState;
+  type: string;
+  dismemberRng: RngState;
+  spitRng: RngState;
+  worn: WornItems<ItemState>;
+  carry: ItemState[];
+};
 
 export const validRngState = (state: unknown): state is RngState =>
   Array.isArray(state) && state.length === 4 && state.every((word) => Number.isSafeInteger(word));
@@ -238,6 +259,9 @@ export const validVec3State = (value: unknown): boolean =>
 export const copy = (v: Vec3): Vec3 => [v[0], v[1], v[2]];
 
 const actorSnapshotFields = [
+  'outfit',
+  'carry',
+  'worn',
   'type',
   'body',
   'facing',
@@ -279,6 +303,7 @@ const actorSnapshotFields = [
   'carved',
   'agent',
   'chaseStance',
+  'attributeMembers',
   'attributes',
 ] as const satisfies readonly (keyof ActorState)[];
 type ActorSnapshotField = (typeof actorSnapshotFields)[number];
@@ -301,6 +326,7 @@ export const projectSnapshot = <Source extends object>(
   );
 
 const actorSnapshotProjectors = {
+  outfit: (actor) => actor.outfit,
   type: (actor) => actor.type.id,
   body: (actor) => ({
     ...actor.body,
@@ -346,14 +372,26 @@ const actorSnapshotProjectors = {
   severed: (actor) => [...actor.severed],
   carved: (actor) => [...actor.carved],
   chaseStance: (actor) => actor.chaseStance,
+  attributeMembers: (actor) => Object.keys(actor.attributes).sort(),
   attributes: (actor) => ({ ...actor.attributes }),
-} satisfies Omit<ActorSnapshotProjectors, 'agent'>;
+} satisfies Omit<ActorSnapshotProjectors, 'agent' | 'worn' | 'carry'>;
 
 export const snapshotActor = (
   id: number,
   actor: Actor,
   agent?: SavedAgentState,
+  foodAt?: number,
 ): { id: number; actor: ActorSnapshot } => ({
   id,
-  actor: projectSnapshot(actor, { agent: () => agent, ...actorSnapshotProjectors }) as ActorSnapshot,
+  actor: projectSnapshot(actor, {
+    agent: () => agent,
+    carry: () => actor.carry.map((item) => snapshotItem(item, foodAt)),
+    worn: () =>
+      Object.fromEntries(
+        Object.entries(actor.worn)
+          .filter((entry) => entry[1] !== undefined)
+          .map(([slot, item]) => [slot, snapshotItem(item!, foodAt)]),
+      ),
+    ...actorSnapshotProjectors,
+  }) as ActorSnapshot,
 });

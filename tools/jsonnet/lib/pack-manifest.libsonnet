@@ -1,4 +1,4 @@
-function(id, tier, content=[], assets={ sources: [] }, json=[], dependencies=[], overrides=[], product=false, defaultStart=null, optIn=false)
+function(id, tier, content=[], assets={ sources: [] }, json=[], dependencies=[], overrides=[], product=false, defaultStart=null, optIn=false, debugStartKit=false, debugOnly=false)
   local built = if std.objectHasAll(assets, 'releasedFiles') then assets.releasedFiles else [];
   local isJson(path) = std.endsWith(path, '.json');
   {
@@ -8,6 +8,8 @@ function(id, tier, content=[], assets={ sources: [] }, json=[], dependencies=[],
     product: product,
     [if defaultStart != null then 'defaultStart']: defaultStart,
     [if optIn then 'optIn']: true,
+    [if debugOnly then 'debugOnly']: true,
+    [if debugStartKit then 'debugStartKit']: true,
     dependencies: dependencies,
     overrides: overrides,
     files: [{ path: name + '.json', kind: 'content' } for name in content] +

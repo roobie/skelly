@@ -1,24 +1,28 @@
 // The player's world body: the figure row's authored models posed about their joints.
 
 import {
+  type ArmSegment,
   FIGURE_LIMB_JOINTS,
   FIGURE_LIMBS,
   type FigureDef,
   type FigureJoint,
   type FigureLimb,
+  figurePartModels,
   LEG_SEGMENTS,
   type LegSegment,
   type ModelDef,
+  mountedArmSegments,
   type Registry,
-  type WearSlot,
 } from '@skelly/engine/content';
-import { defOf, type HandSide, type Inventory, type Item } from '@skelly/engine/inventory';
+import { defOf, type HandSide, type Inventory, type Item, type WornItems } from '@skelly/engine/inventory';
 import {
   FIGURE_BOXES,
   type FigureBox,
   type FigureStancePose,
   figureStancePose,
+  type GroundLie,
   type LeanFrame,
+  lieRotation,
   type MeleePoseFrame,
   type PlayerAdsPose,
   type PlayerLookPose,
@@ -33,11 +37,13 @@ import {
 } from '@skelly/engine/pose';
 import { type BodyRegion, dominantSide } from '@skelly/engine/sim';
 import type { Body, Vec3 } from '@skelly/engine/world';
-import { Group, type Material, Mesh, type MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
+import { Group, Mesh, Object3D, Quaternion, Vector3 } from 'three';
 import { ActorAnimator, type HeldHandlingFrame } from './actorAnimator.ts';
+import { type ArmRigSegmentModel, mountArmSegments } from './armRig.ts';
 import { HeldPresentation } from './heldPresentation.ts';
 import { LENS, type ModelLibrary } from './models.ts';
 import { OwnBodyClip } from './ownBodyClip.ts';
+import { setShadowCasterClass } from './shadowCasterClasses.ts';
 import {
   castsAndReceives,
   inheritLayersOnAdd,
@@ -87,7 +93,7 @@ export const PLAYER_REGION_BOXES: Readonly<Record<BodyRegion, FigureBox>> = {
 
 export interface WornPresentation {
   registry: Registry;
-  worn: Readonly<Partial<Record<WearSlot, Item>>>;
+  worn: Readonly<WornItems<Item>>;
 }
 
 type FigurePartName = 'body' | FigureLimb;
@@ -148,6 +154,11 @@ const playerFigureLayout = (
   };
 };
 
+/** The models a figure's body and limbs are drawn with. */
+export const figureModelIds = (figure: FigureDef): string[] => [
+  ...new Set((['body', ...FIGURE_LIMBS] as const).flatMap((part) => figurePartModels(figure, part))),
+];
+
 /** Where the first-person view hangs an arm, in the eye's frame (`src/render/hands.ts`, `HeldItems`). */
 export const firstPersonShoulder = (figure: FigureDef, side: HandSide): Vec3 => {
   const [x, y, z] = figure.armRig.shoulderFromEye;
@@ -176,6 +187,12 @@ interface FigureHeldItems {
   hands: Readonly<Partial<Record<HandSide, Item>>>;
 }
 
+/** A seat that carries a figure: where the figure's hips rest in world metres, and how the figure is turned from facing −z. */
+export interface FigureSeat {
+  readonly hipsMetres: Readonly<Vec3>;
+  readonly rotation: readonly [x: number, y: number, z: number, w: number];
+}
+
 export interface PlayerFigurePose {
   body: Body;
   yaw: number;
@@ -197,8 +214,20 @@ export interface PlayerFigurePose {
   headYaw?: number;
   headPitch?: number;
   stancePose?: FigureStancePose;
+  stanceValue?: ((read: (stance: PlayerStance) => number) => number) | undefined;
+  soleLiftMetres?: number;
   ads?: PlayerAdsPose | undefined;
   lean?: LeanFrame | undefined;
+  /**
+   * The ground a lying body rests along; omitted, the body is upright. What is held stays in the look's own frame, so
+   * the sights and the horizon do not cant with the ground.
+   */
+  lie?: GroundLie | undefined;
+  /**
+   * The seat carrying the figure: it is drawn in its row's seated pose with its hips on the seat, turned as the seat
+   * is, wherever its body stands and whatever its stance. Omitted, the figure is drawn on its body.
+   */
+  seat?: FigureSeat | undefined;
   /** Where the body lets a held item's lead point sit, in blocks; without it a held item is drawn where its pose puts it. */
   clearHeldPoint?: ((point: Vec3) => Vec3) | undefined;
 }
@@ -216,6 +245,18 @@ const STANDING_POSE: StancePose = {
 };
 const STANCE_POSE_KEYS = Object.keys(STANDING_POSE) as (keyof StancePose)[];
 const RADIANS = Math.PI / 180;
+const UP = new Vector3(0, 1, 0);
+
+/** A seated body rests on its seat, so it neither walks, lies, leans nor aims, and faces where the seat does. */
+const asSeated = (pose: PlayerFigurePose): PlayerFigurePose => ({
+  ...pose,
+  stance: 'standing',
+  moving: false,
+  pitch: 0,
+  lie: undefined,
+  lean: undefined,
+  ads: undefined,
+});
 const ARM_SIDE: Partial<Record<FigurePartName, HandSide>> = { rightArm: 'right', leftArm: 'left' };
 const isArm = (name: string): boolean => name === 'leftArm' || name === 'rightArm';
 const isLeg = (name: string): boolean => name === 'leftLeg' || name === 'rightLeg';
@@ -228,6 +269,7 @@ export const FIGURE_PIVOT: Readonly<Record<'head' | LegSegment | 'elbow' | 'wris
   head: 'figure-head',
   shin: 'leg-knee',
   foot: 'leg-ankle',
+  toes: 'leg-ball',
   elbow: 'figure-elbow',
   wrist: 'figure-wrist',
 };
@@ -285,49 +327,22 @@ const hangFromPivots = (
   });
 };
 
-type Outfit = FigureDef['outfits'][string];
-type DressedMaterials = Map<Material, Map<string, Material>>;
-
-/** How a figure other than the player's own is drawn: in an outfit, and on a layer other than the player's. */
-interface FigureDress {
-  outfit: Outfit;
-  layer: number;
-}
-
-/**
- * Temporary corpse role tint; delete with #1366. Parts share skin materials, so repaint copies by colour rather
- * than changing the shared material or letting one part's tint leak into another's.
- */
-const dress = (scene: Object3D, outfit: Outfit, dressed: DressedMaterials): void => {
-  const repaint = (material: Material, colour: string): Material => {
-    let colours = dressed.get(material);
-    if (!colours) {
-      colours = new Map();
-      dressed.set(material, colours);
-    }
-    let copy = colours.get(colour);
-    if (!copy) {
-      copy = material.clone();
-      (copy as MeshStandardMaterial).color.set(colour);
-      colours.set(colour, copy);
-    }
-    return copy;
-  };
-  scene.traverse((part) => {
-    const slots = typeof part.userData.part === 'string' ? outfit[part.userData.part] : undefined;
-    if (!slots) {
-      return;
-    }
-    part.traverse((object) => {
-      if (!(object instanceof Mesh) || Array.isArray(object.material)) {
-        return;
-      }
-      const { slot } = object.geometry.userData;
-      if (typeof slot === 'string' && Object.hasOwn(slots, slot)) {
-        object.material = repaint(object.material, slots[slot]!);
-      }
-    });
-  });
+/** A limb's model turned about its joint into the rest its figure row gives it, or the model as it hangs. */
+const restOnJoint = (
+  scene: Object3D,
+  limb: FigureDef['limbs'][FigureLimb] | undefined,
+  anchors: Readonly<Record<string, Vec3>>,
+): Object3D => {
+  if (!limb?.turn) {
+    return scene;
+  }
+  const rest = new Group();
+  rest.name = 'figure-limb-rest';
+  rest.position.set(...anchors[limb.joint]!);
+  rest.quaternion.fromArray(limb.turn);
+  scene.position.sub(rest.position);
+  rest.add(scene);
+  return rest;
 };
 
 const hiddenWornGroupNames = new WeakMap<Registry, ReadonlySet<string>>();
@@ -342,7 +357,45 @@ const hiddenWornGroupNamesOf = (registry: Registry): ReadonlySet<string> => {
   return names;
 };
 
-/** The actor's common body and held presentation, independent of the observing camera. */
+interface FigureModelSources {
+  figure: FigureDef;
+  modelDefs: ReadonlyMap<string, Pick<ModelDef, 'anchors'>>;
+  models: ModelLibrary;
+}
+
+const mountFigureArmSegments = (
+  part: FigurePart,
+  scene: Object3D,
+  { figure, modelDefs, models }: FigureModelSources,
+): void => {
+  const segments = new Map<ArmSegment, ArmRigSegmentModel>(
+    mountedArmSegments(figure.armRig).map(([segment, id]) => [
+      segment,
+      { definition: modelDefs.get(id)!, scene: models.part(id)! },
+    ]),
+  );
+  mountArmSegments({ definition: modelDefs.get(part.model)!, scene }, figure.armRig, segments, ARM_SIDE[part.name]!);
+};
+
+/** Hangs both clavicles from the spine pivot at their joints, so they turn with the trunk. */
+const mountClavicles = (
+  spine: Object3D,
+  anchors: Readonly<Record<string, Vec3>>,
+  { figure, models }: FigureModelSources,
+): void => {
+  const { clavicle, spine: spineSegment } = figure.body;
+  const spineAt = new Vector3(...anchors[spineSegment.pivot]!);
+  for (const side of ['left', 'right'] as const) {
+    const scene = models.part(clavicle.model)!;
+    scene.name = `figure-clavicle-${side}`;
+    const { anchor, mirror } = clavicle.joints[side];
+    scene.position.set(...anchors[anchor]!).sub(spineAt);
+    scene.scale.x = mirror ? -1 : 1;
+    spine.add(scene);
+  }
+};
+
+/** The actor's common body and held presentation, independent of observing camera. */
 export class PlayerMeshes {
   readonly group = new Group();
   private readonly heldFrame = new Group();
@@ -359,7 +412,7 @@ export class PlayerMeshes {
   private readonly layout: PlayerFigureLayout;
   /** Each part's drawn model, once it has loaded. */
   private readonly drawn = new Map<FigurePart, Group>();
-  /** Each drawn part's pivots: the body's head, each leg's knee then ankle, each arm's elbow then wrist. */
+  /** Each drawn part's pivots: the body's head, each leg's knee, ankle then ball, each arm's elbow then wrist. */
   private readonly pivots = new Map<FigurePart, Object3D[]>();
   private readonly modelDefs: ReadonlyMap<string, Pick<ModelDef, 'anchors'>>;
   private readonly pivotedParts: Readonly<Record<PivotedKind, readonly PivotedParts[]>>;
@@ -382,8 +435,14 @@ export class PlayerMeshes {
   private readonly shownPose: StancePose = { ...STANDING_POSE };
   /** Set by `holdPose`: the drawn pose stays put whatever stance a sync names. */
   private fixedPose = false;
-  private outfit: Outfit | undefined;
-  private readonly dressed: DressedMaterials = new Map();
+  /** The synced figure sits on a seat, which carries the whole figure from where its body stands. */
+  private seated = false;
+  private readonly seatTurn = new Quaternion();
+  private readonly seatHips = new Vector3();
+  /** The ground the synced body lies along, with the turn that lays it there and the point it turns about. */
+  private lie: GroundLie | undefined;
+  private readonly lieTurn = new Quaternion();
+  private readonly lieBase = new Vector3();
 
   constructor(
     blockSize: number,
@@ -396,6 +455,8 @@ export class PlayerMeshes {
     this.worn = new WornModels(figure, models, this.attachmentFrames, this.baseParts);
     this.group.layers.set(this.layer);
     inheritLayersOnAdd(this.group);
+    setShadowCasterClass(this.group, 'figures');
+    setShadowCasterClass(this.heldFrame, 'heldModels');
     this.heldFrame.name = 'world-held-items';
     this.group.add(this.heldFrame);
     this.heldFrame.add(this.heldTorso);
@@ -439,41 +500,43 @@ export class PlayerMeshes {
     return this.drawn.size === this.layout.parts.length;
   }
 
-  /** Dresses a figure other than the player's own. Parts take it as they load, so it comes before the first sync. */
-  dress({ outfit, layer }: FigureDress): void {
-    this.outfit = outfit;
-    this.layer = layer;
-    this.group.layers.set(layer);
-  }
-
   /** Draws `pose` from now on, at once and whatever stance later syncs name, as a body that no longer moves. */
   holdPose(pose: Omit<StancePose, 'hipDropMetres'>): void {
     Object.assign(this.shownPose, pose, { hipDropMetres: 0 });
     this.fixedPose = true;
   }
 
-  sync(pose: PlayerFigurePose): void {
-    const { headYaw = 0, headPitch = 0 } = pose;
-    if (!this.fixedPose) {
-      if (pose.stancePose) {
-        Object.assign(this.shownPose, pose.stancePose);
-      } else {
-        this.blendStance(pose.stance, pose.dt, pose.ads !== undefined);
-      }
+  /** Whether the drawn pose is an authored one held as it is, which no look, lean or stance blend moves. */
+  private get rigidPose(): boolean {
+    return this.fixedPose || this.seated;
+  }
+
+  sync(given: PlayerFigurePose): void {
+    const pose = given.seat ? asSeated(given) : given;
+    const { headYaw = 0, headPitch = 0, pitch = 0 } = pose;
+    const wasSeated = this.seated;
+    this.seated = pose.seat !== undefined;
+    this.settleShownPose(pose);
+    this.lie = pose.lie;
+    if (pose.lie) {
+      this.lieTurn.fromArray(lieRotation(pose.lie));
     }
     this.lookPose = playerLookPose({
       figure: this.figure,
       models: this.modelDefs,
-      pitch: pose.pitch ?? 0,
+      pitch,
       stance: pose.stance,
       stancePose: this.shownPose,
+      stanceValue: pose.stanceValue,
       ads: pose.ads,
       lean: pose.lean,
+      lying: { lie: pose.lie, yaw: pose.yaw },
     });
     const worn = pose.wornItems ?? pose.inventory;
     this.placement.bodyPosition = pose.body.pos;
-    this.placement.soleLiftMetres = worn ? wornSoleLiftMetres(worn.registry, worn.worn, pose.stance) : 0;
+    this.placement.soleLiftMetres = pose.soleLiftMetres ?? this.soleLiftFor(worn, pose.stance);
     this.placement.yaw = pose.yaw;
+    this.carryToSeat(pose, wasSeated);
     this.syncModels();
     this.worn.sync(worn);
     this.lastPose = pose;
@@ -484,7 +547,7 @@ export class PlayerMeshes {
     // Models face +z, so turning about +x swings a shin back and tips a toe or the face down; a forearm bends forward
     // the other way. A stance leaves the wrist alone.
     const turns: Readonly<Record<PivotedKind, readonly number[]>> = {
-      body: this.fixedPose
+      body: this.rigidPose
         ? [0, 0, -headUpDegrees]
         : [-this.lookPose.spineTurn / RADIANS, -this.lookPose.neckTurn / RADIANS, -this.lookPose.headTurn / RADIANS],
       leg: [kneeBendDegrees, -ankleDegrees],
@@ -494,7 +557,7 @@ export class PlayerMeshes {
       turns[pivotedKind(part.name)].forEach((degrees, index) => {
         pivots[index]!.rotation.x = degrees * RADIANS;
       });
-      if (part.name === 'body' && !this.fixedPose) {
+      if (part.name === 'body' && !this.rigidPose) {
         const look = this.lookPose;
         [look.spineRotation, look.neckRotation, look.headRotation].forEach((turn, index) => {
           pivots[index]!.quaternion.set(-turn[0], turn[1], -turn[2], turn[3]);
@@ -533,6 +596,7 @@ export class PlayerMeshes {
   }
 
   dispose(): void {
+    this.worn.sync();
     this.animator?.dispose();
     this.animator = undefined;
     this.presentation = undefined;
@@ -570,7 +634,7 @@ export class PlayerMeshes {
     const shoulderOf = (side: HandSide): Vector3 => {
       const joint = this.layout.joints[side === 'right' ? 'rightShoulder' : 'leftShoulder'];
       this.posePoint(joint, 'body', pose);
-      return this.heldFrame.worldToLocal(this.dummy.position.clone());
+      return this.heldFrame.worldToLocal(this.group.localToWorld(this.dummy.position.clone()));
     };
     const holdingSide = hands.left ? 'left' : 'right';
     const leading = pose.inventory ? dominantSide(pose.inventory.character) : holdingSide;
@@ -589,7 +653,7 @@ export class PlayerMeshes {
     this.presentation!.stockSeats = this.lookPose!.stockSeats;
     this.presentation!.leanRollRadians = this.lookPose!.lateralLean?.frame.rollRadians ?? 0;
     this.presentation!.proneAds = this.lookPose!.proneAds;
-    this.presentation!.seatFrame = playerHeldSeatFrame(this.lookPose!, pose.pitch ?? 0);
+    this.presentation!.seatFrame = playerHeldSeatFrame(this.lookPose!);
     this.presentation!.adsEyes = this.lookPose!.eyes;
     this.animator!.setSource(source);
     this.animator!.setShoulders(shoulderOf);
@@ -657,11 +721,48 @@ export class PlayerMeshes {
     });
   }
 
+  /** Settles the pose this sync draws: the seated one on a seat, else the stance's unless a pose is held. */
+  private settleShownPose(pose: PlayerFigurePose): void {
+    if (this.seated) {
+      Object.assign(this.shownPose, this.figure.seatedPose, { hipDropMetres: 0 });
+    } else if (!this.fixedPose && pose.stancePose) {
+      Object.assign(this.shownPose, pose.stancePose);
+    } else if (!this.fixedPose) {
+      this.blendStance(pose.stance, pose.dt, pose.ads !== undefined);
+    }
+  }
+
+  /**
+   * Carries the whole figure, drawn where its body stands, so its hips rest on its seat and it turns as the seat does.
+   * The group's placement is the seat's while the figure sits and is cleared once when it leaves; otherwise it is left
+   * to whoever owns the group.
+   */
+  private carryToSeat(pose: PlayerFigurePose, wasSeated: boolean): void {
+    const { seat } = pose;
+    if (seat) {
+      this.posePoint([0, this.layout.hipHeight, 0], 'body', pose, true);
+      this.group.quaternion.fromArray(seat.rotation).multiply(this.seatTurn.setFromAxisAngle(UP, pose.yaw).invert());
+      this.group.position
+        .copy(this.dummy.position)
+        .negate()
+        .applyQuaternion(this.group.quaternion)
+        .add(this.seatHips.fromArray(seat.hipsMetres));
+    } else if (wasSeated) {
+      this.group.position.set(0, 0, 0);
+      this.group.quaternion.identity();
+    } else {
+      return;
+    }
+    this.group.updateWorldMatrix(false, false);
+  }
+
   private positionHeldFrame(pose: PlayerFigurePose): void {
-    if (pose.eye) {
+    // A seated figure holds things at its seated eye, not at the eye of the body it left standing.
+    if (pose.eye && !this.seated) {
       this.heldFrame.position.set(...(pose.eye.map((value) => value * this.placement.blockSize) as Vec3));
     } else {
       setPlayerFigurePosition(this.heldFrame.position, this.placement, this.lookPose!.eye);
+      this.layOnGround(this.heldFrame.position);
     }
     this.heldFrame.position.y += pose.stepOffset;
     this.heldFrame.rotation.set(pose.pitch ?? 0, pose.yaw, 0, 'YXZ');
@@ -685,38 +786,54 @@ export class PlayerMeshes {
   /** Adds each part whose model has loaded since the last sync. */
   private syncModels(): void {
     for (const part of this.layout.parts) {
-      if (this.drawn.has(part) || !this.models.has(part.model)) {
+      if (this.drawn.has(part) || !figurePartModels(this.figure, part.name).every((id) => this.models.has(id))) {
         continue;
       }
       const model = new Group();
       model.name = `figure-${part.name}`;
       const scene = this.models.part(part.model)!;
-      if (this.outfit) {
-        dress(scene, this.outfit, this.dressed);
+      const sources = { figure: this.figure, modelDefs: this.modelDefs, models: this.models };
+      if (isArm(part.name)) {
+        mountFigureArmSegments(part, scene, sources);
       }
       const chain = this.pivotedParts[pivotedKind(part.name)];
-      this.pivots.set(part, hangFromPivots(scene, this.modelDefs.get(part.model)?.anchors ?? {}, chain));
+      const anchors = this.modelDefs.get(part.model)?.anchors ?? {};
+      const pivots = hangFromPivots(scene, anchors, chain);
+      this.pivots.set(part, pivots);
+      if (part.name === 'body') {
+        mountClavicles(pivots[0]!, anchors, sources);
+      }
       this.addNeckSkin(part);
       registerBaseParts(this.baseParts, part.name, scene);
-      model.add(scene);
+      model.add(restOnJoint(scene, part.name === 'body' ? undefined : this.figure.limbs[part.name], anchors));
       model.traverse((object) => object.layers.set(this.layer));
       this.drawn.set(part, model);
       this.group.add(castsAndReceives(model));
-      for (const [name, entry] of Object.entries(this.figure.attachmentFrames)) {
-        if (entry.part !== part.name) {
-          continue;
-        }
-        const index = chain.findIndex((pivot) => pivot.pivot === entry.pivot);
-        const parent = entry.pivot === undefined ? scene : this.pivots.get(part)![index]!;
-        const frame = new Group();
-        frame.name = `wear-frame-${name}`;
-        frame.layers.set(this.layer);
-        frame.position.set(...entry.at);
-        frame.rotation.set(...(entry.turn.map((degrees) => degrees * RADIANS) as Vec3));
-        parent.add(frame);
-        this.attachmentFrames.set(name, frame);
-      }
+      this.addAttachmentFrames(part, scene, chain);
     }
+  }
+
+  /** Hangs each attachment frame on `part` from its pivot, or from the part's model when it names none. */
+  private addAttachmentFrames(part: FigurePart, scene: Object3D, chain: readonly PivotedParts[]): void {
+    for (const [name, entry] of Object.entries(this.figure.attachmentFrames)) {
+      if (entry.part !== part.name) {
+        continue;
+      }
+      const index = chain.findIndex((pivot) => pivot.pivot === entry.pivot);
+      const parent = entry.pivot === undefined ? scene : this.pivots.get(part)![index]!;
+      const frame = new Group();
+      frame.name = `wear-frame-${name}`;
+      frame.layers.set(this.layer);
+      frame.position.set(...entry.at);
+      frame.rotation.set(...(entry.turn.map((degrees) => degrees * RADIANS) as Vec3));
+      frame.scale.x = entry.mirror ? -1 : 1;
+      parent.add(frame);
+      this.attachmentFrames.set(name, frame);
+    }
+  }
+
+  private soleLiftFor(worn: WornPresentation | undefined, stance: PlayerStance): number {
+    return worn ? wornSoleLiftMetres(worn.registry, worn.worn, stance) : 0;
   }
 
   private blendStance(stance: PlayerStance, dt: number, ads: boolean): void {
@@ -790,7 +907,7 @@ export class PlayerMeshes {
       return;
     }
     this.posePoint(this.layout.joints[side === 'right' ? 'rightShoulder' : 'leftShoulder'], 'body', this.lastPose);
-    out.copy(this.dummy.position);
+    this.group.localToWorld(out.copy(this.dummy.position));
   }
 
   /** The model fitted to `slot` of a held item, for browser stages that check how a fitted optic draws. */
@@ -854,9 +971,33 @@ export class PlayerMeshes {
   }
 
   /**
-   * Puts `dummy` at figure-frame point `at`, posed as part `name`: a limb swings about its joint, then all lean.
+   * Puts `dummy` at figure-frame point `at`, posed as part `name`: a limb swings about its joint, then all lean, and a
+   * lying body is laid on its ground.
    */
   private posePoint(at: Vec3, name: FigurePartName, pose: PlayerFigurePose, bodyRoot = false): void {
+    this.poseUpright(at, name, pose, bodyRoot);
+    if (this.lie) {
+      this.layOnGround(this.dummy.position);
+      this.dummy.quaternion.premultiply(this.lieTurn);
+    }
+  }
+
+  /** Moves a world point of the upright figure to where it lies once the body rests on its ground. */
+  private layOnGround(point: Vector3): void {
+    if (!this.lie) {
+      return;
+    }
+    const { bodyPosition, soleLiftMetres, blockSize } = this.placement;
+    this.lieBase.set(
+      bodyPosition[0] * blockSize,
+      bodyPosition[1] * blockSize + soleLiftMetres,
+      bodyPosition[2] * blockSize,
+    );
+    point.sub(this.lieBase).applyQuaternion(this.lieTurn).add(this.lieBase);
+    point.y += this.lie.lift * blockSize;
+  }
+
+  private poseUpright(at: Vec3, name: FigurePartName, pose: PlayerFigurePose, bodyRoot: boolean): void {
     const { yaw, stepOffset, gaitPhase, moving } = pose;
     const hip = this.layout.hipHeight;
     const { hipDropMetres, torsoForwardDegrees, legsForwardDegrees, armsForwardDegrees } = this.shownPose;
@@ -870,7 +1011,7 @@ export class PlayerMeshes {
     const localY = pivotY + (at[1] - pivotY) * Math.cos(stride) - (at[2] - pivotZ) * Math.sin(stride);
     const localZ = pivotZ + (at[1] - pivotY) * Math.sin(stride) + (at[2] - pivotZ) * Math.cos(stride);
     // The stance swings the legs and the upper body about the hip, then lowers the hip.
-    if (!(isLeg(name) || bodyRoot || this.fixedPose)) {
+    if (!(isLeg(name) || bodyRoot || this.rigidPose)) {
       const point = playerPosePoint(this.lookPose!, [at[0], localY, localZ], 'torso');
       point[1] += stepOffset;
       setPlayerFigurePosition(this.dummy.position, this.placement, point);
@@ -883,13 +1024,13 @@ export class PlayerMeshes {
       this.dummy.rotateX(stride);
       return;
     }
-    const upperSwing = this.fixedPose ? -torsoForwardDegrees * RADIANS : this.lookPose!.hipTurn;
+    const upperSwing = this.rigidPose ? -torsoForwardDegrees * RADIANS : this.lookPose!.hipTurn;
     const swing = isLeg(name) ? legsForwardDegrees * RADIANS : upperSwing;
     const aboveHip = localY - hip;
     this.localPosition[0] = at[0];
     this.localPosition[1] = stepOffset + hip - hipDropMetres + aboveHip * Math.cos(swing) - localZ * Math.sin(swing);
     this.localPosition[2] = aboveHip * Math.sin(swing) + localZ * Math.cos(swing);
-    const lateral = bodyRoot && !this.fixedPose ? this.lookPose!.lateralLean : undefined;
+    const lateral = bodyRoot && !this.rigidPose ? this.lookPose!.lateralLean : undefined;
     if (lateral) {
       this.localPosition[1] -= stepOffset;
       const leaned = playerLeanPoint(this.lookPose!, this.localPosition);

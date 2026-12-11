@@ -1,56 +1,54 @@
 // Tiled is build-time only. This Site consumes validated layout JSON and existing ASCII templates.
-import { blocks, buildingFootprint, layoutBuildingSite, placementOf } from './authoredPlacement.ts';
-import { LOT_APRON_M, lotOf, polylineDistance } from './authoredTerrain.mjs';
-import { type AuthoredGroundData, createAuthoredGround } from './authoredTerrainEvaluator.ts';
+import { blocks } from './authoredPlacement.ts';
+import { LOT_APRON_M } from './authoredTerrain.mjs';
+import { createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
 import { claimed, claimedId } from './capabilities.ts';
+import { ColumnIndex, ownerColumn } from './columnIndex.ts';
+import type { SiteComposition } from './composeLayout.ts';
 import type { Registry } from './content.ts';
-import { toChunk, type Vec3, yawFromBearing } from './coords.ts';
-import { type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
+import { type Vec3, yawFromBearing } from './coords.ts';
+import { type LootContext, type LootPointSource, type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
+import { PlacementColumns } from './placementColumns.ts';
 import { placementKeyLoot } from './placementLoot.ts';
-import type { PublicCartographicFeature } from './publicCartography.ts';
+import { type PublicCartographicFeature, publicTracks } from './publicCartography.ts';
 import { Rng } from './random.ts';
 import type { Scale } from './scale.ts';
 import type { SiteLayoutDef } from './schema.ts';
 import { HORDE_MEMBERS, TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import {
   focusPose,
-  loadedCatalogue,
   propCentre,
   type ShowroomCatalogue,
   type ShowroomDef,
   type ShowroomProp,
-  slotPlacement,
   slotProps,
   yawToward,
 } from './showroom.ts';
 import {
   type ActorSpawn,
-  furnitureOf,
   grow,
   type HordeSpawn,
   lootSourcesOf,
   type PlaytestMarks,
   type Rect,
   type Site,
-  SupplyFootprints,
 } from './site.ts';
+import { layoutGround, layoutPieces } from './siteGround.ts';
 import { sitePalette } from './sitePalette.ts';
-import { type Placement, placedPieces, placedSpawns } from './templates.ts';
+import { type Placement, placedSpawns } from './templates.ts';
 import { type SiteTerrainPlan, terrainPlacements } from './terrainPlan.ts';
 import { type TreePlacement, vegetationPlacements } from './vegetation.ts';
 
-const showroomOf = (registry: Registry, layout: SiteLayoutDef) => {
-  const { showroom } = layout;
-  return {
-    showroom,
-    props: showroom ? slotProps(registry, showroom) : [],
-    catalogue: showroom?.catalogue ? loadedCatalogue(registry, showroom.catalogue) : undefined,
-  };
-};
+/** One starting actor and the placement whose spawn marker put it there; none for a layout's own actors. */
+export interface PlacedActorSpawn {
+  readonly spawn: ActorSpawn;
+  readonly building: number | undefined;
+}
 
 export class AuthoredSite implements Site {
   readonly spawn: Site['spawn'];
+  readonly vehicles: NonNullable<Site['vehicles']>;
   readonly terrain: SiteTerrainPlan;
   readonly placements: readonly Placement[];
   readonly publicCartography: readonly PublicCartographicFeature[];
@@ -60,34 +58,46 @@ export class AuthoredSite implements Site {
   get trees(): readonly TreePlacement[] {
     return this.terrainTrees;
   }
-  private readonly spawns: readonly ActorSpawn[];
-  private readonly hordes: readonly HordeSpawn[];
+  /** Who stands on the site at the start, each with the building whose marker placed it, if one did. */
+  private readonly spawns: readonly PlacedActorSpawn[];
+  private readonly actors: ColumnIndex<ActorSpawn>;
+  private readonly hordes: ColumnIndex<HordeSpawn>;
   private readonly terrainTrees: readonly TreePlacement[];
   private readonly lootColumns: ReadonlyMap<string, readonly LootSpawnPoint[]>;
-  private readonly supplyFootprints: SupplyFootprints;
+  private readonly columns: PlacementColumns;
   readonly playtestMarks: PlaytestMarks;
   readonly practiceExitMark?: string;
   readonly guidance?: import('./schema/guidance.ts').GuidanceDef | undefined;
   readonly seed: number;
   readonly registry: Registry;
+  /** The authored or composed layout the site was built from, so a review tool draws what the game built. */
+  readonly layout: SiteLayoutDef;
   readonly showroom: ShowroomDef | undefined;
   readonly catalogue: ShowroomCatalogue | undefined;
   /** The showroom's authored props, oldest first. */
   readonly slots: readonly ShowroomProp[];
 
   readonly eventRules: readonly import('./schema/scenarios.ts').EventRuleDef[];
+  /** How a composed site's seed placed its layout, so a review tool labels what the game built; none for an authored
+   * layout. */
+  readonly composition: SiteComposition | undefined;
 
-  // biome-ignore lint/complexity/useMaxParams: Scenario population and resolved events are runtime metadata, not authored layout fields.
+  // biome-ignore lint/complexity/useMaxParams: Resolved event rules and the composition are runtime metadata, not authored layout fields.
   constructor(
     seed: number,
     registry: Registry,
     scale: Scale,
     layout: SiteLayoutDef,
-    options: { authoredMarkers?: boolean; eventRules?: readonly import('./schema/scenarios.ts').EventRuleDef[] } = {},
+    options: {
+      eventRules?: readonly import('./schema/scenarios.ts').EventRuleDef[];
+      composition?: SiteComposition;
+    } = {},
   ) {
     this.eventRules = options.eventRules ?? [];
+    this.composition = options.composition;
     this.seed = seed;
     this.registry = registry;
+    this.layout = layout;
     if (scale.blockSize !== TEMPLATE_BLOCK_SIZE) {
       throw new Error('Authored ASCII sites require 0.5 m blocks');
     }
@@ -98,29 +108,15 @@ export class AuthoredSite implements Site {
     }
     const rectBlocks = (rect: Rect): Rect => ({ x0: rect.x0 / s, x1: rect.x1 / s, z0: rect.z0 / s, z1: rect.z1 / s });
     const area = rectBlocks(layout.bounds);
-    const protectedBuildings = layout.buildings.map((building) => buildingFootprint(registry, building));
-    const lots = layout.buildings.map((building, i) => {
-      const rect = protectedBuildings[i]!;
-      return { ...lotOf(building, rect), apron: grow(rectBlocks(rect), LOT_APRON_M / s) };
-    });
-    const slots = slotPlacement(registry, layout);
-    this.placements = [
-      ...layout.buildings.map((building, i) =>
-        placementOf(registry, building, layout.lootContext, layoutBuildingSite(seed, layout, i)),
-      ),
-      ...(slots ? [slots] : []),
-    ];
-    this.publicCartography = layout.tracks.map(({ points, width }) => ({ kind: 'track', points, width }));
-    this.lootColumns = lootPointsByColumn(
-      this.placements.flatMap((placement, i) => {
-        const sources = lootSourcesOf(registry, layout.id, placement, layout.buildings[i]?.fixedLoot);
-        return layout.demo ? sources.map((source) => ({ ...source, fixture: true as const })) : sources;
-      }),
-    );
-    this.supplyFootprints = new SupplyFootprints(
-      this.placements.flatMap(placedPieces),
-      [...this.lootColumns.values()].flat(),
-    );
+    this.vehicles = layout.vehicles ?? [];
+    const pieces = layoutPieces(registry, seed, layout);
+    const { catalogue } = pieces;
+    this.placements = [...pieces.buildings, ...(pieces.slots ? [pieces.slots] : [])];
+    const groundData = layoutGround(registry, seed, layout, pieces);
+    const { protectedOutlines, spawnPoints } = groundData;
+    this.publicCartography = publicTracks(layout.tracks);
+    this.lootColumns = lootPointsByColumn(this.placements.flatMap((_, i) => this.buildingLoot(i)));
+    this.columns = new PlacementColumns(this.placements, [...this.lootColumns.values()].flat());
     this.playtestMarks = {
       beats: (layout.beats ?? []).map((beat) => ({ id: beat.id, area: rectBlocks(beat.area) })),
       keyLoot: placementKeyLoot(
@@ -134,48 +130,26 @@ export class AuthoredSite implements Site {
     if (layout.practice) {
       this.practiceExitMark = layout.practice.exitMark;
     }
-    const { showroom, props, catalogue } = showroomOf(registry, layout);
+    const { showroom } = layout;
     this.showroom = showroom;
     this.catalogue = catalogue;
-    this.slots = props;
+    this.slots = showroom ? slotProps(registry, showroom) : [];
     const newest = this.slots.at(-1);
     this.spawn = {
       pos: [...layout.player.position],
       yaw: newest ? yawToward(layout.player.position, propCentre(newest)) : yawFromBearing(layout.player.bearing),
-    };
-    const spawnPoints: [number, number][] = [
-      [layout.player.position[0], layout.player.position[2]],
-      ...layout.actors.map((spawn): [number, number] => [spawn.position[0], spawn.position[2]]),
-      ...(layout.hordes ?? []).map((horde): [number, number] => [horde.position[0], horde.position[2]]),
-      ...this.placements
-        .flatMap(placedSpawns)
-        .map((marker): [number, number] => [marker.pos[0] * s, marker.pos[2] * s]),
-    ];
-    const groundData: AuthoredGroundData = {
-      blockSize: s,
-      seed,
-      topography: tuning.topography,
-      protectedBuildings,
-      layout: { bounds: layout.bounds, ground: layout.ground, terrain: layout.terrain, water: layout.water },
-      spawnPoints,
-      lots: lots.map(({ rect, floor, key }) => ({ rect, floor, key })),
-      catalogue: catalogue?.terrain,
-      tracks: layout.tracks.map((track) => ({
-        points: track.points,
-        width: track.width,
-        surface: registry.blockIds.get(track.surface),
-      })),
     };
     const ground = createAuthoredGround(groundData);
     const { height } = ground;
     const player = blocks(layout.player.position);
     const reserved = [
       ...(catalogue ? [catalogue.rect] : []),
-      ...lots.map((lot) => lot.apron),
+      ...groundData.lots.map((lot) => grow(rectBlocks(lot.rect), LOT_APRON_M / s)),
+      ...(layout.yards ?? []).map(rectBlocks),
       { x0: player[0] - 3 / s, x1: player[0] + 3 / s, z0: player[2] - 3 / s, z1: player[2] + 3 / s },
     ];
-    const cover = { regions: layout.woodlands, vegetation: tuning.vegetation };
-    const baseline = createBaselineCover({ ...cover, ground: groundData });
+    const cover = { regions: layout.woodlands, rules: layout.cover, vegetation: tuning.vegetation };
+    const baseline = createBaselineCover({ ...cover, ground });
     const candidates = vegetationPlacements({
       seed,
       registry,
@@ -186,7 +160,7 @@ export class AuthoredSite implements Site {
       ground: (x, z) => height(x, z, layout.ground / s),
       reserved: [
         ...reserved,
-        ...protectedBuildings.map((rect) => grow(rectBlocks(rect), tuning.vegetation.obstacleMarginMetres / s)),
+        ...protectedOutlines.map((rect) => grow(rectBlocks(rect), tuning.vegetation.obstacleMarginMetres / s)),
         ...spawnPoints.map(([x, z]) => {
           const cellX = Math.floor(x! / s);
           const cellZ = Math.floor(z! / s);
@@ -201,9 +175,8 @@ export class AuthoredSite implements Site {
       const centreX = ((tree.bounds.x0 + tree.bounds.x1) / 2) * s;
       const centreZ = ((tree.bounds.z0 + tree.bounds.z1) / 2) * s;
       const radius = (Math.hypot(tree.bounds.x1 - tree.bounds.x0, tree.bounds.z1 - tree.bounds.z0) * s) / 2;
-      return !layout.tracks.some(
-        (track) => polylineDistance([centreX, centreZ], track.points) <= track.width / 2 + radius,
-      );
+      // The trails a building declares keep the roads' tree clearance, so no tree stands on a way.
+      return !ground.nearTrack(centreX, centreZ, radius);
     });
     this.terrainTrees = trees;
     const { leafLitter: litter, terrain } = sitePalette(registry);
@@ -214,11 +187,19 @@ export class AuthoredSite implements Site {
       data: { catalogue: catalogue?.terrain, trees, litter, sand: terrain.sand },
       placements: terrainPlacements(this.placements),
     };
-    const markers = (options.authoredMarkers === false ? [] : this.placements.flatMap(placedSpawns)).map((marker) => ({
+    const markers = (
+      layout.authoredMarkers === false
+        ? []
+        : this.placements.flatMap((placement, building) =>
+            placedSpawns(placement).map((marker) => ({ marker, building })),
+          )
+    ).map(({ marker, building }) => ({
       type: marker.actor,
+      ...(marker.outfitMix === undefined ? {} : { outfitMix: marker.outfitMix }),
       pos: marker.pos,
       chance: marker.chance,
       ...(marker.window ? { window: marker.window } : {}),
+      building,
     }));
     const explicit = layout.actors.map((spawn) => ({
       ...spawn,
@@ -229,16 +210,51 @@ export class AuthoredSite implements Site {
     this.spawns = [...markers, ...explicit]
       .filter((spawn, i) => Rng.stream(seed, `layout:${layout.id}:spawn:${i}`).chance(spawn.chance))
       .map((spawn) => ({
-        type: spawn.type,
-        pos: spawn.pos,
-        ...(spawn.window ? { window: spawn.window } : {}),
+        spawn: {
+          type: spawn.type,
+          ...(spawn.outfitMix === undefined ? {} : { outfitMix: spawn.outfitMix }),
+          pos: spawn.pos,
+          ...(spawn.window ? { window: spawn.window } : {}),
+        },
+        building: 'building' in spawn ? spawn.building : undefined,
       }));
-    this.hordes = (layout.hordes ?? []).map(({ id, position }) => ({
-      id: `${layout.id}_${id}`,
-      type: claimedId(registry.actors, 'settlementHorde'),
-      pos: blocks(position),
-      members: Rng.stream(seed, `authored-horde:${layout.id}:${id}`).int(...HORDE_MEMBERS),
-    }));
+    this.actors = new ColumnIndex(
+      this.spawns.map(({ spawn }) => spawn),
+      ({ pos }) => ownerColumn(pos),
+    );
+    this.hordes = new ColumnIndex<HordeSpawn>(
+      (layout.hordes ?? []).map(({ id, position, releaseTarget, members }) => ({
+        id: `${layout.id}_${id}`,
+        type: claimedId(registry.actors, 'settlementHorde'),
+        pos: blocks(position),
+        releaseTarget: releaseTarget && blocks(releaseTarget),
+        members: Rng.stream(seed, `authored-horde:${layout.id}:${id}`).int(
+          ...((members ?? HORDE_MEMBERS) as [number, number]),
+        ),
+      })),
+      ({ pos }) => ownerColumn(pos),
+    );
+  }
+
+  /** The actors the site starts with, after their chance rolls, as `actorsIn` hands them to the game. */
+  get actorSpawns(): readonly PlacedActorSpawn[] {
+    return this.spawns;
+  }
+
+  /**
+   * The loot points of one placement, as the game stocks them; given a context, as they would stand had the placement
+   * started from it, so a review tool can set what the site hands down beside what the template declares.
+   */
+  buildingLoot(index: number, context?: LootContext): LootPointSource[] {
+    const { registry, layout } = this;
+    const placement = this.placements[index]!;
+    const sources = lootSourcesOf(
+      registry,
+      layout.id,
+      context === undefined ? placement : { ...placement, lootContext: context },
+      layout.buildings[index]?.fixedLoot,
+    );
+    return layout.demo ? sources.map((source) => ({ ...source, fixture: true as const })) : sources;
   }
 
   focus(furniture: string): Site['spawn'] | undefined {
@@ -250,7 +266,7 @@ export class AuthoredSite implements Site {
   }
 
   supplySourcesIn(area: Rect) {
-    return [...this.supplyFootprints.in(area), ...(this.catalogue?.supplySourcesIn(area) ?? [])];
+    return [...this.columns.supplySourcesIn(area), ...(this.catalogue?.supplySourcesIn(area) ?? [])];
   }
 
   lootPointsIn(cx: number, cz: number): readonly LootSpawnPoint[] {
@@ -259,16 +275,14 @@ export class AuthoredSite implements Site {
 
   furnitureIn(cx: number, cz: number) {
     return [
-      ...this.placements.flatMap((placement) => furnitureOf(this, placement, [cx, cz], this.lootPointsIn(cx, cz))),
+      ...this.columns.furnitureIn(this, [cx, cz], this.lootPointsIn(cx, cz)),
       ...(this.catalogue?.furnitureIn(cx, cz) ?? []),
     ];
   }
   actorsIn(cx: number, cz: number): ActorSpawn[] {
-    return this.spawns.filter((spawn) => toChunk(spawn.pos[0]) === cx && toChunk(spawn.pos[2]) === cz);
+    return [...this.actors.in(cx, cz)];
   }
   hordesIn(cx: number, cz: number): HordeSpawn[] {
-    return this.hordes
-      .filter((horde) => toChunk(horde.pos[0]) === cx && toChunk(horde.pos[2]) === cz)
-      .map((horde) => ({ ...horde, pos: [...horde.pos] as Vec3 }));
+    return this.hordes.in(cx, cz).map((horde) => ({ ...horde, pos: [...horde.pos] as Vec3 }));
   }
 }

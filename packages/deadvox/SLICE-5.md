@@ -1,18 +1,20 @@
 ---
 read_if:
   - you're planning or implementing Holding ground construction, electricity or fire
+  - you're changing cell-fire ownership, material load crumbling, burn-out support, charred clearing or its fire-look fixture
   - you're deciding Slice 5 scope, BR gates, technical spikes or play acceptance
   - you're integrating base appliances, door bashing, its decision-code ownership or unattended simulation
   - you're implementing bear traps, data-driven events or the playtest waves
   - you're authoring the base-building playtest's composed site, supply asks, distance weights or anchored wave schedule
   - you're relating the construction playtest to Holdout's world and power-plant design
-  - you're authoring the shelter's starting block condition or broken panes
+  - you're authoring the shelter plot, its starting block condition or broken panes
   - you're changing stockpile pockets, capacity or their inventory presentation
   - you're changing where Holdout players find building tools or fasteners
   - you're changing collapse displacement, burial, suffocation, continuous-damage audio or buried-player presentation
   - you're changing window clearance, condition feedback, panes, latches, glass impacts or floor-glass ownership
   - you're integrating terrain repair or rubble clearing with the shared world-work review
-  - you're changing structure support, cascade landing, buried contents or their clearing
+  - you're changing structure support, beam clear-span calibration, bent reach, cascade landing or buried contents
+  - you're changing strut geometry, material admission or ray passage
 ---
 
 # Slice 5 — Holding ground
@@ -20,18 +22,18 @@ read_if:
 **Status. Built: the power network core, the placed-entity store, battery charging,
 world repair and take-apart with their review, world-destination crafting and placement
 picking with the timber kit and window covers, support and collapse with burial
-(see "Support"), and the first wave rule. Open: retained crack fraction, fire and
-exposure, and the integration proofs.** See `packages/engine/src/core/powerGraph.ts`, `PowerGraph`;
+(see "Support"), the saved cell-fire owner, and Holdout's wave director. Open: fire spread,
+suppression, smoke, fire lighting and exposure, and the integration proofs.** See `packages/engine/src/core/powerGraph.ts`, `PowerGraph`;
 `packages/engine/src/core/power.ts`, `PowerNetwork`; `packages/engine/src/core/blockEntities.ts`,
 `BlockEntities`; `packages/engine/src/core/batteryChargers.ts`, `BatteryChargers`;
 `packages/engine/src/core/craftCommands.ts`, `CraftCommands.repairEntity`, `CraftCommands.repairCell`
 and `CraftCommands.place`; `packages/presentation/src/ui/inventoryScreen.ts`,
 `InventoryScreen.openWorldWork`; and
-`packages/deadvox/mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`. Door and
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`. Door and
 window covers share one recipe result, a `boardings` cover attached to a standing opening; see
 `packages/engine/src/core/schema/recipes.ts`, `RecipeSchema`, and
-`packages/engine/src/core/blockEntities.ts`, `BlockEntities.board`. The bear trap is built (`INTERACTIONS.md`, "Traps"). No fire or smoke
-model exists in `packages/engine/src/core`. The question from `EPIC.md`, "Slices", is: **Is a
+`packages/engine/src/core/blockEntities.ts`, `BlockEntities.board`. The bear trap is built (`INTERACTIONS.md`, "Traps"). Fire's ownership boundary is in
+`packages/engine/src/core/fire.ts`, `Fire`; smoke remains outside that owner. The question from `EPIC.md`, "Slices", is: **Is a
 base worth building and defending?**
 This plan separates settled intent from choices that must precede dependent work.
 The slice process is in `EPIC.md`, "How each slice runs".
@@ -42,13 +44,12 @@ The candidate loop is to claim a shelter, scavenge construction and electrical
 supplies, improve its defences, connect useful appliances, and choose how much
 light to expose at night. Leave it working, return to consequential resource use,
 and decide whether to defend, repair or abandon it after a breach or fire.
-The playtest is a scenario whose first wave arrives after three elapsed scenario
-days and whose later waves never stop coming, growing harder through an authored
-list and then holding at its last row, so preparation and defence receive a
-deliberate and then an enduring pressure test.
-Data-driven event rules author the waves; this does not select an authored
-shelter-and-supply route. Every wave day is a content tunable, not an engine
-constant. The value of staying must compete with the cost of attracting attention,
+The playtest is a scenario whose small probes start on the first night, whose big
+waves start no earlier than day 3, and whose waves never stop coming, growing with a
+threat curve, so preparation and defence receive an early, then a deliberate, then an
+enduring pressure test; the rules are in `docs/holdout.md`, "Waves and attention".
+Scenario content owns the waves' timing; this does not select an authored
+shelter-and-supply route. The value of staying must compete with the cost of attracting attention,
 supplying machines and risking stored goods.
 
 ## Scope and boundaries
@@ -84,8 +85,8 @@ prerequisite; an authored test room can prove a mechanism, not complete the slic
 Door forcing retains material/tool requirements and irreversible lock destruction.
 Bashing needs actor and obstacle strength, not an inference from movement or the
 brute silhouette. The authored brute shambler is not automatically the tier-2
-brute; the tier-2 brute's door breaking and player knockback arrive together under
-`DESIGN.md`, "Types are data". See `DESIGN.md`, "Base building and electricity", and
+brute; the tier-2 brute's heavy-hit response and player knockback arrive together under
+`EPIC.md`, "5. Holding ground", and `docs/stagger.md`, "Which types stagger". See `DESIGN.md`, "Base building and electricity", and
 `packages/engine/src/core/agent.ts`, `AgentController.updateObstacleContact`.
 Boarded doors refuse opening from both faces; their explicit boarded face is their look only. See
 `docs/aftermath.md`, "Door variants", and `packages/engine/src/core/blockEntities.ts`, `doorRefusal`.
@@ -135,58 +136,96 @@ unbuilt. Unanswered gates block only their dependent work.
   openings, not glass or replacement wall cells. Wood and sheet boarding protect the
   opening; a curtain blocks sight and light when closed, not bodies, and can be opened.
   Keeping protection distinct from textile occlusion makes the defence choice legible.
-- **Support:** natural terrain anchors structure; material span limits sideways reach.
-  A held beam cannot anchor the next run, because chained beams would cantilever without
-  end and span would stop being a limit. Furniture never holds terrain. This avoids
-  floating walls without simulating physical stress; see
-  `packages/engine/src/core/structureSupport.ts`, `createSupport`.
+- **Support:** binary gravity support prevents floating walls without claiming to
+  simulate physical stress. Metre-authored limits keep calibration independent of world
+  resolution. A beam is a member carried at both ends, not a cantilever: it needs standing
+  bearings on both sides, and only its own axis can carry its clear span. A sideways-held
+  cell cannot become a bearing for another run, so decks stand on beams rather than hang
+  beside them. Non-beam bending accommodates corners without a corner-specific tunable.
+  The beam cell fixes the member section; a cited material span-to-depth ratio therefore
+  gives its clear-span limit without choosing a separate member. Its axis follows build
+  facing so the existing placement turn selects the load path and preview makes the member
+  direction visible. Grade and reinforcement
+  assumptions stay with that content calibration. Steel's hall is the limit, not a reason
+  to raise a span for a failing building. See
+  `packages/mods/skelly.natural-world/beam-calibration.libsonnet`.
+  Downward bearing preserves memo termination and query-order independence without
+  ports or a second support graph. Struts move the bearing point geometrically, not
+  by granting a span bonus. Reverse bearing reach matters because losing a diagonal
+  foot must invalidate its receiver even when no block stands straight above it.
+  Bounding the bending search separately from straight members keeps a long beam from
+  expanding every cascade into a wide neighbourhood. See
+  `packages/engine/src/core/structureSupport.ts`, `createSupport`, `SupportState.lost`
+  and `SupportState.enqueueSideways`. The prepared bay comparison leaves both bearings
+  intact so its collapse proves the clear-span boundary rather than a missing end; see
+  `packages/deadvox/mods/skelly.deadvox.scenario.test-house.beam-look/README.md`.
   A canopy-bearing trunk refuses a blow until felling exists: canopy reduced to rubble
   or left floating both read wrong, and refusal keeps timber yield open. An exhausted
-  search has not cleared the trunk, so it refuses too; see
+  search has not cleared the trunk; see
   `packages/engine/src/core/terrainStrike.ts`, `strikeTerrain`.
   Authored support stays derived so saves grow with play, not exploration. Player-placed
   blocks need provenance even when they match natural ground; see
-  `packages/engine/src/core/structureSupport.ts`, `SupportState`. Placement refuses an
-  unheld block before spending inputs so the player learns why first; see
+  `packages/engine/src/core/structureSupport.ts`, `SupportState`. Judging a half-built beam run as finished structure refuses it because
+  one end is in the air. That prevented bridging gaps with nowhere to stand a prop:
+  stairwells, voids and water. Building one complete run lets the beam do its job unaided,
+  without changing the support rule. Props still hold anything built on them.
+  Placement checks support before spending inputs so the player learns why first; see
   `packages/engine/src/core/worldPlacement.ts`, `createWorldPlacement`.
-  Cascade-broken cells drop straight down instantly and land as rubble on the first
-  solid terrain below; occupied vehicle fittings also stop rubble above them because
-  vehicle impact damage has no owner. Rubble left where structure stood hides the
-  collapse from the player; falling rubble reads as a collapse. Landed rubble supports
-  later drops. Landing rubble buries pile items and ruins furniture through the shared
-  ruin path, rather than treating furniture as a floor. Buried contents stay with rubble
-  through later falls and save/load; take-apart recovers them. A collapse is danger,
-  not arbitrary deletion: conserve anything it did not break. Falling material hurts
-  victims and pushes them to the nearest reachable free floor spot. Walls stay walls:
-  no evacuation through solids, so a collapse cannot breach a sealed base by teleporting
-  its occupants. Without an exit, the material lands and the victim remains buried
-  until someone else clears its blocking cells. Burial persists through saves and
-  prevents movement. Living actors suffocate over simulation time through ordinary
-  damage and death; zombies do not breathe and stay trapped until cleared. Breathing
-  belongs to actor content, not an actor-kind exception. This makes collapse capable
-  of killing without inventing a breath meter; existing status feedback carries the harm.
-  Self-dig-out remains open and is not implemented. See
-  `packages/engine/src/core/collapse.ts`, `reachableCollapseExit` and `refreshBurial`,
+  Falling rubble makes collapse visible rather than leaving rubble suspended where
+  structure stood. The view masks a landed rubble cell until its recorded drop lands,
+  because cascades otherwise expose their result before the source arrives. A thin member
+  instead leaves salvage: a rubble cube would invent a doorway-blocking mass where a slim
+  brace fell. Block overrides and material defaults share one failure selection, and yields
+  reuse the break planner so falling, cutting and later char failure cannot disagree about
+  salvage. Scrap and offcuts remain useful; a placeable strut item waits for player strut
+  construction rather than offering an item with no way back into the world. Occupied vehicle
+  fittings stop rubble because vehicle impact damage has no owner. Collapse is danger, not
+  arbitrary deletion: conserve anything it did not break through the shared ruin and
+  buried-content owners; see
+  `packages/engine/src/core/terrainStrike.ts`, `fallCell` and `cascadeSupport`.
+  Walls stay walls: evacuation through solids would let collapse breach a sealed base
+  by teleporting its occupants. Burial and content-owned breathing let collapse kill
+  through ordinary damage without inventing a breath meter or an actor-kind exception.
+  See `packages/engine/src/core/collapse.ts`, `reachableCollapseExit` and `refreshBurial`,
   and `packages/engine/src/game/session.ts`, `crushBodies`.
-  Continuous damage needs its own voice. The hurt voice substitutes for the unsourced
-  recording, with a simulation-time throttle so an ongoing condition does not sound like
-  repeated blows. Content selects the voice and interval; one-off impacts keep their
-  ordinary sound timing. See `packages/engine/src/game/session.ts`, `playDamageSound`,
+  Continuous damage needs a distinct voice so an ongoing condition does not sound like
+  repeated blows; see `packages/engine/src/game/session.ts`, `playDamageSound`,
   `packages/engine/src/core/soundPicker.ts`, `SoundPicker.pick`, and
   `packages/engine/src/core/schema/body.ts`, `BodyTuningSchema`.
-  A buried player's murky, not black, view gains a strong pulsing vignette; muffled sound
-  and the enclosing visual pulse communicate confinement without taking away the view.
-  Content owns their strengths, pulse and colour. These presentation effects do not
-  change simulation hearing or visibility. See
+  Muffled sound and an enclosing visual pulse communicate confinement without taking
+  away the view or changing simulation senses; see
   `packages/presentation/src/presentation/play.ts`, `updateBuriedPresentation`,
   `packages/presentation/src/presentation/audio.ts`, `GameAudio.setBuriedCutoff`, and
   `packages/engine/src/core/schema/blocks.ts`, `SupportTuningSchema`.
-  See `packages/engine/src/core/terrainStrike.ts`, `fallCell` and `cascadeSupport`.
-  Judgements use the blocks standing after earlier falls so peers and batch sizes agree.
-  A content-owned cell cap spreads work across ticks, rather than promising a time bound;
-  saving the frontier lets interrupted cascades finish after reload. See
+  Judgements must reflect earlier falls so peers and batch sizes agree. A content-owned
+  cell cap spreads work across ticks rather than promising a time bound, and a saved
+  frontier preserves interrupted work; see
   `packages/engine/src/core/structureSupport.ts`, `SupportState`, and
-  `packages/engine/src/core/schema/blocks.ts`, `SupportTuningSchema`.
+  `packages/engine/src/core/terrainStrike.ts`, `cascadeSupport`.
+- **Strut geometry:** shape belongs to a construction block, not to a material whitelist,
+  so another structural material can reuse the same mechanism. A single load-path field
+  keeps support reading one load description rather than competing shape-specific fields;
+  see `packages/engine/src/core/schema/blocks.ts`, `BlockSchema`. Beam rows share a generator
+  so material variants cannot lose an orientation; see
+  `packages/mods/skelly.natural-world/beams.libsonnet`. A burnt beam loses its axis because
+  char cannot bridge a gap. Strut content instead derives oriented burn replacements to
+  avoid turning an open member into a cube. The bounded prism keeps
+  mesh ownership inside its cell; explicit vertex ownership avoids inferring a cell from
+  a sloping face normal. Open members opt out of cube-face cracks in content so damage
+  cannot paint their empty gaps; see `packages/presentation/src/render/terrainCracks.ts`,
+  `TerrainCracks.sync`. See `packages/engine/src/core/strutShape.ts`, `strutFaces`;
+  `packages/engine/src/core/mesher.ts`, `emitStruts`; and
+  `packages/mods/skelly.natural-world/struts.libsonnet`.
+  Shots and aim use the visible member because stopping a bullet on its empty gap is
+  misleading. Sight uses opacity independently. Bodies remain whole-cell because exact
+  body contact also needs sweep and step-up work; templates keep members above head
+  height rather than adding a temporary player-height placement restriction. Wire keeps
+  its existing passage policy pending the shared wire passage work in #2062. See
+  `packages/engine/src/core/raycast.ts`, `raycast`; and
+  `packages/engine/src/core/blockRay.ts`, `blockRayQuery`.
+  The prepared review keeps the check on passage, carrying and salvage rather than
+  collecting tools; see
+  `packages/deadvox/mods/skelly.deadvox.scenario.test-house.strut-look/README.md`.
 - **Removal contents:** see `DESIGN.md`, "Edits persist".
 - **Interrupted deconstruction:** the reservation is in `DESIGN.md`, "Edits persist".
   Keep resumable work and snapshotted yields under `INTERACTIONS.md`, "Crafting";
@@ -262,6 +301,27 @@ implementation selects; this plan retains only the cross-system obligations.
 - **Fire grain:** burning is per cell, so material destruction, neighbouring spread
   and local exposure share a spatial boundary. Bound simulation work and lighting
   invalidation without changing that grain; fluid fire is not required.
+- **Fire ownership:** burning belongs to the world, saved whole alongside damage,
+  rubble and support, because leaving the view must not pause a burning site or
+  erase its remaining burn. See `packages/engine/src/core/world.ts`, `World`, and
+  `packages/engine/src/core/fire.ts`, `Fire`.
+- **Burnt material:** char holds nothing up or sideways; unloaded, supported char
+  stays as consequential remains for take-apart. This is a material fact, not a
+  burn event, so other remains can select the same rule. Loaded means held by
+  support, and only terrain cells are support load. The support reader denies
+  bearing; the terrain landing reader breaks crumbling material through ordinary
+  ruin when a falling cell reaches it. One definition of load avoids a second
+  predicate disagreeing with support about what a cell carries. See
+  `packages/engine/src/core/structureSupport.ts`, `createSupport` and `SupportState.replaced`,
+  and `packages/engine/src/core/terrainStrike.ts`, `landingCell` and `fallCell`.
+  Placement already asks support whether the proposed block holds, so it refuses
+  placement on char as unsupported; overriding that answer for one material would
+  create a second path. See `packages/engine/src/core/worldPlacement.ts`, `createWorldPlacement`.
+  Whether furniture, piles or bodies on char should break the floor is a separate
+  question, outside this terrain-support rule.
+  Falling and burning retain separate authored results because gravity and
+  exhaustion are different events; see `packages/engine/src/core/schema/blocks.ts`,
+  `BlockMaterialSchema`.
 - **Smoke effects:** smoke is a visual, sight-blocking field, so visible smoke has
   a sensory consequence rather than being decoration. Smoke inhalation levels are
   deferred to #1074; reconsider them when a shared body-effect model exists for
@@ -316,22 +376,20 @@ belong to content under `PILLARS.md`, "Content forward compatibility" (repo root
   completion so save/load cannot duplicate the wave. A script language is not
   admitted. Position-trigger permission remains open below and does not block the
   elapsed-time wave.
-- **Wave day:** a bounded preparation window gives fortifying a reason without
-  scaling pressure to base wealth. The clock is author tuning, not a player pacing
-  choice; see `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
+- **Wave timing:** a preparation window before the first big wave gives fortifying a
+  reason without scaling pressure to base wealth, and night-held arrivals leave daylight
+  for excursions early on. Timing is author tuning in scenario content, one authority a
+  mod changes, not a player pacing choice; see `docs/holdout.md`, "Waves and attention",
+  and `mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
 - **Waves never end:** the intended endurance loop has no victory condition.
-  The expanded schedule is finite; exhausting it is the trigger for adding a repeating
-  event mechanism, not a reason to put a second clock in the session. Survival time
+  The composed schedule ends at its director's horizon; exhausting it is the trigger for
+  adding a repeating event mechanism, not a reason to put a second clock in the session. Survival time
   is not a pass threshold; see "Playtest questions and exit".
-- **Wave gap:** predictable arrivals leave room to plan excursions. The gap spans
-  scenario days, chosen on its grading: a content number with no debt, whose negative
-  space is a sitting that never reaches wave two. Keep timing in scenario content so a
-  mod changes one authority; the holdout scenario owns it, see
-  `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
-- **Repeat clock:** the gap counts from one arrival to the next, not from the end of
-  a fight. The saved scenario run's calendar then fixes the whole schedule, and no
-  rule has to decide when a fight with unloaded zombies has ended. Waves may
-  overlap; that is accepted pressure, not a defect.
+- **Schedule clock:** waves fall in slots counted from the run's start, not from the
+  end of a fight. The seed and the saved scenario run's calendar then fix the whole
+  schedule, and no rule has to decide when a fight with unloaded zombies has ended.
+  Waves may overlap; that is accepted pressure, not a defect. See
+  `docs/decisions/0010-composed-sites.md`, "Wave director".
 - **Wave target:** Holdout's plant attraction and last-known pursuit contract belongs
   to `docs/holdout.md`, "Waves and attention", so the scenario's reason to defend home
   is not chosen independently by the construction playtest. Target selection belongs
@@ -343,11 +401,11 @@ belong to content under `PILLARS.md`, "Content forward compatibility" (repo root
   afford and validate checks its rows against it; the negative space is no product-wide
   bound. See `packages/engine/src/core/schema/scenarios.ts`, `CityScenarioSchema` and
   `ComposedSiteSchema`, and `packages/engine/src/core/content.ts`, `checkEventRules`.
-- **Escalation:** Jsonnet expands the authored escalation rows, repeating the last
-  row as a plateau rather than endless growth. Actor content owns strength; selecting
-  actor types avoids a second strength authority in wave effects. The engine receives
-  explicit event rows, never a competing wave-index formula. See
-  `mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`.
+- **Escalation:** scenario content owns threat and roster prices; actor content owns
+  strength, avoiding a second strength authority in wave effects. Compile-time composition
+  leaves the session one ordinary event mechanism rather than a competing director clock.
+  See `mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`, and
+  `docs/decisions/0010-composed-sites.md`, "Wave director".
 - **Arrival:** anchors keep placement choices in content while seeded draws let waves
   probe different approaches. Runtime event rules need no knowledge of anchor kinds;
   see `packages/engine/src/core/composeLayout.ts`, `composeLayout`.
@@ -362,22 +420,24 @@ The base-building playtest, the third playtest round, is scoped in #1332.
   the population boundary belongs to `docs/decisions/0010-composed-sites.md`, "Decision".
   See `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`, for
   scenario authoring. The mansion stays deferred past this playtest under #1332.
-- **Shelter condition:** the shelter keeps damaged walls and window frames so the first session offers material to mend, not only gaps to fill. Condition never makes holes; the deliberate breach stays authored geometry. Its distribution and pane threshold belong to content, while cell repair and window state retain ownership of changes. Untouched cells are derived rather than saved, so exploration does not create permanent damage records. See `mods/skelly.deadvox.scenario.holdout/holdout-house.libsonnet`, `condition`; `docs/content.md`, "Template condition"; and `mods/skelly.deadvox.scenario.holdout.condition-look/README.md`, "Shelter condition look".
-- **Supplies:** the site offers all three sources: rubble and take-apart of what
-  stands there, authored stockpiles at a distance, and loot tables. Salvage alone
-  starves the loop into dismantling the shelter to fix it, and loot alone makes
-  supply random; distant stockpiles give excursions a deliberate target. Building
-  tools and fasteners are found by looting POIs, not carried at start, so obtaining
-  the means to build gives excursions a purpose. See
-  `mods/skelly.deadvox.loot/loot.jsonnet`, `building_tools` and `building_materials`.
+- **Shelter condition:** useful remaining structure and deliberate gaps invite both repair
+  and rebuilding, rather than only filling holes. Shared architecture and owner-scoped
+  condition keep that invitation reusable; see `docs/holdout.md`, "Shelter plot".
+  Untouched damage stays derived so exploration does not create permanent damage records;
+  see `docs/content.md`, "Template condition". Visual review uses
+  `mods/skelly.deadvox.scenario.holdout.condition-look/README.md`, "Shelter condition look".
+- **Supplies:** the site offers up to three sources: rubble and take-apart of what
+  stands there, whatever construction sites the land draws, and loot tables. Salvage
+  alone starves the loop into dismantling the shelter to fix it, and loot alone makes
+  supply random; a construction site, where a run has one, gives excursions a
+  deliberate target. Construction sites are drawn like any other destination, so no
+  run is sure of building materials near home or at all; why is in `docs/holdout.md`, "Supplies and progression". Building tools and fasteners are found
+  by looting POIs, not carried at start, so obtaining the means to build gives
+  excursions a purpose. See `mods/skelly.deadvox.loot/loot.jsonnet`, `building_tools`
+  and `building_materials`.
 - **Supply sites:** #1332 adds independently authored asks for supply affordances,
-  rather than a fixed ring of POIs. Redundant sources keep imperfect seeds playable;
-  guarantee only source counts, not routes or distances. See
-  `packages/engine/src/core/composeLayout.ts`, `guaranteeIssues`.
-- **Stockpile distance:** #1332 gives the starter pile a strong near-start weight
-  and bulk supplies broader distance weights. Distances are preferences, not bands
-  or per-seed certificates, so a distant starter pile is variation rather than a
-  placement failure. See `packages/engine/src/core/composeLayout.ts`, `composeLayout`.
+  rather than a fixed ring of POIs. A guarantee counts only sources, not routes or
+  distances. See `packages/engine/src/core/composeLayout.ts`, `guaranteeIssues`.
 - **Bulk stock:** ready-to-use material stock is held in containers and taken out,
   not taken apart: the material is already usable. Take-apart turns assembled or
   built furniture back into its components. Boxed small goods are carried and
@@ -538,7 +598,7 @@ reason-doc updates, not a later save retrofit.
 7. **Event rules, scenario waves and region integration.** #313's rules and their
    one-shot state are built; see `DESIGN.md`, "Scenario events". Holdout's expanded
    wave schedule uses seeded arrival anchors so approaches vary without a runtime
-   placement policy; see `mods/skelly.deadvox.scenario.holdout/waves.libsonnet`, `rules`.
+   placement policy; see `mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
    Grow the site's content and supplies under "Settled base-building playtest rules".
    Cross the catch-up horizon with a working and
    a burning base. Prove canonical coarse outcomes, persisted damage, traps, processes
@@ -601,14 +661,16 @@ rounds are tracked under #1332.
   an enemy approaches the plant. Base-building usability remains the playtest's
   prerequisite, while target and unattended-defence work must preserve that contract.
 - **Destruction.** The first session does not need the lane, so it runs beside
-  construction without joining it. Actors bash pieces only
-  (`packages/engine/src/game/session.ts`, `bashObstacle`, through
-  `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`); terrain takes
-  blows only from the player, through `packages/engine/src/core/terrainStrike.ts`,
-  `strikeTerrain`. The lane's first round gives actors that terrain path by material
-  strength and the brute a higher authored strength, so the brute wrecks walls through
-  its strength rather than an identity flag and ordinary types break doors only because
-  door pieces sit below their strength. A blow that leaves cells unheld cascades them
+  construction without joining it. Actors strike terrain through
+  `packages/engine/src/game/session.ts`, `bashObstacle` and
+  `packages/engine/src/core/terrainStrike.ts`, `strikeTerrain`; pieces remain on
+  `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`. An actor's
+  content-authored terrain blow kind sits beside strength and defaults to blunt, so a type
+  selects a material response without coupling obstacle bashing to attack moves. The brute
+  wrecks walls through its higher authored strength rather than an identity flag; timber's
+  shared material gate stays above a shambler's effective blunt blow, so tools and actors
+  share one wall-toughness tuning authority rather than an actor-only scale. A blow that
+  leaves cells unheld cascades them
   into rubble under "Support" rather than being refused. Terrain is generated wherever
   collapse reaches, so region departure-and-return is not a prerequisite. Collapse timing
   at the largest authored roof is reported rather than used as a gate. Burial and impact
@@ -616,8 +678,21 @@ rounds are tracked under #1332.
   fall before damage, so a refused plan cannot hurt or move a victim. See
   `packages/engine/src/core/furnitureMove.ts`, `commitRuin` and `crushFall`.
   Ordinary strikes never clear rubble: take-apart is the one clearing verb and recovers
-  what the heap holds. Retained crack fraction remains under #1332. Blast by share and
-  breach charges follow, then furniture knock-out and push-off.
+  what the heap holds. Retained damage is settled: a blow that does not break keeps its
+  new total; a break refused for want of room keeps full durability, so the cell stands
+  at condition 0 and shows full-reach cracks; an admitted break ends the damage identity
+  and the fallen cell is fresh rubble with nothing carried over; repair stops at the
+  repair ceiling (`packages/deadvox/DESIGN.md`, "Repair ceiling"), so a repaired cell keeps
+  its residual share. No partial residue of a refused or fallen cell is kept, because a
+  standing wall that cannot fall should read as at its breaking point and rubble should
+  never read as cracked. Blasts strike every solid cell they can see in their radius,
+  sharing material strength by distance, while body damage remains separate. Sight
+  already limits a blast to the faces it reaches, so a second flood path would repeat
+  that boundary; separate strengths let wall-cracking and body harm tune apart as melee
+  terrain impulse and body damage do. Fragments strike the first solid cell on each
+  existing ray by fragment resistance. Breach charges follow, then furniture knock-out.
+  The torch cuts steel cells by ordinary blows (`DESIGN.md`, "Cutting cells"); its next
+  round, under #2046, cuts steel pieces and breaks a steel door open by cutting.
 - **Built systems.** Switch and charger controls exist
   (`packages/engine/src/game/session.ts`, `powerControl` and `chargerControl`); any
   process beyond charging and lamps, and rewiring, stay under #1184. Brute knockback and
@@ -651,13 +726,17 @@ at rate changes so refrigeration or a blackout cannot rewrite earlier time.
   `packages/engine/src/core/needs.ts`, `stepNeeds`, demonstrates boundary splitting;
   `packages/engine/src/core/food.ts`, `spoilage`, does not establish refrigeration history. Failure
   blocks appliance integration, not a relaxation of the deterministic contract.
-- **Fire cost and light invalidation:** burn a small material boundary beside a
-  doorway and then a connected larger surface, with smoke and lamps visible.
-  Measure simulation work, mesh/lighting churn and GPU time separately against
-  `CHALLENGES.md`, "Lighting", and `CHALLENGES.md`, "Half-metre blocks".
-  Vary view/residency without changing simulation outcomes; reject a performance
-  win that makes the room permanently dark. Failure blocks per-cell fire integration,
-  not permission to switch grain without a decision.
+- **Fire cost and light invalidation:** the cost spike admits the per-cell owner:
+  repeated fire-off/on pairs isolate a small incremental fire cost in the Chromium
+  acceptance comparison. Chromium's weak-hardware absolute frame-budget miss also
+  occurs with fire off, so attributing that miss to fire would reject the wrong
+  mechanism. Independent GPU timing complements the comparison where its timer
+  extension is unavailable. Pooled light per burning cluster avoids making
+  each burning face a lighting-bake invalidation source; see
+  `packages/presentation/src/render/lightPool.ts`, `LightPool`. This cost gate is not
+  acceptance of spread, smoke or integrated fire lighting. View/residency must not
+  alter outcomes, and a performance win that leaves the room permanently dark is
+  still a failure under `CHALLENGES.md`, "Lighting", and `CHALLENGES.md`, "Half-metre blocks".
 - **Fire catch-up and cross-border spread:** replay the same seeded ignition across
   a region edge, varying load order and player horizon transitions. Test near
   agreement separately from far deterministic coarse results, including save/resume
@@ -673,7 +752,7 @@ at rate changes so refrigeration or a blackout cannot rewrite earlier time.
   zombie attention; neither can stand in for the other. See `packages/engine/src/core/lights.ts`,
   `lightSenseSourceFor`, and `packages/presentation/src/render/skylight.ts`, `Skylight`. Existing consumable
   light depletion (`packages/engine/src/core/lights.ts`, `drainBurnLight`) and torch gas spending
-  (`packages/engine/src/core/torch.ts`, `spendFuel`) are not a world fire or smoke model.
+  (`packages/engine/src/core/consumableSlot.ts`, `spendConsumable`) are not a world fire or smoke model.
 
 ## Playtest questions and exit
 

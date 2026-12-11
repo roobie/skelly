@@ -6,6 +6,7 @@ import { aimBasis } from '@skelly/engine/internal/core/aim.ts';
 import { carveAround, protectedCoreCell } from '@skelly/engine/internal/core/fusedMassCarving.ts';
 import { fusedMassStrikeOrigin } from '@skelly/engine/internal/core/fusedMassFigure.ts';
 import { FusedMassShape } from '@skelly/engine/internal/core/fusedMassShape.ts';
+import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
 import { pelletShotFromBasis, projectileShot } from '@skelly/engine/internal/core/pellets.ts';
 import { testedBricks } from '@skelly/engine/internal/core/solidBricks.ts';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
@@ -28,6 +29,7 @@ import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { PLAYER, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
@@ -51,6 +53,7 @@ const player = (): PlayerSense => ({
   lit: false,
   lightSeenFrom: 40,
   eyeHeightMetres: 1.3,
+  chestHeightMetres: FIXTURE_CHEST_METRES,
 });
 const system = (
   sense: () => PlayerSense = player,
@@ -362,7 +365,8 @@ describe('fused-mass body and combat seam', () => {
     const amalgam = registry.actors.get('amalgam')!;
     const shambler = registry.actors.get('shambler')!;
     expect(amalgam.speed.chaseMetresPerSimSecond).toBeLessThan(shambler.speed.chaseMetresPerSimSecond);
-    const heaviest = (type: typeof amalgam) => Math.max(...type.attack!.moves.map((move) => move.damage));
+    const heaviest = (type: typeof amalgam) =>
+      Math.max(...type.attack!.moves.map((move) => resolveBodyStrike(registry, move.strike, type).damage));
     expect(heaviest(amalgam)).toBeGreaterThan(heaviest(shambler));
     expect(amalgam.attack!.windupSimSeconds).toBeGreaterThan(shambler.attack!.windupSimSeconds);
 

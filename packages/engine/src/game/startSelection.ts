@@ -17,20 +17,51 @@ export const isPracticeStart = (registry: StartupContent['registry'], startId: s
   return start !== undefined && registry.layouts.get(start.site)?.practice !== undefined;
 };
 
-export const requireStart = (content: StartupContent, id: string | undefined, debug = false): StartDef => {
-  const start = id === undefined ? undefined : content.registry.starts.get(id);
-  if (!start || (start.debugOnly && !debug)) {
-    throw new Error(`No admitted playable start "${id ?? '(entry default missing)'}"`);
+export type StartRefusal =
+  | { kind: 'missing-entry-default' }
+  | { kind: 'unknown-start'; id: string }
+  | { kind: 'debug-only-start'; id: string };
+
+export type StartSelection = StartDef | StartRefusal;
+
+export const startRefusal = <Selection>(selection: Selection): selection is Extract<Selection, StartRefusal> =>
+  typeof selection === 'object' && selection !== null && 'kind' in selection;
+
+/** Selects a link's start without turning an expected refusal into an exception. */
+export const selectStart = (content: StartupContent, id: string | undefined, debug = false): StartSelection => {
+  if (id === undefined) {
+    return { kind: 'missing-entry-default' };
   }
-  return start;
+  const start = content.registry.starts.get(id);
+  if (!start) {
+    return { kind: 'unknown-start', id };
+  }
+  return start.debugOnly && !debug ? { kind: 'debug-only-start', id } : start;
 };
 
-export const startForSite = (content: StartupContent, site: string, debug = false): StartDef => {
+export const requireStart = (content: StartupContent, id: string | undefined, debug = false): StartDef => {
+  const selected = selectStart(content, id, debug);
+  if (startRefusal(selected)) {
+    throw new Error(`No admitted playable start "${id ?? '(entry default missing)'}"`);
+  }
+  return selected;
+};
+
+/** The site's one default start, or none when content authors none for it; several are a content error. */
+export const siteDefaultStart = (content: StartupContent, site: string, debug = false): StartDef | undefined => {
   const starts = [...content.registry.starts.values()].filter(
     (start) => start.defaultForSite && start.site === site && (!start.debugOnly || debug),
   );
-  if (starts.length !== 1) {
+  if (starts.length > 1) {
     throw new Error(`Site "${site}" requires one authored default start`);
   }
-  return starts[0]!;
+  return starts[0];
+};
+
+export const startForSite = (content: StartupContent, site: string, debug = false): StartDef => {
+  const start = siteDefaultStart(content, site, debug);
+  if (!start) {
+    throw new Error(`Site "${site}" requires one authored default start`);
+  }
+  return start;
 };

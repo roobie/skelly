@@ -2,16 +2,26 @@
 // Moves are planned first (does it fit, how long does it take) and applied when the
 // handling time is up (handling.ts). `packages/deadvox/DESIGN.md`, "Items and inventory"; `packages/deadvox/DESIGN.md`, "Hands".
 
+import type { Actor, ActorState } from './actorState.ts';
 import type { CellRepair } from './blockDamage.ts';
-import { BlockEntities, type BlockEntity } from './blockEntities.ts';
+import { BlockEntities, type BlockEntity, type EntitySpec } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
 import { cargoGrid, cargoSpaceItem, fitIssue } from './cargoSpace.ts';
 import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import type { ItemDef, RecipeDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
-import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal } from './coreText.ts';
+import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal, RefusalError } from './coreText.ts';
 import type { WorkPlan } from './crafting.ts';
+import {
+  authoredBodyPos,
+  type DeadBody,
+  type DeadBodyState,
+  deadActor,
+  humanBodySearchBox,
+  restoreDeadBody,
+  snapshotDeadBody,
+} from './deadBody.ts';
 import {
   disassemblyLiquidOutputs,
   disassemblyOutputs,
@@ -22,7 +32,7 @@ import {
   validDisassemblyToolLevels,
   validPieceToolLevels,
 } from './disassembly.ts';
-import { isLongGun, slingFitted } from './firearmFitting.ts';
+import { drawInitialFill, loadOutFillStreamId } from './fill.ts';
 import {
   equalFoodExposure,
   FOOD_EXPOSURE_DENOMINATOR,
@@ -64,7 +74,15 @@ import {
   stackRoom,
   weightOf,
 } from './items.ts';
-import { itemIds, itemRoots, savedItemTree, subtreeItems, type TreeLocation, walkItemTree } from './itemTree.ts';
+import {
+  itemIds,
+  itemRoots,
+  savedItemTree,
+  subtreeItems,
+  type TreeLocation,
+  type WornItems,
+  walkItemTree,
+} from './itemTree.ts';
 import {
   type LiquidAmount,
   type LiquidRecoveryChoices,
@@ -80,13 +98,16 @@ import { knownItemSlot, slotsReason } from './magazine.ts';
 import { type Modifier, modified } from './modifiers.ts';
 import { countText, volumeText } from './numberText.ts';
 import type { PartServicePlan } from './partService.ts';
+import { Rng } from './random.ts';
 import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork } from './rubble.ts';
-import type { WearSlot } from './schema.ts';
+import type { VehicleFittingDef, WearSlot } from './schema.ts';
 import type { FurnitureSpawn } from './site.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
+import { humanBodyDimensions } from './spawnClearance.ts';
 import { slotRefusal } from './stowage.ts';
 import { placeFitting } from './vehicleBlueprint.ts';
+import { admitDrive } from './vehicleDriveline.ts';
 import {
   copyVehicleFitting,
   copyVehiclePlacement,
@@ -100,34 +121,11 @@ import {
   type VehicleWorkTarget,
   validVehicleWorkPlacement,
 } from './vehicleInstances.ts';
-import { copyWorldDestination, validWorldDestination } from './worldDestination.ts';
+import { copyWorldDestination, recipeForDestination, validWorldDestination } from './worldDestination.ts';
 import type { WorldPlacement } from './worldPlacement.ts';
+import { validateWornState, wornOccupancyIssue, wornSlotOf } from './wornState.ts';
 
 export const handlingWeights = (registry: Registry) => claimed(registry.inventory, 'player')!.handling;
-
-export const wornSlotOf = (registry: Registry, item: Pick<Item, 'type'>): WearSlot | undefined => {
-  const def = defOf(registry, item.type);
-  return isLongGun(def) ? claimed(registry.wearSlots, 'slungLongGun')?.id : def.wearable?.slot;
-};
-
-// Persistence checks eligibility, not whether the character can perform an equip action now.
-export const wornOccupancyIssue = (registry: Registry, slot: WearSlot, item: Item | ItemState): string | undefined => {
-  const definition = registry.wearSlots.get(slot);
-  if (!definition) {
-    return 'unknown wear slot';
-  }
-  const def = registry.items.get(item.type);
-  if (!def) {
-    return 'unknown worn item';
-  }
-  if (definition.capability?.includes('slungLongGun')) {
-    if (!isLongGun(def) || def.wearable) {
-      return 'not a slung long gun';
-    }
-    return slingFitted(item) ? undefined : 'needsSling';
-  }
-  return !isLongGun(def) && def.wearable?.slot === slot ? undefined : 'wrong wear slot';
-};
 
 export const workInProgressItem = (registry: Registry): ItemDef => {
   const definitions = [...registry.items.values()].filter((item) => item.workInProgress);
@@ -181,8 +179,11 @@ export type TargetState =
 
 export interface InventoryState {
   nextItemUid: number;
+  nextDeadBodyId: number;
+  deadBodies: DeadBodyState[];
+  deadBodyOrigins: { pos: Vec3; id: number }[];
   hands: Partial<Record<HandSide, ItemState>>;
-  worn: Partial<Record<WearSlot, ItemState>>;
+  worn: WornItems<ItemState>;
   piles: { pos: Vec3; items: ReturnType<typeof snapshotPlaced>[] }[];
   looted: [string, number][];
   quickbarOrigins: [number, TargetState][];
@@ -228,13 +229,16 @@ export interface WorkRelease {
 }
 
 type Place =
+  | { kind: 'deadBody'; body: DeadBody }
+  | { kind: 'actor'; actorId: number }
+  | { kind: 'buried'; cell: Vec3 }
   | { kind: 'pile'; pile: Pile }
   | { kind: 'furniture'; entity: BlockEntity }
   | { kind: 'vehicle'; origin: Vec3; vehicleId: number; fittingId: string };
 
 export type Plan =
   | { ok: true; durationSimSeconds: number; merge?: Item; at?: Spot; swap?: Item }
-  | { ok: false; reason: string; key?: CoreMessageKey };
+  | { ok: false; reason: string; key?: CoreMessageKey; refusal?: import('./coreText.ts').Refusal };
 
 export const SIDES: readonly HandSide[] = ['right', 'left'];
 const other = (side: HandSide): HandSide => (side === 'right' ? 'left' : 'right');
@@ -250,10 +254,22 @@ const spotPart = ({ at, ontoUid, reserved }: { at?: Spot; ontoUid?: number; rese
 const chargingBattery = (from: Location): boolean =>
   from.kind === 'furniture' && from.entity.charging?.batteryUid === from.placed.item.uid;
 
-/** A part an assembly owns leaves it only through that assembly's transfer, never as a craft input. */
-const assemblyPart = (from: Location): boolean => from.kind === 'vehicle' || from.kind === 'housing';
+/**
+ * A part an assembly owns, or a cable a powered piece holds, leaves only through its owner's transfer, never as a
+ * craft input.
+ */
+const assemblyPart = (from: Location): boolean =>
+  from.kind === 'vehicle' || from.kind === 'housing' || from.kind === 'cable';
 
-const heldInPlace = (registry: Registry, item: Item, from: Location): string | undefined => {
+const heldInPlace = (
+  registry: Registry,
+  item: Item,
+  from: Location,
+  root: Location | undefined,
+): string | undefined => {
+  if (root?.kind === 'buried') {
+    return coreMessage(registry, 'tooFar');
+  }
   if (from.kind === 'work' || from.kind === 'pieceWork' || chargingBattery(from)) {
     return coreMessage(registry, 'inWork');
   }
@@ -262,6 +278,9 @@ const heldInPlace = (registry: Registry, item: Item, from: Location): string | u
   }
   if (from.kind === 'vehicle') {
     return coreMessage(registry, 'fittedToVehicle');
+  }
+  if (from.kind === 'cable') {
+    return coreMessage(registry, 'cablePluggedIn');
   }
   if (item.trap) {
     return coreMessage(registry, item.trap.state === 'armed' ? 'trapSet' : 'trapShut');
@@ -314,16 +333,134 @@ const validQuickbarOrigin = (target: TargetState): boolean => {
   }
 };
 
+const createPersonalInventory = (character: HandedCharacter) => ({
+  character,
+  hands: {} as Partial<Record<HandSide, Item>>,
+  worn: Object.create(null) as WornItems<Item>,
+  looted: new Map<string, number>(),
+  quickbarOrigins: new Map<number, TargetState>(),
+});
+
 export class Inventory {
   readonly registry: Registry;
-  readonly character: HandedCharacter;
   readonly factory: ItemFactory;
-  readonly hands: Partial<Record<HandSide, Item>> = {};
-  readonly worn: Partial<Record<WearSlot, Item>> = Object.create(null);
+  private personal: ReturnType<typeof createPersonalInventory>;
+  private readonly retiredCharacters: ReturnType<typeof createPersonalInventory>[] = [];
+  get character() {
+    return this.personal.character;
+  }
+  get hands() {
+    return this.personal.hands;
+  }
+  get worn() {
+    return this.personal.worn;
+  }
+  get looted() {
+    return this.personal.looted;
+  }
+  private get quickbarOrigins() {
+    return this.personal.quickbarOrigins;
+  }
   readonly piles = new Map<string, Pile>();
-  /** What's been taken out of furniture, by item type: the death screen's looting summary. */
-  readonly looted = new Map<string, number>();
-  private readonly quickbarOrigins = new Map<number, TargetState>();
+  readonly deadBodies = new Map<number, DeadBody>();
+  private readonly deadBodyOrigins = new Map<string, { pos: Vec3; id: number }>();
+  private nextDeadBodyId = 1;
+  simTimestamp: () => number = () => 0;
+  canReachDeadBody: (body: DeadBody) => boolean = () => true;
+  deadBodyProxy: (body: DeadBody) => import('./physics.ts').Body = () => {
+    throw new Error('Actor body search geometry is not bound');
+  };
+  deadBodySearchBody(record: DeadBody, blockSize: number) {
+    return 'figure' in record.look
+      ? humanBodySearchBox(this.registry, record.look.figure, record.body.pos, blockSize)
+      : this.deadBodyProxy(record);
+  }
+  downedBodyProxy: (actor: Actor) => import('./physics.ts').Body = (actor) => actor.body;
+
+  retireActor(actorId: number, actor: Actor): DeadBody {
+    const record = deadActor(
+      this.nextDeadBodyId,
+      actorId,
+      actor,
+      this.simTimestamp() + claimed(this.registry.inventory, 'player')!.deadBodies.rotSimSeconds,
+    );
+    this.nextDeadBodyId += 1;
+    this.deadBodies.set(record.id, record);
+    this.enforceBodyBudget();
+    this.version += 1;
+    return record;
+  }
+
+  authoredBodyAt(origin: Readonly<Vec3>): DeadBody | undefined {
+    const claim = this.deadBodyOrigins.get(origin.join(','));
+    return claim && this.deadBodies.get(claim.id);
+  }
+
+  markDeadBodySearched(id: number): void {
+    const record = this.deadBodies.get(id);
+    if (!record) {
+      throw new Error('Missing dead body');
+    }
+    if (!record.searched) {
+      record.searched = true;
+      this.version += 1;
+    }
+  }
+
+  rotDeadBodies(atSimTimestamp: number, drop: (item: Item, pos: Vec3) => void): void {
+    for (const [id, record] of this.deadBodies) {
+      if (atSimTimestamp < record.rotAtSimTimestamp) {
+        continue;
+      }
+      const items = [...Object.values(record.worn).filter((item): item is Item => item !== undefined), ...record.carry];
+      this.deadBodies.delete(id);
+      for (const slot of Object.keys(record.worn)) {
+        delete record.worn[slot];
+      }
+      record.carry.splice(0);
+      this.version += 1;
+      const pos = record.body.pos.map(Math.floor) as Vec3;
+      for (const item of items) {
+        drop(item, pos);
+      }
+    }
+  }
+
+  /**
+   * Over the budget the oldest bodies rot at once, so `rotDeadBodies` alone drops their kit. A deadline of zero marks
+   * them: a body's own rot is always later, and counting needs no clock, so restore and planning projections agree.
+   */
+  private enforceBodyBudget(): void {
+    const { capacity } = claimed(this.registry.inventory, 'player')!.deadBodies;
+    let lying = [...this.deadBodies.values()].filter((record) => record.rotAtSimTimestamp > 0).length;
+    for (const record of this.deadBodies.values()) {
+      if (lying <= capacity) {
+        return;
+      }
+      if (record.rotAtSimTimestamp > 0) {
+        record.rotAtSimTimestamp = 0;
+        lying -= 1;
+      }
+    }
+  }
+
+  purgeEmptyDeadBodies(): void {
+    if (!claimed(this.registry.inventory, 'player')!.deadBodies.removeWhenEmpty) {
+      return;
+    }
+    for (const [id, body] of this.deadBodies) {
+      if (!(body.carry.length > 0 || Object.values(body.worn).some(Boolean))) {
+        this.deadBodies.delete(id);
+        this.version += 1;
+      }
+    }
+  }
+
+  replaceCharacter(character: HandedCharacter): void {
+    this.retiredCharacters.push(this.personal);
+    this.personal = createPersonalInventory(character);
+    this.version += 1;
+  }
   readonly entities: BlockEntities;
   readonly vehicles = new VehicleInstances();
   /** Goes up on every change, so views know when to redraw. */
@@ -336,12 +473,25 @@ export class Inventory {
   canReachEntity: (entity: BlockEntity) => boolean = () => true;
   /** Whether a terrain cell is within reach; the game sets it from the player's position. */
   canReachCell: (cell: Readonly<Vec3>) => boolean = () => true;
+  cellDistance: (cell: Readonly<Vec3>) => number = () => 0;
   /** The world's say over repairing a damaged terrain cell; the game binds it to its world, so cell work refuses without it. */
   cellRepair: CellRepair | undefined;
   buried: () => boolean = () => false;
   worldPlacement: WorldPlacement | undefined;
   /** The world's say over clearing a rubble cell; the game binds it to its world, so cell work refuses without it. */
   rubble: RubbleClearing | undefined;
+  burial: import('./rubble.ts').Rubble | undefined;
+  /**
+   * Why kit of type `type` can't be seated now in slot `slot` of the part in `fittingId` of build `vehicleId`: a body
+   * stands where it would block, and a cell turned solid around a body would trap it. The game sets it, since it knows
+   * the bodies.
+   */
+  stowingInTheWay: (seating: {
+    readonly vehicleId: number;
+    readonly fittingId: string;
+    readonly slot: string;
+    readonly type: string;
+  }) => string | undefined = () => undefined;
   /** Where a pile put down in a block comes to rest, or undefined with nowhere to land; the game sets it. */
   landing: (pos: Vec3) => Vec3 | undefined = (pos) => pos;
   /** The block a drop is made from, at the player's feet; the game sets it. */
@@ -363,6 +513,9 @@ export class Inventory {
   snapshotState(foodAt?: number): Readonly<InventoryState> {
     return freezeSnapshot({
       nextItemUid: this.factory.next,
+      nextDeadBodyId: this.nextDeadBodyId,
+      deadBodies: [...this.deadBodies.values()].map((body) => snapshotDeadBody(body, foodAt)),
+      deadBodyOrigins: [...this.deadBodyOrigins.values()].map(({ pos, id }) => ({ pos: [...pos], id })),
       hands: Object.fromEntries(Object.entries(this.hands).map(([side, item]) => [side, snapshotItem(item!, foodAt)])),
       worn: Object.fromEntries(Object.entries(this.worn).map(([slot, item]) => [slot, snapshotItem(item!, foodAt)])),
       piles: [...this.piles.values()].map((pile) => ({
@@ -381,6 +534,8 @@ export class Inventory {
       character: this.character,
       vehicles: this.vehicles.snapshotState(),
     });
+    // A carry is not saved, and a plan has to meet each build where it is.
+    projected.vehicles.carryAs(this.vehicles);
     const foodAt = this.foodClock();
     projected.foodClock = () => foodAt;
     projected.foodRate = this.foodRate;
@@ -432,13 +587,18 @@ export class Inventory {
     entities?: BlockEntities,
     {
       character = DEFAULT_HANDED_CHARACTER,
-      vehicles: vehiclesState = { nextId: 1, instances: [], ended: [] },
-    }: { character?: HandedCharacter; vehicles?: VehicleInstancesState } = {},
+      vehicles: vehiclesState = { nextId: 1, instances: [], ended: [], unsettled: [] },
+      actors = [],
+    }: {
+      character?: HandedCharacter;
+      vehicles?: VehicleInstancesState;
+      actors?: readonly { id: number; actor: ActorState }[];
+    } = {},
   ): Inventory {
     if (!Number.isSafeInteger(state.nextItemUid) || state.nextItemUid < 1) {
       throw new Error('Invalid next item id');
     }
-    validateInventoryTree(registry, state, vehiclesState);
+    validateInventoryTree(registry, state, vehiclesState, actors);
     const restoredEntities = BlockEntities.restoreState(registry, state.entities);
     const inventory = new Inventory(
       registry,
@@ -447,6 +607,12 @@ export class Inventory {
       character,
     );
     inventory.vehicles.restoreState(registry, vehiclesState);
+    inventory.nextDeadBodyId = state.nextDeadBodyId;
+    Inventory.restoreBodyOrigins(state, inventory);
+    for (const body of state.deadBodies) {
+      inventory.deadBodies.set(body.id, restoreDeadBody(registry, body));
+    }
+    inventory.enforceBodyBudget();
     for (const [side, item] of Object.entries(state.hands)) {
       if (item) {
         inventory.hands[side as HandSide] = restoreItem(registry, item);
@@ -480,9 +646,25 @@ export class Inventory {
     character: HandedCharacter = DEFAULT_HANDED_CHARACTER,
   ) {
     this.registry = registry;
-    this.character = character;
+    this.personal = createPersonalInventory(character);
     this.factory = factory;
     this.entities = entities;
+  }
+
+  private static restoreBodyOrigins(state: InventoryState, inventory: Inventory) {
+    for (const { pos, id } of state.deadBodyOrigins) {
+      if (
+        pos.length !== 3 ||
+        !pos.every(Number.isFinite) ||
+        !Number.isSafeInteger(id) ||
+        id < 1 ||
+        id >= state.nextDeadBodyId ||
+        inventory.deadBodyOrigins.has(pos.join(','))
+      ) {
+        throw new Error('Invalid authored body origin');
+      }
+      inventory.deadBodyOrigins.set(pos.join(','), { pos: [...pos], id });
+    }
   }
 
   /**
@@ -497,8 +679,15 @@ export class Inventory {
     }
     const vehicle = this.vehicles.get(vehicleId)!;
     const item = this.itemByUid(itemUid)!;
+    // The work placement says where a part goes; what it is wired to is the site's own, so a refit keeps its drive link.
+    const drive = vehicle.sites.find(({ id }) => id === fittingId)?.drive;
     return kind === 'install'
-      ? this.installVehiclePart(vehicle, { id: fittingId, ...copyVehicleWorkPlacement(placement) }, item, vehicleId)
+      ? this.installVehiclePart(
+          vehicle,
+          { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(drive ? { drive } : {}) },
+          item,
+          vehicleId,
+        )
       : this.removeVehiclePart(vehicle, item, request);
   }
 
@@ -577,12 +766,55 @@ export class Inventory {
   }
 
   /**
+   * Plugs a loose cable into the powered piece it is paid out from. Its source is admitted as a fitting's is, so a
+   * refusal changes nothing; the power rules that admit the piece are its caller's (`src/core/sitePower.ts`,
+   * `SitePower.payOutCable`).
+   */
+  plugCable(entity: BlockEntity, item: Item): string | undefined {
+    const held = this.fittingSourceRefusal(item);
+    if (held) {
+      return held;
+    }
+    this.remove(this.locate(item)!);
+    this.quickbarOrigins.delete(item.uid);
+    this.entities.plugCable(entity, item);
+    this.version += 1;
+    return undefined;
+  }
+
+  /** Takes a cable out of the piece it was paid out from into `output`, admitted before either owner changes. */
+  unplugCable(entity: BlockEntity, uid: number, output: Target): string | undefined {
+    const cable = entity.cables?.find(({ item }) => item.uid === uid);
+    if (!cable) {
+      return coreMessage(this.registry, 'gone');
+    }
+    const placement = this.planAdd(cable.item, output);
+    if (!placement.ok) {
+      return placement.reason;
+    }
+    this.settleFood(cable.item, this.locate(cable.item));
+    const unplugged = this.entities.unplugCable(entity, uid);
+    if (placement.merge) {
+      this.mergeStack(placement.merge, unplugged);
+    } else {
+      this.put(unplugged, output, placement.at);
+    }
+    this.version += 1;
+    return undefined;
+  }
+
+  /**
    * Why an item can't leave where it is to be fitted into a vehicle site or a housing slot. Asked before the
    * receiving owner publishes it, since only an item its owner lets go of can then leave through `remove`.
    */
-  fittingSourceRefusal(item: Item): string | undefined {
-    const from = this.locate(item);
-    return from ? heldInPlace(this.registry, item, from) : coreMessage(this.registry, 'gone');
+  fittingSourceRefusal(
+    item: Item,
+    lookup: (item: Item) => Location | undefined = (owned) => this.locate(owned),
+  ): string | undefined {
+    const from = lookup(item);
+    return from
+      ? heldInPlace(this.registry, item, from, this.rootOf(from, lookup))
+      : coreMessage(this.registry, 'gone');
   }
 
   /** Engine validation text names internals, so a rejected build is refused with the operation's content line. */
@@ -745,30 +977,57 @@ export class Inventory {
     if (!(site?.service || part.addon)) {
       return coreMessage(this.registry, 'partDoesNotFit');
     }
+    return this.fitsAmongParts(vehicle, target, item, site?.drive)
+      ? undefined
+      : coreMessage(this.registry, 'partDoesNotFit');
+  }
+
+  /**
+   * Whether `item` fits at `target` beside the build's other parts: clear of their cargo spaces, and able to carry the
+   * drive link `drive` its site is wired with and the links of the sites it feeds, as `vehicleTransfer` fits it.
+   */
+  private fitsAmongParts(
+    vehicle: VehicleInstance,
+    target: VehicleWorkTarget,
+    item: Item,
+    drive: VehicleInstance['sites'][number]['drive'],
+  ): boolean {
     const present = vehicle.fittings
-      .filter(({ item: owned }) => owned.uid !== itemUid)
+      .filter(({ item: owned }) => owned.uid !== item.uid)
       .map((entry) =>
         placeFitting(this.registry, {
           id: entry.id,
           ...copyVehicleWorkPlacement(entry),
+          ...(entry.drive ? { drive: entry.drive } : {}),
           part: entry.item.type,
           ...(entry.item.cargo ? { cargo: [...entry.item.cargo] } : {}),
         }),
       );
     const candidate = placeFitting(this.registry, {
       ...target,
+      ...(drive ? { drive } : {}),
       part: item.type,
       ...(item.cargo ? { cargo: [...item.cargo] } : {}),
     });
-    return fitIssue(present, candidate, claimed(this.registry.inventory, 'player')!.cellMetres)
-      ? coreMessage(this.registry, 'partDoesNotFit')
-      : undefined;
+    return (
+      !fitIssue(present, candidate, claimed(this.registry.inventory, 'player')!.cellMetres) &&
+      admitDrive(vehicle.sites, [...present, candidate]).ok
+    );
   }
 
   registerVehicle(
     spec: Pick<VehicleInstance, 'placementKey' | 'origin' | 'facing'> & { readonly blueprint: string },
     absent: readonly string[] = [],
-    wear: Readonly<Record<string, number>> = {},
+    {
+      wear = {},
+      liquids = {},
+      open = [],
+    }: {
+      readonly wear?: Readonly<Record<string, number>>;
+      readonly liquids?: Readonly<Record<string, LiquidAmount>>;
+      /** Fittings whose parts stand open. */
+      readonly open?: readonly string[];
+    } = {},
   ): number {
     const existing = this.vehicles.idForPlacementKey(spec.placementKey);
     if (existing !== undefined) {
@@ -795,8 +1054,12 @@ export class Inventory {
           if (worn !== undefined) {
             item.condition = 1 - worn;
           }
-          this.stowLoadOut(item, fitting.stowed ?? {});
-          return { ...copyVehiclePlacement(fitting), item };
+          const held = liquids[fitting.id];
+          if (held !== undefined) {
+            item.liquidContents = { kind: 'filled', ...held };
+          }
+          this.stowLoadOut(item, fitting, spec.placementKey);
+          return { ...copyVehiclePlacement(fitting), ...(open.includes(fitting.id) && { open: true as const }), item };
         }),
     };
     const vehicleId = this.vehicles.add(this.registry, vehicle);
@@ -804,29 +1067,59 @@ export class Inventory {
     return vehicleId;
   }
 
-  /** A factory load-out is required stock, so a slot that will not seat its item throws. */
-  private stowLoadOut(owner: Item, stowed: Readonly<Record<string, string>>): void {
+  /**
+   * A factory load-out is required stock, so a slot that will not seat its item throws. A stowed vessel's fill is drawn
+   * from the world seed and its vehicle's, fitting's and slot's identity, so a world always builds the same load-out.
+   */
+  private stowLoadOut(
+    owner: Item,
+    { id, stowed = {}, stowedFill = {} }: VehicleFittingDef,
+    placementKey: string,
+  ): void {
     const pockets = defOf(this.registry, owner.type).container?.pockets ?? [];
     for (const [slot, type] of Object.entries(stowed)) {
       const pocket = pockets.findIndex((spec) => spec.slot === slot);
-      if (pocket < 0 || !this.add(this.factory.create(this.registry, type), { kind: 'pocket', owner, pocket })) {
+      const item = this.factory.create(this.registry, type);
+      const spread = stowedFill[slot];
+      if (spread !== undefined) {
+        drawInitialFill(
+          this.registry,
+          item,
+          spread,
+          Rng.stream(this.worldSeed(), loadOutFillStreamId(placementKey, id, slot)),
+        );
+      }
+      if (pocket < 0 || !this.add(item, { kind: 'pocket', owner, pocket })) {
         throw new Error(`"${owner.type}" slot "${slot}" does not seat its load-out "${type}"`);
       }
     }
   }
 
-  /**
-   * Adds a piece of furniture with the items worldgen rolled for it, filling its
-   * pockets in order; a rolled item that doesn't fit is left out, but the first
-   * `fixedCount` items are required stock and throw instead. Returns undefined if
-   * it's already there.
-   */
+  private worldSeed(): number {
+    const { seed } = this.entities;
+    if (seed === undefined) {
+      throw new Error('A drawn load-out fill needs a world seed; give these block entities one');
+    }
+    return seed;
+  }
+
+  /** Required stock must fit rather than silently losing an authored item; origin claims prevent re-seeding. */
   furnish(
     spec: Parameters<BlockEntities['add']>[0],
     loot: readonly Rolled[] = [],
     surfaceLoot: readonly Rolled[] = [],
     fixedCount = 0,
   ): BlockEntity | undefined {
+    const authored = this.registry.furniture.get(spec.type)?.corpse;
+    if (authored) {
+      const originKey = spec.pos.join(',');
+      if (this.deadBodyOrigins.has(originKey)) {
+        return undefined;
+      }
+      this.deadBodyOrigins.set(originKey, { pos: [...spec.pos], id: this.nextDeadBodyId });
+      this.furnishDeadBody(authored, spec, loot, surfaceLoot);
+      return undefined;
+    }
     const entity = this.entities.add(spec);
     if (!entity) {
       return undefined;
@@ -849,13 +1142,63 @@ export class Inventory {
     return entity;
   }
 
+  private furnishDeadBody(
+    authored: { figure: string; worn: string[] },
+    spec: EntitySpec,
+    loot: readonly Rolled[],
+    surfaceLoot: readonly Rolled[],
+  ) {
+    const worn: WornItems<Item> = {};
+    for (const type of authored.worn) {
+      const item = this.create(type);
+      const slot = wornSlotOf(this.registry, item);
+      if (!slot || wornOccupancyIssue(this.registry, slot, item) || worn[slot]) {
+        throw new Error('Invalid authored body wear');
+      }
+      worn[slot] = item;
+    }
+    const facing = { n: [0, 0, -1], e: [1, 0, 0], s: [0, 0, 1], w: [-1, 0, 0] }[spec.facing] as Vec3;
+    const record: DeadBody = {
+      id: this.nextDeadBodyId,
+      rotAtSimTimestamp: claimed(this.registry.inventory, 'player')!.deadBodies.rotSimSeconds,
+      look: { figure: authored.figure, type: spec.type },
+      body: {
+        pos: authoredBodyPos(spec),
+        vel: [0, 0, 0],
+        ...humanBodyDimensions(1),
+        onGround: false,
+      },
+      facing,
+      wounds: {},
+      severed: [],
+      carved: [],
+      worn,
+      carry: [],
+      searched: false,
+    };
+    this.nextDeadBodyId += 1;
+    this.deadBodies.set(record.id, record);
+    for (const rolled of [...loot, ...surfaceLoot]) {
+      const item = this.createRolled(rolled);
+      const stored = Object.values(worn).some(
+        (owner) =>
+          owner && (owner.pockets ?? []).some((_, pocket) => this.add(item, { kind: 'pocket', owner, pocket })),
+      );
+      if (!stored) {
+        record.carry.push(item);
+      }
+    }
+    this.enforceBodyBudget();
+    this.version += 1;
+  }
+
   /** Places a worldgen furniture spawn whole: its piece, its loot and its starting wear. */
   furnishSpawn({ spec, loot, surfaceLoot, fixedCount, wear }: FurnitureSpawn): BlockEntity | undefined {
     const entity = this.furnish(spec, loot, surfaceLoot, fixedCount);
     if (entity && wear !== undefined) {
       if (wear === 1) {
         // A fixture starts at a retained ruin, not at a new destruction event that releases its internals.
-        this.entities.bash(entity, this.entities.defOf(entity).breach.durability);
+        this.entities.ruin(entity);
       } else {
         this.entities.wear(entity, wear);
       }
@@ -901,14 +1244,20 @@ export class Inventory {
       item.slots![slot]!.cartridges = [...rounds];
     }
     if (charge !== undefined) {
-      for (const battery of [item, ...Object.values(item.slots ?? {})]) {
-        const capacity = defOf(this.registry, battery.type).battery?.capacity;
+      for (const consumable of [item, ...Object.values(item.slots ?? {})]) {
+        const capacity = defOf(this.registry, consumable.type).consumable?.capacity;
         if (capacity !== undefined) {
-          battery.charges = charge * capacity;
+          consumable.charges = charge * capacity;
         }
       }
     }
     return item;
+  }
+
+  actorItems: () => Iterable<readonly [number, Pick<Actor, 'worn' | 'carry'>]> = () => [];
+
+  validateActorItems(actors: readonly { id: number; actor: ActorState }[]): void {
+    validateInventoryTree(this.registry, this.snapshotState(), this.vehicles.snapshotState(), actors);
   }
 
   /** The sole live item-tree projection; callers hold UIDs, not ownership caches. */
@@ -918,6 +1267,8 @@ export class Inventory {
       yield* itemRoots<Item, Pile, BlockEntity>({
         hands: inventory.hands,
         worn: inventory.worn,
+        actors: inventory.actorItems(),
+        bodies: inventory.deadBodies,
         get piles() {
           return inventory.piles.values();
         },
@@ -925,9 +1276,18 @@ export class Inventory {
           return inventory.entities.records;
         },
         vehicles: inventory.vehicles.records,
+        buried: inventory.burial?.itemRoots ?? [],
       });
     }
     return walkItemTree(roots());
+  }
+
+  /** Items in hand or worn, with what they carry: the ones a tool job can use, in definition-id order so the pick is stable. */
+  carriedTools(): Item[] {
+    return [...this.items()]
+      .filter(({ path }) => path.startsWith('inventory.hands.') || path.startsWith('inventory.worn.'))
+      .map(({ item }) => item)
+      .sort((a, b) => compareCodeUnits(a.type, b.type));
   }
 
   itemByUid(uid: number): Item | undefined {
@@ -987,6 +1347,13 @@ export class Inventory {
           pocket: location.pocket,
           ...(spotOf(location) ? { at: spotOf(location)! } : {}),
         };
+      case 'bodyWorn':
+      case 'bodyCarry':
+      case 'actorWorn':
+      case 'actorCarry':
+        throw new Error('Body equipment has no receiving target');
+      case 'buried':
+        throw new Error('Buried items have no handling target');
       case 'work':
         throw new Error('Work inputs have no independent target');
       case 'pieceWork':
@@ -995,6 +1362,8 @@ export class Inventory {
       case 'vehicle':
       case 'housing':
         throw new Error('A fitted item has no independent target');
+      case 'cable':
+        throw new Error('A laid cable has no independent target');
       default:
         throw new Error(`Unknown location kind ${String((location as { kind: string }).kind)}`);
     }
@@ -1145,10 +1514,13 @@ export class Inventory {
   }
 
   /** The top-level place a nested location belongs to; undefined when its owner is in no place. */
-  private rootOf(location: Location): Location | undefined {
+  private rootOf(
+    location: Location,
+    lookup: (item: Item) => Location | undefined = (owned) => this.locate(owned),
+  ): Location | undefined {
     let at: Location | undefined = location;
     while (at && (at.kind === 'pocket' || at.kind === 'slot' || at.kind === 'work')) {
-      at = this.locate(at.owner);
+      at = lookup(at.owner);
     }
     return at;
   }
@@ -1261,7 +1633,7 @@ export class Inventory {
     if (!this.reachable(place)) {
       return 'unreachable';
     }
-    if (heldInPlace(this.registry, item, at) || this.accessRefusal(place, undefined)) {
+    if (heldInPlace(this.registry, item, at, this.rootOf(at)) || this.accessRefusal(place, undefined)) {
       return 'inaccessible';
     }
     return undefined;
@@ -1492,7 +1864,7 @@ export class Inventory {
     if (!from) {
       return coreRefusal(this.registry, 'gone');
     }
-    const held = heldInPlace(this.registry, item, from);
+    const held = heldInPlace(this.registry, item, from, this.rootOf(from));
     if (held) {
       return refuse(held);
     }
@@ -1545,15 +1917,17 @@ export class Inventory {
     if (plan.swap) {
       return this.moveSwap({ item, otherItem: plan.swap, from, target, plan });
     }
-    const origin =
-      from.kind === 'hand' ? this.quickbarOrigins.get(item.uid) : this.targetState(this.targetForLocation(from));
+    const origin = this.quickbarOriginOf(item, from);
     let moving = item;
     if (count < item.count) {
       moving = this.split(item, count, from);
     } else {
       this.remove(from);
     }
-    if (from.kind === 'furniture' && target.kind !== 'furniture') {
+    if (
+      (from.kind === 'furniture' || from.kind === 'bodyWorn' || from.kind === 'bodyCarry') &&
+      target.kind !== 'furniture'
+    ) {
       this.countLooted(moving);
     }
     this.version += 1;
@@ -1650,9 +2024,6 @@ export class Inventory {
     if (!(recipe && validWorldDestination(plan.destination, recipe))) {
       return false;
     }
-    if (plan.destination && (!this.worldPlacement || this.worldPlacement.refusal(recipe, plan.destination))) {
-      return false;
-    }
     if (repair && !this.validRepairPlan(plan, repair)) {
       return false;
     }
@@ -1693,14 +2064,8 @@ export class Inventory {
       );
     }
     if (repair.target.kind === 'cell') {
-      // A damaged cell holds no work item, so nothing reserves it: the world's say over the pinned damage episode and
-      // reach gate the job directly.
-      return Boolean(
-        this.cellRepair?.refusal(repair.target.cell, repair.target.epoch, recipe.repair?.block, {
-          amount: repair.amount,
-          ceiling: repairCeiling(this.registry, recipe),
-        }) === undefined && this.canReachCell(repair.target.cell),
-      );
+      // Craft admission has the world's one answer; escrow validates only its own references.
+      return Boolean(this.cellRepair && recipe.repair?.block);
     }
     const target = this.itemByUid(repair.target.uid);
     return Boolean(
@@ -1751,13 +2116,10 @@ export class Inventory {
     );
   }
 
-  /** Ownership only: the cell holds no work item, so the world's say over the pinned episode and reach gate the job. */
+  /** Admission has already asked the world; escrow owns references, not a second reach or episode check. */
   private validCellDisassemblyPlan(plan: CellDisassemblyPlan): boolean {
     return Boolean(
-      this.rubble &&
-        this.rubble.standing(plan.cell) === plan.block &&
-        this.rubble.refusal(plan.cell, plan.epoch) === undefined &&
-        this.canReachCell(plan.cell),
+      this.rubble && this.registry.blockIds.has(plan.block) && Number.isSafeInteger(plan.epoch) && plan.epoch > 0,
     );
   }
 
@@ -2277,7 +2639,10 @@ export class Inventory {
       ? this.worldPlacement.place(this.registry.recipes.get(payload.recipe)!, payload.destination, work)
       : 'Missing world placement owner';
     if (refusal) {
-      throw new Error(refusal);
+      if (typeof refusal === 'string') {
+        throw new Error(refusal);
+      }
+      throw new RefusalError(refusal);
     }
   }
 
@@ -2401,6 +2766,14 @@ export class Inventory {
 
   placeOf(location: Location): Place | undefined {
     switch (location.kind) {
+      case 'bodyWorn':
+      case 'bodyCarry':
+        return { kind: 'deadBody', body: this.deadBodies.get(location.bodyId)! };
+      case 'actorWorn':
+      case 'actorCarry':
+        return { kind: 'actor', actorId: location.actorId };
+      case 'buried':
+        return { kind: 'buried', cell: location.cell };
       case 'vehicle':
         return {
           kind: 'vehicle',
@@ -2413,6 +2786,7 @@ export class Inventory {
       case 'furniture':
       case 'pieceWork':
       case 'housing':
+      case 'cable':
         return { kind: 'furniture', entity: location.entity };
       case 'work':
       case 'slot':
@@ -2447,6 +2821,7 @@ export class Inventory {
         case 'hand':
           return 0;
         case 'worn':
+        case 'bodyWorn':
           return weights.wearSimSeconds;
         case 'pocket':
           return this.pocketHandling(from.owner, from.pocket) + perCell;
@@ -2533,6 +2908,14 @@ export class Inventory {
     if (!place) {
       return true;
     }
+    if (place.kind === 'buried' || place.kind === 'actor') {
+      return false;
+    }
+    if (place.kind === 'deadBody') {
+      return (
+        this.deadBodies.get(place.body.id) === place.body && place.body.searched && this.canReachDeadBody(place.body)
+      );
+    }
     if (place.kind === 'vehicle') {
       return this.canReachVehicle(place.vehicleId);
     }
@@ -2553,7 +2936,11 @@ export class Inventory {
   }
 
   private searched(place: Place | undefined): boolean {
-    return place?.kind !== 'furniture' || place.entity.searched;
+    return (
+      place?.kind !== 'actor' &&
+      (place?.kind !== 'deadBody' || place.body?.searched) &&
+      (place?.kind !== 'furniture' || place.entity.searched)
+    );
   }
 
   private shutAway(place: Place | undefined): boolean {
@@ -2610,7 +2997,7 @@ export class Inventory {
           return coreRefusal(this.registry, 'insideItself');
         }
         if (!this.locate(target.owner)) {
-          return coreRefusal(this.registry, 'cantReach');
+          return coreRefusal(this.registry, 'outOfReach');
         }
         return this.storagePlacement(item, count, this.layoutOf(target), target);
       }
@@ -2640,7 +3027,12 @@ export class Inventory {
 
   private planSwap(item: Item, target: Target, count: number, from: Location): { swap: Item; at?: Spot } | undefined {
     // A batch's reserved spot taken meanwhile fails the move; only a spot the player chose asks for a swap.
-    if (count !== item.count || ('reserved' in target && target.reserved)) {
+    if (
+      from.kind === 'bodyWorn' ||
+      from.kind === 'bodyCarry' ||
+      count !== item.count ||
+      ('reserved' in target && target.reserved)
+    ) {
       return undefined;
     }
     const otherItem = this.itemAtTarget(target, item);
@@ -2711,6 +3103,9 @@ export class Inventory {
       from.kind === 'slot' ||
       from.kind === 'vehicle' ||
       from.kind === 'housing' ||
+      from.kind === 'cable' ||
+      source.kind === 'bodyWorn' ||
+      source.kind === 'bodyCarry' ||
       chargingBattery(from)
     ) {
       return false;
@@ -2870,6 +3265,9 @@ export class Inventory {
   }
 
   private quickbarOriginOf(item: Item, from: Location): TargetState | undefined {
+    if (from.kind === 'bodyWorn' || from.kind === 'bodyCarry') {
+      return undefined;
+    }
     if (from.kind === 'hand') {
       return this.quickbarOrigins.get(item.uid);
     }
@@ -2877,7 +3275,10 @@ export class Inventory {
   }
 
   private countSwapLoot(item: Item, from: Location, target: Target): void {
-    if (from.kind === 'furniture' && target.kind !== 'furniture') {
+    if (
+      (from.kind === 'furniture' || from.kind === 'bodyWorn' || from.kind === 'bodyCarry') &&
+      target.kind !== 'furniture'
+    ) {
       this.countLooted(item);
     }
   }
@@ -3012,7 +3413,11 @@ export class Inventory {
       { type: item.type, count },
       inside,
     );
-    return refusal && coreMessage(this.registry, refusal);
+    if (refusal) {
+      return coreMessage(this.registry, refusal);
+    }
+    const fitted = this.vehicles.fittingOf(target.owner);
+    return fitted && this.stowingInTheWay({ ...fitted, slot, type: item.type });
   }
 
   /** `leaving` are items the placement takes out of this container, so their count no longer holds a place. */
@@ -3241,6 +3646,10 @@ export class Inventory {
       }
     }
     item.type = type;
+    const at = this.locate(item);
+    if (at?.kind === 'pocket') {
+      this.slotChanged(at.owner, at.pocket);
+    }
     this.version += 1;
   }
 
@@ -3254,10 +3663,15 @@ export class Inventory {
       at.kind === 'slot' ||
       at.kind === 'vehicle' ||
       at.kind === 'housing' ||
+      at.kind === 'cable' ||
       chargingBattery(at) ||
       count > item.count
     ) {
       return false;
+    }
+    const root = this.rootOf(at);
+    if (root?.kind === 'buried' && (at.kind !== 'buried' || count < item.count)) {
+      this.burial!.contentsChanged(root.cell);
     }
     if (count < item.count) {
       item.count -= count;
@@ -3286,6 +3700,12 @@ export class Inventory {
     if (from.kind === 'pieceWork') {
       return from.entity.work;
     }
+    if (from.kind === 'bodyWorn') {
+      return this.deadBodies.get(from.bodyId)?.worn[from.slot];
+    }
+    if (from.kind === 'bodyCarry') {
+      return this.deadBodies.get(from.bodyId)?.carry[from.index];
+    }
     return from.kind === 'worn' ? this.worn[from.slot] : undefined;
   }
 
@@ -3295,6 +3715,9 @@ export class Inventory {
       this.settleFood(leaving, from);
     }
     switch (from.kind) {
+      case 'buried':
+        this.burial!.consume(from.cell, from.placed);
+        return;
       case 'hand':
         delete this.hands[from.side];
         return;
@@ -3304,6 +3727,7 @@ export class Inventory {
       case 'pocket': {
         const grid = from.owner.pockets![from.pocket]!;
         grid.splice(grid.indexOf(from.placed), 1);
+        this.slotChanged(from.owner, from.pocket);
         return;
       }
       case 'furniture': {
@@ -3315,12 +3739,23 @@ export class Inventory {
       case 'pieceWork':
         this.entities.hostWork(from.entity, undefined);
         return;
+      case 'bodyWorn':
+        delete this.deadBodies.get(from.bodyId)!.worn[from.slot];
+        return;
+      case 'bodyCarry':
+        this.deadBodies.get(from.bodyId)!.carry.splice(from.index, 1);
+        return;
+      case 'actorWorn':
+      case 'actorCarry':
+        throw new Error('Live actor equipment cannot be removed');
       case 'work':
         throw new Error('Craft inputs are owned by the work item');
       case 'vehicle':
         throw new Error('A fitted part is owned by its vehicle');
       case 'housing':
         throw new Error('A housed part is owned by its housing');
+      case 'cable':
+        throw new Error('A laid cable is owned by its piece');
       case 'slot':
         throw new Error('A fitted item is owned by its firearm');
       default:
@@ -3328,6 +3763,13 @@ export class Inventory {
         if (from.pile.items.length === 0) {
           this.piles.delete(pileKey(from.pile.pos));
         }
+    }
+  }
+
+  /** Tells the vehicles when a stowage slot changed, since the kit in a fitted part's slot blocks with its build. */
+  private slotChanged(owner: Item, pocket: number): void {
+    if (defOf(this.registry, owner.type).container?.pockets[pocket]?.slot !== undefined) {
+      this.vehicles.restowed(owner);
     }
   }
 
@@ -3346,6 +3788,7 @@ export class Inventory {
         return;
       case 'pocket':
         target.owner.pockets![target.pocket]!.push({ item, ...spot });
+        this.slotChanged(target.owner, target.pocket);
         return;
       case 'furniture':
         target.entity.pockets![target.pocket]!.push({ item, ...spot });
@@ -3454,22 +3897,35 @@ const validateWorkHosting = (state: InventoryState, tree: readonly { item: ItemS
   }
 };
 
-const validateWornState = (registry: Registry, worn: InventoryState['worn']): void => {
-  for (const [slot, item] of Object.entries(worn)) {
-    if (!registry.wearSlots.has(slot)) {
-      throw new Error(`Invalid worn slot "${slot}": unknown wear slot`);
-    }
-    const issue = item && wornOccupancyIssue(registry, slot, item);
-    if (issue) {
-      throw new Error(`Invalid worn slot "${slot}": ${issue}`);
-    }
+const validateActorWornState = (registry: Registry, actor: ActorState): void => {
+  if (!Array.isArray(actor.carry)) {
+    throw new Error('Missing actor carry ownership');
+  }
+  if (actor.outfit !== undefined && !registry.actorOutfits.has(actor.outfit)) {
+    throw new Error(`Missing actor outfit ${actor.outfit}`);
+  }
+  if (!actor.worn || typeof actor.worn !== 'object' || Array.isArray(actor.worn)) {
+    throw new Error('Missing actor worn ownership');
+  }
+  validateWornState(registry, actor.worn);
+  if (Object.values(actor.worn).some(Boolean) && registry.actors.get(actor.type)?.model !== 'humanoid') {
+    throw new Error('Only humanoid actors may own worn items');
   }
 };
 
-const validateInventoryTree = (registry: Registry, state: InventoryState, vehicles: VehicleInstancesState): void => {
+const validateInventoryTree = (
+  registry: Registry,
+  state: InventoryState,
+  vehicles: VehicleInstancesState,
+  actors: readonly { id: number; actor: ActorState }[] = [],
+): void => {
   validateWornState(registry, state.worn);
-  itemIds(savedItemTree(state, vehicles), state.nextItemUid);
-  const tree = [...savedItemTree(state, vehicles)];
+  validateDeadBodies(state, registry);
+  for (const { actor } of actors) {
+    validateActorWornState(registry, actor);
+  }
+  itemIds(savedItemTree(state, vehicles, undefined, { actors }), state.nextItemUid);
+  const tree = [...savedItemTree(state, vehicles, undefined, { actors })];
   validateRepairTargets(registry, tree);
   validateWorkHosting(state, tree);
   const grid = (placed: readonly PlacedState[], size: GridSize) => {
@@ -3592,7 +4048,7 @@ const validateCraftLiquidDraws = (
   registry: Registry,
   work: Extract<NonNullable<ItemState['work']>, { kind: 'craft' }>,
 ) => {
-  const recipe = registry.recipes.get(work.recipe)!;
+  const recipe = recipeForDestination(registry.recipes.get(work.recipe)!, work.destination);
   const liquidGroups = new Map<number, NonNullable<typeof work.liquids>[number]>();
   const perUnit = new Map<string, number>();
   for (const draw of work.liquids ?? []) {
@@ -3660,7 +4116,8 @@ const validateCraftWorkItem = (
   registry: Registry,
   work: Extract<NonNullable<ItemState['work']>, { kind: 'craft' }>,
 ): void => {
-  const recipe = registry.recipes.get(work.recipe);
+  const sourceRecipe = registry.recipes.get(work.recipe);
+  const recipe = sourceRecipe && recipeForDestination(sourceRecipe, work.destination);
   if (
     !(recipe && validWorldDestination(work.destination, recipe)) ||
     (recipe.kind === 'repair') !== (work.repairTarget !== undefined && work.repairAmount !== undefined) ||
@@ -3883,3 +4340,17 @@ export const describeTarget = (inventory: Inventory, target: Target): string => 
       return coreLabel(inventory.registry, 'toFloor');
   }
 };
+
+function validateDeadBodies(state: InventoryState, registry: Registry) {
+  const bodyIds = new Set<number>();
+  for (const body of state.deadBodies) {
+    if (bodyIds.has(body.id)) {
+      throw new Error('Duplicate dead body id');
+    }
+    bodyIds.add(body.id);
+    restoreDeadBody(registry, body);
+  }
+  if (!Number.isSafeInteger(state.nextDeadBodyId) || state.nextDeadBodyId <= Math.max(0, ...bodyIds)) {
+    throw new Error('Invalid dead body allocator');
+  }
+}

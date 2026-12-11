@@ -1,8 +1,10 @@
 import type { FencePostDefs } from '../core/fencePosts.ts';
 import type { MeshData } from '../core/mesher.ts';
 import type { Neighbourhood } from '../core/meshInput.ts';
+import type { RampRead } from '../core/rampSurface.ts';
 import type { SkySnapshot } from '../core/skySnapshot.ts';
 import type { SkyResult } from '../core/skyTransport.ts';
+import type { StrutShape } from '../core/strutShape.ts';
 import type { WireMeshes } from '../core/wireMesh.ts';
 
 /** The block tables a mesher keeps for every chunk it meshes. */
@@ -12,10 +14,13 @@ export interface MesherInit {
   patterns: Uint8Array;
   weatherable: Uint8Array;
   wireMeshes: WireMeshes;
+  struts?: readonly (StrutShape | undefined)[];
   liquids: Uint8Array;
   fencePosts: FencePostDefs;
   /** 1 per block id that darkens wide occlusion. */
   occluders: Uint8Array;
+  /** Each block's solidity and ramp length by id; without them the mesher draws every rise as a step. */
+  rampBlocks?: RampRead['blocks'];
 }
 
 /**
@@ -29,6 +34,8 @@ export interface SentNeighbourhood {
   /** Ordered by `neighbourIndex`. */
   readonly chunks: readonly SentChunk[];
   readonly onFloor: boolean;
+  /** Sent whole with every request, unlike `chunks`: they are few, and a mark changes in the same edit as a block. */
+  readonly playerWork: NonNullable<Neighbourhood['playerWork']>;
   /** Chunk keys whose blocks the mesher stops keeping, before it reads `chunks`. */
   readonly dropped: readonly string[];
 }
@@ -39,6 +46,8 @@ export interface MeshRequest {
   key: string;
   version: number;
   neighbourhood: SentNeighbourhood;
+  /** Draws eased slopes with the init's ramp table, so they can be turned on and off without a new init. */
+  slopes?: true;
 }
 
 /** A mesh request as its mesher reads it, with every neighbour's blocks in hand. */

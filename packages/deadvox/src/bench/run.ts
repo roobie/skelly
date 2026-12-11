@@ -21,15 +21,17 @@ import {
   reachTuning,
   Simulation,
   type StorageStats,
+  standingChestMetres,
   storageStats,
   worldGravity,
 } from '@skelly/engine/sim';
 import { skyAt } from '@skelly/engine/sky';
 import type { StreamerStats } from '@skelly/engine/world';
-import { type Body, siteGenerationOf } from '@skelly/engine/world';
+import { BLOCK_SIZE, type Body, siteGenerationOf } from '@skelly/engine/world';
 import type { RenderedEngine } from '@skelly/presentation/play';
 import { applySky, flashlightDaylightScale, MobActorMeshes } from '@skelly/presentation/render';
-import type { HashState } from '../hashState.ts';
+import { reloadPage, replacePage } from '@skelly/presentation/ui';
+import { type HashState, writeHash } from '../hashState.ts';
 import { pageUrl, replacePageUrl } from '../pageUrl.ts';
 import { linkStartMod } from '../product/page.ts';
 import { ragdollConfig } from '../product/ragdoll.ts';
@@ -45,6 +47,7 @@ import {
   parsePlan,
   parseShamblerCounts,
   type RunResult,
+  rampCostPlan,
   saveRecord,
 } from './plan.ts';
 import { applyBenchWeathering, benchDraw } from './post.ts';
@@ -78,9 +81,23 @@ type Phase = 'load' | 'settle' | 'look' | 'render' | 'jog' | 'sprint';
 const parseBenchShamblers = (values: readonly number[]): number[] | undefined =>
   values.length === 1 && values[0] === 0 ? [0] : parseShamblerCounts(values);
 
-/** The world bench's run settings and seed, from the hash; its world is the run's start (`benchStartConfig`). */
-export const benchRunFromUrl = (hash: HashState): BenchRun => {
-  const plan = parsePlan(hash.plan ?? []) ?? [...DEFAULT_PLAN];
+/**
+ * The hash's plan, else the default. A slope-cost run (hash `rampCost`) without a plan measures the game's own block
+ * size at `viewRadiusM` alone, since the slope cost players pay is the one at the view radius they get.
+ */
+const planFromUrl = (hash: HashState, viewRadiusM: number): BenchConfig[] => {
+  const written = parsePlan(hash.plan ?? []);
+  return hash.rampCost === true
+    ? rampCostPlan(written ?? [{ blockSize: BLOCK_SIZE, radiusM: viewRadiusM }])
+    : (written ?? [...DEFAULT_PLAN]);
+};
+
+/**
+ * The world bench's run settings and seed, from the hash; its world is the run's start (`benchStartConfig`), and
+ * `viewRadiusM` is the content's view radius.
+ */
+export const benchRunFromUrl = (hash: HashState, viewRadiusM: number): BenchRun => {
+  const plan = planFromUrl(hash, viewRadiusM);
   const index = hash.i ?? 0;
   const shamblerValues = parseBenchShamblers(hash.shamblers ?? [0]);
   return {
@@ -132,11 +149,21 @@ export const benchHref = (content: StartupContent, name: keyof typeof BENCH_WORK
   return `?${new URLSearchParams({ bench, 'start-mod': startMod })}`;
 };
 
+/**
+ * The game page's link that measures what ground slopes cost. It runs the world benchmark's workload, not the start
+ * a bare game link opens: a slope lies only where loose ground rises a block, so a start on levelled ground measures
+ * the cost of looking for slopes and none of the cost of drawing them.
+ */
+export const rampCostHref = (content: StartupContent): string =>
+  `${benchHref(content, 'world')}#${writeHash({ rampCost: true })}`;
+
 const currentConfig = (run: BenchRun): BenchConfig => run.plan[run.index]!;
 
 export const benchGameConfig = (run: BenchRun, content: StartupContent): GameConfig => {
-  const { blockSize, radiusM } = currentConfig(run);
-  return benchStartConfig(content, run.seed, radiusM, blockSize);
+  const { blockSize, radiusM, ramps } = currentConfig(run);
+  const config = benchStartConfig(content, run.seed, radiusM, blockSize);
+  config.ramps = ramps ?? config.ramps;
+  return config;
 };
 
 /** A calendar time's time of day as "HH:MM". */
@@ -184,11 +211,11 @@ export const loadNextRun = (index: number, runCount: number): void => {
   const { query, hash } = pageUrl();
   const next = nextRunHash(hash, index, runCount);
   if (next === undefined) {
-    location.replace('?bench=report');
+    replacePage('?bench=report');
     return;
   }
   replacePageUrl(query, next);
-  location.reload();
+  reloadPage();
 };
 
 /** @internal Exported for tests. */
@@ -316,6 +343,7 @@ export const startBench = (
   let renderWarm = false;
   const within = Math.max(1, config.radiusChunks - 1);
   let memory: StorageStats | undefined;
+  let terrainTriangles = Number.NaN;
   let loadSeconds = Number.NaN;
   let timedOut = false;
   let interrupted = false;
@@ -366,7 +394,10 @@ export const startBench = (
       simulation.godMode = true;
       const lightSeenFrom = engine.registry.items.get('torch')!.light!.seenFrom;
       actors = new ActorSystem({
+        attributes: engine.registry.attributes,
         activeActorRadiusMetres: siteGenerationOf(engine.registry).activeActorRadiusMetres,
+        meleeClasses: engine.registry.meleeClasses,
+        damageKinds: engine.registry.damageKinds,
         actorFigureFiles,
         seed: config.seed,
         isSolid: parked.isSolid,
@@ -382,6 +413,7 @@ export const startBench = (
           lit: true,
           lightSeenFrom,
           eyeHeightMetres: Player.eye,
+          chestHeightMetres: standingChestMetres(engine.registry),
         }),
         dayPhase: () => dayPhaseAt(dayCycle, startTime),
         hurtPlayer: ({ damage }) => simulation.hurt(damage, 'a shambler'),
@@ -465,7 +497,9 @@ export const startBench = (
       blockSize: s,
       radiusM: config.radiusM,
       radiusChunks: config.radiusChunks,
+      ramps: config.ramps,
       load: { realSeconds: loadSeconds, timedOut },
+      terrainTriangles,
       memory: memory ?? storageStats(world.chunks.values()),
       gen: sampleStats(stats.genMs),
       meshMs: sampleStats(stats.meshMs),
@@ -498,6 +532,7 @@ export const startBench = (
       loadSeconds = t;
       timedOut = t > durations.loadTimeout;
       memory = storageStats(world.chunks.values());
+      terrainTriangles = engine.meshes.triangles;
       prepareShamblers();
       enter('settle', now);
     }
@@ -604,7 +639,7 @@ export const startBench = (
       triangles.push(sceneRender.triangles);
     }
     hud.textContent = [
-      `Benchmark ${run.index + 1}/${run.plan.length}: ${s} m blocks, ${config.radiusM} m radius, ${benchSiteLabel(config)}`,
+      `Benchmark ${run.index + 1}/${run.plan.length}: ${s} m blocks, ${config.radiusM} m radius, slopes ${config.ramps ? 'on' : 'off'}, ${benchSiteLabel(config)}`,
       `${phase} ${((now - phaseStart) / 1000).toFixed(1)} s`,
       `chunks ${engine.meshes.count} meshed, ${streamer.pending} pending`,
       interrupted ? 'Tab was hidden: this run will be marked unreliable.' : 'Keep this tab visible.',

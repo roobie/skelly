@@ -1,6 +1,9 @@
 ---
 read_if:
   - you design or curate a building type, or write a building brief
+  - you add or change a work site, its ground plan, its styles or the kit that raises it
+  - you give a work site more than one storey, a stair, a cellar or a double-height room
+  - you switch a layout's building spawn markers, or decide who stands in a building against who stands around it
   - you add or change a world setting, or the settlement kinds a setting has
   - you change the brief schema, an assembly's `brief`, or the registry versus validate boundary for briefs
   - you iterate on one building and validate after each try
@@ -8,12 +11,20 @@ read_if:
   - you give a house type a cellar twin, or tune how often a site draws it
   - you copy layers between pieces, or wonder what a layer mark claims
   - you place a briefed building in a look fixture's layout
+  - you declare or turn a building's front edge, or wonder which edge its entrance must reach
+  - you give a building's door a local way from the road, or change how trails and steps are placed
+  - you decide whether an outbuilding needs its own road approach
   - you build or change the fit check between an assembly and its brief
+  - a briefed building's slab, floor or roof must hold under the support rule
+  - you review the pavilion or village shop support fixtures
+  - you choose a floor's material, or a block's look against its material
   - you add or change a service, a furniture `serves`, a setting standard or a brief's tags
   - you want a worked example of a brief and the curated assembly that answers it
   - you set a house on a plot with outbuildings, or decide how often a site draws each variant
   - a building needs a door, window or fitting, and you decide whether it is shared or its own
   - you hang a door on a briefed building's walk, or decide what a doorway slot may hold
+  - you brief a building that is not a home, such as a works stores or a plant hall, or give machinery a service
+  - a scenario stocks a shared building with its own supplies, or decides where that building's kit lives
 ---
 
 # Building pathway
@@ -124,22 +135,31 @@ already passes; a few short rows in the bundle cost less than that machinery. Se
 
 ## Services
 
-A house is plausible when the things its people needed are there and can be reached: a
-toilet, somewhere to wash, a stove. Checking that by eye on every variant does not scale, so
-the requirement is written down and the fit check proves it; the rest of the furnishing is
-still judged by eye.
+A building is plausible when the things its people needed are there and can be reached: a
+toilet, somewhere to wash, a stove in a house; shelving in a stores. Checking that by eye on
+every variant does not scale, so the requirement is written down and the fit check proves it;
+the rest of the furnishing is still judged by eye.
 
 A service is a content-named need, not an engine enum, so a setting from another era or
-culture can add its own without engine changes. Furniture declares the services it provides
-(`packages/engine/src/core/schema/furniture.ts`, `ServicesSchema`), and brief rooms and
-setting standards require them. A service resolves when some furniture serves it, so a
-requirement nothing can satisfy is an issue at the brief, not a fit failure at every answer.
-The services a brief can ask for are the ones shared fixtures already serve, so a brief is
-written against them; see `packages/mods/skelly.structures/structures-fixtures.jsonnet`,
-`serves`.
+culture, or another product, can add its own without engine changes. Furniture declares the
+services it provides (`packages/engine/src/core/schema/furniture.ts`, `ServicesSchema`), and
+brief rooms and setting standards require them. A service resolves when some furniture serves
+it, so a requirement nothing can satisfy is an issue at the brief, not a fit failure at every
+answer. The services a brief can ask for are the ones shared furniture already serves, so a
+brief is written against them; see `packages/mods/skelly.structures/structures-fixtures.jsonnet`
+and `packages/mods/skelly.structures/structures-furniture.jsonnet`, `serves`.
 
-A piece serves whatever its condition, because a damaged toilet still marks where the
-toilet was, and the house's plausibility is about how it was built, not what became of it.
+A service means one thing: a fitting that serves it stands where a body walking in can reach
+it. It never means the fitting works, holds stock or is connected, because the fit check
+proves how a building was built, not what became of it or what runs in it. So a piece serves
+whatever its condition: a damaged toilet still marks where the toilet was. The furniture that
+does the job owns the label, and the label names the job, never a piece: shelves and crates
+serve `storage` because stock is kept on and in them, while a wardrobe or a kitchen cupboard,
+which has a container too, does not; a container is a fact of the piece, not the job a room
+asks of it. Installed machinery joins the same way, with no second
+mechanism: a generator that serves `generation` lets a plant hall's brief ask for a reachable
+generator, and a broken one still passes, since whether it produces is the plant's
+restoration, proved by its own owners (`test/partService.test.ts`).
 
 Beds declare no service, because their `rest` already says they are slept in
 (`packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`).
@@ -164,24 +184,44 @@ slot that offers a choice, past what validate can afford for the larger assembli
 Each issue names its rule, the assembly, the brief and the slot choice that breaks it, so
 the author can find the variant without replaying draws. The rules, cheap ones first:
 
-- **plot**: the footprint and settlement kinds go through admission's own test
-  (`packages/engine/src/core/settlementPools.ts`, `eligibilityExclusion`), so passing the
-  brief and being admitted to a lot of the plot's size cannot disagree.
+- **plot**: the footprint and settlement kinds go through admission's own test, which fits the
+  footprint the building takes with its declared front to the street, as a city row turns it
+  (`packages/engine/src/core/settlementPools.ts`, `eligibilityExclusion` and `frontFacingTurn`);
+  an authored lot admits at its own authored turn instead. Passing the brief and street-row
+  admission of the plot's size cannot disagree; a lot that stands the building at another turn
+  can still refuse it.
 - **storeys**: the count of declared `access.storeys` from the ground storey up, because those
   are the storeys the engine knows, and a cellar is asked for by the brief's cellar rooms.
   Whether they are well formed stays with the map kit check
   (`packages/engine/src/core/templateSpatial.ts`, `templateStoreyIssues`).
 - **styles**: every style a piece can be built in, through any slot variant, seam or styled
   outer ref, must be in the brief's set, because a style decides materials and any variant
-  can be drawn.
+  can be drawn. A style an outer ref names must also reach some piece: a slot's own style
+  overrides it, and a place that asks for a style must not get another without a word.
 - **doorways**: every alternative of a doorway slot leaves the doorway passable; see
   [Doorways](#doorways).
 - **entrance**: a body walking from the entrance through reserved circulation and doorways
-  must reach the ground storey's north edge, because a city plan turns each building so that
-  its north edge at turn 0 faces the street (`packages/engine/src/core/cityPlan.ts`,
-  `fillRow` and `SIDES`). It is the footprint-edge test every template passes, narrowed to
-  the street side and to cells no variant can block
-  (`packages/engine/src/core/templateSpatial.ts`, `templateEntranceEdges`).
+  must reach an opening on the building's declared front edge, because a city plan turns
+  each building so that edge, not north, faces the street
+  (`packages/engine/src/core/cityPlan.ts`, `fillRow` and `frontTurn`). The building's own
+  `access.front` declares the edge; absent means north. One authority: the building owns
+  its front, and neither a site nor a placement declares a competing one; placement only
+  turns the declared front where it turned north before. The rule holds in the building's
+  own frame, so it survives any turn a placement gives it. It is the footprint-edge test
+  every template passes, narrowed to the front edge and to cells no variant can block
+  (`packages/engine/src/core/templateSpatial.ts`, `templateEntranceEdges`). The walk
+  proves the entrance opens on the front edge, not that a road reaches it: the local way
+  below is what carries a body from the road.
+- **approach**: the building type owns whether its door needs a local way from the road,
+  because a plausible approach depends on the type, not on a universal road rule. See
+  `packages/engine/src/core/schema/templates.ts`, `ApproachSchema`. The way must reach the
+  entrance walk's front opening, and belongs to the placement path that already knows the
+  lot and terrain, rather than a parallel mechanism; see
+  `packages/engine/src/core/templateSpatial.ts`, `templateFrontOpening`, and
+  `packages/engine/src/core/lotApproach.ts`, `layoutApproaches` and `cityLotWays`.
+  Outbuildings declare no approach, because none stands on a lot of its own; their plot's
+  authored path joins their doors instead. See `mods/skelly.deadvox.buildings/outbuildings.jsonnet`.
+  Revisit this rule when content places an outbuilding alone.
 - **program**: each room is a standing anchor that a body can walk to from the entrance,
   so a room is a place, not a label. The walk is the reserved-circulation proof map sites'
   walking routes use, widened by the doorways (`packages/engine/src/core/templateSpatial.ts`,
@@ -210,6 +250,33 @@ the author can find the variant without replaying draws. The rules, cheap ones f
   cannot, and two slots that between them always place a service fail it, so a required
   fixture belongs to one slot's variants.
 
+One rule is proved by a test beside validate rather than by validate itself:
+
+- **support**: an intact briefed building, set whole on natural ground, holds under the support
+  rule, because support and collapse let any cell held up only by luck fall in a later cascade,
+  so a building that stands only until something nearby breaks is not intact. The test stamps
+  each answer as placement does and asks the production rule about every solid cell
+  (`test/buildingSupport.test.ts`; `packages/engine/src/core/structureSupport.ts`,
+  `createSupport`). The support rule reads only whether a block is solid and how far its
+  material spans. A slot's alternatives must agree on which cells are solid
+  (`packages/engine/src/core/templates.ts`, `resolveSlot`) but not on how far their materials
+  span, so one draw proves nothing for the others. The test
+  gives each solid cell the least span any alternative builds there, walking every alternative
+  as the services rule does; a shorter span never lets more cells hold, so when that weakest
+  building holds, every variant does. The proof is sound but not complete: it may fail a
+  building whose weak cells no one draw combines, never pass one a draw drops. A style changes
+  the blocks, so the test builds each style the answer is placed in, as the styles rule finds
+  them. A slab or floor wider than its material spans needs
+  something under it that stands, such as a wall, a column or a beam; a beam beside it in the
+  same course does not, because a run only reaches a cell that stands, not one held sideways.
+  A material's span is how far the real thing reaches, and a block's look is separate from its
+  material. A modern storey floor is a reinforced-concrete slab that spans wall to wall, so it
+  holds a room without columns or joists; its block may wear floorboards or bare concrete over
+  that material. Honest material values keep one support rule, where props the real building
+  lacks would bend the plan to a span it does not have.
+  An answer known not to hold yet is skipped by name, citing the issue that tracks it. A skipped
+  answer that holds, or that no pack declares, fails the test, so a skip ends with its fix.
+
 What stays with BR's contact-sheet review:
 
 - looks: the street face against `facade`, proportions, and how the materials read;
@@ -220,9 +287,10 @@ What stays with BR's contact-sheet review:
   required fixture stands in: the services rule proves a fixture is reachable in the house,
   because rooms have no extent the check could test membership against;
 - whether the street opening reads as the front door: the check proves a walk reaches the
-  street edge, not that the door the facade shows is the one used;
-- answers placed by layout sites rather than city plans, whose street side the layout
-  decides: the entrance rule assumes the city plan's turn.
+  declared front edge, not that the door the facade shows is the one used;
+- answers placed by layout sites rather than city plans, whose rotation the layout author
+  chooses: the entrance rule reads the declared front in the building's own frame and says
+  nothing about which way a layout turns that front.
 
 ## Doorways
 
@@ -285,7 +353,9 @@ and `mods/skelly.deadvox.buildings/rural-house.jsonnet`, `withCellar`. A twin mu
 - **Have a cellar room in its brief** before the twin is built, or the fit check never walks
   the cellar ([Brief](#brief)).
 - **Raise every part above the footing by the cellar's depth**, so each storey keeps its
-  layout, door, windows and services, and every slot keeps its place against the others. The
+  layout, door, windows and services, and every slot keeps its place against the others. A part
+  moves only where the cellar's stair needs its room, as the townhouse street door does
+  ([Worked example: city townhouse](#worked-example-city-townhouse)). The
   depth is the fitted corner's height and the ceiling over it, so every briefed cellar takes
   the shared corner whole; see `tools/jsonnet/lib/cellar-plant.libsonnet`.
 - **Stand the cellar on a footing and keep a floor over it.** Anchors need solid support, so
@@ -401,6 +471,11 @@ city pool's commonest building meets the same rules as the villa. See
   no house flight rises, the stairwell stays reserved air. Each height draws its twin as a
   share of its own rows; see `mods/skelly.deadvox.scenario.gauntlet.city/scenarios.jsonnet`,
   `mapPools`.
+- **Open treads stand on a spandrel, and the street door clears it.** A tread needs support
+  in its own row, and the space under the flight is the cellar flight's headroom, so each tread
+  rests on a spandrel along the flight's front. The spandrel leaves one row of the front band
+  beside it and a body needs two, so a twin under a house flight opens its street door, and the
+  yard path before it, east of the spandrel, where the band stays two rows deep.
 - **The services sit on the storey a body enters by.** Kitchen and bathroom are fixed slots in
   the back east corner of that storey, so the walk from the street door reaches them in every
   kind; over a cellar they rise with the street storey. The room scenes keep out of
@@ -475,8 +550,9 @@ baseline it is judged against, and each house's cellar twin behind them; see
 `mods/skelly.deadvox.scenario.buildings.rural-house-look/layouts.jsonnet`.
 
 **The entrance rule's turn.** Holdout and the look fixture turn the house by their own
-rules, not by a city plan's, so its north edge facing the road is the author's placement
-there, not something the fit check proves.
+rules, not by a city plan's, so which way its declared front faces the road is the
+author's placement there, not something the fit check proves: the rule only holds the
+entrance to the front edge in the house's own frame, whatever turn a placement gives it.
 
 ## Worked example: rural plot
 
@@ -500,7 +576,7 @@ an outhouse in one draw and bare ground in the next. Each combination of outhous
 is its own plot assembly from one constructor, and the `rural_plots` pool owns how often each
 is drawn. A plot without an outhouse sets the WC house in place of the bare one, so one brief
 states the fit every plot must prove. Holdout asks for the pool, not a plot; see
-`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `rural_plot`.
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `rural_plots`.
 
 **The WC house is its own assembly.** The WC is a room its brief requires, and a slot keeps
 its claims and the anchors over them equal across its alternatives, so a variant could not
@@ -518,9 +594,15 @@ the fit check reads only the plot's anchors.
 entrance, so a dirt path claimed as support under reserved air joins the porch to every
 outbuilding; the yard around it stays the terrain's.
 
-**Outbuildings are shared.** The outbuildings are box-shape pieces in the buildings pack every
-house pack already depends on, so the next plot reuses them rather than drawing its own; the
-log pile is shared furniture beside the other fittings.
+**Outbuildings answer their own briefs.** The garage, the woodshed and the privy are assemblies
+in the buildings pack every house pack already depends on, each answering a brief of its own
+(`mods/skelly.deadvox.buildings/building-briefs.jsonnet`, `rural_garage`, `rural_woodshed` and
+`rural_privy`), so any yard can set one and its fit is proven where it is defined, not only
+inside this plot, whose brief reads only the plot's own anchors. The woodshed's room asks for
+`firewood`, which the log pile serves, rather than `storage`: the pile is the fuel stock itself,
+not a place stock is kept on or in, and a later fuel or heat consumer can read the fuel by its own
+name ([Services](#services)). The well and the coop's site stay plain pieces, with no room a body
+uses.
 
 **Always there or drawn.** The well, the woodshed and the coop's site stand on every plot,
 since nearly every yard had them; the outhouse, the garage and the cellar vary with the pool.
@@ -531,13 +613,59 @@ cellar room for the same reason the house's does.
 **The coop waits for its model.** The chicken coop will be an authored model that BR
 approves, so its slot claims nothing and the yard shows through until then.
 
-**The outhouse has a door.** The outhouse is a small assembly, so its doorway slot travels
-with it to any plot ([Doorways](#doorways)). Its seat fills the floor behind the door, which
-leaves no reserved cell inside to stand in, so the privy's anchor stands on the path at the
-door, and the services walk crosses the doorway to the seat.
+**The privy brings its stoop.** The privy's doorway slot travels with it to any yard
+([Doorways](#doorways)). Its seat fills the floor behind the door, which leaves no reserved
+cell inside to stand in, so the privy carries a trodden stoop before its door, where its
+entrance and its toilet room stand, and the services walk crosses the doorway to the seat. A
+yard that sets it ends its path at the stoop rather than under it.
 
 **Seen through its look fixture.** Every plot the pool can draw stands along two roads, each
 plot's cellar twin behind it, so one walk compares them; see `mods/skelly.deadvox.scenario.buildings.rural-plot-look/layouts.jsonnet`.
+
+## Worked example: works stores
+
+A one-room brick stores beside a works, answering its own brief; see
+`mods/skelly.deadvox.buildings/building-briefs.jsonnet`, `works_stores`, and
+`mods/skelly.deadvox.buildings/works-stores.libsonnet`. Holdout's plant stores are its first
+answer; see `mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `stores`.
+
+**A stores is its own brief.** A plant hall and its stores have different programs, a machine
+room and a racked store, so each gets its own brief and changes to one stay local; a shared
+hall brief would prove neither was a plant or a stores.
+
+**The brief knows no scenario.** Its rooms are the racked floor and the aisle to it, and its one
+service is `storage` ([Services](#services)), so any scenario's stores can answer it. What the
+racks hold is the answer's, not the brief's: a fit check cannot prove that a stock repairs
+anything, and the brief would otherwise carry one scenario's machinery into every other.
+
+**The kit is shared, the stock is the scenario's.** The buildings pack ships the brief, the
+shell, the door and the constructor; a scenario adds its answer by racking the room with its
+own piece, so its supplies keep the owners and the exact pieces they had, and the next works
+reuses the shell rather than drawing one. Holdout's racking keeps its spares, its inputs and
+tools and its crate of spares where they were, on the same furniture with the same loot.
+
+**Usage is the answer's.** The answer is looted as Industrial, so the setting's standards for
+homes do not apply to it ([World settings](#world-settings)); the brief has no usage of its own,
+because standards read the answer's.
+
+**The slab bears on steel joists.** The room is wider than a concrete slab spans, so two steel
+joists under the slab run from the front wall to the back wall, either side of the aisle, as in
+a works store of the period, and every slab cell is within its span of a joist or a wall
+([Fit check](#fit-check), support). The joists span the shorter way, within what steel spans,
+and they keep above the racking, clear of the aisle and the racks.
+
+**Headroom above the racking.** A room racked up to its joists reads as cramped, so the shell
+keeps a clear course between the racks and the joists; see
+`mods/skelly.deadvox.buildings/works-stores.libsonnet`, `shellLayers`.
+
+**North front.** The door opens north, so the entrance rule holds as it does for a city
+building; Holdout turns the stores by its own placement, so which way the door faces there is
+the look fixture's to show, not something the fit check proves.
+
+**Seen through its look fixture.** Holdout's stores stand beside the hand-drawn stores they
+replaced, both stocked with their doors the same way, and the player starts inside the new
+stores' door under the joists, so one look shows the support and a step outside compares them; see
+`mods/skelly.deadvox.scenario.holdout.stores-look/layouts.jsonnet`.
 
 ## Worked example: village shop
 
@@ -559,6 +687,11 @@ and the wall over the stair stay open over most of the run, not only above the t
 `packages/engine/src/core/stairFlight.ts`, `STAIR_BODY_HEIGHT`. The detached town house's
 stair is the same; see `mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-city-villa.libsonnet`.
 
+**Bearing below the decks.** The floor over the shop and the flat's roof need a plausible
+load path, not a higher material span to excuse unsupported centres. The sales floor stays open
+rather than gaining a dividing wall, and circulation and furnishing keep their headroom; see
+`mods/skelly.deadvox.buildings/village-shop.jsonnet`, `shop`, `living` and `kitchen`.
+
 **The shopfront is the shared hinged window.** A shop reads from the road by its broad
 display window and the fascia board over it, so the street face says shop without a sign
 model; the shared pack's hinged window is shopfront sized, and the fascia is trim in the
@@ -574,6 +707,165 @@ waits on a usage the engine does not have.
 uses the kitchen counter, which reads close enough on the sheet; a shop counter belongs in
 the shared pack when a model is drawn for it ([Shared pieces](#shared-pieces)).
 
-**Seen only through its look fixture.** The shop stands in no pool, so its look fixture is
-the one place it appears, both styles along a road beside `small_house`; see
+**Seen through its look fixtures.** No settlement pool names `village_shop`, so its look
+fixtures are the only places it appears: `skelly.deadvox.scenario.buildings.village-shop-look`
+and `skelly.deadvox.scenario.buildings.misc-support-look`. The dedicated fixture compares it
+with the hand-drawn baseline; see
 `mods/skelly.deadvox.scenario.buildings.village-shop-look/layouts.jsonnet`.
+
+## Worked example: work sites
+
+Flat-roofed buildings of the trades a district lived by: construction, the army,
+medicine, laboratories and industry. They are the destinations a scenario scatters over open
+land; see `mods/skelly.deadvox.work-sites/work-sites.content.ts`.
+
+**Drawn as a plan per storey.** A work site is a box or two with a yard, and what tells a
+clinic from a barrack block is what stands in its rooms, not its shell. So a site is a ground
+plan for each storey, and the kit raises the walls, the slabs, the roof, the doorways and the
+window bays from them; see `mods/skelly.deadvox.work-sites/site-kit.ts`, `site`. A piece per
+room is right for a house whose rooms are recombined; here it would cost a file of pieces per
+building and the pack would stay as thin as the one it replaces.
+
+**Storeys stack on one grid.** A site lists its storeys from the bottom up, cellars first,
+each a plan on the same grid as the others, so a storey lines up over the one below without
+offsets to keep in step. Each storey stands on a slab course over the storey below, carrying
+that storey's walls up through it as the village shop's walls pass its floor. The kit refuses
+at content compile a stack that overhangs the storey below or leaves part of its roof as
+neither room, open roof nor yard, so the support and roof checks never meet a shape the kit
+should not have drawn. The marks and the assertions are in
+`mods/skelly.deadvox.work-sites/site-kit.ts`, `site`.
+
+**A flight is owned geometry.** As in the village shop, the walk climbs reserved air over
+solid treads, so a flight needs no declared stair and the brief's walk proves the rooms above
+([Worked example: village shop](#worked-example-village-shop)). The kit draws the treads from
+the flight's rectangle and its climb. The well over it is the author's to draw, as long as a
+climbing head needs, and the spatial check decides whether it is: a climbing body is wider
+than a cell and taller than the clear height over the lower treads, so the opening depends on
+the storey height. The foot is as many rows deep as a standing body is wide, and reserved the
+room's whole height, because a body stepping onto the flight already stands on a tread while its
+back is still over the foot; for the same reason a storey with a flight is a body's height higher
+than that tread, or a head stepping past the foot would meet the floor over it. A flight never stands
+over the flight below, so an `s` over a flight is always its well. The well and the landing
+are a stair head, roofed and walled in where they meet the open: a roof over them alone would
+hang over a deck with nothing under its edges, so a storey left open, a building site's
+unfinished top, reaches its deck through a stair hut. The kit refuses any landing room that
+opens to the sky, not only one under a roof that would hang: a stair that comes up into an
+open-fronted bay is refused too, so no landing has to be judged case by case. The well's sides
+are guarded as a double-height room's are, but where the drop to the last tread is one step.
+
+**A point a body stands on is a corner.** A body is wider than a cell, so a room's anchor and
+the entrance name a cell's north-west corner, and the kit refuses one whose body spans a cell
+that is not reserved way, the clearance the walk proves for a standing body. A spawn marker's
+body spans the cells round the marker's corner in the same way, so it needs them free of walls
+and fittings, and under the open sky the site owns the air over every one of them, up to the
+body's height, which the template would otherwise leave to the terrain. See
+`mods/skelly.deadvox.work-sites/site-kit.ts`, `site`.
+
+**The kit refuses early; validate decides.** The kit repeats these body rules so a plan that
+breaks one fails at content compile with one message naming the site, instead of compiling and
+then failing validate by the hundred. Validate stays the authority. The kit reads the body's
+size from the data the engine's walk reads, so the two cannot drift apart; see
+`packages/engine/src/core/stairFlight.ts`, `STAIR_BODY_HEIGHT`.
+
+**A set-back storey keeps the roof below.** A storey smaller than the one below, such as a
+checkpoint's watch tower, leaves the lower roof in its own plan as roof open above, so the
+lower roof's slab and felt belong to the storey that stands on them. The roof check proves
+only the top roof's covering, and the lower roof's felt is drawn by the same rule as the top
+one. A double-height room is the opposite: the room below rises through the storey, and its
+drop is walled, glazed or railed all round, since nothing else stops a body walking off a floor
+of that storey into it.
+
+**A cellar follows the rural house.** A cellar storey's cells outside its walls are left to
+the terrain, claimed by nothing, as `mods/skelly.deadvox.buildings/rural-house.jsonnet`,
+`cellarWalls`, leaves them, so the soil stays where the cellar does not reach. Its rooms count
+as cellar rooms for the brief because their floor lies below the ground storey's
+([Cellar twins](#cellar-twins)).
+
+**Each site draws its own plan.** A trade's fittings set the shape of its rooms: a ward's
+beds, a laboratory's benches, a yard a crane truck turns in. A plan shared between trades
+fitted none of them, so every site draws its own storeys; see
+`mods/skelly.deadvox.work-sites/site-kit.ts`, `site`. Fittings no other pack has, the
+plant, stock piles and wrecks of the trades, are the pack's own; a wreck is a released vehicle
+with what a stripper takes first removed, keeping its wheels and everything they carry, so no
+kept part hangs in the air; see `mods/skelly.deadvox.work-sites/site-furniture.jsonnet`.
+
+**A brief describes a building, not a trade.** A lock-up store and a depot are built the same
+whoever stocks them, so several sites answer one brief and the brief's program names rooms any
+of them has; see `mods/skelly.deadvox.work-sites/shared-briefs.ts`. A brief belongs to
+one trade only when its rooms do: an armoury's strongroom, a clinic's dispensary.
+
+**A site's wall material is drawn whole.** A site built in more than one style is a build
+assembly wrapped in an assembly whose one slot draws the style, as the rural plot nests its
+house, so every placement, pool row, layout or ask that names the site gets any of its looks
+without naming one. The style applies to the whole nested build, so walls and roof always
+match; a style chosen per slot would draw them apart, and a styled pool row would leave layouts
+and asks with one look. Since the wrapper names each style, the fit check proves the build in
+every one, and refuses a place that names a style for the wrapper, whose slot would override
+it ([Fit check](#fit-check), styles). See `mods/skelly.deadvox.work-sites/site-kit.ts`,
+`site`.
+
+**The yard belongs to the building.** A depot's fence, a checkpoint's sandbags and a building
+site's unfinished walls are what make it read from a distance, so they are drawn on the same
+plan and placed with it, under no roof. The roof is a piece of its own above the walls, so the
+roof check judges the covering and not the yard.
+
+**A thing taller than its storey is a piece of its own.** A scaffold reaches the courses of the
+storey above, and a raised barrier stands taller than the hut it guards, so neither fits in one
+storey's shell. The kit stands each as its own piece from the storey's floor, and the shells
+leave it the courses it fills. It rises only where nothing is built over it, in the open or a
+double-height room, and the kit refuses one under a slab, a deck or the roof, since it would
+stand through a floor a body walks on. See
+`mods/skelly.deadvox.work-sites/site-kit.ts`, `site`.
+
+**Width is what the slab spans.** No floor joists are drawn: a room narrow enough stands between
+its walls, and a hall wider than a concrete slab spans stands on columns spaced at the slab's
+span, not a round number, carried up through a double-height storey to the roof. An opening
+wider than blockwork spans, a roller door, closes under a steel lintel
+([Fit check](#fit-check), support).
+
+**Loot usage is the nearest the engine has.** The engine has no construction or laboratory
+usage (`packages/engine/src/core/loot.ts`, `UsageTagSchema`), so construction sites are
+looted as Industrial and laboratories as Medical. What makes each worth the trip is its own
+stock tables; see `mods/skelly.deadvox.work-sites/site-loot.jsonnet`.
+
+**A site keeps its tier wherever it stands.** A placement's tier replaces the tier of the
+template it places, unless the assembly hands its own tier range down to its pieces. So every
+site declares `lowerTiers`: its stock rolls the site's tier and the tiers beneath it in any
+district, and an item listed only at lower tiers still turns up in a prize; see
+`packages/engine/src/core/templates.ts`, `compileAssembly`, and
+`packages/engine/src/core/site.ts`, `lootSourcesOf`.
+
+**Loot tiers by storey.** Going down into a building should pay: the deeper a player goes,
+past more stair heads, the more the building owes them. So a storey may name a tier of its
+own, and a storey below never ranks under the storey over it. A cellar, a bunker's lower level
+or a laboratory's deepest floor holds the building's best stock. Each storey is an assembly that hands its range down, since the innermost range wins
+over the site's. One library builds every storey's range, the work-site kit's and the gauntlet
+laboratory's alike; see `tools/jsonnet/lib/storey-loot.libsonnet`. It leaves the tier ladder to
+the engine, `packages/engine/src/core/loot.ts`, `LOOT_TIERS`, and `test/storeyLoot.test.ts`
+holds the order against that ladder for every building that hands a range down anywhere
+inside it.
+
+**Size, danger and stock are separate.** A site's tier sets its stock and its plan sets its
+size. Its spawn markers are who was inside it, part of the building as its stock is. Who stands
+around it is the scenario's to say, so a scenario can make a small site dangerous or a large one
+quiet; see `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `pools`. A
+layout switches its buildings' markers on or off all at once, never site by site: the markers
+belong to the building, so a scenario does not pick which sites stand occupied one at a time. A
+composed scenario's population sets the switch. See `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`.
+
+**Seen on one walk.** No settlement pool names a work site, so a look fixture stands every one
+empty along two streets, the sites of more than one storey beside the village shop and the rest
+beside a garage and the workshop hall, so each is judged against a building already accepted;
+see `mods/skelly.deadvox.scenario.buildings.work-sites-look/README.md`.
+How they sit on open land is Holdout's destinations look to show; see
+`mods/skelly.deadvox.scenario.holdout.destinations-look/README.md`.
+
+## Support comparison fixtures
+
+A condition check must not depend on an unsupported shell: a later collapse would hide the
+condition the fixture exists to show. The pavilion's condition variants therefore share one
+bearing frame; see `mods/skelly.deadvox.scenario.buildings.assembly-condition-look/buildings.jsonnet`,
+`shell`.
+
+The combined support look puts the pavilion beside the shop so bearing can be judged without
+setting up another world; see `mods/skelly.deadvox.scenario.buildings.misc-support-look/layouts.jsonnet`.

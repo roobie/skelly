@@ -29,11 +29,18 @@ export const siteRun = (
   const query = new URLSearchParams(mods.length > 0 ? { mods: mods.join(',') } : {});
   const start = { ...startForSite(content, site, true), id: 'test_site_start' };
   query.set('start-mod', linkStartMod('test.site-start', start, time));
-  const { issues, content: admitted } = withReusedBuilds(() =>
-    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), additional, startModFromUrl(query)),
+  const {
+    issues,
+    debugOnlyPack,
+    content: admitted,
+  } = withReusedBuilds(() =>
+    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), additional, {
+      startMod: startModFromUrl(query),
+      debug: hash.debug === true,
+    }),
   );
-  if (issues.length > 0) {
-    throw new Error(`Run on ${site} refused: ${JSON.stringify(issues)}`);
+  if (issues.length > 0 || debugOnlyPack !== undefined) {
+    throw new Error(`Run on ${site} refused: ${JSON.stringify({ issues, debugOnlyPack })}`);
   }
   const config = configFromUrl(query, hash, admitted, ragdollSweepViewer);
   if (config.site !== site) {

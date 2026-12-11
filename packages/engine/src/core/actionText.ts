@@ -41,7 +41,10 @@ export const fillText = <N extends string>(template: Template<N>, values: Readon
   template.replace(PLACEHOLDER, (_, name: string) => values[name as N]);
 
 export const ActionTextSchema = strictObject({
-  debugBuild: strictObject({ target: Template('block', 'damage', 'durability', 'stepKey', 'destroyKey') }),
+  debugBuild: strictObject({
+    target: Template('block', 'damage', 'durability', 'stepKey', 'destroyKey', 'igniteKey', 'fire'),
+    burning: Template(),
+  }),
   /** Refusals many actions share. */
   common: strictObject({ tooFar: Line, busy: Line, gone: Line, notHeld: Line, notCarried: Line }),
   /** What the death screen names as the cause, for harm the game deals without a weapon of its own. */
@@ -142,6 +145,8 @@ export const ActionTextSchema = strictObject({
     takesNoMagazine: Line,
     noMagazineFitted: Line,
     noPressCheck: Line,
+    unworked: Line,
+    coverShut: Line,
     magazineGone: Line,
     noRoomForMagazine: Line,
     changeMagazine: Line,
@@ -150,6 +155,7 @@ export const ActionTextSchema = strictObject({
     rack: Template('gun'),
     charge: Template('gun'),
     pressCheck: Template('gun'),
+    shutCover: Template('gun'),
     cylinderDetail: Template('loaded', 'chambers'),
     openCylinderDetail: Template('loaded', 'chambers'),
     chamberDetail: Template('contents'),
@@ -197,9 +203,6 @@ export const ActionTextSchema = strictObject({
     itemMoved: Template('item'),
     itemOutOfReach: Template('item'),
     lightNotInHands: Line,
-    toolNotInHands: Line,
-    cartridgeGone: Line,
-    cartridgeOutOfReach: Line,
     noWound: Template('item'),
     cantUseFromHere: Template('item'),
     nothingLeft: Line,
@@ -209,8 +212,7 @@ export const ActionTextSchema = strictObject({
     burnedOut: Line,
     lightDied: Template('item'),
     freshnessDetail: Template('freshness'),
-    batteryDetail: Template('percent'),
-    fuelDetail: Template('percent'),
+    fillDetail: Template('percent'),
     lightOnDetail: Template('charge'),
     lightOffDetail: Template('charge'),
     igniterDetail: Line,
@@ -234,6 +236,7 @@ export const ActionTextSchema = strictObject({
     reading: Template('item'),
     readingUnnamed: Line,
     forcingPadlock: Line,
+    cutting: Line,
     treating: Template('item'),
     treatingUnnamed: Line,
   }),

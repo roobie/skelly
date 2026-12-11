@@ -121,7 +121,7 @@ const fixture = () => {
   if (!inventory.add(light, { kind: 'pocket', owner: cargo, pocket: 0 })) {
     throw new Error('Could not load fixture cargo');
   }
-  if (!light.slots?.battery) {
+  if (!light.slots?.consumable) {
     throw new Error('Fixture light needs a nested battery');
   }
   return { runtime, inventory, id, cargo, cargoId, light, absent };
@@ -138,6 +138,7 @@ describe('production vehicle ownership', () => {
           nextId: snapshot.world.vehicles.nextId,
           instances: snapshot.world.vehicles.instances.filter((entry) => entry.id === vehicleId),
           ended: [],
+          unsettled: [],
         }),
       ]
         .filter(({ path }) => path.startsWith('world.vehicles'))
@@ -147,7 +148,7 @@ describe('production vehicle ownership', () => {
     expect(firstIds.length).toBeGreaterThan(0);
     expect(secondIds.length).toBeGreaterThan(0);
     expect(secondIds.every((uid) => !firstIds.includes(uid))).toBe(true);
-    expect(inventory.itemByUid(light.slots!.battery!.uid)).toBe(light.slots!.battery);
+    expect(inventory.itemByUid(light.slots!.consumable!.uid)).toBe(light.slots!.consumable);
     expect(inventory.locate(cargo)).toMatchObject({ kind: 'vehicle', vehicleId: id, fittingId: cargoId });
     expect(inventory.placeOf(inventory.locate(light)!)).toMatchObject({ kind: 'vehicle', origin: spec('').origin });
     expect(inventory.move(cargo, { kind: 'hand', side: 'right' }).ok).toBe(false);
@@ -164,7 +165,7 @@ describe('production vehicle ownership', () => {
     expect(restored.session.vehicles).toBe(restored.inventory.vehicles);
     expect(restored.inventory.vehicles.get(id)).not.toBe(inventory.vehicles.get(id));
     expect(restored.inventory.itemByUid(cargo.uid)?.pockets?.[0]?.[0]?.item.uid).toBe(light.uid);
-    expect(restored.inventory.itemByUid(light.slots!.battery!.uid)).toBeDefined();
+    expect(restored.inventory.itemByUid(light.slots!.consumable!.uid)).toBeDefined();
     const build = restored.inventory.vehicles.get(id)!;
     expect(build.fittings.some((entry) => entry.id === absent)).toBe(false);
     expect(build.sites.some((entry) => entry.id === absent)).toBe(true);
@@ -237,10 +238,10 @@ describe('production vehicle ownership', () => {
     const { fittings } = inventory.vehicles.get(id)!;
     const moving = fittings.find(opens)!;
     const still = fittings.find((fitting) => !opens(fitting))!;
-    const { version } = inventory.vehicles;
+    const { revision } = inventory.vehicles;
 
     inventory.vehicles.setOpen(registry, id, moving.id, true);
-    expect(inventory.vehicles.version).toBeGreaterThan(version);
+    expect(inventory.vehicles.revision).toBeGreaterThan(revision);
     expect(() => inventory.vehicles.setOpen(registry, id, still.id, true)).toThrow();
 
     const before = capture(runtime);
@@ -514,21 +515,25 @@ describe('production vehicle ownership', () => {
 
   it('repeated testHouse registration after restore preserves saved missing parts and placement identity', async () => {
     const runtime = createRuntime();
-    const placement = layoutVehiclePlacements(registry, 'testHouse', 0.5)[0]!;
+    const parked = registry.layouts.get('testHouse')?.vehicles ?? [];
+    const placement = layoutVehiclePlacements(parked, 0.5)[0]!;
     expect(placement).toBeDefined();
     const { fittings } = registry.vehicleBlueprints.get(placement.blueprint)!;
     const absent = fittings.find((fitting) => !fittings.some((other) => other.supportedBy.includes(fitting.id)))!.id;
     const id = runtime.inventory.registerVehicle(placement, [absent]);
+    // The site's other parked vehicles, so a later registration has nothing new to add.
+    registerLayoutVehicles(runtime.inventory, parked, 0.5);
     const initial = capture(runtime);
     const decoded = await decodeSave(await encodeFixture(initial), { version: formatVersion, contentLookup });
     const restored = createRuntime(decoded.snapshot);
     const before = capture(restored);
-    registerLayoutVehicles(restored.inventory, registry, 'testHouse', 0.5);
-    registerLayoutVehicles(restored.inventory, registry, 'testHouse', 0.5);
+    registerLayoutVehicles(restored.inventory, parked, 0.5);
+    registerLayoutVehicles(restored.inventory, parked, 0.5);
     expect(restored.inventory.vehicles.idForPlacementKey(placement.placementKey)).toBe(id);
     expect(capture(restored)).toEqual(before);
     const equivalent = createRuntime();
     equivalent.inventory.registerVehicle(placement, [absent]);
+    registerLayoutVehicles(equivalent.inventory, parked, 0.5);
     expect(equivalent.inventory.vehicles.snapshotState()).toEqual(initial.world.vehicles);
   });
 });

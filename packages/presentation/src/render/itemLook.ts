@@ -3,7 +3,7 @@
 // the hands and on the ground.
 
 import type { Registry } from '@skelly/engine/content';
-import { defOf, heldKind, type Item, LIGHT_MOUNT_SLOT, supplyShare } from '@skelly/engine/inventory';
+import { CONSUMABLE_SLOT, defOf, heldKind, type Item, LIGHT_MOUNT_SLOT, supplyShare } from '@skelly/engine/inventory';
 import type { Vec3 } from '@skelly/engine/world';
 
 export interface ItemStateLook {
@@ -17,13 +17,18 @@ export interface ItemStateLook {
 
 export type FinishLook = Omit<NonNullable<ReturnType<Registry['finishes']['get']>>, 'id'>;
 
+/** The finish an item is painted with: its own, else a holder's label from its one kind of contents. */
+export const itemFinishName = (registry: Registry, item: Item): string | undefined => {
+  const contents = heldKind(registry, item)?.[0];
+  return item.finish ?? (contents && defOf(registry, contents.type).labelFinish);
+};
+
 /**
- * A part's own paint, else a holder's label from its one kind of contents; none, or a name no pack provides, leaves
- * its authored materials.
+ * A part's own paint, else a holder's label from its one kind of contents (`itemFinishName`); none, or a name no
+ * pack provides, leaves its authored materials.
  */
 export const itemFinishLook = (registry: Registry, item: Item): FinishLook | undefined => {
-  const contents = heldKind(registry, item)?.[0];
-  const name = item.finish ?? (contents && defOf(registry, contents.type).labelFinish);
+  const name = itemFinishName(registry, item);
   const finish = name === undefined ? undefined : registry.finishes.get(name);
   if (!finish) {
     return undefined;
@@ -120,7 +125,7 @@ export const itemLook = (registry: Registry, item: Item): ItemLook | undefined =
       ]
     : [];
   for (const [slotId, child] of Object.entries(item.slots ?? {})) {
-    if (slotId === 'magazine' || slotId === 'battery' || slotId === 'canister' || !child) {
+    if (slotId === 'magazine' || slotId === CONSUMABLE_SLOT || !child) {
       continue;
     }
     const slot = attachmentSlot(registry, item, slotId, child);

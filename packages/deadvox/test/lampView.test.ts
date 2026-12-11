@@ -7,6 +7,7 @@ import { ChunkMeshes, LightPool, Shadows } from '@skelly/presentation/render';
 import { DirectionalLight, Group, PerspectiveCamera, PointLight, Scene, type WebGLRenderer } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 
 const registry = baseRegistry();
 const tuning = registry.senses.get('player')!.light;
@@ -74,7 +75,7 @@ function shadowPass(visible: () => boolean) {
   const shadows = new Shadows(
     renderer,
     scene,
-    { light: new DirectionalLight(), rig: new Group() },
+    { light: new DirectionalLight(), rig: new Group(), redraw: SUN_SHADOW_FIXTURE.redraw },
     new ChunkMeshes(1, registry),
   );
   shadows.attachItems(
@@ -83,12 +84,32 @@ function shadowPass(visible: () => boolean) {
     tuning.itemShadow,
     () => [visible()],
   );
-  const traverse = vi.spyOn(scene, 'traverse');
   const frame = () => renderer.shadowMap.render([], scene, new PerspectiveCamera());
-  return { frame, shadows, traverse, draws: () => draws };
+  return { frame, shadows, draws: () => draws };
 }
 
 describe('item lamp reach meets the view', () => {
+  it('reuses a settled item map through mob motion but redraws for a mapped corpse', () => {
+    const pass = shadowPass(() => true);
+    let pose = 0;
+    let corpsePose = 0;
+    const select = vi.fn();
+    pass.shadows.attachCrowd({
+      reserveShadowSlots: vi.fn(),
+      selectShadowCasters: select,
+      shadowInputs: (_casts, excluded) => [corpsePose, ...(excluded ? [] : [pose])],
+    });
+    pass.frame();
+    const settled = pass.draws();
+    expect(settled).toBeGreaterThan(0);
+    pose += 1;
+    pass.frame();
+    expect(pass.draws()).toBe(settled);
+    expect(select.mock.calls.at(-1)?.[2]).toBe(true);
+    corpsePose += 1;
+    pass.frame();
+    expect(pass.draws()).toBeGreaterThan(settled);
+  });
   it.each([
     { state: 'stationary', doorX: 1, pos: [-4.5, 2.5, 4.5] as Vec3, next: undefined },
     { state: 'after sub-block motion', doorX: 0, pos: [-6.5, 2.5, 6.5] as Vec3, next: [-6.25, 2.5, 6.5] as Vec3 },
@@ -162,7 +183,8 @@ describe('item lamp reach meets the view', () => {
     const pass = shadowPass(() => visible);
     pass.frame();
     expect(pass.draws()).toBe(glass ? 1 : 0);
-    expect(pass.traverse).toHaveBeenCalledTimes(glass ? 1 : 0);
+    // A first caster scan always takes the set, so this shows whether the scan ran.
+    expect(pass.shadows.itemStats.rebuilt).toBe(glass);
     expect(pass.shadows.itemStats.culled).toBe(glass ? 0 : 1);
     cache.dispose();
   });

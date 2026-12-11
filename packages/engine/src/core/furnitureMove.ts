@@ -2,6 +2,7 @@
 // so a refusal leaves the world as it was (`packages/deadvox/DESIGN.md`, "Moving furniture").
 
 import { type BlockEntities, type BlockEntity, boxIntersectsBody } from './blockEntities.ts';
+import type { Blow } from './blow.ts';
 import { claimed } from './capabilities.ts';
 import type { FurnitureDef } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
@@ -33,8 +34,66 @@ export interface FurnitureMover {
   readonly crush?: (path: Vec3, pathSize: Vec3, landing: Vec3, size: Vec3) => void;
 }
 
+type BodyObstruction = 'fall' | 'support' | 'stand';
+
+type FurnitureSpace = Omit<FurnitureMover, 'player' | 'others' | 'stamina'> & {
+  readonly bodies: Iterable<Body>;
+  readonly bodyMessage?: (body: Body, obstruction: BodyObstruction) => string;
+};
+
+type FurnitureContext = FurnitureMover | FurnitureSpace;
+
+const spatialContext = (mover: FurnitureContext): FurnitureSpace => {
+  if (!('player' in mover)) {
+    return mover;
+  }
+  const messages = messagesOf(mover.inventory);
+  return {
+    inventory: mover.inventory,
+    terrainSolid: mover.terrainSolid,
+    blockSize: mover.blockSize,
+    ...(mover.readBox ? { readBox: mover.readBox } : {}),
+    ...(mover.minY === undefined ? {} : { minY: mover.minY }),
+    ...(mover.beforeRelocate ? { beforeRelocate: mover.beforeRelocate } : {}),
+    ...(mover.crush ? { crush: mover.crush } : {}),
+    bodies: [mover.player, ...mover.others],
+    bodyMessage: (body, obstruction) => {
+      const player = body === mover.player;
+      if (obstruction === 'fall') {
+        return player ? messages.fallsOnPlayer : messages.fallsOnOther;
+      }
+      if (obstruction === 'support') {
+        return player ? messages.standingOn : messages.someoneOnIt;
+      }
+      return player ? messages.playerInWay : messages.otherInWay;
+    },
+  };
+};
+
+const bodyObstruction = (
+  mover: FurnitureContext,
+  pos: Readonly<Vec3>,
+  size: Readonly<Vec3>,
+  obstruction: BodyObstruction,
+): string | undefined => {
+  const context = spatialContext(mover);
+  const blockedBody = [...context.bodies].find((body) => boxIntersectsBody(pos, size, body));
+  if (!blockedBody) {
+    return undefined;
+  }
+  const messages = messagesOf(mover.inventory);
+  return (
+    context.bodyMessage?.(blockedBody, obstruction) ??
+    {
+      fall: messages.fallsOnOther,
+      support: messages.someoneOnIt,
+      stand: messages.otherInWay,
+    }[obstruction]
+  );
+};
+
 /** Old appliance service, then old food environment, are settled before a piece moves, falls or is destroyed. */
-const beforeRelocating = (mover: FurnitureMover, pieces: readonly BlockEntity[]): void => {
+const beforeRelocating = (mover: FurnitureContext, pieces: readonly BlockEntity[]): void => {
   for (const piece of pieces) {
     mover.beforeRelocate?.(piece);
     mover.inventory.settleFurnitureFood(piece);
@@ -45,12 +104,24 @@ interface PileMove {
   placed: Placed;
   to: Vec3;
   at: Spot;
+  /** Set only when this pile lost its floor, never for an aside displacement. */
+  fallFrom?: Vec3;
 }
 
 interface Fall {
   entity: BlockEntity;
   y: number;
 }
+
+/** Publishes only piles that lost floor support; an aside relocation is not a gravity fall. */
+const shiftSettledPiles = (inventory: Inventory, moves: readonly PileMove[]): void => {
+  inventory.shiftPiles(moves);
+  for (const { placed, to, fallFrom } of moves) {
+    if (fallFrom) {
+      inventory.entities.falls.emit({ kind: 'pile', uid: placed.item.uid, from: fallFrom, to: [...to] });
+    }
+  }
+};
 
 // A chunk that isn't loaded reads as air, so a fall that finds no floor within this
 // many cells is a missing floor, not a deep one.
@@ -229,7 +300,7 @@ const fastenedKind = (inventory: Inventory, entity: BlockEntity): boolean =>
  * as a downspout's segments stay above one torn off it. Other fastened pieces, such as a fitted cupboard, stand on
  * their floor and go with it.
  */
-export const hungOnTerrain = (mover: FurnitureMover, entity: BlockEntity): boolean => {
+export const hungOnTerrain = (mover: FurnitureContext, entity: BlockEntity): boolean => {
   const furniture = mover.inventory.entities.defOf(entity);
   if (furniture.mount === 'ceiling') {
     return topLayer(entity.pos, entity.size).every((cell) => mover.terrainSolid(...cell));
@@ -244,16 +315,13 @@ export const hungOnTerrain = (mover: FurnitureMover, entity: BlockEntity): boole
   return behind.every((cell) => mover.terrainSolid(...cell));
 };
 
-const anyBodyIn = (pos: Readonly<Vec3>, size: Readonly<Vec3>, bodies: Iterable<Body>): boolean =>
-  [...bodies].some((body) => boxIntersectsBody(pos, size, body));
-
 interface Settled {
   falls: Fall[];
   /** Pieces that could not come down clear, destroyed in turn; only a ruin has any. */
   ruined: BlockEntity[];
 }
 
-const dependantQueue = (mover: FurnitureMover, roots: readonly BlockEntity[], ruin: boolean) => {
+const dependantQueue = (mover: FurnitureContext, roots: readonly BlockEntity[], ruin: boolean) => {
   const seen = new Set<BlockEntity>(roots);
   const candidates: BlockEntity[] = [];
   const gather = (pos: Readonly<Vec3>, size: Readonly<Vec3>) => {
@@ -272,11 +340,15 @@ const dependantQueue = (mover: FurnitureMover, roots: readonly BlockEntity[], ru
   return { candidates, gather };
 };
 
-const fallDestination = (mover: FurnitureMover, shadow: Shadow, entity: BlockEntity, ruin: boolean) => {
-  const y = ruin && fastened(mover.inventory, entity) ? undefined : shadow.landing(entity.pos, entity.size);
+const fallDestination = (
+  mover: FurnitureContext,
+  shadow: Shadow,
+  { entity, ruin, from = entity.pos }: { entity: BlockEntity; ruin: boolean; from?: Readonly<Vec3> },
+) => {
+  const y = ruin && fastened(mover.inventory, entity) ? undefined : shadow.landing(from, entity.size);
   return {
     y,
-    refusal: y === undefined ? messagesOf(mover.inventory).nowhereToLand : fallRefusal(mover, entity, y),
+    refusal: y === undefined ? messagesOf(mover.inventory).nowhereToLand : fallRefusal(mover, entity, y, from),
   };
 };
 
@@ -289,21 +361,38 @@ const vacate = (shadow: Shadow, vacated: Set<string>, entity: BlockEntity): void
 
 /** Lowest-first settling keeps a stack coherent; an admitted ruin must not leave a refused dependant floating. */
 const settle = (
-  mover: FurnitureMover,
+  mover: FurnitureContext,
   shadow: Shadow,
   lifted: BlockEntity | readonly BlockEntity[],
-  { ruin = false, movedTo }: { ruin?: boolean; movedTo?: Vec3 } = {},
+  { ruin = false, movedTo, falling = false }: { ruin?: boolean; movedTo?: Vec3; falling?: boolean } = {},
 ): Settled | string => {
   const roots = 'uid' in lifted ? [lifted] : lifted;
   const vacated = new Set<string>();
   for (const piece of roots) {
     vacate(shadow, vacated, piece);
   }
-  if (movedTo) {
+  if (movedTo && !falling) {
     shadow.fill(roots[0]!, movedTo, true);
   }
-  // Only a piece over a vacated cell can fall, and it shares that cell's column, so candidates come from the columns
-  // of what moved. A fall adds its own columns; the pieces that brings in stand above it, so the lowest-first order holds.
+  const settled = settleDependants(mover, shadow, { roots, ruin, vacated });
+  if (typeof settled === 'string') {
+    return settled;
+  }
+  if (movedTo && falling) {
+    const refusal = settleFallingRoot(mover, shadow, { entity: roots[0]!, to: movedTo, ruin, falls: settled.falls });
+    if (refusal) {
+      return refusal;
+    }
+  }
+  return settled;
+};
+
+/** Only pieces over a vacated cell settle; each new fall adds its columns for the next lower-first candidate. */
+const settleDependants = (
+  mover: FurnitureContext,
+  shadow: Shadow,
+  { roots, ruin, vacated }: { roots: readonly BlockEntity[]; ruin: boolean; vacated: Set<string> },
+): Settled | string => {
   const { candidates, gather } = dependantQueue(mover, roots, ruin);
   const falls: Fall[] = [];
   const ruined: BlockEntity[] = [];
@@ -313,7 +402,7 @@ const settle = (
       continue;
     }
     vacate(shadow, vacated, entity);
-    const { y, refusal } = fallDestination(mover, shadow, entity, ruin);
+    const { y, refusal } = fallDestination(mover, shadow, { entity, ruin });
     if (refusal && !ruin) {
       return refusal;
     }
@@ -328,26 +417,41 @@ const settle = (
   return { falls, ruined };
 };
 
+const settleFallingRoot = (
+  mover: FurnitureContext,
+  shadow: Shadow,
+  { entity, to, ruin, falls }: { entity: BlockEntity; to: Vec3; ruin: boolean; falls: Fall[] },
+): string | undefined => {
+  const { y, refusal } = fallDestination(mover, shadow, { entity, ruin, from: to });
+  if (refusal || y === undefined) {
+    return refusal ?? messagesOf(mover.inventory).nowhereToLand;
+  }
+  shadow.fill(entity, [to[0], y, to[2]], true);
+  falls.unshift({ entity, y });
+  return undefined;
+};
+
 /** Why a piece can't fall to a height: someone is in its path. */
-const fallRefusal = (mover: FurnitureMover, entity: BlockEntity, y: number): string | undefined => {
-  const path: Vec3 = [entity.pos[0], y, entity.pos[2]];
-  const pathSize: Vec3 = [entity.size[0], entity.pos[1] + entity.size[1] - y, entity.size[2]];
+const fallRefusal = (
+  mover: FurnitureContext,
+  entity: BlockEntity,
+  y: number,
+  from: Readonly<Vec3> = entity.pos,
+): string | undefined => {
+  const path: Vec3 = [from[0], y, from[2]];
+  const pathSize: Vec3 = [entity.size[0], from[1] + entity.size[1] - y, entity.size[2]];
   return fallingBoxRefusal(mover, path, pathSize);
 };
 
-export const fallingBoxRefusal = (mover: FurnitureMover, path: Vec3, pathSize: Vec3): string | undefined => {
-  const messages = messagesOf(mover.inventory);
+export const fallingBoxRefusal = (mover: FurnitureContext, path: Vec3, pathSize: Vec3): string | undefined => {
   mover.readBox?.(path, pathSize);
   if (mover.crush) {
     return undefined;
   }
-  if (boxIntersectsBody(path, pathSize, mover.player)) {
-    return messages.fallsOnPlayer;
-  }
-  return anyBodyIn(path, pathSize, mover.others) ? messages.fallsOnOther : undefined;
+  return bodyObstruction(mover, path, pathSize, 'fall');
 };
 
-const crushFall = (mover: FurnitureMover, entity: BlockEntity, y: number): void => {
+const crushFall = (mover: FurnitureContext, entity: BlockEntity, y: number): void => {
   const landing: Vec3 = [entity.pos[0], y, entity.pos[2]];
   mover.crush?.(landing, [entity.size[0], entity.pos[1] + entity.size[1] - y, entity.size[2]], landing, entity.size);
 };
@@ -376,12 +480,16 @@ const resettlePiles = (
   } = {},
 ): PileMove[] | undefined => {
   const { inventory } = mover;
-  const moving: Loose[] = piles
+  const moving: (Loose & { fallFrom?: Vec3 })[] = piles
     .filter((pile) => shadow.occupied(pile.pos) || !shadow.occupied(below(pile.pos)))
-    .map((pile) => ({
-      items: pile.items,
-      targets: shadow.occupied(pile.pos) ? shadow.aside(pile.pos) : fallTargets(pile.pos),
-    }));
+    .map((pile) => {
+      const falling = !shadow.occupied(below(pile.pos));
+      return {
+        items: pile.items,
+        targets: falling ? fallTargets(pile.pos) : shadow.aside(pile.pos),
+        ...(falling ? { fallFrom: [...pile.pos] as Vec3 } : {}),
+      };
+    });
   const leaving = new Set(moving.flatMap((pile) => pile.items));
   const grids = new Map<string, Placed[]>();
   const gridAt = (cell: Vec3) => {
@@ -393,14 +501,15 @@ const resettlePiles = (
     return placed;
   };
   const moves: PileMove[] = [];
-  for (const { items, targets } of [...moving, ...loose]) {
+  const settling: (Loose & { fallFrom?: Vec3 })[] = [...moving, ...loose];
+  for (const { items, targets, fallFrom } of settling) {
     for (const placed of items) {
       const move = fitPlaced(mover, targets, gridAt, placed);
       if (!move) {
         return undefined;
       }
       gridAt(move.to).push({ ...move.at, item: placed.item });
-      moves.push(move);
+      moves.push({ ...move, ...(fallFrom ? { fallFrom } : {}) });
     }
   }
   return moves;
@@ -533,16 +642,14 @@ export const planVehicleRemovalPiles = (
  * a piece or pile resting on it. Lifting lets those settle; removal refuses them, so it never floats or strands
  * anything (`packages/deadvox/DESIGN.md`, "Edits persist").
  */
-const supportRefusal = (mover: FurnitureMover, entity: BlockEntity, settles: boolean): string | undefined => {
+const supportRefusal = (mover: FurnitureContext, entity: BlockEntity, settles: boolean): string | undefined => {
   const { inventory } = mover;
   const messages = messagesOf(inventory);
   const top = topLayer(entity.pos, entity.size);
   const topSize: Vec3 = [entity.size[0], 1, entity.size[2]];
-  if (boxIntersectsBody(top[0]!, topSize, mover.player)) {
-    return messages.standingOn;
-  }
-  if (anyBodyIn(top[0]!, topSize, mover.others)) {
-    return messages.someoneOnIt;
+  const body = bodyObstruction(mover, top[0]!, topSize, 'support');
+  if (body) {
+    return body;
   }
   if (settles) {
     return undefined;
@@ -617,6 +724,10 @@ export interface RuinPlan {
 const jobInputs = (piece: BlockEntity): Placed[] =>
   (piece.work?.work?.components ?? []).map((item) => ({ item, x: 0, y: 0, rotated: false }));
 
+/** The cables paid out from a ruined piece fall with it, whole, wherever their far ends were connected. */
+const laidCables = (piece: BlockEntity): Placed[] =>
+  (piece.cables ?? []).map(({ item }) => ({ item, x: 0, y: 0, rotated: false }));
+
 /**
  * The parts a ruined housing holds fall with it, in slot order. A fitted or changed part is its real item; an untouched
  * slot's baseline part is a stand-in until the ruin is admitted, so a refused ruin materialises none.
@@ -654,7 +765,12 @@ export const planRuin = (
   const standIns = new Set<Placed>();
   const loose = [
     ...destroyed.map((piece) => ({
-      contents: [...(piece.pockets?.flat() ?? []), ...housedParts(inventory, piece, standIns), ...jobInputs(piece)],
+      contents: [
+        ...(piece.pockets?.flat() ?? []),
+        ...housedParts(inventory, piece, standIns),
+        ...jobInputs(piece),
+        ...laidCables(piece),
+      ],
       yields: inventory.entities.defOf(piece).ruin?.debris ?? [],
       cells: footprint(piece.pos, piece.size),
     })),
@@ -732,7 +848,10 @@ export const commitRuin = (mover: FurnitureMover, plan: RuinPlan): BlockEntity[]
     crushFall(mover, fallen, y);
     inventory.entities.drop(fallen, y);
   }
-  inventory.shiftPiles(moves.filter(({ loose }) => !loose));
+  shiftSettledPiles(
+    inventory,
+    moves.filter(({ loose }) => !loose),
+  );
   inventory.landLoose(moves.filter(({ loose }) => loose));
   return destroyed;
 };
@@ -788,7 +907,7 @@ export const liftFurniture = (mover: FurnitureMover, entity: BlockEntity, floorL
     crushFall(mover, fallen, y);
     inventory.entities.drop(fallen, y);
   }
-  inventory.shiftPiles(moves);
+  shiftSettledPiles(inventory, moves);
   return undefined;
 };
 
@@ -820,6 +939,18 @@ const slideRefusal = (mover: FurnitureMover, entity: BlockEntity): string | unde
   return supportRefusal(mover, entity, true);
 };
 
+const floorState = (
+  mover: FurnitureContext,
+  pos: Readonly<Vec3>,
+  size: Readonly<Vec3>,
+): 'whole' | 'partial' | 'none' => {
+  const floor = footprint(pos, size).map(([x, y, z]) => mover.terrainSolid(x, y - 1, z));
+  if (floor.every(Boolean)) {
+    return 'whole';
+  }
+  return floor.some(Boolean) ? 'partial' : 'none';
+};
+
 /** Plans before committing, so a refused floor step never disturbs the stack or its loose items. */
 export const slideFurniture = (
   mover: FurnitureMover,
@@ -840,23 +971,64 @@ export const slideFurniture = (
   if (destination && pos.some((value, axis) => value !== destination[axis])) {
     return messages.outOfReach;
   }
+  const context = spatialContext(mover);
+  const plan = planFurnitureSlide(context, entity, [pos[0] - entity.pos[0], pos[2] - entity.pos[2]]);
+  if (typeof plan === 'string') {
+    return plan;
+  }
+  if (commit) {
+    commitFurnitureSlide(context, plan);
+  }
+  return undefined;
+};
+
+interface FurnitureSlidePlan {
+  entity: BlockEntity;
+  pos: Vec3;
+  falls: Fall[];
+  moves: PileMove[];
+}
+
+/** @internal Shared spatial admission; a caller supplies all bodies, including its own source. */
+export const planFurnitureSlide = (
+  context: FurnitureSpace,
+  entity: BlockEntity,
+  direction: readonly [number, number],
+): FurnitureSlidePlan | string => {
+  const mover = { ...context, bodies: [...context.bodies] };
+  const { inventory } = mover;
+  const messages = messagesOf(inventory);
+  if (!direction.every((axis) => Number.isInteger(axis)) || Math.abs(direction[0]) + Math.abs(direction[1]) > 1) {
+    throw new Error('Invalid furniture slide direction');
+  }
+  const refusal =
+    inventory.entities.useRefusal(entity) ??
+    (fastened(inventory, entity) ? messages.fastened : undefined) ??
+    (entity.carried ? messages.outOfReach : undefined) ??
+    supportRefusal(mover, entity, true);
+  if (refusal) {
+    return refusal;
+  }
+  const pos: Vec3 = [entity.pos[0] + direction[0], entity.pos[1], entity.pos[2] + direction[1]];
   const shadow = new Shadow(mover.terrainSolid, inventory.entities);
   shadow.fill(entity, entity.pos, false);
   if (!shadow.free(pos, entity.size)) {
-    return messages.noRoom;
+    return messages.taken;
   }
-  if (
-    ![...footprint(entity.pos, entity.size), ...footprint(pos, entity.size)].every(([x, y, z]) =>
-      mover.terrainSolid(x, y - 1, z),
-    )
-  ) {
+  if (floorState(mover, entity.pos, entity.size) !== 'whole') {
     return messages.floorOnly;
   }
-  const standing = standRefusal(mover, shadow, pos, entity);
-  if (standing) {
-    return standing;
+  const targetFloor = floorState(mover, pos, entity.size);
+  if (targetFloor === 'partial') {
+    return messages.floorOnly;
   }
-  const settled = settle(mover, shadow, entity, { movedTo: pos });
+  if (targetFloor === 'whole') {
+    const standing = standRefusal(mover, shadow, pos, entity);
+    if (standing) {
+      return standing;
+    }
+  }
+  const settled = settle(mover, shadow, entity, { movedTo: pos, falling: targetFloor === 'none' });
   if (typeof settled === 'string') {
     return settled;
   }
@@ -866,28 +1038,63 @@ export const slideFurniture = (
     { pos, size: entity.size },
     ...falls.flatMap(({ entity: fallen, y }) => [
       fallen,
-      { pos: [fallen.pos[0], y, fallen.pos[2]] as Vec3, size: fallen.size },
+      { pos: (fallen === entity ? [pos[0], y, pos[2]] : [fallen.pos[0], y, fallen.pos[2]]) as Vec3, size: fallen.size },
     ]),
   ];
   const moves = resettlePiles(mover, shadow, pilesOver(inventory, boxes));
   if (!moves) {
     return messages.nowhereToLand;
   }
-  if (commit) {
-    beforeRelocating(mover, [entity, ...falls.map((fall) => fall.entity)]);
-    inventory.entities.slide(entity, pos);
-    for (const { entity: fallen, y } of falls) {
-      crushFall(mover, fallen, y);
-      inventory.entities.drop(fallen, y);
-    }
-    inventory.shiftPiles(moves);
-  }
-  return undefined;
+  return { entity, pos, falls, moves };
 };
 
-export const slideDestination = (player: Body, entity: BlockEntity): Vec3 => {
-  const dx = entity.pos[0] + entity.size[0] / 2 - player.pos[0];
-  const dz = entity.pos[2] + entity.size[2] / 2 - player.pos[2];
+/** @internal Commit only an immediately admitted spatial plan, through the existing owners. */
+export const commitFurnitureSlide = (mover: FurnitureSpace, plan: FurnitureSlidePlan): void => {
+  const { inventory } = mover;
+  const { entity, pos, falls, moves } = plan;
+  beforeRelocating(mover, [entity, ...falls.map((fall) => fall.entity)]);
+  inventory.entities.slide(entity, pos);
+  for (const { entity: fallen, y } of falls) {
+    crushFall(mover, fallen, y);
+    inventory.entities.drop(fallen, y);
+  }
+  shiftSettledPiles(inventory, moves);
+};
+
+/**
+ * A direct blow's shove, read apart from its damage: a free piece moves one cell away from its striker when the blow's
+ * whole impulse over the piece's mass, with what it holds, reaches the content's minimum speed
+ * (`packages/deadvox/DESIGN.md`, "A blow shoves"). Whether it moved.
+ */
+export const shoveFurniture = (
+  mover: FurnitureMover,
+  entity: BlockEntity,
+  blow: Blow,
+  striker: Pick<Body, 'pos'>,
+): boolean => {
+  const { inventory } = mover;
+  const massKg = inventory.entities.massKg(entity);
+  const { minimumSpeedMetresPerSimSecond } = reachTuning(inventory.registry).furnitureMove.shove;
+  if (!(massKg !== undefined && massKg > 0 && blow.strength / massKg >= minimumSpeedMetresPerSimSecond)) {
+    return false;
+  }
+  const pos = slideDestination(striker, entity);
+  const direction: [number, number] = [pos[0] - entity.pos[0], pos[2] - entity.pos[2]];
+  if (direction[0] === 0 && direction[1] === 0) {
+    return false;
+  }
+  const context = spatialContext(mover);
+  const plan = planFurnitureSlide(context, entity, direction);
+  if (typeof plan === 'string') {
+    return false;
+  }
+  commitFurnitureSlide(context, plan);
+  return true;
+};
+
+export const slideDestination = (source: Pick<Body, 'pos'>, entity: BlockEntity): Vec3 => {
+  const dx = entity.pos[0] + entity.size[0] / 2 - source.pos[0];
+  const dz = entity.pos[2] + entity.size[2] / 2 - source.pos[2];
   return [
     entity.pos[0] + (Math.abs(dx) >= Math.abs(dz) ? Math.sign(dx) : 0),
     entity.pos[1],
@@ -924,7 +1131,7 @@ export const placement = (
     return { refusal: messages.floorOnly };
   }
   if (!shadow.free(base, entity.size)) {
-    return { refusal: messages.noRoom };
+    return { refusal: messages.taken };
   }
   const landingY = entity.floorLocked ? entity.pos[1] : shadow.landing(base, entity.size);
   if (landingY === undefined) {
@@ -983,15 +1190,13 @@ export const advanceFloorLockedPlacement = (mover: FurnitureMover, aimed: Readon
   return { pos: [...entity.pos] };
 };
 
-const standRefusal = (mover: FurnitureMover, shadow: Shadow, pos: Vec3, piece: BlockEntity): string | undefined => {
+const standRefusal = (mover: FurnitureContext, shadow: Shadow, pos: Vec3, piece: BlockEntity): string | undefined => {
   const { size } = piece;
   const { entities } = mover.inventory;
   const messages = messagesOf(mover.inventory);
-  if (boxIntersectsBody(pos, size, mover.player)) {
-    return messages.playerInWay;
-  }
-  if (anyBodyIn(pos, size, mover.others)) {
-    return messages.otherInWay;
+  const body = bodyObstruction(mover, pos, size, 'stand');
+  if (body) {
+    return body;
   }
   const under = footprint(pos, size).map((cell) => shadow.occupant(below(cell)));
   const cover = entities.defOf(piece).cover === true;
@@ -1021,13 +1226,23 @@ const blocksApproach = (inventory: Inventory, entity: BlockEntity, cells: Readon
  * returns why not, leaving everything as it was.
  */
 export const placeFurniture = (mover: FurnitureMover, aimed: Readonly<Vec3>): string | undefined => {
-  const { inventory } = mover;
-  const carried = inventory.entities.carrying()!;
-  const result = carried.floorLocked ? floorLockedPlacement(mover) : placement(mover, aimed);
+  const carried = mover.inventory.entities.carrying()!;
+  return standCarried(mover, carried.floorLocked ? floorLockedPlacement(mover) : placement(mover, aimed));
+};
+
+/**
+ * Stands a piece its dead carrier let go of at a cell, as a put-down would but past any reach, since no one is
+ * reaching; returns why not, leaving everything as it was.
+ */
+export const releaseFurniture = (mover: FurnitureMover, cell: Readonly<Vec3>): string | undefined =>
+  standCarried(mover, placement(mover, cell, true));
+
+const standCarried = (mover: FurnitureMover, result: Placement): string | undefined => {
   if ('refusal' in result) {
     return result.refusal;
   }
-  const entity = carried;
+  const { inventory } = mover;
+  const entity = inventory.entities.carrying()!;
   const shadow = new Shadow(mover.terrainSolid, inventory.entities);
   shadow.fill(entity, result.pos, true);
   const moves = resettlePiles(mover, shadow, pilesOver(inventory, [{ pos: result.pos, size: [...entity.size] }]));
@@ -1036,7 +1251,7 @@ export const placeFurniture = (mover: FurnitureMover, aimed: Readonly<Vec3>): st
   }
   inventory.settleFurnitureFood(entity);
   inventory.entities.place(entity, result.pos);
-  inventory.shiftPiles(moves);
+  shiftSettledPiles(inventory, moves);
   return undefined;
 };
 

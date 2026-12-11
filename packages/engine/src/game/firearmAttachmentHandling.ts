@@ -13,26 +13,62 @@ import { stowTarget } from '../core/options.ts';
 
 const ATTACHMENT_ACTION = 'firearm.attachment';
 
-const availableAt = (inventory: Inventory, location: Location | undefined): boolean => {
-  if (
-    !location ||
-    location.kind === 'slot' ||
-    location.kind === 'work' ||
-    location.kind === 'pieceWork' ||
-    location.kind === 'housing'
-  ) {
+const availableAt = (
+  inventory: Inventory,
+  location: Location | undefined,
+  lookup: (item: Item) => Location | undefined,
+): boolean => {
+  if (!location) {
     return false;
   }
-  if (location.kind === 'pile') {
-    return inventory.canReach(location.pile.pos);
+  switch (location.kind) {
+    case 'hand':
+    case 'worn':
+      return true;
+    case 'pocket': {
+      const owner = lookup(location.owner);
+      return availableAt(inventory, owner, lookup);
+    }
+    case 'pile':
+      return inventory.canReach(location.pile.pos);
+    case 'furniture':
+      return inventory.canReachEntity(location.entity);
+    case 'bodyWorn':
+    case 'bodyCarry': {
+      const body = inventory.deadBodies.get(location.bodyId);
+      return body?.searched === true && inventory.canReachDeadBody(body);
+    }
+    case 'actorWorn':
+    case 'actorCarry':
+    case 'buried':
+    case 'vehicle':
+    case 'slot':
+    case 'work':
+    case 'pieceWork':
+    case 'housing':
+    case 'cable':
+      return false;
+    default: {
+      const unhandled: never = location;
+      throw new Error(`Unknown item location ${JSON.stringify(unhandled)}`);
+    }
   }
-  if (location.kind === 'furniture') {
-    return inventory.canReachEntity(location.entity);
-  }
-  return true;
 };
 
-const available = (inventory: Inventory, item: Item): boolean => availableAt(inventory, inventory.locate(item));
+const available = (
+  inventory: Inventory,
+  item: Item,
+  lookup: (item: Item) => Location | undefined = (owned) => inventory.locate(owned),
+): boolean => {
+  const location = lookup(item);
+  // A body's loose or worn roots cannot receive a failed fitting's rollback.
+  return (
+    location?.kind !== 'bodyWorn' &&
+    location?.kind !== 'bodyCarry' &&
+    inventory.fittingSourceRefusal(item, lookup) === undefined &&
+    availableAt(inventory, location, lookup)
+  );
+};
 
 const rootTarget = (inventory: Inventory, location: Location): Target => inventory.targetForLocation(location);
 
@@ -62,11 +98,13 @@ export class FirearmAttachmentHandling {
 
   candidates(firearmUid: number, slotId: string): Item[] {
     const entries = Array.from(this.inventory.items());
+    const locations = new Map(entries.map(({ item, location }) => [item, location]));
+    const lookup = (item: Item) => locations.get(item);
     const firearmEntry = entries.find(({ item }) => item.uid === firearmUid);
     if (!firearmEntry) {
       return [];
     }
-    if (!availableAt(this.inventory, firearmEntry.location)) {
+    if (!available(this.inventory, firearmEntry.item, lookup)) {
       return [];
     }
     const firearm = firearmEntry.item;
@@ -74,14 +112,14 @@ export class FirearmAttachmentHandling {
       return [];
     }
     return entries
-      .filter(({ item, location }) => {
+      .filter(({ item }) => {
         if (item.uid === firearmUid) {
           return false;
         }
         const definition = defOf(this.inventory.registry, item.type);
         return (
           this.couldFit(slotId, item, definition) &&
-          availableAt(this.inventory, location) &&
+          available(this.inventory, item, lookup) &&
           this.attachmentFitReason(firearm, slotId, item, false) === undefined
         );
       })

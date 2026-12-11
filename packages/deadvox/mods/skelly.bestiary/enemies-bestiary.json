@@ -38,27 +38,37 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "nightSight": 10,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 25,
         "sightCone": 60,
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -88,8 +98,6 @@
         "grabBandMetres": 1.3999999999999999,
         "moves": [
           {
-            "damage": 8,
-            "damageKind": "cut",
             "hitRegions": [
               {
                 "region": "torso",
@@ -114,13 +122,18 @@
             ],
             "id": "rake",
             "motion": "swing",
+            "strike": "leaper_rake",
             "weight": 1
           }
         ],
         "reach": 1.1000000000000001,
         "windupSimSeconds": 0.5
       },
+      "attributes": {
+        "strength": 75
+      },
       "authoredOnly": true,
+      "bashStrike": "leaper_bash",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a leaper",
@@ -201,6 +214,14 @@
           "rightLeg": 0,
           "torso": 0
         },
+        "heat": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
         "pierce": {
           "head": 0,
           "leftArm": 0,
@@ -242,8 +263,6 @@
         "cooldownSimSeconds": 4,
         "moves": [
           {
-            "damage": 14,
-            "damageKind": "cut",
             "hitRegions": [
               {
                 "region": "torso",
@@ -263,6 +282,7 @@
               }
             ],
             "id": "pounce",
+            "strike": "leaper_pounce",
             "weight": 1
           }
         ],
@@ -288,6 +308,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",
@@ -300,8 +366,33 @@
         "crawlMetresPerSimSecond": 0.59999999999999998,
         "wanderMetresPerSimSecond": 0.57999999999999996
       },
-      "stepLength": 0.94999999999999996,
-      "strength": 3
+      "stepLength": 0.94999999999999996
+    }
+  ],
+  "meleeClasses": [
+    {
+      "body": {
+        "damage": 8,
+        "damageKind": "cut",
+        "impulse": 4
+      },
+      "id": "leaper_rake"
+    },
+    {
+      "body": {
+        "damage": 11,
+        "damageKind": "blunt",
+        "impulse": 4
+      },
+      "id": "leaper_bash"
+    },
+    {
+      "body": {
+        "damage": 14,
+        "damageKind": "cut",
+        "impulse": 4
+      },
+      "id": "leaper_pounce"
     }
   ]
 }

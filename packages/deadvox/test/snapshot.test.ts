@@ -8,6 +8,7 @@ import { advanceLiveFrame } from '@skelly/engine/internal/game/frameDriver.ts';
 import { QuickbarActions } from '@skelly/engine/internal/game/quickbarActions.ts';
 import { HandlingQueue, Inventory } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
+import { PHYSICS_RATE } from '@skelly/engine/session';
 import {
   Character,
   firearmsCombatTuning,
@@ -19,9 +20,11 @@ import { CHUNK } from '@skelly/engine/world';
 import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
+import { overlayContent } from './baseRegistry.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
-import { BODY_TUNING_FIXTURE, Simulation } from './simulationFixture.ts';
+import { fixtureStart } from './fixtures/debugStarts.ts';
+import { BODY_TUNING_FIXTURE, EXERTION_POOL_FIXTURE, Simulation } from './simulationFixture.ts';
 import {
   advance,
   blockId,
@@ -56,6 +59,71 @@ const SLEEP_SCENARIO_CAP = 64;
 const bedSleepScenario = registryWithSleepScenario(SLEEP_SCENARIO_CAP);
 
 describe('snapshot state components', () => {
+  const actorParticipation = () => {
+    const content = buildRegistry(baseContentFiles()).registry;
+    content.attributes.set('fixture_owned', { id: 'fixture_owned', name: 'Owned' });
+    content.attributes.set('fixture_optional', { id: 'fixture_optional', name: 'Optional' });
+    const definition = [...content.actors.values()][0]!;
+    const attribute = 'fixture_owned';
+    const type = { ...definition, attributes: { [attribute]: 1.5 } };
+    content.actors.set(type.id, type);
+    const runtime = createRuntime(undefined, false, undefined, { registry: content });
+    const id = runtime.zombies.add(type, [...runtime.session.body.pos]);
+    const saved = structuredClone(capture(runtime));
+    return { content, id, saved, actor: saved.world.actors.actors.find((entry) => entry.id === id)!.actor };
+  };
+
+  it('round-trips actor attribute membership without defaulting an absent optional attribute', async () => {
+    const { content, id, saved, actor } = actorParticipation();
+    expect(actor.attributeMembers).toEqual(['fixture_owned']);
+    const decoded = await decodeSave(await encodeFixture(saved), {
+      version: formatVersion,
+      contentLookup: (...query) => lookupSaveContent(content, ...query),
+    });
+    const restored = createRuntime(decoded.snapshot, false, undefined, { registry: content });
+    const after = capture(restored).world.actors.actors.find((entry) => entry.id === id)!.actor;
+    expect(after.attributes).toEqual(actor.attributes);
+    expect(after.attributeMembers).toEqual(actor.attributeMembers);
+    expect(after.attributes).not.toHaveProperty('fixture_optional');
+  });
+
+  it('refuses a missing participating actor attribute at codec and owner restore', async () => {
+    const { content, saved, actor } = actorParticipation();
+    Reflect.deleteProperty(actor.attributes, 'fixture_owned');
+    await expect(encodeFixture(saved)).rejects.toThrow('membership');
+    expect(() => createRuntime(saved, false, undefined, { registry: content })).toThrow('actor attributes');
+  });
+
+  it('round-trips delayed actor eligibility through the codec and session restore', async () => {
+    const runtime = createRuntime();
+    const column = [17, 23] as const;
+    const spawn = {
+      type: [...registry.actors.keys()][0]!,
+      pos: [column[0] * CHUNK + 1, 1, column[1] * CHUNK + 1] as [number, number, number],
+      window: { fromGameTimeOfDay: 'midnight' as const },
+    };
+    runtime.session.onColumn(...column, {
+      actorsIn: () => [spawn],
+      furnitureIn: () => [],
+      lootPointsIn: () => [],
+      supplySourcesIn: () => [],
+    });
+    const saved = capture(runtime);
+    expect(saved.world.actorSpawnEligibility.instances).toHaveLength(1);
+    const decoded = await decodeSave(await encodeFixture(saved), { version: formatVersion, contentLookup });
+    const restored = createRuntime(decoded.snapshot);
+    expect(capture(restored).world.actorSpawnEligibility).toEqual(saved.world.actorSpawnEligibility);
+  });
+
+  it('refuses duplicate and unknown actor attribute members', () => {
+    const { content, saved, actor } = actorParticipation();
+    actor.attributeMembers.push('fixture_owned');
+    expect(() => createRuntime(saved, false, undefined, { registry: content })).toThrow('actor attributes');
+    actor.attributeMembers = ['fixture_unknown'];
+    actor.attributes = Object.fromEntries([['fixture_unknown', 1]]);
+    expect(() => createRuntime(saved, false, undefined, { registry: content })).toThrow('actor attributes');
+  });
+
   it('round-trips an active Wait through the save codec', async () => {
     const runtime = createRuntime();
     expect(runtime.sim.actions.startWait()).toBeUndefined();
@@ -176,21 +244,34 @@ describe('snapshot state components', () => {
     const uninterrupted = createRuntime(undefined, true);
     expect(startRest(uninterrupted, 'rest')).toBeUndefined();
     uninterrupted.toggleStance('prone');
-    uninterrupted.session.frame(1 / 60);
+    for (
+      let frame = 0;
+      frame < Math.ceil(registry.player.get('player')!.stanceChange.standing.prone * PHYSICS_RATE) + 2;
+      frame++
+    ) {
+      uninterrupted.session.frame(1 / PHYSICS_RATE);
+    }
     expect(uninterrupted.session.stance).toBe('prone');
 
     const restored = createRuntime(capture(uninterrupted), true);
+    restored.sim.paused = false;
     expect(restored.session.stance).toBe('prone');
     expect(restored.session.body.height).toBe(uninterrupted.session.body.height);
     for (let frame = 0; frame < 30; frame++) {
-      uninterrupted.session.frame(1 / 60);
-      restored.session.frame(1 / 60);
+      uninterrupted.session.frame(1 / PHYSICS_RATE);
+      restored.session.frame(1 / PHYSICS_RATE);
       expect(restored.session.stance).toBe(uninterrupted.session.stance);
     }
     uninterrupted.toggleStance('prone');
     restored.toggleStance('prone');
-    uninterrupted.session.frame(1 / 60);
-    restored.session.frame(1 / 60);
+    for (
+      let frame = 0;
+      frame < Math.ceil(registry.player.get('player')!.stanceChange.prone.crouching * PHYSICS_RATE) + 2;
+      frame++
+    ) {
+      uninterrupted.session.frame(1 / PHYSICS_RATE);
+      restored.session.frame(1 / PHYSICS_RATE);
+    }
     expect(uninterrupted.session.stance).toBe('crouching');
     expect(restored.session.stance).toBe('crouching');
     expect(capture(restored).character.player.stance).toBe('crouching');
@@ -200,17 +281,16 @@ describe('snapshot state components', () => {
     const actor = runtime.session.character;
     expect(Object.keys(actor.skills).sort()).toEqual([...registry.skills.keys()].sort());
     expect(Object.values(actor.skills).every((level) => level === 0)).toBe(true);
-    const removedRecipe = [...registry.recipes.values()].find((recipe) => !recipe.skillUnlock)?.id;
-    if (removedRecipe === undefined) {
+    const acquiredRecipe = [...registry.recipes.values()].find((recipe) => !recipe.skillUnlock)?.id;
+    if (acquiredRecipe === undefined) {
       throw new Error('Snapshot fixture needs a recipe without a skill unlock');
     }
-    actor.initializeProgression({}, [removedRecipe]);
+    actor.initializeProgression({}, [acquiredRecipe]);
     const firstThreshold = practiceForNextLevel(registry, actor.skills.crafting!);
     const award = firstThreshold + practiceForNextLevel(registry, actor.skills.crafting! + 1) / 2;
     actor.awardPractice('crafting', award, SKILL_LEVEL_LEGENDARY);
     const savedLevel = actor.skills.crafting!;
     const savedPractice = actor.practice.crafting;
-    actor.knownRecipes.delete(removedRecipe);
     const combatId = fixtureIds.firearmsCombat;
     const steadinessId = [...registry.skills.values()].find(
       (skill) => skill.capability === firearmsCombatTuning(registry).longGunSteadinessRole,
@@ -232,15 +312,17 @@ describe('snapshot state components', () => {
     delete mismatched.skills[steadinessId];
     delete mismatched.practice[steadinessId];
     expect(() => Character.restoreState(registry, mismatched)).toThrow('Saved skills do not match');
-    expect(loaded.knownRecipes).toEqual(new Set(actor.knownRecipes));
-    expect(loaded.knownRecipes.has(removedRecipe)).toBe(false);
+    expect(loaded.snapshotState().learnedRecipes).toEqual(snapshot.character.progression.learnedRecipes);
+    expect(loaded.knownRecipes.has(acquiredRecipe)).toBe(true);
     expect(actor.skills.crafting).toBe(savedLevel + 1);
   });
 
   it('round-trips the character and creature attributes, and refuses a save whose attributes miss one', async () => {
     const runtime = createRuntime();
     const [first, second] = [...registry.attributes.keys()];
-    runtime.session.character.initializeAttributes({ [first!]: 150, [second!]: 60 });
+    // Through the owner call the debug panel writes with, so a debug-set value saves like any innate one.
+    expect(runtime.session.character.setAttribute(first!, 150)).toBe(true);
+    expect(runtime.session.character.setAttribute(second!, 60)).toBe(true);
     const type = [...registry.actors.values()][0]!;
     const id = runtime.session.actors.add({ ...type, attributes: { [first!]: 180 } }, [1, 1, 0], [-1, 0, 0]);
     const snapshot = capture(runtime);
@@ -420,18 +502,20 @@ describe('snapshot state components', () => {
     const runtime = createRuntime();
     runtime.sim.needs.fatigue = 150;
     runtime.sim.actions.wakeGameHour = 7;
-    const wakeAt = runtime.sim.time + 3600;
-    expect(runtime.sim.actions.startRest('sleep', -10, 1, { wakeAt })).toBeUndefined();
+    const wakeAtGameTimestamp = runtime.sim.calendar + 3600;
+    expect(runtime.sim.actions.startRest('sleep', -10, 1, { wakeAtGameTimestamp })).toBeUndefined();
 
     const decoded = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
     const loaded = createRuntime(decoded.snapshot);
     expect(loaded.sim.needs.fatigue).toBe(150);
     expect(loaded.sim.actions.wakeGameHour).toBe(7);
-    expect(loaded.sim.actions.rest).toMatchObject({ kind: 'sleep', wakeAt });
+    expect(loaded.sim.actions.rest).toMatchObject({ kind: 'sleep', wakeAtGameTimestamp });
   });
 
   it('round-trips progress during the cancellable sleep-onset phase', async () => {
-    const onsetRegistry = registryWithPlayerBodyTuning({ ...BODY_TUNING_FIXTURE, id: 'player' });
+    const onsetRegistry = overlayContent(registryWithPlayerBodyTuning({ ...BODY_TUNING_FIXTURE, id: 'player' }), [
+      { source: 'sleep-onset-pool-fixture', data: { pools: [EXERTION_POOL_FIXTURE] } },
+    ]);
     const runtime = createRuntime(undefined, true, [fixtureColumns[0]!], { registry: onsetRegistry });
     runtime.sim.needs.fatigue = 50;
     expect(startRest(runtime, 'sleep')).toBeUndefined();
@@ -615,17 +699,36 @@ describe('snapshot state components', () => {
     const dead = new Simulation({ seed: 9 });
     dead.hurt(5, 'a bite');
     dead.hurt(1000, 'a bite');
+    const diedAt = dead.time;
     dead.frame(1 / 60);
     dead.frame(1 / 60);
     const state = dead.snapshotState();
     const loaded = new Simulation({ seed: 9, clock: structuredClone(state.clock) });
     loaded.restoreState(structuredClone(state));
 
-    expect(state.dead).toEqual({ cause: 'a bite', time: dead.time });
+    expect(state.dead).toEqual({ cause: 'a bite', time: diedAt });
     expect(state.pendingInterrupt).toBeUndefined();
     expect(loaded.dead).toEqual(dead.dead);
     expect(loaded.paused).toBe(true);
     expect(loaded.godMode).toBe(false);
+  });
+
+  it('round-trips a successor character entry time so survival is not measured from the world start', async () => {
+    const runtime = createRuntime();
+    advance(runtime, 30);
+    runtime.sim.hurt(runtime.sim.body.health, 'fixture');
+    advance(runtime, 30);
+    const enteredAt = runtime.sim.time;
+    runtime.session.replaceControlledCharacter({
+      handedness: 'right',
+      spawn: [...runtime.session.body.pos],
+      start: fixtureStart([]),
+    });
+    advance(runtime, 30);
+    expect(runtime.sim.enteredAt).toBe(enteredAt);
+    expect(runtime.sim.time).toBeGreaterThan(enteredAt);
+    const decoded = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
+    expect(createRuntime(decoded.snapshot).sim.enteredAt).toBe(enteredAt);
   });
 
   it('snapshots an unread interrupt while paused without advancing the simulation', () => {

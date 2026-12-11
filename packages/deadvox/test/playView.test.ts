@@ -21,6 +21,7 @@ import { ThirdPersonOrbit } from '@skelly/presentation/internal/presentation/thi
 import { itemLightSlots } from '@skelly/presentation/internal/render/lightPool.ts';
 import { MaterialPatches } from '@skelly/presentation/internal/render/materialPatches.ts';
 import { createPlayView } from '@skelly/presentation/internal/render/playView.ts';
+import { POINT_SLOT } from '@skelly/presentation/internal/render/pointLightLoop.ts';
 import type { SkyEnvironment } from '@skelly/presentation/internal/render/skyEnvironment.ts';
 import type { Engine } from '@skelly/presentation/play';
 import { flashlightDaylightScale, Skylight } from '@skelly/presentation/render';
@@ -29,6 +30,7 @@ import {
   DirectionalLight,
   Group,
   HemisphereLight,
+  Light,
   Mesh,
   MeshLambertMaterial,
   PerspectiveCamera,
@@ -39,6 +41,8 @@ import {
   Vector3,
   type WebGLRenderer,
 } from 'three';
+import type { WebGLExtensions } from 'three/src/renderers/webgl/WebGLExtensions.js';
+import { WebGLLights } from 'three/src/renderers/webgl/WebGLLights.js';
 import { describe, expect, it, vi } from 'vitest';
 import graphicsFile from '../../mods/skelly.graphics/graphics.json' with { type: 'json' };
 import { productAssets } from '../src/product/assets.ts';
@@ -156,7 +160,9 @@ const fixture = (physicalSolid: SolidAt = () => false) => {
       fogCurveExponent: FOG_CURVE_EXPONENT,
     },
     isOpaque: physicalSolid,
+    entities: inventory.entities,
     simulationWorld: new World(),
+    streamer: { maskLanded: vi.fn(), unmaskLanded: vi.fn() },
   } as unknown as Engine;
   const view = createPlayView(engine, inventory, vi.fn(), {
     models: productAssets.models,
@@ -288,6 +294,9 @@ function litWorld(geometry: 'doorway' | 'near-wall', poweredLights: () => readon
       fogCurveExponent: FOG_CURVE_EXPONENT,
     },
     skylight: sky,
+    entities: inventory.entities,
+    simulationWorld: new World(),
+    streamer: { maskLanded: vi.fn(), unmaskLanded: vi.fn() },
     materialPatches,
     renderer: { toneMapping: 0, toneMappingExposure: 1 },
     meshes: meshFixture(),
@@ -374,8 +383,10 @@ it('renders a hand beam and a worn beam together while both contribute to zombie
 const STUB_RENDERER = { autoClear: true, render: () => undefined } as unknown as WebGLRenderer;
 
 const RECEIVER_SCALE = /getSpotLightInfo\([^;]+\);\s*directLight.color \*= ([^;]+);/;
-const FIXTURE_RECEIVER_SCALE =
-  /getPointLightInfo\([^;]+\);\s*#if UNROLLED_LOOP_INDEX >= \d+\s*directLight.color \*= ([^;]+);/;
+// Other point-light patches can insert code before the fixture-only attenuation block.
+const FIXTURE_RECEIVER_SCALE = new RegExp(
+  String.raw`if \(${POINT_SLOT} >= \d+\) \{\s*directLight.color \*= ([^;]*\breceiverSkyFade\b[^;]*);`,
+);
 
 /** A spot just off the surface the camera looks at, which sees less sky than the camera does. */
 function shadedSpot(f: ReturnType<typeof litWorld>): Vec3 {
@@ -492,6 +503,43 @@ describe('play presentation ownership', () => {
       f.engine.materialPatches.apply(f.engine.scene);
       f.view.held.render(STUB_RENDERER, f.engine.camera, f.engine.sky);
       expect(programs()).toEqual(warmed);
+    } finally {
+      f.cleanup();
+    }
+  });
+
+  it("keys the hand scene's lit programs as the world's, so held pieces compile none of their own", () => {
+    const f = litWorld('doorway');
+    try {
+      const { scene, sky, camera } = f.engine;
+      // As `createEngine` places them; the fixture's world scene holds only the play view's own lights.
+      scene.add(sky.light, sky.ambient);
+      // three's own light state, which with the scene's fog keys every lit program's lighting.
+      const programLayout = (of: Scene) => {
+        const lights: Light[] = [];
+        of.traverseVisible((object) => {
+          if (object instanceof Light) {
+            lights.push(object);
+          }
+        });
+        const state = new WebGLLights({ has: () => false } as unknown as WebGLExtensions);
+        state.setup(lights);
+        return { ...state.state.hash, fog: of.fog && ('isFogExp2' in of.fog ? 'exp2' : 'linear') };
+      };
+      const { flashlight, lightPool, held } = f.view;
+      for (const casting of [false, true]) {
+        // As `Shadows` sets them: the sun and the beams follow their settings, and item lamps always cast.
+        sky.light.castShadow = casting;
+        for (const beam of flashlight.lights) {
+          beam.castShadow = casting;
+        }
+        for (const lamp of lightPool.lights.slice(0, lightPool.itemSlots)) {
+          lamp.castShadow = true;
+        }
+        lightPool.shareItemShadows();
+        held.render(STUB_RENDERER, camera, sky);
+        expect(programLayout(held.warmUpTarget.scene)).toEqual(programLayout(scene));
+      }
     } finally {
       f.cleanup();
     }
@@ -688,6 +736,9 @@ describe('play presentation ownership', () => {
       scene: new Scene(),
       camera: new PerspectiveCamera(),
       meshes: meshFixture(),
+      entities: inventory.entities,
+      simulationWorld: new World(),
+      streamer: { maskLanded: vi.fn(), unmaskLanded: vi.fn() },
       sky: {},
     } as unknown as Engine;
     const view = createPlayView(engine, inventory, vi.fn(), {
@@ -992,7 +1043,7 @@ describe('play presentation ownership', () => {
     };
     view.updateCamera(frame, damage);
     expect(mood.setNightVision).toHaveBeenLastCalledWith(nightVision);
-    view.updateCamera({ ...frame, spectator: { position: [2, 4, 6], yaw: 0, pitch: 0 } }, damage);
+    view.updateCamera({ ...frame, detachedView: { position: [2, 4, 6], yaw: 0, pitch: 0 } }, damage);
     expect(mood.setNightVision).toHaveBeenLastCalledWith(undefined);
     view.dispose();
   });
@@ -1036,7 +1087,7 @@ describe('play presentation ownership', () => {
     const parked = new Inventory(registry);
     const [blueprint] = [...registry.vehicleBlueprints.keys()];
     parked.registerVehicle({ placementKey: 'lever.parked', blueprint: blueprint!, origin: [0, 0, 0], facing: 'n' });
-    const body = new VehicleOccupancy(registry, parked.vehicles, 0.5);
+    const body = VehicleOccupancy.of(registry, parked.vehicles, 0.5);
     const { view } = fixture((x, y, z) => y < 0 || body.isSolid(x, y, z));
     const boxes = body.boxes();
     const middle = (axis: 0 | 2) =>

@@ -1,7 +1,7 @@
 // What the player's actions say: refusals in the character's voice, handling labels and held-item
 // details. A {placeholder} is filled by the game; each line must use exactly the ones it is given.
 {
-  debugBuild: { target: '{block} · Damage {damage}/{durability} · {stepKey} step · {destroyKey} destroy' },
+  debugBuild: { target: '{block} · Damage {damage}/{durability} · {stepKey} step · {destroyKey} destroy · {igniteKey} ignite · {fire}', burning: 'Burning' },
   common: {
     tooFar: 'Too far away',
     busy: 'My hands are busy',
@@ -97,6 +97,8 @@
     takesNoMagazine: 'It takes no magazine',
     noMagazineFitted: "There's no magazine in it",
     noPressCheck: "It has no port to look into",
+    unworked: "I can't work this gun",
+    coverShut: 'The port cover is shut',
     magazineGone: "I'm not carrying that magazine any more",
     noRoomForMagazine: 'I have no room for the magazine',
     changeMagazine: 'Change magazine',
@@ -105,6 +107,7 @@
     rack: 'Rack {gun}',
     charge: 'Charge {gun}',
     pressCheck: 'Press-check {gun}',
+    shutCover: 'Shut {gun} port cover',
     cylinderDetail: 'Cylinder: {loaded}/{chambers} loaded',
     openCylinderDetail: 'Cylinder: {loaded}/{chambers} loaded · open',
     chamberDetail: 'Chamber: {contents}',
@@ -159,9 +162,6 @@
     itemMoved: 'The {item} moved before I could use it',
     itemOutOfReach: 'The {item} is out of reach',
     lightNotInHands: "The light isn't in my hands",
-    toolNotInHands: "The tool isn't in my hands",
-    cartridgeGone: "The cartridge isn't there any more",
-    cartridgeOutOfReach: 'The cartridge is out of reach',
     noWound: 'No wound needs the {item}',
     cantUseFromHere: "I can't use the {item} from here",
     nothingLeft: "There's nothing left",
@@ -171,8 +171,7 @@
     burnedOut: 'It has burned out',
     lightDied: 'The {item} died',
     freshnessDetail: "It's {freshness}",
-    batteryDetail: 'Battery {percent}%',
-    fuelDetail: 'Fuel {percent}%',
+    fillDetail: '{percent}% left',
     lightOnDetail: '{charge} · on',
     lightOffDetail: '{charge} · off',
     igniterDetail: 'Fuel for lighting a light held in the other hand',
@@ -204,6 +203,7 @@
     reading: 'Reading {item}',
     readingUnnamed: 'Reading',
     forcingPadlock: 'Forcing padlock',
+    cutting: 'Cutting',
     treating: 'Treating {item}',
     treatingUnnamed: 'Treating wound',
   },

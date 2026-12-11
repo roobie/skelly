@@ -1,9 +1,8 @@
+import { playerTuning } from '@skelly/engine/internal/core/playerTuning.ts';
 import { rubbleBlockIds } from '@skelly/engine/internal/core/rubble.ts';
 import { meleeProfileForWeapon, meleeWeaponFromContent } from '@skelly/engine/internal/game/melee.ts';
-import { playerTuning } from '@skelly/engine/internal/game/player.ts';
 import { bundledModIdsFromUrl, selectBundledMods } from '@skelly/engine/packs';
 import { configFromUrl, createSession, IDLE } from '@skelly/engine/session';
-import { applyStartState } from '@skelly/engine/sim';
 import { bodyOverlapsBlock, CHUNK, createWorldSetup, raycast, toChunk, type Vec3 } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { describe, expect, it } from 'vitest';
@@ -25,7 +24,7 @@ const playLook = (buried = false) => {
   // The look's link names only the start mod, as a tester opens it.
   const query = new URLSearchParams({ 'start-mod': id });
   const linked = withReusedBuilds(() =>
-    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { form: 'id', id }),
+    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { startMod: { form: 'id', id } }),
   );
   if (linked.content.issues.length > 0) {
     throw new Error(JSON.stringify(linked.content.issues));
@@ -44,6 +43,10 @@ const playLook = (buried = false) => {
   }
   const session = createSession({
     registry,
+    startState: {
+      def: registry.starts.get(config.startId)!,
+      loseSupport: (cell) => simulation.support.lost(registry, cell, blockSize),
+    },
     actorFigureFiles: stackActorFigureFiles(registry),
     world: simulation,
     scale: config.scale,
@@ -81,13 +84,6 @@ const playLook = (buried = false) => {
     }
   };
   const start = registry.starts.get(config.startId)!;
-  applyStartState(session.inventory, start, {
-    fresh: true,
-    character: session.character,
-    body: session.sim.body,
-    damageCell: session.damageTerrainCell,
-    loseSupport: (cell) => simulation.support.lost(registry, cell),
-  });
   const heldKit = start.kit.find((entry) => entry.destination.kind === 'hand');
   const weapon = heldKit ? meleeWeaponFromContent(registry.items.get(heldKit.item)!.weapon!.melee) : undefined;
   /** One blow of the start's held weapon along the aim, then a second of simulation. */

@@ -3,8 +3,22 @@
 // table (rolled in full), or nothing. What comes out is a list of items to make, not
 // instances, so worldgen stays free of item uids.
 
-import { array, boolean, check, type InferOutput, literal, optional, picklist, pipe, strictObject } from 'valibot';
+import {
+  array,
+  boolean,
+  check,
+  type InferOutput,
+  literal,
+  maxValue,
+  minValue,
+  number,
+  optional,
+  picklist,
+  pipe,
+  strictObject,
+} from 'valibot';
 import { claimed } from './capabilities.ts';
+import { CONSUMABLE_SLOT } from './consumable.ts';
 import type { ItemDef, LootEntry, Registry } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
 import { spawnHolder } from './holders.ts';
@@ -41,11 +55,15 @@ export const ItemScarcitySchema = strictObject({
   ...ItemEconomySchema.entries,
   notLoot: boolean(),
 });
-/** `lowerTiers` makes the context roll its tier and every tier beneath it, so a deeper area adds a tier and keeps the rest. */
+/**
+ * `lowerTiers` makes the context roll its tier and every tier beneath it, so a deeper area adds a tier and keeps the rest.
+ * `abundance` keeps each top-level roll of its points' tables with that chance; fixed items and required points skip it.
+ */
 export const LootContextSchema = strictObject({
   usage: UsageSchema,
   tier: LootTierSchema,
   lowerTiers: optional(literal(true)),
+  abundance: optional(pipe(number(), minValue(0), maxValue(1))),
 });
 
 export type ItemEconomy = InferOutput<typeof ItemEconomySchema>;
@@ -59,14 +77,21 @@ export const lootDepthOf = ({ tier, lowerTiers }: LootContext): LootDepth => ({
   ...(lowerTiers === true ? { lowerTiers } : {}),
 });
 
-// An exact point tier must not inherit a building's lower-tier range.
+// An exact point tier must not inherit a building's lower-tier range. Abundance is the place's, so it survives.
 export const withLootDepth = (
   context: LootContext,
   depth: LootDepth | undefined,
   tier?: LootContext['tier'],
 ): LootContext => {
   const resolved = tier === undefined ? depth : { tier };
-  return resolved === undefined ? context : { usage: context.usage, ...resolved };
+  if (resolved === undefined) {
+    return context;
+  }
+  return {
+    usage: context.usage,
+    ...resolved,
+    ...(context.abundance === undefined ? {} : { abundance: context.abundance }),
+  };
 };
 
 const tierReaches = (context: LootContext, tier: (typeof LOOT_TIERS)[number]): boolean =>
@@ -123,6 +148,7 @@ export const lootSpawnPoint = (source: LootPointSource): LootSpawnPoint => ({
     usage: source.usage === undefined ? [...source.context.usage] : [...source.usage],
     tier: source.context.tier,
     ...(source.context.lowerTiers === true ? { lowerTiers: true as const } : {}),
+    ...(source.context.abundance === undefined ? {} : { abundance: source.context.abundance }),
   },
   supply: source.supply,
   required: source.required,
@@ -164,8 +190,9 @@ const installedLootTypes = (
           (entry) => registry.models.get(entry.model ?? '')?.gun?.attachment?.id === attachment.id,
         )?.id,
     );
-  if (item.light?.power && overrides.battery === undefined) {
-    children.push(item.light.power.battery);
+  const comesWith = item.consumableSlot?.comesWith;
+  if (comesWith !== undefined && overrides[CONSUMABLE_SLOT] === undefined) {
+    children.push(comesWith);
   }
   return [...Object.values(overrides), ...children];
 };
@@ -229,6 +256,46 @@ export const lootTypeIssue = (
   fitted: Readonly<Record<string, string>> = {},
 ): string | undefined => typeIssue(registry, { type, fitted }, context, false);
 
+/** Every item a roll of the table can reach, through the nested tables it reaches. */
+const reachableItems = (registry: Registry, tableId: string): Set<string> => {
+  const seen = new Set([tableId]);
+  const pending = [tableId];
+  const items = new Set<string>();
+  while (pending.length > 0) {
+    const table = registry.loot.get(pending.pop()!);
+    for (const entry of table?.entries ?? []) {
+      if (entry.item !== undefined) {
+        items.add(entry.item);
+      } else if (entry.table !== undefined && !seen.has(entry.table)) {
+        seen.add(entry.table);
+        pending.push(entry.table);
+      }
+    }
+  }
+  return items;
+};
+
+// Validation asks the same table and context of every piece that stocks it, and the walk can reach far.
+const refusalVerdicts = new WeakMap<Registry, Map<string, boolean>>();
+
+/**
+ * Whether the table names items, through itself or its nested tables, and the context refuses every one, so stock
+ * meant to roll never does. A table that names no item, such as one of only nothing rows, is empty by design.
+ */
+export const refusesEveryItem = (registry: Registry, tableId: string, context: LootContext): boolean => {
+  const memo = refusalVerdicts.get(registry) ?? new Map<string, boolean>();
+  refusalVerdicts.set(registry, memo);
+  const key = JSON.stringify([tableId, context.usage, context.tier, context.lowerTiers === true]);
+  const known = memo.get(key);
+  if (known !== undefined) {
+    return known;
+  }
+  const items = [...reachableItems(registry, tableId)];
+  const refuses = items.length > 0 && items.every((item) => lootTypeIssue(registry, item, context) !== undefined);
+  memo.set(key, refuses);
+  return refuses;
+};
+
 /** Whether authored content may place the item: loot admission, or an item that never spawns. */
 export const placedTypeIssue = (
   registry: Registry,
@@ -246,7 +313,7 @@ export interface Rolled {
   condition: number;
   /** Item types fitted to each one, by slot id; only authored fixed loot sets them. */
   fitted?: Readonly<Record<string, string>>;
-  /** Battery charge as a share of full; only authored fixed loot sets it. */
+  /** Consumable charge as a share of full; only authored fixed loot sets it. */
   charge?: number;
   craftedLiquids?: FixedLootItemDef['craftedLiquids'];
   liquidContents?: FixedLootItemDef['liquidContents'];
@@ -432,7 +499,43 @@ const tableEntry = (
   );
 };
 
-const rollTable = (registry: Registry, tableId: string, context: RollContext): Selection[] => {
+/**
+ * Whether a top-level roll survives its point's abundance. Only a point below full abundance that is not required draws,
+ * so the default leaves the loot stream as it was.
+ */
+const keepsRoll = (point: LootSpawnPoint, rng: Rng): boolean => {
+  const abundance = point.context.abundance ?? 1;
+  return point.required || abundance >= 1 || rng.next() < abundance;
+};
+
+/** One roll of a table: a nested table rolls in full, an item rolls its count and condition, and nothing rolls nothing. */
+const rollOnce = (
+  registry: Registry,
+  entries: readonly LootEntry[],
+  odds: CartridgeOdds,
+  context: RollContext,
+): Selection[] => {
+  const entry = tableEntry(registry, context.point, entries, context.rng);
+  if (entry?.table !== undefined) {
+    return rollTable(registry, entry.table, context);
+  }
+  if (entry?.item === undefined) {
+    return [];
+  }
+  const count = entry.count ? context.rng.int(entry.count[0], entry.count[1]) : 1;
+  const condition = entry.condition
+    ? Math.round(context.rng.range(entry.condition[0], entry.condition[1]) * 100) / 100
+    : 1;
+  const { fill, loose } = entry;
+  return itemsOf(
+    registry,
+    withMapCoverage(registry, context.point, context.blockSize, { type: entry.item, count, condition }),
+    { loose, units: fill && ((full) => unitsAtLeastOne(drawLoad(fill, full, context.rng))) },
+  ).map((rolled) => ({ rolled, odds }));
+};
+
+/** `topLevel` marks the point's own table, the one place's abundance gates; a nested table rolls in full. */
+const rollTable = (registry: Registry, tableId: string, context: RollContext, topLevel = false): Selection[] => {
   const table = registry.loot.get(tableId);
   if (!table) {
     return [];
@@ -440,22 +543,8 @@ const rollTable = (registry: Registry, tableId: string, context: RollContext): S
   const out: Selection[] = [];
   const rolls = context.rng.int(table.rolls[0], table.rolls[1]);
   for (let i = 0; i < rolls; i++) {
-    const entry = tableEntry(registry, context.point, table.entries, context.rng);
-    if (entry?.table !== undefined) {
-      out.push(...rollTable(registry, entry.table, context));
-    } else if (entry?.item !== undefined) {
-      const count = entry.count ? context.rng.int(entry.count[0], entry.count[1]) : 1;
-      const condition = entry.condition
-        ? Math.round(context.rng.range(entry.condition[0], entry.condition[1]) * 100) / 100
-        : 1;
-      const { fill, loose } = entry;
-      out.push(
-        ...itemsOf(
-          registry,
-          withMapCoverage(registry, context.point, context.blockSize, { type: entry.item, count, condition }),
-          { loose, units: fill && ((full) => unitsAtLeastOne(drawLoad(fill, full, context.rng))) },
-        ).map((rolled) => ({ rolled, odds: table.cartridgeOdds })),
-      );
+    if (!topLevel || keepsRoll(context.point, context.rng)) {
+      out.push(...rollOnce(registry, table.entries, table.cartridgeOdds, context));
     }
   }
   return out;
@@ -527,14 +616,14 @@ const selectLootParts = (
     case 'empty':
       return { fixed: [], rolled: [] };
     case 'table':
-      return { fixed: [], rolled: rollTable(registry, point.supply.table, context) };
+      return { fixed: [], rolled: rollTable(registry, point.supply.table, context, true) };
     case 'fixed': {
       const fixed = fixedItems(registry, point.supply.items, context);
       return {
         fixed: point.required ? fixed : [],
         rolled: [
           ...(point.required ? [] : fixed),
-          ...(point.supply.table === undefined ? [] : rollTable(registry, point.supply.table, context)),
+          ...(point.supply.table === undefined ? [] : rollTable(registry, point.supply.table, context, true)),
         ],
       };
     }

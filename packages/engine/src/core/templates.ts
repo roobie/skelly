@@ -39,6 +39,10 @@ const FACINGS: readonly Facing[] = ['n', 'e', 's', 'w'];
 
 export const turnFacing = (facing: Facing, turn: Turn): Facing => FACINGS[(FACINGS.indexOf(facing) + turn) % 4]!;
 
+/** The turn that puts `facing` where `target` already faces: the inverse of `turnFacing`. */
+export const turnToward = (facing: Facing, target: Facing): Turn =>
+  ((FACINGS.indexOf(target) - FACINGS.indexOf(facing) + 4) % 4) as Turn;
+
 /** A piece's cells as [x, y, z], seen from the template after its authored pose. */
 export const pieceSize = (size: readonly [number, number, number], facing: Facing, tip?: Tip): Vec3 => {
   let tipped: Vec3 = [size[0], size[1], size[2]];
@@ -173,6 +177,7 @@ export interface GroundLootMarker {
 }
 
 export interface SpawnMarker extends SpawnTimeWindowField {
+  outfitMix?: string;
   actor: string;
   chance: number;
   pos: Vec3;
@@ -199,6 +204,8 @@ export interface CompiledTemplate {
   /** Zero is unclaimed, one owns occupancy, two owns air. */
   readonly ownership?: Uint8Array;
   readonly reserved?: Uint8Array;
+  /** One where the cell lies in a doorway slot whose every alternative stays passable, so walks may cross it. */
+  readonly doorway?: Uint8Array;
   readonly provenance?: readonly (VoxelProvenance | undefined)[];
   readonly anchors?: Readonly<Record<string, KitAnchor>>;
   readonly ports?: readonly KitPort[];
@@ -248,6 +255,7 @@ const compileMarkers = (registry: Registry, template: TemplateDef) => {
         if (charAt(template, ...pos) === char) {
           spawns.push({
             actor: entry.spawn,
+            ...(entry.outfitMix === undefined ? {} : { outfitMix: entry.outfitMix }),
             chance: entry.chance ?? 1,
             pos,
             ...(entry.window ? { window: entry.window } : {}),
@@ -351,11 +359,29 @@ export interface Placement {
   readonly template: CompiledTemplate;
   readonly origin: Vec3;
   readonly turn: Turn;
+  /** The power grid the placement's powered pieces join with other placements of the same key; unkeyed, its own. */
+  readonly grid?: string;
 }
 
-/** Width along x and depth along z once turned. */
-export const footprint = ({ template, turn }: TerrainPlacement): [number, number] =>
-  turn % 2 === 0 ? [template.size[0], template.size[2]] : [template.size[2], template.size[0]];
+/** Width along x and depth along z once turned; reads any template or definition shape that carries a size. */
+export const footprint = ({
+  template,
+  turn,
+}: {
+  readonly template: { readonly size: Vec3 };
+  readonly origin?: Vec3;
+  readonly turn: Turn;
+}): [number, number] => (turn % 2 === 0 ? [template.size[0], template.size[2]] : [template.size[2], template.size[0]]);
+
+/** The world box a placement fills: its lowest corner and the corner past its highest, in blocks. */
+export const placementBounds = (placement: Placement): { min: Vec3; max: Vec3 } => {
+  const [width, depth] = footprint(placement);
+  const { origin } = placement;
+  return {
+    min: [...origin] as Vec3,
+    max: [origin[0] + width, origin[1] + placement.template.size[1], origin[2] + depth],
+  };
+};
 
 /** Where a template cell's (x, z) lands, relative to the origin. */
 export const turned = (size: Vec3, turn: Turn, x: number, z: number): [number, number] => {
@@ -902,6 +928,7 @@ const emptyVoxels = (size: Vec3) => {
     blocks: new Uint16Array(volume),
     ownership: new Uint8Array(volume),
     reserved: new Uint8Array(volume),
+    doorway: new Uint8Array(volume),
     provenance: new Array<VoxelProvenance | undefined>(volume),
   };
 };
@@ -929,15 +956,39 @@ const composeAssemblyVoxels = (
       }
     }
   }
+  // A doorway slot stays passable in every draw, even one whose leaf is gone, so the walks that may cross it are
+  // recorded where the walk runs: on the compiled assembly itself.
+  for (const { slot } of resolved) {
+    if (!slot.doorway) {
+      continue;
+    }
+    markDoorway(voxels, slot);
+  }
   const { size: _size, ...composed } = voxels;
   return composed;
+};
+
+/** Marks one doorway slot's whole cell box as a walk may cross it. */
+const markDoorway = (
+  voxels: ReturnType<typeof emptyVoxels>,
+  slot: { readonly at: Vec3; readonly size: Vec3 },
+): void => {
+  const [x0, y0, z0] = slot.at;
+  const [w, h, d] = slot.size;
+  for (let y = y0; y < y0 + h; y++) {
+    for (let z = z0; z < z0 + d; z++) {
+      for (let x = x0; x < x0 + w; x++) {
+        voxels.doorway[ownershipCell(voxels.size, [x, y, z])] = 1;
+      }
+    }
+  }
 };
 
 // Hot at content build: plain index arithmetic, no per-cell tuples.
 const composePlacement = (
   slot: TemplateSlot,
   { template, origin, turn }: Placement,
-  { size, blocks, ownership, reserved, provenance }: ReturnType<typeof emptyVoxels>,
+  { size, blocks, ownership, reserved, doorway, provenance }: ReturnType<typeof emptyVoxels>,
   collide: (to: number, at: Vec3, inherited: VoxelProvenance) => never,
 ) => {
   const [sx, sy, sz] = template.size;
@@ -958,6 +1009,7 @@ const composePlacement = (
         blocks[to] = template.blocks[from]!;
         ownership[to] = template.ownership![from]!;
         reserved[to] = template.reserved![from]!;
+        doorway[to] = Math.max(doorway[to]!, template.doorway?.[from] ?? 0);
         provenance[to] = { ...inherited, turn: ((inherited.turn + slot.turn) % 4) as Turn };
       }
     }

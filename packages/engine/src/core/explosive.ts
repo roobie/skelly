@@ -5,7 +5,7 @@ import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
 import type { Body } from './physics.ts';
 import type { Rng } from './random.ts';
-import { raycast, type SolidAt } from './raycast.ts';
+import { type RayAt, raycast, type SolidAt } from './raycast.ts';
 import type { BodyTuningDef, ItemDef } from './schema.ts';
 
 /** A thrown charge's content (`packages/deadvox/DESIGN.md`, "Hand grenade"). */
@@ -19,23 +19,27 @@ export type PinState = 'in' | 'pulled' | 'burning';
  * picks up the ones it finds in `items` where they left off.
  */
 export class Fuses {
-  private readonly burning = new Set<Item>();
+  private readonly burning = new Set<number>();
   /** Pin pulled, fuse waiting for the item to leave the hand. */
-  private readonly live = new Set<Item>();
+  private readonly live = new Set<number>();
   private readonly registry: Registry;
   private readonly pinMoved: () => void;
+  private readonly resolve: (uid: number) => Item | undefined;
+  private initialItems: (() => Iterable<Item>) | undefined;
 
   /** `pinMoved` hears each pull or push of a pin, which changes how the item draws. */
-  constructor(registry: Registry, items: Iterable<Item>, pinMoved: () => void) {
+  constructor(
+    registry: Registry,
+    owner: {
+      items: () => Iterable<Item>;
+      resolve: (uid: number) => Item | undefined;
+    },
+    pinMoved: () => void,
+  ) {
     this.registry = registry;
+    this.resolve = owner.resolve;
     this.pinMoved = pinMoved;
-    for (const item of items) {
-      if (item.fuseRemainingSimSeconds !== undefined) {
-        this.burning.add(item);
-      } else if (item.pinPulled) {
-        this.live.add(item);
-      }
-    }
+    this.initialItems = owner.items;
   }
 
   /** The pin's state, or undefined for an item that isn't an explosive. */
@@ -54,17 +58,29 @@ export class Fuses {
     const state = this.state(item);
     if (state === 'in') {
       item.pinPulled = true;
-      this.live.add(item);
+      this.live.add(item.uid);
       this.pinMoved();
       return 'pulled';
     }
     if (state === 'pulled') {
       item.pinPulled = undefined;
-      this.live.delete(item);
+      this.live.delete(item.uid);
       this.pinMoved();
       return 'in';
     }
     return state;
+  }
+
+  private discover(): void {
+    // World owners finish restoring after session construction, before the first scheduler step.
+    for (const item of this.initialItems?.() ?? []) {
+      if (item.fuseRemainingSimSeconds !== undefined) {
+        this.burning.add(item.uid);
+      } else if (item.pinPulled) {
+        this.live.add(item.uid);
+      }
+    }
+    this.initialItems = undefined;
   }
 
   /**
@@ -72,19 +88,30 @@ export class Fuses {
    * longer `held`, telling `lit` about each. Returns the explosives whose fuse ran out, by uid.
    */
   advance(dt: number, held: (item: Item) => boolean, lit?: (item: Item) => void): Item[] {
+    this.discover();
     const done: Item[] = [];
-    for (const item of this.burning) {
-      item.fuseRemainingSimSeconds = Math.max(0, item.fuseRemainingSimSeconds! - dt);
+    for (const uid of this.burning) {
+      const item = this.resolve(uid);
+      if (item?.fuseRemainingSimSeconds === undefined) {
+        this.burning.delete(uid);
+        continue;
+      }
+      item.fuseRemainingSimSeconds = Math.max(0, item.fuseRemainingSimSeconds - dt);
       if (item.fuseRemainingSimSeconds === 0) {
-        this.burning.delete(item);
+        this.burning.delete(uid);
         done.push(item);
       }
     }
-    for (const item of this.live) {
+    for (const uid of this.live) {
+      const item = this.resolve(uid);
+      if (!item?.pinPulled || item.fuseRemainingSimSeconds !== undefined) {
+        this.live.delete(uid);
+        continue;
+      }
       if (!held(item)) {
-        this.live.delete(item);
+        this.live.delete(uid);
         item.fuseRemainingSimSeconds = this.registry.items.get(item.type)!.explosive!.fuseSimSeconds;
-        this.burning.add(item);
+        this.burning.add(uid);
         lit?.(item);
       }
     }
@@ -96,6 +123,56 @@ export class Fuses {
 export const blastShare = ({ radiusMetres }: ExplosiveSpec['blast'], distanceMetres: number): number =>
   Math.max(0, 1 - distanceMetres / radiusMetres);
 
+export interface BlastCell {
+  readonly cell: Vec3;
+  readonly share: number;
+}
+
+/**
+ * Solid cells whose centres lie inside the blast's radius and which the blast can reach. The target cell is excluded
+ * from the sight blocker so its near face admits the blast while another solid still shields it.
+ */
+export function* blastCells({
+  origin,
+  blast,
+  blockSize,
+  isSolid,
+}: {
+  origin: Vec3;
+  blast: ExplosiveSpec['blast'];
+  blockSize: number;
+  isSolid: SolidAt;
+}): Generator<BlastCell> {
+  const radiusBlocks = blast.radiusMetres / blockSize;
+  const reach = Math.ceil(radiusBlocks);
+  for (let x = Math.floor(origin[0] - reach); x <= Math.floor(origin[0] + reach); x++) {
+    for (let y = Math.floor(origin[1] - reach); y <= Math.floor(origin[1] + reach); y++) {
+      for (let z = Math.floor(origin[2] - reach); z <= Math.floor(origin[2] + reach); z++) {
+        if (!isSolid(x, y, z)) {
+          continue;
+        }
+        const cell: Vec3 = [x, y, z];
+        const centre: Vec3 = [x + 0.5, y + 0.5, z + 0.5];
+        const sight: Vec3 = [
+          Math.max(x, Math.min(origin[0], x + 1)),
+          Math.max(y, Math.min(origin[1], y + 1)),
+          Math.max(z, Math.min(origin[2], z + 1)),
+        ];
+        const distanceBlocks = Math.hypot(centre[0] - origin[0], centre[1] - origin[1], centre[2] - origin[2]);
+        const share = blastShare(blast, distanceBlocks * blockSize);
+        if (
+          share > 0 &&
+          inSight(origin, sight, (sightX, sightY, sightZ) =>
+            sightX === x && sightY === y && sightZ === z ? false : isSolid(sightX, sightY, sightZ),
+          )
+        ) {
+          yield { cell, share };
+        }
+      }
+    }
+  }
+}
+
 /** A body's centre, in blocks. */
 export const bodyCentre = (body: Body): Vec3 => [body.pos[0], body.pos[1] + body.height / 2, body.pos[2]];
 
@@ -105,7 +182,12 @@ export const inSight = (from: Vec3, to: Vec3, isSolid: SolidAt): boolean => {
   const distance = Math.hypot(...delta);
   return (
     distance === 0 ||
-    raycast(from, [delta[0] / distance, delta[1] / distance, delta[2] / distance], distance, isSolid) === undefined
+    raycast(
+      from,
+      [delta[0] / distance, delta[1] / distance, delta[2] / distance],
+      Math.max(0, distance - 1e-6),
+      isSolid,
+    ) === undefined
   );
 };
 
@@ -135,7 +217,7 @@ export const fragmentHitsOnBody = ({
   directions: readonly Vec3[];
   rangeBlocks: number;
   body: Body;
-  isSolid: SolidAt;
+  isSolid: RayAt;
   regionHeights: BodyTuningDef['fragmentRegionHeights'];
 }): BodyRegion[] => {
   const centre = bodyCentre(body);

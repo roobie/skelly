@@ -1,20 +1,24 @@
 // The player weighs what the player's built body does, so the figure and the climb load agree.
 local body = import 'packages/skelly-assets/built/skelly.body/actors/player.1.body.json';
+local doll = import 'doll.libsonnet';
 {
   player: [{
     id: 'player',
     capability: 'player',
     halfWidth: 0.3,
-    height: 1.8,
+    // The body collides as tall as the drawn head stands, so the head never pokes through a ceiling the body clears.
+    height: doll.standingTop,
     bodyMassKg: body.bodyMassKg,
-    eye: 1.62,
+    // The simulation sees from where the drawn figure's eyes stand.
+    eye: doll.standingHeight('eye_left'),
+    chestEyeFraction: 0.62,
     walk: 1.8,
     jog: 4.3,
     sprint: 6.5,
     jump: 4.6761,
     gravityMetresPerSimSecondSquared: 9.81,
     reach: 4,
-    debugBlockTool: { damageKind: 'blunt', reachMetres: 8, stepDurabilityFraction: 0.25 },
+    debugBlockTool: { damageKind: 'blunt', ignitionStrength: 100, reachMetres: 8, stepDurabilityFraction: 0.25 },
     stepHeight: 0.5,
     movement: { sidewaysSpeedScale: 0.7, backwardSpeedScale: 0.5 },
     lean: {
@@ -25,8 +29,13 @@ local body = import 'packages/skelly-assets/built/skelly.body/actors/player.1.bo
       movementSpeedScale: 0.65,
       wallMarginMetres: 0.02,
     },
-    crouch: { speedMetresPerSimSecond: 1, eyeDropMetres: 0.7, bodyHeightMetres: 1.2 },
-    prone: { speedMetresPerSimSecond: 0.5, eyeDropMetres: 1.3, bodyHeightMetres: 0.6 },
+    stanceChange: {
+      standing: { crouching: 0.3, prone: 0.45 },
+      crouching: { standing: 0.24, prone: 0.35 },
+      prone: { crouching: 2 },
+    },
+    crouch: { speedMetresPerSimSecond: 1, bodyHeightMetres: 1.2 },
+    prone: { speedMetresPerSimSecond: 0.5, bodyHeightMetres: 0.6 },
     load: { light: 20000, heavy: 40000, slowest: 0.6, handlingScale: 0.5 },
     aim: {
       lookSensitivityRadiansPerPixel: 0.0022,

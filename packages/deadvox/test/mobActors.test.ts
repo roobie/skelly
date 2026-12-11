@@ -19,6 +19,7 @@ import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegi
 import type { AgentMode } from '@skelly/engine/internal/core/actorState.ts';
 import type { ActorSystemOptions } from '@skelly/engine/internal/core/actorSystem.ts';
 import { validateContent } from '@skelly/engine/internal/core/content.ts';
+import { deadActor } from '@skelly/engine/internal/core/deadBody.ts';
 import { MapEntityStore } from '@skelly/engine/internal/core/entities.ts';
 import { initialActorFootstepClock } from '@skelly/engine/internal/core/footsteps.ts';
 import { Rng } from '@skelly/engine/math';
@@ -93,6 +94,7 @@ import { TEST_SENSE_TUNING } from './senseFixture.ts';
 const hearingGazeTarget = (target: Vec3, id: number, time: number): Vec3 =>
   renderHearingGazeTarget(target, id, time, LOOK_FIXTURE.mobActors.hearingGazeJitter);
 
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
 
 interface TestDebris {
@@ -457,6 +459,8 @@ const makeActor = (
   const figureSeed = options.figureSeed ?? 1;
   const type = options.type ?? SHAMBLER;
   return {
+    worn: {},
+    carry: [],
     agent: {
       home: [...position],
       mode: 'idle' as AgentMode,
@@ -466,6 +470,7 @@ const makeActor = (
       idleSoundTimer: 8,
       modeTimer: 0,
       searchAnchor: undefined,
+      spentLights: [],
       searchTimer: 0,
       searchStrolling: false,
       searchHeading: [...facing],
@@ -474,6 +479,7 @@ const makeActor = (
       wayAroundProbeWait: 0,
       obstacleSlideSide: 0,
       bashResisted: false,
+      obstacleBashWait: 0,
       bodyLookTarget: 0,
       headYawTarget: 0,
       lookTimer: 0,
@@ -542,6 +548,7 @@ const incapacitate = (
       lit: false,
       lightSeenFrom: 0,
       eyeHeightMetres: 1.3,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
     }),
     dayPhase: () => dayStateAtHour(12),
     hurtPlayer: () => undefined,
@@ -589,6 +596,29 @@ const renderedHead = (renderer: MobActorMeshes, id: number): { readonly forward:
     center: turned(applyPoint(head, [0, 0, 0])),
   };
 };
+
+describe('saved body variants', () => {
+  it('skips an undrawn saved variant without interrupting other saved bodies', () => {
+    const [drawn, omitted] = SHAMBLER.figureSeeds!;
+    expect(drawn).toBeDefined();
+    expect(omitted).toBeDefined();
+    const skipped = deadActor(1, 1, makeActor([0, 0, 0], [0, 0, -1], [], { figureSeed: omitted! }), 1);
+    const shown = deadActor(2, 2, makeActor([2, 0, 0], [0, 0, -1], [], { figureSeed: drawn! }), 1);
+    const savedBodies = new Map([
+      [skipped.id, skipped],
+      [shown.id, shown],
+    ]);
+    const renderer = new MobActorMeshes(0.5, 4, { actors: registry.actors, poolSize: 1, savedBodies });
+    try {
+      expect(() => renderer.sync(new MapEntityStore<Actor>(), 0, 1)).not.toThrow();
+      expect(renderer.isTracked(skipped.sourceActorId!)).toBe(false);
+      expect(renderer.isTracked(shown.sourceActorId!)).toBe(true);
+      expect(savedBodies.get(skipped.id)).toBe(skipped);
+    } finally {
+      renderer.dispose();
+    }
+  });
+});
 
 describe('facing convention', () => {
   it('renders a +X-facing zombie with its local forward along +X in world', () => {
@@ -647,6 +677,42 @@ describe('feet at body.pos.y (built pose convention)', () => {
 });
 
 describe('MobActorMeshes', () => {
+  it('traces distinct walk-idle blends at positive speeds with the actual packed root and radius filter', () => {
+    const renderer = new MobActorMeshes(0.5, 2, { actors: registry.actors, poolSize: 1 });
+    try {
+      const store = new MapEntityStore<Actor>();
+      const actor = makeActor([0, 0, 0]);
+      actor.agent!.mode = 'stroll';
+      const figure = actorFigure(FIGURES, actor.type, actor.figureSeed);
+      const walk = figure.clips.standing!.walk!;
+      if (!('kind' in walk) || walk.kind !== 'pose' || walk.idleBlendSpeed === undefined) {
+        throw new Error('The fixture needs a standing walk with an idle blend');
+      }
+      const radius = LOOK_FIXTURE.mobActors.poseTrace.radiusMetres;
+      const id = store.add(actor);
+      store.add(makeActor([radius * 4, 0, 0]));
+      actor.horizontalSpeed = walk.idleBlendSpeed / 4;
+      renderer.sync(store, 0, 1);
+      const first = renderer.poseTrace([0, 0, 0], radius);
+      expect(first.map((sample) => sample.id)).toEqual([id]);
+      expect(first[0]!.speed).toBeGreaterThan(0);
+      expect(first[0]!.idleBlendSpeed).toBe(walk.idleBlendSpeed);
+      expect(first[0]!.idleBlendWeight).toBeCloseTo(1 - actor.horizontalSpeed / walk.idleBlendSpeed);
+      expect(first[0]!.rootTransform).toEqual(renderer.boneMatrix(id, figure.body.bones[0]!.id));
+      const heldRoot = [...first[0]!.rootTransform];
+      actor.horizontalSpeed = (walk.idleBlendSpeed * 3) / 4;
+      actor.body.pos[0] += radius / 4;
+      renderer.sync(store, 0, 1);
+      const second = renderer.poseTrace([0, 0, 0], radius)[0]!;
+      expect(second.speed).toBeGreaterThan(0);
+      expect(second.idleBlendWeight).toBeLessThan(first[0]!.idleBlendWeight!);
+      expect(second.rootTransform).not.toEqual(heldRoot);
+      expect(first[0]!.rootTransform).toEqual(heldRoot);
+    } finally {
+      renderer.dispose();
+    }
+  });
+
   it('repacks only the actors whose pose inputs changed since the last sync', () => {
     const renderer = new MobActorMeshes(0.5, 3, { actors: registry.actors });
     const packed: number[] = [];
@@ -2610,14 +2676,22 @@ describe('MobActorMeshes reactions', () => {
 });
 
 describe('MobActorMeshes dismemberment', () => {
-  it("hides a severed bone's whole subtree (zero matrices), leaving the other arm alone", () => {
+  it("hides a severed bone's subtree and shadow capsules, leaving the other arm alone", () => {
     const renderer = new MobActorMeshes(0.5, 4, { actors: registry.actors, poolSize: 2 });
     try {
       const store = new MapEntityStore<Actor>();
       const actor = makeActor([0, 0, 0]);
-      actor.severed.push('upperArm.L');
       const id = store.add(actor);
       renderer.sync(store, 1 / 60, 1);
+      const row = renderer.capsuleBodies().find((body) => body.active)!;
+      const armIndex = actor.type.shadowCapsules.findIndex((capsule) => capsule.bone === 'upperArm.L');
+      expect(armIndex).toBeGreaterThanOrEqual(0);
+      expect(row.capsules[armIndex]!.radius).toBeGreaterThan(0);
+      actor.severed.push('upperArm.L');
+      renderer.sync(store, 1 / 60, 1);
+      expect(renderer.capsuleBodies().find((body) => body.active)!.capsules[armIndex]!.radius).toBe(0);
+      expect(renderer.shadowInputs(() => true).length).toBeGreaterThan(0);
+      expect(renderer.shadowInputs(() => true, true)).toEqual([]);
 
       expect(renderer.isBoneHidden(id, 'upperArm.L')).toBe(true);
       expect(renderer.isBoneHidden(id, 'forearm.L')).toBe(true);

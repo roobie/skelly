@@ -1,15 +1,14 @@
 import { check, minValue, number, pipe, strictObject } from 'valibot';
 import { capabilityField } from './capability.ts';
 import { LoweredStanceSchema } from './player.ts';
-import { Count, Fraction, Id, NonNegative, Positive, PositiveSimSeconds } from './primitives.ts';
+import { Color, Count, Fraction, Id, NonNegative, Positive, PositiveSimSeconds } from './primitives.ts';
 
 export const SenseSchema = strictObject({
   id: Id,
   capability: capabilityField('senses'),
-  /** Chest height as a fraction of the eye height, so a stance that lowers the eyes lowers the chest. */
-  chestEyeFraction: Fraction,
   /** Real seconds the crouch key is held before it lies down instead of toggling crouch. */
   crouchProneHoldRealSeconds: Positive,
+  standing: LoweredStanceSchema,
   crouch: LoweredStanceSchema,
   /** Below crouch: the player lies down and crawls. */
   prone: LoweredStanceSchema,
@@ -54,11 +53,29 @@ export const SenseSchema = strictObject({
     renderedBeamLimit: pipe(Count, minValue(2)),
     /** Powered fixtures drawn as lights at once, nearest the camera first; the rest stay dark. */
     renderedFixtureLimit: pipe(Count, minValue(1)),
+    /** Burning terrain uses fixture slots, so its nearest cells never expand the point-light budget. */
+    terrainFire: strictObject({
+      color: Color,
+      intensity: Positive,
+      radiusMetres: Positive,
+      flame: strictObject({
+        coreColor: Color,
+        heightMetres: Positive,
+        opacity: Fraction,
+        radiusMetres: Positive,
+        tipColor: Color,
+      }),
+    }),
     /**
      * Item-lamp pool budgets: even inactive shadow slots cost shader samplers and varyings.
      */
     heldLamps: pipe(Count, minValue(1)),
     droppedLamps: pipe(Count, minValue(1)),
+    capsuleShadow: strictObject({
+      mobsPerLight: pipe(Count, minValue(1)),
+      capsulesPerMob: pipe(Count, minValue(1)),
+      emitterRadiusMetres: Positive,
+    }),
     itemShadow: strictObject({
       faceSize: pipe(Count, minValue(1)),
       bias: number(),

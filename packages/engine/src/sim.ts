@@ -1,6 +1,6 @@
 export type { AcidGlobState } from './core/acidGlob.ts';
 export type { AcidPuddleState } from './core/acidPuddle.ts';
-export { PLAYER_CHEST_METRES } from './core/actorMotion.ts';
+export { approach, PLAYER_CHEST_METRES } from './core/actorMotion.ts';
 export type { ContinuousSound, PlayerMovement, PlayerSense, VocalNoise } from './core/actorSense.ts';
 export { ActorSpawner } from './core/actorSpawns.ts';
 export {
@@ -26,7 +26,7 @@ export {
 } from './core/actorSystem.ts';
 export { loweredStanceTuning } from './core/agentPerception.ts';
 export { BearTraps } from './core/bearTrap.ts';
-export type { BlockBlow } from './core/blockDamage.ts';
+export { type Blow, strengthPast } from './core/blow.ts';
 export { BODY_REGIONS, Body, type BodyRegion, bodyRegionLabel } from './core/body.ts';
 export { bookReadingHooks } from './core/bookReading.ts';
 export type { CastProjectileState, CastShotEnd } from './core/castVolleys.ts';
@@ -41,12 +41,14 @@ export {
   skillEffectLevel,
 } from './core/character.ts';
 export {
+  type ClockSettings,
   calendarAt,
+  dayOf,
   formatClock,
   hourOfDay,
-  nextSimTimeAt,
   nextTimeOfDay,
   parseTimeOfDay,
+  SECONDS_PER_DAY,
   SECONDS_PER_HOUR,
   skipTarget,
 } from './core/clock.ts';
@@ -88,11 +90,12 @@ export {
   type Resolution,
 } from './core/modifiers.ts';
 export type { Needs } from './core/needs.ts';
-export { canSprint, consume, spendStamina, stepStamina } from './core/needs.ts';
+export { consume } from './core/needs.ts';
 export type { PainReading } from './core/pain.ts';
 export { coneDirection, type PelletShot, pelletShotFromBasis, projectileShot } from './core/pellets.ts';
 export { type BeginMeleeSwing, copyMeleeWeapon, PlayerCombat } from './core/playerCombat.ts';
 export type { PlayerState } from './core/playerState.ts';
+export { playerTuning } from './core/playerTuning.ts';
 export { pryPlan } from './core/prying.ts';
 export {
   bindReach,
@@ -102,6 +105,7 @@ export {
   type ReachPlayer,
   type ReachSnapshot,
   reachTuning,
+  standingChestMetres,
   vehicleDistance,
 } from './core/reach.ts';
 export { ScenarioCitySite } from './core/scenarioCity.ts';
@@ -128,14 +132,19 @@ export { applyStartState } from './core/startState.ts';
 export { type StorageStats, storageStats } from './core/storage.ts';
 export { strikeTerrain } from './core/terrainStrike.ts';
 export {
+  elapsedGameSeconds,
   type GameSeconds,
   gameSeconds,
+  gameSecondsOver,
   gameSecondsToMinutes,
   type RealSeconds,
   type RealTimestamp,
   realSeconds,
   realTimestamp,
+  type SimRate,
   type SimSeconds,
+  simPerMinute,
+  simRate,
   simSeconds,
   simTimestamp,
   simToGameSeconds,
@@ -161,10 +170,11 @@ export {
   heldUsePressTaken,
 } from './game/heldActionPress.ts';
 export { unarmedMeleeWeapon } from './game/melee.ts';
-export { createPlayerBody, type MoveIntent, physicsFor, playerSenseTuning, playerTuning } from './game/player.ts';
+export { createPlayerBody, type MoveIntent, physicsFor, playerSenseTuning } from './game/player.ts';
 export { PlayerTickActions } from './game/playerTickActions.ts';
 export { selectPrimaryAction } from './game/primaryAction.ts';
 export { restKindForFurniture } from './game/rest.ts';
 export { ACTIVE_ACTOR_RATE } from './game/simulationRates.ts';
 export { Survival } from './game/survival.ts';
+export { vehicleStanding } from './game/vehicleStanding.ts';
 export { windowOperation } from './game/windowAction.ts';

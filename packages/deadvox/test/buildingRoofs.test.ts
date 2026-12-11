@@ -6,9 +6,17 @@ import {
 } from '@skelly/engine/internal/core/templates.ts';
 import type { Vec3 } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
+import { site } from '../mods/skelly.deadvox.work-sites/site-kit.ts';
 import { startupContent } from './baseRegistry.ts';
+import { spec as openStairHead } from './fixtures/work-sites/open-stair-head.ts';
+import { spec as piercedRoof } from './fixtures/work-sites/pierced-roof.ts';
+import { spec as piercedSlab } from './fixtures/work-sites/pierced-slab.ts';
+import { spec as wallSideAnchor } from './fixtures/work-sites/wall-side-anchor.ts';
 
 const { registry } = startupContent();
+const OPEN_STAIR_HEAD = /stair head open to the sky/;
+const PIERCED_SLAB = /taller than its storey under a slab or a roof/;
+const OFF_STANDING = /hall not where a body stands/;
 const blockAt = (template: CompiledTemplate, [x, y, z]: Vec3) =>
   template.blocks[x + template.size[0] * (z + template.size[2] * y)]!;
 const solidCells = (template: CompiledTemplate) =>
@@ -143,9 +151,14 @@ const topsInsideWalls = (compiled: CompiledTemplate, wallCourse: number): Map<st
   return tops;
 };
 
-/** The blocks seen from above on a roof; a chimney rises through it, so its column shows no covering. */
-const roofCovering = (compiled: CompiledTemplate, wallCourse: number): Set<number> => {
+/** Roof covering excludes lower floors exposed by a breach, and columns a chimney rises through. */
+const roofCovering = (compiled: CompiledTemplate, wallCourse: number, roofBase: number): Set<number> => {
   const tops = topsInsideWalls(compiled, wallCourse);
+  for (const [column, cell] of tops) {
+    if (cell[1] < roofBase) {
+      tops.delete(column);
+    }
+  }
   for (const piece of compiled.pieces) {
     for (const [x, y, z] of cellsOf(piece.size)) {
       const key = `${x + piece.pos[0]},${z + piece.pos[2]}`;
@@ -187,7 +200,7 @@ it('covers every roof of a briefed building with one course of a roof-role mater
         slots: assembly.slots.map((slot) => (slot === roofSlot ? { ...slot, choices: [choice] } : slot)),
       };
       const compiled = compileAssembly(registry, only, { seed: 1, siteId: 'roof_witness' });
-      const covering = roofCovering(compiled, assembly.access!.entrance[1]);
+      const covering = roofCovering(compiled, assembly.access!.entrance[1], roofSlot!.at[1]);
       const label = `${assembly.id} with ${JSON.stringify(choice.ref)}`;
       expect.soft(covering.size, `${label}: one covering block`).toBe(1);
       expect
@@ -198,4 +211,20 @@ it('covers every roof of a briefed building with one course of a roof-role mater
         .toBe(true);
     }
   }
+});
+
+it('refuses a work site whose stair head stands roofed but unwalled over an open storey', () => {
+  expect(() => site(openStairHead)).toThrow(OPEN_STAIR_HEAD);
+});
+
+it('refuses a work site whose room anchor stands a body against a wall', () => {
+  expect(() => site(wallSideAnchor)).toThrow(OFF_STANDING);
+});
+
+it('refuses a work site whose thing taller than its storey stands under the slab of the storey above', () => {
+  expect(() => site(piercedSlab)).toThrow(PIERCED_SLAB);
+});
+
+it('refuses a work site whose thing taller than its storey stands under its own roof', () => {
+  expect(() => site(piercedRoof)).toThrow(PIERCED_SLAB);
 });

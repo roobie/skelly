@@ -5,7 +5,7 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
     id: 'boardeddoorlook',
     site: 'boardedDoorLook',
     startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
-    kit: kit.common.kit + [
+    kit+: [
       { id: 'bat', item: 'baseball_bat', condition: 1, destination: { kind: 'hand', role: 'dominant' } },
     ],
   }],

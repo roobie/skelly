@@ -22,6 +22,7 @@ import { expect, it } from 'vitest';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseRegistryWith, baseScreenText } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 import { capture, createRuntime, encodeFixture, formatVersion, formatWorldOptions } from './snapshotTestSupport.ts';
 import { AMOUNT, DURABILITY, PIECE, RECIPE, STOCK, worldRepairSources } from './worldRepairFixture.ts';
@@ -42,7 +43,13 @@ const make = (saved?: Saved) => {
     : new Inventory(registry, undefined, undefined, character);
   const sim = new Simulation({ seed: 1 });
   const position: [number, number, number] = [...ORIGIN];
-  const reach = bindReach({ inventory, position, blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position,
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   const hooks = craftActionHooks(inventory, character, reach, { feet: () => position, calendar: () => sim.calendar });
   sim.actions.craft = hooks;
   if (saved) {
@@ -56,7 +63,7 @@ const make = (saved?: Saved) => {
 const prepare = (damage = DURABILITY / 2) => {
   const r = make();
   const target = r.inventory.entities.add({ type: PIECE, pos: [1, 1, 0], size: [1, 1, 1], facing: 'n' })!;
-  if (r.inventory.entities.bash(target, damage) !== 'damaged') {
+  if (r.inventory.entities.bash(target, { strength: damage, kind: 'blunt' }) !== 'damaged') {
     throw new Error('Fixture piece was not damaged');
   }
   const inputs = [r.inventory.create(STOCK, 1, 0.7), r.inventory.create(STOCK, 1, 0.4)];
@@ -72,7 +79,7 @@ const start = (damage?: number) => {
   const r = prepare(damage);
   const refusal = r.commands.repairEntity(RECIPE, r.target.uid);
   if (refusal) {
-    throw new Error(refusal);
+    throw new Error(JSON.stringify(refusal));
   }
   const work = r.target.work!;
   return { ...r, work };
@@ -99,7 +106,7 @@ it.each(['normal', 'compressed'] as const)(
     const arc = () => {
       const action = runningCraftPresentation(r.inventory, r.sim.actions.job, {
         simSeconds: r.sim.time,
-        clockRatio: r.sim.clock.ratio,
+        clock: r.sim.clock,
         compressionActive: r.sim.compression.active,
       });
       expect(action).toBeDefined();
@@ -126,7 +133,7 @@ it.each(['normal', 'compressed'] as const)(
     expect(
       runningCraftPresentation(r.inventory, r.sim.actions.job, {
         simSeconds: r.sim.time,
-        clockRatio: r.sim.clock.ratio,
+        clock: r.sim.clock,
         compressionActive: r.sim.compression.active,
       }),
     ).toBeUndefined();
@@ -191,7 +198,7 @@ it.each(['out of reach', 'ruined'] as const)(
       r.position[0] += 100;
     }
     if (change === 'ruined') {
-      r.inventory.entities.bash(r.target, DURABILITY);
+      r.inventory.entities.bash(r.target, { strength: DURABILITY, kind: 'blunt' });
     }
     const before = piecesApartFromJobs(r);
     const reason = r.hooks.validate(r.work.uid);
@@ -243,7 +250,7 @@ it('live reach refusal keeps escrow and both item-work Continue routes resume th
   const r = start();
   r.sim.actions.stop();
   const target = r.inventory.entities.add({ type: PIECE, pos: [1, 1, 1], size: [1, 1, 1], facing: 'n' })!;
-  expect(r.inventory.entities.bash(target, DURABILITY / 2)).toBe('damaged');
+  expect(r.inventory.entities.bash(target, { strength: DURABILITY / 2, kind: 'blunt' })).toBe('damaged');
   expect(r.inventory.add(r.inventory.create(STOCK, 2), { kind: 'pile', pos: [...ORIGIN] })).toBe(true);
   expect(r.commands.repairEntity(RECIPE, target.uid)).toBeUndefined();
   const held = target.work!;
@@ -283,7 +290,7 @@ it('posts the craft completion owner refusal once', () => {
   const r = start();
   const reason = 'fixture completion refusal';
   const notices: string[] = [];
-  r.sim.actions.notice = (text) => notices.push(text);
+  r.sim.actions.notice = (text) => notices.push(typeof text === 'string' ? text : text.reason);
   // The defensive end-check cannot fail between synchronous live validation and finish in ordinary play.
   r.sim.actions.craft = {
     ...r.hooks,
@@ -332,14 +339,15 @@ const dispatch = (r: ReturnType<typeof make>, payload: ReplayActionPayload) => {
     craftRepairEntity: (recipe, uid, preference, sources) => r.commands.repairEntity(recipe, uid, preference, sources),
     craftRepairCell: (recipe, cell, expected, options) => r.commands.repairCell(recipe, cell, expected, options),
     craftTakeApartCell: unused,
+    cutCell: unused,
     craftTakeApartEntity: unused,
     craftServicePart: unused,
     search: unused,
     work: (uid, operation) => r.commands.act(uid, operation),
     vehicleWork: unused,
     operateVehiclePart: unused,
-    loadBattery: unused,
-    unloadBattery: unused,
+    loadConsumable: unused,
+    unloadConsumable: unused,
     toHands: unused,
     pickup: unused,
     interact: unused,
@@ -435,7 +443,7 @@ it.each(['gone', 'reserved', 'out of reach'] as const)(
       size: [1, 1, 1],
       facing: 'n',
     })!;
-    r.inventory.entities.bash(other, DURABILITY / 2);
+    r.inventory.entities.bash(other, { strength: DURABILITY / 2, kind: 'blunt' });
     const before = r.inventory.snapshotState();
     const projection = r.commands.previewEntityRepair(RECIPE, r.target.uid);
     expect(projection.refusal).toBeDefined();
@@ -447,7 +455,7 @@ it.each(['gone', 'reserved', 'out of reach'] as const)(
 it('recorded repair intent keeps its selected UID and exact escrow instead of the first matching piece', async () => {
   const r = prepare();
   const selected = r.inventory.entities.add({ type: PIECE, pos: [1, 1, 1], size: [1, 1, 1], facing: 'n' })!;
-  r.inventory.entities.bash(selected, DURABILITY / 2);
+  r.inventory.entities.bash(selected, { strength: DURABILITY / 2, kind: 'blunt' });
   const template = capture(createRuntime());
   const snapshot = { ...template, character: { ...template.character, inventory: r.inventory.snapshotState() } };
   const recorder = new InputReplayRecorder(snapshot);

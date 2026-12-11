@@ -325,6 +325,18 @@
       "usage": ["Military"]
     },
     {
+      "id": "ar15_rail_front_sight",
+      "notLoot": false,
+      "tiers": ["Tier2", "Tier3"],
+      "usage": ["Military"]
+    },
+    {
+      "id": "ar15_rear_sight",
+      "notLoot": false,
+      "tiers": ["Tier2", "Tier3"],
+      "usage": ["Military"]
+    },
+    {
       "id": "optic_hunting_3_9x",
       "notLoot": false,
       "tiers": ["Tier2"],
@@ -383,6 +395,12 @@
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
+    },
+    {
+      "id": "rail_peep_rear_sight",
+      "notLoot": true,
+      "tiers": [],
+      "usage": []
     },
     {
       "id": "real_suppressor",
@@ -505,6 +523,78 @@
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
+      "id": "ar15_barrel_16_mid",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "ar15_bolt_carrier",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "ar15_charging_handle",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "ar15_flash_hider",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "ar15_gas_block_low",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "ar15_grip",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "ar15_handguard_free_float",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "ar15_lower",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "ar15_port_cover",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "ar15_stock_collapsible",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "ar15_tube_carbine",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "ar15_upper_flattop",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "barrel_ak_medium",
       "notLoot": false,
       "tiers": [],
@@ -518,12 +608,6 @@
     },
     {
       "id": "barrel_ar_large_medium",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
-      "id": "barrel_ar_medium",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -554,12 +638,6 @@
     },
     {
       "id": "bolt_carrier_ak",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
-      "id": "bolt_carrier_ar",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -613,12 +691,6 @@
       "usage": []
     },
     {
-      "id": "charging_handle_ar",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
       "id": "charging_handle_ar_large",
       "notLoot": false,
       "tiers": [],
@@ -638,12 +710,6 @@
     },
     {
       "id": "front_sight_ak",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
-      "id": "front_sight_ar",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -679,19 +745,7 @@
       "usage": []
     },
     {
-      "id": "grip_standard",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
       "id": "handguard_ak",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
-      "id": "handguard_ar_clamped",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -728,12 +782,6 @@
     },
     {
       "id": "lower_ak",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
-      "id": "lower_ar",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -788,12 +836,6 @@
     },
     {
       "id": "receiver_ak",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
-      "id": "receiver_ar",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -878,12 +920,6 @@
     },
     {
       "id": "stock_m4_long",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
-      "id": "stock_m4_medium",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -1127,6 +1163,12 @@
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],
       "usage": ["Police"]
+    },
+    {
+      "id": "baseball_cap",
+      "notLoot": false,
+      "tiers": ["Tier1", "Tier2", "Tier3"],
+      "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
       "id": "gas_canister",
@@ -1381,6 +1423,12 @@
       "usage": ["Military"]
     },
     {
+      "id": "power_cable",
+      "notLoot": false,
+      "tiers": ["Tier1", "Tier2", "Tier3"],
+      "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
+    },
+    {
       "id": "exciter_brush_set",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],
@@ -1433,6 +1481,12 @@
       "notLoot": false,
       "tiers": ["Tier2", "Tier3"],
       "usage": ["Military"]
+    },
+    {
+      "id": "rifle_anti_materiel",
+      "notLoot": true,
+      "tiers": [],
+      "usage": []
     },
     {
       "id": "sample_note",
@@ -1963,13 +2017,31 @@
       "usage": []
     },
     {
+      "id": "light_tactical_vehicle_fuel_tank",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "gearbox_inline",
       "notLoot": false,
       "tiers": [],
       "usage": []
     },
     {
+      "id": "gearbox_inline_4wd",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "gearbox_transaxle",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "gearbox_transaxle_automatic",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -2270,6 +2342,12 @@
     },
     {
       "id": "gearbox_truck",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "gearbox_truck_4wd",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -2629,7 +2707,7 @@
       "usage": []
     },
     {
-      "id": "spare_wheel_carrier",
+      "id": "spare_wheel_carrier_265_75r16",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -2858,6 +2936,18 @@
     },
     {
       "id": "gearbox_heavy",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "gearbox_heavy_automatic",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "gearbox_heavy_automatic_4wd",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -3164,6 +3254,156 @@
     },
     {
       "id": "fire_engine_locker_stowage_aft",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "engine_v8_diesel",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "exhaust_side_high",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_chassis",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_cab",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_windscreen",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_dashboard",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_bonnet",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_grille",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_front_bumper",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_rear_bumper",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_front_axle",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_axle",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_transfer_case",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_front_shaft",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_winch",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_fuel_tank",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_wheel",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_door",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_wing",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_rear_mudguard",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_cargo_truck_bed_floor",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_cargo_truck_bed",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_cargo_truck_tailgate",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_cargo_truck_tilt",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "tandem_bogie",
       "notLoot": false,
       "tiers": [],
       "usage": []

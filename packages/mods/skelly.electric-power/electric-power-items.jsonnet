@@ -1,4 +1,4 @@
-// Carried battery power: the cells and what burns them.
+// Carried battery power: the cells and what burns them, and the cable that joins powered pieces.
 
 // Disassembly recovers a rolled share of each part, rounded down.
 local salvage = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
@@ -18,7 +18,7 @@ local batteryBeam = lights.batteryBeam;
       model: 'aa_battery',
       size: [1, 1],
       stack: 10,
-      battery: { capacity: 1, rechargeable: { microjoulesPerCharge: 7200000000 } },
+      consumable: { capacity: 1, rechargeable: { microjoulesPerCharge: 7200000000 } },
     },
     {
       id: 'aa_battery',
@@ -27,7 +27,7 @@ local batteryBeam = lights.batteryBeam;
       model: 'aa_battery',
       size: [1, 1],
       stack: 10,
-      battery: { capacity: 1 },
+      consumable: { capacity: 1 },
     },
     {
       id: 'portable_radio',
@@ -47,6 +47,7 @@ local batteryBeam = lights.batteryBeam;
       description: 'A battery-powered flashlight. Its light is visible to nearby zombies.',
       model: 'flashlight',
       light: lights.flashlight,
+      consumableSlot: lights.flashlightSlot,
     },
     {
       id: 'headlamp',
@@ -63,8 +64,8 @@ local batteryBeam = lights.batteryBeam;
         seenFrom=30,
         intensity=3.3,
         beam={ angleDegrees: 48, penumbra: 0.5, decay: 1, spill: { enabled: false, radiusRatio: 1.5, intensity: 0.18 } },
-        chargePerGameHour=0.2,
       ) + { wornSwitch: true },
+      consumableSlot: lights.aaSlot(0.2),
     },
     {
       id: 'night_vision_goggles',
@@ -81,7 +82,6 @@ local batteryBeam = lights.batteryBeam;
         seenFrom: 8,
         color: '#7dff86',
         intensity: 0.6,
-        power: { battery: 'aa_battery', compatibleBatteries: ['rechargeable_aa_battery'], chargePerGameHour: 0.15, swapSimSeconds: 2 },
         wornSwitch: true,
         nightVision: {
           gain: 6,
@@ -91,6 +91,16 @@ local batteryBeam = lights.batteryBeam;
           flare: { strength: 0.15, distanceMetres: 3, blastIntensity: 40, recoverRealSeconds: 0.6, haloRadius: 0.12 },
         },
       },
+      consumableSlot: lights.aaSlot(0.15),
+    },
+    {
+      id: 'power_cable',
+      name: 'Power cable',
+      description: 'A coil of heavy cable with a plug at each end.',
+      category: 'misc',
+      model: 'copper_wire',
+      size: [2, 2],
+      cable: { lengthMetres: 30 },
     },
   ],
   recipes: [
@@ -122,6 +132,28 @@ local batteryBeam = lights.batteryBeam;
       skills: { mechanics: 0 },
       qualities: { screwing: 1 },
       components: [[{ item: 'fuse', count: 1 }], [{ item: 'electrical_tape', count: 1 }]],
+    },
+    // A built floodlight joins the grid of the building it stands in, or takes a cable, like any powered piece
+    // (`packages/deadvox/docs/electricity.md`, "Wiring"). Any hand with some mechanical practice knows it, as the plant's
+    // spares, so lighting the yard needs no manual.
+    {
+      id: 'build_floodlight',
+      category: 'fixtures',
+      tags: ['electrical', 'metal'],
+      searchTerms: ['build'],
+      result: { entity: 'floodlight', count: 1 },
+      placementReviewOrder: 'review-first',
+      timeGameMinutes: 40,
+      skillUnlock: { skill: 'mechanics', level: 1 },
+      skills: { mechanics: 1 },
+      qualities: { wrenching: 1 },
+      components: [
+        [{ item: 'scrap_metal', count: 4 }],
+        [{ item: 'sheet_metal_small', count: 1 }],
+        [{ item: 'glass_lens', count: 1 }],
+        [{ item: 'glass_bulb', count: 1 }],
+        [{ item: 'copper_wire', count: 2 }],
+      ],
     },
   ],
 })

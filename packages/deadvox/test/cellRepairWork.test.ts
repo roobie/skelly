@@ -19,6 +19,7 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { blockMaterialFixture, fixtureBlockMaterial } from './blockMaterialFixture.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
@@ -217,7 +218,13 @@ const make = (saved?: Saved) => {
     : new Inventory(registry, undefined, undefined, character);
   const sim = new Simulation({ seed: 1 });
   const position: [number, number, number] = [...ORIGIN];
-  const reach = bindReach({ inventory, position, blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position,
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   const hooks = craftActionHooks(inventory, character, reach, { feet: () => position, calendar: () => sim.calendar });
   sim.actions.craft = hooks;
   if (saved) {
@@ -252,7 +259,7 @@ const start = (damage: number) => {
   const r = prepare(damage);
   const refusal = r.commands.repairCell(RECIPE, CELL, r.commands.previewCellRepair(RECIPE, CELL).identity!);
   if (refusal) {
-    throw new Error(refusal);
+    throw new Error(JSON.stringify(refusal));
   }
   const uid = workUidOf(r.sim.actions.job);
   return { ...r, uid, work: r.inventory.itemByUid(uid)! };
@@ -277,14 +284,15 @@ const dispatch = (r: ReturnType<typeof make>, payload: ReplayActionPayload) => {
     craftRepairEntity: unused,
     craftRepairCell: (recipe, cell, expected, options) => r.commands.repairCell(recipe, cell, expected, options),
     craftTakeApartCell: unused,
+    cutCell: unused,
     craftTakeApartEntity: unused,
     craftServicePart: unused,
     search: unused,
     work: (uid, operation) => r.commands.act(uid, operation),
     vehicleWork: unused,
     operateVehiclePart: unused,
-    loadBattery: unused,
-    unloadBattery: unused,
+    loadConsumable: unused,
+    unloadConsumable: unused,
     toHands: unused,
     pickup: unused,
     interact: unused,
@@ -365,7 +373,8 @@ it('stops a cell repair at the content default ceiling and refuses a cell standi
   finish(s, workUidOf(s.sim.actions.job));
   const after = s.world.blockDamage.get(CELL)!.damage;
   expect(damage - after, 'the ceiling held back part of the amount').toBeLessThan(AMOUNT);
-  expect(1 - after / durability).toBeGreaterThanOrEqual(ceiling);
+  // The repair lands on the ceiling itself, not just somewhere in its band: an overshoot is a failure.
+  expect(1 - after / durability).toBeCloseTo(ceiling, 9);
   expect(conditionWord(registry, 1 - after / durability)).toBe(conditionWord(registry, ceiling));
   expect(s.inventory.cellRepair!.refusal(CELL, epoch, BLOCK, { amount: AMOUNT, ceiling })).toBeDefined();
 });
@@ -438,7 +447,7 @@ it('refuses completing a cell repair whose block was destroyed, returning the es
   r.world.setBlock(CELL[0], CELL[1], CELL[2], 0);
   const reason = r.hooks.validate(r.uid);
   expect(reason).toBeDefined();
-  expect(r.hooks.finish(r.uid)).toBe(reason);
+  expect(r.hooks.finish(r.uid)).toEqual(reason);
   expect(r.world.blockDamage.get(CELL)).toBeUndefined();
   expect(returned(r)).toEqual(r.exact);
   expect(r.inventory.itemByUid(r.uid)).toBeUndefined();
@@ -459,7 +468,7 @@ it('refuses a replaced block of the same type as a repair target, returning the 
   expect(replacement.epoch).not.toBe(pinned);
   const reason = r.hooks.validate(r.uid);
   expect(reason).toBeDefined();
-  expect(r.hooks.finish(r.uid)).toBe(reason);
+  expect(r.hooks.finish(r.uid)).toEqual(reason);
   expect(r.world.blockDamage.get(CELL)).toEqual(replacement);
   expect(returned(r)).toEqual(r.exact);
   expect(r.inventory.itemByUid(r.uid)).toBeUndefined();

@@ -129,9 +129,10 @@ Search uses result names and authored search terms. Category and tag selections
 narrow it; active constraints stay visible and removable. A category branch
 includes descendants. Filter menus themselves are searchable and bounded, so a
 long recipe list is not replaced with a long filter list. Empty results keep the
-controls available. No inferred classification or semantic-search service is
-assumed; see `packages/engine/src/core/schema/recipes.ts`, `RecipeSchema`,
-`RecipeCategorySchema` and `RecipeTagSchema`.
+controls available. Catalogue searches hide non-matches because result pages
+must not spend their bounded space on irrelevant recipes; Items instead dims
+non-matches to preserve grid positions, as `inventory-layout.md`, "Clickable inventory layout" requires. No inferred classification or semantic-search service is assumed; see `packages/engine/src/core/schema/recipes.ts`,
+`RecipeSchema`, `RecipeCategorySchema` and `RecipeTagSchema`.
 
 Metadata narrowing precedes requested makeable-only evaluation; feasibility
 uses the shared planner, not a full catalogue scan per repaint. Incomplete work
@@ -297,11 +298,25 @@ must not enable carried-piece actions that would falsely refuse empty hands. The
 see `packages/engine/src/core/inputActions.ts`, `INPUT_ACTIONS`, and
 `packages/mods/skelly.controls/controls.jsonnet`, `controls`.
 
+The stop key leaves any picking, and the prompt names it. A player who entered picking without asking, or who
+started it on purpose and changed their mind, needs an obvious way out; reusing the stop key adds none to learn,
+and it still stops what the hands were doing. A lone entry that would start picking shows its ring rather than
+picking at once, so picking is never entered unasked; see `packages/deadvox/CONTROLS.md`, "Action choices". See
+`packages/presentation/src/presentation/placementPicking.ts`, `PlacementPicking`.
+
 The refusal belongs to the placement engine, not a screen's copy of its rules,
 and lives in the prompt under the interaction-hint setting so a refused ghost
 explains itself without defeating the player's chosen hint visibility. See
 `packages/engine/src/core/craftCommands.ts`, `CraftCommands.previewPlacement`, and
 `packages/presentation/src/presentation/play.ts`, `interactionHintFor`.
+
+Picking follows `packages/deadvox/INTERFACE.md`, "Action admission", including its refused-confirm exception.
+A ring choice names its opening, so its admission keeps answering for that piece even after the aim moves.
+Crafting-screen entry names no piece, leaving the player free to find one. The spot preview remains separate:
+reach, line of aim and a busy handling queue can change without restarting the admitted pick. A turn is offered
+only when the engine admits changing that destination. See `packages/engine/src/core/craftCommands.ts`,
+`CraftCommands.pickingAdmission` and `CraftCommands.pickingCanTurn`, and
+`packages/presentation/src/presentation/play.ts`, `enterPlacementPicking` and `syncPlacementPicking`.
 
 Boarding belongs on the door's or opening's hold ring as well as in crafting,
 because the opening is where the need becomes apparent. Entries derive from

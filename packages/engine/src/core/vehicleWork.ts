@@ -49,11 +49,39 @@ const sourceRefusal = (
 };
 
 const reachableSource = (inventory: Inventory, location: Location): boolean => {
-  const place = inventory.placeOf(location);
-  if (place?.kind === 'vehicle') {
-    return inventory.canReachVehicle(place.vehicleId);
+  switch (location.kind) {
+    case 'hand':
+    case 'worn':
+      return true;
+    case 'pocket': {
+      const owner = inventory.locate(location.owner);
+      return owner !== undefined && reachableSource(inventory, owner);
+    }
+    case 'pile':
+      return inventory.canReach(location.pile.pos);
+    case 'furniture':
+      return inventory.canReachEntity(location.entity);
+    case 'vehicle':
+      return inventory.canReachVehicle(location.vehicleId);
+    case 'bodyWorn':
+    case 'bodyCarry': {
+      const body = inventory.deadBodies.get(location.bodyId);
+      return body?.searched === true && inventory.canReachDeadBody(body);
+    }
+    case 'actorWorn':
+    case 'actorCarry':
+    case 'buried':
+    case 'slot':
+    case 'work':
+    case 'pieceWork':
+    case 'housing':
+    case 'cable':
+      return false;
+    default: {
+      const unhandled: never = location;
+      throw new Error(`Unknown item location ${JSON.stringify(unhandled)}`);
+    }
   }
-  return place?.kind !== 'pile' || inventory.canReach(place.pile.pos);
 };
 
 /** Why the selected site cannot take or give up this exact part, before tools are considered. */

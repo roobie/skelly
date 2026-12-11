@@ -1,8 +1,30 @@
 {
-  "assets/models/bearing_oiler.glb": { "materials": ["brass-dull", "glass-grey", "fuel-amber", "steel-grey"] },
-  "assets/models/exciter_brush_set.glb": { "materials": ["paint-charcoal", "brass-dull", "steel-grey", "copper"] },
+  "assets/models/bearing_oiler.glb": {
+    "bounds": {
+      "min": [-0.03200000151991844, 0, -0.03200000151991844],
+      "max": [0.03200000151991844, 0.16599999368190765, 0.03200000151991844]
+    },
+    "materials": ["brass-dull", "glass-grey", "fuel-amber", "steel-grey"]
+  },
+  "assets/models/exciter_brush_set.glb": {
+    "bounds": {
+      "min": [-0.052000001072883606, 0, -0.019999999552965164],
+      "max": [0.052000001072883606, 0.1120000034570694, 0.019999999552965164]
+    },
+    "materials": ["paint-charcoal", "brass-dull", "steel-grey", "copper"]
+  },
   "assets/models/field_fuse.glb": {
+    "bounds": {
+      "min": [-0.01600000075995922, 0, -0.01600000075995922],
+      "max": [0.01600000075995922, 0.0860000029206276, 0.017999999225139618]
+    },
     "materials": ["ceramic-white", "steel-grey", "paper-pages-cream", "paint-charcoal"]
   },
-  "assets/models/governor_linkage.glb": { "materials": ["steel-grey", "brass-dull"] }
+  "assets/models/governor_linkage.glb": {
+    "bounds": {
+      "min": [-0.17599999904632568, 0.01600000075995922, -0.019999999552965164],
+      "max": [0.17599999904632568, 0.12200000137090683, 0.019999999552965164]
+    },
+    "materials": ["steel-grey", "brass-dull"]
+  }
 }

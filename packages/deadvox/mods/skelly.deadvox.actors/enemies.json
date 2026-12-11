@@ -38,27 +38,37 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "nightSight": 10,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 25,
         "sightCone": 60,
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -88,8 +98,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 9,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -110,11 +118,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -135,12 +142,17 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
+      "attributes": {
+        "strength": 125
+      },
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "capability": ["settlementHorde", "settlementWanderer"],
@@ -215,6 +227,14 @@
           "torso": 0
         },
         "fragment": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "heat": {
           "head": 0,
           "leftArm": 0,
           "leftLeg": 0,
@@ -356,6 +376,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",
@@ -372,8 +438,7 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     },
     {
       "abilities": [],
@@ -413,27 +478,37 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "nightSight": 10,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 25,
         "sightCone": 60,
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -463,8 +538,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 9,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -485,11 +558,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -510,13 +582,18 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
+      "attributes": {
+        "strength": 125
+      },
       "authoredOnly": true,
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a military shambler",
@@ -590,6 +667,14 @@
           "torso": 0
         },
         "fragment": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "heat": {
           "head": 0,
           "leftArm": 0,
           "leftLeg": 0,
@@ -731,6 +816,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",
@@ -747,8 +878,7 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     },
     {
       "abilities": [],
@@ -788,27 +918,37 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "nightSight": 10,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 25,
         "sightCone": 60,
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -838,8 +978,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 9,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -860,11 +998,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -885,13 +1022,18 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
+      "attributes": {
+        "strength": 125
+      },
       "authoredOnly": true,
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a farmer shambler",
@@ -965,6 +1107,14 @@
           "torso": 0
         },
         "fragment": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "heat": {
           "head": 0,
           "leftArm": 0,
           "leftLeg": 0,
@@ -1106,6 +1256,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",
@@ -1122,8 +1318,7 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     },
     {
       "abilities": [],
@@ -1163,27 +1358,37 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "nightSight": 10,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 25,
         "sightCone": 60,
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -1213,8 +1418,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 9,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -1235,11 +1438,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -1260,13 +1462,18 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
+      "attributes": {
+        "strength": 125
+      },
       "authoredOnly": true,
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a worker shambler",
@@ -1340,6 +1547,14 @@
           "torso": 0
         },
         "fragment": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "heat": {
           "head": 0,
           "leftArm": 0,
           "leftLeg": 0,
@@ -1481,6 +1696,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",
@@ -1497,8 +1758,7 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     },
     {
       "abilities": [],
@@ -1538,27 +1798,37 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "nightSight": 10,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 25,
         "sightCone": 60,
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -1588,8 +1858,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 9,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -1610,11 +1878,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -1635,13 +1902,18 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
+      "attributes": {
+        "strength": 125
+      },
       "authoredOnly": true,
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a medic shambler",
@@ -1715,6 +1987,14 @@
           "torso": 0
         },
         "fragment": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "heat": {
           "head": 0,
           "leftArm": 0,
           "leftLeg": 0,
@@ -1856,6 +2136,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",
@@ -1872,8 +2198,7 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     },
     {
       "abilities": [],
@@ -1913,27 +2238,37 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "nightSight": 10,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 25,
         "sightCone": 60,
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -1963,8 +2298,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 14,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -1985,11 +2318,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "brute_slam",
             "weight": 5
           },
           {
-            "damage": 5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -2010,13 +2342,18 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
+      "attributes": {
+        "strength": 300
+      },
       "authoredOnly": true,
+      "bashStrike": "brute_slam",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a brute shambler",
@@ -2090,6 +2427,14 @@
           "torso": 0
         },
         "fragment": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "heat": {
           "head": 0,
           "leftArm": 0,
           "leftLeg": 0,
@@ -2232,6 +2577,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",
@@ -2244,8 +2635,7 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.80000000000000004
       },
-      "stepLength": 0.80000000000000004,
-      "strength": 5
+      "stepLength": 0.80000000000000004
     },
     {
       "abilities": [],
@@ -2285,27 +2675,37 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "nightSight": 10,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 25,
         "sightCone": 60,
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -2335,8 +2735,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 9,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -2357,11 +2755,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "runner_clobber",
             "weight": 3
           },
           {
-            "damage": 5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -2382,12 +2779,17 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.25
       },
+      "attributes": {
+        "strength": 100
+      },
+      "bashStrike": "runner_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a runner",
@@ -2461,6 +2863,14 @@
           "torso": 0
         },
         "fragment": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "heat": {
           "head": 0,
           "leftArm": 0,
           "leftLeg": 0,
@@ -2602,6 +3012,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "runner_alert",
         "attack": "runner_attack",
@@ -2614,8 +3070,7 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.80000000000000004
       },
-      "stepLength": 0.80000000000000004,
-      "strength": 4
+      "stepLength": 0.80000000000000004
     },
     {
       "abilities": [],
@@ -2655,27 +3110,37 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "nightSight": 7,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 16,
         "sightCone": 55,
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -2705,8 +3170,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 6,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftLeg",
@@ -2719,12 +3182,17 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "crawler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.40000000000000002
       },
+      "attributes": {
+        "strength": 75
+      },
+      "bashStrike": "crawler_bash",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a crawler",
@@ -2798,6 +3266,14 @@
           "torso": 0
         },
         "fragment": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "heat": {
           "head": 0,
           "leftArm": 0,
           "leftLeg": 0,
@@ -2939,6 +3415,44 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        }
+      ],
       "sounds": {
         "alert": "crawler_alert",
         "attack": "crawler_attack",
@@ -2951,8 +3465,7 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.34999999999999998
       },
-      "stepLength": 0.45000000000000001,
-      "strength": 3
+      "stepLength": 0.45000000000000001
     },
     {
       "abilities": [],
@@ -2992,27 +3505,37 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "nightSight": 10,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 25,
         "sightCone": 60,
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -3041,8 +3564,6 @@
         "cooldownSimSeconds": 2.7999999999999998,
         "moves": [
           {
-            "damage": 22,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -3063,11 +3584,15 @@
             ],
             "id": "tentacle_strike",
             "motion": "thrust",
+            "strike": "amalgam_tentacle",
             "weight": 1
           }
         ],
         "reach": 2.2000000000000002,
         "windupSimSeconds": 1
+      },
+      "attributes": {
+        "strength": 100
       },
       "authoredOnly": true,
       "bodyScale": 4,
@@ -3156,6 +3681,14 @@
           "rightLeg": 0,
           "torso": 0
         },
+        "heat": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
         "pierce": {
           "head": 0,
           "leftArm": 0,
@@ -3201,6 +3734,44 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "core",
+          "radius": 0.29999999999999999
+        },
+        {
+          "bone": "member.0.spine",
+          "radius": 0.080000000000000002
+        },
+        {
+          "bone": "member.0.head",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "member.1.spine",
+          "radius": 0.080000000000000002
+        },
+        {
+          "bone": "member.1.head",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "member.2.spine",
+          "radius": 0.080000000000000002
+        },
+        {
+          "bone": "member.2.head",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "member.3.spine",
+          "radius": 0.080000000000000002
+        },
+        {
+          "bone": "member.3.head",
+          "radius": 0.059999999999999998
+        }
+      ],
       "soundPitchMultiplier": 0.5,
       "sounds": {
         "alert": "amalgam_alert",
@@ -3219,8 +3790,7 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.25
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 0
+      "stepLength": 0.59999999999999998
     },
     {
       "abilities": ["acidSpit"],
@@ -3330,27 +3900,37 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "nightSight": 10,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 25,
         "sightCone": 60,
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -3380,8 +3960,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 9,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -3402,11 +3980,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -3427,13 +4004,18 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
+      "attributes": {
+        "strength": 125
+      },
       "authoredOnly": true,
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "an acid zombie",
@@ -3507,6 +4089,14 @@
           "torso": 0
         },
         "fragment": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "heat": {
           "head": 0,
           "leftArm": 0,
           "leftLeg": 0,
@@ -3706,6 +4296,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "hips",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "belly",
+          "radius": 0.22
+        },
+        {
+          "bone": "skull",
+          "radius": 0.14000000000000001
+        },
+        {
+          "bone": "arm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "fore.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "arm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "fore.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "acid_zombie_alert",
         "attack": "acid_zombie_attack",
@@ -3722,8 +4358,7 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     }
   ]
 }

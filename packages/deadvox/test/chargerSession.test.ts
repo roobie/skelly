@@ -47,7 +47,7 @@ describe('placed charger session', () => {
     const before = network.snapshot();
     const first = saving.snapshot();
     expect(network.snapshot()).toEqual(before);
-    expect(first.world.power).toEqual(before);
+    expect(first.world.power).toEqual(saving.session.power!.snapshot());
     expect(saving.snapshot()).toEqual(first);
     const restored = createChargerSession(base, figures, first);
     for (const runtime of [uninterrupted, saving, restored]) {
@@ -124,7 +124,7 @@ describe('placed charger session', () => {
     const { session, entity } = runtime;
     const cell = load(runtime);
     runtime.advance(0.5);
-    expect(session.bashFurniture(entity, 100)).toBe('ruined');
+    expect(session.bashFurniture(entity, { strength: 100, kind: 'blunt' })).toBe('ruined');
     expect(session.entities.byUid(entity!.uid)).toBeUndefined();
     expect(session.power!.chargerId(entity!)).toBeUndefined();
     expect(session.inventory.itemByUid(cell.uid)).toBe(cell);

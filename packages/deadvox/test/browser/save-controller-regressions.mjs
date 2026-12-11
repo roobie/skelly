@@ -11,6 +11,7 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readHash, writeHash } from '../../src/hashState.ts';
 import { launchChromium } from './chromium.mjs';
+import { observeFailures } from './failure-diagnostics.mjs';
 import { inlineStartMod } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 import { auditModelLoads } from './model-load-audit.mjs';
@@ -39,6 +40,8 @@ const { decodeSave } = await import('@skelly/engine/save');
 const { metricsStorageKey } = await import(
   pathToFileURL(`${root}/../presentation/src/presentation/playtestTools.ts`).href
 );
+/** @param {string} name */
+const traceOf = (name) => resolvePath(root, `test-results/save-controller-regressions/${name}-trace.zip`);
 const { server, address } = await saveControllerServer();
 const browser = await launchChromium('save-controller-regressions', { headless: true });
 const url = browserStageUrl('save-controller-regressions', address);
@@ -87,6 +90,105 @@ const LOADING_WORKER_FAILURE = /Controlled loading worker failure/;
 const REFUSED_SAVE_FIXTURE = /refused save fixture/i;
 
 try {
+  await test('dead-world Continue preserves death metrics and checkpoints its successor', async () => {
+    const context = await browser.newContext();
+    try {
+      const page = await context.newPage();
+      page.on('dialog', (dialog) => dialog.accept());
+      await page.goto(url);
+      await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
+      await page.click('#go');
+      await page.waitForFunction(() => globalThis.skellyPlayTest?.worldLoading.ready);
+      const first = await page.evaluate(() => ({
+        world: skellyPlayTest.captureSnapshot().world.id,
+        character: skellyPlayTest.captureSnapshot().character.id,
+        generation: skellySaveTest.saveState().savedGeneration,
+      }));
+      await page.evaluate(() => skellyPlayTest.session.sim.hurt(9999, 'Saved death reentry fixture'));
+      await page.locator('#death').waitFor({ state: 'visible' });
+      await page.waitForFunction((generation) => {
+        const { writing, queued, savedGeneration } = skellySaveTest.saveState();
+        return savedGeneration > generation && !(writing || queued);
+      }, first.generation);
+      assert.equal(await page.evaluate(() => skellySaveTest.saveState().failure), '');
+      const deathMetrics = await page.evaluate(() => {
+        const { recording } = skellyPlayTest;
+        if (!recording) {
+          throw new Error('The saved death fixture must record attempt metrics');
+        }
+        return recording.metrics.toJSON().deaths;
+      });
+      assert.ok(deathMetrics.length > 0, 'the fixture recorded a death before testing reopen');
+      await page.reload();
+      await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
+      await page.click('#continue');
+      await page.locator('#death').waitFor({ state: 'visible' });
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.input.locked),
+        false,
+        'the dead character is never controlled',
+      );
+      assert.equal(await page.evaluate(() => skellyPlayTest.captureSnapshot().character.id), first.character);
+      assert.deepEqual(
+        await page.evaluate(() => skellyPlayTest.recording?.metrics.toJSON().deaths),
+        deathMetrics,
+        'reopening a death checkpoint does not record another death',
+      );
+      await page.locator('#death button').press('Enter');
+      await page.waitForFunction(() => !skellyPlayTest.session.sim.dead);
+      await page.waitForFunction(() => {
+        const { writing, queued } = skellySaveTest.saveState();
+        return !(writing || queued);
+      });
+      const successor = await page.evaluate(() => ({
+        world: skellyPlayTest.captureSnapshot().world.id,
+        character: skellyPlayTest.captureSnapshot().character.id,
+      }));
+      assert.equal(successor.world, first.world);
+      assert.notEqual(successor.character, first.character);
+      assert.equal(await page.evaluate(() => skellySaveTest.saveState().failure), '');
+      const saved = await page.evaluate(async () => {
+        const { storage, namespace, identity } = skellySaveTest;
+        const record = await storage.load(namespace);
+        const version = await identity();
+        if (!(record && version)) {
+          throw new Error('The living successor checkpoint or its identity is missing');
+        }
+        return { payload: Array.from(record.payload), version: version.components, generation: record.generation };
+      });
+      const decoded = await decodeSave(Uint8Array.from(saved.payload), {
+        version: saved.version,
+        contentLookup: () => true,
+      });
+      assert.equal(decoded.snapshot.character.id, successor.character);
+      assert.equal(decoded.snapshot.character.simulation.dead, undefined, 'the successor saved while alive');
+      // Inspecting the committed successor avoids a playable reload just to kill the same character again.
+      await page.evaluate(() => skellyPlayTest.session.sim.hurt(9999, 'Successor death checkpoint fixture'));
+      await page.locator('#death').waitFor({ state: 'visible' });
+      await page.waitForFunction((generation) => {
+        const { writing, queued, savedGeneration } = skellySaveTest.saveState();
+        return savedGeneration > generation && !(writing || queued);
+      }, saved.generation);
+      assert.equal(await page.evaluate(() => skellySaveTest.saveState().failure), '');
+      await page.reload();
+      await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const snapshot = skellySaveTest.controller.restored;
+          return {
+            world: snapshot?.world.id,
+            character: snapshot?.character.id,
+            dead: snapshot?.character.simulation.dead !== undefined,
+          };
+        }),
+        { ...successor, dead: true },
+        'title validation reads the successor death checkpoint, not its alive save or the first death',
+      );
+      assert.equal(await page.locator('#continue').isEnabled(), true);
+    } finally {
+      await context.close();
+    }
+  });
   await test('practice launch, lifecycle and death leave the normal save untouched and Back returns to start', async () => {
     const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
     const modelAudit = await auditModelLoads(context);
@@ -332,7 +434,7 @@ try {
         const { HandlingQueue } = await import('/@stage/@skelly/engine/internal/core/handling.ts');
         const { FirearmMechanics } = await import('/@stage/@skelly/engine/internal/game/firearmHandling.ts');
         const { InventoryScreen } = await import('/@stage/@skelly/presentation/internal/ui/inventoryScreen.ts');
-        const { bindReach } = await import('/@stage/@skelly/engine/internal/core/reach.ts');
+        const { bindReach, standingChestMetres } = await import('/@stage/@skelly/engine/internal/core/reach.ts');
         const { Unpacking } = await import('/@stage/@skelly/engine/internal/game/unpacking.ts');
         const { inputBindings } = await import('/src/product/input.ts');
         const inventory = new Inventory(skellyPlayTest.engine.registry);
@@ -408,13 +510,14 @@ try {
             const details = firearms.describe(gun);
             const inventoryRoot = document.createElement('div');
             document.body.append(inventoryRoot);
-            const screen = new InventoryScreen(inventoryRoot, inventory, queue, {
+            const screen = new InventoryScreen(inventoryRoot, inventory, () => queue, {
               bindings: inputBindings,
               feet: () => [0, 1, 0],
               reach: bindReach({
                 inventory,
                 position: [0, 1, 0],
                 blockSize: 0.5,
+                chestHeightMetres: standingChestMetres(inventory.registry),
                 clock: skellyPlayTest.session.reach().player.clock,
               }),
               nearby: () => [],
@@ -593,9 +696,16 @@ try {
       );
       await tapAction(page, 'player.crouch-toggle');
       assert.equal(
-        await page.evaluate(() => {
-          skellyPlayTest.session.frame(1 / 60);
-          const stage = tutorialExitFixture.observe();
+        await page.evaluate(async () => {
+          const { PHYSICS_RATE } = await import('/@stage/@skelly/engine/session');
+          const { session } = skellyPlayTest;
+          session.frame(1 / PHYSICS_RATE);
+          let stage = tutorialExitFixture.observe();
+          const budget = Math.ceil((session.stanceTransition?.durationSimSeconds ?? 0) * PHYSICS_RATE) + 1;
+          for (let tick = 0; tick < budget && session.stanceTransition; tick++) {
+            session.frame(1 / PHYSICS_RATE);
+            stage = tutorialExitFixture.observe();
+          }
           skellyPlayTest.interceptFrames((now, frame) => frame(now));
           return stage === tutorialExitFixture.pauseStage;
         }),
@@ -624,15 +734,24 @@ try {
       }, saved.namespace);
       assert.deepEqual(after, saved, 'no checkpoint or death marker replaces the normal generation');
       assert.equal(
-        await page.evaluate((namespace) => sessionStorage.getItem(`skelly.dead-world:${namespace}`), saved.namespace),
-        null,
+        await page.evaluate(
+          (namespace) => Object.keys(localStorage).some((key) => key.startsWith(`skelly.dead-world:${namespace}:`)),
+          saved.namespace,
+        ),
+        false,
       );
       // Native pointer activation of the death button is quarantined in #705; its root cause is unresolved.
       const practiceHref = page.url();
       await Promise.all([page.waitForEvent('load'), page.locator('#death button').press('Enter')]);
       await page.waitForFunction(() => globalThis.skellyPlayTest?.engine.site?.guidance !== undefined);
       assert.equal(page.url(), practiceHref, 'death in practice restarts practice on its own page');
-      await page.goBack();
+      await page.click('#go');
+      await page.locator('#overlay').waitFor({ state: 'hidden' });
+      const confirmation = page.waitForEvent('dialog').then(async (dialog) => {
+        assert.equal(dialog.type(), 'beforeunload');
+        await dialog.accept();
+      });
+      await Promise.all([page.goBack(), confirmation]);
       await page.locator('#tutorial-start').waitFor({ state: 'visible' });
       assert.equal(page.url(), plainUrl.href, 'Back leaves practice for the page that linked it');
       await page.goBack();
@@ -830,6 +949,9 @@ try {
   await test('title, loading mask, periodic checkpoint, and visible save-failure recovery', async (t) => {
     const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
     t.after(() => context.close());
+    await observeFailures(context, browser, undefined, {
+      tracePath: traceOf('loading'),
+    });
     await context.addInitScript(installWorldMeshControl);
     const page = await context.newPage();
     /** @type {string[]} */
@@ -1126,7 +1248,96 @@ try {
     );
     assert.deepEqual(kinds, { metrics: true, replay: true }, 'each export reads back as its own kind of file');
 
+    await page.evaluate(async () => {
+      const { SaveStorageError } = await import('/@stage/@skelly/engine/save');
+      const { controller } = skellySaveTest;
+      controller.storage.save = () =>
+        Promise.reject(new SaveStorageError('request-timeout', 'pre-commit request deadline'));
+      controller.beforeSleep();
+    });
+    await page.waitForFunction(() => skellySaveTest.saveState().failure?.includes('pre-commit request deadline'));
+    assert.equal(await page.locator('#save-retry').isVisible(), true, 'a pre-commit deadline still offers Retry');
+    assert.equal(
+      await page.locator('#save-reload').isVisible(),
+      false,
+      'a pre-commit deadline does not fence the session',
+    );
+    await page.evaluate(() => {
+      skellySaveTest.controller.storage.save = async () => ({ generation: 99, slot: 'a', backend: 'indexeddb' });
+    });
+    await page.click('#save-retry');
+    await page.waitForFunction(() => {
+      const save = skellySaveTest.saveState();
+      return !save.failure && save.savedGeneration === 99;
+    });
+
+    const stale = await page.evaluate(async () => {
+      const { SaveStorageError } = await import('/@stage/@skelly/engine/save');
+      const { controller, saveState } = skellySaveTest;
+      let attempts = 0;
+      let captures = 0;
+      const snapshot = globalThis.skellyPlayTest.captureSnapshot;
+      const { worldOptions } = saveState();
+      if (!worldOptions) {
+        throw new Error('play bound no world options');
+      }
+      controller.bindSession(
+        () => {
+          captures += 1;
+          return snapshot();
+        },
+        () => 0,
+        worldOptions,
+        { checkpointSimSeconds: 1 },
+      );
+      controller.storage.save = () => {
+        attempts += 1;
+        return Promise.reject(new SaveStorageError('stale', 'fixture stale base'));
+      };
+      controller.beforeSleep();
+      await Promise.resolve();
+      const refusal = { ...saveState(), canSave: controller.canSaveCurrentGame };
+      controller.beforeSleep();
+      document.getElementById('save-retry')?.click();
+      await Promise.resolve();
+      return { attempts, captures, refusal, after: { ...saveState(), canSave: controller.canSaveCurrentGame } };
+    });
+    assert.equal(stale.attempts, 1, 'a stale refusal prevents later storage writes');
+    assert.equal(stale.captures, 1, 'later save triggers do not capture another snapshot');
+    assert.ok(stale.refusal.failure, 'the stale refusal is visible to the player');
+    assert.equal(stale.refusal.canSave, false);
+    assert.equal(stale.after.canSave, false);
+    assert.equal(await page.locator('#save-reload').isVisible(), true, 'a stale session offers Reload');
+    assert.equal(await page.locator('#save-retry').isVisible(), false, 'Retry cannot clear a stale fence');
+    const [staleExport] = await Promise.all([page.waitForEvent('download'), page.click('#save-export-current')]);
+    assert.match(staleExport.suggestedFilename(), CURRENT_EXPORT);
+    assert.ok((await stat(await staleExport.path())).size > 0, 'the fenced session still exports its live snapshot');
+    assert.deepEqual(pageErrors, []);
+
+    const faultPage = await context.newPage();
+    await faultPage.goto(url);
+    await faultPage.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready);
+    await faultPage.evaluate(() => {
+      globalThis.holdWorldMeshes = true;
+    });
+    await faultPage.click('#go');
+    await faultPage.waitForFunction(() => Boolean(globalThis.skellyPlayTest));
+    await faultPage.evaluate(() => globalThis.failWorldMesh());
+    await faultPage.waitForFunction(() => globalThis.skellyPlayTest.worldLoading.state === 'failed');
+    assert.equal(await faultPage.locator('#world-loading').isVisible(), true, 'failed loading never exposes the scene');
+    assert.equal(await faultPage.locator('#world-loading-reload').isVisible(), true, 'failed loading offers recovery');
+    assert.match((await faultPage.locator('#world-loading-message').textContent()) ?? '', LOADING_WORKER_FAILURE);
+  });
+
+  // The rowless run boots in a context of its own: beside another live world, a slow runner stalls its loading.
+  // biome-ignore lint/style/noDoneCallback: Node's TestContext registers cleanup, not a done callback.
+  await test('a run without a layout row allocates no attempt recorder and never touches metrics storage', async (t) => {
+    const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
+    t.after(() => context.close());
+    await observeFailures(context, browser, undefined, { tracePath: traceOf('rowless') });
     const rowless = await context.newPage();
+    /** @type {string[]} */
+    const pageErrors = [];
     rowless.on('pageerror', (error) => pageErrors.push(error.message));
     const rowlessUrl = new URL(url);
     rowlessUrl.searchParams.set('start-mod', JSON.stringify(WEATHERING_TEST_START));
@@ -1174,31 +1385,7 @@ try {
     assert.equal(unrecorded.diagnosticWorked, true, 'snapshot diagnostics remain available without a recorder');
     assert.equal(await rowless.locator('#playtest-metrics-export').isDisabled(), true);
     assert.equal(await rowless.locator('#playtest-replay-export').isEnabled(), true);
-    await rowless.close();
-
-    await page.evaluate(() => {
-      skellySaveTest.controller.storage.save = async () => ({ generation: 99, slot: 'a', backend: 'indexeddb' });
-    });
-    await page.click('#save-retry');
-    await page.waitForFunction(() => {
-      const save = skellySaveTest.saveState();
-      return !save.failure && save.savedGeneration === 99;
-    });
     assert.deepEqual(pageErrors, []);
-
-    const faultPage = await context.newPage();
-    await faultPage.goto(url);
-    await faultPage.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready);
-    await faultPage.evaluate(() => {
-      globalThis.holdWorldMeshes = true;
-    });
-    await faultPage.click('#go');
-    await faultPage.waitForFunction(() => Boolean(globalThis.skellyPlayTest));
-    await faultPage.evaluate(() => globalThis.failWorldMesh());
-    await faultPage.waitForFunction(() => globalThis.skellyPlayTest.worldLoading.state === 'failed');
-    assert.equal(await faultPage.locator('#world-loading').isVisible(), true, 'failed loading never exposes the scene');
-    assert.equal(await faultPage.locator('#world-loading-reload').isVisible(), true, 'failed loading offers recovery');
-    assert.match((await faultPage.locator('#world-loading-message').textContent()) ?? '', LOADING_WORKER_FAILURE);
   });
 
   await test('retry saves the latest capture rather than restoring an older failed snapshot', async () => {
@@ -1234,7 +1421,7 @@ try {
       controller.bindSession(latestSnapshot, () => time, worldOptions, {
         checkpointSimSeconds: checkpointIntervalSimSeconds,
       });
-      storage.save = async (saveNamespace, encode) => {
+      storage.save = async (saveNamespace, encode, options) => {
         calls += 1;
         const call = calls;
         if (call === 1) {
@@ -1243,7 +1430,7 @@ try {
         if (call === 2) {
           await secondWrite;
         }
-        return realSave(saveNamespace, encode);
+        return realSave(saveNamespace, encode, options);
       };
 
       controller.beforeSleep();
@@ -1351,7 +1538,14 @@ try {
         if (busy()) {
           throw new Error('The checkpoint did not settle');
         }
-        return { namespaces: await storage.listNamespaces(), canSave: controller.canSaveCurrentGame };
+        const canSave = controller.canSaveCurrentGame;
+        const generation = saveState().savedGeneration;
+        controller.halt();
+        return {
+          namespaces: await storage.listNamespaces(),
+          canSave,
+          ...(canSave ? { generation } : {}),
+        };
       });
     };
     const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
@@ -1406,9 +1600,12 @@ try {
       await savingPage.close();
 
       const refusedPage = await context.newPage();
-      await refusedPage.addInitScript((namespace) => {
-        sessionStorage.setItem(`skelly.restore-refusal:${namespace}`, 'Refused save fixture');
-      }, saved.namespaces[0]);
+      await refusedPage.addInitScript(
+        ({ namespace, generation }) => {
+          sessionStorage.setItem(`skelly.restore-refusal:${namespace}:${generation}`, 'Refused save fixture');
+        },
+        { namespace: saved.namespaces[0], generation: saved.generation },
+      );
       await refusedPage.goto(withHash({ debug: true, save: true }));
       await refusedPage.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready, undefined, {
         timeout: 30_000,

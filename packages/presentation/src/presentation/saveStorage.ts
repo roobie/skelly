@@ -16,6 +16,7 @@ import {
   type SaveStorageErrorKind,
   type SaveStorageStatus,
   type SaveStore,
+  type SaveWriteOptions,
 } from '@skelly/engine/save';
 
 const SAVE_WRITE_LOCK = 'skelly-save-storage';
@@ -70,16 +71,19 @@ export class SaveStorage implements SaveStore {
   private readonly crashAt: CrashStage | undefined;
   private worker: Worker | undefined;
   private backend: SaveBackend | undefined;
+  private collectionBackend: SaveBackend | undefined;
   private nextId = 0;
   private readonly pending = new Map<
     number,
     {
       resolve: (value: unknown) => void;
       reject: (error: Error) => void;
+      commitSent: boolean;
       timer: ReturnType<typeof globalThis.setTimeout>;
     }
   >();
   private initialized: Promise<SaveStorageStatus> | undefined;
+  private readonly uncommittedCorrupt = new Map<string, RawSaveSlots>();
 
   constructor(options: SaveStorageOptions = {}) {
     this.preference = options.backend ?? 'auto';
@@ -122,7 +126,13 @@ export class SaveStorage implements SaveStore {
     this.initialized = undefined;
     for (const request of this.pending.values()) {
       clearTimeout(request.timer);
-      request.reject(error);
+      request.reject(
+        request.commitSent && !(error instanceof SaveStorageError && error.kind === 'unacknowledged')
+          ? new SaveStorageError('unacknowledged', 'Save worker stopped before acknowledging the commit', {
+              cause: error,
+            })
+          : error,
+      );
     }
     this.pending.clear();
   }
@@ -149,9 +159,11 @@ export class SaveStorage implements SaveStore {
           inputBytes,
           stallGraceApplied,
         };
-        const error = new Error(`Save worker timed out; completion was not acknowledged: ${JSON.stringify(details)}`, {
-          cause: details,
-        });
+        const error = new SaveStorageError(
+          message.operation === 'commit' ? 'unacknowledged' : 'request-timeout',
+          `Save worker timed out; completion was not acknowledged: ${JSON.stringify(details)}`,
+          { cause: details },
+        );
         // biome-ignore lint/suspicious/noConsole: reports must survive callers that catch a rejected request.
         console.warn(error);
         this.failWorker(error);
@@ -169,8 +181,18 @@ export class SaveStorage implements SaveStore {
           fail(timerOvershootRealMs, false);
         }
       }, this.timeoutMs);
-      this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
-      worker.postMessage({ ...message, id });
+      const pendingRequest = { resolve: resolve as (value: unknown) => void, reject, timer, commitSent: false };
+      this.pending.set(id, pendingRequest);
+      try {
+        worker.postMessage({ ...message, id });
+        pendingRequest.commitSent = message.operation === 'commit';
+      } catch (error) {
+        this.pending.delete(id);
+        clearTimeout(pendingRequest.timer);
+        reject(
+          new SaveStorageError('request-failed', 'Save request could not be sent to the worker', { cause: error }),
+        );
+      }
     });
   }
 
@@ -182,6 +204,7 @@ export class SaveStorage implements SaveStore {
       webLocks,
     });
     this.backend = response.backend;
+    this.collectionBackend ??= response.backend;
     // A query cannot prompt. Only the title/pause button may request persistence.
     const persistenceQuery =
       typeof navigator.storage?.persisted === 'function'
@@ -306,6 +329,18 @@ export class SaveStorage implements SaveStore {
     return this.request<string[]>({ operation: 'list' });
   }
 
+  async listPreserved(): Promise<readonly string[]> {
+    await this.status();
+    return this.request<string[]>({ operation: 'old-list' });
+  }
+
+  async readPreserved(address: string): Promise<RawSaveSlots> {
+    await this.status();
+    const read = () => this.request<SaveSlotPair>({ operation: 'old-read', namespace: address });
+    const slots = typeof navigator.locks?.request === 'function' ? await this.withLock('shared', read) : await read();
+    return { a: slots.a ? new Uint8Array(slots.a) : null, b: slots.b ? new Uint8Array(slots.b) : null };
+  }
+
   async encodeSnapshot(
     snapshot: Readonly<SaveSnapshot>,
     generation: number,
@@ -346,6 +381,8 @@ export class SaveStorage implements SaveStore {
     const [newest] = valid;
     if (newest) {
       return {
+        ordinal: newest.record.ordinal,
+        ...(newest.record.retirement ? { retirement: newest.record.retirement } : {}),
         generation: newest.record.generation,
         slot: newest.slot,
         payload: newest.record.payload,
@@ -361,11 +398,20 @@ export class SaveStorage implements SaveStore {
   async save(
     namespace: string,
     encodePayload: (generation: number) => Promise<Uint8Array>,
-    options: { readonly replaceCorrupt?: boolean } = {},
+    options: SaveWriteOptions = { expectedGeneration: null },
   ): Promise<SaveCommitResult> {
     const status = await this.status();
+    if (status.backend !== this.collectionBackend) {
+      throw new SaveStorageError('backend-changed', 'Save storage backend changed; reload required');
+    }
     const driver = {
-      readSlots: (key: string) => this.request<SaveSlotPair>({ operation: 'read', namespace: key }),
+      readSlots: async (key: string) => {
+        await this.status();
+        if (this.backend !== status.backend) {
+          throw new SaveStorageError('backend-changed', 'Save backend changed during recovery; reload required');
+        }
+        return this.request<SaveSlotPair>({ operation: 'read', namespace: key });
+      },
       commit: async (request: SaveCommitRequest) => {
         await this.request({
           operation: 'commit',
@@ -374,14 +420,41 @@ export class SaveStorage implements SaveStore {
           generation: request.generation,
           payload: request.payload.slice().buffer,
           expected: request.expected,
+          ...(request.retirement ? { retirement: request.retirement } : {}),
           ...(this.crashAt === undefined ? {} : { crashAt: this.crashAt }),
         });
       },
     };
-    const write = async () => ({
-      ...(await commitSavePayload(driver, namespace, encodePayload, options)),
-      backend: status.backend,
-    });
+    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: retry may replace only this client's observed, failed first-write debris.
+    const write = async () => {
+      let encoded = false;
+      try {
+        const failed = this.uncommittedCorrupt.get(namespace);
+        const result = await commitSavePayload(
+          driver,
+          namespace,
+          (generation) => {
+            encoded = true;
+            return encodePayload(generation);
+          },
+          { ...options, ...(failed ? { replaceCorrupt: true, expectedCorrupt: failed } : {}) },
+        );
+        this.uncommittedCorrupt.delete(namespace);
+        return { ...result, backend: status.backend };
+      } catch (error) {
+        if (encoded && options.expectedGeneration === null && !(error instanceof SaveStorageError)) {
+          const slots = await driver.readSlots(namespace);
+          const inspected = await inspectSaveSlots(namespace, slots);
+          if (inspected.valid.length === 0 && inspected.corrupt.length > 0) {
+            this.uncommittedCorrupt.set(namespace, {
+              a: slots.a ? new Uint8Array(slots.a) : null,
+              b: slots.b ? new Uint8Array(slots.b) : null,
+            });
+          }
+        }
+        throw error;
+      }
+    };
 
     if (typeof navigator.locks?.request === 'function') {
       return this.withLock('exclusive', write);
@@ -390,6 +463,21 @@ export class SaveStorage implements SaveStore {
       throw new Error('OPFS writes require Web Locks; select IndexedDB fallback');
     }
     return write();
+  }
+
+  async retire(owner: string): Promise<'none' | 'deleted' | 'conflict'> {
+    const status = await this.status();
+    if (status.backend !== this.collectionBackend) {
+      throw new SaveStorageError('backend-changed', 'Save storage backend changed; reload required');
+    }
+    const remove = () => this.request<'none' | 'deleted' | 'conflict'>({ operation: 'retire', namespace: owner });
+    if (typeof navigator.locks?.request === 'function') {
+      return this.withLock('exclusive', remove);
+    }
+    if (status.backend === 'opfs') {
+      throw new Error('OPFS writes require Web Locks; select IndexedDB fallback');
+    }
+    return remove();
   }
 
   close(): void {
@@ -402,5 +490,6 @@ export class SaveStorage implements SaveStore {
     this.pending.clear();
     this.initialized = undefined;
     this.backend = undefined;
+    this.collectionBackend = undefined;
   }
 }

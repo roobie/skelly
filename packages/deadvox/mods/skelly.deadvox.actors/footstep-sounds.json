@@ -103,6 +103,12 @@
       "sound": "shambler_step_stone"
     },
     {
+      "block": "laid_asphalt",
+      "family": "shambler",
+      "id": "8_shambler_laid_asphalt",
+      "sound": "shambler_step_stone"
+    },
+    {
       "block": "concrete",
       "family": "shambler",
       "id": "8_shambler_concrete",
@@ -199,6 +205,30 @@
       "sound": "shambler_step_stone"
     },
     {
+      "block": "steel_joist",
+      "family": "shambler",
+      "id": "8_shambler_steel_joist",
+      "sound": "shambler_step_stone"
+    },
+    {
+      "block": "reinforced_concrete_rubble",
+      "family": "shambler",
+      "id": "8_shambler_reinforced_concrete_rubble",
+      "sound": "shambler_step_stone"
+    },
+    {
+      "block": "slab_deck",
+      "family": "shambler",
+      "id": "8_shambler_slab_deck",
+      "sound": "shambler_step_stone"
+    },
+    {
+      "block": "charred_remains",
+      "family": "shambler",
+      "id": "8_shambler_charred_remains",
+      "sound": "shambler_step_wood"
+    },
+    {
       "block": "timber_rubble",
       "family": "shambler",
       "id": "8_shambler_timber_rubble",
@@ -223,6 +253,12 @@
       "sound": "shambler_step_wood"
     },
     {
+      "block": "slab_floor",
+      "family": "shambler",
+      "id": "8_shambler_slab_floor",
+      "sound": "shambler_step_wood"
+    },
+    {
       "block": "tree_trunk",
       "family": "shambler",
       "id": "8_shambler_tree_trunk",
@@ -232,6 +268,114 @@
       "block": "tree_branch",
       "family": "shambler",
       "id": "8_shambler_tree_branch",
+      "sound": "shambler_step_wood"
+    },
+    {
+      "block": "steel_beam_x",
+      "family": "shambler",
+      "id": "8_shambler_steel_beam_x",
+      "sound": "shambler_step_stone"
+    },
+    {
+      "block": "steel_beam_z",
+      "family": "shambler",
+      "id": "8_shambler_steel_beam_z",
+      "sound": "shambler_step_stone"
+    },
+    {
+      "block": "concrete_beam_x",
+      "family": "shambler",
+      "id": "8_shambler_concrete_beam_x",
+      "sound": "shambler_step_stone"
+    },
+    {
+      "block": "concrete_beam_z",
+      "family": "shambler",
+      "id": "8_shambler_concrete_beam_z",
+      "sound": "shambler_step_stone"
+    },
+    {
+      "block": "steel_strut_px",
+      "family": "shambler",
+      "id": "8_shambler_steel_strut_px",
+      "sound": "shambler_step_stone"
+    },
+    {
+      "block": "steel_strut_nx",
+      "family": "shambler",
+      "id": "8_shambler_steel_strut_nx",
+      "sound": "shambler_step_stone"
+    },
+    {
+      "block": "steel_strut_pz",
+      "family": "shambler",
+      "id": "8_shambler_steel_strut_pz",
+      "sound": "shambler_step_stone"
+    },
+    {
+      "block": "steel_strut_nz",
+      "family": "shambler",
+      "id": "8_shambler_steel_strut_nz",
+      "sound": "shambler_step_stone"
+    },
+    {
+      "block": "timber_beam_x",
+      "family": "shambler",
+      "id": "8_shambler_timber_beam_x",
+      "sound": "shambler_step_wood"
+    },
+    {
+      "block": "timber_beam_z",
+      "family": "shambler",
+      "id": "8_shambler_timber_beam_z",
+      "sound": "shambler_step_wood"
+    },
+    {
+      "block": "timber_strut_px",
+      "family": "shambler",
+      "id": "8_shambler_timber_strut_px",
+      "sound": "shambler_step_wood"
+    },
+    {
+      "block": "timber_strut_nx",
+      "family": "shambler",
+      "id": "8_shambler_timber_strut_nx",
+      "sound": "shambler_step_wood"
+    },
+    {
+      "block": "timber_strut_pz",
+      "family": "shambler",
+      "id": "8_shambler_timber_strut_pz",
+      "sound": "shambler_step_wood"
+    },
+    {
+      "block": "timber_strut_nz",
+      "family": "shambler",
+      "id": "8_shambler_timber_strut_nz",
+      "sound": "shambler_step_wood"
+    },
+    {
+      "block": "charred_strut_px",
+      "family": "shambler",
+      "id": "8_shambler_charred_strut_px",
+      "sound": "shambler_step_wood"
+    },
+    {
+      "block": "charred_strut_nx",
+      "family": "shambler",
+      "id": "8_shambler_charred_strut_nx",
+      "sound": "shambler_step_wood"
+    },
+    {
+      "block": "charred_strut_pz",
+      "family": "shambler",
+      "id": "8_shambler_charred_strut_pz",
+      "sound": "shambler_step_wood"
+    },
+    {
+      "block": "charred_strut_nz",
+      "family": "shambler",
+      "id": "8_shambler_charred_strut_nz",
       "sound": "shambler_step_wood"
     }
   ]

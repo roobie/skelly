@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>deadvox</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="@skelly/presentation/style.css" />
   </head>
   <body>
@@ -18,7 +19,7 @@
     <div id="game-cursor-root"></div>
     <div id="crosshair"></div>
     <div id="throw-stance" hidden>THROW</div>
-    <div id="hud"></div>
+    <div id="hud" data-hit-test-inert-text></div>
     <div id="bottom-hud">
       <div id="bottom-left"><div id="prompt" hidden></div></div>
       <div id="quickbar"></div>
@@ -28,6 +29,7 @@
     <aside id="save-recovery" hidden aria-live="polite" role="status">
       <span id="save-recovery-message"></span>
       <button id="save-retry" type="button">Retry save</button>
+      <button id="save-reload" type="button" hidden></button>
       <button id="save-export-current" type="button">Export current snapshot</button>
     </aside>
     <div id="rest" hidden></div>
@@ -61,22 +63,30 @@
           <div id="tutorial-actions"></div>
           <section id="title-choice" aria-label="Choose your world">
           <h2 id="title-choice-heading" hidden>Saved world</h2>
-          <button id="continue" type="button" disabled hidden>Continue saved world</button>
+          <button id="continue" type="button" disabled hidden></button>
           <div id="save-confirmation" hidden role="dialog" aria-modal="true" aria-labelledby="save-confirm-title">
-            <p id="save-confirm-title">Replace saved world?</p>
+            <p id="save-confirm-title"></p>
             <span class="fact-detail"><button id="save-replace-confirm" type="button">Replace saved world</button><span class="fact-detail-copy" role="tooltip">The previous save remains until the new world's first checkpoint commits.</span></span>
             <button id="save-replace-cancel" type="button">Cancel</button>
           </div>
           <fieldset id="new-character-options">
-            <legend>New character</legend>
-            <label for="dominant-hand">Dominant hand</label>
-            <select id="dominant-hand" name="dominant-hand" autocomplete="off">
-              <option value="right" selected>Right</option>
-              <option value="left">Left</option>
-            </select>
+            <legend id="new-world-legend"></legend>
+            <div>
+              <!-- biome-ignore lint/a11y/noLabelWithoutControl: content fills this label before title actions become available. -->
+              <label id="world-name-label" for="world-name"></label>
+              <input id="world-name" name="world-name" type="text" autocomplete="off" spellcheck="false">
+            </div>
+            <div>
+              <label for="dominant-hand">Dominant hand</label>
+              <select id="dominant-hand" name="dominant-hand" autocomplete="off">
+                <option value="right" selected>Right</option>
+                <option value="left">Left</option>
+              </select>
+            </div>
           </fieldset>
           <div id="save-fresh" hidden></div>
           <button class="go" id="go" type="button"></button>
+          <div id="save-worlds" hidden></div>
           <span class="fact-detail"><button id="tutorial-start" type="button">Practice tutorial (unsaved)</button><span class="fact-detail-copy" role="tooltip">Practice is not saved and does not change saved worlds.</span></span>
           </section>
           <p id="save-status" role="status"></p>

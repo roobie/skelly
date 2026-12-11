@@ -3,13 +3,15 @@
 import type { SaveVersionComponents, SaveWorldOptions } from '../core/saveFormat.ts';
 import type { SaveSnapshot } from '../core/saveState.ts';
 import type { BrowserMod } from './browserMods.ts';
-import type { RawSaveSlots } from './saveStorageProtocol.ts';
+import type { RawSaveSlots, SaveWriteOptions } from './saveStorageProtocol.ts';
 
 export type SaveBackend = 'opfs' | 'indexeddb';
 export type SaveBackendPreference = 'auto' | SaveBackend;
 type SlotName = 'a' | 'b';
 
 export interface SaveLoadResult {
+  readonly ordinal: number;
+  readonly retirement?: { readonly worldId: string; readonly generation: number };
   readonly generation: number;
   readonly slot: SlotName;
   readonly payload: Uint8Array;
@@ -48,6 +50,9 @@ export interface SaveStore {
   status: () => Promise<SaveStorageStatus>;
   requestPersistence: () => Promise<boolean | null>;
   listNamespaces: () => Promise<readonly string[]>;
+  retire: (owner: string) => Promise<'none' | 'deleted' | 'conflict'>;
+  listPreserved: () => Promise<readonly string[]>;
+  readPreserved: (address: string) => Promise<RawSaveSlots>;
   encodeSnapshot: (
     snapshot: Readonly<SaveSnapshot>,
     generation: number,
@@ -58,7 +63,7 @@ export interface SaveStore {
   save: (
     namespace: string,
     encodePayload: (generation: number) => Promise<Uint8Array>,
-    options?: { readonly replaceCorrupt?: boolean },
+    options?: SaveWriteOptions,
   ) => Promise<SaveCommitResult>;
   close: () => void;
 }

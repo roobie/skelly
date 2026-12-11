@@ -1,6 +1,5 @@
 import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { blockId } from '@skelly/engine/internal/core/content.ts';
-import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { rubbleClearWork } from '@skelly/engine/internal/core/rubble.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
 import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
@@ -204,7 +203,7 @@ it('ends a pinned episode when any block change replaces the cell', () => {
   // The wall that replaced the rubble is not rubble: the job's target is gone, and no new job starts on the wall.
   expect(f.world.getBlock(...cell)).toBe(blockId(f.registry, wallType));
   expect(handWork(f.inventory)).toBe(clear);
-  expect(f.session.crafting.takeApartCell(cell, reviewed)).toBe(coreMessage(f.registry, 'rubbleGone'));
+  expect(f.session.crafting.takeApartCell(cell, reviewed)).toMatchObject({ key: 'rubbleGone' });
 });
 
 it('restores a clearing job and its pinned episode through a save round-trip', async () => {
@@ -252,7 +251,7 @@ it('reads rubble review identity without pinning and refuses replacement even be
   expect(replacement.block).toBe(reviewed.block);
   expect(replacement.epoch).not.toBe(reviewed.epoch);
   const inventoryBefore = reloaded.inventory.snapshotState();
-  expect(reloaded.session.crafting.takeApartCell(cell, reviewed)).toBe(coreMessage(reloaded.registry, 'rubbleGone'));
+  expect(reloaded.session.crafting.takeApartCell(cell, reviewed)).toMatchObject({ key: 'rubbleGone' });
   expect(reloaded.inventory.snapshotState()).toEqual(inventoryBefore);
   expect(handWork(reloaded.inventory)).toBeUndefined();
   expect(reloaded.issues).toEqual([]);

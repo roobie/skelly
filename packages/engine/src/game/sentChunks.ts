@@ -18,6 +18,12 @@ export class SentChunks {
    */
   private readonly held = new Map<string, { chunk: Chunk; revision: number }>();
   private dropped: string[] = [];
+  /** Each chunk's player-made cells, which the render world the blocks come from does not keep. */
+  private readonly playerWork: (chunk: Vec3) => readonly number[];
+
+  constructor(playerWork: (chunk: Vec3) => readonly number[] = () => []) {
+    this.playerWork = playerWork;
+  }
 
   /**
    * The neighbourhood of `coords` as the world holds it now, for a request to this mesher, with the
@@ -26,9 +32,10 @@ export class SentChunks {
    */
   send(world: World, coords: Vec3, bottomCy: number): [SentNeighbourhood, ArrayBuffer[]] {
     const transfer: ArrayBuffer[] = [];
-    const chunks = neighbourCoords(coords).map((at): SentChunk => {
+    const around = neighbourCoords(coords);
+    const chunks = around.map((at): SentChunk => {
       const key = chunkKey(...at);
-      const chunk = world.getChunk(...at);
+      const chunk = world.meshChunk(...at);
       const raw = chunk?.raw();
       if (!(chunk && raw)) {
         this.held.delete(key);
@@ -45,7 +52,10 @@ export class SentChunks {
     });
     const { dropped } = this;
     this.dropped = [];
-    return [{ chunks, onFloor: isOnFloor(coords[1], bottomCy), dropped }, transfer];
+    return [
+      { chunks, onFloor: isOnFloor(coords[1], bottomCy), playerWork: around.map(this.playerWork), dropped },
+      transfer,
+    ];
   }
 
   /** The chunk at `key` has left the world; the mesher lets go of its blocks with the next request. */

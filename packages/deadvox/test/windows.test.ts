@@ -7,7 +7,7 @@ import { litEnoughToRead, reaches } from '@skelly/engine/internal/core/illuminat
 import { LampReachCache } from '@skelly/engine/internal/core/lampReach.ts';
 import { rotatedSize, rotationOf } from '@skelly/engine/internal/core/orientation.ts';
 import { stepBodyHorizontal } from '@skelly/engine/internal/core/physics.js';
-import { furnitureOf } from '@skelly/engine/internal/core/site.ts';
+import { furnitureSpawns, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { furnitureBounds } from '@skelly/engine/internal/core/skySnapshot.ts';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
 import { blowLandsOnPane, strikeWindowPane } from '@skelly/engine/internal/core/windowImpact.ts';
@@ -41,8 +41,8 @@ const pane = {
   breakForce: 12,
   forceTaken: 7,
   shards: { item: 'window_test_shards', count: 3 },
-  impactSound: 'door_bash',
-  shatterSound: 'door_bash',
+  impactSound: 'bash_no_damage',
+  shatterSound: 'bash_damage',
   glass: { color: '#ddeeff', opacity: 0.2, thicknessBlocks: 0.01 },
   hardwareColor: '#aaaabb',
   hardwareSizeBlocks: 0.1,
@@ -165,7 +165,11 @@ describe('fitted windows', () => {
         palette: { W: { furniture: 'window_test_low_back', fixed: true } },
         layers: Array.from({ length: 5 }, () => ['WWWW']),
       });
-      const [spawn] = furnitureOf({ seed: 7, registry }, { template, origin: [0, 0, 0], turn: 0 }, [0, 0], []);
+      const [spawn] = furnitureSpawns(
+        { seed: 7, registry },
+        placedFurniture({ template, origin: [0, 0, 0], turn: 0 }),
+        [],
+      );
       expect(spawn).toBeDefined();
       const entities = new BlockEntities(registry);
       const frame = entities.add(spawn!.spec)!;
@@ -420,7 +424,7 @@ describe('boarded windows', () => {
     expect(blowLandsOnPane(entities, entity, undefined)).toBe(false);
     expect(blowLandsOnPane(entities, entity, 'board')).toBe(false);
     expect(blowLandsOnPane(entities, entity, 'pane')).toBe(true);
-    expect(entities.bash(entity, entities.defOf(entity).breach.durability)).toBe('ruined');
+    expect(entities.bash(entity, { strength: entities.defOf(entity).breach.durability, kind: 'blunt' })).toBe('ruined');
   });
 
   it('refuses boards saved on an open window, since the boards hold its sash shut', () => {
@@ -441,7 +445,7 @@ describe('window curtains', () => {
     breakPane(made.entities, made.entity);
     const refusal = made.entities.board(made.entity, CURTAIN.side, CURTAIN.type);
     if (refusal) {
-      throw new Error(refusal);
+      throw new Error(JSON.stringify(refusal));
     }
     return { ...made, from: beside(made.entity, 'back') };
   };
@@ -478,7 +482,9 @@ describe('window curtains', () => {
       isSolid: () => false,
     });
     expect(picked).toMatchObject({ entity, part: 'curtain' });
-    expect(runtime.session.bashFurniture(entity, pane.breakForce, picked!.part)).toBe('broken');
+    expect(runtime.session.bashFurniture(entity, { strength: pane.breakForce, kind: 'blunt' }, picked!.part)).toBe(
+      'broken',
+    );
     expect(entity.window).toMatchObject({ pane: 'missing' });
     expect(entity.damage).toBeUndefined();
   });
@@ -507,7 +513,7 @@ describe('window curtains', () => {
     const from = beside(entity, 'back');
     entities.operateWindow(entity, 'unlatch', from, []);
     entities.operateWindow(entity, 'open', from, []);
-    expect(entities.boardingRefusal(entity, BOARDING.type)).toBe(coreMessage(registry, 'windowOpen'));
+    expect(entities.boardingRefusal(entity, BOARDING.type)).toMatchObject({ key: 'windowOpen' });
     expect(entities.board(entity, CURTAIN.side, CURTAIN.type)).toBeUndefined();
     expect(
       BlockEntities.restoreState(registry, structuredClone(entities.snapshotState())).byUid(entity.uid),

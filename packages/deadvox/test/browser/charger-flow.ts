@@ -5,6 +5,7 @@ import { batteryEnergy, toHands } from '@skelly/engine/inventory';
 import { decodeSave, encodeSave } from '@skelly/engine/save';
 import { chargerPanel } from '@skelly/presentation/internal/ui/chargerPanel.ts';
 import { InventoryScreen } from '@skelly/presentation/internal/ui/inventoryScreen.ts';
+import { powerControlPanel } from '@skelly/presentation/internal/ui/powerControlPanel.ts';
 import { fetchActorFigureFiles } from '@skelly/presentation/play';
 import { contentLookup } from '@skelly/presentation/ui';
 import { productAssets } from '../../src/product/assets.ts';
@@ -42,7 +43,7 @@ export const mountChargerFlow = async (base: Registry, root: HTMLElement) => {
   const mount = () => {
     const { session } = runtime;
     const { inventory } = session;
-    screen = new InventoryScreen(root, inventory, session.queue, {
+    screen = new InventoryScreen(root, inventory, () => session.queue, {
       bindings: new BindingRegistry(INPUT_BINDINGS),
       reach: session.reach,
       feet: () => session.reach().feet,
@@ -59,10 +60,14 @@ export const mountChargerFlow = async (base: Registry, root: HTMLElement) => {
       character: () => session.character,
       needs: () => '',
       charger: (entity) => chargerPanel(entity, session.power, session.reach()),
+      powerControl: (entity) => powerControlPanel(entity, session.power, inventory),
       chargerRevision: () => session.sim.time,
       dispatch: (payload) => {
         let reason: string | undefined;
         switch (payload.kind) {
+          case 'power.set':
+            reason = session.powerControl(payload.entityUid, payload.enabled);
+            break;
           case 'charger.start':
             reason = session.chargerControl(payload.entityUid, 'start');
             break;
@@ -128,6 +133,8 @@ export const mountChargerFlow = async (base: Registry, root: HTMLElement) => {
         energy: batteryEnergy(runtime.registry, item),
         uid: item.uid,
         active: Boolean(runtime.entity!.charging),
+        enabled: runtime.session.power!.control(runtime.entity!)!.enabled,
+        supply: runtime.session.power!.control(runtime.entity!)!.supply,
         hands: Object.values(runtime.session.inventory.hands).map((held) => held?.uid),
         pos: [...runtime.session.body.pos],
         owned: runtime.entity!.pockets!.flat().map(({ item: owned }) => owned.uid),

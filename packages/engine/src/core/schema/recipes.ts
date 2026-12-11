@@ -60,6 +60,8 @@ export const RecipeSchema = pipe(
     ]),
     /** Which side of its review a placement recipe opens on; see `PLACEMENT_REVIEW_ORDERS`. */
     placementReviewOrder: optional(picklist(PLACEMENT_REVIEW_ORDERS)),
+    /** Block result for each horizontal build-facing axis. */
+    facingBlocks: optional(strictObject({ x: Id, z: Id })),
     /** Omitted means an ordinary craft. Item repair uses the result type; world repair names its entity type or terrain block. */
     kind: optional(picklist(['craft', 'repair'])),
     /** `amount` is the repair at the lowest skill, so it must be more than 0 for every repair to restore something; perSkill adds
@@ -94,5 +96,9 @@ export const RecipeSchema = pipe(
   check(
     (recipe) => 'item' in recipe.result === (recipe.placementReviewOrder === undefined),
     'placementReviewOrder belongs to every placement recipe and no item recipe',
+  ),
+  check(
+    (recipe) => recipe.facingBlocks === undefined || 'block' in recipe.result,
+    'facingBlocks belongs only to block recipes',
   ),
 );

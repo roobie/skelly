@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { buildRegistry } from '@skelly/engine/content';
 import { authoredLayoutIssues } from '@skelly/engine/internal/core/authoredLayout.ts';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
+import { itemRoots, subtreeItems, walkItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { lootPointStream, rollLoot } from '@skelly/engine/internal/core/loot.ts';
 import { magazineContentsReason, magazineSpec } from '@skelly/engine/internal/core/magazine.ts';
 import { type Pose, rotatedPoint, rotatedSize, rotationOf } from '@skelly/engine/internal/core/orientation.ts';
@@ -26,7 +27,7 @@ import {
   contentVehicleFrame,
   contentVehiclePiecePoint,
 } from '@skelly/engine/internal/core/vehicleShapeSolid.ts';
-import { doorOptions, Inventory } from '@skelly/engine/inventory';
+import { type DeadBody, doorOptions, Inventory, type Item, type Pile } from '@skelly/engine/inventory';
 import { Rng } from '@skelly/engine/math';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import type { buildingBounds } from '@skelly/engine/terrain';
@@ -277,15 +278,37 @@ const furnishInOrder = (site: AuthoredSite, columns: [number, number][]): Invent
   return inventory;
 };
 
+const furnitureTree = (entity: BlockEntity | undefined) => [
+  ...walkItemTree(
+    itemRoots<Item, Pile, BlockEntity>({
+      hands: {},
+      worn: {},
+      piles: [],
+      entities: entity ? [entity] : [],
+    }),
+  ),
+];
+
+const bodyStock = (body: DeadBody) =>
+  [...Object.values(body.worn), ...body.carry].flatMap((item) => (item ? [...subtreeItems(item)] : []));
 const contents = (inventory: Inventory) => ({
+  bodies: [...inventory.deadBodies.values()]
+    .map((body) => [
+      body.body.pos.join(','),
+      bodyStock(body)
+        .map((item) => [item.type, item.count, item.condition])
+        .sort((a, b) => compareCodeUnits(JSON.stringify(a), JSON.stringify(b))),
+    ])
+    .sort(([a], [b]) => compareCodeUnits(String(a), String(b))),
   furniture: [...inventory.entities.all]
     .map((entity) => [
       entity.pos.join(','),
-      (entity.pockets ?? []).map((pocket) =>
-        pocket
-          .map(({ item, x, y }) => [item.type, item.count, item.condition, x, y] as const)
-          .sort((a, b) => compareCodeUnits(JSON.stringify(a), JSON.stringify(b))),
-      ),
+      furnitureTree(entity)
+        .map(({ item, location, path }) => {
+          const placed = 'placed' in location ? location.placed : undefined;
+          return [path, item.type, item.count, item.condition, placed?.x, placed?.y] as const;
+        })
+        .sort((a, b) => compareCodeUnits(JSON.stringify(a), JSON.stringify(b))),
     ])
     .sort(([a], [b]) => compareCodeUnits(String(a), String(b))),
   piles: [...inventory.piles.values()]
@@ -307,7 +330,8 @@ const fixedItemCounts = (
   const localIndex = placement.template.pieces.findIndex((piece) => piece.pos.join(',') === override.at.join(','));
   const placed = placedPieces(placement)[localIndex];
   const entity = placed && inventory.entities.at(...placed.pos);
-  const found = (entity?.pockets ?? []).flatMap((pocket) => pocket.map(({ item }) => item));
+  const record = placed && inventory.authoredBodyAt(placed.pos);
+  const found = record ? bodyStock(record) : furnitureTree(entity).map(({ item }) => item);
   return override.items.map((fixed) => {
     const items =
       fixed.placement === 'surface'
@@ -391,9 +415,7 @@ describe('authored fixed loot', () => {
     for (const seeded of seededCounts) {
       expect(seeded.found).toBeGreaterThanOrEqual(seeded.expected);
     }
-    const placedItems = [...forward.entities.all].flatMap((entity) =>
-      (entity.pockets ?? []).flatMap((pocket) => pocket.map(({ item }) => item)),
-    );
+    const placedItems = [...forward.entities.all].flatMap((entity) => furnitureTree(entity).map(({ item }) => item));
     const firearms = placedItems.filter(({ type }) => result.registry.items.get(type)?.firearm !== undefined);
     expect(firearms.length).toBeGreaterThan(0);
     for (const { type, firearm, slots } of firearms) {

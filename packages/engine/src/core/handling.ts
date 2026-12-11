@@ -78,6 +78,17 @@ export interface MoveStart {
   readonly target: Target;
 }
 
+/** Why an item can't be moved from where it is held: in a job, fitted, or plugged in as a laid cable. */
+const heldMessage = ({ kind }: Location): 'inWork' | 'fitted' | 'cablePluggedIn' | undefined => {
+  if (kind === 'work' || kind === 'pieceWork') {
+    return 'inWork';
+  }
+  if (kind === 'slot' || kind === 'vehicle' || kind === 'housing') {
+    return 'fitted';
+  }
+  return kind === 'cable' ? 'cablePluggedIn' : undefined;
+};
+
 export class HandlingQueue {
   readonly jobs: Job[] = [];
   private readonly inventory: Inventory;
@@ -261,27 +272,20 @@ export class HandlingQueue {
       return plan.reason;
     }
     const from = this.inventory.locate(item)!;
-    if (from.kind === 'work' || from.kind === 'pieceWork') {
-      return coreMessage(registry, 'inWork');
+    const held = heldMessage(from);
+    if (held) {
+      return coreMessage(registry, held);
     }
-    if (from.kind === 'slot' || from.kind === 'vehicle' || from.kind === 'housing') {
-      return coreMessage(registry, 'fitted');
-    }
-    const current = this.inventory.targetState(from.kind === 'pile' ? { kind: 'pile', pos: from.pile.pos } : from);
+    let current =
+      from.kind === 'bodyWorn' || from.kind === 'bodyCarry'
+        ? undefined
+        : this.inventory.targetState(this.inventory.targetForLocation(from));
     // An automatic grid target means this container/pile; an explicit spot still permits rearranging it.
-    if (
-      'at' in job.target &&
-      job.target.at &&
-      'placed' in from &&
-      current.kind !== 'hand' &&
-      current.kind !== 'worn' &&
-      from.placed.x !== undefined &&
-      from.placed.y !== undefined &&
-      from.placed.rotated !== undefined
-    ) {
-      current.at = { x: from.placed.x, y: from.placed.y, rotated: from.placed.rotated };
+    if (current && 'at' in current && !('at' in job.target && job.target.at)) {
+      const { at: _spot, ...owner } = current;
+      current = owner;
     }
-    if (job.count === item.count && canonicalJson(current) === canonicalJson(job.target)) {
+    if (current && job.count === item.count && canonicalJson(current) === canonicalJson(job.target)) {
       return coreMessage(registry, 'alreadyThere');
     }
     job.duration = plan.durationSimSeconds;

@@ -7,14 +7,21 @@ import type {
   EffectStep,
   FirearmsSkillZeroHandling,
   MeleeResult,
+  RealTimestamp,
   Simulation,
 } from '@skelly/engine/sim';
 import type { Weather } from '@skelly/engine/sky';
 import type { HeardSound } from '@skelly/engine/sound';
-import type { Body, SolidAt, Vec3 } from '@skelly/engine/world';
+import type { ActionRefusal } from '@skelly/engine/text';
+import type { Body, RayAt, SolidAt, Vec3 } from '@skelly/engine/world';
+import type { CapsuleShadows } from '../render/capsuleShadows.ts';
 import type { DrawSubmission } from '../render/drawCounters.ts';
 import type { FrameSummary } from '../render/frameTimes.ts';
 import type { ActorRenderer } from '../render/mobActors.ts';
+import type { FigureSeat } from '../render/playerFigure.ts';
+import type { DetachedView } from '../render/playView.ts';
+import type { VehicleMeshes } from '../render/vehicles.ts';
+import type { VehicleVoiceFeed } from './audio.ts';
 import type { DebugGunPoseMode } from './debugGunPose.ts';
 import type { Engine } from './engine.ts';
 import type { KeyboardInput } from './inputBindings.ts';
@@ -42,12 +49,21 @@ export interface DebugHooks {
   readonly engine: Engine;
   /** The page's keyboard; the panel shows its keys and traces its presses. */
   readonly keyboard: KeyboardInput;
+  readonly admitMenu: () => boolean;
   /** The weather play renders with; the debug look controls set all three levels from the hash. */
   readonly weather: Weather;
   /** The held light's beam; the debug look controls set its strength multiplier. */
   readonly flashlight: { strength: number };
+  readonly capsuleShadows?: CapsuleShadows;
+  readonly itemLightSlots?: () => readonly {
+    readonly carried: boolean;
+    readonly intensity: number;
+    readonly position: readonly number[];
+  }[];
+  readonly fixtureLightSlots?: () => readonly { readonly intensity: number; readonly position: readonly number[] }[];
   /** The session's solid and sight rule, which counts parked vehicles; the engine's own queries do not. */
-  readonly solidity: { readonly isSolid: SolidAt; readonly isOpaque: SolidAt };
+  readonly solidity: { readonly isSolid: SolidAt; readonly isOpaque: SolidAt; readonly rayCells: RayAt };
+  /** The controlled character's body and character; read them at each use, since a new character replaces both. */
   readonly body: Body;
   readonly inventory: Inventory;
   readonly character: Character;
@@ -63,14 +79,17 @@ export interface DebugHooks {
   readonly feet: () => Vec3;
   readonly showNotice: (text: string) => void;
   readonly strikeTerrainCell: Session['strikeTerrainCell'];
+  readonly igniteTerrainCell: Session['igniteTerrainCell'];
   /** Starts mending the damaged terrain cell with the player's known recipe that names its block; returns why not. */
-  readonly repairCell: (cell: Vec3) => string | undefined;
+  readonly repairCell: (cell: Vec3) => ActionRefusal | undefined;
   /** Starts clearing the aimed rubble cell; returns why not, so the panel can say it. */
-  readonly takeApartCell: (cell: Vec3) => string | undefined;
+  readonly takeApartCell: (cell: Vec3) => ActionRefusal | undefined;
   readonly compress: () => void;
   /** Fast-forwards through compression; real interruptions still end the skip. */
   readonly skipGameHours: (hours: number) => void;
   readonly setTimeOfDay: (hour: number, minute: number) => void;
+  /** Sets one of the character's innate attributes through its owner; false when refused, so the panel keeps the old value. */
+  readonly setAttribute: (id: string, value: number) => boolean;
   readonly revealActors: (enabled: boolean) => void;
   readonly measureSnapshot: () => SnapshotMeasurement;
   readonly impactLaser: { enabled: () => boolean; toggle: () => void };
@@ -82,6 +101,10 @@ export interface DebugHooks {
     teleport: () => 'moved' | 'blocked' | undefined;
   };
   readonly thirdPerson: { enabled: () => boolean; toggle: () => void };
+  /** The parked builds as drawn, which the drive spike carries to its car's physics pose. */
+  readonly vehicleMeshes: Pick<VehicleMeshes, 'carry'>;
+  /** The voices of the vehicles the debug tools drive, set each frame; the game's audio sounds them as it does its own. */
+  readonly vehicleAudio: { readonly feed: (feeds: readonly VehicleVoiceFeed[]) => void };
   readonly gunPose: { mode: () => DebugGunPoseMode | 'live'; toggle: (mode: DebugGunPoseMode) => void };
   /** The debug mannequin, present only when the page asked for one (`src/render/avatarMannequin.ts`). */
   readonly mannequin?:
@@ -90,7 +113,7 @@ export interface DebugHooks {
   readonly perceptionLabels: { enabled: () => boolean; toggle: () => void };
   /** Emits the existing `player_hurt_light` sound and its player-noise event; this debug action changes simulation state. */
   readonly emitTestNoise: () => boolean;
-  readonly takeApartTarget: () => string;
+  readonly takeApartTarget: () => ActionRefusal;
   readonly exportMetrics: () => void;
   readonly inputReplay: {
     readonly status: () => string;
@@ -164,17 +187,32 @@ export interface DebugRuntime {
     readonly interactionDistanceBlocks?: number;
   }) => void;
   updateTransientDraw: (nowMs: number) => void;
+  /** Call once per drawn frame, loading frames included, after its shadow maps are drawn. */
+  frameDrawn: (now: RealTimestamp) => void;
   advanceRagdollSweep: (realDt: number) => void;
+  /** Call once per frame, right after the simulation stepped, for debug tools that follow the simulation clock. */
+  afterSimulationStep: () => void;
   recordMeleeResult: (result: MeleeResult) => void;
   readonly buildOn: boolean;
   readonly noclip: boolean;
   readonly spectatorCamera: boolean;
+  /**
+   * The camera while a debug tool holds the view away from the avatar, which silences the avatar and puts input in the
+   * debug-driving context; undefined otherwise.
+   */
+  readonly detachedView: DetachedView | undefined;
+  /** The seat a debug tool draws the avatar in while it carries the avatar about; undefined otherwise. */
+  readonly avatarSeat: FigureSeat | undefined;
+  /** Turns the detached view by raw pointer movement in pixels, as its tool's own free look. */
+  lookDetached: (movementX: number, movementY: number) => void;
   readonly perceptionLabels: boolean;
   /** The whole simulation is stopped (M): the game combines this with the pause menu's pause. */
   readonly frozen: boolean;
   readonly spawnOpen: boolean;
   readonly revealActors: boolean;
   handleAction: (action: string) => boolean;
+  /** Takes a key's release for a tool that acts on it; false for any other action. */
+  handleRelease: (action: string) => boolean;
   closeMenus: () => void;
   target: (eye: Vec3, dir: Vec3, active: boolean) => string;
   click: (button: number, eye: Vec3, dir: Vec3) => void;

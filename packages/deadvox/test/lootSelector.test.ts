@@ -6,7 +6,7 @@ import { chargeShare, Inventory } from '@skelly/engine/inventory';
 import { Rng } from '@skelly/engine/math';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
-import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
+import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterialContent } from './economyFixtures.ts';
 import { playerInventorySource } from './fixtures/playerInventory.ts';
 
 const context = { usage: ['Medical'], tier: 'Tier2' } as const;
@@ -26,8 +26,7 @@ const fixture = () => {
     {
       source: 'selector-fixture',
       data: {
-        furnitureMaterials: fixtureMaterials(),
-        sounds: fixtureSounds(),
+        ...fixtureMaterialContent(),
         items: [itemDefinition('stock'), itemDefinition('wrong_usage'), itemDefinition('wrong_tier')],
         itemEconomy: [
           scarcity('stock', ['Medical'], ['Tier2']),
@@ -117,6 +116,31 @@ describe('central loot selection', () => {
     expect(selectLootType(registry, point(), [{ type: 'stock', weight: 1 }, { weight: 1 }], rng)).toBeUndefined();
   });
 
+  it('thins top-level rolls by abundance, leaves the default stream alone, and spares fixed and required loot', () => {
+    const registry = fixture();
+    registry.loot.set('many', { id: 'many', rolls: [200, 200], entries: [{ id: 'stock', item: 'stock', weight: 1 }] });
+    const at = (abundance: number | undefined, extra: Partial<LootSpawnPoint> = {}): LootSpawnPoint => {
+      const source = point();
+      return {
+        ...source,
+        context: abundance === undefined ? source.context : { ...source.context, abundance },
+        supply: { kind: 'table', table: 'many' },
+        ...extra,
+      };
+    };
+    const seeded = (source: LootSpawnPoint) => rollLoot(registry, source, Rng.stream(31, 'abundance'));
+    const count = (rolled: { count: number }[]) => rolled.reduce((sum, entry) => sum + entry.count, 0);
+
+    expect(seeded(at(1))).toEqual(seeded(at(undefined)));
+    expect(count(seeded(at(0.5)))).toBeGreaterThan(0);
+    expect(count(seeded(at(0.5)))).toBeLessThan(count(seeded(at(1))));
+
+    const fixed: LootSpawnPoint['supply'] = { kind: 'fixed', items: [{ item: 'stock', count: 3 }] };
+    expect(count(seeded(at(0, { supply: fixed })))).toBe(3);
+    const requiredTable = at(0, { required: true });
+    expect(seeded(requiredTable)).toEqual(seeded(at(1, { required: true })));
+  });
+
   it('rejects required fixed supply and automatically fitted descendants that do not clear the point', () => {
     const registry = fixture();
     const source = { ...point(), required: true, supply: { kind: 'fixed', items: [{ item: 'wrong_usage' }] } } as const;
@@ -124,12 +148,12 @@ describe('central loot selection', () => {
     const host = registry.items.get('stock')!;
     registry.items.set(host.id, {
       ...host,
-      light: {
-        intensity: 1,
-        radius: 1,
-        seenFrom: 1,
-        color: '#ffffff',
-        power: { battery: 'wrong_usage', chargePerGameHour: gamePerHour(1), swapSimSeconds: simSeconds(1) },
+      light: { intensity: 1, radius: 1, seenFrom: 1, color: '#ffffff' },
+      consumableSlot: {
+        accepts: ['wrong_usage'],
+        comesWith: 'wrong_usage',
+        drainPerGameHour: gamePerHour(1),
+        swapSimSeconds: simSeconds(1),
       },
     });
     expect(selectLootType(registry, point(), [{ type: host.id, weight: 1 }], Rng.stream(5, 'child'))).toBeUndefined();
@@ -159,7 +183,7 @@ describe('central loot selection', () => {
   it('spawns authored fixed batteries at their authored share of full charge', () => {
     const registry = fixture();
     const host = registry.items.get('stock')!;
-    registry.items.set(host.id, { ...host, battery: { capacity: 2 } });
+    registry.items.set(host.id, { ...host, consumable: { capacity: 2 } });
     const inventory = new Inventory(registry);
     const source: LootSpawnPoint = {
       ...point(),

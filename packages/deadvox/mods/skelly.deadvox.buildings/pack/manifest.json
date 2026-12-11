@@ -45,6 +45,10 @@
     },
     {
       "kind": "content",
+      "path": "rural-damaged.json"
+    },
+    {
+      "kind": "content",
       "path": "rural-house.json"
     },
     {
@@ -62,6 +66,10 @@
     {
       "kind": "content",
       "path": "village-shop.json"
+    },
+    {
+      "kind": "content",
+      "path": "works-stores.json"
     },
     {
       "kind": "content",

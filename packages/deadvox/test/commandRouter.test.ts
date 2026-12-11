@@ -1,20 +1,29 @@
 import { PlayerControls, RELOAD_GESTURE_MS, type ReplayControlSample } from '@skelly/engine/input';
 import { Compression, longActionLimits } from '@skelly/engine/internal/core/compression.ts';
+import { INVENTORY_TAB_BINDINGS } from '@skelly/engine/internal/core/inputActions.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import type { CommandRouterPorts } from '@skelly/engine/internal/game/commandRouter.ts';
+import { registerDoorAction } from '@skelly/engine/internal/game/doorAction.ts';
 import { FirearmMechanics, type FirearmShotInput } from '@skelly/engine/internal/game/firearmHandling.ts';
 import { planRealFrame } from '@skelly/engine/internal/game/frameDriver.ts';
 import { registerWindowAction } from '@skelly/engine/internal/game/windowAction.ts';
-import { firearmHandlingFor, HandlingQueue, Inventory, PILE_GRID, repairCeiling } from '@skelly/engine/inventory';
+import {
+  firearmHandlingFor,
+  HandlingQueue,
+  Inventory,
+  type ItemAction,
+  PILE_GRID,
+  repairCeiling,
+} from '@skelly/engine/inventory';
 import { createCommandRouter, createSession, type Session } from '@skelly/engine/session';
 import { Character, dominantSide, offSide, PlayerTickActions, realSeconds, type Simulation } from '@skelly/engine/sim';
-import { makeScale, type Vec3, World } from '@skelly/engine/world';
+import { BlockEntities, boardableDoor, boardingFits, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { fixtureSources } from './economyFixtures.ts';
 import { FIXTURE_WAND, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
-import { COMPRESSION_CAPS_FIXTURE } from './simulationFixture.ts';
+import { COMPRESSION_CAPS_FIXTURE, Simulation as SimulationFixture } from './simulationFixture.ts';
 
 const registry = baseRegistry();
 
@@ -74,6 +83,7 @@ const routerPorts = (ports: Partial<CommandRouterPorts>): CommandRouterPorts => 
       screenAction: unused,
     },
     debugCommand: unused,
+    debugRelease: unused,
     hintCommand: unused,
   },
   active: () => true,
@@ -119,6 +129,64 @@ const routerPorts = (ports: Partial<CommandRouterPorts>): CommandRouterPorts => 
     cancelHeld: unused,
   },
   ...ports,
+});
+
+describe('command router at an interruption prompt', () => {
+  /** A wait stopped by an emitted interruption, its prompt waiting, and a router over a closed inventory. */
+  const interrupted = () => {
+    const sim = new SimulationFixture({ seed: 1 });
+    const refusal = sim.actions.startWait();
+    sim.emit({ kind: 'interrupt', reason: 'test interruption' });
+    sim.frame(1);
+    if (refusal !== undefined || !sim.compression.waitsOnPrompt) {
+      throw new Error(`The wait did not reach a waiting prompt: ${refusal ?? 'no interruption'}`);
+    }
+    const session = { sim, rest: { action: undefined } } as unknown as Session;
+    const inventory: { open: boolean; tab?: string } = { open: false };
+    const ports = routerPorts({ session: () => session });
+    const router = createCommandRouter({
+      ...ports,
+      presentation: {
+        ...ports.presentation,
+        openInventory: (tab) => {
+          inventory.open = true;
+          inventory.tab = tab;
+        },
+        modal: {
+          ...ports.presentation.modal,
+          readingOpen: () => false,
+          mainMenuOpen: () => false,
+          screenOpen: () => inventory.open,
+          toggleInventory: () => {
+            inventory.open = !inventory.open;
+          },
+        },
+      },
+    });
+    return { sim, router, inventory };
+  };
+
+  it('opens and closes the inventory over the prompt, which waits on until Stop ends the action', () => {
+    const { sim, router, inventory } = interrupted();
+    router.modalCommand('ui.inventory-toggle');
+    expect(inventory.open).toBe(true);
+    expect(sim.compression.refusesKeys).toBe(true);
+    router.modalCommand('ui.inventory-toggle');
+    expect(inventory.open).toBe(false);
+    expect(sim.compression.interruption).toBe('test interruption');
+
+    expect(router.modalCommand('handling.stop')).toBe(true);
+    expect(sim.actions.job).toBeUndefined();
+    expect(sim.compression.interruption).toBeUndefined();
+  });
+
+  it('opens the inventory at a tab from the prompt, as the inventory key does', () => {
+    const { sim, router, inventory } = interrupted();
+    const [{ action, tab }] = INVENTORY_TAB_BINDINGS;
+    expect(router.modalCommand(action)).toBe(true);
+    expect(inventory).toEqual({ open: true, tab });
+    expect(sim.compression.interruption).toBe('test interruption');
+  });
 });
 
 describe('command router furniture choices', () => {
@@ -178,6 +246,54 @@ describe('command router furniture choices', () => {
     expect(offered).toHaveLength(1);
     expect(offered[0]).toContain('repair');
   });
+
+  it('offers the bar lift in the ring of a barred door that a known recipe could also board', () => {
+    const doorDef = [...registry.furniture.values()].find((def) => def.door && boardableDoor(def))!;
+    const boardingRecipe = [...registry.recipes.values()].find(({ result }) => {
+      const boarding = 'boarding' in result ? registry.boardings.get(result.boarding) : undefined;
+      return boarding !== undefined && boardingFits(doorDef, boarding);
+    })!;
+    const bar = [...registry.items.values()].find((def) => def.doorBar)!;
+    const character = new Character(registry);
+    character.initializeProgression({}, [boardingRecipe.id]);
+    const inventory = new Inventory(registry);
+    const door = inventory.entities.add({ type: doorDef.id, pos: [0, 0, 0], size: [...doorDef.size], facing: 'n' })!;
+    const front: Vec3 = [door.size[0] / 2, 0, -1];
+    inventory.actorPosition = () => front;
+    inventory.canReachEntity = () => true;
+    expect(inventory.entities.setBar(door, front, bar.id)).toBeUndefined();
+    const queue = new HandlingQueue(inventory);
+    registerDoorAction({
+      queue,
+      inventory,
+      player: unused,
+      others: () => [],
+      playWorldSound: () => undefined,
+      closeBlockedMessages: { player: 'fixture player blocks', other: 'fixture other blocks' },
+    });
+    const session = {
+      inventory,
+      entities: inventory.entities,
+      character,
+      queue,
+      isObjective: () => false,
+      rest: { action: undefined },
+      sim: { time: 0, compression: { admitKey: () => true } },
+    } as unknown as Session;
+    const offered: ItemAction[][] = [];
+    const ports = routerPorts({ session: () => session, inventory: () => inventory, sim: () => session.sim });
+    ports.presentation.openFurnitureChoices = (_entity, actions) => {
+      offered.push(actions);
+    };
+    const router = createCommandRouter(ports);
+    router.applyScreenCommand({ kind: 'furniture.interact', entityUid: door.uid, alternatives: true });
+    expect(offered[0]?.map(({ id }) => id)).toEqual(expect.arrayContaining(['board_up', 'lift_bar']));
+
+    expect(router.applyScreenCommand({ kind: 'furniture.lift', entityUid: door.uid })).toBeUndefined();
+    queue.tick(bar.doorBar!.liftSimSeconds + 1);
+    expect(door.bar).toBeUndefined();
+    expect(inventory.hands[dominantSide(inventory.character)]?.type).toBe(bar.id);
+  });
 });
 
 describe('command router window aim', () => {
@@ -198,7 +314,7 @@ describe('command router window aim', () => {
       inventory.entities.board(window, 'back', curtainDef.id) ??
       (open ? inventory.entities.operateWindow(window, 'openCurtain', inside, []) : undefined);
     if (refusal) {
-      throw new Error(refusal);
+      throw new Error(JSON.stringify(refusal));
     }
     inventory.actorPosition = () => inside;
     inventory.canReachEntity = () => true;
@@ -282,6 +398,68 @@ describe('command router', () => {
     expect(shots[1]).toBeCloseTo(1 + interval, 9);
   });
 
+  it('refuses a raised gun whose export carries no action by its fire reason, through every trigger path', () => {
+    const def = [...registry.items.values()].find((candidate) => {
+      const gun = candidate.firearm && candidate.model ? registry.models.get(candidate.model)?.gun : undefined;
+      return gun !== undefined && gun.action === undefined && gun.revolver === undefined;
+    });
+    if (!def) {
+      throw new Error('No base gun without an exported action');
+    }
+    const inventory = new Inventory(registry);
+    const gun = inventory.create(def.id);
+    expect(inventory.add(gun, { kind: 'hand', side: dominantSide(inventory.character) })).toBe(true);
+    const firearms = new FirearmMechanics(inventory, new HandlingQueue(inventory), {
+      blockSize: 1,
+      isSolid: () => false,
+      pose: () => undefined,
+      onEjection: () => undefined,
+      onCommittedShot: () => undefined,
+    });
+    const reason = firearms.fireReason(gun.uid);
+    expect(reason).toBeDefined();
+    const sim = { time: 0, paused: false, dead: false, body: { actionRefusal: undefined } };
+    const controls = new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held: () => false });
+    controls.rightMouseHeld = true;
+    const session = {
+      sim: { ...sim, compression: { locksInput: false, refusesKeys: false } },
+      queue: { busy: false },
+      survival: { selectedItemAction: () => undefined },
+      sharpening: { wheelMethod: () => undefined },
+      castCharge: { active: false },
+      // The gun points at open air, so no grinding wheel takes the press.
+      playerEye: () => [0.5, 0.5, 0.5],
+      playerLookDirection: () => [0, 0, 1],
+      inventory,
+      entities: new BlockEntities(registry),
+      vehicleParts: { near: () => [], partsOf: () => [] },
+      ladderHold: { on: false },
+      actorStore: new Map(),
+      firearms: { busy: false, isReady: () => true, fireReason: (uid: number) => firearms.fireReason(uid) },
+    } as unknown as Session;
+    const refusals: unknown[] = [];
+    const router = createCommandRouter(
+      routerPorts({
+        controls,
+        session: () => session,
+        pointerLocked: () => true,
+        menuPointer: () => false,
+        inventory: () => inventory,
+        sim: () => sim as unknown as Simulation,
+        pick: { worldSeed: 0, isSolid: () => false, isOpaque: () => false },
+        presentation: { ...routerPorts({}).presentation, refusal: (refused) => refusals.push(refused) },
+        firearmShotInput: (_uid, atSimSeconds) => ({ simTime: atSimSeconds }) as FirearmShotInput,
+        // The session fires only what its fire reason admits.
+        fire: (shot) => firearms.fireReason(gun.uid) === undefined && shot !== undefined,
+        fireReason: (uid) => firearms.fireReason(uid),
+      }),
+    );
+    router.controls.heldDominantUse!(1, true, true);
+    expect(router.controls.automaticFireHeld!()).toBe(false);
+    router.controls.useDominant!();
+    expect(refusals).toEqual([reason]);
+  });
+
   it('blocks a melee hit in a replay viewed without pointer lock, as the live run with the guard raised did', () => {
     // Empty hands and a raised guard: the recorded sample says input reached the world.
     const inventory = new Inventory(registry);
@@ -331,8 +509,9 @@ describe('command router', () => {
     const item = inventory.create(modelled.id);
     expect(inventory.add(item, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
     const session = {
+      inventory,
       entities: inventory.entities,
-      vehicleParts: { all: () => [] },
+      vehicleParts: { near: () => [], partsOf: () => [] },
       ladderHold: { on: false },
       actorStore: new Map(),
     } as unknown as Session;
@@ -375,6 +554,7 @@ describe('command router', () => {
             mainMenuOpen: () => false,
           },
           debugCommand: () => false,
+          debugRelease: () => false,
           hintCommand: () => false,
         },
         liveGestures: {
@@ -430,6 +610,7 @@ describe('command router', () => {
             mainMenuOpen: () => false,
           },
           debugCommand: () => false,
+          debugRelease: () => false,
           hintCommand: () => false,
         },
         liveGestures: {
@@ -442,6 +623,32 @@ describe('command router', () => {
     router.dispatchInputCommand({ action: 'emote.menu', phase: 'up', at: 100 });
     expect(ring).toEqual(['open', 'release']);
     expect(recorded).toEqual([]);
+  });
+
+  it("gives a debug key's release to the debug tools ahead of the body's refusal", () => {
+    const released: string[] = [];
+    const cancelled: string[] = [];
+    const router = createCommandRouter(
+      routerPorts({
+        // A body that refuses every action, so only the debug tools' turn ahead of that refusal sees the release.
+        sim: () => ({ time: 0, body: { actionRefusal: 'too dazed' } }) as unknown as Pick<Simulation, 'time' | 'body'>,
+        worldReady: () => true,
+        inputContext: () => 'debug-driving',
+        presentation: {
+          ...routerPorts({}).presentation,
+          spectatorAllows: () => true,
+          debugRelease: (action) => {
+            released.push(action);
+            return true;
+          },
+          hintCommand: () => false,
+        },
+        liveGestures: { ...routerPorts({}).liveGestures, cancelHeld: () => cancelled.push('held') },
+      }),
+    );
+    router.dispatchInputCommand({ action: 'debug.drive-throttle-up', phase: 'up', at: 0 });
+    expect(released).toEqual(['debug.drive-throttle-up']);
+    expect(cancelled).toEqual([]);
   });
 
   it("enters the emote ring's gun mode and offers its press check for a gun held only in the off hand", () => {
@@ -603,6 +810,7 @@ describe('command router casts', () => {
             mainMenuOpen: () => false,
           },
           debugCommand: () => false,
+          debugRelease: () => false,
           hintCommand: () => false,
         },
         liveGestures: { ...routerPorts({}).liveGestures, offHandUse: { keyDown: () => false, keyUp: () => undefined } },

@@ -1,13 +1,25 @@
 import { CanonicalTerrain } from './canonicalTerrain.ts';
 import type { Chunk } from './chunk.ts';
-import { CHUNK, toChunk } from './coords.ts';
+import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import type { TerrainEvaluator } from './terrainEvaluator.ts';
 import { type BlockRead, type ChunkRead, NOT_LOADED, type TerrainRead } from './terrainRead.ts';
 import { type SavedColumn, World } from './world.ts';
 
 export interface SimulationWorld
   extends TerrainRead,
-    Pick<World, 'blockDamage' | 'rubble' | 'support' | 'setBlock' | 'snapshotColumns' | 'restoreColumns'> {}
+    Pick<
+      World,
+      | 'blockDamage'
+      | 'fire'
+      | 'rubble'
+      | 'support'
+      | 'dug'
+      | 'ramps'
+      | 'falls'
+      | 'setBlock'
+      | 'snapshotColumns'
+      | 'restoreColumns'
+    > {}
 
 /** Owns terrain facts and publication; neither reads nor waits for render residency. */
 export class SimulationTerrain implements SimulationWorld {
@@ -15,17 +27,21 @@ export class SimulationTerrain implements SimulationWorld {
   readonly canonical: CanonicalTerrain;
   private readonly published = new Set<string>();
   private publicationVersion = 0;
-  private readonly watchers = new Set<(cx: number, cy: number, cz: number) => void>();
+  private lastPublication: { cx: number; cz: number; loaded: boolean } | undefined;
+  private readonly watchers = new Set<(cx: number, cy: number, cz: number, cell?: Readonly<Vec3>) => void>();
 
   constructor(terrain: TerrainEvaluator) {
     this.canonical = new CanonicalTerrain(this.state, terrain);
-    this.state.watchChunks((cx, cy, cz) => this.notify(cx, cy, cz));
+    this.state.watchChunks((cx, cy, cz, cell) => this.notify(cx, cy, cz, cell));
   }
 
   get version(): number {
     return this.state.version + this.publicationVersion;
   }
 
+  get fire(): World['fire'] {
+    return this.state.fire;
+  }
   get blockDamage(): World['blockDamage'] {
     return this.state.blockDamage;
   }
@@ -34,6 +50,15 @@ export class SimulationTerrain implements SimulationWorld {
   }
   get support(): World['support'] {
     return this.state.support;
+  }
+  get dug(): World['dug'] {
+    return this.state.dug;
+  }
+  get ramps(): World['ramps'] {
+    return this.state.ramps;
+  }
+  get falls(): World['falls'] {
+    return this.state.falls;
   }
 
   arrive(cx: number, cz: number): void {
@@ -71,7 +96,14 @@ export class SimulationTerrain implements SimulationWorld {
   }
 
   getBlock(x: number, y: number, z: number): BlockRead {
-    if (!this.published.has(`${toChunk(Math.floor(x))},${toChunk(Math.floor(z))}`)) {
+    const cx = toChunk(Math.floor(x));
+    const cz = toChunk(Math.floor(z));
+    let last = this.lastPublication;
+    if (!last || last.cx !== cx || last.cz !== cz) {
+      last = { cx, cz, loaded: this.published.has(`${cx},${cz}`) };
+      this.lastPublication = last;
+    }
+    if (!last.loaded) {
       return NOT_LOADED;
     }
     const { minCy, maxCy } = this.canonical.terrain.scale;
@@ -95,12 +127,13 @@ export class SimulationTerrain implements SimulationWorld {
     this.state.restoreColumns(columns, blockId);
   }
 
-  watchChunks(changed: (cx: number, cy: number, cz: number) => void): () => void {
+  watchChunks(changed: (cx: number, cy: number, cz: number, cell?: Readonly<Vec3>) => void): () => void {
     this.watchers.add(changed);
     return () => this.watchers.delete(changed);
   }
 
   private publicationChanged(cx: number, cz: number): void {
+    this.lastPublication = undefined;
     this.publicationVersion += 1;
     const { minCy, maxCy } = this.canonical.terrain.scale;
     for (let cy = minCy; cy <= maxCy; cy++) {
@@ -108,9 +141,9 @@ export class SimulationTerrain implements SimulationWorld {
     }
   }
 
-  private notify(cx: number, cy: number, cz: number): void {
+  private notify(cx: number, cy: number, cz: number, cell?: Readonly<Vec3>): void {
     for (const changed of this.watchers) {
-      changed(cx, cy, cz);
+      changed(cx, cy, cz, cell);
     }
   }
 }

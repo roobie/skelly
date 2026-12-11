@@ -2,6 +2,7 @@ import { array, check, type InferOutput, optional, pipe, strictObject } from 'va
 import { ItemScarcitySchema } from '../loot.ts';
 import { PowerDeviceSchema, PowerTuningSchema } from '../powerContent.ts';
 import { AbilitySchema } from './abilities.ts';
+import { ActorOutfitSchema, OutfitMixSchema } from './actorOutfits.ts';
 import {
   ActorFigureSchema,
   ActorSchema,
@@ -10,7 +11,13 @@ import {
   actorRegionsMatchModel,
 } from './actors.ts';
 import { AttributeSchema } from './attributes.ts';
-import { BlockMaterialSchema, BlockSchema, FootstepSoundSchema, SupportTuningSchema } from './blocks.ts';
+import {
+  BlockMaterialSchema,
+  BlockSchema,
+  FireTuningSchema,
+  FootstepSoundSchema,
+  SupportTuningSchema,
+} from './blocks.ts';
 import { BodyTuningSchema } from './body.ts';
 import { BuildingBriefSchema, WorldSettingSchema } from './buildingBriefs.ts';
 import { CatalogueRowSchema } from './catalogueRows.ts';
@@ -52,6 +59,7 @@ import { SkillProgressionSchema, SkillSchema } from './skills.ts';
 import { StartSchema } from './starts.ts';
 import {
   AftermathTagSchema,
+  type ApproachSchema,
   type DoorLockSchema,
   type FixedLootItem,
   type KitAnchorSchema,
@@ -78,6 +86,7 @@ const SECTION_DESCRIPTOR = {
   blocks: { schema: optional(array(BlockSchema)), label: 'blocks', order: 0 },
   blockMaterials: { schema: optional(array(BlockMaterialSchema)), label: 'block materials', order: 0.1 },
   supportTuning: { schema: optional(array(SupportTuningSchema)), label: 'support tuning', order: 0.15 },
+  fireTuning: { schema: optional(array(FireTuningSchema)), label: 'fire tuning', order: 0.16 },
   footstepSounds: { schema: optional(array(FootstepSoundSchema)), label: 'footstep sounds', order: 0.2 },
   items: { schema: optional(array(ItemSchema)), label: 'items', order: 1 },
   wearSlots: { schema: optional(array(WearSlotSchema)), label: 'wear slots', order: 1.2 },
@@ -145,6 +154,8 @@ const SECTION_DESCRIPTOR = {
     label: 'actor types',
     order: 6,
   },
+  actorOutfits: { schema: optional(array(ActorOutfitSchema)), label: 'actor outfits', order: 6.3 },
+  outfitMixes: { schema: optional(array(OutfitMixSchema)), label: 'outfit mixes', order: 6.4 },
   actorFigures: { schema: optional(array(ActorFigureSchema)), label: 'actor figures', order: 6.1 },
   wieldMotions: { schema: optional(array(WieldMotionSchema)), label: 'wield motions', order: 6.2 },
   figures: { schema: optional(array(FigureSchema)), label: 'figures', order: 3 },
@@ -252,9 +263,14 @@ export type StairDef = InferOutput<typeof StairSchema>;
 
 export type TemplateAccess = InferOutput<typeof TemplateAccessSchema>;
 
+export type Approach = InferOutput<typeof ApproachSchema>;
+
 export type FixedLootItemDef = InferOutput<typeof FixedLootItem>;
 
 export type SiteLayoutDef = InferOutput<typeof SiteLayoutSchema>;
+
+/** A vehicle a site parks at its start, in metres: an authored layout's own or one a composed site's ask brought. */
+export type LayoutVehicle = NonNullable<SiteLayoutDef['vehicles']>[number];
 
 export type ScenarioDef = InferOutput<typeof ScenarioSchema>;
 export type CityScenarioDef = Extract<ScenarioDef, { kind: 'assembledCity' }>;
@@ -284,6 +300,8 @@ export type RecipeDef = InferOutput<typeof RecipeSchema>;
 export type RecipeCategoryDef = InferOutput<typeof RecipeCategorySchema>;
 
 export type MeleeClassDef = InferOutput<typeof MeleeClassSchema>;
+
+export type DamageKindDef = InferOutput<typeof DamageKindSchema>;
 
 export type BodyTuningDef = InferOutput<typeof BodyTuningSchema>;
 

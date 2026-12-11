@@ -8,6 +8,7 @@ export const INPUT_CONTEXTS = {
   'review-map': true,
   build: true,
   noclip: true,
+  'debug-driving': true,
   play: false,
   carrying: false,
   picking: false,
@@ -51,9 +52,12 @@ const entered: readonly InputContext[] = [
   'spawn',
   'debug-panel',
   ...moving,
+  'debug-driving',
   'interrupted',
 ];
 const all: readonly InputContext[] = ['title', ...entered];
+/** The ways into the inventory, which stay live over a waiting interruption prompt; see `PROMPT_ADMITTED_COMMANDS`. */
+const intoInventory: readonly InputContext[] = [...moving, 'inventory', 'interrupted'];
 const HUD_TOGGLE_HOLD_MS = 1000;
 type Action = Omit<Binding, 'defaults'>;
 // biome-ignore lint/complexity/useMaxParams: compact declarations keep gesture metadata in one catalogue.
@@ -81,9 +85,14 @@ export const debugSpawnActorType = (id: string): string | undefined =>
 /** The debug row spawning one actor type. Actor types are content, so these rows are never in `INPUT_ACTIONS`. */
 export const debugSpawnActorRow = (typeId: string, name: string): Action =>
   debugRow(`${DEBUG_SPAWN_ACTOR_PREFIX}${typeId}`, `Spawn ${name}`);
-/** Modal navigation of the review-map page, like the spawn menu's: no debug gate held, never reaches the game. */
-const mapRow = (id: string, description: string): Action =>
-  row(id, description, ['review-map'], 'press', { repeat: true });
+/**
+ * Modal navigation of the review-map page, like the spawn menu's: no debug gate held, never reaches the game. A held
+ * key repeats unless `repeat` is false, as for a seed step, where each press builds a new world and history entry.
+ */
+const mapRow = (id: string, description: string, repeat = true): Action =>
+  row(id, description, ['review-map'], 'press', repeat ? { repeat } : {});
+/** How many forward gears the driving keys reach; a box with fewer leaves the rest unused. */
+export const DRIVE_GEAR_KEYS = 6;
 export const INVENTORY_TAB_BINDINGS = [
   { action: 'ui.inventory-tab-items', description: 'Open / select Items tab', tab: 'items' },
   { action: 'ui.inventory-tab-skills', description: 'Open / select Skills tab', tab: 'skills' },
@@ -131,6 +140,35 @@ export const INPUT_ACTIONS: readonly Action[] = [
   row('carry.turn', 'Turn the carried piece', ['carrying', 'picking']),
   row('noclip.ascend', 'Ascend while flying', ['noclip'], 'held-state'),
   row('noclip.descend', 'Descend while flying', ['noclip'], 'held-state'),
+  // Driving is debug-only by its context, so its keys need no gate.
+  row(
+    'debug.drive-throttle',
+    'Drive: hold to open the throttle to its setting; double-press and hold for full throttle',
+    ['debug-driving'],
+    'held-state',
+    {
+      commands: [
+        { id: 'debug.drive-throttle', kind: 'held-state' },
+        { id: 'debug.drive-throttle-full', kind: 'double-press' },
+      ],
+    },
+  ),
+  row('debug.drive-throttle-up', 'Drive: raise the throttle setting', ['debug-driving'], 'held-state'),
+  row('debug.drive-throttle-down', 'Drive: lower the throttle setting', ['debug-driving']),
+  row('debug.drive-brake', 'Drive: brake', ['debug-driving'], 'held-state'),
+  row('debug.drive-steer-left', 'Drive: steer left', ['debug-driving'], 'held-state'),
+  row('debug.drive-steer-right', 'Drive: steer right', ['debug-driving'], 'held-state'),
+  row('debug.drive-handbrake', 'Drive: handbrake', ['debug-driving'], 'held-state'),
+  ...Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) =>
+    row(`debug.drive-gear.${i + 1}`, `Drive: gear ${i + 1}`, ['debug-driving']),
+  ),
+  row('debug.drive-gear-reverse', 'Drive: reverse gear', ['debug-driving']),
+  row('debug.drive-gear-neutral', 'Drive: neutral', ['debug-driving']),
+  row('debug.drive-range', 'Drive: change between high and low range', ['debug-driving']),
+  row('debug.drive-starter', 'Drive: hold to start a stalled engine', ['debug-driving'], 'held-state'),
+  row('debug.drive-reset', 'Drive: set the car upright where it is', ['debug-driving']),
+  row('debug.drive-camera', 'Drive: cycle the camera view', ['debug-driving']),
+  row('debug.drive-leave', 'Drive: leave the car', ['debug-driving']),
   row('hand.use-off', 'Use off hand', world, 'tap-or-hold'),
   row('light.worn-toggle', 'Hold to switch worn lights on or off', world, 'hold'),
   row(
@@ -153,8 +191,8 @@ export const INPUT_ACTIONS: readonly Action[] = [
       ],
     },
   ),
-  row('ui.inventory-toggle', 'Open / close inventory', [...moving, 'inventory']),
-  ...INVENTORY_TAB_BINDINGS.map(({ action, description }) => row(action, description, [...moving, 'inventory'])),
+  row('ui.inventory-toggle', 'Open / close inventory', intoInventory),
+  ...INVENTORY_TAB_BINDINGS.map(({ action, description }) => row(action, description, intoInventory)),
   row('ui.main-menu-toggle', 'Main menu', entered, 'press', { text: true }),
   row('hud.toggle', 'Hold to hide or show the HUD', entered, 'hold', { holdMs: HUD_TOGGLE_HOLD_MS }),
   row('handling.stop', 'Stop handling or a long action', [...moving, 'inventory', 'interrupted']),
@@ -175,7 +213,7 @@ export const INPUT_ACTIONS: readonly Action[] = [
     'Put selected item into the chosen container; hold to select or clear put-target',
     'inventory.select-target',
   ),
-  inventoryGesture('inventory.find', 'Find items by name or keyword; hold to clear filter', 'inventory.clear-find'),
+  inventoryGesture('inventory.find', 'Find; hold to clear it', 'inventory.clear-find'),
   inventoryGesture('inventory.hands', 'Wield selected item; hold to hold in offhand', 'inventory.offhand'),
   row('inventory.wear', 'Wear or remove', ['inventory']),
   row('inventory.drop', 'Drop selected item', ['inventory']),
@@ -203,8 +241,11 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.input-replay-import', 'Import input replay'),
   debugRow('debug.performance-toggle', 'Performance overlay', all),
   debugRow('debug.interaction-ray-toggle', 'Interaction ray', all),
+  debugRow('debug.shadow-redraws-toggle', 'Shadow redraws', all),
+  debugRow('debug.shadow-phase-cycle', 'Shadow redraw phase', all),
   debugRow('debug.build-toggle', 'Build tools'),
   debugRow('debug.build-damage', 'Damage target block', ['build']),
+  debugRow('debug.build-ignite', 'Ignite target block', ['build']),
   debugRow('debug.build-destroy', 'Destroy target block with floor loss', ['build']),
   debugRow('debug.take-apart-target', 'Take apart target piece'),
   debugRow('debug.repair-cell', 'Repair target damaged block', ['build']),
@@ -222,8 +263,17 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.mannequin-previous', 'Mannequin pose −'),
   debugRow('debug.mannequin-next', 'Mannequin pose +'),
   debugRow('debug.mannequin-place', 'Place mannequin here'),
+  debugRow('debug.drive-spike-take', 'Take nearest vehicle into the drive spike'),
+  debugRow('debug.drive-spike-surface', 'Cycle the drive spike terrain'),
+  debugRow('debug.drive-spike-model', 'Cycle the drive spike contact model'),
+  debugRow('debug.drive-spike-record', 'Start or stop recording a drive spike lap'),
+  debugRow('debug.drive-spike-perf', 'Start or stop recording drive spike performance'),
+  debugRow('debug.drive-spike-replay', 'Replay the drive spike lap'),
+  debugRow('debug.drive-spike-save', 'Save the drive spike lap'),
+  debugRow('debug.drive-spike-load', 'Load a drive spike lap'),
+  debugRow('debug.drive-spike-wireframe', 'Show or hide the drive spike collision wireframe'),
+  debugRow('debug.drive-spike-look-ahead', 'Mesh terrain in a circle led ahead of the drive spike car'),
   debugRow('debug.perception-labels-toggle', 'Perception labels'),
-  debugRow('debug.spawn-unaware-actor', 'Spawn unaware actor'),
   debugRow('debug.test-noise', 'Test noise'),
   debugRow('debug.compression-test', 'Compression test'),
   debugRow('debug.interruption-test', 'Emit interruption'),
@@ -235,12 +285,15 @@ export const INPUT_ACTIONS: readonly Action[] = [
   mapRow('debug.map-slice-down', 'Review map: cut lower'),
   mapRow('debug.map-slice-up', 'Review map: cut higher'),
   mapRow('debug.map-slice-surface', 'Review map: back to the surface'),
+  mapRow('debug.map-seed-previous', 'Review map: previous seed', false),
+  mapRow('debug.map-seed-next', 'Review map: next seed', false),
   debugRow('debug.freeze-game', 'Freeze game'),
   debugRow('debug.tone-cycle', 'Tone mapping'),
   debugRow('debug.exposure-decrease', 'Exposure −'),
   debugRow('debug.exposure-increase', 'Exposure +'),
   debugRow('debug.linear-colours-toggle', 'sRGB block colours'),
   debugRow('debug.patterns-toggle', 'Surface patterns'),
+  debugRow('debug.ramps-toggle', 'Ramp slopes'),
   debugRow('debug.ambient-occlusion-toggle', 'Wide ambient occlusion'),
   debugRow('debug.post-toggle', 'Mood post-processing'),
   debugRow('debug.bloom-toggle', 'Bloom'),
@@ -249,6 +302,8 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.torch-decrease', 'Flashlight strength −'),
   debugRow('debug.torch-increase', 'Flashlight strength +'),
   debugRow('debug.film-toggle', 'Film'),
+  debugRow('debug.capsule-fixture-toggle', 'Fixture capsule shadows'),
+  debugRow('debug.fixture-shadow-measure', 'Measure ceiling-lamp capsules (JSON)'),
   debugRow('debug.sun-shadow-toggle', 'Sun shadows'),
   debugRow('debug.torch-shadow-toggle', 'Flashlight shadows'),
   debugRow('debug.shadow-distance-cycle', 'Sun shadow distance'),
@@ -264,6 +319,16 @@ export const INPUT_ACTIONS: readonly Action[] = [
     debugRow(`debug.build-slot.${i + 1}`, `Select build slot ${i + 1}`, ['build']),
   ),
 ];
+/**
+ * Commands admitted while an interruption prompt waits: the rows bound `intoInventory`, so a key the prompt's context
+ * delivers is also one its admission lets through. What stopped the action is often answered from the inventory, and
+ * every way into it works alike. The prompt's own Continue and Stop are handled before admission.
+ */
+export const PROMPT_ADMITTED_COMMANDS: ReadonlySet<string> = new Set(
+  INPUT_ACTIONS.filter(({ contexts }) => contexts === intoInventory).flatMap(({ commands }) =>
+    commands.map(({ id }) => id),
+  ),
+);
 
 export const POINTER_ACTIONS = [
   { id: 'hand.use-dominant', description: 'Use dominant hand; hold to fire automatically when ready' },

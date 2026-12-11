@@ -36,12 +36,10 @@ export const adsCameraEye = ({
   figure,
   pose,
   ads,
-  pitch,
 }: {
   figure: FigureDef;
   pose: PlayerLookPose;
   ads: PlayerAdsPose;
-  pitch: number;
 }) => {
   const gun = heldFirearmTransform({
     holds: figure.holds,
@@ -53,7 +51,7 @@ export const adsCameraEye = ({
     aimingDownSights: true,
     // Tracking the deviated optic eye cancels parallax; the eye instead follows the unswayed seat.
     aimFrame: ads.model.gun?.sight?.kind === 'optic' ? NEUTRAL_AIM : (ads.aimFrame ?? NEUTRAL_AIM),
-    lookPitchRadians: pitch,
+    lookPitchRadians: pose.pitch,
     loweredPitchRadians: 0,
     stockSeat: pose.stockSeats[ads.side],
     leanRollRadians: pose.lateralLean?.frame.rollRadians,
@@ -63,7 +61,7 @@ export const adsCameraEye = ({
   const distanceMetres = Math.hypot(...offset);
   const limitMetres = adsLimits(figure, ads.model).cameraOffsetMetres;
   const fits = distanceMetres <= limitMetres;
-  const candidate = add(pose.eye, rotateVector(axisRotation([1, 0, 0], pitch), offset));
+  const candidate = add(pose.eye, rotateVector(axisRotation([1, 0, 0], pose.pitch), offset));
   // A failed intersection must not be clamped off the sight line or move the firearm to hide missing authoring.
   return { eye: fits ? candidate : pose.eye, candidate, offset, distanceMetres, limitMetres, fits };
 };

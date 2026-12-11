@@ -1,7 +1,9 @@
+import { requireDayCycle } from '@skelly/engine/content';
+import { gameHours, gameMinutes } from '@skelly/engine/internal/core/time.ts';
 import { makeConfig } from '@skelly/engine/internal/game/config.ts';
 import { decodeSave, encodeSave } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
-import { applyStartState } from '@skelly/engine/sim';
+import { dayPhaseAt } from '@skelly/engine/sim';
 import { columnArrival, createWorldSetup, playerStartFromWorld } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { expect, it } from 'vitest';
@@ -48,6 +50,12 @@ const createHoldout = (restore?: Awaited<ReturnType<typeof decodeSave>>['snapsho
     quietMesherSource(),
   );
   const pose = playerStartFromWorld(setup, config.scale, undefined, { restoring: restore !== undefined });
+  const supplies = restore
+    ? []
+    : wallKit().map((entry) => ({
+        ...entry,
+        destination: { kind: 'pile' as const, pos: pose.position.map(Math.floor) as [number, number, number] },
+      }));
   const session = createSession({
     registry: content.registry,
     actorFigureFiles: stackActorFigureFiles(content.registry),
@@ -76,29 +84,12 @@ const createHoldout = (restore?: Awaited<ReturnType<typeof decodeSave>>['snapsho
     audio: { play: () => undefined },
     notice: () => undefined,
     onRead: () => undefined,
-    ...(restore ? { restore } : {}),
+    ...(restore ? { restore } : { startState: { def: { ...start, kit: [...start.kit, ...supplies] } } }),
   });
   const arrival = columnArrival(session, setup);
   setup.streamer.onColumn = arrival.load;
   for (let frame = 0; frame < 16; frame++) {
     setup.streamer.update(pose.position[0], pose.position[2]);
-  }
-  if (!restore) {
-    const supplies = wallKit().map((entry) => ({
-      ...entry,
-      destination: { kind: 'pile' as const, pos: session.body.pos.map(Math.floor) as [number, number, number] },
-    }));
-    applyStartState(
-      session.inventory,
-      { ...start, kit: [...start.kit, ...supplies] },
-      {
-        fresh: true,
-        calendar: session.sim.calendar,
-        character: session.character,
-        body: session.sim.body,
-        damageCell: session.damageTerrainCell,
-      },
-    );
   }
   return { setup, session };
 };
@@ -109,7 +100,7 @@ const snapshot = (session: ReturnType<typeof createSession>) =>
 it('keeps a placed Holdout wall, fired wave rule, and released horde across reload', async () => {
   const { setup, session } = createHoldout();
   const placed = (() => {
-    let refusal: string | undefined;
+    let refusal: import('@skelly/engine/text').ActionRefusal | undefined;
     const [x, y, z] = session.body.pos.map(Math.floor) as [number, number, number];
     for (let dx = -8; dx <= 8; dx++) {
       for (let dz = -8; dz <= 8; dz++) {
@@ -135,7 +126,20 @@ it('keeps a placed Holdout wall, fired wave rule, and released horde across relo
   if (!rule) {
     throw new Error('Holdout needs a first wave rule');
   }
-  session.sim.setDebugCalendarTime(session.scenarioRun!.startedAtGameTimestamp + rule.trigger.afterGameHours);
+  // A held wave waits for its day phase, so the jump lands on the first instant its conditions allow, whatever
+  // time of day the seed made it due.
+  const cycle = requireDayCycle(content.registry);
+  const due = session.scenarioRun!.startedAtGameTimestamp + rule.trigger.afterGameHours;
+  let firesAt = due;
+  while (!rule.conditions.every(({ phases }) => phases.includes(dayPhaseAt(cycle, firesAt).phase))) {
+    firesAt += gameMinutes(1);
+    if (firesAt - due > gameHours(24)) {
+      throw new Error(
+        `Holdout's first wave rule "${rule.id}" has no instant within a game day that meets its conditions`,
+      );
+    }
+  }
+  session.sim.setDebugCalendarTime(firesAt);
   session.frame(1);
   const saved = snapshot(session);
   const firedAt = saved.character.scenarioRun!.eventsFiredAtGameTimestamp[rule.id];

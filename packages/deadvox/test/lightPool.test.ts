@@ -9,18 +9,30 @@ import { slotsReason } from '@skelly/engine/internal/core/magazine.ts';
 import { gameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { Inventory, toggleLight } from '@skelly/engine/inventory';
 import { makeScale, type SolidAt } from '@skelly/engine/world';
-import { HeldItems, LightPool } from '@skelly/presentation/render';
-import { PerspectiveCamera, PointLight, Scene, Vector3 } from 'three';
+import { HeldItems, LightPool, Shadows } from '@skelly/presentation/render';
+import {
+  DirectionalLight,
+  Group,
+  type Light,
+  PerspectiveCamera,
+  PointLight,
+  Scene,
+  Vector3,
+  type WebGLRenderer,
+} from 'three';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_DAY_CYCLE, dayStateAtHour } from './dayPhaseFixture.ts';
-import { withDefaultMountedLight } from './firearmAttachmentFixture.ts';
+import { firearmCertifying, withDefaultMountedLight } from './firearmAttachmentFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
+import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
 
 const registry = baseRegistry();
+const LIGHT_GUN = firearmCertifying(registry, 'flashlight-mount');
 const SHAMBLER = registry.actors.get('shambler')!;
 const SCALE = makeScale(0.5);
 const POOL_TUNING = TEST_SENSE_TUNING.light;
@@ -80,11 +92,11 @@ describe('made-light point pool', () => {
       id: 'test_stow_light',
       light: { ...base.light!, burning: { ...base.light!.burning!, stow: 'stay' } },
     });
-    const mounted = withDefaultMountedLight(fixtureRegistry, 'rifle_assault', 'flashlight');
+    const mounted = withDefaultMountedLight(fixtureRegistry, LIGHT_GUN, 'flashlight');
     const inventory = new Inventory(mounted.registry);
     const backpack = inventory.create('school_backpack');
     const glow = inventory.create('test_stow_light');
-    const gun = inventory.create('rifle_assault');
+    const gun = inventory.create(LIGHT_GUN);
     const flashlight = gun.slots![mounted.fitted.mountedAt]!;
     const cupboard = inventory.furnish({ type: 'kitchen_cupboard', pos: [0, 0, 0], size: [2, 2, 1], facing: 'n' }, [])!;
     inventory.entities.markSearched(cupboard);
@@ -119,7 +131,7 @@ describe('made-light point pool', () => {
     expect(compare()).toEqual([]);
     expect(inventory.move(gun, { kind: 'hand', side: 'right' }).ok).toBe(true);
     expect(compare().length).toBeGreaterThan(0);
-    const drainRate = mounted.registry.items.get(flashlight.type)!.light!.power!.chargePerGameHour;
+    const drainRate = mounted.registry.items.get(flashlight.type)!.consumableSlot!.drainPerGameHour;
     expect(
       drainLight(mounted.registry, flashlight, gameSeconds(chargeOf(mounted.registry, flashlight)! / drainRate)),
     ).toBeDefined();
@@ -144,6 +156,71 @@ describe('made-light point pool', () => {
     pool.update(inventory, { held, camera, blockSize: 1, daylightScale, worldDaylightScale, glows: [glow] });
 
     expect(pool.lights[0]!.intensity).toBeCloseTo(glow.intensity * worldDaylightScale);
+  });
+
+  it('draws no item cube maps for glow occupants that cannot illuminate the view, then refreshes on return', () => {
+    const scene = new Scene();
+    const camera = new PerspectiveCamera();
+    const pool = new LightPool(scene, { heldLamps: 1, droppedLamps: 1, renderedFixtureLimit: 0 });
+    const inventory = new Inventory(registry);
+    let drawn = 0;
+    const renderer = {
+      shadowMap: {
+        render(lights: Light[]) {
+          drawn += lights.length;
+          for (const light of lights) {
+            (light as PointLight).shadow.needsUpdate = false;
+          }
+        },
+      },
+    } as unknown as WebGLRenderer;
+    const chunks = { selectShadowCasters: () => 0, shadowInputs: () => [] } as unknown as ConstructorParameters<
+      typeof Shadows
+    >[3];
+    const sun = { light: new DirectionalLight(), rig: new Group(), redraw: SUN_SHADOW_FIXTURE.redraw };
+    const shadows = new Shadows(renderer, scene, sun, chunks);
+    shadows.attachItems(
+      pool.lights,
+      () => pool.shadowBodies,
+      {
+        faceSize: 16,
+        bias: 0,
+        normalBiasMetres: 0,
+        radius: 1,
+        nearMetres: 0.1,
+      },
+      () => pool.itemVisible,
+    );
+    camera.fov = 75;
+    camera.updateProjectionMatrix();
+    const glows = [
+      { position: [1, 1, -5] as [number, number, number], color: '#7fff00', intensity: 2, radiusMetres: 1 },
+      { position: [2, 1, -5] as [number, number, number], color: '#7fff00', intensity: 2, radiusMetres: 1 },
+    ];
+    let visible = true;
+    const frame = () => {
+      camera.rotation.y = visible ? 0 : Math.PI;
+      camera.updateMatrixWorld();
+      for (const glow of glows) {
+        glow.position[0]! += 0.1;
+      }
+      pool.update(inventory, {
+        held: { lightPositionOf: () => false },
+        camera,
+        blockSize: 0.5,
+        daylightScale: 1,
+        glows,
+      });
+      scene.updateMatrixWorld(true);
+      const previous = drawn;
+      renderer.shadowMap.render([], scene, camera);
+      return drawn - previous;
+    };
+    expect(frame()).toBe(glows.length);
+    visible = false;
+    expect(frame()).toBe(0);
+    visible = true;
+    expect(frame()).toBe(glows.length);
   });
 
   it('shares the active point pool with hands without adding shadow casters', () => {
@@ -248,6 +325,7 @@ describe('made-light point pool', () => {
         lit: false,
         lightSeenFrom: 40,
         eyeHeightMetres: 1.3,
+        chestHeightMetres: FIXTURE_CHEST_METRES,
         lightSources: source ? [source] : [],
       }),
       isSolid: floor,
@@ -322,7 +400,7 @@ describe('made-light point pool', () => {
   });
 
   it('shares exposure for carried pockets but excludes lights stored in furniture', () => {
-    const mounted = withDefaultMountedLight(registryWithTestLights(), 'rifle_assault', 'flashlight');
+    const mounted = withDefaultMountedLight(registryWithTestLights(), LIGHT_GUN, 'flashlight');
     const fixtureRegistry = mounted.registry;
     const inventory = new Inventory(fixtureRegistry);
     const backpack = inventory.create('school_backpack');
@@ -341,7 +419,7 @@ describe('made-light point pool', () => {
     });
     expect(pocketSource?.carried).toBe(true);
 
-    const heldGun = inventory.create('rifle_assault');
+    const heldGun = inventory.create(LIGHT_GUN);
     expect(inventory.add(heldGun, { kind: 'hand', side: 'right' })).toBe(true);
     const mountedLight = heldGun.slots?.[mounted.fitted.mountedAt];
     if (!mountedLight) {
@@ -359,7 +437,7 @@ describe('made-light point pool', () => {
       eyeHeightMetres: 1.3,
     });
     expect(mountedSource?.carried).toBe(true);
-    const drainRate = fixtureRegistry.items.get(mountedLight.type)!.light!.power!.chargePerGameHour;
+    const drainRate = fixtureRegistry.items.get(mountedLight.type)!.consumableSlot!.drainPerGameHour;
     expect(
       drainLight(fixtureRegistry, mountedLight, gameSeconds(chargeOf(fixtureRegistry, mountedLight)! / drainRate)),
     ).toBeDefined();

@@ -25,8 +25,8 @@ const GUNSHOT_CAP = baseRegistry.sounds.get('gunshot')!.voiceCap!;
 const SHOT_BURST = GUNSHOT_CAP + 1;
 const senseTuning = {
   id: 'fixture_player',
-  chestEyeFraction: 0.62,
   crouchProneHoldRealSeconds: 0.5,
+  standing: { hearingRangeScale: 1, sightRangeScale: 1 },
   crouch: {
     hearingRangeScale: 0.5,
     sightRangeScale: 0.5,
@@ -46,8 +46,10 @@ const senseTuning = {
     wornLightToggleHoldRealSeconds: 1,
     renderedBeamLimit: 3,
     renderedFixtureLimit: 4,
+    terrainFire: baseRegistry.senses.get('player')!.light.terrainFire,
     heldLamps: 2,
     droppedLamps: 2,
+    capsuleShadow: { mobsPerLight: 1, capsulesPerMob: 1, emitterRadiusMetres: 0.1 },
     itemShadow: { faceSize: 256, bias: 0, normalBiasMetres: 0, radius: 1, nearMetres: 0.02 },
     throwArmSpeedMetresPerRealSecond: 6,
     throwArmEnergyJoules: 20,

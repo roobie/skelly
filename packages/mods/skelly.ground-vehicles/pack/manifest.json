@@ -2,6 +2,7 @@
   "dependencies": [
     "skelly.audio.impact",
     "skelly.firearms",
+    "skelly.fuel",
     "skelly.hand-tools",
     "skelly.inventory",
     "skelly.natural-world"
@@ -18,6 +19,10 @@
     {
       "kind": "content",
       "path": "fire-engine.json"
+    },
+    {
+      "kind": "content",
+      "path": "military-truck.json"
     },
     {
       "kind": "content",
@@ -365,6 +370,10 @@
     },
     {
       "kind": "json",
+      "path": "things/engine_v8_diesel.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/engine_v8_diesel_heavy_core.model.json"
     },
     {
@@ -402,6 +411,10 @@
     {
       "kind": "json",
       "path": "things/exhaust_saloon_tailpipe.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/exhaust_side_high.model.json"
     },
     {
       "kind": "json",
@@ -917,6 +930,94 @@
     },
     {
       "kind": "json",
+      "path": "things/military_cargo_truck_bed.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_cargo_truck_bed_floor.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_cargo_truck_tailgate.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_cargo_truck_tilt.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_axle.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_bonnet.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_cab.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_chassis.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_dashboard.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_door.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_front_axle.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_front_bumper.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_front_shaft.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_fuel_tank.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_grille.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_rear_bumper.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_rear_mudguard.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_transfer_case.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_wheel.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_winch.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_windscreen.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_wing.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/mounting_plate.model.json"
     },
     {
@@ -1085,7 +1186,7 @@
     },
     {
       "kind": "json",
-      "path": "things/spare_wheel_carrier.model.json"
+      "path": "things/spare_wheel_carrier_265_75r16.model.json"
     },
     {
       "kind": "json",
@@ -1529,6 +1630,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/engine_v8_diesel.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/engine_v8_diesel_heavy_core.glb"
     },
     {
@@ -1566,6 +1671,10 @@
     {
       "kind": "asset",
       "path": "assets/models/exhaust_saloon_tailpipe.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/exhaust_side_high.glb"
     },
     {
       "kind": "asset",
@@ -2081,6 +2190,94 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/military_cargo_truck_bed.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_cargo_truck_bed_floor.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_cargo_truck_tailgate.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_cargo_truck_tilt.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_axle.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_bonnet.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_cab.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_chassis.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_dashboard.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_door.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_front_axle.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_front_bumper.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_front_shaft.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_fuel_tank.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_grille.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_rear_bumper.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_rear_mudguard.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_transfer_case.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_wheel.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_winch.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_windscreen.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_wing.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/mounting_plate.glb"
     },
     {
@@ -2249,7 +2446,7 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/spare_wheel_carrier.glb"
+      "path": "assets/models/spare_wheel_carrier_265_75r16.glb"
     },
     {
       "kind": "asset",

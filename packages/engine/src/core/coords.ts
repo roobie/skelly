@@ -19,6 +19,12 @@ export const yawFromBearing = (bearing: number): number => {
   return ((((yaw + Math.PI) % FULL_TURN) + FULL_TURN) % FULL_TURN) - Math.PI;
 };
 
+export const boxCentre = (pos: Readonly<Vec3>, size: Readonly<Vec3>): Vec3 => [
+  pos[0] + size[0] / 2,
+  pos[1] + size[1] / 2,
+  pos[2] + size[2] / 2,
+];
+
 const CHUNK_BITS = 5;
 export const CHUNK = 1 << CHUNK_BITS;
 export const CHUNK_VOLUME = CHUNK * CHUNK * CHUNK;
@@ -32,3 +38,7 @@ export const toLocal = (n: number): number => n & (CHUNK - 1);
 export const localIndex = (x: number, y: number, z: number): number => x + CHUNK * (z + CHUNK * y);
 
 export const chunkKey = (cx: number, cy: number, cz: number): string => `${cx},${cy},${cz}`;
+
+/** An exact numeric chunk key within ±2^16 chunks of the origin, for lookups per block that a string key would slow. */
+export const chunkNumber = (cx: number, cy: number, cz: number): number =>
+  ((cx + 65_536) * 131_072 + (cy + 65_536)) * 131_072 + (cz + 65_536);

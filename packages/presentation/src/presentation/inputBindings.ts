@@ -3,16 +3,15 @@ import {
   BindingRegistry,
   type Chord,
   chordIssue,
+  chordModifierIssue,
   INVENTORY_TAB_BINDINGS,
   type InputContext,
   isHeld,
   type KeyboardLayoutSource,
   type Modifier,
   modifierCodes,
-  modifierRefusal,
   modifiers,
   type PreferenceStorage,
-  REFUSED_MODIFIERS,
 } from '@skelly/engine/input';
 
 const INVENTORY_CONTROL_BINDINGS: ReadonlySet<string> = new Set([
@@ -26,7 +25,7 @@ const INVENTORY_COMBO_BOX_BINDINGS: ReadonlySet<string> = new Set([
   'ui.inventory-toggle',
   ...INVENTORY_TAB_BINDINGS.map(({ action }) => action),
 ]);
-// Escape is left out so a tap still frees the pointer and the browser's own fullscreen exit stays.
+// Browser shortcuts shown by the fullscreen option; Escape is locked separately, not a Ctrl shortcut.
 export const BROWSER_CHORD_LOCK_CODES: string[] = ['KeyW', 'KeyT', 'KeyN', 'Tab'];
 const browserStorage = (): PreferenceStorage | undefined => {
   if (typeof globalThis.window === 'undefined') {
@@ -83,16 +82,14 @@ const flags: Readonly<Record<Modifier, keyof Pick<KeyboardEvent, 'shiftKey' | 'a
   ctrl: 'ctrlKey',
   meta: 'metaKey',
 };
+const eventChordModifiers = (event: KeyEvent, owned: (modifier: Modifier) => boolean = () => false): Modifier[] =>
+  modifiers.filter((modifier) => event[flags[modifier]] && modifierCodes[event.code] !== modifier && !owned(modifier));
 export const capturedChord = (event: KeyEvent): Chord | string => {
-  const refused = REFUSED_MODIFIERS.find(
-    (modifier) =>
-      (modifier !== 'alt' && modifierCodes[event.code] === modifier) ||
-      (event[flags[modifier]] && modifierCodes[event.code] !== modifier),
-  );
-  if (refused) {
-    return modifierRefusal(refused);
+  const active = eventChordModifiers(event);
+  const issue = chordModifierIssue(event.code, active);
+  if (issue) {
+    return issue;
   }
-  const active = modifiers.filter((modifier) => event[flags[modifier]] && modifierCodes[event.code] !== modifier);
   if (active.length > 1) {
     return 'Choose at most one modifier';
   }
@@ -133,7 +130,7 @@ const CHOICE_STEPS: ReadonlyMap<string, number> = new Map([
   ['ArrowUp', -1],
   ['ArrowLeft', -1],
 ]);
-/** Whether a key leaves the inventory find field without changing its filter (`src/ui/inventoryScreen.ts`). */
+/** Whether a key leaves the inventory Find field without changing its filter (`src/ui/findField.ts`). */
 export const blursFindField = (event: Event): boolean =>
   event instanceof KeyboardEvent && (event.key === 'Escape' || event.key === 'Enter');
 const typesCharacter = (event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>): boolean =>
@@ -142,6 +139,7 @@ const typesCharacter = (event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey'
 const ENTER_ACTIVATED = 'button,a[href],summary';
 /** Choices the browser toggles on Space; they take no typing. */
 const CHOICE_INPUT = 'input[type="checkbox"],input[type="radio"]';
+const RANGE_INPUT = 'input[type="range"]';
 const SPACE_ACTIVATED = `button,summary,${CHOICE_INPUT}`;
 const pageControl = (target: EventTarget | null): boolean =>
   target instanceof Element &&
@@ -151,6 +149,12 @@ const nativeControlKey = (event: KeyboardEvent): boolean =>
   nativeActivation(event) &&
   event.target instanceof Element &&
   event.target.matches(event.code === 'Enter' ? ENTER_ACTIVATED : SPACE_ACTIVATED);
+/** Native range stepping owns its navigation keys. */
+const nativeRangeKey = (event: KeyboardEvent): boolean =>
+  event.target instanceof Element &&
+  event.target.matches(RANGE_INPUT) &&
+  ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.code);
+const nativeOwnedKey = (event: KeyboardEvent): boolean => nativeControlKey(event) || nativeRangeKey(event);
 const focusedInventoryBindings = (event: KeyboardEvent): ReadonlySet<string> | undefined => {
   if (!(event.target instanceof HTMLElement)) {
     return undefined;
@@ -161,18 +165,22 @@ const focusedInventoryBindings = (event: KeyboardEvent): ReadonlySet<string> | u
   if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Backspace', 'Delete'].includes(event.code)) {
     return INVENTORY_CONTROL_BINDINGS;
   }
-  if (event.target.matches('[data-inventory-find]')) {
+  if (event.target.matches('[data-inventory-find-list]')) {
     // Vertical arrows can select an item; horizontal arrows still belong to native caret editing.
     return event.code === 'ArrowUp' || event.code === 'ArrowDown' ? INVENTORY_FIND_ARROW_BINDINGS : undefined;
   }
   return event.target.matches('[role="combobox"]') ? INVENTORY_COMBO_BOX_BINDINGS : undefined;
 };
-/** Text entry owns typed keys; a checkbox or radio is a choice, so focusing one leaves the bindings live. */
+/** Text entry owns typed keys; checkbox, radio, range and colour controls take no typing, so their bindings stay live. */
 const editable = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement &&
   !target.closest('[hidden]') &&
-  !target.matches(CHOICE_INPUT) &&
+  !target.matches(`${CHOICE_INPUT},${RANGE_INPUT},input[type="color"]`) &&
   (target.isContentEditable || Boolean(target.closest('input,textarea,select,[contenteditable="true"]')));
+const debugPanelField = (target: EventTarget | null): target is HTMLElement =>
+  target instanceof HTMLElement &&
+  Boolean(target.closest('[data-debug-controls]')) &&
+  target.matches('input,textarea,select,[role="combobox"]');
 export type InputCancellationReason =
   | 'manual'
   | 'context-change'
@@ -190,12 +198,15 @@ export const shouldCancelInputForViewerFocus = (reason: InputCancellationReason,
       reason === 'modifier-state-lost')
   );
 
+const keepsGate = (action: string): boolean => action === 'debug.gate';
+
 export class KeyboardInput {
   private readonly down = new Set<string>();
   private readonly blocked = new Set<string>();
   private readonly active = new Map<string, string>();
   /** A modifier pressed during binding capture: it may start a chord, so it is captured alone only on its release. */
   private captureModifier: KeyEvent | undefined;
+  private escapeLeftDebugPanelField = false;
   private state: KeyboardState = { context: 'title', debug: false };
   private removeListeners: (() => void) | undefined;
   trace: ((entry: KeyTraceEntry) => void) | undefined;
@@ -271,6 +282,15 @@ export class KeyboardInput {
       isTrusted: 'isTrusted' in event && event.isTrusted === true,
     };
   }
+  private gatedBindingHeld(code: string, bindings: readonly Binding[] = this.registry.bindings): boolean {
+    return bindings.some(
+      (binding) =>
+        binding.contexts.includes(this.state.context) &&
+        (!binding.debug || this.state.debug) &&
+        Boolean(binding.gate && this.held(binding.gate)) &&
+        this.registry.chords(binding.id).some((chord) => chord.code === code),
+    );
+  }
   private unmatchedDown(event: KeyEvent, text: boolean, allowWhileEditing?: ReadonlySet<string>): boolean {
     if (this.trace && this.state.debug) {
       this.traceDown(event, false, this.unmatchedReason(event, text, allowWhileEditing));
@@ -285,12 +305,17 @@ export class KeyboardInput {
       ['unbound', () => true],
       ['context', (binding) => binding.contexts.includes(this.state.context)],
       ['debug-only', (binding) => !binding.debug || this.state.debug],
-      ['editing', (binding) => !text || Boolean(binding.text || allowWhileEditing?.has(binding.id))],
+      [
+        'editing',
+        (binding) =>
+          !text ||
+          Boolean(binding.text || allowWhileEditing?.has(binding.id) || this.gatedBindingHeld(event.code, [binding])),
+      ],
       [
         'gate',
         (binding) =>
           binding.gate
-            ? this.held(binding.gate)
+            ? this.gatedBindingHeld(event.code, [binding])
             : !this.held('debug.gate') || binding.id === 'debug.gate' || binding.id === 'ui.main-menu-toggle',
       ],
     ];
@@ -307,25 +332,32 @@ export class KeyboardInput {
   }
   sync(): void {
     const next = this.context();
+    if (next.context !== 'debug-panel') {
+      this.escapeLeftDebugPanelField = false;
+    }
     if (next.context !== this.state.context || next.debug !== this.state.debug) {
-      const continuingMovement = [...this.active].filter(
-        ([, action]) =>
-          action.startsWith('movement.') && this.registry.binding(action)?.contexts.includes(next.context),
-      );
-      this.cancel(true, false, 'context-change');
-      // Movement remains valid across the reading-to-play transition, so its initiating key must pass through.
-      for (const [code, action] of continuingMovement) {
-        this.blocked.delete(code);
-        this.active.set(code, action);
-      }
+      // Movement remains valid across the reading-to-play transition, so its initiating key must pass through. A
+      // world-interaction hold itself moves between play, picking and carrying, so cancelling it there would drop the
+      // hold that keeps its choice list open.
+      const continues = (action: string): boolean =>
+        keepsGate(action) ||
+        ((action.startsWith('movement.') || action === 'world.interact') &&
+          this.registry.binding(action)?.contexts.includes(next.context) === true);
+      this.cancel(continues, false, 'context-change');
       this.state = next;
       this.recordTrace('context');
     }
   }
-  cancel(keepGate = false, preservePointer = false, reason: InputCancellationReason = 'manual'): void {
+  /** Forgets every held key but those whose action `keeps` and, with `preservePointer`, the mouse buttons. */
+  cancel(
+    keeps: (action: string) => boolean = () => false,
+    preservePointer = false,
+    reason: InputCancellationReason = 'manual',
+  ): void {
     this.captureModifier = undefined;
     for (const code of this.down) {
-      if ((keepGate && this.active.get(code) === 'debug.gate') || (preservePointer && code.startsWith('Mouse'))) {
+      const action = this.active.get(code);
+      if ((action !== undefined && keeps(action)) || (preservePointer && code.startsWith('Mouse'))) {
         continue;
       }
       this.blocked.add(code);
@@ -334,6 +366,26 @@ export class KeyboardInput {
     this.recordTrace('cancel', { reason });
     this.cancelled(preservePointer, reason);
   }
+  /** Leaves a debug-panel edit without applying its Escape to the panel itself. */
+  private leaveDebugPanelField(): boolean {
+    if (this.context().context !== 'debug-panel' || !debugPanelField(document.activeElement)) {
+      return false;
+    }
+    document.activeElement.blur();
+    return true;
+  }
+  debugPanelPointerUnlocked(): boolean {
+    return this.context().context === 'debug-panel' && (this.escapeLeftDebugPanelField || this.leaveDebugPanelField());
+  }
+  private escapePressed(event: KeyEvent): false {
+    if (!event.repeat) {
+      this.escapeLeftDebugPanelField = this.leaveDebugPanelField();
+      if (!this.escapeLeftDebugPanelField) {
+        this.escape();
+      }
+    }
+    return false;
+  }
   pressForwarded(event: ForwardedKey): boolean {
     return this.press(new KeyboardEvent('keydown', event));
   }
@@ -341,6 +393,9 @@ export class KeyboardInput {
     this.release(new KeyboardEvent('keyup', event));
   }
   release(event: KeyEvent): void {
+    if (browserEscape(event)) {
+      this.escapeLeftDebugPanelField = false;
+    }
     if (this.captureModifier?.code === event.code) {
       const modifier = this.captureModifier;
       this.captureModifier = undefined;
@@ -378,11 +433,7 @@ export class KeyboardInput {
       this.captureModifier = undefined;
       this.capture?.(lone);
     }
-    return !REFUSED_MODIFIERS.some(
-      (modifier) =>
-        (modifier !== 'alt' && modifierCodes[event.code] === modifier) ||
-        (event[flags[modifier]] && modifierCodes[event.code] !== modifier),
-    );
+    return !chordModifierIssue(event.code, eventChordModifiers(event));
   }
   pressPointer(
     button: number,
@@ -423,22 +474,18 @@ export class KeyboardInput {
       return this.traceDown(event, this.capturePress(event), 'binding-capture');
     }
     if (browserEscape(event)) {
-      this.escape();
-      return false;
+      return this.escapePressed(event);
     }
     const step = CHOICE_STEPS.get(event.code);
     if (!text && step !== undefined && this.choiceStep(step)) {
       return this.traceDown(event, true, 'accepted');
     }
-    const browserModifier = REFUSED_MODIFIERS.some((modifier) => {
-      if (modifier === 'alt') {
-        const owned = [...this.active].some(
-          ([code, action]) => modifierCodes[code] === modifier && isHeld(this.registry.binding(action)!),
-        );
-        return event.altKey && modifierCodes[event.code] !== 'alt' && !owned;
-      }
-      return event[flags[modifier]];
-    });
+    const chordModifiers = eventChordModifiers(event, (modifier) =>
+      [...this.active].some(
+        ([code, action]) => modifierCodes[code] === modifier && isHeld(this.registry.binding(action)!),
+      ),
+    );
+    const browserModifier = chordModifierIssue(event.code, chordModifiers) !== undefined;
     if (this.blocked.has(event.code) || browserModifier) {
       return this.refusedDown(event, text, browserModifier);
     }
@@ -447,9 +494,9 @@ export class KeyboardInput {
       (binding) =>
         binding.contexts.includes(this.state.context) &&
         (!binding.debug || this.state.debug) &&
-        (!text || binding.text || allowWhileEditing?.has(binding.id)) &&
+        (!text || binding.text || allowWhileEditing?.has(binding.id) || this.gatedBindingHeld(event.code, [binding])) &&
         (binding.gate
-          ? this.held(binding.gate)
+          ? this.gatedBindingHeld(event.code, [binding])
           : !gate || binding.id === 'debug.gate' || binding.id === 'ui.main-menu-toggle') &&
         this.registry.chords(binding.id).some(
           (chord) =>
@@ -485,7 +532,7 @@ export class KeyboardInput {
       if (!this.active.has(event.code)) {
         this.active.set(event.code, selectedBinding.id);
         if (selectedBinding.id === 'debug.gate') {
-          this.cancel(true, true);
+          this.cancel(keepsGate, true);
         }
       }
       this.command({ action: selectedBinding.id, phase: 'down', at: event.timeStamp });
@@ -509,7 +556,10 @@ export class KeyboardInput {
    * blocked: a block lasts until a release this document may never see, refusing the key's next press.
    */
   private focusLost(reason: InputCancellationReason): void {
-    this.cancel(false, false, reason);
+    if (reason !== 'pointer-lock-lost') {
+      this.escapeLeftDebugPanelField = false;
+    }
+    this.cancel(undefined, false, reason);
     this.down.clear();
     this.blocked.clear();
     this.active.clear();
@@ -575,7 +625,12 @@ export class KeyboardInput {
         return;
       }
       // A key blocked since before focus moved is refused by `press` instead, so a held edge clicks nothing.
-      if (nativeControlKey(event) && !this.capture && !this.blocked.has(event.code)) {
+      if (
+        nativeOwnedKey(event) &&
+        !this.capture &&
+        !this.blocked.has(event.code) &&
+        !this.gatedBindingHeld(event.code)
+      ) {
         this.traceDown(event, false, 'native-control');
         return;
       }
@@ -619,7 +674,7 @@ export class KeyboardInput {
     const focus = (event: FocusEvent) => {
       this.recordTrace('focus', { focus: editable(event.target) ? 'editable' : 'other' });
       if (editable(event.target)) {
-        this.cancel(true);
+        this.cancel(keepsGate);
       }
     };
     const click = (event: MouseEvent) => {
@@ -653,6 +708,7 @@ export class KeyboardInput {
       document.removeEventListener('visibilitychange', visibility);
       document.removeEventListener('pointerlockchange', lock);
       document.removeEventListener('focusin', focus);
+      this.escapeLeftDebugPanelField = false;
       this.removeListeners = undefined;
       this.cancel();
     };

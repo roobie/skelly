@@ -63,9 +63,15 @@ export const practiceModId = (intake: ModIntake, registry: StartupContent['regis
  * The page's `start-mod`, told apart by its first character: `{` starts inline mod JSON, anything else is a bundled
  * mod id. Why one parameter takes both: `packages/deadvox/docs/url-mods.md`, "Start mod".
  */
-type StartModRequest =
+export type StartModRequest =
   | { readonly form: 'id'; readonly id: string }
   | { readonly form: 'inline'; readonly text: string };
+
+export interface SelectionOptions {
+  startMod?: StartModRequest | undefined;
+  /** Debug mode permits debug-only packs and automatically selects the kit pack. */
+  debug?: boolean;
+}
 
 export const startModFromUrl = (params: URLSearchParams): StartModRequest | undefined => {
   const value = params.get('start-mod');
@@ -90,6 +96,7 @@ export interface BundledSelection {
   issues: ContentIssue[];
   /** The number of start rows an admitted start mod supplies when it is not exactly one, which refuses the run. */
   startModRows?: number;
+  debugOnlyPack?: string;
 }
 
 const startRowIds = (content: unknown): string[] => {
@@ -160,8 +167,9 @@ export const selectBundledMods = (
   intake: ModIntake,
   ids: readonly string[],
   additional: readonly BundledMod[] = [],
-  startMod?: StartModRequest,
+  selection: SelectionOptions = {},
 ): BundledSelection => {
+  const { startMod, debug = false } = selection;
   const { availablePackInputs, bundledPackInputs } = intake.content;
   const optInIds = availablePackInputs.filter(({ manifest }) => manifest.optIn).map(({ manifest }) => manifest.id);
   const issues: ContentIssue[] = [];
@@ -185,8 +193,13 @@ export const selectBundledMods = (
     }
     mods.push({ source, text: JSON.stringify(found.data), enabled: true });
   };
-  for (const id of ids) {
-    select(id, `mods=${id}`);
+  const requestedPacks = ids.map((id) => [id, `mods=${id}`] as const);
+  const selectedIds = new Set<string>();
+  for (const [id, source] of requestedPacks) {
+    if (!selectedIds.has(id)) {
+      selectedIds.add(id);
+      select(id, source);
+    }
   }
   for (const { id, data } of additional) {
     mods.push({ source: id, text: JSON.stringify(data), enabled: true });
@@ -197,7 +210,7 @@ export const selectBundledMods = (
   } else if (startMod?.form === 'inline') {
     mods.push({ source: startSource!, text: startMod.text, enabled: true });
   }
-  const result = evaluateMods(intake, mods);
+  const result = evaluateMods(intake, mods, debug);
   for (const list of result.issues.values()) {
     issues.push(...list);
   }
@@ -207,6 +220,7 @@ export const selectBundledMods = (
     ownRows?.length === 0 ? inheritedStartRows(result, startMod, startFile, intake.content.entryPack) : ownRows;
   const inline = startMod?.form === 'inline' ? startFile : undefined;
   return {
+    ...(result.debugOnlyPack === undefined ? {} : { debugOnlyPack: result.debugOnlyPack }),
     content: startRows?.length === 1 ? { ...result.content, startModStart: startRows[0] } : result.content,
     admitted: result.admittedInOrder
       .filter((mod) => mod !== inline)

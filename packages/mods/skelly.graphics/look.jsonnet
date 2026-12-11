@@ -23,6 +23,7 @@
       rollSettleRealSeconds: 0.35,
     },
     mobActors: {
+      poseTrace: { windowRealSeconds: 10, radiusMetres: 20 },
       corpseLieSimSeconds: 8,
       corpseSinkSimSeconds: 1.5,
       corpseSinkDepthMetres: 1.5,

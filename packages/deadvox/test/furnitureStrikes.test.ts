@@ -6,6 +6,8 @@ import { BlockEntities, makeScale, type SolidAt, type Vec3, World } from '@skell
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { buildFixtureRegistry, FIXTURE_BLOW_SOUND } from './economyFixtures.ts';
+import { bashStrikeFixture } from './fixtures/bodyStrike.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
@@ -101,9 +103,13 @@ const chasePastWardrobe = (strength: number, walled: boolean) => {
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   });
+  const bash = bashStrikeFixture(registry, { impulse: strength });
   const system = new ActorSystem({
+    meleeClasses: bash.meleeClasses,
+    damageKinds: bash.damageKinds,
     player: sense,
     isSolid: solid,
     isOpaque: solid,
@@ -113,17 +119,17 @@ const chasePastWardrobe = (strength: number, walled: boolean) => {
     tuning: TEST_SENSE_TUNING,
     actorFigureFiles: stackActorFigureFiles(registry),
     hurtPlayer: () => undefined,
-    bashObstacle: (ahead, bash) => {
+    bashObstacle: (ahead, blow) => {
       const piece = entities.pieceTouching(ahead);
-      const outcome = piece && entities.bash(piece, bash);
+      const outcome = piece && entities.bash(piece, blow);
       if (piece && outcome === 'ruined') {
         entities.destroy(piece);
       }
-      return outcome;
+      return outcome && { outcome, shoved: false };
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
   });
-  const id = system.add({ ...SHAMBLER, strength }, [5, 1, 6], [0, 0, -1]);
+  const id = system.add(bash.bashing(SHAMBLER), [5, 1, 6], [0, 0, -1]);
   let reachedBehind = false;
   for (let frame = 0; frame < 60 * 60; frame++) {
     system.tick(1 / 60);
@@ -137,13 +143,13 @@ it('leaves a piece unchanged under a blow below its minimum strength, and damage
   expect(strikeWardrobe(MINIMUM).wardrobe.damage).toBe(MINIMUM);
 });
 
-it('makes a blow on a piece heard in the sound its material names, even one that did no damage', () => {
-  const sound = registry.furnitureMaterials.get('wood')!.blowSound;
-  for (const strength of [MINIMUM * 0.99, MINIMUM]) {
-    const { played } = strikeWardrobe(strength);
-    expect(played.find((emission) => emission.event === sound)?.emittedAsNoise).toBe(true);
-  }
-  expect(sound).not.toBe(FIXTURE_BLOW_SOUND);
+it('plays the no-damage sound for a resisted player blow and the damage sound for a damaging one', () => {
+  const sounds = registry.furnitureMaterials.get('wood')!.blowSounds;
+  const resisted = strikeWardrobe(MINIMUM * 0.99).played;
+  expect(resisted.find((emission) => emission.event === sounds.noDamage)?.emittedAsNoise).toBe(true);
+  const damaged = strikeWardrobe(MINIMUM).played;
+  expect(damaged.find((emission) => emission.event === sounds.damage)?.emittedAsNoise).toBe(true);
+  expect(sounds.damage).not.toBe(FIXTURE_BLOW_SOUND);
 });
 
 it('lets a shambler walk around a piece it can pass instead of bashing it', () => {

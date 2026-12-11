@@ -3,23 +3,25 @@ import { deepStrictEqual } from 'node:assert/strict';
 import { BindingRegistry } from '@skelly/engine/input';
 import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { paddedIndex } from '@skelly/engine/internal/core/meshInput.ts';
+import { playerWork } from '@skelly/engine/internal/core/rampSurface.ts';
 import { type ColumnSource, type FurnitureSpawn, SupplyFootprints } from '@skelly/engine/internal/core/site.ts';
 import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
 import { strikeTerrain } from '@skelly/engine/internal/core/terrainStrike.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { affectedChunks } from '@skelly/engine/internal/core/world.ts';
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
-import { Streamer } from '@skelly/engine/internal/game/streamer.ts';
+import { type ChunkMeshSink, Streamer } from '@skelly/engine/internal/game/streamer.ts';
 import { PILE_GRID } from '@skelly/engine/inventory';
 import type { MesherPort, ReceivedMeshRequest, ToMesher } from '@skelly/engine/mesh';
 import { buildMesh, HeldChunks, paddedFrom, wideFrom } from '@skelly/engine/mesh';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
-import type { BlockBlow } from '@skelly/engine/sim';
-import { playerTuning } from '@skelly/engine/sim';
+import type { Blow } from '@skelly/engine/sim';
+import { playerTuning, realTimestamp } from '@skelly/engine/sim';
 import {
   CHUNK,
   createTerrainEvaluator,
+  type TerrainEditSource,
   type TerrainPlan,
   toChunk,
   toLocal,
@@ -28,16 +30,19 @@ import {
   worldSolid,
 } from '@skelly/engine/world';
 import type { Engine } from '@skelly/presentation/play';
+import { ChunkMeshes, Shadows } from '@skelly/presentation/render';
 import { contentLookup } from '@skelly/presentation/ui';
-import { Scene } from 'three';
+import { DirectionalLight, Group, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { BuildMode } from '../src/debug/build.ts';
+import { attachShadowRedraws } from '../src/debug/shadowRedraws.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { blockMaterialFixture, fixtureBlockMaterial } from './blockMaterialFixture.ts';
 import { fixtureLootPoint } from './economyFixtures.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
+import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
 const cell: Vec3 = [CHUNK - 1, 3, 3];
@@ -49,6 +54,7 @@ const leafType = 'terrain_fixture_leaf';
 const floorType = 'terrain_fixture_floor';
 const rubbleType = 'terrain_fixture_rubble';
 const lampType = 'terrain_fixture_lamp';
+const grenadeType = 'frag_grenade';
 /** Hung under the struck block, which is its ceiling. */
 const lampPos: Vec3 = [cell[0], cell[1] - 1, cell[2]];
 const stockRoll = (condition: number) => ({ type: stock, count: 1, condition });
@@ -153,7 +159,7 @@ const fixtureGround = (full: boolean | undefined) =>
 const fixture = (
   variant: Variant = {},
   restored?: Readonly<SaveSnapshot>,
-  onTerrainEdited: (chunks: Vec3[]) => void = () => undefined,
+  onTerrainEdited: (chunks: Vec3[], source: TerrainEditSource) => void = () => undefined,
 ) => {
   const registry = fixtureRegistry();
   const world = new World();
@@ -206,6 +212,7 @@ const fixture = (
     supplySourcesIn: (area) => footprints.in(area),
     actorsIn: () => [],
   };
+  const played: string[] = [];
   const session = createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
@@ -227,7 +234,7 @@ const fixture = (
       walking: () => false,
       descending: () => false,
     },
-    audio: { play: () => undefined },
+    audio: { play: (sound) => played.push(sound.event) },
     notice: () => undefined,
     onRead: () => undefined,
     ...(restored ? { restore: restored } : {}),
@@ -254,7 +261,7 @@ const fixture = (
     strikeTerrain(
       {
         terrain: canonical,
-        supply: session.projectSupply(source),
+        project: () => session.projectSupply(source),
         mover: {
           inventory,
           terrainSolid: worldSolid(world, registry, inventory.entities),
@@ -266,6 +273,7 @@ const fixture = (
       },
       cell,
       { strength, kind },
+      'work',
     );
   const playerStrike = (strength: number) => {
     const hands = { right: null, left: null };
@@ -287,6 +295,7 @@ const fixture = (
   };
   return {
     registry,
+    played,
     world,
     canonical,
     terrain,
@@ -347,7 +356,7 @@ const restore = async (f: Fixture, variant: Variant) => {
   return fixture(variant, decoded.snapshot);
 };
 
-const meshing = (f: Fixture) => {
+const streaming = (f: Fixture, meshes: ChunkMeshSink, debug = false) => {
   const requests: { worker: ControlledWorker; message: ReceivedMeshRequest }[] = [];
   class ControlledWorker implements MesherPort {
     handlers: MesherHandlers | undefined;
@@ -361,11 +370,11 @@ const meshing = (f: Fixture) => {
       }
     }
   }
-  const meshes = { keys: () => [], set: vi.fn(), remove: vi.fn(), setRevealedColumns: vi.fn() };
   const colors = new Uint8Array(f.registry.blocks.length * 4);
   const streamer = new Streamer({
     world: f.world,
-    meshes: meshes as never,
+    meshes,
+    debug,
     mesher: { count: 1, create: () => new ControlledWorker() },
     terrain: createTerrainEvaluator(f.terrain),
     scale,
@@ -392,11 +401,58 @@ const meshing = (f: Fixture) => {
     worker.handlers?.message({ type: 'mesh', key: message.key, version: message.version, ms: 0, mesh });
     return mesh;
   };
-  return { streamer, meshes, next, reply };
+  return { streamer, next, reply };
+};
+
+const meshing = (f: Fixture) => {
+  const meshes = { keys: () => [], set: vi.fn(), remove: vi.fn(), setRevealedColumns: vi.fn() };
+  return { ...streaming(f, meshes as never), meshes };
+};
+
+/** A session's strikes through its streamer, drawn chunks and sun shadows, traced as a page with `debug` would. */
+const tracedShadows = (debug: boolean) => {
+  const edited = vi.fn<(chunks: Vec3[], source: TerrainEditSource) => void>();
+  const f = fixture({}, undefined, edited);
+  const meshes = new ChunkMeshes(scale.blockSize, f.registry);
+  const set = vi.spyOn(meshes, 'set');
+  const { streamer, next, reply } = streaming(f, meshes, debug);
+  edited.mockImplementation((chunks, source) => streamer.markEdited(chunks, source));
+  const renderer = {
+    getContext: () => ({ getExtension: () => null }),
+    shadowMap: {
+      render(lights: DirectionalLight[]) {
+        for (const { shadow } of lights) {
+          shadow.map ??= { dispose: vi.fn() } as never;
+        }
+      },
+    },
+  } as unknown as WebGLRenderer;
+  const scene = new Scene();
+  const camera = new PerspectiveCamera();
+  const light = new DirectionalLight();
+  light.position.set(1, 2, 1);
+  const rig = new Group();
+  rig.add(light, light.target);
+  scene.add(rig, meshes.batch);
+  const shadows = new Shadows(renderer, scene, { light, rig, redraw: SUN_SHADOW_FIXTURE.redraw }, meshes);
+  shadows.restore({ sun: true, torch: false, distance: SUN_SHADOW_FIXTURE.defaultReachMetres });
+  const recorder = attachShadowRedraws({
+    engine: { shadows, meshes, config: { debug, startId: 'fixture', seed: f.terrain.seed } },
+    sim: { paused: false, compression: { c: 1 } },
+    tuning: SUN_SHADOW_FIXTURE,
+  });
+  const eye = new Vector3(...cell);
+  const frame = () => {
+    shadows.update(1, eye);
+    renderer.shadowMap.render([], scene, camera);
+    recorder?.frameDrawn(realTimestamp(0));
+    return recorder?.export({ build: 'fixture', url: 'fixture' });
+  };
+  return { f, streamer, meshes, set, shadows, light, recorder, next, reply, frame };
 };
 
 const debugBuild = (f: Fixture) => {
-  const blows: BlockBlow[] = [];
+  const blows: Blow[] = [];
   const engine = {
     config: { debug: true, scale },
     registry: f.registry,
@@ -404,13 +460,15 @@ const debugBuild = (f: Fixture) => {
     scene: new Scene(),
     isOpaque: worldSolid(f.world, f.registry, f.inventory.entities),
   } as unknown as Engine;
-  const build = new BuildMode(engine, f.session.body, 1, {
+  const build = new BuildMode(engine, () => f.session.body, 1, {
+    rayCells: f.session.rayCells,
     strikeTerrainCell: (target, blow) => {
       blows.push(blow);
-      return f.session.strikeTerrainCell(target, blow);
+      return f.session.strikeTerrainCell(target, blow, 'work') !== undefined;
     },
     repairCell: () => undefined,
     takeApartCell: () => undefined,
+    igniteTerrainCell: (target, strength) => f.session.igniteTerrainCell(target, strength),
     bindings: new BindingRegistry(INPUT_BINDINGS),
   });
   const eye: Vec3 = [cell[0] + 0.5, cell[1] - 0.9, cell[2] + 0.5];
@@ -452,6 +510,23 @@ describe('supply-aware terrain destruction', () => {
     deepStrictEqual(logical(debug), logical(real));
   });
 
+  it('plays synthetic no-damage and damage sounds for player terrain strikes, including refusals', () => {
+    const f = fixture({ resident: true });
+    expect(f.playerStrike(1)).toBe(true);
+    expect(f.played).toContain('fixture_blow');
+    f.played.length = 0;
+    expect(f.playerStrike(20)).toBe(true);
+    expect(f.played).toContain('fixture_damage');
+    f.played.length = 0;
+    f.world.setBlock(...cell, f.registry.blockIds.get(rubbleType)!);
+    expect(f.session.strikeTerrainCell(cell, { strength: 20, kind: 'blunt' }, 'work')).toBe(true);
+    expect(f.played).toContain('fixture_blow');
+    const noRoom = fixture({ full: true, resident: true });
+    expect(noRoom.session.strikeTerrainCell(cell, { strength: 20, kind: 'blunt' }, 'work')).toBe(true);
+    expect(noRoom.world.blockDamage.get(cell)?.damage).toBe(20);
+    expect(noRoom.played).toContain('fixture_damage');
+  });
+
   it('normalizes debug strike strength by the selected damage kind, not blunt resistance', () => {
     const f = fixture({ resident: true });
     debugKind(f, 'cut');
@@ -474,7 +549,7 @@ describe('supply-aware terrain destruction', () => {
     debugKind(f, 'fixture_unsupported');
     const { build, blows, eye, dir } = debugBuild(f);
     build.toggle();
-    expect(() => build.strike('step', eye, dir)).toThrow('Unsupported block damage kind "fixture_unsupported"');
+    expect(() => build.strike('step', eye, dir)).toThrow('Unsupported damage kind "fixture_unsupported"');
     expect(blows).toEqual([]);
     expect(f.world.blockDamage.get(cell)).toBeUndefined();
   });
@@ -482,24 +557,24 @@ describe('supply-aware terrain destruction', () => {
   it.each(['drawn', 'in-flight'] as const)(
     'remeshes an admitted player terrain strike with a %s pre-strike mesh',
     (state) => {
-      const edited = vi.fn<(chunks: Vec3[]) => void>();
+      const edited = vi.fn<(chunks: Vec3[], source: TerrainEditSource) => void>();
       const f = fixture({}, undefined, edited);
       const { streamer, meshes, next, reply } = meshing(f);
       const mark = vi.spyOn(streamer, 'markEdited');
-      edited.mockImplementation((chunks) => streamer.markEdited(chunks));
+      edited.mockImplementation((chunks, source) => streamer.markEdited(chunks, source));
       const old = next();
       const index = paddedIndex(toLocal(cell[0]) + 1, toLocal(cell[1]) + 1, toLocal(cell[2]) + 1);
       expect(paddedFrom(old.message.neighbourhood)[index]).toBe(f.floor);
       if (state === 'drawn') {
         const mesh = reply(old);
-        expect(meshes.set).toHaveBeenCalledWith(old.message.key, expect.any(Array), mesh);
+        expect(meshes.set).toHaveBeenCalledWith(old.message.key, expect.any(Array), mesh, undefined);
         meshes.set.mockClear();
       }
       expect(f.playerStrike(20)).toBe(true);
       expect(f.world.getBlock(...cell)).toBe(0);
       const affected = affectedChunks(...cell);
       expect(affected.length).toBeGreaterThan(1);
-      expect(mark).toHaveBeenCalledExactlyOnceWith(affected);
+      expect(mark).toHaveBeenCalledExactlyOnceWith(affected, 'terrainDamage');
       if (state === 'in-flight') {
         reply(old);
         expect(meshes.set).not.toHaveBeenCalled();
@@ -509,9 +584,109 @@ describe('supply-aware terrain destruction', () => {
       expect(replacement.message.version).toBeGreaterThan(old.message.version);
       expect(paddedFrom(replacement.message.neighbourhood)[index]).toBe(0);
       const mesh = reply(replacement);
-      expect(meshes.set).toHaveBeenCalledExactlyOnceWith(replacement.message.key, expect.any(Array), mesh);
+      expect(meshes.set).toHaveBeenCalledExactlyOnceWith(replacement.message.key, expect.any(Array), mesh, undefined);
     },
   );
+
+  it('does not draw sun scratch maps in debug until toggled, or after toggling off', () => {
+    const { recorder, shadows, light, next, reply, frame } = tracedShadows(true);
+    const clone = vi.spyOn(light, 'clone');
+    reply(next());
+    expect(recorder!.measureScratch).toBe(false);
+    const off = frame()!;
+    expect(off.measureScratch).toBe(false);
+    expect(off.rows.at(-1)!.measureScratch).toBe(false);
+    expect(off.rows.at(-1)!.draws.some(({ kind }) => kind === 'refresh')).toBe(true);
+    expect(off.rows.at(-1)!.draws.every(({ scratchCpuRealMs }) => scratchCpuRealMs === undefined)).toBe(true);
+    expect(clone).not.toHaveBeenCalled();
+    recorder!.toggleScratch();
+    expect(recorder!.measureScratch).toBe(true);
+    shadows.setSun(true);
+    const on = frame()!;
+    expect(on.measureScratch).toBe(true);
+    expect(on.rows.at(-1)!.measureScratch).toBe(true);
+    expect(on.rows.at(-1)!.draws.some(({ scratchCpuRealMs }) => scratchCpuRealMs !== undefined)).toBe(true);
+    expect(clone).toHaveBeenCalled();
+    clone.mockClear();
+    recorder!.toggleScratch();
+    shadows.setSun(true);
+    const offAgain = frame()!;
+    expect(offAgain.measureScratch).toBe(false);
+    expect(offAgain.rows.map(({ measureScratch }) => measureScratch)).toEqual([false, true, false]);
+    expect(offAgain.rows.at(-1)!.draws.every(({ scratchCpuRealMs }) => scratchCpuRealMs === undefined)).toBe(true);
+    expect(clone).not.toHaveBeenCalled();
+  });
+
+  it('records a bash as the terrain damage behind its mesh change and the shadow redraw that follows', () => {
+    const { f, recorder, next, reply, frame } = tracedShadows(true);
+    recorder!.toggleScratch();
+    reply(next());
+    const before = frame()!;
+    const draw = before.rows.at(-1)!.draws.find(({ kind }) => kind === 'refresh');
+    expect(draw).toBeDefined();
+    expect(Number.isFinite(draw!.cpuRealMs)).toBe(true);
+    expect(draw!.cpuRealMs).toBeGreaterThanOrEqual(0);
+    expect(before.counts.refreshCpuRealMs.mean).toBe(draw!.cpuRealMs);
+    expect(before.counts.refreshCpuRealMs.total).toBe(draw!.cpuRealMs);
+    expect(draw!.scratchCpuRealMs).toBeDefined();
+    const scratch = Object.values(before.counts.scratchCpuRealMs);
+    expect(scratch.length).toBeGreaterThan(0);
+    expect(scratch.every(({ samples, total, mean }) => samples > 0 && Number.isFinite(total) && mean === total)).toBe(
+      true,
+    );
+    expect(before.counts.meshSources.streaming).toBeGreaterThan(0);
+    expect(before.counts.meshSources.terrainDamage).toBeUndefined();
+    expect(f.playerStrike(20)).toBe(true);
+    expect(f.world.getBlock(...cell)).toBe(0);
+    reply(next());
+    const { rows, counts } = frame()!;
+    const bashed = rows.at(-1)!;
+    expect(bashed.meshChanges.length).toBeGreaterThan(0);
+    expect(new Set(bashed.meshChanges.flatMap(({ sources }) => sources))).toEqual(new Set(['terrainDamage']));
+    expect(bashed.decision?.mesh.changed).toBe(true);
+    expect(counts.meshSources.terrainDamage).toBeGreaterThan(0);
+    let refreshed = bashed;
+    for (let elapsed = 1; elapsed < SUN_SHADOW_FIXTURE.redraw.meshFrames && !refreshed.drew; elapsed += 1) {
+      refreshed = frame()!.rows.at(-1)!;
+    }
+    expect(refreshed.drew).toBe(true);
+    expect(refreshed.decision?.mesh.version).toBe(bashed.decision?.mesh.version);
+    expect(frame()!.rows.at(-1)!.decision?.mesh.changed).toBe(false);
+  });
+
+  it('keeps a bash named when a later edit makes its mesh stale before it is drawn', () => {
+    const { f, streamer, next, reply, frame } = tracedShadows(true);
+    reply(next());
+    frame();
+    expect(f.playerStrike(20)).toBe(true);
+    const bashed = next();
+    streamer.markEdited([bashed.message.key.split(',').map(Number) as Vec3], 'fire');
+    reply(bashed);
+    expect(frame()!.rows.at(-1)!.meshChanges).toEqual([]);
+    reply(next());
+    const { meshChanges } = frame()!.rows.at(-1)!;
+    expect(new Set(meshChanges.flatMap(({ sources }) => sources))).toEqual(new Set(['terrainDamage', 'fire']));
+  });
+
+  it('records and names nothing outside a debug run', () => {
+    const { f, meshes, set, shadows, recorder, next, reply, frame } = tracedShadows(false);
+    expect(recorder).toBeUndefined();
+    expect(shadows.observer).toBeUndefined();
+    expect(meshes.onVersion).toBeUndefined();
+    reply(next());
+    const clock = vi.spyOn(performance, 'now');
+    try {
+      frame();
+      expect(clock).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
+    expect(f.playerStrike(20)).toBe(true);
+    reply(next());
+    frame();
+    expect(set.mock.calls.length).toBeGreaterThan(1);
+    expect(set.mock.calls.every(([, , , sources]) => sources === undefined)).toBe(true);
+  });
 
   it.each([false, true])(
     'publishes no terrain removal notification for resisted, partial or refused blows (full destinations: %s)',
@@ -574,7 +749,7 @@ describe('supply-aware terrain destruction', () => {
     const result = strikeTerrain(
       {
         terrain: canonical,
-        supply: f.session.projectSupply(source),
+        project: () => f.session.projectSupply(source),
         mover: {
           inventory: f.inventory,
           terrainSolid: () => false,
@@ -586,6 +761,7 @@ describe('supply-aware terrain destruction', () => {
       },
       cell,
       { strength: 20, kind: 'blunt' },
+      'work',
     );
     expect(result?.outcome).toBe('broken');
     const items = [...f.inventory.items()].filter(({ item }) => item.type === stock);
@@ -602,7 +778,11 @@ describe('supply-aware terrain destruction', () => {
   it('resists without owners or overlay, then publishes partial damage with complete stamped terrain', async () => {
     const f = fixture();
     const before = owners(f);
+    const project = vi.spyOn(f.session, 'projectSupply');
+    const inventoryProject = vi.spyOn(f.inventory, 'project');
     expect(f.strike(1)?.outcome).toBe('resisted');
+    expect(project).not.toHaveBeenCalled();
+    expect(inventoryProject).not.toHaveBeenCalled();
     expect(owners(f)).toEqual(before);
     expect(f.world.chunks.size).toBe(0);
     expect(f.strike(4, 'cut')?.outcome).toBe('damaged');
@@ -645,7 +825,7 @@ describe('supply-aware terrain destruction', () => {
       const canopy = f.registry.blockIds.get('fixture_canopy')!;
       const before = owners(f);
       const struck = f.strike(f.registry.blockMaterials.get('fixture_material')!.durability * 2);
-      expect(struck).toEqual({ outcome: 'refused', cause: 'canopy', destroyed: [], edited: [] });
+      expect(struck).toEqual({ outcome: 'refused', cause: 'canopy', recordedDamage: false, destroyed: [], edited: [] });
       expect(f.canonical.getBlock(...cell)).toBe(f.floor);
       expect(f.canonical.getBlock(...top)).toBe(canopy);
       expect(f.world.blockDamage.get(cell)).toBeUndefined();
@@ -658,7 +838,7 @@ describe('supply-aware terrain destruction', () => {
       f.registry.supportTuning.set(tuning!.id, { ...tuning!, trunkSearchCells: 3 });
       const before = owners(f);
       const struck = f.strike(f.registry.blockMaterials.get('fixture_material')!.durability * 2);
-      expect(struck).toEqual({ outcome: 'refused', cause: 'canopy', destroyed: [], edited: [] });
+      expect(struck).toEqual({ outcome: 'refused', cause: 'canopy', recordedDamage: false, destroyed: [], edited: [] });
       expect(f.canonical.getBlock(...cell)).toBe(f.floor);
       expect(f.world.blockDamage.get(cell)).toBeUndefined();
       expect(owners(f)).toEqual(before);
@@ -668,7 +848,12 @@ describe('supply-aware terrain destruction', () => {
       const material = f.registry.blockMaterials.get('fixture_material')!;
       f.registry.blockMaterials.set(material.id, { ...material, breakable: false });
       f.registry.supportTuning.clear();
-      expect(f.strike(material.durability * 2)).toEqual({ outcome: 'resisted', destroyed: [], edited: [] });
+      expect(f.strike(material.durability * 2)).toEqual({
+        outcome: 'resisted',
+        recordedDamage: false,
+        destroyed: [],
+        edited: [],
+      });
     });
     it('breaks a trunk that carries no canopy like any other block', () => {
       const { f } = tree(false);
@@ -680,7 +865,12 @@ describe('supply-aware terrain destruction', () => {
     const material = f.registry.blockMaterials.get('fixture_material')!;
     f.registry.blockMaterials.set(material.id, { ...material, breakable: false });
     const before = owners(f);
-    expect(f.strike(material.durability * 2)).toEqual({ outcome: 'resisted', destroyed: [], edited: [] });
+    expect(f.strike(material.durability * 2)).toEqual({
+      outcome: 'resisted',
+      recordedDamage: false,
+      destroyed: [],
+      edited: [],
+    });
     expect(f.canonical.getBlock(...cell)).toBe(f.floor);
     expect(f.world.blockDamage.get(cell)).toBeUndefined();
     expect(owners(f)).toEqual(before);
@@ -767,7 +957,7 @@ describe('supply-aware terrain destruction', () => {
     const result = strikeTerrain(
       {
         terrain: f.canonical,
-        supply: projection,
+        project: () => projection,
         mover: {
           inventory: f.inventory,
           terrainSolid: () => false,
@@ -779,6 +969,7 @@ describe('supply-aware terrain destruction', () => {
       },
       cell,
       { strength: 20, kind: 'blunt' },
+      'work',
     );
     expect(projection.revision).toBeGreaterThan(1);
     expect(result?.outcome).toBe('refused');
@@ -794,6 +985,48 @@ describe('supply-aware terrain destruction', () => {
     expect(result?.outcome).toBe('broken');
     expect(result?.destroyed.map(({ type }) => type)).toContain(lampType);
     expect(f.inventory.entities.at(...lampPos)).toBeUndefined();
+  });
+
+  it('passes over a ceiling mount that its blast ruined with the block it hangs from', () => {
+    const f = fixture({ lamp: true, resident: true, arrived: true });
+    const grenade = f.inventory.create(grenadeType);
+    f.session.fuses.togglePin(grenade);
+    expect(f.inventory.add(grenade, { kind: 'pile', pos: [lampPos[0], lampPos[1] - 1, lampPos[2]] })).toBe(true);
+    const fuse = f.registry.items.get(grenadeType)!.explosive!.fuseSimSeconds;
+    expect(() => f.session.sim.scheduler.advance(fuse + 0.5)).not.toThrow();
+    expect(f.inventory.itemByUid(grenade.uid)).toBeUndefined();
+    expect(f.world.getBlock(...cell)).not.toBe(f.floor);
+    expect(f.inventory.entities.at(...lampPos)).toBeUndefined();
+  });
+
+  it("marks the player's own break as dug and a blast's not", () => {
+    const worked = fixture({ resident: true, arrived: true });
+    expect(worked.playerStrike(20)).toBe(true);
+    expect(worked.world.getBlock(...cell)).toBe(0);
+    expect(worked.world.dug.has(...cell)).toBe(true);
+    const blasted = fixture({ resident: true, arrived: true });
+    const grenade = blasted.inventory.create(grenadeType);
+    blasted.session.fuses.togglePin(grenade);
+    expect(blasted.inventory.add(grenade, { kind: 'pile', pos: [cell[0], cell[1] - 2, cell[2]] })).toBe(true);
+    blasted.session.sim.scheduler.advance(blasted.registry.items.get(grenadeType)!.explosive!.fuseSimSeconds + 0.5);
+    expect(blasted.world.getBlock(...cell)).toBe(0);
+    expect(blasted.world.dug.snapshotState()).toEqual([]);
+  });
+
+  it('digs nothing when the player breaks a block they placed, so the ground under it eases again', () => {
+    const f = fixture({ resident: true, arrived: true });
+    f.world.support.markPlaced(cell);
+    expect(f.playerStrike(20)).toBe(true);
+    expect(f.world.getBlock(...cell)).toBe(0);
+    expect(playerWork(f.world)(...cell)).toBe(false);
+  });
+
+  it('keeps a dug mark through a save', async () => {
+    const variant = { resident: true, arrived: true };
+    const f = fixture(variant);
+    expect(f.playerStrike(20)).toBe(true);
+    const restored = await restore(f, variant);
+    expect(restored.world.dug.has(...cell)).toBe(true);
   });
 
   it('removes a floorless fixed leaf instead of merely opening it', () => {
@@ -864,5 +1097,127 @@ describe('supply-aware terrain destruction', () => {
         expect(f.world.blockDamage.get(target)?.damage).toBe(2);
       }
     }
+  });
+});
+
+/**
+ * An actor shut in a pocket of one-cell-thick terrain walls, authored into the terrain plan so they reach the
+ * session's collision shape, with the player pacing outside in plain sight (nothing is opaque) so the actor chases
+ * prey past the wall: a chaser bashes on every attack cooldown, where one only investigating a sound bashes
+ * intermittently and would need far longer than a test can afford.
+ */
+const pocket = (actorType: string, wallType: string) => {
+  const registry = fixtureRegistry();
+  const world = new World();
+  const floor = registry.blockIds.get(floorType)!;
+  const wall = registry.blockIds.get(wallType)!;
+  const [x0, x1, z0, z1, top] = [6, 9, 6, 9, 5];
+  const walls: BlockBox[] = [
+    { min: [x0, 1, z0], max: [x1 + 1, top, z0 + 1], block: wall },
+    { min: [x0, 1, z1], max: [x1 + 1, top, z1 + 1], block: wall },
+    { min: [x0, 1, z0 + 1], max: [x0 + 1, top, z1], block: wall },
+    { min: [x1, 1, z0 + 1], max: [x1 + 1, top, z1], block: wall },
+  ];
+  const terrain: TerrainPlan = {
+    seed: 7,
+    scale,
+    blocks: { grass: floor, dirt: floor, rock: floor, sand: floor, water: floor },
+    shape: {
+      minHeightMetres: 0,
+      maxHeightMetres: 0,
+      beachBelowMetres: 0,
+      dirtDepthMetres: 1,
+      featureSizeMetres: 1,
+      octaves: 1,
+    },
+    site: { kind: 'natural' },
+    structures: walls,
+  };
+  const evaluator = createTerrainEvaluator(terrain);
+  const canonical = new CanonicalTerrain(world, evaluator);
+  const source: ColumnSource = {
+    furnitureIn: () => [],
+    lootPointsIn: () => [],
+    supplySourcesIn: () => [],
+    actorsIn: () => [],
+  };
+  let paces = 0;
+  const session = createSession({
+    registry,
+    actorFigureFiles: stackActorFigureFiles(registry),
+    world,
+    scale,
+    seed: 7,
+    start: 43_200,
+    spawn: [(x0 + x1) / 2, 1, z1 + 4],
+    terrainDestruction: { terrain: canonical, source },
+    isSolid: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
+    isOpaque: () => false,
+    ready: () => true,
+    controls: {
+      active: () => true,
+      // Paces to and fro along the wall, so its footsteps carry and it never walks off.
+      intent: () => {
+        paces += 1;
+        return { ...IDLE, right: Math.floor(paces / 60) % 2 === 0 ? 1 : -1 };
+      },
+      yaw: () => 0,
+      pitch: () => 0,
+      walking: () => true,
+      descending: () => false,
+    },
+    audio: { play: () => undefined },
+    notice: () => undefined,
+    refusal: () => undefined,
+    onRead: () => undefined,
+  });
+  installColumn(world, evaluator.generateColumn(0, 0));
+  session.sim.paused = false;
+  const id = session.actors.add(registry.actors.get(actorType)!, [(x0 + x1 + 1) / 2, 1, (z0 + z1 + 1) / 2]);
+  const actor = () => session.actors.store.get(id)!;
+  const wallCells = walls.flatMap(({ min: [mx, my, mz], max: [nx, ny, nz] }) => {
+    const cells: Vec3[] = [];
+    for (let x = mx; x < nx; x++) {
+      for (let y = my; y < ny; y++) {
+        for (let z = mz; z < nz; z++) {
+          cells.push([x, y, z]);
+        }
+      }
+    }
+    return cells;
+  });
+  const damaged = () => wallCells.filter((at) => world.blockDamage.get(at) !== undefined);
+  const broken = () => wallCells.filter((at) => world.getBlock(...at) !== wall);
+  /** Steps simulated time until `done` holds or the bound runs out; true when it held. */
+  const run = (simSecondsBound: number, done: () => boolean) => {
+    const dt = 1 / 30;
+    for (let t = 0; t < simSecondsBound; t += dt) {
+      if (done()) {
+        return true;
+      }
+      session.frame(dt);
+    }
+    return done();
+  };
+  const outside = () => actor().body.pos[2] > z1 + 1;
+  return { registry, world, session, actor, wall, wallCells, damaged, broken, run, outside };
+};
+
+describe('actor blows on terrain', () => {
+  it.each(['plank_wall', 'brick'])(
+    'leaves a %s wall a shambler cannot break whole and unmarked, and tells the shambler its blow was resisted',
+    (wallType) => {
+      const f = pocket('shambler', wallType);
+      expect(f.run(60, () => f.actor().agent!.bashResisted)).toBe(true);
+      expect(f.broken()).toEqual([]);
+      expect(f.damaged()).toEqual([]);
+      expect(f.outside()).toBe(false);
+    },
+  );
+
+  it.each(['plank_wall', 'brick'])('lets a brute break a %s cell and walk out through the gap', (wallType) => {
+    const f = pocket('brute_shambler', wallType);
+    expect(f.run(600, f.outside)).toBe(true);
+    expect(f.broken().length).toBeGreaterThan(0);
   });
 });

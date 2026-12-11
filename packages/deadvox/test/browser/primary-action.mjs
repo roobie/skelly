@@ -55,9 +55,16 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  */
 /** @typedef {{ uid: Item['uid'] }} UidFixture */
 
-// The flow group is the long live-page journey and ends by importing its own recording; the other groups are
-// independent contexts, split so each CI step keeps headroom under its own timeout.
-const groups = ['flow', 'replay-divergence', 'replays-search-look', 'replays-motion-fire'];
+// Each flow group has a fresh live-page context, keeping its CI step below the runner-variance timeout.
+const groups = [
+  'flow-hand-actions',
+  'flow-throw-actions',
+  'flow-interaction-replay',
+  'flow-replay-edge-cases',
+  'replay-divergence',
+  'replays-search-look',
+  'replays-motion-fire',
+];
 const [, , group] = process.argv;
 assert(group !== undefined && groups.includes(group), `usage: primary-action.mjs <${groups.join('|')}>`);
 const projectRoot = resolve(process.env.PRIMARY_ACTION_ROOT ?? fileURLToPath(new URL('../..', import.meta.url)));
@@ -108,6 +115,13 @@ const houseNoonKitMod = (name, kit) =>
     id: `primary_action_${name.replaceAll('-', '_')}_start`,
     kit: [...houseNoonStart.kit, ...kit],
   });
+// The boarding recipe makes Board up an unbarred door's lone hold entry, which starts spot picking, so the first hold on it opens a ring.
+const liftBarRingMod = inlineStartMod('fixture.primary-action.lift-bar-ring', {
+  ...houseNoonStart,
+  id: 'primary_action_lift_bar_ring_start',
+  kit: [...houseNoonStart.kit, { id: 'door_bar', item: 'door_bar', destination: { kind: 'hand', role: 'dominant' } }],
+  recipes: [...houseNoonStart.recipes, 'board_up_door'],
+});
 const vehicleServiceMod = houseNoonKitMod('vehicle-service', [
   { id: 'service_tool', item: 'wrench', destination: { kind: 'hand', role: 'dominant' } },
 ]);
@@ -133,12 +147,10 @@ const adsFireMod = houseNoonKitMod('ads-fire', [
   },
 ]);
 const dullBlade = 0.2;
-/** The variable optic the flow's rifle takes, and the station of the default sight its span covers. */
+/** The variable optic the flow's rifle takes. */
 const scopeFit = {
   gun: 'rifle_assault',
   optic: 'optic_high_mag_5_25x',
-  opticStation: 'receiver.rail.7',
-  sightStation: 'receiver.rail.1',
 };
 /**
  * @param {string} id
@@ -577,7 +589,7 @@ const verifyCleanLookReplay = async (browserInstance, port, renderOverride) => {
           { buildFixtureRegistry },
           { Inventory },
           { Character },
-          { bindReach },
+          { bindReach, standingChestMetres },
           { craftRows, craftingText },
           { renderCrafting },
           { volumeText },
@@ -618,6 +630,7 @@ const verifyCleanLookReplay = async (browserInstance, port, renderOverride) => {
           inventory,
           position: [0, 0, 0],
           blockSize: 0.5,
+          chestHeightMetres: standingChestMetres(registry),
           clock: globalThis.primaryActionTest.session.sim.clock,
         })();
         const root = document.createElement('section');
@@ -779,7 +792,7 @@ const verifyForwardButtonReplay = async (browserInstance, port, renderOverride) 
       if (!(light?.type === 'glowstick' && torch?.type === 'flashlight')) {
         throw new Error('The held-choice fixture needs its kit glowstick and flashlight in hand');
       }
-      if (!torch.slots?.battery) {
+      if (!torch.slots?.consumable) {
         throw new Error('The held-choice fixture needs a fitted battery');
       }
       return { uid: light.uid, torchUid: torch.uid, start: r.session.sim.time };
@@ -793,7 +806,7 @@ const verifyForwardButtonReplay = async (browserInstance, port, renderOverride) 
       (uid) => globalThis.primaryActionTest.inventory.itemByUid(uid)?.on === true,
       fixture.uid,
     );
-    await chooseHeldAction(page, 'battery:unload');
+    await chooseHeldAction(page, 'consumable:unload');
     await waitForSimulation(
       page,
       ({ uid }) => {
@@ -805,7 +818,7 @@ const verifyForwardButtonReplay = async (browserInstance, port, renderOverride) 
         return {
           time: r.session.sim.time,
           paused: r.session.sim.paused,
-          reached: !torch.slots?.battery,
+          reached: !torch.slots?.consumable,
         };
       },
       { uid: fixture.torchUid },
@@ -825,6 +838,20 @@ const verifyForwardButtonReplay = async (browserInstance, port, renderOverride) 
         record: (line) => process.stdout.write(`${line}\n`),
       },
     );
+    const releaseCrouch = await holdAction(page, 'player.crouch-toggle');
+    await page.waitForFunction(() => globalThis.primaryActionTest.session.stanceTransition?.to === 'prone');
+    await releaseCrouch();
+    await page.waitForFunction(() => {
+      const { session } = globalThis.primaryActionTest;
+      return session.stance === 'prone' && session.stanceTransition === null;
+    });
+    await tapAction(page, 'player.crouch-toggle');
+    await page.waitForFunction(() => globalThis.primaryActionTest.session.stanceTransition?.from === 'prone');
+    await tapAction(page, 'player.crouch-toggle');
+    await page.waitForFunction(() => {
+      const { session } = globalThis.primaryActionTest;
+      return session.stance === 'standing' && session.stanceTransition === null;
+    });
     await dispatchPlayerCommand(page, 'debug.panel-toggle');
     const liveEndSnapshot = await page.evaluate(
       async ({ id, moduleUrl }) => {
@@ -840,7 +867,7 @@ const verifyForwardButtonReplay = async (browserInstance, port, renderOverride) 
     assert.equal(artifact.actions.filter(({ action }) => action === 'hand.use-forward').length, 1);
     assert.deepEqual(
       artifact.actions.filter(({ payload }) => payload?.kind === 'hand.action').map(({ payload }) => payload),
-      [{ kind: 'hand.action', itemUid: fixture.torchUid, actionId: 'battery:unload' }],
+      [{ kind: 'hand.action', itemUid: fixture.torchUid, actionId: 'consumable:unload' }],
       'the ring records its choice once, as the action it chose',
     );
     await importReplay(page, 'forward-button-replay.json', replayText);
@@ -855,7 +882,7 @@ const verifyForwardButtonReplay = async (browserInstance, port, renderOverride) 
       return {
         state: status.dataset.state,
         lightOn: r.inventory.itemByUid(uid)?.on,
-        torchLoaded: Boolean(r.inventory.itemByUid(torchUid)?.slots?.battery),
+        torchLoaded: Boolean(r.inventory.itemByUid(torchUid)?.slots?.consumable),
         endSnapshot: r.captureSnapshot(),
       };
     }, fixture);
@@ -1256,16 +1283,8 @@ const verifyAdsFireReplay = async (browserInstance, port, renderOverride) => {
       const r = globalThis.primaryActionTest;
       return r.session.leanAmount < 0 && Math.abs(r.engine.camera.rotation.z) > 1e-6;
     });
-    // The live lean is read after the restart, so the restart waits until the lean has stopped moving.
-    const leanSample = await page.evaluateHandle(() => ({ time: Number.NaN, lean: Number.NaN }));
-    await page.waitForFunction((last) => {
-      const { session } = globalThis.primaryActionTest;
-      const settled = session.sim.time > last.time && session.leanAmount === last.lean;
-      last.time = session.sim.time;
-      last.lean = session.leanAmount;
-      return settled;
-    }, leanSample);
-    await leanSample.dispose();
+    // Simulation time can advance between player ticks; equal samples do not prove the lean ramp has ended.
+    await page.waitForFunction(() => globalThis.primaryActionTest.session.leanAmount === -1);
     await restartInputRecording(page);
     const recordedLean = await page.evaluate(() => globalThis.primaryActionTest.session.leanAmount);
     const replayPreludeStart = await page.evaluate(() => globalThis.primaryActionTest.session.sim.time);
@@ -1469,6 +1488,134 @@ const verifyAdsFireReplay = async (browserInstance, port, renderOverride) => {
       globalThis.primaryActionTest.adsToggleObservations.find(({ replaying }) => replaying),
     );
     assert.deepEqual(recordedAdsToggle, { before: true, after: false, replaying: true, locked: false });
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await page.close();
+  }
+};
+
+/**
+ * Turns the player's look onto a placed piece's centre once its placement has settled.
+ * @param {Page} page
+ * @param {number} uid
+ */
+const aimAtPiece = async (page, uid) => {
+  await page.waitForFunction(() => !globalThis.primaryActionTest.queue.busy);
+  await page.evaluate((pieceUid) => {
+    const r = globalThis.primaryActionTest;
+    const piece = r.inventory.entities.byUid(pieceUid);
+    if (!piece) {
+      throw new Error('The furniture fixture is gone');
+    }
+    const { pos } = r.session.body;
+    const dx = piece.pos[0] + piece.size[0] / 2 - pos[0];
+    const dy = piece.pos[1] + piece.size[1] / 2 - (pos[1] + r.session.playerEyeHeightMetres / r.scale.blockSize);
+    const dz = piece.pos[2] + piece.size[2] / 2 - pos[2];
+    r.input.controls.yaw = Math.atan2(-dx, -dz);
+    r.input.controls.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+  }, uid);
+};
+
+/**
+ * A lone entry that starts picking waits in its ring, choosing it with the bar in hand is refused without entering
+ * picking, so the keys keep their play meaning. Fitting the bar frees the hands, so Board up then starts picking and
+ * the stop key leaves it, and the fitted bar is lifted through the door's ring.
+ * @type {StageCase}
+ */
+const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
+  const { page, pageErrors } = await openStagePage(browserInstance, flowViewport);
+  try {
+    await loadStartScreen(page, primaryActionUrl(port, renderOverride, liftBarRingMod, { seed: 73, radius: 64 }));
+    await enterLoadedWorld(page);
+    const fixture = await page.evaluate(() => {
+      const r = globalThis.primaryActionTest;
+      const barHand = /** @type {HandSide[]} */ (['left', 'right']).find(
+        (side) => r.inventory.hands[side]?.type === 'door_bar',
+      );
+      const doorDef = r.inventory.registry.furniture.get('wood_door');
+      if (!(barHand && doorDef)) {
+        throw new Error('The lift-bar fixture lacks its held bar or the wood door');
+      }
+      const floor = r.feet();
+      // Only the panel's faces: a bar sits on the side the player fits it from.
+      for (const dz of [2, -2, 3, -3]) {
+        const door = r.inventory.furnish({
+          type: doorDef.id,
+          fixed: true,
+          pos: [floor[0], floor[1], floor[2] + (dz < 0 ? dz + 1 - doorDef.size[2] : dz)],
+          size: doorDef.size,
+          facing: 'n',
+        });
+        if (door) {
+          return { barHand, doorUid: door.uid };
+        }
+      }
+      throw new Error('Could not place a door for the lift-bar regression');
+    });
+    // The use click lands where the pointer already rests, so its move cannot turn the locked look off the door.
+    await page.mouse.move(640, 450);
+    await aimAtPiece(page, fixture.doorUid);
+    const inputContext = () => page.evaluate(() => globalThis.primaryActionTest.keyboardInput.context().context);
+    const releaseBoardUp = await holdAction(page, 'world.interact');
+    try {
+      await waitForActionRing(page);
+      assert.equal(await inputContext(), 'play', 'a lone Board up entry starts no picking before it is chosen');
+      await pointActionMenu(page, 'board_up');
+    } finally {
+      await releaseBoardUp();
+    }
+    // Two drawn frames let a pick that did start reach the input context, so a play context here is no stale read.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await inputContext(), 'play', 'Board up refused for full hands starts no picking');
+    await page.mouse.click(640, 450);
+    await page.waitForFunction(
+      (uid) => globalThis.primaryActionTest.inventory.entities.byUid(uid)?.bar !== undefined,
+      fixture.doorUid,
+    );
+    // Free hands cannot make a barred door accept boarding: a denied choice must own no mode.
+    const releasePick = await holdAction(page, 'world.interact');
+    try {
+      await waitForActionRing(page);
+      await pointActionMenu(page, 'board_up');
+    } finally {
+      await releasePick();
+    }
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await inputContext(), 'play', 'Board up refused for the chosen barred door starts no picking');
+    const releaseLift = await holdAction(page, 'world.interact');
+    try {
+      await waitForActionRing(page);
+      await pointActionMenu(page, 'lift_bar');
+    } finally {
+      await releaseLift();
+    }
+    await page.waitForFunction(
+      ({ uid, hand }) => {
+        const { inventory } = globalThis.primaryActionTest;
+        return inventory.entities.byUid(uid)?.bar === undefined && inventory.hands[hand]?.type === 'door_bar';
+      },
+      { uid: fixture.doorUid, hand: fixture.barHand },
+    );
+    // Free the hands through input, then the now unbarred choice enters picking.
+    const releaseDrop = await holdAction(page, 'player.throw');
+    try {
+      await page.waitForFunction(() =>
+        Object.values(globalThis.primaryActionTest.inventory.hands).every((item) => !item),
+      );
+    } finally {
+      await releaseDrop();
+    }
+    await aimAtPiece(page, fixture.doorUid);
+    const releaseFreePick = await holdAction(page, 'world.interact');
+    try {
+      await waitForActionRing(page);
+      await pointActionMenu(page, 'board_up');
+    } finally {
+      await releaseFreePick();
+    }
+    await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'picking');
+    await pressAction(page, 'handling.stop');
+    await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'play');
     assert.deepEqual(pageErrors, []);
   } finally {
     await page.close();
@@ -1696,20 +1843,7 @@ const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
         }
         throw new Error('Could not place a door for the F tap regression');
       }, fixtureKind);
-      await page.waitForFunction(() => !globalThis.primaryActionTest.queue.busy);
-      await page.evaluate((uid) => {
-        const r = globalThis.primaryActionTest;
-        const door = r.inventory.entities.byUid(uid);
-        if (!door) {
-          throw new Error('The furniture fixture is gone');
-        }
-        const { pos } = r.session.body;
-        const dx = door.pos[0] + door.size[0] / 2 - pos[0];
-        const dy = door.pos[1] + door.size[1] / 2 - (pos[1] + r.session.playerEyeHeightMetres / r.scale.blockSize);
-        const dz = door.pos[2] + door.size[2] / 2 - pos[2];
-        r.input.controls.yaw = Math.atan2(-dx, -dz);
-        r.input.controls.pitch = Math.atan2(dy, Math.hypot(dx, dz));
-      }, fixtureUid);
+      await aimAtPiece(page, fixtureUid);
       return fixtureUid;
     };
     const doorUid = await aimFurnitureFixture('door');
@@ -2097,7 +2231,7 @@ try {
     }
     return { page, pageErrors };
   };
-  if (group === 'flow') {
+  if (group.startsWith('flow-')) {
     const { page, pageErrors } = await newFlowPage();
     await timePhase('initial-testHouse-boot', () =>
       loadStartScreen(page, primaryActionUrl(port, renderOverride, debugHouseMod, { seed: 73, radius: 64 })),
@@ -2109,6 +2243,15 @@ try {
       'selecting Left does not construct an actor',
     );
     await timePhase('initial-testHouse-start', () => enterLoadedWorld(page));
+    await page.waitForFunction(async () => {
+      const { session, frames } = globalThis.primaryActionTest;
+      if (!session.body.onGround) {
+        return false;
+      }
+      const [, height] = session.body.pos;
+      await new Promise((done) => requestAnimationFrame(done));
+      return globalThis.primaryActionTest.frames > frames && session.body.onGround && session.body.pos[1] === height;
+    });
     // Phases whose statements share bindings with later code log their elapsed time here instead of wrapping.
     let segmentStart = performance.now();
     /** @param {string} phase */
@@ -2217,6 +2360,8 @@ try {
       await pressAction(page, 'ui.inventory-toggle');
       await page.waitForFunction(() => !globalThis.primaryActionTest.screen.isOpen);
     };
+    // biome-ignore format: The hand-only setup keeps its established contract body.
+    if (group === 'flow-hand-actions') {
     assert.equal(
       await page.evaluate(() => globalThis.primaryActionTest.engine.config.startId),
       debugHouseStart.id,
@@ -2251,16 +2396,7 @@ try {
       gestures: [{ trusted: true, actorExists: false }],
       creationHidden: true,
     });
-    // Spawn settling must finish before lean's unchanged-feet baseline is sampled.
-    await page.waitForFunction(async () => {
-      const { session, frames } = globalThis.primaryActionTest;
-      if (!session.body.onGround) {
-        return false;
-      }
-      const [, height] = session.body.pos;
-      await new Promise((done) => requestAnimationFrame(done));
-      return globalThis.primaryActionTest.frames > frames && session.body.onGround && session.body.pos[1] === height;
-    });
+    }
     // The kit's own items, by type in the order the start packed them, before any case moves them.
     const kit = await page.evaluate(() => {
       /** @type {Record<string, Item['uid'][]>} */
@@ -2279,6 +2415,8 @@ try {
       assert(uid !== undefined, `the flow kit packs ${type} #${index}`);
       return uid;
     };
+    // biome-ignore format: The hand-only cases keep their established linear contract body.
+    if (group === 'flow-hand-actions') {
     const leanFeet = await page.evaluate(() => [...globalThis.primaryActionTest.session.body.pos]);
     await page.keyboard.down('KeyQ');
     await page.waitForFunction(() => globalThis.primaryActionTest.session.leanAmount < 0);
@@ -2632,15 +2770,17 @@ try {
       const r = globalThis.primaryActionTest;
       return document.body.classList.contains('unconscious') && r.audio.isOutputMuted;
     });
-    const unconsciousPresentation = await page.evaluate(() => {
+    const unconsciousPresentation = await page.evaluate(async (lookPoseModule) => {
+      const { settledEyeMetres } = await import(lookPoseModule);
       const { audio, session } = globalThis.primaryActionTest;
+      const { registry } = session.inventory;
       return {
         black: document.body.classList.contains('unconscious'),
         muted: audio.isOutputMuted,
         eyeHeight: session.playerEyeHeightMetres,
-        proneHeight: session.sim.body.tuning.proneEyeHeightMetres,
+        proneHeight: settledEyeMetres(registry.figures.get('player'), registry.models, 'prone'),
       };
-    });
+    }, '/@stage/@skelly/engine/internal/core/playerLookPose.ts');
     assert.equal(unconsciousPresentation.black, true, 'unconscious presentation blacks out the view');
     assert.equal(unconsciousPresentation.muted, true, 'unconscious presentation mutes player audio');
     assert.equal(
@@ -2698,6 +2838,7 @@ try {
       return !(document.body.classList.contains('unconscious') || r.audio.isOutputMuted);
     });
 
+    }
     const nextFrame = async () => {
       const frame = await page.evaluate(() => globalThis.primaryActionTest.frames);
       await page.waitForFunction((before) => globalThis.primaryActionTest.frames > before, frame);
@@ -2708,7 +2849,7 @@ try {
       page.evaluate(() => {
         const r = globalThis.primaryActionTest;
         return {
-          stamina: r.session.sim.needs.stamina,
+          stamina: r.session.sim.body.exertion.amount,
           swings: [...r.swings],
           on: r.inventory.itemByUid(r.lightUid)?.on ?? false,
         };
@@ -2790,7 +2931,7 @@ try {
           const light = r.inventory.itemByUid(r.lightUid);
           const before = {
             swings: r.swings.length,
-            stamina: r.session.sim.needs.stamina,
+            stamina: r.session.sim.body.exertion.amount,
             lightOn: Boolean(light?.on),
           };
           r.clearNotice();
@@ -2810,7 +2951,7 @@ try {
           }
           const after = {
             swings: r.swings.length,
-            stamina: r.session.sim.needs.stamina,
+            stamina: r.session.sim.body.exertion.amount,
             lightOn: Boolean(light?.on),
           };
           const result = {
@@ -2850,8 +2991,10 @@ try {
       assert.equal(outcome.after.lightOn, outcome.before.lightOn, `${label}: does not activate the light`);
       assert.equal(outcome.actualReason, outcome.expectedReason, `${label}: uses the handling refusal`);
     };
-    if (renderMode === 'render-free') {
-      const before = await page.evaluate(() => ({
+    // biome-ignore format: The phase keeps its established linear contract body.
+    if (group === 'flow-hand-actions') {
+      if (renderMode === 'render-free') {
+        const before = await page.evaluate(() => ({
         time: globalThis.primaryActionTest.session.sim.time,
         feet: globalThis.primaryActionTest.feet(),
       }));
@@ -2873,12 +3016,12 @@ try {
       }));
       assert.equal(witness.renderer, false);
       assert.deepEqual(witness.requests, []);
-      assert.ok(
-        Math.hypot(witness.feet[0] - before.feet[0], witness.feet[2] - before.feet[2]) > 0,
-        'native input moves the actor',
-      );
-    }
-    // Gunshots attract shamblers; mortality is not the hand-action contract.
+        assert.ok(
+          Math.hypot(witness.feet[0] - before.feet[0], witness.feet[2] - before.feet[2]) > 0,
+          'native input moves the actor',
+        );
+      }
+      // Gunshots attract shamblers; mortality is not the hand-action contract.
     await pressAction(page, 'debug.god-toggle');
     assert.equal(await page.evaluate(() => globalThis.primaryActionTest.session.sim.godMode), true);
     await holdInHands({ dominant: kitItem('crowbar') });
@@ -2918,14 +3061,14 @@ try {
               def.readable ||
               def.book ||
               def.unpack ||
-              def.battery ||
+              def.consumable ||
               def.twoHanded ||
               def.wearable ||
               def.container ||
               def.ammo
             ),
         );
-        if (!(light?.light?.power && !light.twoHanded && tool?.weapon && !tool.twoHanded && inert)) {
+        if (!(light?.light && light.consumableSlot && !light.twoHanded && tool?.weapon && !tool.twoHanded && inert)) {
           throw new Error('Missing hand-action fixture capabilities');
         }
         r.types = {
@@ -2935,7 +3078,6 @@ try {
           inert: inert.id,
           gun: fit.gun,
           optic: fit.optic,
-          opticStation: fit.opticStation,
         };
       },
       {
@@ -3001,8 +3143,43 @@ try {
     assert.equal(roundTrip.restoredHand, 'left');
     await toggleLight('hand.use-off', false);
     endSegment('hand-action-cases');
-    await restartInputRecording(page);
-    const interactionHintsBeforeThrowStance = await page.evaluate(
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+    }
+    // biome-ignore format: The phase keeps its established linear contract body.
+    if (group === 'flow-throw-actions') {
+      // Gunshots attract shamblers; mortality is not the throw contract.
+      await pressAction(page, 'debug.god-toggle');
+      assert.equal(await page.evaluate(() => globalThis.primaryActionTest.session.sim.godMode), true);
+      await restartInputRecording(page);
+      const roles = await page.evaluate(() => {
+        const r = globalThis.primaryActionTest;
+        return { dominant: r.dominant, off: r.off };
+      });
+      await page.evaluate(
+        ({ fit, inertUid, lightUid, toolUid }) => {
+          const r = globalThis.primaryActionTest;
+          const inert = r.inventory.itemByUid(inertUid);
+          const light = r.inventory.itemByUid(lightUid);
+          const tool = r.inventory.itemByUid(toolUid);
+          const profile = tool && r.inventory.registry.items.get(tool.type)?.weapon?.melee.type;
+          if (!(inert && light && tool && profile)) {
+            throw new Error('The throw fixture needs inert, light and melee items');
+          }
+          r.types = {
+            light: light.type,
+            tool: tool.type,
+            profile,
+            inert: inert.type,
+            gun: fit.gun,
+            optic: fit.optic,
+          };
+          r.lightUid = lightUid;
+          r.swings = [];
+        },
+        { fit: scopeFit, inertUid: kitItem('rag'), lightUid: kitItem('flashlight'), toolUid: kitItem('crowbar') },
+      );
+      const interactionHintsBeforeThrowStance = await page.evaluate(
       () => globalThis.primaryActionTest.hudOptions.interaction,
     );
     await holdInHands({ dominant: kitItem('glowstick', 0), off: kitItem('glowstick', 1) });
@@ -3338,6 +3515,11 @@ try {
       body.advance(body.tuning.knockoutSimSeconds);
     });
     await page.waitForFunction(() => !globalThis.primaryActionTest.session.sim.body.unconscious);
+    // The knockout left the player prone; the throws below are aimed from standing.
+    for (const stance of ['crouching', 'standing']) {
+      await tapAction(page, 'player.crouch-toggle');
+      await page.waitForFunction((wanted) => globalThis.primaryActionTest.session.stance === wanted, stance);
+    }
     const cancelThrow = await mouseCharge(page);
     await page.mouse.down({ button: 'right' });
     await cancelThrow();
@@ -3859,45 +4041,154 @@ try {
     await pressAction(page, 'ui.inventory-toggle');
 
     endSegment('throw-cases');
-    // The fixture gun is the throw cases' loaded rifle. Its rear sight sits where the optic spans, so the player
-    // takes the sight off at the inventory screen before fitting the packed optic.
-    const scopedRifle = kitItem(scopeFit.gun);
-    await holdInHands({ dominant: scopedRifle, off: null });
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+    }
+    /**
+     * Under pointer lock the player clicks with the drawn menu cursor, which the game moves and presses for them.
+     * @param {string} selector
+     * @param {string} [text]
+     */
+    const clickThroughMenuCursor = async (selector, text) => {
+      const target = text === undefined ? page.locator(selector) : page.locator(selector, { hasText: text });
+      await target.waitFor({ state: 'visible', timeout: 5000 });
+      await target.scrollIntoViewIfNeeded();
+      const bounds = await target.boundingBox();
+      assert(bounds, `${selector} is laid out`);
+      const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+      const { x, y, canvasSelector } = await page.evaluate(() => ({
+        x: globalThis.primaryActionTest.input.cursorX,
+        y: globalThis.primaryActionTest.input.cursorY,
+        canvasSelector: document.querySelector('#view canvas') ? '#view canvas' : '#view',
+      }));
+      await page.evaluate(dispatchMenuPointerMove, {
+        canvasSelector,
+        movementX: point.x - x,
+        movementY: point.y - y,
+      });
+      await page.evaluate(dispatchMenuPointerClick, { canvasSelector });
+    };
+    // biome-ignore format: The phase keeps its established linear contract body.
+    if (group === 'flow-interaction-replay') {
+      // Gunshots attract shamblers; mortality is not the interaction contract.
+      await pressAction(page, 'debug.god-toggle');
+      assert.equal(await page.evaluate(() => globalThis.primaryActionTest.session.sim.godMode), true);
+      await restartInputRecording(page);
+      // The fresh fixture loads the rifle that the former throw flow left ready.
+      const scopedRifle = kitItem(scopeFit.gun);
+      const rifleFixture = { uid: scopedRifle, magazineUid: kitItem('magazine_stanag_20') };
+      await holdInHands({ dominant: scopedRifle, off: null });
+      await waitForSimulation(
+        page,
+        ({ uid, magazineUid }) => {
+          const r = globalThis.primaryActionTest;
+          return {
+            time: r.session.sim.time,
+            paused: r.session.sim.paused,
+            reached:
+              !(r.session.queue.busy || r.session.firearms.busy) &&
+              r.inventory.itemByUid(uid)?.slots?.magazine?.uid === magazineUid,
+            notice: r.getNotice(),
+          };
+        },
+        rifleFixture,
+        {
+          seconds: 10,
+          label: 'held reload fits the rifle magazine',
+          record: (line) => process.stderr.write(`${line}\n`),
+          hold: 'firearm.reload',
+        },
+      );
+      await tapAction(page, 'firearm.reload', { count: 2 });
+      await page.waitForFunction((uid) => {
+        const r = globalThis.primaryActionTest;
+        const { queue, firearms } = r.session;
+        return !(queue.busy || firearms.busy) && r.inventory.itemByUid(uid)?.firearm?.chamber === 'round';
+      }, scopedRifle);
+      // Remove occupied attachments until the optic has an offered fit. After fitting it, prove every removal
+      // conflicts with the optic by checking the removed attachment is no longer offered at its former station.
+      await holdInHands({ dominant: scopedRifle, off: null });
     await pressAction(page, 'ui.inventory-toggle');
     await page.waitForFunction(() => globalThis.primaryActionTest.screen.isOpen);
+    await page.waitForFunction(() => globalThis.primaryActionTest.screen.listedItems.length > 0);
     await selectListed(scopedRifle);
     const opticName = await page.evaluate(
       (type) => globalThis.primaryActionTest.inventory.registry.items.get(type)?.name,
       scopeFit.optic,
     );
     assert(opticName, 'the packed optic has a name to fit it by');
-    for (const { slot, fitted, option } of [
-      { slot: scopeFit.sightStation, fitted: null, option: undefined },
-      { slot: scopeFit.opticStation, fitted: kitItem(scopeFit.optic), option: opticName },
-    ]) {
-      await page
-        .locator(`[data-attachment-slot="${slot}"] button.inv-option`, option === undefined ? {} : { hasText: option })
-        .click();
+    let opticSlot;
+    /** @type {{ uid: number, slot: string }[]} */
+    const removedAttachments = [];
+    while (opticSlot === undefined) {
+      opticSlot = await page.evaluate((name) => {
+        const option = [...document.querySelectorAll('[data-attachment-slot] button.inv-option')].find(
+          (candidate) => candidate.textContent?.trim() === `Fit ${name}`,
+        );
+        return option?.closest('[data-attachment-slot]')?.getAttribute('data-attachment-slot') ?? undefined;
+      }, opticName);
+      if (opticSlot !== undefined) {
+        break;
+      }
+      const removableAttachment = await page.evaluate((uid) => {
+        const slot = [...document.querySelectorAll('[data-attachment-slot][data-occupied="true"]')]
+          .find((row) => row.querySelector('button.inv-option')?.textContent?.trim() === 'Remove')
+          ?.getAttribute('data-attachment-slot');
+        if (slot === null || slot === undefined) {
+          return;
+        }
+        const attachment = globalThis.primaryActionTest.inventory.itemByUid(uid)?.slots?.[slot];
+        return attachment ? { uid: attachment.uid, slot } : undefined;
+      }, scopedRifle);
+      assert(removableAttachment, 'a removable rifle attachment blocks the packed optic');
+      await clickThroughMenuCursor(`[data-attachment-slot="${removableAttachment.slot}"] button.inv-option`);
       await waitForSimulation(
         page,
-        ({ uid, station, stationItem }) => {
+        ({ uid, station }) => {
           const r = globalThis.primaryActionTest;
           return {
             time: r.session.sim.time,
             paused: r.session.sim.paused,
-            reached:
-              !r.session.queue.busy && (r.inventory.itemByUid(uid)?.slots?.[station]?.uid ?? null) === stationItem,
+            reached: !r.session.queue.busy && r.inventory.itemByUid(uid)?.slots?.[station] === undefined,
             notice: r.getNotice(),
           };
         },
-        { uid: scopedRifle, station: slot, stationItem: fitted },
+        { uid: scopedRifle, station: removableAttachment.slot },
         {
           seconds: 10,
-          label: `the player ${fitted === null ? 'empties' : 'fits'} rifle station ${slot}`,
+          label: 'the player removes the rifle attachment that blocks the packed optic',
           record: (line) => process.stderr.write(`${line}\n`),
         },
       );
+      removedAttachments.push(removableAttachment);
     }
+    await clickThroughMenuCursor(`[data-attachment-slot="${opticSlot}"] button.inv-option`, opticName);
+    await waitForSimulation(
+      page,
+      ({ uid, station, opticUid }) => {
+        const r = globalThis.primaryActionTest;
+        return {
+          time: r.session.sim.time,
+          paused: r.session.sim.paused,
+          reached: !r.session.queue.busy && r.inventory.itemByUid(uid)?.slots?.[station]?.uid === opticUid,
+          notice: r.getNotice(),
+        };
+      },
+      { uid: scopedRifle, station: opticSlot, opticUid: kitItem(scopeFit.optic) },
+      {
+        seconds: 10,
+        label: 'the player fits the packed optic into its available rifle station',
+        record: (line) => process.stderr.write(`${line}\n`),
+      },
+    );
+    const offeredRemovedAttachments = await page.evaluate(
+      ({ uid, removed }) =>
+        removed.filter(({ uid: attachmentUid, slot }) =>
+          globalThis.primaryActionTest.session.firearmAttachments.offers(uid, slot).some(({ item }) => item.uid === attachmentUid),
+        ),
+      { uid: scopedRifle, removed: removedAttachments },
+    );
+    assert.deepEqual(offeredRemovedAttachments, [], 'the fitted optic refuses every attachment the flow removed');
     await pressAction(page, 'ui.inventory-toggle');
     await page.waitForFunction(() => !globalThis.primaryActionTest.screen.isOpen);
     const firearm = await page.evaluate(
@@ -4396,6 +4687,9 @@ try {
     await page.evaluate(() => globalThis.primaryActionTest.session.sim.actions.cancel());
 
     endSegment('prying-case');
+    }
+    // biome-ignore format: The replay edge cases retain their independent page contracts.
+    if (group === 'flow-replay-edge-cases') {
     const lockedDoorStart = performance.now();
     const { page: lockedPage } = await openStagePage(stageBrowser, flowViewport);
     try {
@@ -4574,7 +4868,14 @@ try {
       await lockedPage.close();
       logPhase('locked-door-input-case', lockedDoorStart);
     }
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+    // Keep door-input cases together so the motion/fire replay step has room.
+    await timePhase('lift-bar-ring-case', () => verifyLiftBarRing(stageBrowser, port, renderOverride));
+    }
 
+    // biome-ignore format: The interaction replay flow retains its established linear contract body.
+    if (group === 'flow-interaction-replay') {
     segmentStart = performance.now();
     await holdInHands({ dominant: null, off: null });
     await holdInHands({ dominant: kitItem('rag') });
@@ -4659,6 +4960,39 @@ try {
     /** @param {string} action */
     const command = (action) => dispatchPlayerCommand(page, action);
     endSegment('treatment-case');
+    const recordedThrow = { dominantUid: kitItem('revolver_357'), offUid: kitItem('glowstick', 0) };
+    await holdInHands({ dominant: recordedThrow.dominantUid, off: recordedThrow.offUid });
+    await tapAction(page, 'player.throw');
+    await page.waitForFunction(() => globalThis.primaryActionTest.isThrowingStance());
+    const releaseDrop = await holdAction(page, 'player.throw');
+    await page.waitForFunction((uid) => {
+      const r = globalThis.primaryActionTest;
+      const item = r.inventory.itemByUid(uid);
+      return item !== undefined && r.inventory.locate(item)?.kind === 'pile';
+    }, recordedThrow.offUid);
+    await releaseDrop();
+    const releaseRecordedThrow = await mouseCharge(page);
+    await page.waitForFunction(() => globalThis.primaryActionTest.isChargingItemThrow());
+    const chargeStart = await page.evaluate(() => globalThis.primaryActionTest.session.sim.time);
+    await waitForSimulation(
+      page,
+      throwChargeSample,
+      { start: chargeStart, seconds: 1 },
+      {
+        seconds: 1.1,
+        label: 'recorded replay throw reaches its minimum charge',
+        record: (line) => process.stderr.write(`${line}\n`),
+        stop: releaseRecordedThrow,
+      },
+    );
+    await page.waitForFunction((uids) => {
+      const r = globalThis.primaryActionTest;
+      return Object.values(uids).every((uid) => {
+        const item = r.inventory.itemByUid(uid);
+        return item !== undefined && r.inventory.locate(item)?.kind === 'pile';
+      });
+    }, recordedThrow);
+    await page.waitForFunction(() => !globalThis.primaryActionTest.isThrowingStance());
     await command('debug.panel-toggle');
     await command('debug.input-replay-export');
     const replayText = await exportedReplayText(page, 'Replay export');
@@ -4680,6 +5014,9 @@ try {
 
     assert.deepEqual(pageErrors, []);
     await page.close();
+    }
+    // biome-ignore format: The retained-cast page is an independent replay edge-case contract.
+    if (group === 'flow-replay-edge-cases') {
     await timePhase('retained-cast-case', async () => {
       const { page: castPage, pageErrors: castErrors } = await newFlowPage();
       try {
@@ -4814,6 +5151,7 @@ try {
         await castPage.close();
       }
     });
+    }
   } else if (group === 'replay-divergence') {
     const { page, pageErrors } = await newFlowPage();
     /** @param {string} action */

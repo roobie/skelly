@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import type { Registry } from '@skelly/engine/content';
 import type { CityPlan } from '@skelly/engine/internal/core/cityPlan.ts';
+import { subtreeItems } from '@skelly/engine/internal/core/itemTree.ts';
 import { ladderOutward } from '@skelly/engine/internal/core/ladders.ts';
 import { scenarioCertificate } from '@skelly/engine/internal/core/scenarioCertificate.ts';
 import type { CityScenarioDef } from '@skelly/engine/internal/core/schema.ts';
@@ -289,8 +290,22 @@ export const traverseScenario = (site: CitySite, profile: CityScenarioDef, scale
       session.search(holder);
       until(() => holder.searched, Math.ceil((session.queue.remaining + 1) * 60));
     }
-    const stock = holder ? (holder.pockets ?? []).flat() : (session.inventory.pileAt(seal.key)?.items ?? []);
-    return stock.find(({ item }) => registry.items.get(item.type)?.key)?.item;
+    const dead = seal.held ? session.inventory.authoredBodyAt(seal.key as Vec3) : undefined;
+    if (dead) {
+      session.searchDeadBody(dead.id);
+      until(() => dead.searched, Math.ceil((session.queue.remaining + 1) * 60));
+    }
+    const roots = (() => {
+      if (holder) {
+        return (holder.pockets ?? []).flat().map(({ item }) => item);
+      }
+      if (dead) {
+        return [...Object.values(dead.worn), ...dead.carry];
+      }
+      return (session.inventory.pileAt(seal.key)?.items ?? []).map(({ item }) => item);
+    })();
+    const stock = roots.flatMap((item) => (item ? [...subtreeItems(item)] : []));
+    return stock.find((item) => registry.items.get(item.type)?.key);
   };
   const completed: typeof connections = [];
   let position: Readonly<Vec3> = plan.portal!.upper;

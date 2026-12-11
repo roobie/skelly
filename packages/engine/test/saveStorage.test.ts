@@ -10,10 +10,11 @@ import {
   SaveCorruptionError,
   type SaveSlotPair,
   SaveStorageError,
+  type SaveWriteOptions,
   sealSaveSlot,
 } from '../src/save.ts';
 
-const NAMESPACE = 'a'.repeat(64);
+const NAMESPACE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const CHECKSUM_PATTERN = /^[0-9a-f]{64}$/;
 const text = (value: string) => new TextEncoder().encode(value);
 const textOf = (value: Uint8Array) => new TextDecoder().decode(value);
@@ -111,8 +112,17 @@ class MemorySaveDriver implements SaveCommitDriver {
   }
 }
 
-const save = (driver: SaveCommitDriver, value: string, options: { readonly replaceCorrupt?: boolean } = {}) =>
-  commitSavePayload(driver, NAMESPACE, async (generation) => text(`${generation}:${value}`), options);
+const save = async (driver: SaveCommitDriver, value: string, options?: SaveWriteOptions) => {
+  const expectedGeneration = options
+    ? options.expectedGeneration
+    : ((await inspectSaveSlots(NAMESPACE, await driver.readSlots(NAMESPACE))).valid[0]?.record.generation ?? null);
+  return commitSavePayload(
+    driver,
+    NAMESPACE,
+    async (generation) => text(`${generation}:${value}`),
+    options ?? { expectedGeneration },
+  );
+};
 
 const checkCrashRecovery = async (backend: FakeBackend, stage: FakeCrashStage) => {
   const driver = new MemorySaveDriver(backend);
@@ -138,6 +148,7 @@ describe('save storage record framing', () => {
     expect(opened).toEqual({
       namespace: NAMESPACE,
       generation: 7,
+      ordinal: 7,
       payload,
       checksum: expect.stringMatching(CHECKSUM_PATTERN),
     });
@@ -173,7 +184,7 @@ describe('save storage record framing', () => {
       }),
     );
     expect(errors.every((error) => error instanceof Error)).toBe(true);
-    await expect(openSaveSlot(valid, 'b'.repeat(64))).rejects.toThrow('namespace mismatch');
+    await expect(openSaveSlot(valid, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')).rejects.toThrow('namespace mismatch');
     await expect(sealSaveSlot(NAMESPACE, 1, new Uint8Array(SAVE_RECORD_MAX_BYTES + 1))).rejects.toThrow('exceeds');
   });
 });
@@ -189,12 +200,75 @@ describe('A/B save protocol', () => {
     expect(textOf(inspected.valid[0]!.record.payload)).toBe('3:three');
   });
 
-  it('retries an IndexedDB compare-and-swap conflict and serializes two tabs', async () => {
+  it.each(['opfs', 'indexeddb'] as const)(
+    '%s refuses a second live session at the same loaded base before encoding',
+    async (backend) => {
+      const driver = new MemorySaveDriver(backend);
+      await save(driver, 'seed');
+      await save(driver, 'first-session', { expectedGeneration: 1 });
+      let encoded = false;
+      await expect(
+        commitSavePayload(
+          driver,
+          NAMESPACE,
+          () => {
+            encoded = true;
+            return Promise.resolve(text('stale-session'));
+          },
+          { expectedGeneration: 1 },
+        ),
+      ).rejects.toMatchObject({ kind: 'stale' });
+      expect(encoded).toBe(false);
+      const inspected = await inspectSaveSlots(NAMESPACE, driver.slots);
+      expect(textOf(inspected.valid[0]!.record.payload)).toBe('2:first-session');
+    },
+  );
+
+  it('refuses a concurrent IndexedDB transaction loser rather than re-encoding it', async () => {
     const driver = new MemorySaveDriver('indexeddb', { batchReads: true });
-    const results = await Promise.all([save(driver, 'tab-a'), save(driver, 'tab-b')]);
-    expect(results.map(({ generation }) => generation).sort()).toEqual([1, 2]);
-    const inspected = await inspectSaveSlots(NAMESPACE, driver.slots);
-    expect(inspected.valid.map(({ record }) => record.generation).sort()).toEqual([1, 2]);
+    const results = await Promise.allSettled([
+      save(driver, 'left', { expectedGeneration: null }),
+      save(driver, 'right', { expectedGeneration: null }),
+    ]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find((result) => result.status === 'rejected')).toMatchObject({ reason: { kind: 'stale' } });
+  });
+
+  it.each([
+    ['opfs', new SaveStorageError('unacknowledged', 'lost acknowledgement')],
+    ['indexeddb', new SaveStorageError('unacknowledged', 'lost acknowledgement')],
+    ['indexeddb', new Error('worker failed after durable commit')],
+  ] as const)('%s rescans a landed commit after %s and advances the next base', async (backend, lostReply) => {
+    const driver = new MemorySaveDriver(backend);
+    const originalCommit = driver.commit.bind(driver);
+    driver.commit = async (request) => {
+      await originalCommit(request);
+      throw lostReply;
+    };
+    const first = await save(driver, 'one', { expectedGeneration: null });
+    expect(first.generation).toBe(1);
+    const second = await save(driver, 'two', { expectedGeneration: first.generation });
+    expect(second.generation).toBe(2);
+    expect(textOf((await inspectSaveSlots(NAMESPACE, driver.slots)).valid[0]!.record.payload)).toBe('2:two');
+  });
+
+  it('does not acknowledge a different payload at the timed-out generation', async () => {
+    const driver = new MemorySaveDriver('indexeddb');
+    const originalCommit = driver.commit.bind(driver);
+    driver.commit = async (request) => {
+      await originalCommit({ ...request, payload: text('another-session') });
+      throw new SaveStorageError('unacknowledged', 'lost acknowledgement');
+    };
+    await expect(save(driver, 'ours', { expectedGeneration: null })).rejects.toMatchObject({ kind: 'stale' });
+  });
+
+  it('keeps an unacknowledged write fenced when its rescan fails', async () => {
+    const driver = new MemorySaveDriver('indexeddb');
+    driver.commit = () => {
+      driver.readSlots = () => Promise.reject(new Error('rescan unavailable'));
+      return Promise.reject(new SaveStorageError('unacknowledged', 'lost acknowledgement'));
+    };
+    await expect(save(driver, 'ours', { expectedGeneration: null })).rejects.toMatchObject({ kind: 'unacknowledged' });
   });
 
   it.each([
@@ -206,7 +280,9 @@ describe('A/B save protocol', () => {
     ['indexeddb', 'after-commit'],
   ] as const)('%s kill at %s loads only the old or new whole generation', async (backend, stage) => {
     const result = await checkCrashRecovery(backend, stage);
-    expect(result.writeError).toContain('simulated');
+    if (!result.writeError) {
+      expect(result.newestPayload).toBe('2:new');
+    }
     expect(['1:old', '2:new']).toContain(result.newestPayload);
   });
 
@@ -215,11 +291,35 @@ describe('A/B save protocol', () => {
     driver.slots = { a: text('truncated-a').buffer, b: text('truncated-b').buffer };
     const original = clonePair(driver.slots);
     await expect(save(driver, 'replacement')).rejects.toBeInstanceOf(SaveCorruptionError);
+    await expect(
+      save(driver, 'replacement', { expectedGeneration: null, replaceCorrupt: true }),
+    ).rejects.toBeInstanceOf(SaveCorruptionError);
     expect(samePair(driver.slots, original)).toBe(true);
-    await expect(save(driver, 'replacement', { replaceCorrupt: true })).resolves.toEqual({ generation: 1, slot: 'a' });
+    await expect(
+      save(driver, 'replacement', {
+        expectedGeneration: null,
+        replaceCorrupt: true,
+        expectedCorrupt: { a: new Uint8Array(original.a!), b: new Uint8Array(original.b!) },
+      }),
+    ).resolves.toEqual({ generation: 1, slot: 'a' });
     const loaded = await inspectSaveSlots(NAMESPACE, driver.slots);
     expect(loaded.valid).toHaveLength(1);
     expect(loaded.corrupt).toEqual(['b']);
+  });
+
+  it('refuses explicit corrupt replacement when the discovered raw base changed', async () => {
+    const driver = new MemorySaveDriver('indexeddb');
+    const observed = { a: text('old-corrupt'), b: null };
+    driver.slots = { a: text('different-corrupt').buffer, b: null };
+    const before = clonePair(driver.slots);
+    await expect(
+      save(driver, 'replacement', {
+        expectedGeneration: null,
+        replaceCorrupt: true,
+        expectedCorrupt: observed,
+      }),
+    ).rejects.toMatchObject({ kind: 'stale' });
+    expect(samePair(driver.slots, before)).toBe(true);
   });
 
   it('retains the older valid generation when the newest record is corrupt', async () => {

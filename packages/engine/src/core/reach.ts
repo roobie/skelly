@@ -8,22 +8,48 @@ import { dominantSide } from './character.ts';
 import type { ClockSettings } from './clock.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
+import type { DeadBody } from './deadBody.ts';
 import type { Inventory, Location, Pile } from './inventory.ts';
 import type { Item } from './items.ts';
 import { itemRoots, walkItemTree } from './itemTree.ts';
 import type { Body } from './physics.ts';
+import { settledEyeMetres } from './playerLookPose.ts';
+import { PLAYER_STANCES, type PlayerStance } from './playerStance.ts';
+import { playerTuning } from './playerTuning.ts';
 import { raycast, type SolidAt } from './raycast.ts';
 import type { InventoryTuningDef } from './schema.ts';
 import { shutAway } from './vehicleInstances.ts';
+import { VehicleParts } from './vehicleParts.ts';
 
 /** The reach distances, in metres; required core content guarantees the row. */
 export const reachTuning = (registry: Registry): InventoryTuningDef => claimed(registry.inventory, 'player')!;
+
+/**
+ * The chest each stance holds above the feet: a fixed fraction of the eye the figure holds settled in that stance, so
+ * the chest follows the stance poses the game's eye is posed from. Only the stance places it; look, lean and sights
+ * move the posed eye but never the chest (`packages/deadvox/DESIGN.md`, "Crouching and lying prone").
+ */
+export const stanceChests = (registry: Registry): Readonly<Record<PlayerStance, number>> => {
+  const { chestEyeFraction } = playerTuning(registry);
+  const figure = claimed(registry.figures, 'player')!;
+  return Object.fromEntries(
+    PLAYER_STANCES.map((stance) => [stance, chestEyeFraction * settledEyeMetres(figure, registry.models, stance)]),
+  ) as Record<PlayerStance, number>;
+};
+
+/** A standing body's chest above its feet, for a reacher with no body of its own. */
+export const standingChestMetres = (registry: Registry): number => stanceChests(registry).standing;
 
 export interface ReachPlayer {
   readonly inventory: Inventory;
   /** Unrounded physics feet, in blocks. A getter may follow the live body. */
   readonly position: Vec3;
   readonly blockSize: number;
+  /**
+   * The chest above the feet, in metres, where every reach starts (`stanceChests`). A session's follows its
+   * stance and any stance change; a reacher with no body stands (`standingChestMetres`).
+   */
+  readonly chestHeightMetres: number;
   /** The session's clock; it turns handling seconds into the game seconds a craft plan states. */
   readonly clock: ClockSettings;
   /** Solid cells that stop an arm; absent is open ground. */
@@ -54,12 +80,17 @@ export interface ReachVehicleContainer {
 
 export interface ReachSnapshot {
   readonly player: ReachPlayer;
+  /** The chest every reach in the snapshot starts from (`reachOrigin`). */
   readonly origin: Vec3;
   readonly feet: Vec3;
   readonly entries: readonly ReachEntry[];
   readonly piles: readonly Pile[];
-  /** Includes unsearched furniture so callers can offer Search, never its contents. */
+  /**
+   * Pieces with pockets or power: unsearched furniture so callers can offer Search, never its contents, and every
+   * powered piece, whose instruments and cables a caller may show on its entry.
+   */
   readonly furniture: readonly BlockEntity[];
+  readonly deadBodies: readonly DeadBody[];
   /**
    * Fitted parts with a container on vehicles in reach, other than those closed away: their contents are entries, as
    * a bag's in a pile are, but the parts are not, since a fitted part never leaves by hand.
@@ -78,29 +109,31 @@ export interface ReachSnapshot {
 export const pileDistance = (position: Readonly<Vec3>, pile: Readonly<Vec3>, blockSize: number): number =>
   Math.hypot(pile[0] + 0.5 - position[0], pile[1] - position[1], pile[2] + 0.5 - position[2]) * blockSize;
 
-type ReachGeometry = Pick<ReachPlayer, 'inventory' | 'position' | 'blockSize' | 'obstacles'>;
+type ReachGeometry = Pick<ReachPlayer, 'inventory' | 'position' | 'blockSize' | 'obstacles' | 'chestHeightMetres'>;
 
-const chestOf = (player: ReachGeometry): Vec3 => [
+/** The chest over the feet, in blocks: every reach starts here, so a lowered body reaches from low down. */
+export const reachOrigin = (player: ReachGeometry): Vec3 => [
   player.position[0],
-  player.position[1] + reachTuning(player.inventory.registry).chestHeightMetres / player.blockSize,
+  player.position[1] + player.chestHeightMetres / player.blockSize,
   player.position[2],
 ];
 
 /** Chest to nearest point of the whole furniture box, not its anchor/centre. */
 export const furnitureDistance = (player: ReachPlayer, entity: BlockEntity): number =>
-  player.inventory.entities.distance(entity, chestOf(player)) * player.blockSize;
+  player.inventory.entities.distance(entity, reachOrigin(player)) * player.blockSize;
 
-type Box = readonly [low: Readonly<Vec3>, high: Readonly<Vec3>];
+export type Box = readonly [low: Readonly<Vec3>, high: Readonly<Vec3>];
 type BodyBox = Pick<Body, 'pos' | 'halfWidth' | 'height'>;
 
-const bodyBox = (body: BodyBox): Box => [
+/** A body's box: centred on its feet across, rising from them by its height. */
+export const bodyBox = (body: BodyBox): Box => [
   [body.pos[0] - body.halfWidth, body.pos[1], body.pos[2] - body.halfWidth],
   [body.pos[0] + body.halfWidth, body.pos[1] + body.height, body.pos[2] + body.halfWidth],
 ];
 
 /** Chest to nearest point of a body's box, as for furniture. */
 export const bodyDistance = (player: ReachPlayer, body: BodyBox): number => {
-  const chest = chestOf(player);
+  const chest = reachOrigin(player);
   const [low, high] = bodyBox(body);
   const gaps = chest.map((value, axis) => value - Math.min(Math.max(value, low[axis]!), high[axis]!));
   return Math.hypot(...gaps) * player.blockSize;
@@ -118,7 +151,7 @@ const clearLine = (
   target?: BlockEntity,
 ): boolean => {
   const { entities } = player.inventory;
-  const chest = chestOf(player);
+  const chest = reachOrigin(player);
   const blocked = (x: number, y: number, z: number): boolean => {
     const occupant = entities.at(x, y, z);
     if (!occupant) {
@@ -159,7 +192,7 @@ const lineInReach = (player: ReachGeometry, box: Box, target?: BlockEntity): boo
  * face lies one past its last cell, so the low end reaches a cell further.
  */
 const piecesInReach = (player: ReachPlayer): BlockEntity[] => {
-  const chest = chestOf(player);
+  const chest = reachOrigin(player);
   const limit = reachTuning(player.inventory.registry).reachMetres / player.blockSize;
   return player.inventory.entities.near(
     chest.map((value) => value - limit - 1) as Vec3,
@@ -175,15 +208,16 @@ export const pileInReach = (player: ReachGeometry, position: Readonly<Vec3>): bo
   pileDistance(player.position, position, player.blockSize) <= reachTuning(player.inventory.registry).reachMetres &&
   lineInReach(player, [position, position.map((value) => value + 1) as Vec3]);
 
-/** Chest to the nearest point of a terrain cell's box, along a clear line, as furniture is reached. */
-const cellInReach = (player: ReachGeometry, cell: Readonly<Vec3>): boolean => {
-  const chest = chestOf(player);
+const cellDistance = (player: ReachGeometry, cell: Readonly<Vec3>): number => {
+  const chest = reachOrigin(player);
   const gaps = chest.map((value, axis) => value - Math.min(Math.max(value, cell[axis]!), cell[axis]! + 1));
-  return (
-    Math.hypot(...gaps) * player.blockSize <= reachTuning(player.inventory.registry).reachMetres &&
-    lineInReach(player, [cell, cell.map((value) => value + 1) as Vec3])
-  );
+  return Math.hypot(...gaps) * player.blockSize;
 };
+
+/** Chest to the nearest point of a terrain cell's box, along a clear line, as furniture is reached. */
+const cellInReach = (player: ReachGeometry, cell: Readonly<Vec3>): boolean =>
+  cellDistance(player, cell) <= reachTuning(player.inventory.registry).reachMetres &&
+  lineInReach(player, [cell, cell.map((value) => value + 1) as Vec3]);
 
 /**
  * Chest to the nearest point of a vehicle's occupied part boxes (world metres), as furniture is measured: a car is
@@ -194,7 +228,7 @@ export const vehicleDistance = (player: ReachGeometry, boxes: readonly ModelBox[
   Math.min(...boxes.map((box) => boxDistanceMetres(player, box)));
 
 const boxDistanceMetres = (player: ReachGeometry, { min, max }: ModelBox): number => {
-  const chest = chestOf(player).map((value) => value * player.blockSize);
+  const chest = reachOrigin(player).map((value) => value * player.blockSize);
   return Math.hypot(...chest.map((value, axis) => value - Math.min(Math.max(value, min[axis]!), max[axis]!)));
 };
 
@@ -227,57 +261,79 @@ export const bodyInReach = (player: ReachPlayer, body: BodyBox): boolean =>
   bodyDistance(player, body) <= reachTuning(player.inventory.registry).reachMetres &&
   lineInReach(player, bodyBox(body));
 
+/** The world's one projection of its vehicle parts, which every reach and pick reads. */
+const vehiclePartsOf = ({ inventory, blockSize }: ReachGeometry): VehicleParts =>
+  VehicleParts.of(inventory.registry, inventory.vehicles, blockSize);
+
+/** One build judged by its parts where they stand, the policy the snapshot and the move validator share. */
+const buildInReach = (player: ReachGeometry, vehicleId: number): boolean =>
+  vehicleInReach(player, vehicleId, vehiclePartsOf(player).boxesOf(vehicleId));
+
 /** Wire the existing move validator to this same live core policy. */
-export const bindReach = (
-  player: ReachPlayer,
-  vehicleParts?: { readonly boxesOf: (vehicleId: number) => readonly ModelBox[] },
-): (() => ReachSnapshot) => {
+export const bindReach = (player: ReachPlayer): (() => ReachSnapshot) => {
   player.inventory.canReach = (position) => pileInReach(player, position);
   player.inventory.canReachEntity = (entity) => furnitureInReach(player, entity);
+  player.inventory.canReachDeadBody = (body) =>
+    bodyInReach(player, player.inventory.deadBodySearchBody(body, player.blockSize));
   player.inventory.canReachCell = (cell) => cellInReach(player, cell);
-  if (vehicleParts) {
-    player.inventory.canReachVehicle = (vehicleId) =>
-      vehicleInReach(player, vehicleId, vehicleParts.boxesOf(vehicleId));
-  }
+  player.inventory.cellDistance = (cell) => cellDistance(player, cell);
+  player.inventory.canReachVehicle = (vehicleId) => buildInReach(player, vehicleId);
   player.inventory.actorPosition = () => player.position;
   return () => reach(player);
 };
 
-const reachableVehicleContainers = (inventory: Inventory): ReachVehicleContainer[] =>
-  [...inventory.vehicles.records].flatMap(([vehicleId, vehicle]) =>
-    inventory.canReachVehicle(vehicleId)
-      ? vehicle.fittings
-          .filter(({ id, item }) => item.pockets !== undefined && !shutAway(vehicle, id))
-          .map(({ id, item }) => ({ vehicleId, fittingId: id, item }))
-      : [],
-  );
+/**
+ * Reach is bounded, so only the builds whose bounds meet the box around its limit are measured; a build in reach has
+ * a box within the limit of the chest, and so bounds that meet that box.
+ */
+const reachableVehicleContainers = (player: ReachPlayer): ReachVehicleContainer[] => {
+  const { inventory, blockSize } = player;
+  const parts = vehiclePartsOf(player);
+  const chest = reachOrigin(player).map((value) => value * blockSize);
+  const limit = reachTuning(inventory.registry).reachMetres;
+  return parts
+    .near(chest.map((value) => value - limit) as Vec3, chest.map((value) => value + limit) as Vec3)
+    .flatMap((vehicleId) => {
+      const vehicle = inventory.vehicles.get(vehicleId)!;
+      return buildInReach(player, vehicleId)
+        ? vehicle.fittings
+            .filter(({ id, item }) => item.pockets !== undefined && !shutAway(vehicle, id))
+            .map(({ id, item }) => ({ vehicleId, fittingId: id, item }))
+        : [];
+    });
+};
 
 interface Cached {
   inventoryVersion: number;
   entityVersion: number;
-  vehicleVersion: number;
+  /** Moves with every change of a build, a moving build's step among them, which carries it into reach or out. */
+  vehicleRevision: number;
   obstacleVersion: number | undefined;
   blockSize: number;
+  /** Piles are measured from the feet, not the chest, so the feet are a key of their own. */
+  position: Vec3;
   snapshot: ReachSnapshot;
 }
 const snapshots = new WeakMap<ReachPlayer, Cached>();
 
 /**
- * Derived accessible item tree. Cache keys cover origin, scale, topology/search
+ * Derived accessible item tree. Cache keys cover feet and chest, scale, topology/search
  * and scalar state (Inventory.version). Options are derived afresh from it;
  * commands must revalidate against the live policy, not authorize from this view.
  */
 export const reach = (player: ReachPlayer): ReachSnapshot => {
   const { inventory, position, blockSize } = player;
+  const origin = reachOrigin(player);
   const previous = snapshots.get(player);
   if (
     previous &&
     previous.inventoryVersion === inventory.version &&
     previous.entityVersion === inventory.entities.version &&
-    previous.vehicleVersion === inventory.vehicles.version &&
+    previous.vehicleRevision === inventory.vehicles.revision &&
     previous.obstacleVersion === player.obstacles?.version &&
     previous.blockSize === blockSize &&
-    previous.snapshot.origin.every((value, axis) => value === position[axis])
+    previous.position.every((value, axis) => value === position[axis]) &&
+    previous.snapshot.origin.every((value, axis) => value === origin[axis])
   ) {
     return previous.snapshot;
   }
@@ -289,15 +345,17 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
   const furniture = nearby
     .filter(
       (entity) =>
-        (entity.pockets !== undefined || inventory.entities.defOf(entity).power?.instruments !== undefined) &&
+        (entity.pockets !== undefined || inventory.entities.defOf(entity).power !== undefined) &&
         furnitureInReach(player, entity),
     )
     .sort((a, b) => furnitureDistance(player, a) - furnitureDistance(player, b));
-  const vehicleContainers = reachableVehicleContainers(inventory);
+  const deadBodies = [...inventory.deadBodies.values()].filter((body) => inventory.canReachDeadBody(body));
+  const vehicleContainers = reachableVehicleContainers(player);
   const entries: ReachEntry[] = [];
   const roots = itemRoots<Item, Pile, BlockEntity>({
     hands: inventory.hands,
     worn: inventory.worn,
+    bodies: deadBodies.filter((body) => body.searched).map((body) => [body.id, body] as const),
     piles,
     entities: furniture.filter((entity) => entity.searched),
     vehicles: vehicleContainers.map(({ vehicleId, fittingId, item }) => [
@@ -312,6 +370,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
       location.kind === 'pieceWork' ||
       location.kind === 'slot' ||
       location.kind === 'housing' ||
+      location.kind === 'cable' ||
       (location.kind === 'furniture' && location.entity.charging?.batteryUid === item.uid)
     ) {
       continue;
@@ -333,8 +392,9 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
         furnitureDistance(player, a.entity) - furnitureDistance(player, b.entity) || a.entity.uid - b.entity.uid,
     );
   const snapshot: ReachSnapshot = {
+    deadBodies,
     player,
-    origin: [position[0], position[1], position[2]],
+    origin,
     feet: [Math.floor(position[0]), Math.floor(position[1] + 0.01), Math.floor(position[2])],
     entries,
     piles,
@@ -345,9 +405,10 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
   snapshots.set(player, {
     inventoryVersion: inventory.version,
     entityVersion: inventory.entities.version,
-    vehicleVersion: inventory.vehicles.version,
+    vehicleRevision: inventory.vehicles.revision,
     obstacleVersion: player.obstacles?.version,
     blockSize,
+    position: [position[0], position[1], position[2]],
     snapshot,
   });
   return snapshot;

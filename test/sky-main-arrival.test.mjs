@@ -1,142 +1,58 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import process from 'node:process';
 import { it } from 'node:test';
 import {
-  adaptMainArmParts,
-  baseOnlyWorkspacePlugin,
+  arrivalHooks,
+  assertServedFromBase,
+  hookTransform,
   mainArrivalGit,
-  mainOverlayPath,
-  mainOverlaySources,
-  mainSourceOverlays,
-  overlayBoundaryGaps,
-  removedExports,
-  removedModuleExports,
   workspaceDirectory,
 } from '../packages/deadvox/test/browser/sky-main-arrival.mjs';
-import { compareCodeUnits } from '../packages/engine/src/core/codeUnitOrder.ts';
 
 /** @typedef {import('../packages/deadvox/test/browser/sky-main-arrival.mjs').Git} Git */
 
-const { createServer } = createRequire(new URL('../packages/deadvox/package.json', import.meta.url))('vite');
+const ANCHOR_COUNT = /occurs 0 times|occurs 2 times/;
+const RECORDS_ARRIVAL = /globalThis\.mainArrival\./;
 
-it('main startup keeps terrain construction on one revision while retaining unrelated branch core owners', () => {
-  const terrainBoundary = new Set([
-    'engine:core/authoredSite.ts',
-    'engine:core/citySite.ts',
-    'engine:core/forest.ts',
-    'engine:core/canonicalTerrain.ts',
-    'engine:game/weatheringTestSite.ts',
-  ]);
-  for (const key of [
-    'engine:game/worldSetup.ts',
-    'engine:game/streamer.ts',
-    'engine:game/terrainJobs.ts',
-    'engine:game/terrainProtocol.ts',
-    ...terrainBoundary,
+it('each arrival hook records its time just before its anchor, and refuses a base without exactly one anchor', () => {
+  assert.ok(Object.keys(arrivalHooks).length > 0, 'the reference hooks its timing points');
+  for (const hook of Object.values(arrivalHooks)) {
+    const transform = hookTransform(hook);
+    assert.equal(transform(`head\n${hook.anchor}\ntail`), `head\n${hook.insert}${hook.anchor}\ntail`);
+    assert.match(hook.insert, RECORDS_ARRIVAL);
+    assert.throws(() => transform('head\ntail'), ANCHOR_COUNT);
+    assert.throws(() => transform(`${hook.anchor}\n${hook.anchor}`), ANCHOR_COUNT);
+  }
+});
+
+const NOTHING_SERVED = /served no module/;
+const OUTSIDE_BASE = /outside the base tree/;
+
+it('the reference accepts only modules of the base tree, its dependencies and virtual ids, and refuses an empty run', () => {
+  const trees = { base: '/scratch/main-reference-x', branch: '/work/skelly' };
+  const passes = [
+    '/scratch/main-reference-x/packages/engine/src/game/streamer.ts',
+    '/scratch/main-reference-x/packages/presentation/src/worker/mesh.worker.ts?worker_file&type=module',
+    '/scratch/main-reference-x/node_modules/three/build/three.module.js',
+    '/scratch/main-reference-x/packages/deadvox/node_modules/.vite/deps/three.js?v=1',
+    '\0virtual:skelly-mods',
+    'virtual:pack-defines',
+  ];
+  assert.doesNotThrow(() => assertServedFromBase(trees, new Set(passes)));
+  for (const stray of [
+    '/work/skelly/packages/engine/src/game/streamer.ts',
+    '/work/skelly/node_modules/three/build/three.module.js',
+    '/scratch/main-reference-xy/packages/engine/src/core/site.ts',
+    '\0/work/skelly/packages/engine/src/core/site.ts',
+    '\0wrapped:/work/skelly/packages/engine/src/core/site.ts',
   ]) {
-    assert.ok(mainSourceOverlays.includes(key), `${key} must share main's terrain construction contract`);
+    assert.throws(() => assertServedFromBase(trees, new Set([...passes, stray])), OUTSIDE_BASE, stray);
   }
-  for (const key of mainSourceOverlays) {
-    const separator = key.indexOf(':');
-    assert.ok(separator > 0 && !key.slice(separator + 1).startsWith('/'), `${key} is not a package-qualified src path`);
-    assert.ok(
-      !key.slice(separator + 1).startsWith('core/') || terrainBoundary.has(key),
-      `${key} takes an unrelated branch core owner`,
-    );
-  }
-});
-
-it('main overlays keep play, view and their presentation constructor contracts on the same revision', () => {
-  assert.ok(mainSourceOverlays.includes('deadvox:debug/build.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:presentation/play.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:render/playView.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:render/lightPool.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:render/fixtureReach.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:render/playerFigure.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:render/hands.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:render/heldPresentation.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:render/heldDisplay.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:render/acidEffects.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:render/gore.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:render/mobActors.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:render/heightFog.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:render/sky.ts'));
-  assert.ok(mainSourceOverlays.includes('deadvox:bench/post.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:presentation/damageFeedback.ts'));
-  assert.ok(mainSourceOverlays.includes('presentation:presentation/painCue.ts'));
-});
-
-it('main play overlays keep the entire UI boundary on the base even when export names survive signature changes', () => {
-  const basePaths = new Map([
-    [
-      'presentation',
-      new Set(['ui.ts', 'ui/options.ts', 'ui/nested/readout.ts', 'ui/style.css', 'presentation/play.ts']),
-    ],
-    ['engine', new Set(['core/rules.ts', 'game/unrelated.ts'])],
-  ]);
-  const sources = mainOverlaySources(basePaths);
-  assert.ok(sources.includes('presentation:ui.ts'));
-  assert.ok(sources.includes('presentation:ui/options.ts'));
-  assert.ok(sources.includes('presentation:ui/nested/readout.ts'));
-  assert.ok(!sources.includes('engine:core/rules.ts'));
-  assert.ok(!sources.includes('engine:game/unrelated.ts'));
-  assert.ok(!sources.includes('presentation:ui/style.css'));
-});
-
-it('main figure arm reads follow the branch segments listing parts, and a base that already lists them is untouched', () => {
-  const single = `{ name: 'elbow', parts: [armRig.fore.part], pivot: armRig.fore.pivot },
-{ name: 'wrist', parts: [armRig.hand.part, armRig.fingers.part, armRig.thumb.part], pivot: armRig.hand.pivot }`;
-  assert.equal(
-    adaptMainArmParts(single),
-    `{ name: 'elbow', parts: armRig.fore.parts, pivot: armRig.fore.pivot },
-{ name: 'wrist', parts: [...armRig.hand.parts, ...armRig.fingers.parts, ...armRig.thumb.parts], pivot: armRig.hand.pivot }`,
-  );
-  const listed = adaptMainArmParts(single);
-  assert.equal(adaptMainArmParts(listed), listed);
-});
-
-it('main imports of an export the branch removed are found, and type-only or kept exports are not', () => {
-  const base = `export const kept = 1;
-export const dropped = () => 2;
-export async function droppedFn() {}
-export interface DroppedType {}
-export type DroppedAlias = number;
-const local = 3;
-export { local as renamed, type DroppedType as Listed };`;
-  const branch = `export const kept = 1;
-const dropped = () => 2;`;
-  assert.deepEqual(removedExports(base, branch).sort(compareCodeUnits), ['dropped', 'droppedFn', 'renamed']);
-  assert.deepEqual(removedExports(branch, base), []);
-});
-
-it('branch modules beside the overlays are refused a name the overlaid base copy lacks, until the overlay takes them too', () => {
-  const base = new Map([['render/figure.ts', 'export const SHOULDER = 1;\nexport interface Pose {}\n']]);
-  const branch = new Map([
-    ['render/figure.ts', 'export const SHOULDER = 1;\nexport const shoulderOf = () => 1;\n'],
-    [
-      'render/hands.ts',
-      "import {\n  SHOULDER,\n  shoulderOf as shoulder,\n} from './figure.ts';\nimport type { Pose } from './figure.ts';\n",
-    ],
-    [
-      'game/play.ts',
-      "import './style.css';\nimport { type Pose, SHOULDER } from '../render/figure.ts';\nimport { Group } from 'three';\n",
-    ],
-  ]);
-  assert.deepEqual(overlayBoundaryGaps(base, branch), [
-    { importer: 'render/hands.ts', module: 'render/figure.ts', names: ['shoulderOf'] },
-  ]);
-  base.set('render/hands.ts', "import { SHOULDER } from './figure.ts';\n");
-  assert.deepEqual(overlayBoundaryGaps(base, branch), []);
-  base.set('ui/errorReport.ts', 'export const existing = 1;\n');
-  branch.set('ui.ts', "export { feedbackUrl } from './ui/errorReport.ts';\n");
-  assert.deepEqual(overlayBoundaryGaps(base, branch), [
-    { importer: 'ui.ts', module: 'ui/errorReport.ts', names: ['feedbackUrl'] },
-  ]);
+  assert.throws(() => assertServedFromBase(trees, new Set()), NOTHING_SERVED);
 });
 
 const MISSING_WORKSPACE = /No workspace package named missing/;
@@ -219,114 +135,3 @@ function movedPackageHistory(repository, git) {
   write('package.json', { workspaces: ['other', 'packages/deadvox'] });
   return { base, branch: commit('move') };
 }
-
-it('main imports of an export the branch removed from a sibling package are found where each revision keeps it', () => {
-  const repository = mkdtempSync(join(tmpdir(), 'main-sibling-export-'));
-  // biome-ignore lint/style/noProcessEnv: a pre-push hook exports GIT_DIR and its kin, which would aim the fixture's commits at the pushing repository.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
-  /** @type {Git} */
-  const git = (args) => execFileSync('git', args, { cwd: repository, encoding: 'utf8', env }).trim();
-  /**
-   * @param {string} path
-   * @param {string} text
-   */
-  const write = (path, text) => {
-    mkdirSync(join(repository, path, '..'), { recursive: true });
-    writeFileSync(join(repository, path), text);
-  };
-  /** @param {string} message */
-  const commit = (message) => {
-    git(['add', '-A']);
-    git(['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', message]);
-    return git(['rev-parse', 'HEAD']);
-  };
-  try {
-    git(['init', '-q']);
-    write('package.json', JSON.stringify({ workspaces: ['game', 'mob'] }));
-    write('game/package.json', JSON.stringify({ name: 'deadvox' }));
-    write('mob/package.json', JSON.stringify({ name: 'mobgen' }));
-    write('mob/src/cut.ts', 'export const cut = 1;\nexport const PARTS = [];\n');
-    write('mob/src/kept.ts', 'export const kept = 1;\n');
-    const base = commit('base');
-    git(['mv', 'mob', 'packages-mobgen']);
-    write('package.json', JSON.stringify({ workspaces: ['game', 'packages-mobgen'] }));
-    write('packages-mobgen/src/cut.ts', 'export const cut = 1;\n');
-    commit('move and drop');
-    const { removedFrom, shimmed } = removedModuleExports(git, base);
-    const top = git(['rev-parse', '--show-toplevel']);
-    assert.deepEqual(removedFrom(join(top, 'packages-mobgen/src/cut.ts')), ['PARTS']);
-    assert.deepEqual(removedFrom(join(top, 'packages-mobgen/src/kept.ts')), []);
-    assert.deepEqual(shimmed(), { 'packages-mobgen/src/cut.ts': ['PARTS'] });
-  } finally {
-    rmSync(repository, { recursive: true, force: true });
-  }
-});
-
-it('main reference restores deleted sibling dependencies while retaining branch modules after a workspace move', async () => {
-  const repository = mkdtempSync(join(tmpdir(), 'main-deleted-dependency-'));
-  // biome-ignore lint/style/noProcessEnv: fixture Git must never inherit a hook's repository bindings.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
-  /** @type {Git} */
-  const git = (args) => execFileSync('git', args, { cwd: repository, encoding: 'utf8', env }).trim();
-  /**
-   * @param {string} path
-   * @param {string} text
-   */
-  const write = (path, text) => {
-    mkdirSync(join(repository, path, '..'), { recursive: true });
-    writeFileSync(join(repository, path), text);
-  };
-  /** @param {string} message */
-  const commit = (message) => {
-    git(['add', '-A']);
-    git(['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', message]);
-    return git(['rev-parse', 'HEAD']);
-  };
-  let server;
-  try {
-    git(['init', '-q']);
-    write('package.json', JSON.stringify({ workspaces: ['game', 'mob'] }));
-    write('game/package.json', JSON.stringify({ name: 'deadvox' }));
-    write('mob/package.json', JSON.stringify({ name: 'mobgen' }));
-    write(
-      'mob/src/legacy.ts',
-      "import data from './data.json'; import { value } from './helper'; import { kept } from './kept'; export const result = data.value + value + kept;\n",
-    );
-    write('mob/src/data.json', JSON.stringify({ value: 7 }));
-    write('mob/src/helper/index.ts', 'export const value = 3;\n');
-    write('mob/src/kept.ts', 'export const kept = 100;\n');
-    const base = commit('base');
-    git(['mv', 'mob', 'packages-mobgen']);
-    git(['rm', '-rf', 'packages-mobgen/src/legacy.ts', 'packages-mobgen/src/data.json', 'packages-mobgen/src/helper']);
-    write('package.json', JSON.stringify({ workspaces: ['game', 'packages-mobgen'] }));
-    write('packages-mobgen/src/kept.ts', 'export const kept = 1;\n');
-    // A deleted same-stem alternative must not displace the retained branch module.
-    write('packages-mobgen/src/data.ts', 'export const value = 2;\n');
-    write(
-      'game/entry.ts',
-      "export { result } from '../packages-mobgen/src/legacy.ts'; export { value } from '../packages-mobgen/src/data';\n",
-    );
-    commit('move and delete');
-    server = await createServer({
-      root: join(repository, 'game'),
-      configFile: false,
-      server: { middlewareMode: true },
-      plugins: [baseOnlyWorkspacePlugin(removedModuleExports(git, base))],
-    });
-    const actual = await server.ssrLoadModule('/entry.ts');
-    assert.equal(actual.result, 11);
-    assert.equal(actual.value, 2);
-  } finally {
-    await server?.close();
-    rmSync(repository, { recursive: true, force: true });
-  }
-});
-
-it('main overlays accept the directory URL trailing separator and worker module query', () => {
-  const root = resolve('fixture-root');
-  const id = `${root}/src/worker/mesh.worker.ts?worker_file&type=module`;
-  for (const directory of [`${root}/src`, `${root}/src/`]) {
-    assert.equal(mainOverlayPath(new Map([['presentation', directory]]), id), 'presentation:worker/mesh.worker.ts');
-  }
-  assert.equal(mainOverlayPath(new Map([['presentation', `${root}/src`]]), resolve('unrelated/worker.ts')), null);
-});

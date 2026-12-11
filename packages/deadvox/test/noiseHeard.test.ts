@@ -18,15 +18,17 @@ import { makeScale, type Vec3, World } from '@skelly/engine/world';
 import type { Engine } from '@skelly/presentation/play';
 import { PerspectiveCamera } from 'three';
 import { expect, it } from 'vitest';
-import { spawnUnawareShambler } from '../src/debug/shamblerSpawning.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { bodyStrikeClass, withMeleeClasses } from './fixtures/bodyStrike.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { MobActorMeshes } from './mobActorsFixture.ts';
 import type { MoveIntent } from './playerFixture.ts';
+import { spawnUnawareShambler } from './shamblerSpawning.ts';
 
 const registry = baseRegistry();
+const woodBlowSounds = new Set(Object.values(registry.furnitureMaterials.get('wood')!.blowSounds));
 const actorFootstepEvents = new Set<SoundId | undefined>(
   [...registry.actors.values()].flatMap((actor) =>
     actor.footstepSound === undefined
@@ -35,12 +37,12 @@ const actorFootstepEvents = new Set<SoundId | undefined>(
   ),
 );
 
+const BLOCK_STRIKE = bodyStrikeClass('fixture_blow', { damage: 10 });
 const blockBlow: NonNullable<ActorDef['attack']>['moves'][number] = {
   id: 'fixture-blow',
   motion: 'swing',
   weight: 1,
-  damage: 10,
-  damageKind: 'blunt',
+  strike: BLOCK_STRIKE.id,
   hitRegions: [{ region: 'leftArm', weight: 1 }],
 };
 const shamblerDef = registry.actors.get('shambler')!;
@@ -51,7 +53,7 @@ const playerBody = registry.body.get('player')!;
  * so the first blow is stopped whole and the second can only be partly paid for.
  */
 const blockContent = {
-  ...registry,
+  ...withMeleeClasses(registry, BLOCK_STRIKE),
   combatPolicy: new Map(
     [...registry.combatPolicy].map(([id, policy]) => [
       id,
@@ -60,26 +62,22 @@ const blockContent = {
         melee: {
           ...policy.melee!,
           blockChanceMinimum: 1,
-          staminaPerAbsorbedPoint: (0.6 * playerBody.needs.spawn.stamina) / blockBlow.damage,
+          staminaPerAbsorbedPoint:
+            (0.6 * registry.pools.get(playerBody.resources.exertion)!.maximum) / BLOCK_STRIKE.body!.damage,
           // Skill moves neither the full-block chance nor the stamina cost, so both hold at any level.
           skills: { mitigation: policy.melee!.skills?.mitigation },
         },
       },
     ]),
   ),
-  body: new Map([
-    ...registry.body,
-    [
-      'player',
-      {
-        ...playerBody,
-        needs: {
-          ...playerBody.needs,
-          stamina: { ...playerBody.needs.stamina, recoverPerSimSecond: simRate(0.001) },
-        },
-      },
-    ],
-  ]),
+  pools: new Map(
+    [...registry.pools].map(([id, pool]) => [
+      id,
+      id === playerBody.resources.exertion
+        ? { ...pool, recovery: { clock: 'sim' as const, perSimSecond: simRate(0.001) } }
+        : pool,
+    ]),
+  ),
 };
 
 interface PlayedSound {
@@ -125,7 +123,7 @@ it('pairs emitted hearing stimuli with one positioned sound across movement, doo
     state: ScenarioState,
     rustlePositions: Map<string, Vec3[]>,
   ): Vec3 | undefined => {
-    if (sound.event.startsWith('door_')) {
+    if (sound.event.startsWith('door_') || woodBlowSounds.has(sound.event)) {
       return state.doorPosition!;
     }
     if (sound.event === 'furniture_scrape' || sound.event === 'furniture_drag') {
@@ -179,17 +177,22 @@ it('pairs emitted hearing stimuli with one positioned sound across movement, doo
         useDominant: () => {
           state.swingOrigin = session.chest();
           state.meleeStarted =
-            startPlayerMelee(session.playerCombat, session.sim.needs, {
-              origin: state.swingOrigin,
-              direction: [0, 0, -1],
-              weapon: FISTS_MELEE,
-              profile: 'fists',
-              twoHanded: false,
-              hands: {
-                right: session.inventory.hands.right?.uid ?? null,
-                left: session.inventory.hands.left?.uid ?? null,
+            startPlayerMelee(
+              session.playerCombat,
+              session.sim.needs,
+              {
+                origin: state.swingOrigin,
+                direction: [0, 0, -1],
+                weapon: FISTS_MELEE,
+                profile: 'fists',
+                twoHanded: false,
+                hands: {
+                  right: session.inventory.hands.right?.uid ?? null,
+                  left: session.inventory.hands.left?.uid ?? null,
+                },
               },
-            }) === 'started';
+              session.sim.body,
+            ) === 'started';
         },
       },
       audio: {
@@ -430,7 +433,13 @@ it('pairs emitted hearing stimuli with one positioned sound across movement, doo
     observe(
       scenario,
       'a strike on a closed door enters the noise path',
-      events.slice(strikeEvents).some((event) => event.kind === 'noise' && event.event === 'door_bash'),
+      events
+        .slice(strikeEvents)
+        .some(
+          (event) =>
+            event.kind === 'noise' &&
+            Object.values(registry.furnitureMaterials.get('wood')!.blowSounds).includes(event.event),
+        ),
     );
   };
 

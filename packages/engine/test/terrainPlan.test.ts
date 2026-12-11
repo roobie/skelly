@@ -28,11 +28,12 @@ const fixture = (): TerrainPlan => ({
         spawnMarginMetres: 0,
       },
       layout: { bounds: { x0: -10, x1: 10, z0: -10, z1: 10 }, ground: 0, terrain: [] },
-      protectedBuildings: [],
+      protectedOutlines: [],
       spawnPoints: [],
       lots: [],
       catalogue: undefined,
       tracks: [],
+      approaches: [],
     },
     data: {
       catalogue: undefined,

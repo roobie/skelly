@@ -14,6 +14,7 @@ import { BlockEntities, makeScale, type SolidAt, type Vec3, World } from '@skell
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { crushProof } from './pieceBlows.ts';
 import { type MoveIntent, PLAYER } from './playerFixture.ts';
 import { BASE_SENSE_TUNING } from './senseFixture.ts';
 
@@ -350,12 +351,11 @@ describe('ladders', () => {
   it('does not spend stamina when sprint is held on a ladder', () => {
     const runtime = houseWithLadder([-3, 1, 1]);
     grabAndClimbTo(runtime, LADDER_FOOT, 1.2);
-    const { needs } = runtime.session.sim;
-    const { stamina } = needs;
+    const stamina = runtime.session.sim.body.exertion.amount;
     runtime.set({ ...IDLE, forward: 1, sprint: true });
     runtime.advance(60);
     expect(runtime.session.sprinting).toBe(false);
-    expect(needs.stamina).toBeGreaterThanOrEqual(stamina);
+    expect(runtime.session.sim.body.exertion.amount).toBeGreaterThanOrEqual(stamina);
   });
 
   it('is not climbed by a shambler under a player on the roof', () => {
@@ -554,7 +554,7 @@ const houseWall = (): World => {
 };
 /** A sound downspout up the house's west wall, with the segment `worn` placed at `wear`, as worldgen places it. */
 const houseWithPipe = (worn?: { readonly y: number; readonly wear: number }, options: RuntimeOptions = {}) => {
-  const entities = new BlockEntities(registry);
+  const entities = new BlockEntities(options.content ?? registry);
   for (let y = 1; y < roofTop; y++) {
     const segment = entities.add({ type: downspout, pos: [-1, y, 0], size: pipeSize, facing: 'w' })!;
     if (y === worn?.y) {
@@ -640,6 +640,13 @@ describe('downspouts', () => {
     });
     expect(resumed.session.entities.at(-1, tornY, 0)).toBeUndefined();
     expect(resumed.session.entities.at(-1, tornY + 1, 0)).toBeDefined();
+  });
+
+  it('tears off an overloaded segment whatever its material resists, since the load decides the tear', () => {
+    const tornY = 5;
+    const runtime = houseWithPipe({ y: tornY, wear: 0.99 }, { content: crushProof(baseRegistry(), downspout) });
+    climbPipe(runtime);
+    expect(runtime.session.entities.at(-1, tornY, 0)).toBeUndefined();
   });
 
   it('tears off the lowest loaded segment of a sound pipe under a heavy pack', () => {

@@ -15,9 +15,10 @@ import {
   tuple,
   boolean as vBoolean,
 } from 'valibot';
+import { UnitQuatSchema } from './actors.ts';
 import { Degrees } from './layouts.ts';
 import { Point, UnitVector } from './models.ts';
-import { Color, Fraction, Id, NonNegative, Positive, PositiveRealSeconds } from './primitives.ts';
+import { Fraction, Id, NonNegative, Positive, PositiveRealSeconds } from './primitives.ts';
 
 /** A lowered stance's drawn pose, pivoting about the hip; `packages/deadvox/DESIGN.md`, "Crouching and lying prone". */
 const StancePoseSchema = strictObject({
@@ -55,8 +56,12 @@ export const FIGURE_LIMB_JOINTS: Readonly<Record<FigureLimb, FigureJoint>> = {
   rightLeg: 'rightHip',
 };
 
-/** An authored limb: its model and the model anchor that sits at, and turns about, its body joint. */
-const FigureLimbSchema = strictObject({ model: Id, joint: Id });
+/**
+ * An authored limb: its model and the model anchor that sits at, and turns about, its body joint. `turn`, in the body
+ * model's frame, is how the limb rests turned about that joint off the way its model hangs, as an arm swung clear of
+ * the trunk.
+ */
+const FigureLimbSchema = strictObject({ model: Id, joint: Id, turn: optional(UnitQuatSchema) });
 
 /** The arm model's segments, each a part the first-person view turns about its own joint; `packages/deadvox/DESIGN.md`, "Models". */
 export const ARM_SEGMENTS = ['upper', 'fore', 'hand', 'fingers', 'thumb'] as const;
@@ -66,8 +71,16 @@ export type ArmSegment = (typeof ARM_SEGMENTS)[number];
 /** One segment: the model's part, and the model anchor it turns about. */
 const SegmentSchema = strictObject({ part: Id, pivot: Id });
 
-/** One arm segment: the arm model's parts that turn together, and the model anchor they turn about. */
-const ArmSegmentSchema = strictObject({ parts: pipe(array(Id), minLength(1)), pivot: Id });
+/**
+ * One arm segment: its parts turn together about its pivot anchor. A segment drawn by a model of its own (`mount`)
+ * hangs that model's pivot anchor at the arm model's `anchor`, turned by `turn` in the arm model's frame; its parts and
+ * pivot are then that model's. The mount is authored on the right arm; the left mirrors it.
+ */
+const ArmSegmentSchema = strictObject({
+  parts: pipe(array(Id), minLength(1)),
+  pivot: Id,
+  mount: optional(strictObject({ model: Id, anchor: Id, turn: UnitQuatSchema })),
+});
 
 /** How a hand closes: the fingers curl at the knuckles; the thumb folds across the palm and in toward it. */
 const HandPoseSchema = strictObject({ fingersDegrees: Degrees, thumbAcrossDegrees: Degrees, thumbInDegrees: Degrees });
@@ -110,13 +123,23 @@ const ArmRigSchema = strictObject({
 
 export type ArmRigDef = InferOutput<typeof ArmRigSchema>;
 
-/** The leg model's segments below the thigh, each turned about its own joint as a stance bends the leg. */
-export const LEG_SEGMENTS = ['shin', 'foot'] as const;
+/** The arm segments drawn by a model of their own, each with that model's id. */
+export const mountedArmSegments = (rig: ArmRigDef): [ArmSegment, string][] =>
+  ARM_SEGMENTS.flatMap((segment): [ArmSegment, string][] => {
+    const { mount } = rig[segment];
+    return mount ? [[segment, mount.model]] : [];
+  });
+
+/**
+ * The leg model's segments below the thigh, each hung from the one before and turned about its own joint as a stance
+ * bends the leg.
+ */
+export const LEG_SEGMENTS = ['shin', 'foot', 'toes'] as const;
 
 export type LegSegment = (typeof LEG_SEGMENTS)[number];
 
 /** Both leg models' rig, from the hip down; the thigh is the rest of the model. */
-const LegRigSchema = strictObject({ shin: SegmentSchema, foot: SegmentSchema });
+const LegRigSchema = strictObject({ shin: SegmentSchema, foot: SegmentSchema, toes: SegmentSchema });
 
 export type HandPoseDef = InferOutput<typeof HandPoseSchema>;
 
@@ -150,6 +173,8 @@ const AdsViewBlendSchema = strictObject({
 
 import { capabilityField } from './capability.ts';
 
+const ClavicleJointSchema = strictObject({ anchor: Id, mirror: optional(vBoolean()) });
+
 export const FigureSchema = strictObject({
   id: Id,
   capability: capabilityField('figures'),
@@ -166,6 +191,14 @@ export const FigureSchema = strictObject({
     neck: SegmentSchema,
     head: SegmentSchema,
     eyes: tuple([Id, Id]),
+    /**
+     * The shoulder girdle, drawn apart from the trunk: its model hangs at each joint's anchor and turns with the spine.
+     * A joint that mirrors draws the model across its x, for a girdle modelled for the other side.
+     */
+    clavicle: strictObject({
+      model: Id,
+      joints: strictObject({ left: ClavicleJointSchema, right: ClavicleJointSchema }),
+    }),
   }),
   limbs: strictObject({
     leftArm: FigureLimbSchema,
@@ -183,6 +216,8 @@ export const FigureSchema = strictObject({
       pivot: optional(Id),
       at: tuple([number(), number(), number()]),
       turn: tuple([number(), number(), number()]),
+      /** Mirrors what hangs on the frame across its x, for a piece modelled for the right side worn on the left. */
+      mirror: optional(vBoolean()),
       insideView: vBoolean(),
     }),
   ),
@@ -237,11 +272,19 @@ export const FigureSchema = strictObject({
   }),
   /** The prone body while aiming down sights: chest raised and propped on the elbows (`packages/deadvox/DESIGN.md`, "Character"). */
   proneAdsPose: StancePoseSchema,
-  /**
-   * Temporary corpse role tint by outfit id, with a colour per model part's material slot. Omitted slots keep the
-   * model colour. This is not clothing; delete with #1366 (`packages/deadvox/DESIGN.md`, "Dead humans").
-   */
-  outfits: record(Id, record(Id, record(Id, Color))),
   /** How a dead body lies. It rests on its lowest point, so it has no hip drop. */
   corpsePose: omit(StancePoseSchema, ['hipDropMetres']),
+  /** How a body sits in a seat. The seat says where its hips rest, so it has no hip drop. */
+  seatedPose: omit(StancePoseSchema, ['hipDropMetres']),
 });
+
+/** Every model a drawn figure part is made of: its own and those hung on it. */
+export const figurePartModels = (figure: InferOutput<typeof FigureSchema>, part: 'body' | FigureLimb): string[] => {
+  if (part === 'body') {
+    return [figure.body.model, figure.body.clavicle.model];
+  }
+  const { model } = figure.limbs[part];
+  return part === 'leftArm' || part === 'rightArm'
+    ? [model, ...mountedArmSegments(figure.armRig).map(([, mounted]) => mounted)]
+    : [model];
+};

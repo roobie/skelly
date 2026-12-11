@@ -23,6 +23,7 @@ import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseRegistry, baseRegistryWith, baseScreenText } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureSources } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
 const registry = baseRegistry();
@@ -88,7 +89,13 @@ const repairFixture = (withItem = true) => {
   if (withItem && !inventory.add(inventory.create(RESULT, 1, 0.5), { kind: 'pile', pos: [0, 0, 0] })) {
     throw new Error('Fixture repair item did not fit');
   }
-  const reach = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0, 0, 0],
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   const crafting = new CraftCommands({
     inventory,
     character,
@@ -187,7 +194,7 @@ describe('crafting read-only presentation', () => {
     const row = fixture.rows(true).find(({ id }) => id === ENTITY_REPAIR)!;
     const text = craftingText(repairRegistry);
     expect(row.reason).toBeDefined();
-    expect(row.reason).toBe(fixture.crafting.startReason());
+    expect(row.reason).toEqual(fixture.crafting.startReason());
     const root = document.createElement('section');
     document.body.append(root);
     const start = vi.fn();
@@ -199,7 +206,7 @@ describe('crafting read-only presentation', () => {
       button.focus();
       expect(document.activeElement).toBe(button);
       const reason = root.querySelector('.craft-reason')!;
-      expect(reason.textContent).toBe(row.reason);
+      expect(reason.textContent).toBe(typeof row.reason === 'string' ? row.reason : row.reason?.reason);
       expect(button.getAttribute('aria-describedby')).toBe(reason.id);
       expect(reason.id).not.toBe('');
       button.click();
@@ -239,15 +246,20 @@ describe('crafting read-only presentation', () => {
   });
   it('shows raw material counts, best usable quality and skill gap without granting unknown recipes', () => {
     const character = new Character(registry);
-    character.initializeProgression({}, ['torch', 'candle']);
+    character.initializeProgression({}, ['torch']);
     const inventory = new Inventory(registry);
-    character.knownRecipes.delete('candle');
     const broken = inventory.create('kitchen_knife');
     broken.condition = 0;
     inventory.add(broken, { kind: 'pile', pos: [0, 0, 0] });
     inventory.add(inventory.create('hammer'), { kind: 'pile', pos: [0, 0, 0] });
     inventory.add(inventory.create('rag', 3), { kind: 'pile', pos: [0, 0, 0] });
-    const reachSnapshot = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK })();
+    const reachSnapshot = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
     const before = inventory.snapshotState();
     const rows = craftRows({ registry, character, reach: reachSnapshot, preferences: {}, startReason: undefined });
     expect(rows.every((row) => character.knownRecipes.has(row.id))).toBe(true);
@@ -294,7 +306,7 @@ describe('crafting read-only presentation', () => {
       })),
     );
     const result = planCraft(torchRecipe, reachSnapshot, character);
-    expect(torch.reason).toBe('missing' in result ? result.missing.reason : undefined);
+    expect(torch.reason).toEqual('missing' in result ? result.refusal : undefined);
     const root = document.createElement('section');
     const start = vi.fn();
     renderCrafting(root, rows, { start, prefer: vi.fn(), source: vi.fn() }, { text: craftingText(registry) });
@@ -322,7 +334,7 @@ describe('crafting read-only presentation', () => {
         { ...job, stopped: false },
         {
           simSeconds: job.last,
-          clockRatio: BASE_CLOCK.ratio,
+          clock: BASE_CLOCK,
           compressionActive: true,
         },
       );
@@ -345,7 +357,7 @@ describe('crafting read-only presentation', () => {
             { ...job, stopped: true },
             {
               simSeconds: job.last,
-              clockRatio: BASE_CLOCK.ratio,
+              clock: BASE_CLOCK,
               compressionActive: false,
             },
           ),

@@ -13,11 +13,13 @@ import {
 import type { SaveBackendPreference } from '@skelly/engine/save';
 import {
   applyWeatheringConfig,
-  configFromUrl,
   defaultViewRadiusM,
   isPracticeStart,
   makeConfig,
+  type StartRefusal,
   savingEnabledFromUrl,
+  startConfigFromUrl,
+  startRefusal,
 } from '@skelly/engine/session';
 import { countText, fillText } from '@skelly/engine/text';
 import type { StreamerStats } from '@skelly/engine/world';
@@ -26,6 +28,7 @@ import {
   fetchActorFigureFiles,
   renderFreeFromUrl,
   requestInputLock,
+  requestInputUnlock,
   startPlay,
   WorldLoading,
 } from '@skelly/presentation/play';
@@ -43,13 +46,22 @@ import {
   mountFullscreenOptions,
   mountInputOptions,
   mountWorldLoading,
+  openPage,
   PLAYTEST_FEEDBACK_FIELD_IDS,
+  reloadForHashChange,
   SaveController,
   setError,
 } from '@skelly/presentation/ui';
 import { loadRecord } from './bench/plan.ts';
 import { showReport } from './bench/report.ts';
-import { benchGameConfig, benchHref, benchRunFromUrl, benchStartConfig, startBench } from './bench/run.ts';
+import {
+  benchGameConfig,
+  benchHref,
+  benchRunFromUrl,
+  benchStartConfig,
+  rampCostHref,
+  startBench,
+} from './bench/run.ts';
 import { shamblerRunFromUrl, startShamblerBench } from './bench/shamblers.ts';
 import { bundledCredits } from './bundledCredits.ts';
 import { writeHash } from './hashState.ts';
@@ -71,7 +83,7 @@ logPracticeWarnings(location.href, () => sessionStorage);
 const { query: params, hash, refused } = pageUrl();
 // A link or an edit that changes only the hash does not load the page again, and the game reads its hash once at
 // startup, so it reloads. The debug write-back replaces the address, which fires no `hashchange`.
-addEventListener('hashchange', () => location.reload());
+addEventListener('hashchange', reloadForHashChange);
 const view = document.getElementById('view')!;
 const startupScreen = document.getElementById('startup-screen')!;
 installErrorReportHandler();
@@ -85,12 +97,11 @@ if (showMods) {
   modsScreen.hidden = false;
 }
 const registryBuildStart = markLoad('registry build start');
-const bundled = selectBundledMods(
-  productModIntake,
-  showMods ? [] : bundledModIdsFromUrl(params),
-  [],
-  startModFromUrl(params),
-);
+const startMod = startModFromUrl(params);
+const bundled = selectBundledMods(productModIntake, showMods ? [] : bundledModIdsFromUrl(params), [], {
+  ...(startMod === undefined ? {} : { startMod }),
+  debug: hash.debug === true,
+});
 measureLoad('registry build', registryBuildStart, markLoad('registry build end'));
 const saveStatus = document.getElementById('save-status')!;
 const saveStatusHome = saveStatus.parentElement!;
@@ -110,24 +121,66 @@ const showStartupFailure = (message: string) => {
   setError(message);
   hideStartupScreen();
 };
+const stopStartup = async (message: string): Promise<never> => {
+  showStartupFailure(message);
+  return await new Promise<never>(() => undefined);
+};
+type StartupRefusal =
+  | { kind: 'link-setting'; name: string }
+  | { kind: 'start-mod-rows'; count: number }
+  | { kind: 'debug-pack'; name: string }
+  | { kind: 'start'; refusal: StartRefusal; name: string };
 if (bundled.issues.length > 0) {
-  showStartupFailure(bundled.issues.map((issue) => `${issue.source} ${issue.path}: ${issue.message}`).join('\n'));
   // Refused mods must not start a game with other content; stop the module here.
-  await new Promise<never>(() => undefined);
+  await stopStartup(bundled.issues.map((issue) => `${issue.source} ${issue.path}: ${issue.message}`).join('\n'));
 }
-if (refused !== undefined || bundled.startModRows !== undefined) {
-  const { linkRefused, startModRows } = claimed(bundled.content.registry.ui, 'interface')!.screenText.startup;
-  showStartupFailure(
-    refused === undefined
-      ? fillText(startModRows, { count: countText(bundled.startModRows!) })
-      : fillText(linkRefused, { name: refused }),
-  );
+const bundledScreenText = claimed(bundled.content.registry.ui, 'interface')!.screenText;
+const bundledStartupText = bundledScreenText.startup;
+type StartupText = typeof bundledStartupText;
+const exhaustive = (value: never): never => {
+  throw new Error(`Unhandled startup refusal ${JSON.stringify(value)}`);
+};
+const startupRefusalText = (startupText: StartupText, refusal: StartupRefusal): string => {
+  switch (refusal.kind) {
+    case 'link-setting':
+      return fillText(startupText.linkRefused, { name: refusal.name });
+    case 'start-mod-rows':
+      return fillText(startupText.startModRows, { count: countText(refusal.count) });
+    case 'debug-pack':
+      return fillText(startupText.debugPack, { name: refusal.name });
+    case 'start':
+      switch (refusal.refusal.kind) {
+        case 'missing-entry-default':
+          return startupText.missingEntryDefault;
+        case 'unknown-start':
+          return fillText(startupText.unknownStart, { name: refusal.name });
+        case 'debug-only-start':
+          return fillText(startupText.debugStart, { name: refusal.name });
+        default:
+          return exhaustive(refusal.refusal);
+      }
+    default:
+      return exhaustive(refusal);
+  }
+};
+let linkStartupRefusal: StartupRefusal | undefined;
+if (refused !== undefined) {
+  linkStartupRefusal = { kind: 'link-setting', name: refused };
+} else if (bundled.debugOnlyPack !== undefined) {
+  linkStartupRefusal = { kind: 'debug-pack', name: bundled.debugOnlyPack };
+} else if (bundled.startModRows !== undefined) {
+  linkStartupRefusal = { kind: 'start-mod-rows', count: bundled.startModRows };
+}
+if (linkStartupRefusal) {
   // A link the game cannot read must not start a game that ignores part of it; stop the module here.
-  await new Promise<never>(() => undefined);
+  await stopStartup(startupRefusalText(bundledStartupText, linkStartupRefusal));
 }
 // The mods screen is drawn before any mod is chosen, so it reads the bundled packs' text.
 const browserSelection = showMods
-  ? await chooseMods(modsScreen, claimed(bundled.content.registry.ui, 'interface')!.screenText.mods, productModIntake)
+  ? await chooseMods(modsScreen, bundledScreenText.mods, productModIntake, {
+      debug: hash.debug === true,
+      debugPackText: (name) => startupRefusalText(bundledStartupText, { kind: 'debug-pack', name }),
+    })
   : undefined;
 const content = browserSelection?.content ?? bundled.content;
 startupScreen.hidden = false;
@@ -194,12 +247,21 @@ if (bench === 'report') {
   document.body.classList.add('bench');
   showReport(document.querySelector<HTMLElement>('#overlay .card')!, loadRecord(), {
     world: benchHref(content, 'world'),
+    rampCost: rampCostHref(content),
     shamblers: benchHref(content, 'shamblers'),
   });
 } else if (bench === null) {
+  const startup = startConfigFromUrl(params, hash, content, ragdollSweepViewer);
+  const startRefusalMessage = (refusal: StartRefusal): string => {
+    let name = '';
+    if (refusal.kind !== 'missing-entry-default') {
+      name = startMod?.form === 'id' ? startMod.id : refusal.id;
+    }
+    return startupRefusalText(screenText.startup, { kind: 'start', refusal, name });
+  };
+  let config = startRefusal(startup) ? await stopStartup(startRefusalMessage(startup)) : startup;
   keyboardInput.install();
   void inputBindings.loadLayout();
-  let config = configFromUrl(params, hash, content, ragdollSweepViewer);
   keyboardInput.context = () => ({ context: 'title', debug: config.debug });
   const replayStash = () => sessionStorage;
   let pendingReplay: Uint8Array | undefined;
@@ -309,7 +371,7 @@ if (bench === 'report') {
     if (!practiceStart.hidden) {
       practiceStart.addEventListener('click', (event) => {
         event.stopPropagation();
-        location.assign(
+        openPage(
           stagePracticeLink(
             tutorialUrl(
               location.href,
@@ -416,7 +478,7 @@ if (bench === 'report') {
           owner.fail(error);
           draw();
           if (document.pointerLockElement === target) {
-            document.exitPointerLock();
+            requestInputUnlock();
           }
           throw error;
         }
@@ -443,7 +505,7 @@ if (bench === 'report') {
       'Invalid shambler benchmark parameters. Use the hash shamblers as unique positive integers up to 500 and the hash seed as a signed 32-bit integer.';
   }
 } else {
-  const run = benchRunFromUrl(hash);
+  const run = benchRunFromUrl(hash, defaultViewRadiusM(content));
   const stats: StreamerStats = { genMs: [], meshMs: [], triangles: [] };
   const config = benchGameConfig(run, content);
   const engine = createEngine(config, view, stats, { graphicsSource: 'mod' });

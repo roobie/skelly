@@ -99,10 +99,13 @@ export function createEngine(
     graphicsSource === 'player' ? readGraphicsSettings(graphicsTuning) : {},
   );
   const rendererStart = mark('renderer start');
-  const renderer = render ? new WebGLRenderer({ antialias: msaaSamples > 0 }) : undefined;
+  const renderer = render ? new WebGLRenderer() : undefined;
   measure('renderer', rendererStart);
   renderer?.setPixelRatio(Math.min(globalThis.devicePixelRatio, 2));
   if (renderer) {
+    renderer.debug.onShaderError = (gl, program) => {
+      throw new Error(`Shader program failed: ${gl.getProgramInfoLog(program) ?? ''}`);
+    };
     renderer.localClippingEnabled = true;
     view.appendChild(renderer.domElement);
   }
@@ -146,6 +149,7 @@ export function createEngine(
   const { skyFields } = worldSetup;
   const materialPatches = new MaterialPatches();
   materialPatches.add(fabricGrain);
+  materialPatches.watch(scene);
   const skylight =
     skyFields.fields.length > 0
       ? new Skylight(
@@ -171,7 +175,7 @@ export function createEngine(
       camera.position.y / scale.blockSize,
       camera.position.z / scale.blockSize,
     ]);
-    materialPatches.apply(scene);
+    materialPatches.refresh();
     meshes.cull(cam, scene.fog instanceof Fog ? scene.fog.far : undefined);
   };
 
@@ -179,7 +183,12 @@ export function createEngine(
   const drawing: Pick<Engine, 'mood' | 'shadows' | 'vehicleFinishes'> = renderer
     ? {
         mood: new Mood(renderer, scene, camera, graphicsTuning),
-        shadows: new Shadows(renderer, scene, { light: sky.light, rig: sunRig }, meshes),
+        shadows: new Shadows(
+          renderer,
+          scene,
+          { light: sky.light, rig: sunRig, redraw: graphicsTuning.sunShadow.redraw },
+          meshes,
+        ),
         vehicleFinishes: new VehicleFinishes(
           new GradientSkyReflection(renderer, graphicsTuning.vehicleReflection),
           graphicsTuning.vehicleReflection.coatGrazing,

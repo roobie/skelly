@@ -26,7 +26,7 @@ local scenes = [
     ],
   },
   {
-    id: 'packed', beats: 1, weight: 3, only: ['lower', 'cellar', 'ground', 'room'],
+    id: 'packed', beats: 1, weight: 3, only: ['lower', 'spandrel', 'cellar', 'ground', 'room'],
     things: [
       at('wardrobe', 0, 11, loot='gauntlet_home_wardrobe'), at('bed', 4, 10, 'e'),
       at('crate', 2, 10, loot='gauntlet_packed_bag'), at('crate', 6, 6, loot='gauntlet_packed_bag'),
@@ -57,7 +57,7 @@ local scenes = [
   },
   {
     id: 'calm', beats: 0, weight: 2,
-    things: [at('crate', 0, 10), at('kitchen_cupboard', 6, 11, fixed=true), at('chair', 6, 6, 's')],
+    things: [at('crate', 2, 10), at('kitchen_cupboard', 6, 11, fixed=true), at('chair', 6, 6, 's')],
   },
 ];
 assert std.all([scene.beats <= 1 for scene in scenes]) : 'a room holds at most one beat';
@@ -67,11 +67,14 @@ assert std.all([scene.beats <= 1 for scene in scenes]) : 'a room holds at most o
 // that band can be walked. The storey a body enters by gives its back east corner to the kitchen and
 // bathroom, `lower` under a stair and `ground` under the roof, and the cellar gives the same corner to
 // its boiler, shelves and drain (`gauntlet-city-services.libsonnet`).
+// Over a cellar, the house flight's spandrel takes the front band's inner row beside it as well.
 local stairsLower = { rows: [2, 3], columns: [0, 10] };
+local stairsSpandrel = { rows: [1, 3], columns: [0, 10] };
 local stairsMiddle = { rows: [8, 9], columns: [0, 10] };
 local backCorner = { rows: [6, 11], columns: [8, 13] };
 local carves = {
-  lower: [stairsLower, backCorner], cellar: [stairsLower, backCorner], middle: [stairsMiddle], ground: [backCorner],
+  lower: [stairsLower, backCorner], spandrel: [stairsSpandrel, backCorner], cellar: [stairsLower, backCorner],
+  middle: [stairsMiddle], ground: [backCorner],
   room: [],
 };
 local within(range, value) = value >= range[0] && value <= range[1];
@@ -82,18 +85,36 @@ local extent(thing) =
                  else if thing.tip == 'left' || thing.tip == 'right' then [s[1], s[0], s[2]]
                  else s;
   if thing.facing == 'e' || thing.facing == 'w' then [tipped[2], tipped[1], tipped[0]] else tipped;
-local covers(thing, x, y, z) =
+// A room piece's [x, y, z] size, in cells.
+local size = [14, 7, 12];
+local inside(x, y, z) = x >= 0 && x < size[0] && y >= 0 && y < size[1] && z >= 0 && z < size[2];
+// Cells are looked up by their index rather than found by testing every thing at every cell: a piece's
+// grids visit over a thousand cells each, and every content compile that imports the gauntlet pays for
+// interpreted scans and built string keys there.
+local cellKey(x, y, z) = '' + (x + size[0] * (z + size[2] * y));
+local keys(cells) = { [key]: true for key in std.set(cells) };
+local cellsOf(thing) =
   local e = extent(thing);
-  x >= thing.x && x < thing.x + e[0] && y < e[1] && z >= thing.z && z < thing.z + e[2];
-local marked(things, x, z) = std.length([1 for thing in things if covers(thing, x, 0, z)]) > 0;
+  [
+    [x, y, z]
+    for x in std.range(thing.x, thing.x + e[0] - 1)
+    for y in std.range(0, e[1] - 1)
+    for z in std.range(thing.z, thing.z + e[2] - 1)
+    if inside(x, y, z)
+  ];
+// The floor cells any of the things stands on.
+local floorOf(things) = keys([cellKey(c[0], 0, c[2]) for thing in things for c in cellsOf(thing) if c[1] == 0]);
+local shamblerCells(scene) = keys([cellKey(s.x, 0, s.z) for s in std.get(scene, 'shamblers', []) if inside(s.x, 0, s.z)]);
 local chars = std.stringChars('abcdefghijklmnoqrstuvwxy');
 local offered(level) = [scene for scene in scenes if !std.objectHas(scene, 'only') || std.member(scene.only, level)];
-local touches(level, scene) = [
-  [x, z]
-  for x in std.range(0, 13)
-  for z in std.range(0, 11)
-  if carved(level, x, z) && (marked(scene.things, x, z) || std.length([1 for s in std.get(scene, 'shamblers', []) if s.x == x && s.z == z]) > 0)
-];
+local touches(level, scene) =
+  local floor = floorOf(scene.things) + shamblerCells(scene);
+  [
+    [x, z]
+    for x in std.range(0, size[0] - 1)
+    for z in std.range(0, size[2] - 1)
+    if carved(level, x, z) && std.objectHas(floor, cellKey(x, 0, z))
+  ];
 local trespasses = [
   '%s on %s at %s' % [scene.id, level, touches(level, scene)]
   for level in std.objectFields(carves)
@@ -103,22 +124,33 @@ local trespasses = [
 assert trespasses == [] : 'scenes touch cells another slot owns: ' + std.join('; ', trespasses);
 local piece(level, scene, choices=offered(level), suffix='') =
   local things = std.mapWithIndex(function(i, thing) thing + { char: chars[i] }, scene.things);
-  local shamblers = std.get(scene, 'shamblers', []);
+  // Each cell's character: where things overlap, the first listed shows. The fold's chain of extended
+  // objects is copied flat, since a lookup walks the whole chain.
+  local layered = std.foldl(
+    function(taken, thing) { [cellKey(c[0], c[1], c[2])]: thing.char for c in cellsOf(thing) } + taken, things, {}
+  );
+  local occupied = { [key]: layered[key] for key in std.objectFields(layered) };
+  local shamblers = shamblerCells(scene);
   // Cells any choice furnishes are air for the others, so a slot's choices claim the same footprint.
-  local union = std.flattenArrays([other.things for other in choices]);
+  local union = floorOf(std.flattenArrays([other.things for other in choices]));
   local cell(x, y, z) =
-    local hit = [thing for thing in things if covers(thing, x, y, z)];
-    if std.length(hit) > 0 then hit[0].char
-    else if y == 0 && std.length([1 for s in shamblers if s.x == x && s.z == z]) > 0 then 'Z'
+    local key = cellKey(x, y, z);
+    if std.objectHas(occupied, key) then occupied[key]
+    else if y == 0 && std.objectHas(shamblers, key) then 'Z'
     else '.';
+  // Carving is the same on every layer, so each column's is worked out once.
+  local carvedColumns = [[carved(level, x, z) for x in std.range(0, size[0] - 1)] for z in std.range(0, size[2] - 1)];
   local claim(x, y, z) =
-    if carved(level, x, z) then '.'
-    else if std.length([1 for thing in things if covers(thing, x, y, z)]) > 0 then 'S'
-    else if marked(union, x, z) then 'A'
+    if carvedColumns[z][x] then '.'
+    else if std.objectHas(occupied, cellKey(x, y, z)) then 'S'
+    else if std.objectHas(union, cellKey(x, 0, z)) then 'A'
     else 'R';
-  local grid(f) = [[std.join('', [f(x, y, z) for x in std.range(0, 13)]) for z in std.range(0, 11)] for y in std.range(0, 6)];
+  local grid(f) = [
+    [std.join('', [f(x, y, z) for x in std.range(0, size[0] - 1)]) for z in std.range(0, size[2] - 1)]
+    for y in std.range(0, size[1] - 1)
+  ];
   {
-    id: 'gauntlet_city_' + level + '_' + scene.id + suffix, size: [14, 7, 12], style: 'brick_townhouse',
+    id: 'gauntlet_city_' + level + '_' + scene.id + suffix, size: size, style: 'brick_townhouse',
     lootContext: context,
     palette: palette + {
       [thing.char]: { furniture: thing.furniture }
@@ -141,7 +173,7 @@ local variant(level, suffix, keep, amend) =
   {
     mapPieces: [piece(level, scene, choices, suffix) for scene in choices],
     slot(id, position): {
-      id: id, at: position, size: [14, 7, 12], turn: 0,
+      id: id, at: position, size: size, turn: 0,
       choices: [
         { ref: { kind: 'piece', id: 'gauntlet_city_' + level + '_' + scene.id + suffix }, weight: scene.weight }
         for scene in choices

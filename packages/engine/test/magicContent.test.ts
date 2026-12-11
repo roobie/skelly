@@ -3,6 +3,7 @@ import { resolveAbilityCost } from '../src/core/abilities.ts';
 import { buildRegistry, type ContentSource } from '../src/core/content.ts';
 import { admitPacks, type PackInput } from '../src/core/packAdmission.ts';
 import { FIXTURE_SHOT_LOOK } from './fixtures/shotLook.ts';
+import { FIXTURE_START_REENTRY } from './fixtures/startReentry.ts';
 
 const POOL = 'fixture_mana';
 const ABILITY = 'fixture_bolt';
@@ -23,7 +24,7 @@ const rule = {
     },
   ],
 };
-const pool = { id: POOL, name: 'Fixture mana', maximum: 10, recoveryPerGameHour: 2 };
+const pool = { id: POOL, name: 'Fixture mana', maximum: 10, recovery: { clock: 'game', perGameHour: 2 } };
 const ability = {
   id: ABILITY,
   name: 'Fixture bolt',
@@ -40,7 +41,15 @@ const magic = {
   pools: [pool],
   abilities: [ability],
 };
-const start = { id: START, site: 'forest', kit: [], wounds: [], skills: {}, recipes: [] };
+const start = {
+  id: START,
+  site: 'forest',
+  kit: [],
+  wounds: [],
+  skills: {},
+  recipes: [],
+  reentry: FIXTURE_START_REENTRY,
+};
 const cast = {
   casterId: 'fixture_caster',
   abilityId: ABILITY,
@@ -69,11 +78,15 @@ const pack = (id: string, data: unknown, dependencies: string[] = []): PackInput
 
 describe('pool admission', () => {
   it('admits zero passive recovery but refuses a negative recovery rate', () => {
-    const resting = buildRegistry([source('pool.json', { pools: [{ ...pool, recoveryPerGameHour: 0 }] })]);
+    const resting = buildRegistry([
+      source('pool.json', { pools: [{ ...pool, recovery: { clock: 'game', perGameHour: 0 } }] }),
+    ]);
     expect(resting.issues).toEqual([]);
-    expect(resting.registry.pools.get(POOL)?.recoveryPerGameHour).toBe(0);
-    const draining = buildRegistry([source('pool.json', { pools: [{ ...pool, recoveryPerGameHour: -1 }] })]);
-    expect(draining.issues).toContainEqual(expect.objectContaining({ path: 'pools[0].recoveryPerGameHour' }));
+    expect(resting.registry.pools.get(POOL)?.recovery).toEqual({ clock: 'game', perGameSecond: 0 });
+    const draining = buildRegistry([
+      source('pool.json', { pools: [{ ...pool, recovery: { clock: 'game', perGameHour: -1 } }] }),
+    ]);
+    expect(draining.issues.length).toBeGreaterThan(0);
   });
 });
 

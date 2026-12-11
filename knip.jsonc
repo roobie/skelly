@@ -5,7 +5,14 @@
   "ignore": ["packages/skelly-assets/**"],
   "workspaces": {
     ".": {
-      "entry": ["site/launcher.js!", "test/**/*.mjs", "testPool.ts", "tools/**/*.mjs"],
+      "entry": [
+        "site/launcher.js!",
+        "site/debugLauncher.js!",
+        "site/benchmarks.js!",
+        "test/**/*.mjs",
+        "testPool.ts",
+        "tools/**/*.mjs"
+      ],
       "project": ["site/**/*.js!", "test/**/*.{js,mjs,ts,tsx}", "tools/**/*.{js,mjs,ts,tsx}"]
     },
     "packages/engine": {
@@ -18,16 +25,17 @@
       "entry": ["src/*.ts!"],
       "project": ["src/**/*.ts!", "test/**/*.ts"]
     },
+    "packages/mods": {
+      // The content compile loads each TypeScript content module by path; see `tools/jsonnet/compile.mjs`, `contentSources`.
+      "entry": ["**/*.content.ts"],
+      "project": ["**/*.ts"]
+    },
     "packages/deadvox": {
       // The measurement tool substitutes this package into the Rapier seam through a Vite transform.
       "ignoreDependencies": ["@dimforge/rapier3d-compat"],
       "ignoreBinaries": [
         // Local publication uses the operator's mise-managed, authenticated Surge CLI.
-        "mise",
-        // OS dependency installed for Firefox's native-window probe; not a project package.
-        "xwininfo",
-        // OS dependency installed for Firefox's native-window probe; not a project package.
-        "xprop"
+        "mise"
       ],
       "entry": [
         "index.html!",
@@ -42,11 +50,15 @@
         "tools/police-item-models.mjs",
         "tools/item-fuel-models.mjs",
         "tools/rapier-f64/candidate.ts",
+        // The browser stage loads the replay by URL, so no import reaches it.
+        "src/debug/driveSpike/contactReplay.ts",
         "tools/bench-zombie-swings.mjs",
         "tools/perf-baseline.mjs",
         "tools/perf-baseline-browser.mjs",
         // The golden recorder runs only in a checkout of the reader the golden was recorded from.
-        "test/record-motion-golden.{mjs,config.mjs}"
+        "test/record-motion-golden.{mjs,config.mjs}",
+        // The content compile loads each TypeScript content module by path; see `tools/jsonnet/compile.mjs`, `contentSources`.
+        "mods/**/*.content.ts"
       ],
       "project": [
         "src/**/*.{js,mjs,ts,tsx}!",
@@ -61,7 +73,8 @@
         "!src/core/rapier.ts!",
         "playtests/**/*.js!",
         "test/**/*.{js,mjs,ts,tsx}",
-        "tools/**/*.{js,mjs,ts,tsx}"
+        "tools/**/*.{js,mjs,ts,tsx}",
+        "mods/**/*.ts"
       ]
     }
   }

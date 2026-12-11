@@ -1,83 +1,40 @@
-import { buildRegistry } from '@skelly/engine/content';
-import { buildCityPlan, cityGridOf } from '@skelly/engine/internal/core/cityPlan.ts';
-import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
-import {
-  BLOCK_SIZE,
-  CHUNK,
-  type Chunk,
-  CitySite,
-  createTerrainEvaluator,
-  footprint,
-  makeScale,
-  terrainShapeOf,
-  toChunk,
-} from '@skelly/engine/world';
+import { buildRegistry, type Registry } from '@skelly/engine/content';
+import { buildCityPlan, type CityPlan, cityGridOf } from '@skelly/engine/internal/core/cityPlan.ts';
+import type { CityScenarioDef, ContentFile, TemplateDef } from '@skelly/engine/internal/core/schema.ts';
+import { BLOCK_SIZE, CHUNK, type Chunk, CitySite, footprint, makeScale, toChunk } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
 import { startupContent } from './baseRegistry.ts';
-import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
-import { defaultStartOf } from './fixtures/scenario.ts';
+import { FIXTURE_MATERIAL, fixtureBreach, fixtureLootContext, fixtureMaterialContent } from './economyFixtures.ts';
+import { defaultStartOf, fixtureScenario, fixtureScenarioSources } from './fixtures/scenario.ts';
+import { terrainFor } from './fixtures/terrain.ts';
+import { vehicleContent } from './fixtures/vehicleContent.ts';
+import { sweepGroup } from './sweeps.ts';
 
-const { registry, issues } = startupContent();
-const cityScenarios = [...registry.scenarios.values()].filter((scenario) => scenario.kind === 'assembledCity');
+const { registry } = startupContent();
 
-const streetCars = (seed: number) => {
-  const scenario = cityScenarios.find(({ city }) => city.streetProps?.length)!;
-  const grid = cityGridOf(registry, scenario.city);
-  const pool = new Set(grid.streetProps!.flatMap((id) => registry.mapPools.get(id)!.choices.map(({ ref }) => ref.id)));
-  const plan = buildCityPlan({ seed, registry, grid, floor: 0 });
-  return plan.placements.filter(({ template }) => pool.has(template.id)).map(({ template }) => template.id);
+/** The production city that parks cars in its streets. */
+const streetCarCity = (): CityScenarioDef => {
+  const scenario = [...registry.scenarios.values()].find(
+    (candidate) => candidate.kind === 'assembledCity' && candidate.city.streetProps?.length,
+  );
+  if (scenario?.kind !== 'assembledCity') {
+    throw new Error('some assembled city places street props');
+  }
+  return scenario;
 };
 
 const mod = (value: number, period: number) => ((value % period) + period) % period;
 
-const look = (templateId: string) => registry.furniture.get(templateId)!.vehicle!;
-
-it('street car procedural variants', () => {
-  expect(issues).toEqual([]);
-  const scenario = cityScenarios.find(({ city }) => city.streetProps?.length)!;
-  const poolIds = scenario.city.streetProps!.flatMap((id) =>
-    registry.mapPools.get(id)!.choices.map(({ ref }) => ref.id),
-  );
-  // Each draw plans a whole city, which is the test's whole cost: one seed's many cars show variation, and its repeat shows determinism.
-  const draws = [streetCars(1)];
-  for (const ids of draws) {
-    expect(ids.length).toBeGreaterThan(0);
-    expect(ids.every((id) => poolIds.includes(id))).toBe(true);
-  }
-  const looks = draws.flat().map((id) => JSON.stringify(look(id)));
-  expect(new Set(looks).size).toBeGreaterThan(1);
-  const field = (pick: (vehicle: ReturnType<typeof look>) => unknown) =>
-    new Set(draws.flat().map((id) => JSON.stringify(pick(look(id)))));
-  // The street holds several car blueprints, each stripped of a different part set.
-  expect(field((vehicle) => vehicle.blueprint).size).toBeGreaterThan(1);
-  expect(field((vehicle) => vehicle.removed).size).toBeGreaterThan(1);
-  expect(streetCars(1)).toEqual(draws[0]);
-});
-
-// An item template is a floor pad plus furniture; a pad that stamps its own block shows as a patch on the street.
-it('keeps the street surface under every placed item standing on a street cell', () => {
-  const scenario = cityScenarios.find(({ city }) => city.streetProps?.length)!;
-  const grid = cityGridOf(registry, scenario.city);
-  const plan = buildCityPlan({
-    seed: 1,
-    registry,
-    grid,
-    floor: 0,
-    scenario,
-    start: defaultStartOf(registry, scenario),
-  });
+/**
+ * Each placed item template whose cells all stand on the surface, checked cell by cell: the generated chunk must keep
+ * the surface block there. An item template is a floor pad plus furniture; a pad that stamps its own block shows as a
+ * patch on the street.
+ */
+const padSurfaceMismatches = (content: Registry, plan: CityPlan, seed: number) => {
   const scale = makeScale(0.5);
-  const site = new CitySite(1, registry, scale, plan);
-  const terrain = createTerrainEvaluator({
-    seed: 1,
-    shape: terrainShapeOf(registry),
-    scale,
-    site: site.terrain,
-    structures: [],
-    blocks: { grass: 1000, dirt: 1001, rock: 1002, sand: 1003, water: 1004 },
-  });
-  const mismatches: string[] = [];
+  const terrain = terrainFor(new CitySite(seed, content, scale, plan), content, scale, seed);
+  const mismatches = new Set<string>();
   let checked = 0;
   for (const placement of plan.placements) {
     const { template, origin } = placement;
@@ -95,35 +52,97 @@ it('keeps the street surface under every placed item standing on a street cell',
       const [cx, cy, cz] = [toChunk(x), toChunk(origin[1]), toChunk(z)];
       const key = `${cx},${cy},${cz}`;
       if (!chunks.has(key)) {
-        const chunk = terrain.generateChunk([cx, cy, cz]);
-        chunks.set(key, chunk);
+        chunks.set(key, terrain.generateChunk([cx, cy, cz]));
       }
-      const chunk = chunks.get(key)!;
       checked += 1;
-      if (chunk.get(mod(x, CHUNK), mod(origin[1], CHUNK), mod(z, CHUNK)) !== terrain.top(x, z)) {
-        mismatches.push(template.id);
+      if (chunks.get(key)!.get(mod(x, CHUNK), mod(origin[1], CHUNK), mod(z, CHUNK)) !== terrain.top(x, z)) {
+        mismatches.add(template.id);
       }
     }
   }
+  return { checked, mismatches: [...mismatches] };
+};
+
+/** A street pad standing in for a parked car: a ground pad under one crate. */
+const fixturePad = (id: string): TemplateDef => ({
+  id,
+  lootContext: fixtureLootContext(),
+  size: [2, 2, 3],
+  palette: { '.': 'air', g: { ground: true }, C: { furniture: 'fixture_crate' } },
+  layers: [
+    ['gg', 'gg', 'gg'],
+    ['C.', '..', '..'],
+  ],
+});
+
+/** The fixture city with one street prop pool of two pads, drawn once per cell. */
+const fixtureStreet = () => {
+  const scenario = fixtureScenario();
+  scenario.city = { ...scenario.city, street: 8, blocksX: 2, blocksZ: 2, streetProps: ['fixture_street_pads'] };
+  const pads = [fixturePad('fixture_pad_a'), fixturePad('fixture_pad_b')];
+  const built = buildRegistry([
+    ...fixtureScenarioSources(scenario),
+    {
+      source: 'street-pads-fixture.json',
+      data: {
+        templates: pads,
+        mapPools: [
+          { id: 'fixture_street_pads', choices: pads.map(({ id }) => ({ ref: { kind: 'template', id }, weight: 1 })) },
+        ],
+      },
+    },
+  ]);
+  if (built.issues.length > 0) {
+    throw new Error(JSON.stringify(built.issues));
+  }
+  const plan = (seed: number) =>
+    buildCityPlan({ seed, registry: built.registry, floor: 0, grid: cityGridOf(built.registry, scenario.city) });
+  return { registry: built.registry, pads: pads.map(({ id }) => id), plan };
+};
+
+it('draws each street prop from its pool per cell, varying across cells and repeating for a seed', () => {
+  const { pads, plan } = fixtureStreet();
+  const drawn = (seed: number) =>
+    plan(seed)
+      .placements.filter(({ template }) => pads.includes(template.id))
+      .map(({ template }) => template.id);
+  const draws = drawn(1);
+  expect(new Set(draws)).toEqual(new Set(pads));
+  expect(drawn(1)).toEqual(draws);
+});
+
+it('keeps the street surface under every placed street pad standing on a street cell', () => {
+  const { registry: fixture, pads, plan } = fixtureStreet();
+  const city = plan(1);
+  expect(city.placements.filter(({ template }) => pads.includes(template.id)).length).toBeGreaterThan(0);
+  const { checked, mismatches } = padSurfaceMismatches(fixture, city, 1);
   expect(checked).toBeGreaterThan(0);
-  expect([...new Set(mismatches)]).toEqual([]);
+  expect(mismatches).toEqual([]);
+});
+
+// Each case plans a production city; "keeps the street surface under every placed street pad standing on a street cell"
+// keeps the surface rule in the default run.
+sweepGroup('street surface in a production city plan', () => {
+  it('keeps the street surface under every placed item standing on a street cell', () => {
+    const scenario = streetCarCity();
+    const plan = buildCityPlan({
+      seed: 1,
+      registry,
+      grid: cityGridOf(registry, scenario.city),
+      floor: 0,
+      scenario,
+      start: defaultStartOf(registry, scenario),
+    });
+    const { checked, mismatches } = padSurfaceMismatches(registry, plan, 1);
+    expect(checked).toBeGreaterThan(0);
+    expect(mismatches).toEqual([]);
+  });
 });
 
 // A wreck look over a content vehicle blueprint takes its finishes from the blueprint's fittings, and its blocks
 // from the same fitted collision the renderer draws, so it is refused when that collision blocks nowhere or
-// spills outside the piece. The vehicle content it refers to, not the whole base, keeps the case light.
-const VEHICLE_BASE = [
-  'vehicles.json',
-  'ground-vehicles-sounds.json',
-  'models-items.json',
-  'inventory.json',
-  'item-wear.json',
-  'natural-sounds.json',
-  'sounds-impact.json',
-];
-const vehicleFixtureSources = baseSources.filter(({ source }) =>
-  VEHICLE_BASE.some((file) => source.endsWith(`/${file}`)),
-);
+// spills outside the piece.
+const vehicleFixtureSources = vehicleContent(baseSources);
 const wreckVehicle = { blueprint: 'police_car', removed: [] as string[], solidFill: 0.4 };
 const checkWreck = (
   override: Partial<typeof wreckVehicle>,
@@ -131,8 +150,7 @@ const checkWreck = (
   sources = vehicleFixtureSources,
 ) => {
   const data: ContentFile = {
-    furnitureMaterials: fixtureMaterials(),
-    sounds: fixtureSounds(),
+    ...fixtureMaterialContent(),
     furniture: [
       {
         id: 'fixture_wreck',
@@ -257,8 +275,7 @@ it('blocks exactly the cells kept collision fills in every vehicle look', async 
 const checkShaped = (solidFill: number, height = 0.5) => {
   const shape = [{ position: [0, 0, 0] as [number, number, number], size: [1, height, 1] as [number, number, number] }];
   const data: ContentFile = {
-    furnitureMaterials: fixtureMaterials(),
-    sounds: fixtureSounds(),
+    ...fixtureMaterialContent(),
     furniture: [
       {
         id: 'fixture_bench',

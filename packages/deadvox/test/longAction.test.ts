@@ -8,12 +8,14 @@ import { advanceLiveFrame } from '@skelly/engine/internal/game/frameDriver.ts';
 import { stopReadingOnClose } from '@skelly/engine/internal/game/readingClose.ts';
 import { defOf, footprint, Inventory, planCraft } from '@skelly/engine/inventory';
 import { bindReach, Character, realSeconds } from '@skelly/engine/sim';
+import type { ActionRefusal } from '@skelly/engine/text';
 import { craftRows } from '@skelly/presentation/internal/ui/craftReadout.ts';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { BODY_TUNING_FIXTURE, COMPRESSION_CAPS_FIXTURE, fixtureTier, Simulation } from './simulationFixture.ts';
 
 const baseContent = baseContentSources();
@@ -59,7 +61,13 @@ const make = (
   const inv = saved ? Inventory.restoreState(contentRegistry, saved.inventory) : new Inventory(contentRegistry);
   const sim = new Simulation({ seed: 1 });
   const character = saved ? Character.restoreState(contentRegistry, saved.character) : new Character(contentRegistry);
-  const reach = bindReach({ inventory: inv, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory: inv,
+    position: [0, 0, 0],
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   sim.actions.craft = craftActionHooks(inv, character, reach, { feet: () => [0, 0, 0], calendar: () => sim.calendar });
   const light = { dark: false };
   sim.actions.reading = bookReadingHooks(inv, character, () => (light.dark ? 'fixture darkness' : undefined));
@@ -93,7 +101,7 @@ const start = (contentRegistry: Registry = registry) => {
   }
   const refused = runtime.sim.actions.startCraft(item.uid);
   if (refused) {
-    throw new Error(refused);
+    throw new Error(JSON.stringify(refused));
   }
   return { ...runtime, item, payload: item.work! };
 };
@@ -195,45 +203,46 @@ describe('core long actions', () => {
   });
   it('ramps each long action up to its own content cap', () => {
     const caps = { wait: 100, rest: 110, sleep: 120, craft: 20, reading: 25, treatment: 15 };
-    const starts: [keyof typeof caps, (sim: Simulation) => string | undefined][] = [
-      ['wait', (sim) => sim.actions.startWait()],
-      ['rest', (sim) => sim.actions.startRest('rest', -10, 1)],
-      ['sleep', (sim) => sim.actions.startRest('sleep', -10, 1)],
+    const starts: [keyof typeof caps, (sim: Simulation) => import('@skelly/engine/text').ActionRefusal | undefined][] =
       [
-        'treatment',
-        (sim) => {
-          sim.actions.treatment = { validate: () => undefined, finish: () => true };
-          return sim.actions.beginTreatment('torso', 1, 'rag', 3600);
-        },
-      ],
-      [
-        'reading',
-        (sim) => {
-          sim.actions.reading = {
-            owns: () => true,
-            validate: () => undefined,
-            duration: () => 3600,
-            finish: () => undefined,
-          };
-          return sim.actions.beginReading(1);
-        },
-      ],
-      [
-        'craft',
-        (sim) => {
-          sim.actions.craft = {
-            admit: () => undefined,
-            begin: () => 1,
-            owns: () => true,
-            validate: () => undefined,
-            advance: () => false,
-            finish: () => undefined,
-            cancel: () => undefined,
-          };
-          return sim.actions.startCraft(1);
-        },
-      ],
-    ];
+        ['wait', (sim) => sim.actions.startWait()],
+        ['rest', (sim) => sim.actions.startRest('rest', -10, 1)],
+        ['sleep', (sim) => sim.actions.startRest('sleep', -10, 1)],
+        [
+          'treatment',
+          (sim) => {
+            sim.actions.treatment = { validate: () => undefined, finish: () => true };
+            return sim.actions.beginTreatment('torso', 1, 'rag', 3600);
+          },
+        ],
+        [
+          'reading',
+          (sim) => {
+            sim.actions.reading = {
+              owns: () => true,
+              validate: () => undefined,
+              duration: () => 3600,
+              finish: () => undefined,
+            };
+            return sim.actions.beginReading(1);
+          },
+        ],
+        [
+          'craft',
+          (sim) => {
+            sim.actions.craft = {
+              admit: () => undefined,
+              begin: () => 1,
+              owns: () => true,
+              validate: () => undefined,
+              advance: () => false,
+              finish: () => undefined,
+              cancel: () => undefined,
+            };
+            return sim.actions.startCraft(1);
+          },
+        ],
+      ];
     for (const [jobType, begin] of starts) {
       const sim = new Simulation({ seed: 1, compressionCaps: caps });
       expect(begin(sim)).toBeUndefined();
@@ -426,6 +435,8 @@ describe('core long actions', () => {
     const runtime = make();
     const book = runtime.inv.create('field_manual');
     expect(runtime.inv.add(book, { kind: 'hand', side: 'right' })).toBe(true);
+    const notices: ActionRefusal[] = [];
+    runtime.sim.actions.notice = (refused) => notices.push(refused);
     expect(runtime.sim.actions.beginReading(book.uid)).toBeUndefined();
     runtime.sim.scheduler.advance(10 / runtime.sim.clock.ratio);
     runtime.light.dark = true;
@@ -437,7 +448,8 @@ describe('core long actions', () => {
     }
     expect(job.elapsed).toBeGreaterThan(0);
     expect(job.elapsed).toBeLessThan(job.duration);
-    expect(runtime.sim.compression.interruption).toBe('fixture darkness');
+    expect(runtime.sim.compression.interruption).toBeUndefined();
+    expect(notices).toEqual(['fixture darkness']);
 
     expect(runtime.sim.actions.beginReading(book.uid)).toBe('fixture darkness');
     expect(runtime.sim.actions.job).toMatchObject({ stopped: true });
@@ -718,6 +730,8 @@ describe('core long actions', () => {
 
   it('rechecks tools on a tick and Continue, refusing without spending progress', () => {
     const runtime = start();
+    const notices: ActionRefusal[] = [];
+    runtime.sim.actions.notice = (refused) => notices.push(refused);
     runtime.sim.scheduler.advance(4);
     const { elapsed } = runtime.payload;
     const knife = [...runtime.inv.items()].find(({ item }) => item.type === 'kitchen_knife')!.item;
@@ -726,8 +740,9 @@ describe('core long actions', () => {
     expect(refusal).toBeDefined();
     runtime.sim.scheduler.advance(1);
     expect(runtime.payload.elapsed).toBe(elapsed);
-    expect(runtime.sim.compression.interruption).toBe(refusal);
-    expect(runtime.sim.actions.resume()).toBe(refusal);
+    expect(runtime.sim.compression.interruption).toBeUndefined();
+    expect(notices).toEqual([refusal]);
+    expect(runtime.sim.actions.resume()).toEqual(refusal);
     expect(runtime.payload.elapsed).toBe(elapsed);
     runtime.inv.add(runtime.inv.create('kitchen_knife'), { kind: 'pile', pos: [0, 0, 0] });
     expect(runtime.sim.actions.resume()).toBeUndefined();

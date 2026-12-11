@@ -17,12 +17,14 @@ import {
   pipe,
   record,
   strictObject,
+  string,
   tuple,
   union,
 } from 'valibot';
 import { BODY_REGIONS } from '../body.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '../skillLevels.ts';
 import { AttributeValues } from './attributes.ts';
+import { ViewRadiusM } from './graphics.ts';
 import { FixedLootOverride, StartDescentSchema } from './layouts.ts';
 import { Count, Fraction, GameTimeOfDay, Id, Name, Positive } from './primitives.ts';
 import { CellPosition } from './templates.ts';
@@ -32,7 +34,8 @@ const KitDestinationSchema = union([
   strictObject({ kind: literal('pile'), pos: CellPosition }),
   strictObject({ kind: literal('hand'), role: picklist(['dominant', 'off']) }),
   strictObject({ kind: literal('pocket'), parent: Id, pocket: Count }),
-  strictObject({ kind: literal('slot'), parent: Id, slot: Id }),
+  // A gun's rail slots are named by their exported rail and notch, so the slot is any name the parent certifies.
+  strictObject({ kind: literal('slot'), parent: Id, slot: pipe(string(), minLength(1)) }),
 ]);
 
 export const StartKitEntrySchema = strictObject({
@@ -40,6 +43,8 @@ export const StartKitEntrySchema = strictObject({
   item: Id,
   count: optional(pipe(Count, minValue(1))),
   condition: optional(Fraction),
+  /** How full it starts, as a share of its own capacity in charge, fuel or liquid; absent means as found. */
+  fill: optional(Fraction),
   lit: optional(literal(true)),
   /** The world region pair a paper map covers; only a paper-map item takes it. See `packages/deadvox/DESIGN.md`, "Regional paper maps". */
   paperMap: optional(strictObject({ x: pipe(number(), integer()), z: pipe(number(), integer()) })),
@@ -58,6 +63,8 @@ export const StartKitEntrySchema = strictObject({
     }),
   ),
   destination: KitDestinationSchema,
+  /** Certified slots whose default fittings the start takes off, so a kit can fit what the defaults would veto. */
+  emptySlots: optional(pipe(array(pipe(string(), minLength(1))), minLength(1))),
 });
 
 /** A known ability the start grants; its level is on the ability's own scale. */
@@ -86,8 +93,28 @@ export const keyedRows = <T>(row: GenericSchema<unknown, T>, keyOf: (row: T) => 
     ),
   );
 
+const PersonalStartFields = {
+  kit: keyedRows(StartKitEntrySchema, START_ROW_KEYS.kit),
+  wounds: array(strictObject({ region: picklist(BODY_REGIONS), bleeding: Id })),
+  allSkills: optional(nullable(pipe(number(), integer(), minValue(SKILL_LEVEL_MIN), maxValue(SKILL_LEVEL_MAX)))),
+  skills: record(Id, pipe(number(), integer(), minValue(SKILL_LEVEL_MIN), maxValue(SKILL_LEVEL_LEGENDARY))),
+  recipes: array(Id),
+  attributes: AttributeValues,
+  abilities: optional(keyedRows(StartAbilitySchema, START_ROW_KEYS.abilities), () => []),
+  pools: optional(keyedRows(StartPoolSchema, START_ROW_KEYS.pools), () => []),
+};
+
+const ReentrySchema = strictObject({
+  id: Id,
+  ...PersonalStartFields,
+  blockedSpawnRadiusMetres: Positive,
+  spawnAttemptsPerFrame: pipe(Count, minValue(1)),
+});
+
 export const StartSchema = strictObject({
   id: Id,
+  ...PersonalStartFields,
+  reentry: ReentrySchema,
   site: Name,
   defaultForSite: optional(literal(true)),
   debugOnly: optional(literal(true)),
@@ -95,6 +122,8 @@ export const StartSchema = strictObject({
   storeys: optional(pipe(Count, minValue(1))),
   density: optional(nullable(Fraction)),
   startTimeGameTimeOfDay: optional(GameTimeOfDay),
+  /** The run's view radius in place of the graphics default; a debug hash radius still wins. */
+  viewRadiusM: optional(ViewRadiusM),
   placement: optional(
     strictObject({
       template: Id,
@@ -106,8 +135,24 @@ export const StartSchema = strictObject({
       fixedLoot: optional(array(FixedLootOverride)),
     }),
   ),
-  kit: keyedRows(StartKitEntrySchema, START_ROW_KEYS.kit),
-  wounds: array(strictObject({ region: picklist(BODY_REGIONS), bleeding: Id })),
+  fixtureShadowMeasurement: optional(
+    strictObject({
+      warmupFrames: pipe(Count, minValue(1)),
+      sampleFrames: pipe(Count, minValue(1)),
+      poses: pipe(
+        array(
+          strictObject({
+            id: Id,
+            crowd: picklist(['near', 'out-of-reach']),
+            position: tuple([number(), number(), number()]),
+            yaw: number(),
+            pitch: number(),
+          }),
+        ),
+        minLength(1),
+      ),
+    }),
+  ),
   /** Terrain cells the start ships already damaged, in world blocks; the damage amount is content, not code. */
   supportLoss: optional(array(CellPosition)),
   blockDamage: optional(
@@ -118,18 +163,18 @@ export const StartSchema = strictObject({
       }),
     ),
   ),
-  /** Every content skill's starting level, under the start's own `skills`; null marks a debug start that tests
-   * skills and so keeps the ordinary levels (`docs/PROCESS.md`, "Reviews by eye and by play"). */
-  allSkills: optional(nullable(pipe(number(), integer(), minValue(SKILL_LEVEL_MIN), maxValue(SKILL_LEVEL_MAX)))),
-  skills: record(Id, pipe(number(), integer(), minValue(SKILL_LEVEL_MIN), maxValue(SKILL_LEVEL_LEGENDARY))),
-  recipes: array(Id),
-  /** Innate attribute values the character starts with; an attribute left out is average. */
-  attributes: AttributeValues,
-  abilities: optional(keyedRows(StartAbilitySchema, START_ROW_KEYS.abilities), () => []),
-  pools: optional(keyedRows(StartPoolSchema, START_ROW_KEYS.pools), () => []),
+  /** Terrain cells the start ignites through the world's fire owner. */
+  fires: optional(array(strictObject({ cell: CellPosition, strength: Positive }))),
+  /**
+   * Placed pieces the start switches on through their own control, each named by its furniture and its origin cell in
+   * world blocks; see `packages/deadvox/docs/url-mods.md`, "Start state in mods".
+   */
+  switchedOn: optional(array(strictObject({ furniture: Id, at: CellPosition }))),
 });
 
 export type StartDef = InferOutput<typeof StartSchema>;
+export type PersonalStartDef = Pick<StartDef, 'id' | keyof typeof PersonalStartFields>;
+export type ReentryDef = InferOutput<typeof ReentrySchema>;
 export type StartKitEntry = InferOutput<typeof StartKitEntrySchema>;
 export type StartRowList = keyof typeof START_ROW_KEYS;
 export type StartRow<L extends StartRowList> = StartDef[L][number];

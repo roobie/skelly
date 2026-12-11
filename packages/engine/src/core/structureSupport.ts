@@ -1,16 +1,18 @@
-// What holds a structure cell up (`packages/deadvox/SLICE-5.md`, "Support"). Natural ground holds. A structure cell is
-// held when the solid cell under it holds, or when a straight sideways run of solid cells reaches, within the cell's
-// own material span, a cell that natural ground or a held cell stands under. Support is derived from the standing
-// blocks, so authored structure needs no saved state; the world saves only which cells a player placed, because a
-// placed block is structure even where it matches the natural ground.
+// Authored support stays derived so exploration does not grow saves. Placed blocks need provenance because even a
+// block matching natural ground is structure; see `packages/deadvox/SLICE-5.md`, "Support".
 
 import type { CanonicalTerrain } from './canonicalTerrain.ts';
+import { type CellWatcher, ChunkCells } from './chunkCells.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
-import { freezeSnapshot } from './snapshotData.ts';
+import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
 import type { World } from './world.ts';
 
 /** Sideways run directions, in the fixed order every peer searches them. */
+const BEARING_OFFSETS = { '-x': [-1, 0], '+x': [1, 0], '-z': [0, -1], '+z': [0, 1] } as const;
+
+const BEAM_AXES = { x: [1, 0], z: [0, 1] } as const;
+
 const SIDEWAYS: readonly (readonly [number, number])[] = [
   [1, 0],
   [-1, 0],
@@ -20,6 +22,7 @@ const SIDEWAYS: readonly (readonly [number, number])[] = [
 
 /** The cells a support judgement reads. */
 export interface SupportView {
+  readonly blockSize: number;
   /** The block id standing at a cell inside the world's height. */
   readonly block: (x: number, y: number, z: number) => number;
   /** Whether the solid block at a cell is untouched natural ground. */
@@ -33,8 +36,10 @@ export interface SupportView {
 }
 
 export interface Support {
-  /** Whether the cell's block holds what rests on it: natural ground, or a held structure cell. */
+  /** Whether the cell can hold what rests on it, rather than only being supported itself. */
   readonly holds: (cell: Readonly<Vec3>) => boolean;
+  /** Whether the cell itself is supported, even if its material cannot bear another cell. */
+  readonly supported: (cell: Readonly<Vec3>) => boolean;
 }
 
 /**
@@ -43,34 +48,91 @@ export interface Support {
  */
 export const createSupport = (registry: Registry, view: SupportView): Support => {
   const solid = registry.blocks.map((block) => block.solid);
-  const span = registry.blocks.map((block) => registry.blockMaterials.get(block.material)?.span ?? 0);
+  const bearing = registry.blocks.map(
+    (block) => block.solid && !registry.blockMaterials.get(block.material)?.crumblesUnderLoad,
+  );
+  const span = registry.blocks.map((block) =>
+    Math.floor(
+      ((block.loadPath?.kind === 'beam' ? block.loadPath.span : undefined) ??
+        registry.blockMaterials.get(block.material)?.span ??
+        0) / view.blockSize,
+    ),
+  );
+  const bearings = registry.blocks.map((block) =>
+    block.loadPath?.kind === 'strut' ? BEARING_OFFSETS[block.loadPath.bearing] : [0, 0],
+  );
   const standing = new Map<string, boolean>();
   const held = new Map<string, boolean>();
   const solidAt = (x: number, y: number, z: number): boolean =>
     y >= view.minY && y < view.maxY && solid[view.block(x, y, z)] === true;
+  const bearsAt = (x: number, y: number, z: number): boolean =>
+    y >= view.minY && y < view.maxY && bearing[view.block(x, y, z)] === true;
   const holdsAt = (x: number, y: number, z: number): boolean =>
-    view.externalSupport?.(x, y, z) === true || (solidAt(x, y, z) && (view.natural(x, y, z) || heldAt(x, y, z)));
+    view.externalSupport?.(x, y, z) === true || (bearsAt(x, y, z) && (view.natural(x, y, z) || heldAt(x, y, z)));
   /** Whether what is under a solid cell holds it. */
   const standsAt = (x: number, y: number, z: number): boolean => {
     const key = `${x},${y},${z}`;
     let answer = standing.get(key);
     if (answer === undefined) {
-      answer = y - 1 < view.minY || holdsAt(x, y - 1, z);
+      const [dx, dz] = bearings[view.block(x, y, z)] ?? [0, 0];
+      answer = y - 1 < view.minY || holdsAt(x + dx!, y - 1, z + dz!);
       standing.set(key, answer);
     }
     return answer;
   };
+  const beamEnd = ([x, y, z]: Readonly<Vec3>, axis: 'x' | 'z', reach: number, side: number): number | undefined => {
+    const [dx, dz] = BEAM_AXES[axis];
+    for (let distance = 1; distance <= reach; distance++) {
+      const nx = x + dx * distance * side;
+      const nz = z + dz * distance * side;
+      if (!bearsAt(nx, y, nz)) {
+        return undefined;
+      }
+      if (view.natural(nx, y, nz) || standsAt(nx, y, nz)) {
+        return distance;
+      }
+      const path = registry.blocks[view.block(nx, y, nz)]?.loadPath;
+      if (path?.kind !== 'beam' || path.axis !== axis) {
+        return undefined;
+      }
+    }
+    return undefined;
+  };
+  const beamAt = (cell: Readonly<Vec3>, axis: 'x' | 'z', reach: number): boolean => {
+    const before = beamEnd(cell, axis, reach, -1);
+    const after = before === undefined ? undefined : beamEnd(cell, axis, reach, 1);
+    return before !== undefined && after !== undefined && before + after - 1 <= reach;
+  };
   const sidewaysAt = (x: number, y: number, z: number): boolean => {
     const reach = span[view.block(x, y, z)] ?? 0;
-    for (const [dx, dz] of SIDEWAYS) {
-      for (let step = 1; step <= reach; step++) {
-        const [nx, nz] = [x + dx * step, z + dz * step];
-        if (!solidAt(nx, y, nz)) {
-          break;
+    const path = registry.blocks[view.block(x, y, z)]?.loadPath;
+    if (path?.kind === 'beam') {
+      return beamAt([x, y, z], path.axis, reach);
+    }
+    const seen = new Set<string>([`${x},${z}`]);
+    const open: [number, number, number][] = [[x, z, 0]];
+    for (const [cx, cz, distance] of open) {
+      if (distance >= reach) {
+        continue;
+      }
+      const anchored = SIDEWAYS.some(([dx, dz]) => {
+        const [nx, nz] = [cx + dx, cz + dz];
+        const key = `${nx},${nz}`;
+        if (seen.has(key)) {
+          return false;
+        }
+        seen.add(key);
+        if (!bearsAt(nx, y, nz)) {
+          return false;
         }
         if (view.natural(nx, y, nz) || standsAt(nx, y, nz)) {
           return true;
         }
+        open.push([nx, nz, distance + 1]);
+        return false;
+      });
+      if (anchored) {
+        return true;
       }
     }
     return false;
@@ -85,7 +147,11 @@ export const createSupport = (registry: Registry, view: SupportView): Support =>
     }
     return answer;
   };
-  return { holds: ([x, y, z]) => holdsAt(x, y, z) };
+  return {
+    holds: ([x, y, z]) => holdsAt(x, y, z),
+    supported: ([x, y, z]) =>
+      view.externalSupport?.(x, y, z) === true || (solidAt(x, y, z) && (view.natural(x, y, z) || heldAt(x, y, z))),
+  };
 };
 
 /** A cell a cascade still has to judge, because a cell it may depend on stopped holding. */
@@ -108,14 +174,20 @@ const keyOf = (cell: Readonly<Vec3>): string => cell.join(',');
 const validCell = (cell: Readonly<Vec3>): boolean => cell.length === 3 && cell.every(Number.isSafeInteger);
 const byRow = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => a[1] - b[1] || a[0] - b[0] || a[2] - b[2];
 
-const warnRestoreIssue = (issue: string): void => {
-  // biome-ignore lint/suspicious/noConsole: discarded corrupt save data must remain visible in diagnostics without a UI subscriber.
-  console.warn(issue);
-};
+/** Bounds sideways dependants, including block-authored member overrides. */
+const widestSpan = (registry: Registry, beam: boolean): number =>
+  registry.blocks.reduce((widest, block) => {
+    if ((block.loadPath?.kind === 'beam') !== beam) {
+      return widest;
+    }
+    const span =
+      (block.loadPath?.kind === 'beam' ? block.loadPath.span : undefined) ??
+      registry.blockMaterials.get(block.material)?.span ??
+      0;
+    return Math.max(widest, span);
+  }, 0);
 
-/** The widest span any material reaches, which bounds how far sideways a lost cell's dependants can be. */
-const widestSpan = (registry: Registry): number =>
-  [...registry.blockMaterials.values()].reduce((widest, { span }) => (span > widest ? span : widest), 0);
+const registryBearings = new WeakMap<Registry, Set<keyof typeof BEARING_OFFSETS | undefined>>();
 
 /**
  * World-owned support state that play produces. A placed mark lasts as long as the block placed with it, so any block
@@ -123,7 +195,7 @@ const widestSpan = (registry: Registry): number =>
  * judge; it is saved, so a cascade cut short by its per-tick cap continues on the next tick and after a reload.
  */
 export class SupportState {
-  private readonly placedCells = new Map<string, Vec3>();
+  private readonly placedCells = new ChunkCells();
   private readonly frontier: CascadeEntry[] = [];
   private readonly queued = new Map<string, CascadeEntry>();
   private readonly lostCells = new Map<string, Vec3>();
@@ -155,25 +227,51 @@ export class SupportState {
   }
 
   /**
-   * A cell stopped holding: it was broken, cleared or fell. Queues what may have depended on it: the cell above
-   * first, then each sideways line out to the widest span. A cell is followed once per cascade.
+   * A cell stopped holding: queue its receivers in the row above, then its bounded same-row dependants.
+   * A cell is followed once per cascade.
    */
-  lost(registry: Registry, cell: Readonly<Vec3>): void {
+  lost(registry: Registry, cell: Readonly<Vec3>, blockSize: number): void {
     const key = keyOf(cell);
     if (this.lostCells.has(key)) {
       return;
     }
     this.lostCells.set(key, [...cell] as Vec3);
-    this.enqueue([cell[0], cell[1] + 1, cell[2]], true);
-    this.enqueueSideways(registry, cell);
+    let bearings = registryBearings.get(registry);
+    if (!bearings) {
+      bearings = new Set(
+        registry.blocks.map((block) => (block.loadPath?.kind === 'strut' ? block.loadPath.bearing : undefined)),
+      );
+      registryBearings.set(registry, bearings);
+    }
+    for (const bearing of bearings) {
+      const [dx, dz] = bearing ? BEARING_OFFSETS[bearing] : [0, 0];
+      this.enqueue([cell[0] - dx!, cell[1] + 1, cell[2] - dz!], true);
+    }
+    this.enqueueSideways(registry, cell, blockSize);
+  }
+
+  /** A material replacement may lose span without losing solidity, so judge it as well as its dependants. */
+  replaced(registry: Registry, cell: Readonly<Vec3>, blockSize: number): void {
+    this.markPlaced(cell);
+    this.enqueue([...cell] as Vec3, false);
+    this.lost(registry, cell, blockSize);
   }
 
   /** Queues the cells whose sideways run may pass through or end at `cell`. */
-  enqueueSideways(registry: Registry, cell: Readonly<Vec3>): void {
-    const reach = widestSpan(registry);
-    for (const [dx, dz] of SIDEWAYS) {
-      for (let step = 1; step <= reach; step++) {
-        this.enqueue([cell[0] + dx * step, cell[1], cell[2] + dz * step], false);
+  enqueueSideways(registry: Registry, cell: Readonly<Vec3>, blockSize: number): void {
+    const reach = Math.floor(widestSpan(registry, false) / blockSize);
+    for (let dx = -reach; dx <= reach; dx++) {
+      const depth = reach - Math.abs(dx);
+      for (let dz = -depth; dz <= depth; dz++) {
+        if (dx !== 0 || dz !== 0) {
+          this.enqueue([cell[0] + dx, cell[1], cell[2] + dz], false);
+        }
+      }
+    }
+    const beamReach = Math.floor(widestSpan(registry, true) / blockSize);
+    for (let distance = 1; distance <= beamReach; distance++) {
+      for (const [dx, dz] of SIDEWAYS) {
+        this.enqueue([cell[0] + dx * distance, cell[1], cell[2] + dz * distance], false);
       }
     }
   }
@@ -189,8 +287,18 @@ export class SupportState {
     this.queued.set(keyOf(cell), entry);
   }
 
-  isPlaced(cell: Readonly<Vec3>): boolean {
-    return this.placedCells.has(keyOf(cell));
+  /** Calls `changed` with each cell whose placed mark is added or ended, for caches of what the marks shape. */
+  watchPlaced(changed: CellWatcher): () => void {
+    return this.placedCells.watch(changed);
+  }
+
+  isPlaced([x, y, z]: Readonly<Vec3>): boolean {
+    return this.placedCells.has(x, y, z);
+  }
+
+  /** The placed cells within the chunk at (`cx`, `cy`, `cz`), by `localIndex`. */
+  placedIn(cx: number, cy: number, cz: number): ReadonlySet<number> {
+    return this.placedCells.inChunk(cx, cy, cz);
   }
 
   /** Marks the block just placed at a cell, whose column is already installed. */
@@ -198,18 +306,18 @@ export class SupportState {
     if (!validCell(cell)) {
       throw new Error('Invalid placed cell');
     }
-    this.placedCells.set(keyOf(cell), [...cell] as Vec3);
+    this.placedCells.add(...cell);
     this.world.touchColumn(toChunk(cell[0]), toChunk(cell[2]));
   }
 
-  clear(cell: Readonly<Vec3>): void {
-    this.placedCells.delete(keyOf(cell));
+  clear([x, y, z]: Readonly<Vec3>): void {
+    this.placedCells.delete(x, y, z);
   }
 
   snapshotState(): Readonly<SavedSupport> {
     const cells = (from: Iterable<Vec3>) => [...from].map((cell) => [...cell] as Vec3).sort(byRow);
     return freezeSnapshot({
-      placed: cells(this.placedCells.values()),
+      placed: this.placedCells.cells().sort(byRow),
       frontier: this.frontier.map(({ cell, lostFloor }) => ({ cell: [...cell] as Vec3, lostFloor })),
       lost: cells(this.lostCells.values()),
     });
@@ -224,7 +332,7 @@ export class SupportState {
     registry: Registry,
     report: (issue: string) => void = warnRestoreIssue,
   ): string[] {
-    if (this.placedCells.size > 0 || this.frontier.length > 0 || this.lostCells.size > 0) {
+    if (!this.placedCells.isEmpty() || this.frontier.length > 0 || this.lostCells.size > 0) {
       throw new Error('Cannot restore over support state');
     }
     const issues = [...this.restoreCascade(state), ...this.restorePlaced(state, registry)];
@@ -260,27 +368,28 @@ export class SupportState {
         issues.push(`Dropped invalid placed cell at ${keyOf(cell)}`);
         continue;
       }
-      this.placedCells.set(keyOf(cell), [x, y, z]);
+      this.placedCells.add(x, y, z);
     }
     return issues;
   }
 }
 
 /**
- * The live view of canonical terrain, with `placing` standing in for a block not yet published. It reads only inside
+ * The live view of canonical terrain, with `placing` standing in for blocks not yet published. It reads only inside
  * the world's height, which `minY` and `maxY` bound.
  */
 export const terrainSupportView = (
   terrain: CanonicalTerrain,
-  placing?: { readonly cell: Readonly<Vec3>; readonly block: number },
+  placing?: { readonly cells: readonly Readonly<Vec3>[]; readonly block: number },
 ): SupportView => {
   const { scale } = terrain.terrain;
   const minY = scale.minCy * CHUNK;
   const maxY = (scale.maxCy + 1) * CHUNK;
-  const at = (x: number, y: number, z: number): boolean =>
-    placing !== undefined && x === placing.cell[0] && y === placing.cell[1] && z === placing.cell[2];
+  const cells = new Set(placing?.cells.map((cell) => cell.join(',')));
+  const at = (x: number, y: number, z: number): boolean => cells.has(`${x},${y},${z}`);
   const block = (x: number, y: number, z: number): number => (at(x, y, z) ? placing!.block : terrain.getBlock(x, y, z));
   return {
+    blockSize: scale.blockSize,
     minY,
     maxY,
     block,

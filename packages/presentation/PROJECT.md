@@ -4,7 +4,7 @@ read_if:
   - you're adding, removing or regrouping a presentation entry point
   - you're adding a test that needs presentation internals
   - you're adding an import to a presentation file
-  - you're changing loading readiness, GPU upload pacing or shader warm-up
+  - you're changing loading readiness, GPU upload pacing, shader warm-up or the slow-loading notice
 ---
 
 # Presentation
@@ -38,12 +38,15 @@ The `./internal/*` subpath is the test-only surface, under the same export condi
 
 ## GPU readiness
 
-The first playable frame waits for uploaded geometry, including index buffers, and warm programs. No loading frame admits more
-atomic geometry-buffer uploads than content's budget; see `src/render/gpuUploads.ts`, `GpuUploads`,
-and `packages/engine/src/core/schema/graphics.ts`, `GraphicsTuningSchema`. Budget buffer operations,
-not elapsed time: a driver call cannot be interrupted. This avoids the first render's upload burst
-and GPU back-pressure that produced a five-second first-frame freeze. Streaming does not use this
-pacer until its admission path is explicitly integrated.
+The first playable frame waits for uploaded geometry, including index buffers, and warm programs. Atomic
+geometry-buffer uploads are spread over loading frames, so the first render does not upload in one burst; that
+burst and its GPU back-pressure produced a five-second first-frame freeze. Each frame admits uploads while
+content's real-time budget lasts; see `src/render/gpuUploads.ts`, `GpuUploads`, and
+`src/render/frameBudget.ts`, `frameAllowance`. A time budget lets a fast frame drain many uploads and a slow one
+only its first, where a fixed count leaves fast machines idling and slow ones stalling. The budget is checked
+between driver calls because a call cannot be interrupted, and back-pressure counts against it: a call that
+waits on a full command queue takes real time. Streaming does not use this pacer until its admission path is
+explicitly integrated.
 
 Keep the prepared scene stable while uploads drain so continuous instance updates cannot starve
 readiness; see `src/presentation/play.ts`, `frame`. Warm the actual lighting, caster and
@@ -52,8 +55,8 @@ postprocessing variants, including the output pass's screen colour space, not ju
 The loading mask must also cover three's first-use program checks. With parallel compilation the
 driver reports finished programs without blocking, so every finished program is checked in the same
 frame, and a frame count per program cannot pace loading. Without that extension an individual link
-check can still block, so those checks are admitted one per frame rather than postponed to play. See
-`src/render/gpuPrograms.ts`, `GpuPrograms`.
+check can still block, so those checks run under the same per-frame real-time budget as uploads rather than being
+postponed to play, and the loading mask keeps moving. See `src/render/gpuPrograms.ts`, `GpuPrograms`.
 
 Compiling starts on the first loading check rather than once the ready ring is meshed, so the driver
 builds programs while the world streams instead of after it. That early pass is only a head start:
@@ -61,9 +64,13 @@ draw preparation still compiles the prepared scene, which builds only programs t
 since, so the first frame waits for exactly the programs it draws and none is skipped. See
 `src/presentation/worldLoading.ts`, `LoadingCheck`, and `src/render/playView.ts`, `startWarmUp`.
 
-GPU preparation shares the initial loading workload's content-defined deadline so a lost context or
-an unfinished program cannot leave the mask up forever. See `src/presentation/worldLoading.ts`,
-`WorldLoading`, and `packages/engine/src/core/schema/graphics.ts`, `GraphicsTuningSchema`.
+Elapsed time must never fail world loading: healthy mesh, lighting and shader work can outlast an estimate on a slow machine. An idle gap may show a non-terminal notice with reload available, but completion must still open the world. Progress clears that notice and restarts its clock. The initial workload scales the content-owned notice gap, not a failure ceiling; see `src/presentation/worldLoading.ts`, `WorldLoading`, and `packages/engine/src/core/schema/graphics.ts`, `GraphicsTuningSchema`.
+
+Only real errors end loading. A pending parallel shader program exposes completion, not progress within its compile, so an idle timeout cannot distinguish a slow program from a hung one. A blocking driver call prevents the main thread from checking any clock or displaying any notice at all. Rejecting unfinished work on time therefore loses healthy loads without detecting that blocking hang. Keep all required compilation before ready; reducing compile volume is separate work (#2158). See `src/render/playView.ts`, `prepareFirstFrame`, and `src/presentation/engine.ts`, `createEngine`.
+
+## Furniture instancing
+
+A closed door or window joins the existing static batch in `src/render/furniture.ts`, `FurnitureMeshes`, one instance for each mesh part's geometry, material and shadow flags. An open one keeps its individual mesh until a later sync closes it. Moving parts must leave and rejoin that path rather than creating another instancing route. Static furniture shares geometry and material, so this avoids per-piece scene traversal and draw submission while preserving the same parts and moving look when state needs it.
 
 ## Tests
 

@@ -1,12 +1,14 @@
-import { type BlockBlow, bashBlock } from './blockDamage.ts';
+import { bashBlock } from './blockDamage.ts';
 import type { BlockEntity } from './blockEntities.ts';
+import type { Blow } from './blow.ts';
 import type { CanonicalTerrain } from './canonicalTerrain.ts';
 import { claimed } from './capabilities.ts';
 import type { createColumnSupply } from './columnSupply.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { commitRuin, type FurnitureMover, fallingBoxRefusal, hungOnTerrain, planRuin } from './furnitureMove.ts';
-import { rubbleBlockIds } from './rubble.ts';
+import { blockBreakYields, blockFallResult, rubbleBlockIds } from './rubble.ts';
+import type { BlockMaterialDef } from './schema.ts';
 import { createSupport, terrainSupportView } from './structureSupport.ts';
 
 interface TerrainStrike {
@@ -20,6 +22,8 @@ export interface TerrainStrikeResult {
   readonly outcome: 'resisted' | 'damaged' | 'broken' | 'refused';
   /** Why a refusal came before any damage: the trunk carries canopy. A refusal for want of room has none. */
   readonly cause?: 'canopy';
+  /** Whether the strike left damage on the cell, including a break that could not make room for its yields. */
+  readonly recordedDamage: boolean;
   readonly destroyed: readonly BlockEntity[];
   readonly edited: Vec3[];
 }
@@ -143,16 +147,27 @@ const preStrikeRefusal = (
   breakable: boolean,
 ): TerrainStrikeResult | undefined => {
   if (rubbleBlockIds(registry).has(registry.blocks[terrain.getBlock(...cell)]!.id)) {
-    return { outcome: 'refused', destroyed: [], edited: [] };
+    return { outcome: 'refused', recordedDamage: false, destroyed: [], edited: [] };
   }
   if (carriesCanopy(terrain, registry, cell, breakable)) {
-    return { outcome: 'refused', cause: 'canopy', destroyed: [], edited: [] };
+    return { outcome: 'refused', cause: 'canopy', recordedDamage: false, destroyed: [], edited: [] };
   }
   return undefined;
 };
 
-export const strikeTerrain = (context: TerrainStrike, cell: Vec3, blow: BlockBlow): TerrainStrikeResult | undefined => {
-  const { terrain, supply, mover } = context;
+/**
+ * Who a strike is: the player's own work, whose break of standing ground leaves the cell dug, or a force such as a
+ * blast or a bashing actor, whose break leaves ground that eases like natural ground.
+ */
+export type StrikeOrigin = 'work' | 'force';
+
+export const strikeTerrain = (
+  context: TerrainEventContext,
+  cell: Vec3,
+  blow: Blow,
+  origin: StrikeOrigin,
+): TerrainStrikeResult | undefined => {
+  const { terrain, mover } = context;
   const { world } = terrain;
   const { registry } = mover.inventory;
   const block = registry.blocks[terrain.getBlock(...cell)];
@@ -166,16 +181,38 @@ export const strikeTerrain = (context: TerrainStrike, cell: Vec3, blow: BlockBlo
   }
   const bash = bashBlock({ material, damage: world.blockDamage.get(cell)?.damage ?? 0 }, blow);
   if (bash.outcome === 'resisted') {
-    return { outcome: 'resisted', destroyed: [], edited: [] };
+    return { outcome: 'resisted', recordedDamage: false, destroyed: [], edited: [] };
   }
+  const supply = context.project();
   const ensure = (cx: number, cz: number): void => terrain.ensureColumn(cx, cz);
   supply.readColumn(toChunk(cell[0]), toChunk(cell[2]));
   if (bash.outcome === 'damaged') {
     supply.publish(supply.revision, ensure, () => {
       world.blockDamage.record(terrain, registry, cell, bash.damage);
     });
-    return { outcome: 'damaged', destroyed: [], edited: [] };
+    return { outcome: 'damaged', recordedDamage: true, destroyed: [], edited: [] };
   }
+  return breakCell({ ...context, supply }, cell, {
+    origin,
+    yields: blockBreakYields(registry, block),
+    damage: bash.damage,
+  });
+};
+
+/** How a break comes about: who breaks the cell, what it yields, and the damage it leaves if it is refused. */
+interface BreakCause {
+  readonly origin: StrikeOrigin;
+  readonly yields?: BlockMaterialDef['rubble'];
+  readonly damage?: number;
+}
+
+const breakCell = (context: TerrainStrike, cell: Vec3, { origin, yields, damage }: BreakCause): TerrainStrikeResult => {
+  const { terrain, supply, mover } = context;
+  const { world } = terrain;
+  const { registry } = mover.inventory;
+  const loose = yields ?? blockBreakYields(registry, registry.blocks[terrain.getBlock(...cell)]!);
+  const ensure = (cx: number, cz: number): void => terrain.ensureColumn(cx, cz);
+  supply.readColumn(toChunk(cell[0]), toChunk(cell[2]));
   for (;;) {
     const { revision } = supply;
     try {
@@ -183,20 +220,24 @@ export const strikeTerrain = (context: TerrainStrike, cell: Vec3, blow: BlockBlo
       const above: Vec3 = [cell[0], cell[1] + 1, cell[2]];
       const roots = [...floorLossRoots(projected, above), ...hostLossRoots(projected, [cell[0], cell[1] - 1, cell[2]])];
       const pile = projected.inventory.pileAt(above);
-      const plan = planRuin(projected, roots, pile ? [pile] : [], [{ pos: cell, yields: material.rubble }]);
+      const plan = planRuin(projected, roots, pile ? [pile] : [], [{ pos: cell, yields: loose }]);
       if (!plan) {
-        world.blockDamage.record(terrain, registry, cell, bash.damage);
-        return { outcome: 'refused', destroyed: [], edited: [] };
+        if (damage !== undefined) {
+          world.blockDamage.record(terrain, registry, cell, damage);
+        }
+        return { outcome: 'refused', recordedDamage: damage !== undefined, destroyed: [], edited: [] };
       }
       let destroyed: BlockEntity[] = [];
       let edited: Vec3[] = [];
       supply.publish(revision, ensure, (live) => {
         terrain.ensureCell(...cell);
         destroyed = commitRuin({ ...mover, inventory: live }, plan);
-        edited = world.setBlock(...cell, 0);
+        // A placed block stood in a cell that was open before it, so breaking it digs no ground.
+        const digs = origin === 'work' && !world.support.isPlaced(cell);
+        edited = digs ? world.dig(...cell) : world.setBlock(...cell, 0);
       });
-      world.support.lost(registry, cell);
-      return { outcome: 'broken', destroyed, edited };
+      world.support.lost(registry, cell, terrain.terrain.scale.blockSize);
+      return { outcome: 'broken', recordedDamage: true, destroyed, edited };
     } catch (error) {
       if (error !== expanded) {
         throw error;
@@ -205,46 +246,102 @@ export const strikeTerrain = (context: TerrainStrike, cell: Vec3, blow: BlockBlo
   }
 };
 
-const landingCell = (context: TerrainStrike, cell: Vec3): Vec3 => {
+type TerrainEventContext = Omit<TerrainStrike, 'supply'> & { readonly project: () => TerrainStrike['supply'] };
+
+interface TerrainLanding {
+  cell: Vec3;
+  destroyed: BlockEntity[];
+  edited: Vec3[];
+  blocked: boolean;
+}
+
+const landingCell = (context: TerrainEventContext, cell: Vec3): TerrainLanding => {
   const { terrain, mover } = context;
-  const landing: Vec3 = [...cell];
+  const { registry } = mover.inventory;
+  const landing: TerrainLanding = { cell: [...cell], destroyed: [], edited: [], blocked: false };
   const minY = terrain.terrain.scale.minCy * CHUNK;
-  while (
-    landing[1] > minY &&
-    !mover.inventory.registry.blocks[terrain.getBlock(landing[0], landing[1] - 1, landing[2])]!.solid &&
-    context.obstructed?.(landing[0], landing[1] - 1, landing[2]) !== true
-  ) {
-    landing[1] -= 1;
+  while (landing.cell[1] > minY) {
+    const under: Vec3 = [landing.cell[0], landing.cell[1] - 1, landing.cell[2]];
+    if (context.obstructed?.(...under) === true) {
+      break;
+    }
+    const block = registry.blocks[terrain.getBlock(...under)]!;
+    if (block.solid) {
+      if (!registry.blockMaterials.get(block.material)!.crumblesUnderLoad) {
+        break;
+      }
+      const broken = breakCell({ ...context, supply: context.project() }, under, {
+        origin: 'force',
+        yields: blockBreakYields(registry, block),
+      });
+      if (broken.outcome !== 'broken') {
+        landing.blocked = true;
+        break;
+      }
+      landing.destroyed.push(...broken.destroyed);
+      landing.edited.push(...broken.edited);
+    }
+    landing.cell[1] -= 1;
   }
   return landing;
 };
 
-/** An instant drop: furniture loses the source cell, and its debris plans around the landed rubble. */
+const followBurial = (mover: FurnitureMover, cell: Vec3, landing: Vec3): void => {
+  // Follow the debris so clearing its source cannot free a victim still trapped at the landing.
+  for (const body of [mover.player, ...mover.others]) {
+    if (body.buried?.some((at) => at.every((value, axis) => value === cell[axis]))) {
+      body.pos[1] = Math.min(body.pos[1], landing[1]);
+      body.buried = body.buried.map((at) => (at.every((value, axis) => value === cell[axis]) ? [...landing] : at));
+    }
+  }
+};
+
+/** Both outcomes use the same failure owner; yields reuse the break planner, not a second pile writer. */
 const fallCell = (
-  context: TerrainStrike,
+  context: TerrainEventContext,
   cell: Vec3,
-  rubble: number,
-): Pick<TerrainStrikeResult, 'destroyed' | 'edited'> | undefined => {
-  const { terrain, supply, mover } = context;
+  result: BlockMaterialDef['fallsTo'],
+): Pick<TerrainStrikeResult, 'destroyed' | 'edited'> & { fell: boolean } => {
+  if ('block' in result) {
+    return fallBlock(context, cell, result.block);
+  }
+  const broken = breakCell({ ...context, supply: context.project() }, cell, { origin: 'force', yields: result.yields });
+  return { destroyed: broken.destroyed, edited: broken.edited, fell: broken.outcome === 'broken' };
+};
+
+const fallBlock = (
+  context: TerrainEventContext,
+  cell: Vec3,
+  rubble: string,
+): Pick<TerrainStrikeResult, 'destroyed' | 'edited'> & { fell: boolean } => {
+  const { terrain, mover } = context;
+  const rubbleId = mover.inventory.registry.blockIds.get(rubble)!;
+  const impact = landingCell(context, cell);
+  const stopped = { destroyed: impact.destroyed, edited: impact.edited, fell: false };
+  if (impact.blocked) {
+    return stopped;
+  }
+  // A landing can publish breaks, so the drop must project the resulting supply rather than reuse a spent projection.
+  const supply = context.project();
+  const strike = { ...context, supply };
+  const landing = impact.cell;
   const ensure = (cx: number, cz: number): void => terrain.ensureColumn(cx, cz);
   supply.readColumn(toChunk(cell[0]), toChunk(cell[2]));
   for (;;) {
     const { revision } = supply;
     try {
-      const clearing = provisionalMover(context, cell);
-      const landing = landingCell(context, cell);
+      const clearing = provisionalMover(strike, cell);
       if (fallingBoxRefusal(clearing, landing, [1, cell[1] - landing[1] + 1, 1])) {
-        return undefined;
+        return stopped;
       }
-      const crushed = clearing.inventory.entities.filling(...landing);
       const roots = [
-        ...(crushed ? [crushed] : []),
+        clearing.inventory.entities.filling(...landing),
         ...floorLossRoots(clearing, [cell[0], cell[1] + 1, cell[2]]),
         ...hostLossRoots(clearing, [cell[0], cell[1] - 1, cell[2]]),
-      ];
+      ].filter((root): root is BlockEntity => root !== undefined);
       const landed = provisionalMover(
         {
-          ...context,
+          ...strike,
           obstructed: (x, y, z) =>
             (x === landing[0] && y === landing[1] && z === landing[2]) || context.obstructed?.(x, y, z) === true,
         },
@@ -252,7 +349,7 @@ const fallCell = (
       );
       const plan = roots.length > 0 ? planRuin(landed, roots, [], []) : undefined;
       if (roots.length > 0 && !plan) {
-        return undefined;
+        return stopped;
       }
       let destroyed: BlockEntity[] = [];
       let edited: Vec3[] = [];
@@ -260,22 +357,16 @@ const fallCell = (
         terrain.ensureCell(...cell);
         destroyed = plan ? commitRuin({ ...mover, inventory: live }, plan) : [];
         mover.crush?.(landing, [1, cell[1] - landing[1] + 1, 1], landing, [1, 1, 1]);
-        // Follow the debris so clearing its source cannot free a victim still trapped at the landing.
-        for (const body of [mover.player, ...mover.others]) {
-          if (body.buried?.some((at) => at.every((value, axis) => value === cell[axis]))) {
-            body.pos[1] = Math.min(body.pos[1], landing[1]);
-            body.buried = body.buried.map((at) =>
-              at.every((value, axis) => value === cell[axis]) ? [...landing] : at,
-            );
-          }
-        }
+        followBurial(mover, cell, landing);
+        const block = terrain.world.getBlock(...cell);
         const carried = terrain.world.rubble.release(cell);
         const buried = live.buryPile(landing);
         edited = terrain.world.setBlock(...cell, 0);
-        edited.push(...terrain.world.setBlock(...landing, rubble));
+        edited.push(...terrain.world.setBlock(...landing, rubbleId));
         terrain.world.rubble.bury(landing, [...carried, ...buried]);
+        terrain.world.falls.emit({ kind: 'terrain', block, from: [...cell], to: [...landing] });
       });
-      return { destroyed, edited };
+      return { destroyed: [...impact.destroyed, ...destroyed], edited: [...impact.edited, ...edited], fell: true };
     } catch (error) {
       if (error !== expanded) {
         throw error;
@@ -286,11 +377,11 @@ const fallCell = (
 
 /**
  * Judges up to `budget` cascade cells in frontier order, and returns what fell. A held cell ends its branch, though one
- * whose floor was lost queues its sideways lines, since it may no longer anchor them; an unheld cell falls and
+ * whose floor was lost queues its sideways dependants, since it may no longer anchor them; an unheld cell falls and
  * queues what depended on it. Cells past the budget wait for the next call.
  */
 export const cascadeSupport = (
-  context: Omit<TerrainStrike, 'supply'> & { readonly project: () => TerrainStrike['supply'] },
+  context: TerrainEventContext,
   budget: number,
 ): Pick<TerrainStrikeResult, 'destroyed' | 'edited'> => {
   const { terrain, mover } = context;
@@ -308,22 +399,19 @@ export const cascadeSupport = (
     if (!block?.solid || view.natural(...cell)) {
       return false;
     }
-    if (support.holds(cell)) {
+    if (support.supported(cell)) {
       if (lostFloor) {
-        state.enqueueSideways(registry, cell);
+        state.enqueueSideways(registry, cell, terrain.terrain.scale.blockSize);
       }
       return false;
     }
-    const material = registry.blockMaterials.get(block.material)!;
-    // A projection publishes once, so each fall reads the supply afresh.
-    const fell = fallCell({ ...context, supply: context.project() }, cell, registry.blockIds.get(material.fallsTo)!);
-    if (!fell) {
-      return false;
+    const fall = fallCell(context, cell, blockFallResult(registry, block));
+    destroyed.push(...fall.destroyed);
+    edited.push(...fall.edited);
+    if (fall.edited.length > 0) {
+      support = createSupport(registry, view);
     }
-    destroyed.push(...fell.destroyed);
-    edited.push(...fell.edited);
-    support = createSupport(registry, view);
-    return true;
+    return fall.fell;
   };
   for (let judged = 0; judged < budget; judged++) {
     const entry = state.next();
@@ -334,7 +422,7 @@ export const cascadeSupport = (
     const lost = judge(cell, entry.lostFloor);
     state.judged();
     if (lost) {
-      state.lost(registry, cell);
+      state.lost(registry, cell, terrain.terrain.scale.blockSize);
     }
   }
   return { destroyed, edited };

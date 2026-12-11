@@ -9,13 +9,17 @@ export {
   decodeSave,
   encodeSave,
   readSaveVersionMetadata,
+  SaveCompatibilityError,
   type SaveContentKind,
   type SaveContentLookup,
   type SaveContentQuery,
   type SaveVersionComponents,
+  type SaveVersionDifference,
   type SaveVersionIdentity,
   type SaveWorldIdentity,
   type SaveWorldOptions,
+  saveVersionDifferenceText,
+  versionDifferences,
 } from './core/saveFormat.ts';
 export type { SaveSnapshot } from './core/saveState.ts';
 export { restorePlayerAudioState, snapshotSession } from './core/saveState.ts';
@@ -29,8 +33,15 @@ export {
   type SaveCommitRequest,
   SaveCorruptionError,
   type SaveSlotPair,
+  type SaveWriteOptions,
 } from './game/saveStorageProtocol.ts';
-export { SAVE_RECORD_HEADER_BYTES, SAVE_RECORD_MAX_BYTES, sealSaveSlot } from './game/saveStorageRecord.ts';
+export {
+  openSaveSlot,
+  SAVE_RECORD_HEADER_BYTES,
+  SAVE_RECORD_MAX_BYTES,
+  SAVE_WORLD_ID,
+  sealSaveSlot,
+} from './game/saveStorageRecord.ts';
 export type {
   ModStore,
   SaveBackend,

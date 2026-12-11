@@ -9,10 +9,12 @@ export {
   type DeveloperState,
   defaultViewRadiusM,
   type GameConfig,
+  isReviewSite,
   makeConfig,
+  randomSeed,
   type SiteName,
   savingEnabledFromUrl,
-  siteFromUrl,
+  startConfigFromUrl,
 } from './game/config.ts';
 export type { DebugNoclipStep } from './game/debugNoclipStep.ts';
 export { observeRealFrame, type RealFrameObserver } from './game/frameDriver.ts';
@@ -23,4 +25,14 @@ export {
   type InputReplayVerification,
   inputReplayStoppedStatus,
 } from './game/simulationStepper.ts';
-export { isPracticeStart, requireStart, runStartId, startForSite } from './game/startSelection.ts';
+export {
+  isPracticeStart,
+  requireStart,
+  runStartId,
+  type StartRefusal,
+  type StartSelection,
+  selectStart,
+  siteDefaultStart,
+  startForSite,
+  startRefusal,
+} from './game/startSelection.ts';

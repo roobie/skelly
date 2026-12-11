@@ -11,8 +11,9 @@ import { type InteractionTarget, pickInteractionTarget } from '../core/interacti
 import type { HandSide, Inventory } from '../core/inventory.ts';
 import type { Item } from '../core/items.ts';
 import type { MeleeProfile } from '../core/meleePose.ts';
+import { isSwungMeleeClass } from '../core/meleeStrike.ts';
 import { doorPlan } from '../core/options.ts';
-import type { SolidAt } from '../core/raycast.ts';
+import type { RayAt, SolidAt } from '../core/raycast.ts';
 import { reachTuning } from '../core/reach.ts';
 import type { Simulation } from '../core/sim.ts';
 import { openingTargetForHand } from './canOpening.ts';
@@ -43,7 +44,7 @@ type MeleeReadiness = Parameters<typeof primaryMeleeAction>[1];
 /** The interaction pick's world inputs. */
 export interface InteractionPickWorld {
   readonly worldSeed: number;
-  readonly isSolid: SolidAt;
+  readonly isSolid: RayAt;
   readonly isOpaque: SolidAt;
 }
 
@@ -65,7 +66,7 @@ export interface HandUseDeps {
   meleeReadiness: (meleeWeaponHeld: boolean, emptyHand?: HandSide) => MeleeReadiness;
   fireWeapon: (item: Item, atSimSeconds: number) => boolean;
   enqueueDoorBar: (entity: BlockEntity, barring: boolean) => string | undefined;
-  dispatchScreenCommand: (payload: ReplayActionPayload) => string | undefined;
+  dispatchScreenCommand: (payload: ReplayActionPayload) => import('../core/coreText.ts').ActionRefusal | undefined;
 }
 
 interface MeleeSelection {
@@ -93,24 +94,36 @@ export function createHandUse(deps: HandUseDeps): HandUse {
   const interactionTargetAt = (origin: Vec3, direction: Vec3): InteractionTarget | undefined => {
     const session = deps.session();
     const s = deps.blockSize;
+    const maxDistance = reachTuning(registry).useReachMetres / s;
+    // The pick is bounded, so it asks only the builds whose bounds meet the box around its whole ray.
+    const length = Math.hypot(...direction);
+    const end = origin.map((value, axis) => value + (length === 0 ? 0 : (direction[axis]! / length) * maxDistance));
+    const corner = (pick: (a: number, b: number) => number) =>
+      origin.map((value, axis) => pick(value, end[axis]!) * s) as Vec3;
+    const { vehicleParts } = session;
     return pickInteractionTarget({
       inventory: deps.inventory(),
       entities: session.entities,
       origin,
       direction,
-      maxDistance: reachTuning(registry).useReachMetres / s,
+      maxDistance,
       blockSize: s,
       worldSeed: deps.pick.worldSeed,
       // Vehicles take part through their part boxes, so the cell queries leave them out.
       isSolid: deps.pick.isSolid,
       isOpaque: deps.pick.isOpaque,
-      vehicleParts: session.vehicleParts.all(),
+      vehicleParts: vehicleParts.near(corner(Math.min), corner(Math.max)).flatMap((id) => vehicleParts.partsOf(id)),
       throughLadders: session.ladderHold.on,
       // Piles lay out as drawn once their content's models load, never by load timing (`packages/deadvox/CONTROLS.md`, "Replay boundary").
       hasModel: (id) => registry.models.has(id),
+      floor: session.pileFloor,
       downedBodies: [...session.actorStore.entries()]
         .filter(([, actor]) => actor.incapacitated)
-        .map(([id, actor]) => ({ id, body: actor.body })),
+        .map(([id, actor]) => ({ id, body: session.actors.searchBody(actor) })),
+      deadBodies: [...session.inventory.deadBodies.values()].map((body) => ({
+        id: body.id,
+        body: session.inventory.deadBodySearchBody(body, s),
+      })),
     });
   };
   /** The furniture in the crosshair from the session's eye, if the pick found furniture. */
@@ -197,13 +210,13 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     const classTuning =
       selected.profile === 'fists'
         ? claimed(registry.meleeClasses, 'unarmed')
-        : registry.meleeClasses.get(selected.weapon.type!);
-    if (classTuning === undefined) {
+        : registry.meleeClasses.get(selected.weapon.type);
+    if (classTuning === undefined || !isSwungMeleeClass(classTuning)) {
       throw new Error(`Missing melee class tuning for ${selected.profile}`);
     }
     const swingWeapon = resolvePlayerMeleeWeapon(
       selected.weapon,
-      classTuning,
+      { defaults: classTuning, damageKinds: registry.damageKinds },
       session.character,
       session.sim.body.consequences.swingSlowdown * session.sim.body.pain.effects.handlingSlowdown,
     );
@@ -222,7 +235,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
         aimYaw: look.yaw,
         aimPitch: look.pitch,
       },
-      sim.body.tuning.staminaRegenDelaySimSeconds,
+      sim.body,
     );
     if (result === 'too-tired') {
       showRefusal(lines.melee.tooTired, sim.time);

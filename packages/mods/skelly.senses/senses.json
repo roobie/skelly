@@ -10,7 +10,6 @@
         "smallestAnchorMultiplier": 1.2
       },
       "capability": "player",
-      "chestEyeFraction": 0.62,
       "crouch": {
         "hearingRangeScale": 0.5,
         "sightRangeScale": 0.5
@@ -25,6 +24,11 @@
       },
       "id": "player",
       "light": {
+        "capsuleShadow": {
+          "capsulesPerMob": 11,
+          "emitterRadiusMetres": 0.080000000000000002,
+          "mobsPerLight": 2
+        },
         "droppedLamps": 2,
         "groundLight": {
           "renderLiftMetres": 0.40000000000000002,
@@ -53,6 +57,18 @@
         "playerDaySightScale": 0,
         "renderedBeamLimit": 2,
         "renderedFixtureLimit": 8,
+        "terrainFire": {
+          "color": "#ff6a00",
+          "flame": {
+            "coreColor": "#fff1ae",
+            "heightMetres": 0.59999999999999998,
+            "opacity": 0.80000000000000004,
+            "radiusMetres": 0.20000000000000001,
+            "tipColor": "#ff4a00"
+          },
+          "intensity": 2,
+          "radiusMetres": 6
+        },
         "throwArmEnergyJoules": 60,
         "throwArmSpeedMetresPerRealSecond": 9,
         "throwChargeSimSeconds": 1.25,
@@ -64,6 +80,10 @@
       "prone": {
         "hearingRangeScale": 0.5,
         "sightRangeScale": 0.5
+      },
+      "standing": {
+        "hearingRangeScale": 1,
+        "sightRangeScale": 1
       },
       "vocalNoiseLifetimeSimSeconds": 0.5,
       "wall": {

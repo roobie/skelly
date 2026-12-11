@@ -6,6 +6,7 @@ import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { bodyOverlapsBlock } from '@skelly/engine/internal/core/physics.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
+import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { vehiclePartCellsAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { applyReplayActionPayload, isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
 import type { Item } from '@skelly/engine/inventory';
@@ -84,10 +85,11 @@ const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActio
     vehicleWork: runtime.session.beginVehicleWork,
     operateVehiclePart: runtime.session.operateVehiclePart,
     craftTakeApartCell: unexpected,
+    cutCell: unexpected,
     search: unexpected,
     work: unexpected,
-    loadBattery: unexpected,
-    unloadBattery: unexpected,
+    loadConsumable: unexpected,
+    unloadConsumable: unexpected,
     toHands: unexpected,
     pickup: unexpected,
     interact: unexpected,
@@ -563,7 +565,7 @@ describe('vehicle part opening command', () => {
         ({ item }) => registry.items.get(item.type)!.vehicle!.opening?.handlingSimSeconds !== undefined,
       )!.id;
     const cellsAt = (clock: number) =>
-      vehiclePartCellsAt(registry, inventory.vehicles.get(vehicleId)!, scale.blockSize, { fittingId, clock });
+      vehiclePartCellsAt(registry, inventory.vehicles, scale.blockSize, { vehicleId, fittingId, clock });
     const isOpen = () => inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === fittingId)!.open === true;
     const operate = () => ({
       refused: command(runtime, { kind: 'vehicle.part', vehicleId, fittingId }),
@@ -597,7 +599,7 @@ describe('vehicle part opening command', () => {
   it('refuses to shut a part on the player standing where it shuts', () => {
     const { registry, runtime, vehicleId, fittingId, cellsAt, isOpen, operate, inTheWay } = door();
     runtime.inventory.vehicles.setOpen(registry, vehicleId, fittingId, true);
-    const occupancy = new VehicleOccupancy(registry, runtime.inventory.vehicles, scale.blockSize);
+    const occupancy = VehicleOccupancy.of(registry, runtime.inventory.vehicles, scale.blockSize);
     const doorway = cellsAt(0).find((cell) => !occupancy.isSolid(...cell) && runtime.world.getBlock(...cell) === 0);
     expect(doorway, 'a cell the shut door takes that the open door leaves free').toBeDefined();
     const [x, y, z] = doorway!;
@@ -605,5 +607,55 @@ describe('vehicle part opening command', () => {
 
     expect(operate()).toEqual({ refused: undefined, failed: [inTheWay.player] });
     expect(isOpen()).toBe(true);
+  });
+});
+
+describe('a build restored from a save', () => {
+  /** Far enough that the carried build is in no cell it is placed in. */
+  const carriedMetres = 1000;
+
+  /**
+   * A session resumed from a save made with the player in a cell of a build that had been carried off, and a second
+   * build parked clear of every body.
+   */
+  const resumedOverBody = async () => {
+    const registry = baseRegistry();
+    const { runtime, spec } = standing(registry);
+    const { inventory } = runtime;
+    const taken = inventory.registerVehicle({ ...spec, blueprint: 'hatchback', placementKey: 'fixture.taken' });
+    const parked = inventory.registerVehicle({
+      ...spec,
+      origin: [spec.origin[0] + CHUNK, spec.origin[1], spec.origin[2]],
+      blueprint: 'hatchback',
+      placementKey: 'fixture.parked',
+    });
+    const [x, y, z] = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize).cellsOf(taken)[0]!;
+    // A carry is not saved, so the load puts the build back where the player walked in after it was driven off.
+    inventory.vehicles.carry(taken, {
+      pose: { ...IDENTITY_POSE, translation: [0, 0, carriedMetres] },
+      moving: false,
+    });
+    runtime.player.body.pos = [x + 0.5, y, z + 0.5];
+
+    const saved = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
+    const resumed = createRuntime(saved.snapshot, false, undefined, { registry });
+    const { vehicles } = resumed.inventory;
+    const occupancy = VehicleOccupancy.of(registry, vehicles, scale.blockSize);
+    return { resumed, vehicles, parked, cell: [x, y, z] as const, blocks: () => occupancy.isSolid(x, y, z) };
+  };
+
+  it('does not stand over a body where it is placed, and stands once the body has left', async () => {
+    const { resumed, cell, blocks } = await resumedOverBody();
+    expect(blocks(), 'around the body').toBe(false);
+
+    resumed.player.body.pos = [cell[0] + 0.5, cell[1], cell[2] + CHUNK];
+    resumed.sim.scheduler.advance(resumed.sim.scheduler.stepOf('vehicle-standing', 1));
+
+    expect(blocks(), 'once the body has left').toBe(true);
+  });
+
+  it('blocks before the first tick where it stood when saved', async () => {
+    const { vehicles, parked } = await resumedOverBody();
+    expect(vehicles.stands(parked)).toBe(true);
   });
 });

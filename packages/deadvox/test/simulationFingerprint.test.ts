@@ -74,9 +74,20 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
   'engine/core/soundEvents.ts': 'Erased sound-id type contracts; selections and validation stay in the runtime graph.',
   'engine/core/actorSense.ts': 'Erased player-sense contracts; perception and motion remain in the runtime graph.',
   'engine/core/bones.ts': 'Erased skeleton type contracts; posing and dismemberment remain in the runtime graph.',
+  'engine/core/fall.ts':
+    'Erased fall-record type contract; gravity moves and event emission remain in the runtime graph.',
   'engine/core/massProperties.ts':
     'Voxel mass and bounds of built bodies for ragdolls and severed parts; no simulation module imports it.',
   'engine/core/actorClips.ts': 'Baked clip composer that no runtime module imports; its tests read it over a fixture.',
+  'engine/core/vehicleWheel.ts': 'Wheel spin step read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleTyres.ts': 'Tyre force law read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleBrakes.ts': 'Part brakes read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleSteering.ts': 'Steering geometry read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleWeight.ts': 'Wheel load shares read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleTraction.ts':
+    'Drive prediction read only by the traction probes; no simulation module imports it.',
+  'engine/core/vehicleStability.ts':
+    'Rollover stance read only by the rollover and handling probes; no simulation module imports it.',
   'engine/core/buildRevision.ts': 'Test/build-only diagnostic helper; no game runtime imports it.',
   'engine/core/reachability.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
   'engine/core/scenarioCertificate.ts': 'Test-only route proof; no game runtime imports it.',

@@ -4,6 +4,7 @@ import { type Actor, BACKGROUND_ACTOR_RATE, type EntityId, type EntityStore } fr
 import type { Vec3 } from '@skelly/engine/world';
 import { type Box3, BoxGeometry, DynamicDrawUsage, Group, InstancedMesh, MeshLambertMaterial, Object3D } from 'three';
 import { withHeightFog } from './heightFog.ts';
+import { setShadowCasterClass } from './shadowCasterClasses.ts';
 import { castsAndReceives } from './shadowFlags.ts';
 import { freezeMatrices } from './staticMatrices.ts';
 import { StepOffset } from './stepOffset.ts';
@@ -31,6 +32,7 @@ const REGION_FOR_PART: Readonly<Record<Part, HumanoidHitRegion>> = {
 /** Six instanced boxes, never one draw object per actor. */
 export class ActorMeshes {
   readonly group = new Group();
+  hiddenByFall: ((actor: Actor) => boolean) | undefined;
   private readonly meshes = new Map<Part, InstancedMesh>();
   private readonly dummy = new Object3D();
   private readonly stepOffsets = new Map<EntityId, StepOffset>();
@@ -40,6 +42,7 @@ export class ActorMeshes {
   constructor(blockSize: number, capacity = 64, reveal?: ColumnReveal) {
     this.blockSize = blockSize;
     this.reveal = reveal;
+    setShadowCasterClass(this.group, 'crowds');
     for (const part of FIGURE_PARTS) {
       const flesh = part === 'body' || part === 'head';
       const material = withHeightFog(new MeshLambertMaterial({ color: flesh ? 0x87_96_78 : 0x68_6f_5e }), 'actor');
@@ -155,19 +158,21 @@ export class ActorMeshes {
   ): void {
     const blend = Math.max(0, Math.min(1, alpha));
     const backgroundBlend = Math.max(0, Math.min(1, backgroundAlpha));
-    const actors = [...store.entries()].map(([id, actor]) => {
-      const previousTime = actor.renderPrevious.time;
-      const actorBackgroundBlend =
-        simulationTime !== undefined && previousTime !== undefined
-          ? Math.max(0, Math.min(1, (simulationTime - previousTime) * BACKGROUND_ACTOR_RATE))
-          : backgroundBlend;
-      return this.renderPose(
-        id,
-        actor,
-        actor.tier === 'background' ? actorBackgroundBlend : blend,
-        freezeLiving ? 0 : realDt,
-      );
-    });
+    const actors = [...store.entries()]
+      .filter(([, actor]) => !this.hiddenByFall?.(actor))
+      .map(([id, actor]) => {
+        const previousTime = actor.renderPrevious.time;
+        const actorBackgroundBlend =
+          simulationTime !== undefined && previousTime !== undefined
+            ? Math.max(0, Math.min(1, (simulationTime - previousTime) * BACKGROUND_ACTOR_RATE))
+            : backgroundBlend;
+        return this.renderPose(
+          id,
+          actor,
+          actor.tier === 'background' ? actorBackgroundBlend : blend,
+          freezeLiving ? 0 : realDt,
+        );
+      });
     this.discardMissingOffsets(new Set(actors.map(({ id }) => id)));
     const revealed = actors.filter(({ position }) => this.reveal?.isRevealed(position[0], position[2]) ?? true);
     for (const part of PARTS) {

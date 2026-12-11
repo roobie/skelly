@@ -9,6 +9,7 @@ import { bindReach, Character, practiceForNextLevel, pryPlan } from '@skelly/eng
 import { expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import {
   fixtureCraftingSkill,
   fixtureMechanicsSkill,
@@ -38,7 +39,13 @@ const expectCompleteRecipe = (inventory: Inventory, character: Character) => {
   const sim = new Simulation({ seed: 1 });
   const queue = new HandlingQueue(inventory);
   const position: [number, number, number] = [0, 0, 0];
-  const reach = bindReach({ inventory, position, blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position,
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   sim.actions.craft = craftActionHooks(inventory, character, reach, {
     feet: () => position,
     calendar: () => sim.calendar,
@@ -64,6 +71,7 @@ const sourcesWithoutSkills = () =>
         ...file,
         skills: undefined,
         skillProgression: undefined,
+        starts: file.starts?.map((start) => ({ ...start, skills: {} })),
         layouts: file.layouts?.map((layout) => ({
           ...layout,
           showroom: layout.showroom && {
@@ -103,7 +111,13 @@ it('a recipe role without a provider adds neither a skill gate nor an unlock req
   const character = new Character(registry);
   const inventory = new Inventory(registry, undefined, undefined, character);
   expect(inventory.add(inventory.create('wax'), { kind: 'hand', side: 'right' })).toBe(true);
-  const snapshot = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK })();
+  const snapshot = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0, 0, 0],
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  })();
   const recipe = registry.recipes.get(roleRecipe.id)!;
   expect(character.knownRecipes.has(recipe.id)).toBe(true);
   expect(requirementStatus(recipe, snapshot, character).skills).toEqual([]);
@@ -125,7 +139,13 @@ it('recipe gates and unlocks follow a renamed provider, not the role spelling as
   const character = new Character(registry);
   const inventory = new Inventory(registry, undefined, undefined, character);
   expect(inventory.add(inventory.create('wax'), { kind: 'hand', side: 'right' })).toBe(true);
-  const snapshot = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK })();
+  const snapshot = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0, 0, 0],
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  })();
   const recipe = registry.recipes.get(roleRecipe.id)!;
   expect(character.knownRecipes.has(recipe.id)).toBe(false);
   expect(requirementStatus(recipe, snapshot, character).skills).toEqual([
@@ -219,7 +239,13 @@ it('recovery and door forcing follow their role provider, and a provider-less ro
   expect(barePry.time).toBe(bareCase.tuning.timeSimSeconds);
   const bareSource = bareInventory.create('fixture_take_apart');
   expect(bareInventory.add(bareSource, { kind: 'hand', side: 'left' })).toBe(true);
-  const bareReach = bindReach({ inventory: bareInventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK });
+  const bareReach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory: bareInventory,
+    position: [0, 0, 0],
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   const barePlan = planDisassembly(bareSource, bareReach(), bareCharacter);
   expect(barePlan).toBeDefined();
   expect(barePlan!.skillLevel).toBe(SKILL_LEVEL_MIN);
@@ -248,7 +274,13 @@ it('recovery and door forcing follow their role provider, and a provider-less ro
   expect(pry.time).toBeLessThan(barePry.time);
   const source = inventory.create('fixture_take_apart');
   expect(inventory.add(source, { kind: 'hand', side: 'right' })).toBe(true);
-  const reach = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0, 0, 0],
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   practiceTo(provided.registry, character, fixtureCraftingSkill.id, 3);
   const plan = planDisassembly(source, reach(), character);
   expect(plan).toBeDefined();

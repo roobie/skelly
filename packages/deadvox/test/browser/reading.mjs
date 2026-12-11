@@ -17,7 +17,7 @@ import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
 
 /**
- * @import { Locator, Page, ViewportSize } from 'playwright'
+ * @import { Locator, ViewportSize } from 'playwright'
  * @import { Item } from '@skelly/engine/inventory'
  * @import { PlayTestHandle } from './playTestHandle.ts'
  */
@@ -100,14 +100,28 @@ const observeReading = () => {
         return open(...args);
       };
       let failNextFrame = false;
+      let frames = 0;
+      let inFrame = false;
       handle.interceptFrames((now, frame) => {
+        frames += 1;
         if (failNextFrame) {
           failNextFrame = false;
           throw new Error('Browser-stage game-loop failure');
         }
-        return frame(now);
+        inFrame = true;
+        try {
+          return frame(now);
+        } finally {
+          inFrame = false;
+        }
       });
       globalThis.readingWitness = {
+        get frames() {
+          return frames;
+        },
+        get inFrame() {
+          return inFrame;
+        },
         get readCalls() {
           return readCalls;
         },
@@ -118,13 +132,6 @@ const observeReading = () => {
     },
   });
 };
-/**
- * Runs `navigate` and waits for the document it loads. The game reloads itself on a hash change, so a navigation
- * that changes only the hash leaves the old document live until that reload, and readiness read before it is stale.
- * @param {Page} page
- * @param {() => Promise<unknown>} navigate
- */
-const nextDocument = (page, navigate) => Promise.all([page.waitForEvent('domcontentloaded'), navigate()]);
 let browser;
 try {
   await vite.listen();
@@ -281,6 +288,60 @@ try {
       await release();
     }
   };
+  const stillMenuHitTests = async () => {
+    const count = await page.evaluate(async () => {
+      const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
+      // Let opening the surface and its first hover settle before counting idle frames.
+      await nextFrame();
+      await nextFrame();
+      const { input } = globalThis.skellyPlayTest;
+      const cursor = [input.cursorX, input.cursorY];
+      const { elementFromPoint } = document;
+      let calls = 0;
+      let eventCalls = 0;
+      document.elementFromPoint = function (x, y) {
+        if (globalThis.readingWitness.inFrame) {
+          calls += 1;
+        } else {
+          eventCalls += 1;
+        }
+        return elementFromPoint.call(this, x, y);
+      };
+      const start = globalThis.readingWitness.frames;
+      try {
+        for (let frame = 0; frame < 30; frame += 1) {
+          await nextFrame();
+        }
+        return {
+          calls,
+          eventCalls,
+          frames: globalThis.readingWitness.frames - start,
+          cursor,
+          endCursor: [input.cursorX, input.cursorY],
+          locked: input.locked,
+          menuPointer: input.menuPointer,
+        };
+      } finally {
+        document.elementFromPoint = elementFromPoint;
+      }
+    });
+    assert.ok(count.frames >= 30, 'the real play loop ran throughout the idle sample');
+    assert.deepEqual(count.endCursor, count.cursor, 'the menu pointer stayed still');
+    return count;
+  };
+  if (mode === 'lifecycle') {
+    await pressAction(page, 'ui.inventory-toggle');
+    await page.locator('#inventory').waitFor({ state: 'visible' });
+    const inventoryHits = await stillMenuHitTests();
+    process.stdout.write(`MENU_HIT_TESTS inventory ${JSON.stringify(inventoryHits)}\n`);
+    assert.equal(inventoryHits.locked && inventoryHits.menuPointer, true, 'inventory uses the drawn pointer');
+    assert.equal(
+      inventoryHits.calls + inventoryHits.eventCalls,
+      0,
+      'idle inventory does not hit-test every play frame',
+    );
+    await pressAction(page, 'ui.inventory-toggle');
+  }
   let proof;
   if (mode === 'consumer') {
     await pressAction(page, 'ui.main-menu-toggle');
@@ -1102,10 +1163,11 @@ try {
       const { registry } = inventory;
       const { left: book, right: heldNote } = inventory.hands;
       const type = [...registry.items.keys()].find((id) => {
-        const light = registry.items.get(id)?.light;
+        const def = registry.items.get(id);
         return (
-          light?.power &&
-          !light.burning &&
+          def?.light &&
+          def.consumableSlot &&
+          !def.light.burning &&
           chargeOf(registry, inventory.createRolled({ type: id, count: 1, condition: 1, charge: 1 })) > 0
         );
       });
@@ -1161,13 +1223,13 @@ try {
       const { registry } = inventory;
       const fullLamp = inventory.itemByUid(full);
       const { job } = session.sim.actions;
-      const power = registry.items.get(type)?.light?.power;
-      if (!(fullLamp && job?.jobType === 'reading' && power)) {
+      const slot = registry.items.get(type)?.consumableSlot;
+      if (!(fullLamp && job?.jobType === 'reading' && slot)) {
         throw new Error('The full lamp, its battery or the reading job is missing');
       }
       // Charge for half the book's remaining time, so the battery dies mid-read.
       const remaining = job.duration - job.elapsed;
-      const share = (power.chargePerGameHour * remaining * 0.5) / chargeOf(registry, fullLamp);
+      const share = (slot.drainPerGameHour * remaining * 0.5) / chargeOf(registry, fullLamp);
       const low = inventory.createRolled({ type, count: 1, condition: 1, charge: share });
       const feet = inventory.dropFeet();
       if (
@@ -1778,6 +1840,9 @@ try {
     assert.equal(await page.locator('#overlay').isVisible(), false);
     assert.equal(await page.locator('#reading').isVisible(), false);
     await page.waitForFunction(() => !globalThis.skellyPlayTest.input.locked);
+    const deathHits = await stillMenuHitTests();
+    process.stdout.write(`MENU_HIT_TESTS death ${JSON.stringify(deathHits)}\n`);
+    assert.equal(deathHits.calls + deathHits.eventCalls, 0, 'death card does not hit-test with the pointer unlocked');
     await page.evaluate(() => {
       const { requestPointerLock } = Element.prototype;
       if (typeof requestPointerLock !== 'function') {
@@ -1819,8 +1884,9 @@ try {
       const overlay = document.querySelector('#overlay');
       return overlay instanceof HTMLElement && overlay.hidden;
     });
+    const newCharacter = page.locator('#death button');
     assert.equal(await page.locator('#death').isVisible(), true);
-    assert.equal(await page.getByRole('button', { name: 'New world', exact: true }).isVisible(), true);
+    assert.equal(await newCharacter.isVisible(), true);
     const feedbackLink = page.locator('#death a');
     assert.equal(await feedbackLink.isVisible(), true);
     const [deathFeedbackHref, menuFeedbackHref] = await Promise.all([
@@ -1837,21 +1903,45 @@ try {
     await feedbackPopup.close();
     await page.context().unroute('https://github.com/**');
     assert.equal(await page.locator('#death').isVisible(), true);
-    assert.equal(await page.getByRole('button', { name: 'New world', exact: true }).isVisible(), true);
+    assert.equal(await newCharacter.isVisible(), true);
     assert.equal(await page.evaluate(() => globalThis.deathMenuPointerLockRequests), 0);
 
-    const playtestUrl = page.url();
-    await nextDocument(page, () => page.getByRole('button', { name: 'New world', exact: true }).click());
-    await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
-    assert.equal(await page.locator('#reading').isVisible(), false, 'a replaced world has no old-map reading surface');
-    assert.equal(await page.locator('#continue').isVisible(), false);
-    await nextDocument(page, () => page.goto(playtestUrl, { waitUntil: 'domcontentloaded' }));
-    await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
-    assert.equal(await page.locator('#continue').isVisible(), false);
+    const generationBeforeSuccessor = await page.evaluate(() => globalThis.skellySaveTest.saveState().savedGeneration);
+    await newCharacter.click();
+    await page.waitForFunction(() => globalThis.skellyPlayTest.session.sim.dead === undefined);
+    const successor = await page.evaluate(() => {
+      const snapshot = globalThis.skellyPlayTest.captureSnapshot();
+      return { worldId: snapshot.world.id, characterId: snapshot.character.id };
+    });
+    await page.evaluate(() => globalThis.resolveWorldReplacedMap());
+    assert.equal(
+      await page.locator('#reading').isVisible(),
+      false,
+      'a map read pending at death does not open for the next character',
+    );
+    await page.waitForFunction((generation) => {
+      const { savedGeneration, writing, queued } = globalThis.skellySaveTest.saveState();
+      return savedGeneration > generation && !(writing || queued);
+    }, generationBeforeSuccessor);
+    assert.equal(await page.evaluate(() => globalThis.skellySaveTest.saveState().failure), '');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
-    assert.equal(await page.locator('#continue').isVisible(), false);
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const snapshot = globalThis.skellySaveTest.controller.restored;
+        return {
+          worldId: snapshot?.world.id,
+          characterId: snapshot?.character.id,
+          alive: snapshot?.character.simulation.dead === undefined,
+        };
+      }),
+      { ...successor, alive: true },
+      'the title offers the saved living successor, not an unrelated world or the death checkpoint',
+    );
+    assert.equal(await page.locator('#continue').isVisible(), true);
     await page.locator('#go').click();
+    await page.locator('#save-confirmation').waitFor({ state: 'visible' });
+    await page.locator('#save-replace-confirm').click();
     await page.waitForFunction(
       () => {
         const loading = document.querySelector('#world-loading');
@@ -1866,6 +1956,12 @@ try {
       { timeout: 60_000 },
     );
     assert.equal(await page.locator('#save-confirmation').isVisible(), false);
+    assert.notEqual(
+      await page.evaluate(() => globalThis.skellyPlayTest.captureSnapshot().world.id),
+      successor.worldId,
+      'skipping Continue and confirming replacement launches a different world',
+    );
+    assert.equal(await page.locator('#reading').isVisible(), false, 'replacement does not reopen the pending map read');
     proof = { sizes, endVisible, deathMenuOpened, feedbackHref: deathFeedbackHref };
   }
   assert.deepEqual(triggeredErrors, mode === 'consumer' ? ['Browser-stage game-loop failure'] : []);

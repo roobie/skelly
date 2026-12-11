@@ -13,12 +13,16 @@ interface PileShape<Node> {
   readonly pos: Vec3;
   readonly items: PlacedItem<Node>[];
 }
+export type WornItems<Node> = Partial<Record<WearSlot, Node>>;
+
 interface EntityShape<Node> {
   readonly pockets?: PlacedItem<Node>[][];
   /** The world job on this piece, running or paused (`packages/deadvox/DESIGN.md`, "World repair selection"). */
   readonly work?: Node | undefined;
   /** Housing slots an event changed; an untouched slot's baseline part is no item until one materialises it. */
   readonly housing?: readonly { readonly slot: string; readonly item?: Node }[] | undefined;
+  /** Cables paid out from this piece (`src/core/blockEntities.ts`, `LaidCable`). */
+  readonly cables?: readonly { readonly item: Node }[] | undefined;
 }
 interface VehicleShape<Node> {
   readonly origin: Vec3;
@@ -39,16 +43,22 @@ function* vehicleRoots<Node, Pile, Entity>(
   }
 }
 export type TreeLocation<Node, Pile, Entity> =
+  | { kind: 'buried'; cell: Vec3; placed: PlacedItem<Node> }
   | { kind: 'hand'; side: HandSide }
   | { kind: 'vehicle'; vehicleId: number; fittingId: string; origin: Vec3 }
   | { kind: 'worn'; slot: WearSlot }
+  | { kind: 'bodyWorn'; bodyId: number; slot: WearSlot }
+  | { kind: 'bodyCarry'; bodyId: number; index: number }
+  | { kind: 'actorWorn'; actorId: number; slot: WearSlot }
+  | { kind: 'actorCarry'; actorId: number; index: number }
   | { kind: 'work'; owner: Node }
   | { kind: 'slot'; owner: Node; slot: string }
   | { kind: 'pocket'; owner: Node; pocket: number; placed: PlacedItem<Node> }
   | { kind: 'pile'; pile: Pile; placed: PlacedItem<Node> }
   | { kind: 'furniture'; entity: Entity; pocket: number; placed: PlacedItem<Node> }
   | { kind: 'pieceWork'; entity: Entity }
-  | { kind: 'housing'; entity: Entity; slot: string };
+  | { kind: 'housing'; entity: Entity; slot: string }
+  | { kind: 'cable'; entity: Entity };
 
 export interface TreeEntry<Node, Pile, Entity> {
   readonly item: Node;
@@ -64,10 +74,13 @@ export const isInHeldItemSlotTree = (path: string): boolean => HELD_ITEM_SLOT_TR
 export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends EntityShape<Node>>(
   forest: {
     readonly hands: Partial<Record<HandSide, Node>>;
-    readonly worn: Partial<Record<WearSlot, Node>>;
+    readonly worn: WornItems<Node>;
     readonly piles: Iterable<Pile>;
     readonly entities: Iterable<Entity>;
+    readonly actors?: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>;
+    readonly bodies?: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>;
     readonly vehicles?: Iterable<readonly [number, VehicleShape<Node>]>;
+    readonly buried?: Iterable<{ readonly cell: Vec3; readonly buried?: PlacedItem<Node>[] | undefined }>;
   },
   prefix = 'inventory',
 ): Generator<TreeEntry<Node, Pile, Entity>> {
@@ -93,8 +106,76 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
     }
     pileIndex += 1;
   }
+  for (const entry of forest.buried ?? []) {
+    for (const [index, placed] of (entry.buried ?? []).entries()) {
+      yield {
+        item: placed.item,
+        location: { kind: 'buried', cell: entry.cell, placed },
+        path: `world.rubble.${entry.cell.join(',')}.buried[${index}].item`,
+      };
+    }
+  }
+  yield* deadBodyRoots<Node, Pile, Entity>(forest, prefix);
+  yield* actorRoots<Node, Pile, Entity>(forest.actors ?? []);
   yield* vehicleRoots<Node, Pile, Entity>(forest.vehicles ?? []);
   yield* entityRoots<Node, Pile, Entity>(forest.entities, prefix);
+}
+
+function* deadBodyRoots<Node, Pile extends PileShape<Node>, Entity extends EntityShape<Node>>(
+  forest: {
+    readonly hands: Partial<Record<HandSide, Node>>;
+    readonly worn: WornItems<Node>;
+    readonly piles: Iterable<Pile>;
+    readonly entities: Iterable<Entity>;
+    readonly actors?: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>;
+    readonly bodies?: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>;
+    readonly vehicles?: Iterable<readonly [number, VehicleShape<Node>]>;
+    readonly buried?: Iterable<{ readonly cell: Vec3; readonly buried?: PlacedItem<Node>[] | undefined }>;
+  },
+  prefix: string,
+): Generator<TreeEntry<Node, Pile, Entity>> {
+  for (const [bodyId, body] of forest.bodies ?? []) {
+    for (const [index, item] of body.carry.entries()) {
+      yield {
+        item,
+        location: { kind: 'bodyCarry', bodyId, index },
+        path: `${prefix}.deadBodies.${bodyId}.carry.${index}`,
+      };
+    }
+    for (const [slot, item] of Object.entries(body.worn) as [WearSlot, Node][]) {
+      if (item) {
+        yield {
+          item,
+          location: { kind: 'bodyWorn', bodyId, slot },
+          path: `${prefix}.deadBodies.${bodyId}.worn.${slot}`,
+        };
+      }
+    }
+  }
+}
+
+function* actorRoots<Node, Pile, Entity>(
+  actors: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>,
+): Generator<TreeEntry<Node, Pile, Entity>> {
+  for (const [actorId, actor] of actors) {
+    for (const [index, item] of actor.carry.entries()) {
+      yield { item, location: { kind: 'actorCarry', actorId, index }, path: `world.actors.${actorId}.carry[${index}]` };
+    }
+    for (const [slot, item] of Object.entries(actor.worn) as [WearSlot, Node][]) {
+      if (item) {
+        yield { item, location: { kind: 'actorWorn', actorId, slot }, path: `world.actors.${actorId}.worn.${slot}` };
+      }
+    }
+  }
+}
+
+function* cableRoots<Node, Pile, Entity extends EntityShape<Node>>(
+  entity: Entity,
+  path: string,
+): Generator<TreeEntry<Node, Pile, Entity>> {
+  for (const [index, { item }] of (entity.cables ?? []).entries()) {
+    yield { item, location: { kind: 'cable', entity }, path: `${path}.cables[${index}].item` };
+  }
 }
 
 function* entityRoots<Node, Pile, Entity extends EntityShape<Node>>(
@@ -128,6 +209,7 @@ function* entityRoots<Node, Pile, Entity extends EntityShape<Node>>(
         };
       }
     }
+    yield* cableRoots<Node, Pile, Entity>(entity, `${prefix}.entities[${entityIndex}]`);
     entityIndex += 1;
   }
 }
@@ -191,14 +273,27 @@ export const savedItemTree = (
   state: InventoryState,
   vehicles?: import('./vehicleInstances.ts').VehicleInstancesState,
   prefix = 'character.inventory',
-  rubble?: import('./rubble.ts').SavedRubble,
+  {
+    rubble,
+    actors,
+  }: {
+    rubble?: import('./rubble.ts').SavedRubble;
+    actors?: readonly { id: number; actor: Pick<import('./actorState.ts').ActorState, 'worn' | 'carry'> }[];
+  } = {},
 ) => {
   function* roots() {
     yield* itemRoots<ItemState, InventoryState['piles'][number], InventoryState['entities']['entities'][number]>(
       {
         hands: state.hands,
         worn: state.worn,
+        bodies: (function* () {
+          for (const body of state.deadBodies) {
+            yield [body.id, body] as const;
+          }
+        })(),
+        actors: actors?.map(({ id, actor }) => [id, actor] as const) ?? [],
         vehicles: vehicles?.instances.map(({ id, vehicle }) => [id, vehicle] as const) ?? [],
+        buried: rubble?.entries ?? [],
         get piles() {
           return state.piles;
         },
@@ -209,21 +304,7 @@ export const savedItemTree = (
       prefix,
     );
   }
-  function* ownedRoots() {
-    yield* roots();
-    yield* itemRoots<ItemState, InventoryState['piles'][number], InventoryState['entities']['entities'][number]>(
-      {
-        hands: {},
-        worn: {},
-        entities: [],
-        piles: (rubble?.entries ?? [])
-          .filter((entry) => entry.buried)
-          .map((entry) => ({ pos: entry.cell, items: entry.buried! })),
-      },
-      'world.rubble',
-    );
-  }
-  return walkItemTree(ownedRoots());
+  return walkItemTree(roots());
 };
 
 /** Transient validation set, not a live UID registry. */

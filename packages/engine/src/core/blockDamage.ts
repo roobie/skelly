@@ -1,27 +1,21 @@
-import type { DamageKind } from './body.ts';
+import { type Blow, strengthPast } from './blow.ts';
 import type { CanonicalTerrain } from './canonicalTerrain.ts';
 import type { Registry } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
-import { coreMessage } from './coreText.ts';
+import { coreRefusal, type Refusal } from './coreText.ts';
 import { resolveDestructibleHit } from './destructibleHit.ts';
 import { damageAtCondition } from './items.ts';
 import type { BlockMaterialDef } from './schema.ts';
-import { freezeSnapshot } from './snapshotData.ts';
+import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
 import { NOT_LOADED, type TerrainRead } from './terrainRead.ts';
 import type { World } from './world.ts';
-
-export interface BlockBlow {
-  strength: number;
-  kind: DamageKind;
-}
 
 export interface BlockBash {
   outcome: 'resisted' | 'damaged' | 'broken';
   damage: number;
 }
 
-/** Resistance is a fraction removed before the strength gate, not a second durability pool. */
-export const bashBlock = (cell: { material: BlockMaterialDef; damage: number }, blow: BlockBlow): BlockBash => {
+export const bashBlock = (cell: { material: BlockMaterialDef; damage: number }, blow: Blow): BlockBash => {
   const { material, damage } = cell;
   if (
     !(
@@ -34,14 +28,11 @@ export const bashBlock = (cell: { material: BlockMaterialDef; damage: number }, 
   ) {
     throw new Error('Invalid block blow or damage');
   }
-  if (!Object.hasOwn(material.resistance, blow.kind)) {
-    throw new Error(`Unsupported block damage kind "${blow.kind}"`);
-  }
+  const strength = strengthPast(blow, material.resistance);
   // The breakable flag is the author's contract, so an unbreakable material refuses every blow, not only weak ones.
   if (!material.breakable) {
     return { outcome: 'resisted', damage };
   }
-  const strength = blow.strength * (1 - material.resistance[blow.kind]!);
   if (strength <= 0 || strength < material.minimumStrength) {
     return { outcome: 'resisted', damage };
   }
@@ -94,7 +85,7 @@ export interface CellRepair {
     epoch: number,
     block: string | undefined,
     effect: { amount: number; ceiling: number },
-  ) => string | undefined;
+  ) => Refusal | undefined;
   /** Applies the repair to the pinned damage episode, up to the condition `ceiling`; false leaves the damage untouched. */
   readonly repair: (cell: Readonly<Vec3>, epoch: number, amount: number, ceiling: number) => boolean;
 }
@@ -124,7 +115,7 @@ export const worldCellRepair = (world: TerrainRead & Pick<World, 'blockDamage'>,
       ) {
         return;
       }
-      return coreMessage(registry, 'repairTargetGone');
+      return { ...coreRefusal(registry, 'repairTargetGone'), cells: [[...cell]] };
     },
     repair: (cell, epoch, amount, ceiling) => {
       const at = state(cell);
@@ -151,11 +142,6 @@ export interface SavedBlockDamage {
   nextEpoch: number;
   entries: { cell: Vec3; damage: number; epoch: number }[];
 }
-
-const warnRestoreIssue = (issue: string): void => {
-  // biome-ignore lint/suspicious/noConsole: discarded corrupt save data must remain visible in diagnostics without a UI subscriber.
-  console.warn(issue);
-};
 
 const keyOf = (cell: Readonly<Vec3>): string => cell.join(',');
 const validCell = (cell: Readonly<Vec3>): boolean => cell.length === 3 && cell.every(Number.isSafeInteger);
