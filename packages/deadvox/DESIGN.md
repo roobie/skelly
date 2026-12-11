@@ -4083,6 +4083,9 @@ re-rasterize the others; the readers of the occupancy's box list still diff the 
 on each change until #2447. The collection records
 only which build changed; whether that changes what a reader derives is the reader's to
 decide, so the occupancy keeps its own revision, which a moving build's step leaves alone.
+The journal keeps no more changes than a rebuild of every build would cost to replay, so an
+occupancy that falls behind it rebuilds every build and moves its revision, even if only a
+moving build changed: a spare rebuild, never a stale cell.
 See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.changesSince`;
 `packages/engine/src/core/vehicleParts.ts`, `VehicleParts`; and
 `packages/engine/src/core/vehicleOccupancy.ts`, `VehicleOccupancy`.

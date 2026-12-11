@@ -106,7 +106,8 @@ export class VehicleOccupancy {
 
   /**
    * Goes up when a standing build changes, or a build comes to stand or leaves: what any channel blocks may then
-   * differ, whatever this channel's share. A moving build's step leaves it, since such a build blocks nothing.
+   * differ, whatever this channel's share. A moving build's step leaves it, since such a build blocks nothing,
+   * unless this occupancy fell behind the collection's journal: then it rebuilds every build and goes up.
    */
   get version(): number {
     this.refresh();

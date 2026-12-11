@@ -313,8 +313,8 @@ mover, because a frame falls between two steps and shows a pose the simulation n
 and the shade box it gives the sky stay at its placement until #322, so a carried build is lit as where it was placed
 and shades that spot.
 
-While it moves, the build blocks no cell and only picking and reach follow it: cell readers are keyed by the store's
-revision, and a revision on every step of a drive would rebuild every one of them on every step. A moving build's
+While it moves, the build blocks no cell and only picking and reach follow it: cell readers rebuild when the cells
+change, and a build that blocked cells while moving would change them, and rebuild every reader, on every step. A moving build's
 collision is therefore its mover's own until the simulation has swept collision (#322). Once it stops it comes to
 stand and blocks the cells of its boxes' bounds, as a turned part does, but only when no body is in those cells: a
 cell that turned solid around a body would trap it, so a build that stopped around one, or was put back where one now
