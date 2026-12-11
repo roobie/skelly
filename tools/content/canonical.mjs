@@ -2,8 +2,24 @@
 // them, so an output's bytes do not depend on the order a module builds its objects in, and a migrated source writes
 // the same output as the Jsonnet it replaces.
 
-/** @param {string} a @param {string} b */
+const SURROGATE = /[\uD800-\uDFFF]/;
+
+/**
+ * Orders strings by Unicode code point, as Jsonnet does. JavaScript's own comparison orders UTF-16 code units, which
+ * puts a character past U+FFFF before one from U+E000 to U+FFFF.
+ * @param {string} a @param {string} b
+ */
 export function byCodePoint(a, b) {
+  if (SURROGATE.test(a) || SURROGATE.test(b)) {
+    const left = Array.from(a, (character) => /** @type {number} */ (character.codePointAt(0)));
+    const right = Array.from(b, (character) => /** @type {number} */ (character.codePointAt(0)));
+    const differing = left.findIndex((point, index) => point !== right[index]);
+    if (differing === -1) {
+      return left.length === right.length ? 0 : -1;
+    }
+    const other = right[differing];
+    return other === undefined || /** @type {number} */ (left[differing]) > other ? 1 : -1;
+  }
   if (a < b) {
     return -1;
   }

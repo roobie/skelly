@@ -388,11 +388,16 @@ function withModuleFixture(body) {
 
 test('a TypeScript module prints its keys sorted, as Jsonnet does, so its bytes do not depend on authoring order', () =>
   withModuleFixture(async ({ root, compile }) => {
-    // JavaScript enumerates integer-like keys first and in numeric order; Jsonnet puts "10" before "2".
-    writeFileSync(join(root, MODULE.source), "export default { z: 1, '2': 1, '10': 1, a: { b: 1, a: [] } };\n");
+    // JavaScript enumerates integer-like keys first and in numeric order, and compares strings by UTF-16 code unit;
+    // Jsonnet puts "10" before "2", and U+E000 before U+1F600.
+    writeFileSync(
+      join(root, MODULE.source),
+      "export default { '\\u{1F600}': 1, '\\u{E000}': 1, z: 1, '2': 1, '10': 1, a: { b: 1, a: [] } };\n",
+    );
     await compile();
     const text = readFileSync(join(root, MODULE.output), 'utf8');
-    const order = ['"10"', '"2"', '"a"', '"a": []', '"b": 1', '"z"'].map((key) => text.indexOf(key));
+    const keys = ['"10"', '"2"', '"a"', '"a": []', '"b": 1', '"z"', '"\u{E000}"', '"\u{1F600}"'];
+    const order = keys.map((key) => text.indexOf(key));
     assert.ok(!order.includes(-1));
     assert.deepEqual(
       order,
