@@ -162,10 +162,7 @@ reaches kit by its slot reads the same pose (`packages/engine/src/core/stowage.t
 behind a shut closure is drawn too. A swing starts with a rebuild and kit is in view for the whole of it, so leaving out
 kit behind a shut closure would take a second rebuild as each shutting swing ends; the cost is the draws the closure
 hides. A vehicle prop draws its blueprint's load-out the same way, or a prop of a stowing vehicle would stand with its
-slots empty (`packages/presentation/src/render/workshopVehicle.ts`, `contentDisplay`). Kit blocks nothing and is not
-picked until #2492, because a build's boxes are its fittings' alone
-(`packages/engine/src/core/vehicleProjection.ts`, `placedFittings`); a closure hides that for kit in a locker, not for
-kit stowed in the open, such as a spare in its carrier. See `test/stowedKit.test.ts`.
+slots empty (`packages/presentation/src/render/workshopVehicle.ts`, `contentDisplay`). See `test/stowedKit.test.ts`.
 
 Kit in a slot weighs where it is seated, with everything it holds at its own mass centre, in the build's mass, centre
 of mass and inertia, because a loaded locker or a stowed spare is real weight out on the body
