@@ -340,9 +340,11 @@ The player rides a build in one of its seats, and the seat holds the body: it si
 build is, so it is hit, heard and reaches from there, and nothing of the player stays where they got in
 (`packages/engine/src/game/playerSeat.ts`, `PlayerSeat`). A seated body is among no other bodies, because its build
 is the obstacle where it sits: actors pass through it, and a build, a door or a part shuts without waiting for it, or
-a build that stopped with its driver aboard would never stand. Getting out stands the body on free floor beside the
-build, on the seat's side first, and is refused when no such floor can be seen from the seat, so a body never gets out
-into a wall. A standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or
+a build that stopped with its driver aboard would never stand. A body gets in and out by the door by its seat, the
+part that opens nearest it, so both are refused while that door is shut, as a body passes a building's door only
+once it is open; a seat with no part that opens is reached without one. A wall or a slope the door cannot swing
+against therefore keeps the driver in. Getting out stands the body on free floor beside the build, on the seat's side
+first, and is refused when no such floor can be seen from the seat, so a body never gets out into a wall. A standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or
 turned, so the search goes on past the first spot clear of the boxes, and only ground other than the build counts as
 floor: otherwise a driver who stopped anywhere but on the grid could not get out, or got out onto the build's roof. A
 driver takes the seat nearest a steering control
