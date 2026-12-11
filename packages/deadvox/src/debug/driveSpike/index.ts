@@ -1,4 +1,3 @@
-import { PressHoldInput, RELOAD_GESTURE_MS } from '@skelly/engine/input';
 import { getBuildRevision } from '@skelly/engine/packs';
 import { playerTuning } from '@skelly/engine/sim';
 import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
@@ -27,6 +26,7 @@ import { DRIVE_KEYS, DriveControls, type DriveKeys } from './driveControls.ts';
 import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
 import { driverSeatAt } from './driverSeat.ts';
 import { atan2Of } from './exactTrig.ts';
+import { createExitKey, EXIT_ACTION } from './exitKey.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { LookAheadCircles } from './lookAhead.ts';
 import { PerfRecorder, perfReportJson, rampLengthsOf } from './perfRecorder.ts';
@@ -464,13 +464,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
   };
 
-  // One key works the door and gets out, as one key opens a door and goes through it on foot: a tap opens or shuts the
-  // door, so getting out takes a hold and a door is never left by a stray press.
-  const exitKey = new PressHoldInput<string>({
-    holdRealMs: () => RELOAD_GESTURE_MS.hold,
-    tap: door,
-    hold: leave,
-  });
+  const exitKey = createExitKey({ held: () => hooks.keyboard.held(EXIT_ACTION), door, leave });
 
   /** Takes up the seat a load restored: the car is set down where its build is placed, as a save keeps no carry. */
   const resume = async (id: number): Promise<void> => {
@@ -597,7 +591,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       if (mode) {
         camera.show(mode);
       }
-      const exit = label('debug.drive-leave');
+      const exit = label(EXIT_ACTION);
       hooks.showNotice(`Driving ${car.name}; ${exit} opens the door, hold ${exit} to get out`);
     },
     cycleSurface() {
@@ -690,8 +684,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
     },
     handleAction(action) {
-      if (action === 'debug.drive-leave') {
-        exitKey.keyDown(action, performance.now());
+      if (action === EXIT_ACTION) {
+        exitKey.press(performance.now());
       } else if (action === 'debug.drive-reset') {
         reset();
       } else if (action === 'debug.drive-camera') {
@@ -702,8 +696,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return true;
     },
     handleRelease(action) {
-      if (action === 'debug.drive-leave') {
-        exitKey.keyUp(action, performance.now());
+      if (action === EXIT_ACTION) {
+        exitKey.release(performance.now());
         return true;
       }
       return controls.release(action);
