@@ -496,7 +496,10 @@ const resettlePiles = (
   const gridAt = (cell: Vec3) => {
     let placed = grids.get(key(cell));
     if (!placed) {
-      placed = (inventory.pileAt(cell)?.items ?? []).filter((p) => !leaving.has(p));
+      placed = [
+        ...(inventory.pileAt(cell)?.items ?? []).filter((p) => !leaving.has(p)),
+        ...inventory.reservedPlacements(cell),
+      ];
       grids.set(key(cell), placed);
     }
     return placed;

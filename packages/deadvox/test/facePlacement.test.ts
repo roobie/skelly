@@ -5,6 +5,7 @@ import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionP
 import { createFacePlacement } from '@skelly/engine/internal/game/facePlacement.ts';
 import { isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
 import { Inventory } from '@skelly/engine/inventory';
+import { bindReach } from '@skelly/engine/sim';
 import type { Vec3 } from '@skelly/engine/world';
 import { PlacementPicking } from '@skelly/presentation/internal/presentation/placementPicking.ts';
 import type { ModelLibrary } from '@skelly/presentation/internal/render/models.ts';
@@ -12,6 +13,8 @@ import { PileMeshes } from '@skelly/presentation/render';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 const base = baseRegistry();
 const id = 'fixture_placement_charge';
@@ -100,6 +103,27 @@ it('ends an admitted held pick with its hand-ownership reason when the item is p
   expect(picking.current).toBeUndefined();
   expect(reasons).toEqual([coreMessage(registry, 'notInHands', { item: inventory.name(item) })]);
   expect(inventory.locate(item)?.kind).toBe('pile');
+});
+
+it("reaches a mounted point only from its face's side, so a face behind its wall refuses", () => {
+  const { inventory, item } = fixture();
+  const blockSize = 0.5;
+  const isSolid = (x: number, y: number, z: number) => x === 0 && y === 0 && z === 0;
+  // The chest level with the face's centre, a block off the wall on either side.
+  const chestLevel = 0.5 - FIXTURE_CHEST_METRES / blockSize;
+  const position: Vec3 = [0.5, chestLevel, 1.5];
+  bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position,
+    blockSize,
+    clock: BASE_CLOCK,
+    obstacles: { isSolid, version: 0 },
+  });
+  expect(inventory.canReachCell([0, 0, 0])).toBe(true);
+  expect(inventory.plan(item, { kind: 'face', anchor }).ok).toBe(false);
+  position[2] = -1.5;
+  expect(inventory.plan(item, { kind: 'face', anchor }).ok).toBe(true);
 });
 
 it('explains why a surface-mounted item cannot be worn without spending it', () => {

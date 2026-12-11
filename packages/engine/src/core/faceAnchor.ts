@@ -4,6 +4,7 @@ import type { Vec3 } from './coords.ts';
 import { doorSwing } from './furniturePick.ts';
 import { rotatedPoint, rotationOf } from './orientation.ts';
 import type { SolidAt } from './raycast.ts';
+import type { Facing } from './templates.ts';
 
 /** Coordinates on the named box are fractions of its extent, not a cached world position. */
 export type FaceAnchor =
@@ -57,6 +58,49 @@ const rotateY = ([x, y, z]: Vec3, angle: number): Vec3 => [
   -Math.sin(angle) * x + Math.cos(angle) * z,
 ];
 
+const HATCH_FROM_HINGE: Record<Facing, Vec3> = { n: [0, 0, 1], s: [0, 0, -1], e: [-1, 0, 0], w: [1, 0, 0] };
+const UP: Vec3 = [0, 1, 0];
+const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+
+/**
+ * A hatch's leaf anchor is fixed to the shut panel. Opening stands the panel up on its hinge edge, so each vector
+ * keeps its hinge-relative parts: away from the hinge turns to up, and the through axis turns with it.
+ */
+const hatchOpening = (facing: Facing, shut: Vec3): Vec3 => {
+  const fromHinge = HATCH_FROM_HINGE[facing];
+  const along: Vec3 = facing === 'n' || facing === 's' ? [1, 0, 0] : [0, 0, 1];
+  const shutThrough = cross(fromHinge, along);
+  const openThrough = cross(UP, along);
+  const [away, side, through] = [dot(shut, fromHinge), dot(shut, along), dot(shut, shutThrough)];
+  return [0, 1, 2].map((axis) => away * UP[axis]! + side * along[axis]! + through * openThrough[axis]!) as Vec3;
+};
+
+/** The leaf-local point and normal, before the panel's turn about Y and its pivot. */
+const leafLocal = (
+  anchor: FaceAnchor,
+  piece: BlockEntity,
+  definition: FurnitureDef,
+  blockSize: number,
+): { local: Vec3; normal: Vec3 } => {
+  const panel = panelFor(piece, definition, blockSize);
+  const hatchOpen = definition.door?.hatch === true && piece.open === true;
+  const frame = hatchOpen ? panelFor({ ...piece, open: false }, definition, blockSize) : panel;
+  const local = anchor.point.map((part, axis) => frame.center[axis]! + (part - 0.5) * frame.size[axis]!) as Vec3;
+  if (!hatchOpen) {
+    return { local, normal: [...anchor.normal] };
+  }
+  const turned = hatchOpening(piece.facing, local.map((part, axis) => part - frame.center[axis]!) as Vec3);
+  return {
+    local: turned.map((part, axis) => part + panel.center[axis]!) as Vec3,
+    normal: hatchOpening(piece.facing, anchor.normal),
+  };
+};
+
 const hostCell = (point: Vec3, normal: Vec3): Vec3 =>
   point.map((part, axis) => Math.floor(part - normal[axis]! * 1e-6)) as Vec3;
 
@@ -99,9 +143,11 @@ export const facePosition = (
       return undefined;
     }
     const panel = panelFor(piece, definition, blockSize);
-    const local = anchor.point.map((part, axis) => panel.center[axis]! + (part - 0.5) * panel.size[axis]!) as Vec3;
-    const point = rotateY(local, panel.rotationY).map((part, axis) => (part + panel.pivot[axis]!) / blockSize) as Vec3;
-    const normal = rotateY(anchor.normal, panel.rotationY);
+    const leaf = leafLocal(anchor, piece, definition, blockSize);
+    const point = rotateY(leaf.local, panel.rotationY).map(
+      (part, axis) => (part + panel.pivot[axis]!) / blockSize,
+    ) as Vec3;
+    const normal = rotateY(leaf.normal, panel.rotationY);
     return { point, normal, cell: hostCell(point, normal), piece };
   }
   if (!hasBodySurface(definition)) {

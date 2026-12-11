@@ -1,3 +1,4 @@
+import { panelFor } from '@skelly/engine/internal/core/blockEntities.ts';
 import { Fuses } from '@skelly/engine/internal/core/explosive.ts';
 import { type FaceAnchor, facePosition } from '@skelly/engine/internal/core/faceAnchor.ts';
 import {
@@ -170,6 +171,35 @@ describe('face-owned charges', () => {
     expect(after.point).not.toEqual(before.point);
     expect(after.normal).not.toEqual(before.normal);
     expect(inventory.mounted[0]!.item).toBe(charge);
+  });
+
+  it('keeps a hatch charge on the same panel face as the hatch stands up open and lies back shut', () => {
+    const { inventory } = fixture();
+    const hatch = [...registry.furniture.values()].find((definition) => definition.door?.hatch)!;
+    const piece = inventory.entities.add({ type: hatch.id, pos: [2, 0, 0], size: hatch.size, facing: 'n' })!;
+    const top: FaceAnchor = {
+      kind: 'piece',
+      uid: piece.uid,
+      part: 'leaf',
+      box: 0,
+      point: [0.5, 1, 0.5],
+      normal: [0, 1, 0],
+    };
+    const shut = inventory.resolveFace(top)!;
+    expect(inventory.entities.setOpen(piece, true)).toBeUndefined();
+    const open = inventory.resolveFace(top)!;
+    const panel = panelFor(piece, hatch, environment.blockSize);
+    // The centre of the panel's broad face on the side the normal names, wherever the panel stands.
+    const faceCentre = panel.center.map(
+      (part, axis) =>
+        (panel.pivot[axis]! + part + (open.normal[axis]! * panel.size[axis]!) / 2) / environment.blockSize,
+    );
+    expect(open.normal[1]).toBe(0);
+    for (const [axis, part] of open.point.entries()) {
+      expect(part).toBeCloseTo(faceCentre[axis]!);
+    }
+    expect(inventory.entities.setOpen(piece, false)).toBeUndefined();
+    expect(inventory.resolveFace(top)).toEqual(shut);
   });
 
   it('records explicit anchors for replay and rejects impossible face coordinates', () => {

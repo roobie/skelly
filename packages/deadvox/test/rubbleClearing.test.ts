@@ -20,6 +20,7 @@ const wallType = 'rubble_fixture_wall';
 const rubbleType = 'rubble_fixture_rubble';
 const stock = 'rubble_fixture_stock';
 const crateType = 'rubble_fixture_crate';
+const chargeType = 'rubble_fixture_charge';
 const scale = { blockSize: 0.5, minCy: 0, maxCy: 0 };
 const cell: Vec3 = [CHUNK - 4, 1, 7];
 const above: Vec3 = [cell[0], cell[1] + 1, cell[2]];
@@ -46,6 +47,12 @@ const fixtureRegistry = () => {
     size: [PILE_GRID.w, PILE_GRID.h],
     weight: 1,
     workInProgress: false,
+  });
+  const grenade = registry.items.get('frag_grenade')!;
+  registry.items.set(chargeType, {
+    ...grenade,
+    id: chargeType,
+    explosive: { ...grenade.explosive!, blast: { ...grenade.explosive!.blast, materialTargets: 'face-neighbours' } },
   });
   registry.furniture.set(crateType, {
     id: crateType,
@@ -217,6 +224,29 @@ it('keeps the clearing and buried contents when block replacement refuses', () =
   expect(f.world.getBlock(...cell)).toBe(0);
   expect(handWork(f.inventory)).toBeUndefined();
   expect(f.inventory.itemByUid(buried.uid)).toBeDefined();
+});
+
+it('lands a charge released by clearing its rubble without taking the ground spot reserved for the yield', async () => {
+  const f = fixture();
+  const charge = f.inventory.create(chargeType);
+  expect(f.inventory.add(charge, { kind: 'hand', side: 'right' })).toBe(true);
+  expect(
+    f.inventory.move(charge, {
+      kind: 'face',
+      anchor: { kind: 'cell', cell: [...cell], point: [0.5, 0.5, 1], normal: [0, 0, 1] },
+    }),
+  ).toMatchObject({ ok: true });
+  expect(f.takeApart()).toBeUndefined();
+  const clear = handWork(f.inventory)!;
+  f.session.sim.scheduler.advance(Math.ceil(clear.duration / f.session.sim.clock.ratio) + 1);
+  expect(f.world.getBlock(...cell)).toBe(0);
+  expect(f.inventory.locate(charge)?.kind).toBe('pile');
+  expect(stockCount(f.inventory)).toBeGreaterThan(0);
+  // Restore validates every pile grid, so an overlapping drop refuses here.
+  expect(f.issues).toEqual([]);
+  const restored = fixture(await f.roundTrip());
+  expect(restored.issues).toEqual([]);
+  expect(restored.inventory.itemByUid(charge.uid)).toBeDefined();
 });
 
 it('ends a pinned episode when any block change replaces the cell', () => {

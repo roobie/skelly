@@ -9,6 +9,7 @@ import type { ClockSettings } from './clock.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { DeadBody } from './deadBody.ts';
+import type { FacePosition } from './faceAnchor.ts';
 import type { Inventory, Location, Pile } from './inventory.ts';
 import type { Item } from './items.ts';
 import { itemRoots, walkItemTree } from './itemTree.ts';
@@ -143,12 +144,12 @@ export const bodyDistance = (player: ReachPlayer, body: BodyBox): number => {
 // whenever the player stands off the face, refusing a door or a wall-row shelf in plain view.
 const FACE_GAP_BLOCKS = 1e-3;
 
-/** The furniture being reached never blocks its own line. */
-const clearLine = (
+/** Whether the chest's straight line to a point is clear; the furniture being reached never blocks its own line. */
+const armReaches = (
   player: ReachGeometry,
   obstacles: ReachObstacles,
-  [low, high]: Box,
-  target?: BlockEntity,
+  target: BlockEntity | undefined,
+  point: Vec3,
 ): boolean => {
   const { entities } = player.inventory;
   const chest = reachOrigin(player);
@@ -159,15 +160,23 @@ const clearLine = (
     }
     return occupant.uid !== target?.uid && Boolean(entities.defOf(occupant).door) && entities.blocks(occupant);
   };
-  const reaches = (point: Vec3): boolean => {
-    const offset = point.map((value, axis) => value - chest[axis]!) as Vec3;
-    const length = Math.hypot(...offset);
-    if (length === 0) {
-      return true;
-    }
-    const direction = offset.map((value) => value / length) as Vec3;
-    return raycast(chest, direction, length, blocked) === undefined;
-  };
+  const offset = point.map((value, axis) => value - chest[axis]!) as Vec3;
+  const length = Math.hypot(...offset);
+  if (length === 0) {
+    return true;
+  }
+  const direction = offset.map((value) => value / length) as Vec3;
+  return raycast(chest, direction, length, blocked) === undefined;
+};
+
+const clearLine = (
+  player: ReachGeometry,
+  obstacles: ReachObstacles,
+  [low, high]: Box,
+  target?: BlockEntity,
+): boolean => {
+  const chest = reachOrigin(player);
+  const reaches = (point: Vec3): boolean => armReaches(player, obstacles, target, point);
   // The face nearest the chest on each axis the chest lies outside of.
   const faceTargets = chest.flatMap((value, axis) => {
     if (value >= low[axis]! && value <= high[axis]!) {
@@ -218,6 +227,20 @@ const cellDistance = (player: ReachGeometry, cell: Readonly<Vec3>): number => {
 const cellInReach = (player: ReachGeometry, cell: Readonly<Vec3>): boolean =>
   cellDistance(player, cell) <= reachTuning(player.inventory.registry).reachMetres &&
   lineInReach(player, [cell, cell.map((value) => value + 1) as Vec3]);
+
+/**
+ * A mounted point is reached from its face's own side along a clear line, so a cell reachable from one side never lets
+ * an arm put a charge on, or take one off, the far side of its wall. The face's own piece never blocks the line.
+ */
+const facePointInReach = (player: ReachGeometry, { point, normal, piece }: FacePosition): boolean => {
+  const chest = reachOrigin(player);
+  // A chest level with the face plane, as against the wall it stands flush with, is on its side.
+  if (chest.reduce((sum, value, axis) => sum + (value - point[axis]!) * normal[axis]!, 0) < 0) {
+    return false;
+  }
+  const off = point.map((value, axis) => value + normal[axis]! * FACE_GAP_BLOCKS) as Vec3;
+  return player.obstacles === undefined || armReaches(player, player.obstacles, piece, off);
+};
 
 /**
  * Chest to the nearest point of a vehicle's occupied part boxes (world metres), as furniture is measured: a car is
@@ -276,6 +299,7 @@ export const bindReach = (player: ReachPlayer): (() => ReachSnapshot) => {
   player.inventory.canReachDeadBody = (body) =>
     bodyInReach(player, player.inventory.deadBodySearchBody(body, player.blockSize));
   player.inventory.canReachCell = (cell) => cellInReach(player, cell);
+  player.inventory.canReachFacePoint = (position) => facePointInReach(player, position);
   player.inventory.cellDistance = (cell) => cellDistance(player, cell);
   player.inventory.canReachVehicle = (vehicleId) => buildInReach(player, vehicleId);
   player.inventory.actorPosition = () => player.position;

@@ -381,6 +381,7 @@ export class Inventory {
   readonly mounted: { item: Item; anchor: FaceAnchor }[] = [];
   faceEnvironment: { blockSize: number; isTerrain: SolidAt } | undefined;
   releaseSupports: (loss: FaceSupportLoss) => boolean = (loss) => this.mountsOn(loss).length === 0;
+  private pendingDrops: readonly { item: Item; pos: Vec3; spot: Spot }[] = [];
 
   mountsOn(loss: FaceSupportLoss): readonly { item: Item; anchor: FaceAnchor }[] {
     return this.mounted.filter(({ anchor }) => {
@@ -408,7 +409,7 @@ export class Inventory {
 
   canReachFace(anchor: FaceAnchor): boolean {
     const position = this.resolveFace(anchor);
-    return position !== undefined && this.canReachCell(position.cell);
+    return position !== undefined && this.canReachCell(position.cell) && this.canReachFacePoint(position);
   }
 
   assertMountedSupports(ensureTerrain: (cell: Vec3) => void = () => undefined): void {
@@ -543,6 +544,8 @@ export class Inventory {
   canReachEntity: (entity: BlockEntity) => boolean = () => true;
   /** Whether a terrain cell is within reach; the game sets it from the player's position. */
   canReachCell: (cell: Readonly<Vec3>) => boolean = () => true;
+  /** Whether an arm reaches a mounted point from its face's side; the game sets it from the player's position. */
+  canReachFacePoint: (position: FacePosition) => boolean = () => true;
   cellDistance: (cell: Readonly<Vec3>) => number = () => 0;
   /** The world's say over repairing a damaged terrain cell; the game binds it to its world, so cell work refuses without it. */
   cellRepair: CellRepair | undefined;
@@ -1549,6 +1552,12 @@ export class Inventory {
 
   pileAt(pos: Readonly<Vec3>): Pile | undefined {
     return this.piles.get(pileKey(pos));
+  }
+
+  /** Ground spots a finishing job has admitted but not yet filled; another landing plan must leave them free. */
+  reservedPlacements(pos: Readonly<Vec3>): Placed[] {
+    const key = pileKey(pos);
+    return this.pendingDrops.filter((drop) => pileKey(drop.pos) === key).map(({ item, spot }) => ({ item, ...spot }));
   }
 
   buryPile(pos: Readonly<Vec3>): ReturnType<typeof snapshotPlaced>[] {
@@ -2856,7 +2865,14 @@ export class Inventory {
     const outputs = this.workOutputs(payload, finish, calendar);
     const resultInHand = this.resultInHand(payload, finish, at);
     const drops = this.workDrops(work, resultInHand ? outputs.slice(1) : outputs, feet);
-    const rubbleRefusal = this.rubbleReleaseRefusal(payload, finish, clearRubble);
+    // Clearing the cell can release a charge mounted on it, whose landing must not take these drops' spots.
+    this.pendingDrops = drops;
+    let rubbleRefusal: string | undefined;
+    try {
+      rubbleRefusal = this.rubbleReleaseRefusal(payload, finish, clearRubble);
+    } finally {
+      this.pendingDrops = [];
+    }
     if (rubbleRefusal) {
       throw new Error(rubbleRefusal);
     }
