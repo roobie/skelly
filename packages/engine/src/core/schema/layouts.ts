@@ -4,6 +4,7 @@ import {
   type InferOutput,
   integer,
   literal,
+  maxLength,
   maxValue,
   minLength,
   minValue,
@@ -120,7 +121,7 @@ const LayoutBuilding = strictObject({
   fixedLoot: optional(array(FixedLootOverride)),
   /**
    * Buildings of one facility share a power grid by naming the same key; see `packages/deadvox/docs/electricity.md`,
-   * "Authored building wiring".
+   * "Wiring".
    */
   grid: optional(Id),
   /** The lot stands in water on purpose, so the flooded-lot check skips it. */
@@ -198,6 +199,68 @@ const ShowroomSchema = strictObject({
   ),
 });
 
+/** A band of one relief input: at least `atLeast` and below `below`; an end left out is open. */
+const CoverBound = pipe(
+  strictObject({ atLeast: optional(Metres), below: optional(Metres) }),
+  check(({ atLeast, below }) => atLeast !== undefined || below !== undefined, 'needs atLeast, below or both'),
+  check(
+    ({ atLeast, below }) => atLeast === undefined || below === undefined || atLeast < below,
+    'needs atLeast below below',
+  ),
+);
+
+/**
+ * Land cover chosen from the relief. Each point takes the first rule whose every band holds; a rule with no `when`
+ * takes the rest. See `packages/deadvox/DESIGN.md`, "A world that feels real", and
+ * `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`.
+ */
+const CoverSchema = strictObject({
+  /** The run a slope is measured over, either side of the point. */
+  slopeStepMetres: PositiveMetres,
+  /** A low-frequency seeded field that offsets each input, so class edges wander off the contours. */
+  breakup: strictObject({
+    wavelengthMetres: PositiveMetres,
+    heightMetres: pipe(Metres, minValue(0)),
+    slope: pipe(Metres, minValue(0)),
+    waterMetres: pipe(Metres, minValue(0)),
+  }),
+  rules: pipe(
+    array(
+      pipe(
+        strictObject({
+          id: Id,
+          when: optional(
+            pipe(
+              strictObject({
+                /** Height above the site's ground, in metres. */
+                heightMetres: optional(CoverBound),
+                /** Rise per metre. */
+                slope: optional(CoverBound),
+                /** Distance to the nearest standing water, zero inside it. */
+                waterMetres: optional(CoverBound),
+              }),
+              check((when) => Object.keys(when).length > 0, 'needs a band; leave when out for the rest'),
+            ),
+          ),
+          /** Profiles from the site generation's `vegetation.regionProfiles`; a pair splits by its own seeded field. */
+          classes: pipe(array(Id), minLength(1), maxLength(2)),
+          splitWavelengthMetres: optional(PositiveMetres),
+        }),
+        check(
+          ({ classes, splitWavelengthMetres }) => (classes.length === 2) === (splitWavelengthMetres !== undefined),
+          'a pair needs splitWavelengthMetres, and one class none',
+        ),
+      ),
+    ),
+    minLength(1),
+    check((rules) => new Set(rules.map(({ id }) => id)).size === rules.length, 'rule ids must be unique'),
+    check(
+      (rules) => rules.every(({ when }, index) => (when === undefined) === (index === rules.length - 1)),
+      'only the last rule, which takes the rest, leaves when out',
+    ),
+  ),
+});
+
 export const SiteLayoutSchema = strictObject({
   attemptPolicy: optional(AttemptPolicySchema),
   guidance: optional(GuidanceSchema),
@@ -250,6 +313,8 @@ export const SiteLayoutSchema = strictObject({
     ),
   ),
   woodlands: array(strictObject({ polygon: pipe(array(LayoutPoint), minLength(3)), profile: Id })),
+  /** Cover read from the relief where no woodland region holds. */
+  cover: optional(CoverSchema),
   /** Standing water: wherever a column inside the polygon has its bed below the level, water fills up to it. */
   water: optional(
     array(

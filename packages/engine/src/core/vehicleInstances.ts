@@ -8,7 +8,14 @@ import { type Item, type ItemState, restoreItem, snapshotItem } from './items.ts
 import type { VehicleFittingDef } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { Facing } from './templates.ts';
-import { partMoves, placeFitting, supportProblems, vehicleSitesIssues } from './vehicleBlueprint.ts';
+import {
+  type PlacedFitting,
+  partMoves,
+  placeFitting,
+  supportProblems,
+  vehicleSitesIssues,
+} from './vehicleBlueprint.ts';
+import { admitDrive, type DriveTopology } from './vehicleDriveline.ts';
 import { carriedIssues, type RigidPose } from './vehiclePose.ts';
 
 /** A site's saved service rules: the work an authored site asks for in place of its part's own. */
@@ -270,6 +277,22 @@ const assertSites = (registry: Registry, vehicle: VehicleInstance): void => {
   }
 };
 
+/**
+ * A live build's drive, admitted under the rule blueprints load by (`vehicleDriveline.ts`, `admitDrive`): its links are
+ * its sites', and `placed` its fittings as they stand. It throws for a drive that is unsound, so `validateBuild` turns
+ * such a build away and every build held has one.
+ */
+export const buildDrive = (
+  vehicle: Pick<VehicleInstance, 'sites'>,
+  placed: readonly PlacedFitting[],
+): DriveTopology => {
+  const admission = admitDrive(vehicle.sites, placed);
+  if (!admission.ok) {
+    throw new Error(`Invalid vehicle drive: ${admission.issues.map(([id, message]) => `${id} ${message}`).join('; ')}`);
+  }
+  return admission.topology;
+};
+
 const validateBuild = (registry: Registry, vehicle: VehicleInstance): void => {
   if (vehicle.blueprint !== undefined && !registry.vehicleBlueprints.has(vehicle.blueprint)) {
     throw new Error(`Unknown vehicle blueprint ${vehicle.blueprint}`);
@@ -309,6 +332,7 @@ const validateBuild = (registry: Registry, vehicle: VehicleInstance): void => {
       throw new Error(`Invalid vehicle cargo containment: ${issue}`);
     }
   }
+  buildDrive(vehicle, placed);
 };
 
 /**

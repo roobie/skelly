@@ -1,0 +1,43 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": 0,
+        "x1": 80,
+        "z0": 14,
+        "z1": 74
+      },
+      "buildings": [],
+      "demo": true,
+      "ground": 20.5,
+      "id": "handbrakeHillLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 0,
+        "position": [40, 23, 46.5]
+      },
+      "terrain": [
+        {
+          "centre": [40, 44],
+          "kind": "hill",
+          "radii": [24, 18],
+          "rise": 2
+        }
+      ],
+      "tracks": [],
+      "vehicles": [
+        {
+          "blueprint": "hatchback",
+          "facing": "n",
+          "placementKey": "handbrakeHillLook.hatchback",
+          "position": [40, 23, 44]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}

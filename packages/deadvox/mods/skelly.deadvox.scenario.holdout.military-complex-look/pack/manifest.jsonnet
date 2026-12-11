@@ -6,6 +6,6 @@ manifest(
   optIn=true,
   debugOnly=true,
   content=['military-complex-look'],
-  dependencies=kit.dependencies(['skelly.deadvox.scenario.holdout']),
+  dependencies=kit.dependencies(['skelly.deadvox.scenario.holdout', 'skelly.electric-power']),
   overrides=[{ pack: 'skelly.deadvox.scenario.holdout', entry: 'scenarios:holdout' }],
 )

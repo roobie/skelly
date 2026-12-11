@@ -84,6 +84,7 @@ export type {
   NightVision,
   RoundFeedPoseTuning,
   VehicleAntiRoll,
+  VehicleBrake,
   VehicleCapability,
   VehicleDriveLink,
   VehicleEngine,

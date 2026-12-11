@@ -14,11 +14,14 @@ const parkedMatrix = ({ position, yaw }: ParkedPlacement): Matrix4 =>
   new Matrix4().compose(new Vector3(...position), new Quaternion().setFromAxisAngle(UP, yaw), UNIT);
 
 /** A wheel turned about its axle and steered about up, both through the axle, then lifted by its suspension. */
-const wheelMatrix = (axle: readonly number[], { steerRadians, spinRadians, suspensionMetres }: WheelPose): Matrix4 => {
+const wheelMatrix = (
+  axle: readonly number[],
+  { steer: { sin, cos }, spinRadians, suspensionMetres }: WheelPose,
+): Matrix4 => {
   const centre = new Vector3(axle[0], axle[1], axle[2]);
   return new Matrix4()
     .makeTranslation(centre.x, centre.y + suspensionMetres, centre.z)
-    .multiply(new Matrix4().makeRotationAxis(UP, steerRadians))
+    .multiply(new Matrix4().set(cos, 0, sin, 0, 0, 1, 0, 0, -sin, 0, cos, 0, 0, 0, 0, 1))
     .multiply(new Matrix4().makeRotationAxis(AXLE, spinRadians))
     .multiply(new Matrix4().makeTranslation(-centre.x, -centre.y, -centre.z));
 };

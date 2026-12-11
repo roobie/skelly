@@ -97,6 +97,7 @@ const plant = ({ inventory, site, columns }: ReturnType<typeof stage>) => {
       devices,
       clock: BASE_CLOCK,
       cycle: BASE_DAY_CYCLE,
+      blockSize: 0.5,
       ...(saved ? { saved } : {}),
     });
     owner.entities.aroundPartsChange = (entity, change) => power.aroundChange(simTimestamp(clock.now), entity, change);
