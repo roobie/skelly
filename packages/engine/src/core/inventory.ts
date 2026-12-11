@@ -2865,28 +2865,28 @@ export class Inventory {
     const outputs = this.workOutputs(payload, finish, calendar);
     const resultInHand = this.resultInHand(payload, finish, at);
     const drops = this.workDrops(work, resultInHand ? outputs.slice(1) : outputs, feet);
-    // Clearing the cell can release a charge mounted on it, whose landing must not take these drops' spots.
+    // Clearing a cell or retiring a piece can release a charge mounted on it, whose landing must not take these drops' spots.
     this.pendingDrops = drops;
-    let rubbleRefusal: string | undefined;
     try {
-      rubbleRefusal = this.rubbleReleaseRefusal(payload, finish, clearRubble);
+      const rubbleRefusal = this.rubbleReleaseRefusal(payload, finish, clearRubble);
+      if (rubbleRefusal) {
+        throw new Error(rubbleRefusal);
+      }
+      if (finish && !(this.completeEntityRepair(work, payload) && this.completeCellRepair(payload))) {
+        this.pendingDrops = [];
+        this.releaseWork(work, false, { feet, calendar });
+        return;
+      }
+      this.placementResult(work, payload, finish);
+      if (finish) {
+        // All admissions precede world repair and this non-refusing balance commit.
+        commitBalances(balances);
+      }
+      this.remove(at);
+      this.completePieceDisassembly({ payload, at, work, finish, retirePiece, removeBoarding });
     } finally {
       this.pendingDrops = [];
     }
-    if (rubbleRefusal) {
-      throw new Error(rubbleRefusal);
-    }
-    if (finish && !(this.completeEntityRepair(work, payload) && this.completeCellRepair(payload))) {
-      this.releaseWork(work, false, { feet, calendar });
-      return;
-    }
-    this.placementResult(work, payload, finish);
-    if (finish) {
-      // All admissions precede world repair and this non-refusing balance commit.
-      commitBalances(balances);
-    }
-    this.remove(at);
-    this.completePieceDisassembly({ payload, at, work, finish, retirePiece, removeBoarding });
     work.work = undefined;
     this.applyWorkRepair(payload, target, finish);
     this.version += 1;
