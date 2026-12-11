@@ -168,7 +168,7 @@ export const processRecompiler = (
   return { recompiler, created: true };
 };
 
-const JSONNET_FILE = /\.(?:jsonnet|libsonnet)$/;
+const CONTENT_FILE = /\.(?:jsonnet|libsonnet|content\.ts)$/;
 const watchedRoots = [...SOURCE_ROOTS, LIBRARY_ROOT].map((root) => resolve(REPOSITORY_ROOT, root));
 /** A checkout or merge writes many files at once; waiting for a quiet moment compiles the tree it leaves. */
 const QUIET_MILLISECONDS = 250;
@@ -183,7 +183,7 @@ const isContentInput = (recompiler: Recompiler, path: string): boolean => {
   const absolute = resolve(path);
   return (
     recompiler.inputs.has(absolute) ||
-    (JSONNET_FILE.test(absolute) &&
+    (CONTENT_FILE.test(absolute) &&
       !absolute.split(sep).includes('node_modules') &&
       watchedRoots.some((root) => isInside(root, absolute)))
   );
@@ -204,7 +204,7 @@ export const isPackManifest = (target: string): boolean =>
   basename(target) === 'manifest.json' && basename(dirname(target)) === 'pack';
 
 /**
- * Recompiles the Jsonnet content when a source or anything it imports changes under the dev server. `readAtLoad` names
+ * Recompiles the content when a source or anything it imports changes under the dev server. `readAtLoad` names
  * the outputs the config read when it loaded; rewriting one restarts the server, since the config's values go stale.
  * A failure is reported to open pages and logged, never fatal.
  */

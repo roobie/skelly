@@ -106,7 +106,8 @@ export class VehicleOccupancy {
 
   /**
    * Goes up when a standing build changes, or a build comes to stand or leaves: what any channel blocks may then
-   * differ, whatever this channel's share. A moving build's step leaves it, since such a build blocks nothing.
+   * differ, whatever this channel's share. A moving build's step leaves it, since such a build blocks nothing,
+   * unless this occupancy fell behind the collection's journal: then it rebuilds every build and goes up.
    */
   get version(): number {
     this.refresh();
@@ -177,12 +178,12 @@ export class VehicleOccupancy {
    * order follows from the occupied cells alone, never from the order the builds changed in.
    */
   boxes(): readonly SkyBlocker[] {
-    const version = this.version;
+    const { version } = this;
     if (this.runs.version !== version) {
       this.ordered ??= [...this.columns.values()]
         .flatMap((zs) => [...zs.values()])
         .sort((a, b) => a.x - b.x || a.z - b.z);
-      this.runs = { version, boxes: this.ordered.flatMap((column) => (column.runs ??= runsOf(column))) };
+      this.runs = { version, boxes: this.ordered.flatMap(columnRuns) };
     }
     return this.runs.boxes;
   }
@@ -262,6 +263,16 @@ export class VehicleOccupancy {
     if (!(this.vehicles.get(vehicleId) && this.vehicles.stands(vehicleId))) {
       return false;
     }
+    const claims = this.claimsOf(vehicleId);
+    this.claims.set(vehicleId, claims);
+    for (const claim of claims) {
+      this.place(vehicleId, claim);
+    }
+    return true;
+  }
+
+  /** Each cell a build's parts block, at the strongest share any of them claims there. */
+  private claimsOf(vehicleId: number): Claim[] {
     const claimed = new Map<string, Claim>();
     for (const part of this.parts.partsOf(vehicleId)) {
       const strength = this.shareOf(part);
@@ -277,35 +288,38 @@ export class VehicleOccupancy {
         }
       }
     }
-    const claims = [...claimed.values()];
-    this.claims.set(vehicleId, claims);
-    for (const {
-      at: [x, y, z],
-      strength,
-    } of claims) {
-      let zs = this.columns.get(x);
-      if (!zs) {
-        zs = new Map();
-        this.columns.set(x, zs);
-      }
-      let column = zs.get(z);
-      if (!column) {
-        column = { x, z, cells: new Map(), runs: undefined };
-        zs.set(z, column);
-        this.ordered = undefined;
-      }
-      const cell = column.cells.get(y);
-      if (cell) {
-        cell.owners.set(vehicleId, strength);
-        cell.strength = Math.max(cell.strength, strength);
-      } else {
-        column.cells.set(y, { owners: new Map([[vehicleId, strength]]), strength });
-      }
-      column.runs = undefined;
+    return [...claimed.values()];
+  }
+
+  /** Adds one build's claim to its cell. */
+  private place(vehicleId: number, { at: [x, y, z], strength }: Claim): void {
+    let zs = this.columns.get(x);
+    if (!zs) {
+      zs = new Map();
+      this.columns.set(x, zs);
     }
-    return true;
+    let column = zs.get(z);
+    if (!column) {
+      column = { x, z, cells: new Map(), runs: undefined };
+      zs.set(z, column);
+      this.ordered = undefined;
+    }
+    const cell = column.cells.get(y);
+    if (cell) {
+      cell.owners.set(vehicleId, strength);
+      cell.strength = Math.max(cell.strength, strength);
+    } else {
+      column.cells.set(y, { owners: new Map([[vehicleId, strength]]), strength });
+    }
+    column.runs = undefined;
   }
 }
+
+/** A column's runs, kept until its cells change. */
+const columnRuns = (column: OccupiedColumn): readonly SkyBlocker[] => {
+  column.runs ??= runsOf(column);
+  return column.runs;
+};
 
 /** A column's cells as unbroken runs of one strength, bottom up. */
 const runsOf = ({ x, z, cells }: OccupiedColumn): SkyBlocker[] => {

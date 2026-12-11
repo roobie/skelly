@@ -85,7 +85,10 @@ export interface ReachSnapshot {
   readonly feet: Vec3;
   readonly entries: readonly ReachEntry[];
   readonly piles: readonly Pile[];
-  /** Includes unsearched furniture so callers can offer Search, never its contents. */
+  /**
+   * Pieces with pockets or power: unsearched furniture so callers can offer Search, never its contents, and every
+   * powered piece, whose instruments and cables a caller may show on its entry.
+   */
   readonly furniture: readonly BlockEntity[];
   readonly deadBodies: readonly DeadBody[];
   /**
@@ -119,10 +122,11 @@ export const reachOrigin = (player: ReachGeometry): Vec3 => [
 export const furnitureDistance = (player: ReachPlayer, entity: BlockEntity): number =>
   player.inventory.entities.distance(entity, reachOrigin(player)) * player.blockSize;
 
-type Box = readonly [low: Readonly<Vec3>, high: Readonly<Vec3>];
+export type Box = readonly [low: Readonly<Vec3>, high: Readonly<Vec3>];
 type BodyBox = Pick<Body, 'pos' | 'halfWidth' | 'height'>;
 
-const bodyBox = (body: BodyBox): Box => [
+/** A body's box: centred on its feet across, rising from them by its height. */
+export const bodyBox = (body: BodyBox): Box => [
   [body.pos[0] - body.halfWidth, body.pos[1], body.pos[2] - body.halfWidth],
   [body.pos[0] + body.halfWidth, body.pos[1] + body.height, body.pos[2] + body.halfWidth],
 ];
@@ -341,7 +345,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
   const furniture = nearby
     .filter(
       (entity) =>
-        (entity.pockets !== undefined || inventory.entities.defOf(entity).power?.instruments !== undefined) &&
+        (entity.pockets !== undefined || inventory.entities.defOf(entity).power !== undefined) &&
         furnitureInReach(player, entity),
     )
     .sort((a, b) => furnitureDistance(player, a) - furnitureDistance(player, b));
@@ -366,6 +370,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
       location.kind === 'pieceWork' ||
       location.kind === 'slot' ||
       location.kind === 'housing' ||
+      location.kind === 'cable' ||
       (location.kind === 'furniture' && location.entity.charging?.batteryUid === item.uid)
     ) {
       continue;

@@ -7,7 +7,8 @@
  * says what torque each wheel is driven with. It is free of Rapier and uses only exactly rounded arithmetic
  * (`packages/deadvox/docs/decisions/0008-deterministic-world.md`, "Decision").
  */
-import type { VehicleEngine, VehicleGearbox } from './schema.ts';
+import type { VehicleDriveLink, VehicleEngine, VehicleGearbox, VehicleSplit } from './schema.ts';
+import { freezeSnapshot } from './snapshotData.ts';
 import type { PlacedFitting } from './vehicleBlueprint.ts';
 import { restingOn } from './vehicleSuspension.ts';
 
@@ -45,7 +46,7 @@ export interface DrivePlan {
   readonly gearbox: VehicleGearbox;
   /**
    * The ratio the low range gears every leg down by, on a build with a part that offers one. It is one ratio for the
-   * whole drive because such a part stands ahead of every leg (`driveLinkIssues`), so a coupling, which works between
+   * whole drive because such a part stands ahead of every leg (`admitDrive`), so a coupling, which works between
    * the legs, is the same in either range.
    */
   readonly lowRange?: number;
@@ -64,7 +65,25 @@ interface DriveReach {
   readonly joins?: number[][];
 }
 
-/** The fittings fed by each fitting, by its id; a link to a fitting the build lacks feeds nothing. */
+declare const admitted: unique symbol;
+
+/** A build's fitted drive parts as `admitDrive` admitted them: the only drive `drivePlanOf` reads. */
+export type DriveTopology = readonly DriveFitting[] & { readonly [admitted]: true };
+
+/** Where a drive link can be wired: a site of the build, fitted or vacant. */
+export interface DriveSite {
+  readonly id: string;
+  readonly drive?: VehicleDriveLink | undefined;
+}
+
+/** Why a build's drive is unsound, by the id of the fitting or site at fault. */
+export type DriveIssue = readonly [id: string, message: string];
+
+export type DriveAdmission =
+  | { readonly ok: true; readonly topology: DriveTopology }
+  | { readonly ok: false; readonly issues: readonly DriveIssue[] };
+
+/** The fittings fed by each fitting, by its id; a link from a vacant site feeds nothing. */
 const fedBy = (placed: readonly DriveFitting[]): ReadonlyMap<string, readonly DriveFitting[]> => {
   const ids = new Set(placed.map(({ id }) => id));
   const fed = new Map<string, DriveFitting[]>();
@@ -86,11 +105,12 @@ const sharesOf = (
   fed: readonly DriveFitting[],
   ownsWheels: boolean,
 ): { readonly own: number; readonly each: ReadonlyMap<DriveFitting, number> } => {
-  const onOutput = (output: string) => fed.filter((child) => (child.drive?.output ?? '') === output).length;
+  // Admission makes every output named here one the split has (`admitDrive`).
+  const onOutput = (output: string) => fed.filter((child) => child.drive!.output === output).length;
   const weightOf = (child: DriveFitting): number =>
-    node.split ? (node.split[child.drive?.output ?? ''] ?? 0) / onOutput(child.drive?.output ?? '') : 1;
-  const ownWeight = node.split ? (node.split[OWN_WHEELS] ?? 0) : 1;
-  const own = ownsWheels ? ownWeight : 0;
+    node.split ? node.split[child.drive!.output!]! / onOutput(child.drive!.output!) : 1;
+  const ownWeight = (): number => (node.split ? node.split[OWN_WHEELS]! : 1);
+  const own = ownsWheels ? ownWeight() : 0;
   const total = own + fed.reduce((sum, child) => sum + weightOf(child), 0);
   return {
     own: total > 0 ? own / total : 0,
@@ -100,16 +120,15 @@ const sharesOf = (
 
 /**
  * The plan for the drive that reaches the wheels, or none when it does not: no engine, no gearbox between the engine
- * and a part with a final drive, or a chain of links a stripped part has broken. The first engine in the build is the
+ * and a part with a final drive, or a chain of links a vacant site interrupts. The first engine in the build is the
  * one that drives it.
  */
-export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefined => {
+export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
   const engine = placed.find((fitting) => fitting.engine);
   if (!engine) {
     return undefined;
   }
   const fed = fedBy(placed);
-  const visited = new Set<string>();
   const legs: DriveLeg[] = [];
   const couplings: number[][][] = [];
   const geared: { box?: VehicleGearbox; lowRange?: number } = {};
@@ -172,11 +191,8 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
       geared.lowRange = (geared.lowRange ?? 1) * node.lowRange;
     }
   };
+  // Admission refuses loops, so the walk from the engine ends.
   const walk = (node: DriveFitting, share: number, past: boolean, reach: DriveReach): void => {
-    if (visited.has(node.id)) {
-      return;
-    }
-    visited.add(node.id);
     gearBy(node, past);
     const afterGearbox = past || node.gearbox !== undefined;
     const children = fed.get(node.id) ?? [];
@@ -187,7 +203,7 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
       ? children.map((child) => [child, reach] as const)
       : placeOf(node, share * own, children, reach);
     for (const [child, childReach] of reaches) {
-      walk(child, share * (each.get(child) ?? 0), afterGearbox, childReach);
+      walk(child, share * each.get(child)!, afterGearbox, childReach);
     }
   };
   walk(engine, 1, false, { within: [] });
@@ -204,78 +220,127 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
     : undefined;
 };
 
-type DriveLinkFitting = Pick<PlacedFitting, 'id' | 'engine' | 'finalDrive' | 'split' | 'lowRange' | 'drive'>;
+/** Whether a split declares `output` itself, so a name an object inherits, such as `constructor`, is none. */
+const hasOutput = (split: VehicleSplit | undefined, output: string | undefined): boolean =>
+  split !== undefined && output !== undefined && Object.hasOwn(split, output);
 
-/**
- * Why a build's drive links are not sound, by fitting id: a link from no fitting of the build, from a fitting that
- * feeds itself round a loop, naming no output of the part it comes from or an output where the part has none, a part
- * that feeds fittings and wheels both without saying how it shares between them, or a part with a low range that some
- * of the drive does not pass through.
- */
-export const driveLinkIssues = (fittings: readonly DriveLinkFitting[]): (readonly [id: string, message: string])[] => {
-  const byId = new Map(fittings.map((fitting) => [fitting.id, fitting]));
-  const loops = (start: DriveLinkFitting): boolean => {
-    for (let at: DriveLinkFitting | undefined = start, steps = 0; at?.drive; steps++) {
-      at = byId.get(at.drive.from);
-      if (at === start || steps > fittings.length) {
+/** Why the links wired at `sites` are unsound whatever is fitted: see `admitDrive`. */
+const linkIssues = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]): DriveIssue[] => {
+  const siteOf = new Map(sites.map((site) => [site.id, site]));
+  const miswired = fitted.flatMap(({ id, drive }): DriveIssue[] => {
+    const wired = siteOf.get(id)?.drive;
+    return wired?.from === drive?.from && wired?.output === drive?.output ? [] : [[id, 'is wired other than its site']];
+  });
+  const loops = (start: string): boolean => {
+    let steps = 0;
+    for (let at = siteOf.get(start)?.drive?.from; at !== undefined; at = siteOf.get(at)?.drive?.from) {
+      steps += 1;
+      if (at === start || steps > sites.length) {
         return true;
       }
     }
     return false;
   };
-  const linkIssues = fittings.flatMap((fitting): (readonly [string, string])[] => {
-    if (!fitting.drive) {
+  const wiring = sites.flatMap(({ id, drive }): DriveIssue[] => {
+    if (!drive) {
       return [];
     }
-    const { from, output } = fitting.drive;
-    const source = byId.get(from);
-    if (!source || from === fitting.id) {
-      return [[fitting.id, `is driven from "${from}", which is no other fitting`]];
+    if (!siteOf.has(drive.from) || drive.from === id) {
+      return [[id, `is driven from "${drive.from}", which is no other site`]];
     }
-    if (loops(fitting)) {
-      return [[fitting.id, 'is driven round a loop']];
+    if (loops(id)) {
+      return [[id, 'is driven round a loop']];
     }
-    if (source.split && (output === undefined || source.split[output] === undefined)) {
-      return [[fitting.id, `must name one of the outputs of "${from}"`]];
-    }
-    return !source.split && output !== undefined
-      ? [[fitting.id, `names an output of "${from}", which has no split`]]
+    return drive.output === OWN_WHEELS
+      ? [[id, `names "${OWN_WHEELS}", which is the part's own wheels and no output to a site`]]
       : [];
   });
-  const feeds = new Set(fittings.flatMap(({ drive }) => drive?.from ?? []));
-  const unsplit = fittings.flatMap(({ id, finalDrive, split }): (readonly [string, string])[] =>
-    feeds.has(id) && finalDrive !== undefined && split?.[OWN_WHEELS] === undefined
-      ? [[id, `feeds fittings and its own wheels, so its split needs a "${OWN_WHEELS}" output`]]
+  return [...miswired, ...wiring];
+};
+
+/** Why the parts fitted at sites whose links are sound cannot carry them: see `admitDrive`. */
+const partIssues = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]): DriveIssue[] => {
+  const partAt = new Map(fitted.map((fitting) => [fitting.id, fitting]));
+  const outputs = sites.flatMap(({ id, drive }): DriveIssue[] => {
+    const source = drive && partAt.get(drive.from);
+    if (!source) {
+      return [];
+    }
+    if (source.split && !hasOutput(source.split, drive.output)) {
+      return [[id, `must name one of the outputs of "${drive.from}"`]];
+    }
+    return !source.split && drive.output !== undefined
+      ? [[id, `names an output of "${drive.from}", which has no split`]]
+      : [];
+  });
+  const feeds = new Set(sites.flatMap(({ drive }) => drive?.from ?? []));
+  const unsplit = fitted.flatMap(({ id, finalDrive, split }): DriveIssue[] =>
+    finalDrive !== undefined && (split || feeds.has(id)) && !hasOutput(split, OWN_WHEELS)
+      ? [[id, `shares the drive with its own wheels, so its split needs a "${OWN_WHEELS}" output`]]
       : [],
   );
   // Only wheel ends sharing an axle are divided by an open differential; any other division is the part's to declare.
-  const undivided = fittings.flatMap(({ id, split }): (readonly [string, string])[] => {
-    const fed = fittings.filter(({ drive }) => drive?.from === id);
+  // What a vacant site will hold is unknown, so the parts fitted there now decide.
+  const undivided = fitted.flatMap(({ id, split }): DriveIssue[] => {
+    const fed = fitted.filter(({ drive }) => drive?.from === id);
     return !split && fed.length > 1 && fed.some(({ finalDrive }) => finalDrive === undefined)
       ? [[id, 'divides the drive between fittings and needs a split to say how']]
       : [];
   });
-  /** A fitting and every fitting its drive comes through, back to where the links end. */
-  const comesThrough = (fitting: DriveLinkFitting): readonly DriveLinkFitting[] => {
-    const through: DriveLinkFitting[] = [];
-    for (let at: DriveLinkFitting | undefined = fitting; at && through.length <= fittings.length; ) {
+  /** A fitting and every fitted part its drive comes through, back to where the links end or reach a vacant site. */
+  const comesThrough = (fitting: DriveFitting): readonly DriveFitting[] => {
+    const through: DriveFitting[] = [];
+    for (let at: DriveFitting | undefined = fitting; at; at = at.drive && partAt.get(at.drive.from)) {
       through.push(at);
-      at = at.drive ? byId.get(at.drive.from) : undefined;
     }
     return through;
   };
-  const drivenThrough = fittings
+  const drivenThrough = fitted
     .filter(({ finalDrive }) => finalDrive !== undefined)
     .map(comesThrough)
     .filter((through) => through.some(({ engine }) => engine));
   // The plan has one low range for the whole drive, so a part that geared down only the axles behind it would be
   // taken for one that gears them all.
-  const passedBy = fittings.flatMap(({ id, lowRange }): (readonly [string, string])[] =>
+  const passedBy = fitted.flatMap(({ id, lowRange }): DriveIssue[] =>
     lowRange !== undefined && drivenThrough.some((through) => through.every((passed) => passed.id !== id))
       ? [[id, 'has a low range, so every driven axle must take its drive through it']]
       : [],
   );
-  return [...linkIssues, ...unsplit, ...undivided, ...passedBy];
+  return [...outputs, ...unsplit, ...undivided, ...passedBy];
+};
+
+/**
+ * A fitting's drive data as a copy nothing else holds, frozen through, so a drive stays as it was admitted whatever
+ * becomes of the fittings it was read from.
+ */
+const ownedDrive = ({ id, supportedBy, engine, gearbox, finalDrive, split, coupled, lowRange, drive }: DriveFitting) =>
+  freezeSnapshot(
+    structuredClone({
+      id,
+      supportedBy,
+      ...(engine ? { engine } : {}),
+      ...(gearbox ? { gearbox } : {}),
+      ...(finalDrive === undefined ? {} : { finalDrive }),
+      ...(split ? { split } : {}),
+      ...(coupled === undefined ? {} : { coupled }),
+      ...(lowRange === undefined ? {} : { lowRange }),
+      ...(drive ? { drive } : {}),
+    }),
+  );
+
+/**
+ * The one admission of a build's drive, for a blueprint as it loads and for a live build each time it is made, changed
+ * or restored. `sites` are where its links are wired, a blueprint's fittings or a live build's sites, and `fitted` the
+ * parts standing at them. A vacant site gives nothing, so a link from it interrupts the drive and is no fault: taking a
+ * part off never makes a sound build unsound, and only fitting one can.
+ */
+export const admitDrive = (sites: readonly DriveSite[], fitted: readonly DriveFitting[]): DriveAdmission => {
+  const wiring = linkIssues(sites, fitted);
+  // The part rules follow links back towards the engine, which only ends on links that are sound.
+  const issues = wiring.length > 0 ? wiring : partIssues(sites, fitted);
+  return issues.length > 0
+    ? { ok: false, issues }
+    : { ok: true, topology: freezeSnapshot(fitted.map(ownedDrive)) as DriveTopology };
 };
 
 /** Reverse, as a gear of the box; the forward gears count up from one. */
@@ -306,11 +371,32 @@ export interface DriveReading {
   readonly torques: readonly number[];
 }
 
+/**
+ * How a model's wheels answer to the drive: the speed each wheel ends the step at, in radians a second along the nose,
+ * if the powertrain drives the wheels with `torques`, with the tyres, the brakes and any couplings at work.
+ */
+export type DriveAnswer = (torques: readonly number[]) => readonly number[];
+
+/** A build's wheels as a powertrain's step finds them. */
+export interface StepWheels {
+  /** How fast each wheel turns, in radians a second along the nose. */
+  readonly speeds: readonly number[];
+  /**
+   * How much of the asked drive each wheel takes, from -1 to 1 along the gear's own direction: a track run against the
+   * other turns the build. The engine's own braking is not weighted: it holds back whatever way the wheels turn.
+   */
+  readonly weights: readonly number[];
+  /** How the wheels answer to the drive, which the redline holds them to. */
+  readonly answer: DriveAnswer;
+  /** The wheels an automatic box chooses its gear from; every wheel when left out. */
+  readonly grounded?: (wheel: number) => boolean;
+}
+
 /** Revolutions per minute for one radian a second. */
-const REVS_PER_RADIAN = 30 / Math.PI;
+export const REVS_PER_RADIAN = 30 / Math.PI;
 
 /** The torque curve's value at `revs`, held to its ends. */
-const curveAt = (curve: VehicleEngine['torqueCurve'], revs: number): number => {
+export const curveAt = (curve: VehicleEngine['torqueCurve'], revs: number): number => {
   const next = curve.findIndex(([speed]) => speed >= revs);
   if (next <= 0) {
     return curve[Math.max(0, next)]![1];
@@ -319,8 +405,46 @@ const curveAt = (curve: VehicleEngine['torqueCurve'], revs: number): number => {
   return low + ((high - low) * (revs - lowRevs)) / (highRevs - lowRevs);
 };
 
+/** How many times a share is halved in the search for the most of it that keeps a bound. */
+const SHARE_HALVINGS = 8;
+
+/**
+ * The most of a whole that `keeps` a bound: `whole` where that keeps it, and otherwise the most a fixed count of
+ * halvings finds that does, or none. Every share above none that it settles on has been tried, so the bound holds
+ * there whatever the wheels do.
+ */
+const shareKept = (keeps: (share: number) => boolean, whole: number): number => {
+  if (keeps(whole)) {
+    return whole;
+  }
+  let [share, step] = [0, 1 / 2];
+  for (let halving = 0; halving < SHARE_HALVINGS; halving++) {
+    if (keeps(share + step)) {
+      share += step;
+    }
+    step /= 2;
+  }
+  return share;
+};
+
+/** Where the engine pulls hardest: the revs of its torque curve's peak. */
+export const peakRevsOf = ({ torqueCurve }: VehicleEngine): number =>
+  torqueCurve.reduce((peak, point) => (point[1] > peak[1] ? point : peak))[0];
+
 type ManualGearbox = Extract<VehicleGearbox, { shift: 'manual' }>;
 type AutomaticGearbox = Extract<VehicleGearbox, { shift: 'automatic' }>;
+
+/** What an automatic box chooses its gear by on one step, from the wheels on the ground. */
+interface GearChoice {
+  readonly throttle: number;
+  /** The gearbox's output speed from the wheels on the ground, or none while none is. */
+  readonly onGround: number | undefined;
+  /**
+   * The net torque a gear would put on the wheels this step at the speed of the wheels on the ground: its drive for
+   * the share the limiter would pass it and the engine's braking, never below none.
+   */
+  readonly pullIn: (gear: number) => number;
+}
 
 /** What the engine and the box put on the gearbox's output on one step, before the legs share it out. */
 interface Output {
@@ -337,18 +461,39 @@ interface Output {
  *
  * An automatic box takes a shift as its selector: reverse, neutral or drive. In drive it shifts to the gear that pulls
  * hardest at the wheels, by the engine's torque curve, and holds the gear it is in while no other pulls much harder.
- * Under the throttle its engine never turns slower than its peak torque, so a car pulls away at full strength, and it
- * never stalls.
+ * Under the throttle a gear pulls with what the limiter would leave it from the wheels on the ground, its drive for
+ * the share of the step it passes less the engine's braking for the rest, so a gear the wheels would race past its
+ * redline pulls only what holds them there. That shifts it up as the road's speed reaches the redline, and keeps it
+ * from hunting where a grade or a spinning tyre holds the wheels back: the gear below, held at its redline, still pulls
+ * what holds them, while the gear above pulls less. Under the throttle its engine never turns slower than its peak
+ * torque, so a car pulls away at full strength, and it never stalls.
  *
  * A manual box holds the gear the driver asked for behind a clutch that works itself. A shift leaves the drive open
  * for a moment. While the wheels would turn the engine below its idle the clutch slips: off the throttle it is simply
- * open, so stopping in gear costs nothing, and under the throttle it holds the engine at its peak torque, but only for
- * as long as the box allows before the engine stalls. First gear reaches the idle speed long before that and a high
+ * open, so stopping in gear costs nothing, and under the throttle it holds the engine at the revs the pedal asks for,
+ * from idle with the pedal barely open to the peak torque with it down, but only for as long as the box allows before
+ * the engine stalls. First gear reaches the idle speed long before that and a high
  * gear from a standstill does not. A stalled engine gives nothing until the starter has been held for its start time.
+ *
+ * Pulling away, the clutch goes on slipping past idle and closes only once the wheels turn the engine at the revs it
+ * is held at, as a driver holds the revs up and lets the clutch in as the wheels catch up. Closed at idle, an engine
+ * whose torque there spins the tyres no longer would lug the build up from idle short of its grip. A closed clutch
+ * stays closed while the engine lugs down to idle. Closing the throttle, a shift or a change of range ends pulling
+ * away, as the driver then lets the clutch in at whatever speed above idle the wheels turn the engine. Holding the
+ * revs up past idle risks no stall, so it does not spend the slip the box allows.
  *
  * Either box refuses a gear the wheels would turn the engine backwards in faster than its idle, and a manual box one
  * that would turn it past its redline. Reverse is a gear of the box, so its speed follows from the redline and the
  * reverse ratio, with no limit of its own.
+ *
+ * The redline holds the engine there, as a rev limiter does: no step's drive takes the wheels past turning the engine
+ * at its redline. Where the whole drive would, the step gives the most of it that does not, as the model's wheels
+ * answer to it, and none where even none would. A limiter cuts the fuel or the spark many times a step, so over a
+ * step it gives the torque that holds the revs at the limit; a drive cut for whole steps would let the wheels race
+ * past the redline on one and drop to the road's speed on the next, and a tyre spun at its grip would lose its slip.
+ * For the share of the step the fuel is cut, the wheels turn a closed engine at its redline, which drags them by its
+ * braking torque, so wheels that would race past the redline even with no drive are held back as an engine holds a
+ * car down a hill.
  *
  * A build with a part that offers a low range starts in the high one, and `changeRange` moves it to the other. The low
  * range gears down everything behind the box, so every gear pulls harder and runs out sooner. Its dogs have no
@@ -361,15 +506,20 @@ export class Powertrain {
   private readonly legOf: readonly (number | undefined)[];
   private readonly wheelsOnLeg: readonly number[];
   private readonly stepSimSeconds: number;
-  /** Where the engine turns while the clutch slips under the throttle: at its peak torque. */
+  /**
+   * The revs of the engine's peak torque: an automatic box keeps the engine at least this fast under the throttle, and
+   * a manual box's slipping clutch holds it here with the pedal down.
+   */
   private readonly launchRevs: number;
   private gear = 1;
   /** Whether the low range is in. */
   private low = false;
   /** How much longer a manual box's shift leaves the drive open. */
   private shifting = 0;
-  /** How much longer a manual box's clutch may slip under the throttle. */
+  /** How much longer a manual box's clutch may slip under the throttle with the wheels turning the engine below idle. */
   private slipLeft: number;
+  /** Whether a manual box's clutch is slipping to pull the build away, until the wheels turn the engine at `heldRevs`. */
+  private pullingAway = false;
   /** How long the starter has been held on a stalled engine, or undefined while the engine runs. */
   private cranked: number | undefined;
 
@@ -379,7 +529,7 @@ export class Powertrain {
    */
   constructor(plan: DrivePlan, legOf: readonly (number | undefined)[], timestepSeconds: number) {
     this.plan = plan;
-    this.launchRevs = plan.engine.torqueCurve.reduce((peak, point) => (point[1] > peak[1] ? point : peak))[0];
+    this.launchRevs = peakRevsOf(plan.engine);
     this.legOf = legOf;
     this.wheelsOnLeg = plan.legs.map((_, leg) => legOf.filter((own) => own === leg).length);
     this.stepSimSeconds = timestepSeconds;
@@ -474,6 +624,7 @@ export class Powertrain {
     }
     this.gear = gear;
     this.shifting = automatic ? 0 : gearbox.shiftSimSeconds;
+    this.pullingAway = false;
     return true;
   }
 
@@ -493,13 +644,13 @@ export class Powertrain {
     }
     this.low = !this.low;
     this.shifting = gearbox.shift === 'manual' ? gearbox.shiftSimSeconds : 0;
+    this.pullingAway = false;
     return true;
   }
 
-  /** The engine's torque at `revs` with the throttle open, and none past the redline, where it cuts out. */
-  private pullAt(revs: number): number {
-    const { redlineRevs, torqueCurve } = this.plan.engine;
-    return revs > redlineRevs ? 0 : curveAt(torqueCurve, Math.max(revs, this.launchRevs));
+  /** The torque an automatic box's engine makes at `revs` with the throttle open: never slower than its peak torque. */
+  private torqueAt(revs: number): number {
+    return curveAt(this.plan.engine.torqueCurve, Math.max(revs, this.launchRevs));
   }
 
   /** The speed of an engine the wheels do not turn: it follows the pedal from idle to the redline. */
@@ -508,16 +659,25 @@ export class Powertrain {
     return idleRevs + throttle * (redlineRevs - idleRevs);
   }
 
-  /** The forward gear an automatic box moves to from `gear` at an output `speed`. */
-  private nextGear({ ratios, shiftMargin }: AutomaticGearbox, gear: number, throttle: number, speed: number): number {
+  /**
+   * The forward gear an automatic box moves to from `gear` at an output `speed` of the wheels on the ground. Under the
+   * throttle it weighs each gear by the net torque it would put on the wheels, `pullIn`, the same torque the step
+   * passes them, so a part-open throttle weighs the engine's braking as the wheels feel it.
+   */
+  private nextGear(
+    { ratios, shiftMargin }: AutomaticGearbox,
+    gear: number,
+    speed: number,
+    { throttle, pullIn }: GearChoice,
+  ): number {
     const { idleRevs, redlineRevs } = this.plan.engine;
     const [highest, revsIn] = [ratios.length, (at: number) => speed * ratios[at - 1]! * REVS_PER_RADIAN];
     if (throttle > 0) {
-      const pullIn = (at: number) => this.pullAt(revsIn(at)) * ratios[at - 1]!;
-      if (gear < highest && pullIn(gear + 1) > pullIn(gear) * (1 + shiftMargin)) {
+      const holding = pullIn(gear);
+      if (gear < highest && pullIn(gear + 1) > holding * (1 + shiftMargin)) {
         return gear + 1;
       }
-      return gear > 1 && pullIn(gear - 1) > pullIn(gear) * (1 + shiftMargin) ? gear - 1 : gear;
+      return gear > 1 && pullIn(gear - 1) > holding * (1 + shiftMargin) ? gear - 1 : gear;
     }
     if (gear < highest && revsIn(gear) > redlineRevs) {
       return gear + 1;
@@ -527,22 +687,27 @@ export class Powertrain {
 
   /**
    * An automatic box in gear. The engine's revs and its pull follow every wheel, so a wheel spinning in the air races
-   * the engine until the redline cuts it out, but the gear is chosen from the wheels on the ground, as a transmission
-   * that detects wheelspin does, and is held while none is.
+   * the engine to the redline, where the limiter holds it, but the gear is chosen from the wheels on the ground, as a
+   * transmission that detects wheelspin does, and is held while none is.
    */
-  private automatic(gearbox: AutomaticGearbox, throttle: number, output: number, onGround: number | undefined): Output {
-    const { engine } = this.plan;
-    if (this.gear > NEUTRAL_GEAR && onGround !== undefined) {
-      this.gear = this.nextGear(gearbox, this.gear, throttle, Math.abs(onGround));
+  private automatic(gearbox: AutomaticGearbox, output: number, choice: GearChoice): Output {
+    if (this.gear > NEUTRAL_GEAR && choice.onGround !== undefined) {
+      this.gear = this.nextGear(gearbox, this.gear, Math.abs(choice.onGround), choice);
     }
-    const ratio = this.ratioOf(this.gear);
+    return this.automaticIn(this.gear, choice.throttle, output);
+  }
+
+  /** What an automatic box in `gear` puts on its output at an output speed of `output`. */
+  private automaticIn(gear: number, throttle: number, output: number): Output {
+    const { engine } = this.plan;
+    const ratio = this.ratioOf(gear);
     const raw = Math.abs(output) * ratio * REVS_PER_RADIAN;
     const coupled = Math.min(Math.max(raw, engine.idleRevs), engine.redlineRevs);
     // A slipping clutch passes no braking, so it follows the speed the wheels turn the engine at, not the raised one.
     const rev = (coupled - engine.idleRevs) / (engine.redlineRevs - engine.idleRevs);
     return {
       revs: throttle > 0 ? Math.min(Math.max(coupled, this.launchRevs), engine.redlineRevs) : coupled,
-      drive: throttle * this.pullAt(raw) * ratio,
+      drive: throttle * this.torqueAt(raw) * ratio,
       braking: -Math.sign(output) * (1 - throttle) * engine.brakingNm * rev * ratio,
     };
   }
@@ -552,13 +717,17 @@ export class Powertrain {
     const { engine } = this.plan;
     const turning = this.turningIn(this.gear, output);
     const ratio = this.ratioOf(this.gear);
+    this.pullingAway &&= throttle > 0 && turning < this.heldRevs(throttle);
     if (turning >= engine.idleRevs) {
       this.slipLeft = Math.min(gearbox.slipSimSeconds, this.slipLeft + this.stepSimSeconds);
+      if (this.pullingAway) {
+        return this.slipping(throttle, ratio);
+      }
       const revs = Math.min(turning, engine.redlineRevs);
       const rev = (revs - engine.idleRevs) / (engine.redlineRevs - engine.idleRevs);
       return {
         revs,
-        drive: throttle * (turning > engine.redlineRevs ? 0 : curveAt(engine.torqueCurve, turning)) * ratio,
+        drive: throttle * curveAt(engine.torqueCurve, turning) * ratio,
         braking: -Math.sign(output) * (1 - throttle) * engine.brakingNm * rev * ratio,
       };
     }
@@ -569,13 +738,25 @@ export class Powertrain {
     this.slipLeft -= this.stepSimSeconds;
     if (this.slipLeft <= 0) {
       this.cranked = 0;
+      this.pullingAway = false;
       return { revs: 0, drive: 0, braking: 0 };
     }
-    return {
-      revs: this.launchRevs,
-      drive: throttle * curveAt(engine.torqueCurve, this.launchRevs) * ratio,
-      braking: 0,
-    };
+    this.pullingAway = true;
+    return this.slipping(throttle, ratio);
+  }
+
+  /**
+   * Where a manual box's slipping clutch holds the engine: from idle with the pedal barely open to its peak torque with
+   * it down, as a driver revs no higher than the pull they ask for needs.
+   */
+  private heldRevs(throttle: number): number {
+    return this.launchRevs - (1 - throttle) * (this.launchRevs - this.plan.engine.idleRevs);
+  }
+
+  /** A manual box's clutch slipping under the throttle: it holds the engine at `heldRevs` and passes no braking. */
+  private slipping(throttle: number, ratio: number): Output {
+    const revs = this.heldRevs(throttle);
+    return { revs, drive: throttle * curveAt(this.plan.engine.torqueCurve, revs) * ratio, braking: 0 };
   }
 
   /** A stalled engine: the starter turns it for the engine's start time, and letting go starts the count again. */
@@ -587,7 +768,7 @@ export class Powertrain {
     }
   }
 
-  private outputOf({ throttle, starter }: DriveDemand, output: number, onGround: number | undefined): Output {
+  private outputOf({ throttle, starter }: DriveDemand, output: number, ground: Omit<GearChoice, 'throttle'>): Output {
     const { gearbox } = this.plan;
     if (gearbox.shift === 'manual' && this.cranked !== undefined) {
       this.crank(starter, gearbox);
@@ -600,40 +781,64 @@ export class Powertrain {
     }
     return gearbox.shift === 'manual'
       ? this.manual(gearbox, throttle, output)
-      : this.automatic(gearbox, throttle, output, onGround);
+      : this.automatic(gearbox, output, { throttle, ...ground });
   }
 
   /**
-   * One step: the torque at each wheel, given each wheel's speed in radians a second along the nose and its `weight`,
-   * how much of the asked drive it takes from -1 to 1 along the gear's own direction (a track run against the other
-   * turns the build). The engine's own braking is not weighted: it holds back whatever way the wheels turn. `grounded`
-   * names the wheels an automatic box chooses its gear from.
+   * The share of a step's drive the redline lets through: all of it where `torquesAt` the whole of it leaves the
+   * wheels turning the engine no faster than its redline as `answer` has them end the step, otherwise the most of it
+   * that does, or none. Only the `counted` wheels turn the engine in `gear`.
    */
-  step(
-    demand: DriveDemand,
-    speeds: readonly number[],
-    weights: readonly number[],
-    grounded: (wheel: number) => boolean = () => true,
-  ): DriveReading {
-    const { legs } = this.plan;
-    const { revs, drive, braking } = this.outputOf(
-      demand,
-      this.outputSpeed(speeds) ?? 0,
-      this.outputSpeed(speeds, grounded),
-    );
-    const along = this.astern ? -drive : drive;
+  private redlineShare(
+    gear: number,
+    torquesAt: (share: number) => readonly number[],
+    answer: DriveAnswer,
+    counted?: (wheel: number) => boolean,
+  ): number {
+    const { redlineRevs } = this.plan.engine;
+    const turningAt = (speeds: readonly number[]) => this.turningIn(gear, this.outputSpeed(speeds, counted) ?? 0);
+    return shareKept((share) => turningAt(answer(torquesAt(share))) <= redlineRevs, 1);
+  }
+
+  /** One step: the torque at each wheel, given what the driver asks and the `wheels` as the step finds them. */
+  step(demand: DriveDemand, { speeds, weights, answer, grounded = () => true }: StepWheels): DriveReading {
+    const { legs, engine } = this.plan;
+    const output = this.outputSpeed(speeds) ?? 0;
     const { rangeRatio } = this;
+    /**
+     * Each wheel's torque in `gear` when the limiter passes the share `passed` of the engine's `drive` and `braking`.
+     * For the rest of the step it cuts the fuel, and the wheels turn a closed engine at its redline, which drags them.
+     */
+    const torquesIn = (gear: number, { drive, braking }: Output) => {
+      const along = gear === REVERSE_GEAR ? -drive : drive;
+      const overrun = drive > 0 ? -Math.sign(output) * engine.brakingNm * this.ratioOf(gear) : 0;
+      return (passed: number) =>
+        this.legOf.map((leg, wheel) => {
+          if (leg === undefined) {
+            return 0;
+          }
+          const { share, finalDrive } = legs[leg]!;
+          const net = passed * (along * weights[wheel]! + braking) + (1 - passed) * overrun;
+          return (share * finalDrive * rangeRatio * net) / this.wheelsOnLeg[leg]!;
+        });
+    };
+    const onGround = this.outputSpeed(speeds, grounded);
+    const pullIn = (gear: number) => {
+      const torquesAt = torquesIn(gear, this.automaticIn(gear, demand.throttle, onGround ?? 0));
+      const net = torquesAt(this.redlineShare(gear, torquesAt, answer, grounded)).reduce(
+        (sum, torque) => sum + torque,
+        0,
+      );
+      return Math.max(0, net);
+    };
+    const engaged = this.outputOf(demand, output, { onGround, pullIn });
+    const torquesAt = torquesIn(this.gear, engaged);
+    const through = engaged.drive > 0 ? this.redlineShare(this.gear, torquesAt, answer) : 1;
     return {
       ...this.selected,
-      revs,
+      revs: through < 1 ? engine.redlineRevs : engaged.revs,
       stalled: this.cranked !== undefined,
-      torques: this.legOf.map((leg, wheel) => {
-        if (leg === undefined) {
-          return 0;
-        }
-        const { share, finalDrive } = legs[leg]!;
-        return (share * finalDrive * rangeRatio * (along * weights[wheel]! + braking)) / this.wheelsOnLeg[leg]!;
-      }),
+      torques: torquesAt(through),
     };
   }
 }
@@ -694,29 +899,6 @@ const passesBetween = (turning: readonly TurningShaft[]): readonly number[] => {
  */
 const WHOLE_PASS = 1 - 1 / 4_294_967_296;
 
-/** How many times the share of the passes is halved in the search for one that keeps the shafts in order. */
-const PASS_HALVINGS = 8;
-
-/**
- * The share of its passes a coupling makes: all of them where that keeps the shafts in order, and otherwise the most a
- * fixed count of halvings finds that does, or none. The passes are worked out from how each shaft answers at the
- * torque it has, and a tyre or a brake that holds a shaft lets go under enough more, so the shaft would run past the
- * ones that gave to it. Every share it settles on has been tried on the wheels, so the order holds whatever they do.
- */
-const shareKept = (keeps: (share: number) => boolean): number => {
-  if (keeps(WHOLE_PASS)) {
-    return WHOLE_PASS;
-  }
-  let [share, step] = [0, 1 / 2];
-  for (let halving = 0; halving < PASS_HALVINGS; halving++) {
-    if (keeps(share + step)) {
-      share += step;
-    }
-    step /= 2;
-  }
-  return share;
-};
-
 /** Adds to `torques` what one coupling passes between its outputs. */
 const settle = (outputs: readonly (readonly ShaftWheel[])[], torques: number[], turned: Parameters<Coupled>[1]) => {
   const turning = outputs.map((wheels) => measured(wheels, torques, turned));
@@ -739,7 +921,7 @@ const settle = (outputs: readonly (readonly ShaftWheel[])[], torques: number[], 
     });
     return fastestSped <= slowestSlowed;
   };
-  const share = shareKept(keepsOrder);
+  const share = shareKept(keepsOrder, WHOLE_PASS);
   turning.forEach(({ wheels }, at) => {
     for (const { wheel, gain } of wheels) {
       torques[wheel]! += gain * (share * passes[at]!);

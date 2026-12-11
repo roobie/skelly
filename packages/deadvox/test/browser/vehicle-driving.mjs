@@ -87,7 +87,7 @@ function inspect(baseline, driving) {
  * @param {ReturnType<typeof ContactReplay.runContactReplay>} replays
  */
 function inspectReplays(replays) {
-  for (const [cell, { movedMetres, gears, rangesWhenAsked, stalled }] of Object.entries(replays)) {
+  for (const [cell, { movedMetres, gears, rangesWhenAsked, stalledAt, launch }] of Object.entries(replays)) {
     assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
     // The jointed model's wheels are motors that chase a speed, so it has no gears or ranges to change.
     if (cell.includes(' jointed ')) {
@@ -98,7 +98,12 @@ function inspectReplays(replays) {
     }
     if (cell.startsWith('four-wheel hand shift stall restart')) {
       assert(gears.length > 2, `${cell}: the replayed car is shifted by hand (${gears})`);
-      assert(stalled, `${cell}: the replayed car stalls`);
+      // Only a stall that the top-gear ask causes counts: one on the way there would leave the ask with no engine to stall.
+      assert(launch?.standing, `${cell}: the replayed car stands on its driven wheels when asked away in top gear`);
+      assert(
+        stalledAt !== undefined && stalledAt >= launch.fromTick && stalledAt < launch.untilTick,
+        `${cell}: the replayed car stalls when asked away in top gear (ticks ${launch.fromTick} to ${launch.untilTick}), not at ${stalledAt}`,
+      );
     }
     // Low when asked at speed, so the ask at rest was taken; still low when next asked at rest, so the one at speed
     // was refused; high at the end. The range at the first ask is left out: a model that holds a standing car still

@@ -181,6 +181,7 @@ import {
 import type { RagdollConfig } from '../render/ragdoll.ts';
 import { mountActionRadial } from '../ui/actionRadial.ts';
 import { renderAudioOptions } from '../ui/audioOptions.ts';
+import { cablePanels } from '../ui/cablePanel.ts';
 import { type CharacterCreation, characterCreation } from '../ui/characterCreation.ts';
 import { chargerPanel } from '../ui/chargerPanel.ts';
 import { mountCraftPanel } from '../ui/craftController.ts';
@@ -742,6 +743,9 @@ export interface PlayPage {
   readonly reviewMapHref: string;
   readonly probes: ViewProbes;
 }
+
+const restoredDeathCheckpoint = (snapshot: Readonly<SaveSnapshot> | undefined): Readonly<SaveSnapshot> | undefined =>
+  snapshot?.character.simulation.dead ? snapshot : undefined;
 
 export interface StartPlayOptions {
   readonly assets: PresentationAssets;
@@ -1437,11 +1441,8 @@ const startPlayWith = (
     worldId: options.restore?.world.id ?? '',
     characterId: options.restore?.character.id ?? '',
   };
-  /**
-   * The world as its controlled character died. Every later capture returns it, so the save keeps the death record
-   * and never writes a new character, since until #2256 a save does not tell one character from the next.
-   */
-  let deathSnapshot: ReturnType<typeof session.snapshot> | undefined;
+  /** World activity before successor entry must not rewrite the death checkpoint. */
+  let deathSnapshot = restoredDeathCheckpoint(options.restore);
   const captureSnapshot = () => deathSnapshot ?? session.snapshot(snapshotIds);
   const snapshotHistory = createSnapshotHistory();
   if (!(options.saveController || options.restore)) {
@@ -1628,6 +1629,7 @@ const startPlayWith = (
     activeFind: () => (screen.activeTab === 'crafting' ? craftPanel.find() : undefined),
     charger: (entity) => chargerPanel(entity, session.power, session.reach()),
     powerControl: (entity) => powerControlPanel(entity, session.power, inventory),
+    cablePanels: () => cablePanels(session.power, inventory),
     housingFaults: (entity) => housingFaults(registry, entity, session.power),
     chargerRevision: () => Math.floor(sim.time),
     openedVehicle,
@@ -1637,7 +1639,18 @@ const startPlayWith = (
     reach: session.reach,
     nearby: () => session.reach().piles,
     distance: (pile: Pile) => pileDistance(pile.pos),
-    containers: () => session.reach().furniture,
+    // A pocketless powered piece earns an entry only for its instruments or while it has cable work.
+    containers: () => {
+      const cablePanel = cablePanels(session.power, inventory);
+      return session
+        .reach()
+        .furniture.filter(
+          (entity) =>
+            entity.pockets !== undefined ||
+            inventory.entities.defOf(entity).power?.instruments !== undefined ||
+            cablePanel(entity) !== undefined,
+        );
+    },
     entityDistance,
     vehicleDistance: session.vehicleDistance,
     dispatch: router.dispatchScreenCommand,
@@ -4177,8 +4190,6 @@ const startPlayWith = (
 
   /** The death the card shows, so a death is presented once while the world keeps running behind it. */
   let presentedDeath: (typeof sim)['dead'];
-  /** When the controlled character entered, for how long it survived. */
-  let characterEnteredAt = 0;
   /** The new character on its way in: its start's reentry baseline, spawn search and the hand chosen on the card. */
   let reentry:
     | {
@@ -4238,7 +4249,8 @@ const startPlayWith = (
     input.controls.pitch = 0;
     input.controls.walking = false;
     snapshotIds = { ...snapshotIds, characterId: crypto.randomUUID() };
-    characterEnteredAt = sim.time;
+    deathSnapshot = undefined;
+    options.saveController?.enterCharacter(snapshotIds.characterId);
     presentedDeath = undefined;
     sim.paused = syncMenuState().paused || (debugTools?.frozen ?? false);
   };
@@ -4250,14 +4262,14 @@ const startPlayWith = (
     }
     presentedDeath = dead;
     const { cause, time } = dead;
+    const survived = elapsedGameSeconds(sim.clock, time) - elapsedGameSeconds(sim.clock, sim.enteredAt);
     if (deathSnapshot === undefined) {
       deathSnapshot = session.snapshot(snapshotIds);
       options.saveController?.finishDeath();
+      recording?.metrics.recordDeath(cause, survived);
+      recording?.save();
     }
     input.unlock();
-    const survived = elapsedGameSeconds(sim.clock, time) - elapsedGameSeconds(sim.clock, characterEnteredAt);
-    recording?.metrics.recordDeath(cause, survived);
-    recording?.save();
     mainMenuOpen = false;
     debugTools?.closeMenus();
     reading.close();

@@ -193,7 +193,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 90;
+export const SAVE_SCHEMA_VERSION = 91;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -396,6 +396,7 @@ const clock = obj({
 });
 const simulationFields = {
   time: nonNegative,
+  enteredAt: nonNegative,
   scheduler,
   needs,
   body: bodyState,
@@ -692,6 +693,7 @@ const blockEntitySchema = obj({
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
+  cables: opt(arr(obj({ item: lazy(() => itemSchema), to: opt(safeInt) }))),
 });
 const vehiclePlacementFields = {
   id: str({ id: true }),
@@ -1598,6 +1600,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
       progression: snapshot.character.progression,
       simulation: {
         time: snapshot.character.simulation.time,
+        enteredAt: snapshot.character.simulation.enteredAt,
         scheduler: snapshot.character.simulation.scheduler,
         needs: snapshot.character.simulation.needs,
         body: snapshot.character.simulation.body,

@@ -1380,6 +1380,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       pour: (sourceUid, receiverUid) => survival.pour(sourceUid, receiverUid),
       charger: session.chargerControl,
       power: session.powerControl,
+      cable: session.cableControl,
       inventory,
       queue,
       quickbar,
