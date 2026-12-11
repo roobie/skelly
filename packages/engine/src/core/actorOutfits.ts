@@ -44,6 +44,13 @@ export const checkActorOutfits = (registry: Registry, report: Report): void => {
   checkOutfitSources(registry, report);
 };
 
+/** Whether every outfit the mix can draw fits the actor type: only humanoids wear. */
+export const outfitMixFits = (registry: Registry, type: Pick<Actor['type'], 'model'>, mixId: string): boolean =>
+  type.model === 'humanoid' ||
+  !registry.outfitMixes
+    .get(mixId)
+    ?.entries.some(({ outfit }) => Object.keys(registry.actorOutfits.get(outfit)?.worn ?? {}).length > 0);
+
 export const drawActorOutfit = (
   inventory: Inventory,
   type: Actor['type'],
@@ -91,10 +98,8 @@ function checkOutfitSources(registry: Registry, report: Report) {
     if (!mix) {
       return `no outfit mix "${mixId}"`;
     }
-    if (
-      registry.actors.get(typeId)?.model !== 'humanoid' &&
-      mix.entries.some(({ outfit }) => Object.keys(registry.actorOutfits.get(outfit)?.worn ?? {}).length > 0)
-    ) {
+    const type = registry.actors.get(typeId);
+    if (type && !outfitMixFits(registry, type, mixId)) {
       return 'Only humanoid actors may own worn items';
     }
     return undefined;

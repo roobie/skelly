@@ -3573,7 +3573,10 @@ An outfit is who the person was, independently of body and behaviour; occupation
 not multiply body kinds. It is drawn once so a save and a search agree, not rerolled from
 changed recipes at restore. At creation, an explicit spawn mix takes precedence over a
 placed site or lot mix, then an enclosing population area, then the scenario or site default.
-Areas include vertical bounds and may not overlap at their shared priority. A horde resolves
+Areas include vertical bounds and may not overlap at their shared priority. Only humanoids
+wear, so admission refuses an explicit mix that could dress a non-humanoid; a place's mix
+passes over a non-humanoid that appears there, which spawns without an outfit, because a
+place cannot know every kind that will appear in it. A horde resolves
 that mix at its creation site, equips all of its members there, and keeps no source after that:
 all members already exist, so a saved source would have no reader. See
 `packages/engine/src/core/populationOutfits.ts`, `populationOutfitMix`,

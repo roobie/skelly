@@ -20,7 +20,7 @@ import {
   unit,
   wrapAngle,
 } from './actorMotion.ts';
-import { drawActorOutfit } from './actorOutfits.ts';
+import { drawActorOutfit, outfitMixFits } from './actorOutfits.ts';
 import {
   type ActorPoseScene,
   actorCrawls,
@@ -1247,10 +1247,16 @@ export class ActorSystem {
     if (outfitMix === undefined) {
       return { worn: {}, carry: [] };
     }
-    if (!this.options.inventory) {
+    const { inventory } = this.options;
+    if (!inventory) {
       throw new Error('Actor outfits require the shared inventory');
     }
-    return drawActorOutfit(this.options.inventory, type, outfitMix, {
+    // Admission refuses an explicit mix that cannot dress its actor, so one that cannot here is a place's: it passes
+    // over an actor that cannot wear. See `packages/deadvox/DESIGN.md`, "Equipment ownership".
+    if (!outfitMixFits(inventory.registry, type, outfitMix)) {
+      return { worn: {}, carry: [] };
+    }
+    return drawActorOutfit(inventory, type, outfitMix, {
       seed: this.options.seed ?? 0,
       id: this.store.nextId,
     });

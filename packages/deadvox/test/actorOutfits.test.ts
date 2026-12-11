@@ -312,6 +312,15 @@ describe('one actor outfit draw', () => {
     expect(world.inventory.carriedTools().some((item) => item.uid === stock.uid)).toBe(false);
     expect(new HandlingQueue(world.inventory).enqueue(stock, { kind: 'hand', side: 'left' }).ok).toBe(false);
   });
+  it('a place mix that dresses humanoids passes over a non-humanoid instead of failing its spawn', () => {
+    const world = runtime();
+    const actor = world.zombies.store.get(
+      world.zombies.add({ ...type, model: 'leaper' }, [100, 3, 100], undefined, mix),
+    )!;
+    expect(actor.outfit).toBeUndefined();
+    expect(actor.worn).toEqual({});
+    expect(actor.carry).toEqual([]);
+  });
   it('a draw stays in the mix support, including a deliberately empty outfit', () => {
     const content = {
       ...registry,
