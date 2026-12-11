@@ -259,13 +259,13 @@ const rayPass = (origin: Vec3, direction: Vec3, point: Readonly<Vec3>): { alongB
  * The downed or dead body the ray meets that it passes nearest to where it lies. A search box allows for its drawn body's
  * drift, so the boxes of bodies lying together overlap and usually hold the eye: ranked by where the ray enters,
  * they would all tie and F would reach only the first, wherever the player aims. For the same reason a box can reach
- * through a wall, so a body competes only if the ray passes it before anything that `blocks` the ray there; one behind a
- * wall or furniture never hides one in front, and an equal aim goes to the nearer body.
+ * through a wall, so a body competes only if the eye can see where it lies; one behind a wall never hides one in front,
+ * and an equal aim goes to the nearer body.
  */
 const aimedBody = (
   options: InteractionPickOptions,
   direction: Vec3,
-  blocks: (alongBlocks: number) => boolean,
+  hidden: (anchor: Readonly<Vec3>) => boolean,
 ): BodyTarget | undefined => {
   const groups: [BodyTarget['kind'], Iterable<BodyEntry>][] = [
     ['body', options.downedBodies ?? []],
@@ -286,7 +286,7 @@ const aimedBody = (
         continue;
       }
       const pass = rayPass(options.origin, direction, anchor);
-      if (!blocks(pass.alongBlocks) && aimsCloser(pass, aimed)) {
+      if (aimsCloser(pass, aimed) && !hidden(anchor)) {
         aimed = { target: { kind, id, distanceBlocks }, ...pass };
       }
     }
@@ -330,6 +330,23 @@ const nearestVehiclePart = (
   return nearest;
 };
 
+/** How far above where a body lies the eye must see it, so the floor it lies on never hides it. */
+const BODY_SIGHT_LIFT_METRES = 0.25;
+
+/** Whether anything that stops the interaction ray stands between the eye and a body's resting point, however far. */
+const bodyHidden = (options: InteractionPickOptions, anchor: Readonly<Vec3>): boolean => {
+  const sight = [anchor[0], anchor[1] + BODY_SIGHT_LIFT_METRES / options.blockSize, anchor[2]];
+  const toward = sight.map((value, axis) => value - options.origin[axis]!) as Vec3;
+  const lengthBlocks = Math.hypot(...toward);
+  const { obstructionDistanceBlocks } = pickFurnitureAndObstruction({
+    ...options,
+    direction: toward,
+    maxDistance: lengthBlocks,
+    isSolid: (x, y, z) => options.isSolid(x, y, z) || options.isOpaque(x, y, z),
+  });
+  return obstructionDistanceBlocks !== undefined && obstructionDistanceBlocks < lengthBlocks;
+};
+
 /** Picks the nearest target for F, using its furniture ray and reach for loose ground items, downed bodies and vehicle parts too. */
 export const pickInteractionTarget = (options: InteractionPickOptions): InteractionTarget | undefined => {
   const { furniture, obstructionDistanceBlocks, cell } = pickFurnitureAndObstruction({
@@ -344,15 +361,7 @@ export const pickInteractionTarget = (options: InteractionPickOptions): Interact
   const item = nearestGroundItem(options, direction);
   const unobstructed = (distanceBlocks: number) =>
     obstructionDistanceBlocks === undefined || distanceBlocks <= obstructionDistanceBlocks;
-  // The obstruction scan stops at reach, so a body whose resting point lies past reach could hide behind an unseen wall.
-  const body = aimedBody(
-    options,
-    direction,
-    (alongBlocks) =>
-      alongBlocks > options.maxDistance ||
-      !unobstructed(alongBlocks) ||
-      (furniture !== undefined && alongBlocks >= furniture.distanceBlocks),
-  );
+  const body = aimedBody(options, direction, (anchor) => bodyHidden(options, anchor));
   const vehicle = nearestVehiclePart(options, direction);
   // A stable sort: an item wins a tie with a body, and both win a tie with a vehicle part they rest against.
   const [loose] = [item && ({ kind: 'item', ...item } as const), body, vehicle]
