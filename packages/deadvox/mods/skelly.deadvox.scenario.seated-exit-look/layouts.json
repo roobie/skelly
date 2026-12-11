@@ -23,8 +23,8 @@
         "usage": []
       },
       "player": {
-        "bearing": 0,
-        "position": [0, 21, 2.5]
+        "bearing": 180,
+        "position": [-1.4, 21, 9.6]
       },
       "terrain": [
         {

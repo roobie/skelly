@@ -1,7 +1,6 @@
 // The seated exit look's fixture site: the 4x4 three ways a driver stops it. One stands with its driver's side against
-// a wall, so getting out goes round to the far side; one stands on open
-// ground; one stands at the foot of a hill, to drive onto its flank and stop there. A parked build stands on a levelled
-// lot, so the hill is reached by driving.
+// a wall, which keeps its door shut; one stands on open ground; one stands at the foot of a hill, to drive onto its
+// flank and stop there. A parked build stands on a levelled lot, so the hill is reached by driving.
 const ground = 20.5;
 const top = ground + 0.5;
 // Facing north puts the nose along world +x and the 4x4's driver's seat on its lower-z side.
@@ -28,8 +27,8 @@ export default {
       woodlands: [],
       vehicles: [parked('againstWall', 0, 0), parked('openGround', 0, 12), parked('belowHill', 18, 0)],
       actors: [],
-      // Beside the walled 4x4's far side, so the look link's drive view takes it.
-      player: { position: [0, top, 2.5], bearing: 0 },
+      // On foot facing the open-ground 4x4's driver's door, so getting in is the first thing to try.
+      player: { position: [-1.4, top, 9.6], bearing: 180 },
     },
   ],
 };
