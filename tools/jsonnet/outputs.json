@@ -1057,6 +1057,22 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.rural-substation/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/templates.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.stairs/layouts-stairs.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.stairs/layouts-stairs.json"
     },
@@ -2473,6 +2489,10 @@
       "output": "packages/mods/skelly.day-cycle/pack/manifest.json"
     },
     {
+      "source": "packages/mods/skelly.electric-power/assets/manifest.jsonnet",
+      "output": "packages/mods/skelly.electric-power/assets/manifest.json"
+    },
+    {
       "source": "packages/mods/skelly.electric-power/electric-power-furniture.jsonnet",
       "output": "packages/mods/skelly.electric-power/electric-power-furniture.json"
     },
@@ -2483,6 +2503,10 @@
     {
       "source": "packages/mods/skelly.electric-power/electric-power-sounds.jsonnet",
       "output": "packages/mods/skelly.electric-power/electric-power-sounds.json"
+    },
+    {
+      "source": "packages/mods/skelly.electric-power/models-electric-power.jsonnet",
+      "output": "packages/mods/skelly.electric-power/models-electric-power.json"
     },
     {
       "source": "packages/mods/skelly.electric-power/pack/manifest.jsonnet",

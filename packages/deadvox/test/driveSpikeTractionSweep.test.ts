@@ -35,7 +35,7 @@ sweepGroup('traction probe', () => {
       '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ];
     for (const car of driven) {
-      const probed: ProbedCar = { model: car.model, placement: car.placement, liftMetres: LIFT_METRES };
+      const probed: ProbedCar = { ...car, liftMetres: LIFT_METRES };
       const gears = heldGears(car);
       if (gears.length === 0) {
         report.push(`| ${car.blueprint} | none | none | none | no prediction | | | | |`);
@@ -71,7 +71,7 @@ sweepGroup('traction probe', () => {
       '| --- | --- | --- | --- |',
     ];
     for (const car of builds) {
-      const probed: ProbedCar = { model: car.model, placement: car.placement, liftMetres: LIFT_METRES };
+      const probed: ProbedCar = { ...car, liftMetres: LIFT_METRES };
       const { leftDown, rightDown } = stanceOfCar(car);
       const [shortOf, pastIt] = [STANDS_UP_TO, TIPS_BY].map((share) =>
         (['left', 'right'] as const).map((side) => onTiltTable(probed, 'raycast', share, side)),

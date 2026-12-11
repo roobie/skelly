@@ -43,6 +43,9 @@
             "rightArm": 60,
             "rightLeg": 135,
             "torso": 180
+          },
+          "vehicle": {
+            "get_in": 0
           }
         },
         "entryCap": 8,
@@ -271,11 +274,13 @@
           "unpack": "Unpack {item}"
         },
         "vehicleParts": {
+          "doorShut": "The door's shut",
           "inTheWay": {
             "other": "Something's in the way",
             "player": "I'm in the way"
           },
-          "operate": "{action} the {part}"
+          "operate": "{action} the {part}",
+          "seated": "I'm already sitting"
         }
       },
       "audioVolumes": {
@@ -1069,6 +1074,7 @@
         "vehicle": {
           "assembly": "Vehicle",
           "empty": "{site}: empty",
+          "getIn": "Get in",
           "heading": "{vehicle} · {distance} m",
           "inspect": "{key}: inspect the {part} ({vehicle})",
           "install": "Fit {part}",
@@ -1076,7 +1082,8 @@
           "noPart": "No part in reach fits",
           "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): inspect",
           "remove": "Remove",
-          "removing": "Removing {part}"
+          "removing": "Removing {part}",
+          "seat": "{key}: inspect the {part} ({vehicle}) · {key} (hold): get in"
         },
         "win": {
           "export": "Export attempt",

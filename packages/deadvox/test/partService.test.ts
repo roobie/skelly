@@ -94,6 +94,7 @@ const command = (runtime: Runtime, payload: ReplayActionPayload) => {
     cancelCast: unexpected,
     commitCast: unexpected,
     operateVehiclePart: unexpected,
+    enterSeat: unexpected,
   });
 };
 

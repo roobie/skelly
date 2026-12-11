@@ -538,8 +538,11 @@ export class Inventory {
   version = 0;
   /** Whether a pile's block is within reach; the game sets it from the player's position. */
   canReach: (pos: Readonly<Vec3>) => boolean = () => true;
-  /** Whether a vehicle is within reach; the game sets it from the player's position and the vehicle's parts. */
-  canReachVehicle: (vehicleId: number) => boolean = () => true;
+  /**
+   * Whether a vehicle is within reach, or only its part in `fittingId` when one is named; the game sets it from the
+   * player's position and the vehicle's parts.
+   */
+  canReachVehicle: (vehicleId: number, fittingId?: string) => boolean = () => true;
   /** Whether a piece of furniture is within reach. */
   canReachEntity: (entity: BlockEntity) => boolean = () => true;
   /** Whether a terrain cell is within reach; the game sets it from the player's position. */

@@ -6,7 +6,8 @@
  *
  * It reads the drive the way `Powertrain` deals it out: each driven wheel's share of the engine's torque is fixed by
  * its leg, and a coupling moves torque to whichever of its outputs grips. A wheel puts on the ground what its torque
- * gives less what spinning it up takes, up to its tyre's friction on the load it carries; the loads are the lever
+ * gives less what spinning it up takes, up to its tyre's friction on the load it carries, and a track's band does so
+ * for all its wheels together (`TractionWheel`, `trackSide`); the loads are the lever
  * rule's (`vehicleWeight.ts`, `staticLoadShares`) with the weight moved back by the build's own pull and the grade.
  * It is free of Rapier and uses only exactly rounded arithmetic
  * (`packages/deadvox/docs/decisions/0008-deterministic-world.md`, "Decision"): a grade is its rise over its run.
@@ -23,6 +24,12 @@ export interface TractionWheel extends RestingWheel {
   readonly tyre: VehicleTyre;
   /** The index in `DrivePlan.legs` of the leg that drives it, if any. */
   readonly leg: number | undefined;
+  /**
+   * For a wheel in a track, the track's side of the build; wheels of one side turn with one band. A band turns its
+   * wheels as one and passes all their drive to the ground through those of them that stand, each up to its own grip
+   * (`vehicleWheel.ts`, `bandStep`).
+   */
+  readonly trackSide?: number;
 }
 
 /** A build as the prediction reads it, in the vehicle frame: up is +y and the nose points along +z. */
@@ -409,8 +416,31 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
   const onLeg = legs.map((_, leg) => wheels.flatMap((wheel, index) => (wheel.leg === leg ? [index] : [])));
   const groups = coupledGroups(build);
   const grouped = new Set(groups.flat(2));
-  const groupParts = groups.map((shafts) => partsOf(build, shafts));
   const standing = standingAtRest(wheels);
+  const sides = [...new Set(wheels.flatMap(({ trackSide }) => (trackSide === undefined ? [] : [trackSide])))];
+  const bands = sides.map((side) => wheels.flatMap(({ trackSide }, index) => (trackSide === side ? [index] : [])));
+  const bandOf = wheels.map((_, index) => bands.find((members) => members.includes(index)));
+  /**
+   * Per-wheel `values` with each band's summed onto its first wheel and none left on the others, so a band pushes,
+   * grips and spins up as the one wheel it turns as. It holds because a track's sprocket drives its whole band, so
+   * every wheel of a band is on one leg and one coupled shaft.
+   */
+  const pooled = (values: readonly number[]): number[] =>
+    values.map((value, index) => {
+      const band = bandOf[index];
+      if (!band) {
+        return value;
+      }
+      return band[0] === index ? sumOf(band, values) : 0;
+    });
+  /** Per-wheel `values` read from each band's first wheel for all of its wheels, which turn at one speed. */
+  const spread = (values: readonly number[]): number[] =>
+    values.map((_, index) => values[bandOf[index]?.[0] ?? index]!);
+  const groupParts = groups.map((shafts) => {
+    const parts = partsOf(build, shafts);
+    const all = pooled(wheels.map((_, index) => parts.get(index) ?? 0));
+    return new Map([...parts.keys()].map((index) => [index, all[index]!] as const));
+  });
   // Rolling holds each standing wheel back by its share of the weight at rest, as the contact models hold its rim, so
   // a wheel spinning past its grip still pushes with all of it.
   const rolling = restingLoadShares(wheels, build.centreOfMass).map((share, index) =>
@@ -420,7 +450,7 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
   const peakRevs = peakRevsOf(engine);
   const peakTorque = curveAt(engine.torqueCurve, peakRevs);
   const rates = wheels.map(({ rollingRadiusMetres }) => 1 / rollingRadiusMetres);
-  const halfMass = wheels.map(({ massKg: wheelKg }) => wheelKg / 2);
+  const halfMass = pooled(wheels.map(({ massKg: wheelKg }) => wheelKg / 2));
   const driven = legs.flatMap((leg, index) => (onLeg[index]!.length > 0 ? [{ ...leg, on: onLeg[index]! }] : []));
   const mostLoads = loadsOf(build, gravity);
   const loadsAt: Bench['loadsAt'] = (rise, acceleration) => mostLoads(rise, rise, acceleration, acceleration);
@@ -433,19 +463,25 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
     );
   /**
    * What each wheel asks of the ground with `torques` at `acceleration`, net of rolling and of spinning itself up with
-   * the ground; a wheel that hangs clear does neither.
+   * the ground, a band's on its first wheel (`pooled`); a lone wheel that hangs clear does neither, and one of a band
+   * that hangs clear spins up with its band.
    */
   const askedOf = (torques: readonly number[], acceleration: number): number[] =>
-    // A solid disc takes half its mass's worth of the acceleration.
-    wheels.map(
-      ({ massKg: wheelKg }, index) =>
-        torques[index]! * rates[index]! - (standing[index] ? (wheelKg / 2) * acceleration + rolling[index]! : 0),
+    pooled(
+      // A solid disc takes half its mass's worth of the acceleration.
+      wheels.map(
+        ({ massKg: wheelKg }, index) =>
+          torques[index]! * rates[index]! -
+          (standing[index] || bandOf[index] ? (wheelKg / 2) * acceleration : 0) -
+          rolling[index]!,
+      ),
     );
+  /** What each wheel's tyre holds on `loads`, a band's on its first wheel (`pooled`). */
   const gripOf = (loads: readonly number[]): number[] =>
-    wheels.map(({ tyre }, index) => tyre.longitudinal.friction * loads[index]!);
+    pooled(wheels.map(({ tyre }, index) => tyre.longitudinal.friction * loads[index]!));
   const accelerationOn: Bench['accelerationOn'] = (rise, torques, gripped) => {
     const held = (massKg * gravity * rise) / Math.sqrt(1 + rise * rise);
-    const drivePush = torques.map((torque, index) => torque * rates[index]!);
+    const drivePush = pooled(torques.map((torque, index) => torque * rates[index]!));
     const pushOf = (acceleration: number): number => {
       const asked = askedOf(torques, acceleration);
       const grip = gripped ? gripOf(loadsAt(rise, acceleration)) : wheels.map(() => Number.POSITIVE_INFINITY);
@@ -483,16 +519,17 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
       }
       return halfKg > 0 ? spare / halfKg : Number.POSITIVE_INFINITY;
     };
-    const spun = wheels.map(({ massKg: wheelKg }, index) =>
-      grouped.has(index) ? 0 : spunBy(asked[index]! - grip[index]!, wheelKg / 2),
+    const pooledSpin = wheels.map((_, index) =>
+      grouped.has(index) ? 0 : spunBy(asked[index]! - grip[index]!, halfMass[index]!),
     );
-    const drivePush = torques.map((torque, index) => torque * rates[index]!);
+    const drivePush = pooled(torques.map((torque, index) => torque * rates[index]!));
     groups.forEach((shafts, at) => {
       const { spin } = groupDrive(shafts, groupParts[at]!, { driven: drivePush, asked, grip, halfMass });
       for (const [index, wheelSpin] of spin) {
-        spun[index] = wheelSpin;
+        pooledSpin[index] = wheelSpin;
       }
     });
+    const spun = spread(pooledSpin);
     return (
       slowest +
       driven.reduce(
@@ -596,8 +633,9 @@ const gearOf = (bench: Bench, range: DriveRange, rangeRatio: number, gear: numbe
 /**
  * The prediction for every range and forward gear of a build's drive, the high range first, or none for a build whose
  * drive reaches no wheel or whose coupling winds up (`windsUp`). With its outputs geared alike, a coupling that moves
- * push between them moves their torque in proportion, which is how `couplingsOf` moves it. A build is taken to roll on the wheels that stand at rest: a wheel that hangs clear, as a
- * track's rise to its sprocket does, carries no load and puts its torque nowhere.
+ * push between them moves their torque in proportion, which is how `couplingsOf` moves it. A build is taken to roll on
+ * the wheels that stand at rest: a wheel that hangs clear carries no load, and puts its torque nowhere unless a track's
+ * band, which a sprocket that hangs clear drives, carries it to the wheels that stand.
  */
 export const tractionOf = (build: TractionBuild, world: TractionWorld): GearTraction[] => {
   if (build.wheels.every(({ leg }) => leg === undefined) || windsUp(build)) {

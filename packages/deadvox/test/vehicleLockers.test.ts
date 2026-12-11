@@ -3,15 +3,29 @@ import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { drawInitialFill, loadOutFillStreamId } from '@skelly/engine/internal/core/fill.ts';
 import { Rng } from '@skelly/engine/internal/core/random.ts';
 import { Inventory, ItemFactory, useOption } from '@skelly/engine/inventory';
+import { decodeSave } from '@skelly/engine/save';
 import { BlockEntities, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
-import { createRuntime, registry } from './snapshotTestSupport.ts';
+import {
+  capture,
+  contentLookup,
+  createRuntime,
+  encodeFixture,
+  formatVersion,
+  registry,
+} from './snapshotTestSupport.ts';
 
 /** A blueprint with a fitting that comes stowed and is closed away behind another. */
 const [blueprint, locker] = [...registry.vehicleBlueprints.values()].flatMap((candidate) =>
   candidate.fittings.filter(({ stowed, behind }) => stowed && behind).map((fitting) => [candidate, fitting] as const),
 )[0]!;
+
+/** The locker part's pocket for slot `id`. */
+const pocketOf = (id: string) =>
+  registry.items.get(locker.part)!.container!.pockets.findIndex((pocket) => pocket.slot === id);
+/** The locker's first stowed slot and the item type it comes holding. */
+const [stowedSlot, stowedType] = Object.entries(locker.stowed!)[0]!;
 
 const spawned = () => {
   const inventory = new Inventory(registry);
@@ -22,16 +36,13 @@ const spawned = () => {
     facing: 'n',
   });
   const fitting = (id: string) => inventory.vehicles.get(vehicleId)!.fittings.find((candidate) => candidate.id === id)!;
-  const pocketOf = (id: string) =>
-    registry.items.get(locker.part)!.container!.pockets.findIndex((pocket) => pocket.slot === id);
-  const [slot, type] = Object.entries(locker.stowed!)[0]!;
-  const stowedItem = () => fitting(locker.id).item.pockets![pocketOf(slot)]![0]!.item;
-  return { inventory, vehicleId, fitting, pocketOf, slot, type, stowedItem };
+  const stowedItem = () => fitting(locker.id).item.pockets![pocketOf(stowedSlot)]![0]!.item;
+  return { inventory, vehicleId, fitting, stowedItem };
 };
 
 describe('vehicle lockers', () => {
   it('spawn each slot of a load-out holding its item', () => {
-    const { fitting, pocketOf } = spawned();
+    const { fitting } = spawned();
     for (const def of blueprint.fittings.filter(({ stowed }) => stowed)) {
       const { item } = fitting(def.id);
       for (const [slot, type] of Object.entries(def.stowed!)) {
@@ -61,17 +72,20 @@ describe('vehicle lockers', () => {
     });
   });
 
-  it('keep their contents and what closes them away across a save', () => {
-    const { inventory, vehicleId, pocketOf, slot, type } = spawned();
-    const saved = JSON.parse(
-      JSON.stringify({ inventory: inventory.snapshotState(), vehicles: inventory.vehicles.snapshotState() }),
-    );
-    const restored = Inventory.restoreState(registry, saved.inventory, undefined, { vehicles: saved.vehicles });
-    const vehicle = restored.vehicles.get(vehicleId)!;
+  it('keep their contents and what closes them away across a save', async () => {
+    const runtime = createRuntime();
+    const vehicleId = runtime.inventory.registerVehicle({
+      blueprint: blueprint.id,
+      placementKey: 'fixture.lockers',
+      origin: [0, 0, 0],
+      facing: 'n',
+    });
+    const decoded = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
+    const vehicle = createRuntime(decoded.snapshot).inventory.vehicles.get(vehicleId)!;
     const kept = vehicle.fittings.find(({ id }) => id === locker.id)!;
     expect(kept.behind).toBe(locker.behind);
     expect(vehicle.sites.find(({ id }) => id === locker.id)!.behind).toBe(locker.behind);
-    expect(kept.item.pockets![pocketOf(slot)]!.map((placed) => placed.item.type)).toEqual([type]);
+    expect(kept.item.pockets![pocketOf(stowedSlot)]!.map((placed) => placed.item.type)).toEqual([stowedType]);
   });
 });
 

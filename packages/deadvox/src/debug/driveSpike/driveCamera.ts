@@ -1,8 +1,6 @@
-import type { Registry } from '@skelly/engine/content';
-import type { VehicleInstance } from '@skelly/engine/vehicles';
 import { Euler, Matrix4, Quaternion, Spherical, Vector3 } from 'three';
 import { DriveLook } from './driveLook.ts';
-import { driverHipsOf, FACING_FORWARD } from './driverSeat.ts';
+import { FACING_FORWARD } from './driverSeat.ts';
 import { forwardOf, type Placement } from './poseTrail.ts';
 
 type Vec3 = readonly [number, number, number];
@@ -38,11 +36,8 @@ const CHASE_LOWEST_POLAR = Math.PI / 2;
 
 const UP = new Vector3(0, 1, 0);
 
-/** The driver's eye in the vehicle frame, above where the driver's hips rest; undefined for a build with no seat. */
-export const driverEyeOf = (registry: Registry, vehicle: VehicleInstance): Vec3 | undefined => {
-  const hips = driverHipsOf(registry, vehicle);
-  return hips && [hips[0], hips[1] + SEATED_EYE_METRES, hips[2]];
-};
+/** The driver's eye in the vehicle frame, above where the driver's hips rest. */
+export const driverEyeOf = ([x, y, z]: Vec3): Vec3 => [x, y + SEATED_EYE_METRES, z];
 
 /** The look that turns a camera by `rotation`, in the order the game's camera applies it. */
 const lookOf = (rotation: Quaternion): Pick<CameraPose, 'yaw' | 'pitch' | 'roll'> => {

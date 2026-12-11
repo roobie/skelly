@@ -168,7 +168,12 @@ export const INPUT_ACTIONS: readonly Action[] = [
   row('debug.drive-starter', 'Drive: hold to start a stalled engine', ['debug-driving'], 'held-state'),
   row('debug.drive-reset', 'Drive: set the car upright where it is', ['debug-driving']),
   row('debug.drive-camera', 'Drive: cycle the camera view', ['debug-driving']),
-  row('debug.drive-leave', 'Drive: leave the car', ['debug-driving']),
+  row(
+    'debug.drive-leave',
+    'Drive: tap to open or shut the door by the seat; hold to get out',
+    ['debug-driving'],
+    'tap-or-hold',
+  ),
   row('hand.use-off', 'Use off hand', world, 'tap-or-hold'),
   row('light.worn-toggle', 'Hold to switch worn lights on or off', world, 'hold'),
   row(

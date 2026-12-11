@@ -398,14 +398,15 @@ export const boxIntersectsBody = (pos: Readonly<Vec3>, size: Readonly<Vec3>, bod
 
 /**
  * Who stands where something would shut or swing: the player first, as a refusal names them, then any other body.
- * Building doors and vehicle parts share it, so a body stops both alike.
+ * Building doors and vehicle parts share it, so a body stops both alike. A player whose body stands among no bodies,
+ * such as one sitting in a seat, is passed as undefined.
  */
 export const bodyInTheWay = (
   inTheWay: (body: Body) => boolean,
-  player: Body,
+  player: Body | undefined,
   others: Iterable<Body>,
 ): 'player' | 'other' | undefined => {
-  if (inTheWay(player)) {
+  if (player && inTheWay(player)) {
     return 'player';
   }
   for (const body of others) {
@@ -1571,7 +1572,11 @@ export class BlockEntities {
   }
 
   /** Close an open door only when neither the player nor any other body or piece occupies its cells. */
-  closeDoor(entity: BlockEntity, player: Body, otherBodies: Iterable<Body>): 'player' | 'other' | undefined {
+  closeDoor(
+    entity: BlockEntity,
+    player: Body | undefined,
+    otherBodies: Iterable<Body>,
+  ): 'player' | 'other' | undefined {
     if (!(this.defOf(entity).door && entity.open) || entity.broken) {
       return undefined;
     }
