@@ -1,0 +1,15 @@
+import { packManifest } from '../../../../../tools/content/lib/pack-manifest.ts';
+import { dependencies } from '../../../../../tools/content/lib/start-kit.ts';
+
+export default packManifest({
+  id: 'skelly.deadvox.scenario.test-house.blast-look',
+  tier: 'scenario',
+  optIn: true,
+  content: ['layouts', 'starts'],
+  dependencies: dependencies([
+    'skelly.deadvox.scenario.test-house',
+    'skelly.explosives',
+    'skelly.manufactured-blocks',
+    'skelly.natural-world',
+  ]),
+});

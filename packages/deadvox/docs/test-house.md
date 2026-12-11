@@ -132,7 +132,7 @@ its mod selects one evaluation state without changing the site's default; see
 `docs/url-mods.md`, "Start mod". Use the ordinary, passive showroom for this review:
 hostile actors would interrupt held-item work and prevent comparisons beside the
 furniture staging. See `mods/skelly.deadvox.scenario.test-house.action-menu/starts.jsonnet`, `starts`,
-and `mods/skelly.deadvox.scenario.test-house.action-menu/pack/manifest.jsonnet`, `manifest`.
+and `mods/skelly.deadvox.scenario.test-house.action-menu/pack/manifest.content.ts`, `packManifest`.
 
 The battery-slot look start is evaluation staging of the same kind: a flashlight and a spare battery in the pockets, so the item card's consumable slot is judged by loading and unloading it. See `mods/skelly.deadvox.scenario.test-house.battery-slot-look/starts.jsonnet`.
 

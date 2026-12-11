@@ -38,7 +38,7 @@ Use the repository-wide authoring and conversion rule in `../../../docs/jsonnet.
 
 The enemy pack source is named for its role rather than a creature family, so adding
 non-zombie enemies does not require renaming their content home. See
-`mods/skelly.deadvox.actors/enemies.jsonnet` and `mods/skelly.deadvox.actors/pack/manifest.jsonnet`, `content`.
+`mods/skelly.deadvox.actors/enemies.jsonnet` and `mods/skelly.deadvox.actors/pack/manifest.content.ts`, `content`.
 
 ## Browser mod identity
 
