@@ -63,12 +63,6 @@ export interface SpikeWorldOptions {
    * box would, so a probe that only holds the pedal measures the car and not a driver's shifting.
    */
   readonly handShifted?: boolean;
-  /**
-   * A grade for a probe, as rise over run towards +z: the bench leans gravity by it rather than the terrain, so the
-   * grade is exact and has no voxel seams. A model that reads the ground's steepness from the world's up, as the arcade
-   * model does, takes the tilted ground for level.
-   */
-  readonly grade?: number;
 }
 
 /** How much harder another gear must pull before the bench shifts a manual box for a probe; see `SpikeWorldOptions`. */
@@ -119,12 +113,15 @@ export class SpikeWorld {
     this.reach = options.reach ?? DEFAULT_REACH;
     this.surfaceKind = options.surface;
     this.world = new options.api.World({ x: 0, y: -GRAVITY, z: 0 });
-    this.lean(options.grade ?? 0);
     this.world.timestep = STEP_SECONDS;
     this.terrain = new TerrainColliders(options.api, this.world, options.source);
   }
 
-  /** Leans the bench's gravity to `grade`, as `SpikeWorldOptions` states it, so a probe can tilt a parked build slowly. */
+  /**
+   * Leans the bench's gravity to `grade`, as rise over run towards +z, so a probe can stand a build on a grade or tilt a
+   * parked one slowly. Leaning gravity rather than the terrain keeps the grade exact and free of voxel seams. A model that
+   * reads the ground's steepness from the world's up, as the arcade model does, takes the tilted ground for level.
+   */
   lean(grade: number): void {
     const across = 1 / Math.sqrt(1 + grade * grade);
     this.world.gravity = { x: 0, y: -GRAVITY * across, z: -GRAVITY * grade * across };
