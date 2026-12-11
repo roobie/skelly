@@ -152,5 +152,5 @@ it('projects larger material stacks only inside their stockpile owner', () => {
   const saved = structuredClone(inventory.snapshotState());
   const [stored] = saved.piles[0]!.items[0]!.item.pockets![0]!.splice(0);
   saved.hands.right = stored!.item;
-  expect(() => Inventory.restoreState(content, saved)).toThrow(/stack/i);
+  expect(() => Inventory.restoreState(content, saved)).toThrow('within its stack limit');
 });
