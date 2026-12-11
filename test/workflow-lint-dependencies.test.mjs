@@ -50,6 +50,7 @@ const PINNED_DOWNLOADS = [
     keyFiles: ['tools/actionlint/runtime.json', 'tools/actionlint/setup.mjs'],
   },
 ];
+const TWIN_STORE_VARIABLE = /\bstore: process\.env\.(\w+)/;
 const PREFIX_INSTALL = /\bnpm\s+ci\s+--prefix(?:=|\s+)([^\s\\]+)/g;
 const CACHE_PATH_SEPARATOR = /\s+/;
 const MARKDOWN_GLOB = /\.md$/;
@@ -232,3 +233,21 @@ for (const download of PINNED_DOWNLOADS) {
     assert.ok(installs > 0, `at least one workflow runs the ${download.input} setup`);
   });
 }
+
+test('every root install restores the Jsonnet twin store its postinstall reads', () => {
+  // A cold twin compile filled the install step's bound (#2543); the root installs are those the submodule-jsonnet
+  // test above finds, so the store rides on that input. See `docs/browser-ci.md`, "Jsonnet twin store".
+  const variable = TWIN_STORE_VARIABLE.exec(read('packages/skelly-assets/tools/sources.mjs'))?.[1];
+  assert.ok(variable, 'sources.mjs reads its store folder from the environment');
+  const action = parse(read(`${PINNED_DOWNLOADS_ACTION}/action.yml`));
+  const steps = /** @type {(WorkflowStep & { if?: string })[]} */ (action.runs.steps);
+  const gate = `\${{ inputs.submodule-jsonnet == 'true' }}`;
+  const exported = new RegExp(`\\b${variable}=\\$RUNNER_TEMP/([^"\\s]+)`);
+  const exportIndex = steps.findIndex((step) => step.if === gate && exported.test(step.run ?? ''));
+  assert.ok(exportIndex >= 0, `the action exports ${variable} under the submodule-jsonnet input`);
+  const folder = exported.exec(steps[exportIndex]?.run ?? '')?.[1];
+  const cached = steps
+    .slice(exportIndex + 1)
+    .some((step) => step.if === gate && step.with?.path === `\${{ runner.temp }}/${folder}`);
+  assert.ok(cached, `the action then restores ${folder}, the folder ${variable} names`);
+});

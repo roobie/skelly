@@ -224,6 +224,13 @@ const droppedCells = (registry: Registry, id: string, style: string | undefined)
 };
 
 const ADMISSION_CANDIDATES = [
+  'forest_shack',
+  'hunting_hut',
+  'small_campsite',
+  'field_well',
+  'wayside_wreck',
+  'small_wood_lot',
+  'small_army_tent',
   'chain_link_fence_panel',
   'chain_link_fence_corner',
   'concrete_wall_panel',
@@ -231,6 +238,7 @@ const ADMISSION_CANDIDATES = [
   'concrete_wall_doorway',
   'military_vehicle_park',
   'campus_specimen_pens',
+  'campus_holding_pen',
   'shed',
   'small_house',
   'bungalow',
@@ -297,6 +305,9 @@ const holdoutPlaced = (): { registry: Registry; placed: { id: string; style: str
   const pools = (ids: readonly string[]) =>
     ids.flatMap((id) => registry.mapPools.get(id)!.choices.map(({ ref }) => ({ id: ref.id, style: ref.style })));
   const placed = holdout.asks.flatMap((ask) => {
+    if (ask.kind === 'roads') {
+      return [];
+    }
     if (ask.kind === 'fill') {
       return pools([...ask.mix.map(({ pool }) => pool), ask.rest.pool]);
     }

@@ -1,8 +1,10 @@
 import { buildRegistry } from '@skelly/engine/content';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
-import { Inventory, useOption } from '@skelly/engine/inventory';
-import type { Vec3 } from '@skelly/engine/world';
-import { describe, expect, it } from 'vitest';
+import { drawInitialFill, loadOutFillStreamId } from '@skelly/engine/internal/core/fill.ts';
+import { Rng } from '@skelly/engine/internal/core/random.ts';
+import { Inventory, ItemFactory, useOption } from '@skelly/engine/inventory';
+import { BlockEntities, type Vec3 } from '@skelly/engine/world';
+import { describe, expect, it, vi } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
 import { createRuntime, registry } from './snapshotTestSupport.ts';
 
@@ -135,5 +137,132 @@ describe('vehicle containers in reach', () => {
       ok: false,
       reason: coreMessage(registry, 'shutAway'),
     });
+  });
+});
+
+describe('a load-out vessel', () => {
+  // Test-owned items that seat where the locker's first load-out item hangs: a can, stowed in its place with its own
+  // spread, and a dry item that may not have one.
+  const [slot, hung] = Object.entries(locker.stowed!)[0]!;
+  const spread = [0.25, 0.75] as const;
+  const capacityMicrolitres = 1_000_000;
+  const can = {
+    id: 'fixture_can',
+    name: 'Fixture can',
+    category: 'misc',
+    model: registry.items.get(hung)!.model,
+    size: registry.items.get(hung)!.size,
+    description: 'A can the load-out tests own.',
+    workInProgress: false,
+    vessel: {
+      capacityMicrolitres,
+      accepts: 'any',
+      initialContents: {
+        kind: 'filled',
+        liquid: [...registry.liquids.keys()][0],
+        volumeMicrolitres: capacityMicrolitres,
+      },
+    },
+  };
+  const { vessel: _vessel, ...dryItem } = can;
+  const dry = { ...dryItem, id: 'fixture_dry', name: 'Fixture rag', description: 'A dry item the load-out tests own.' };
+  const index = blueprint.fittings.indexOf(locker);
+  /** The blueprint with no load-out but the test's own, in the locker's slot. */
+  const stowing = (
+    id: string,
+    load: { stowed: Record<string, string>; stowedFill: Record<string, typeof spread> },
+  ) => ({
+    ...blueprint,
+    id,
+    fittings: blueprint.fittings.map(({ stowed: _stowed, stowedFill: _stowedFill, ...each }) =>
+      each.id === locker.id ? { ...each, ...load } : each,
+    ),
+  });
+  const fixture = (vehicleBlueprints: object[]) => {
+    const { registry: fixtureRegistry, issues } = buildRegistry([
+      ...baseContentSources(),
+      { source: 'load-out-fixture.json', data: { items: [can, dry], vehicleBlueprints } },
+    ]);
+    return { registry: fixtureRegistry, issues: issues.filter(({ source }) => source === 'load-out-fixture.json') };
+  };
+  const owned = fixture([stowing('fixture_load_out', { stowed: { [slot]: can.id }, stowedFill: { [slot]: spread } })]);
+  if (owned.issues.length > 0) {
+    throw new Error(`Load-out fixture is invalid: ${JSON.stringify(owned.issues)}`);
+  }
+  const built = (seed: number | undefined, placementKey = 'fixture.load-out') => {
+    const inventory = new Inventory(owned.registry, undefined, new BlockEntities(owned.registry, seed));
+    const vehicleId = inventory.registerVehicle({
+      blueprint: 'fixture_load_out',
+      placementKey,
+      origin: [0, 0, 0],
+      facing: 'n',
+    });
+    const pocket = owned.registry.items.get(locker.part)!.container!.pockets.findIndex((each) => each.slot === slot);
+    const { item } = inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === locker.id)!;
+    return item.pockets![pocket]![0]!.item;
+  };
+  /** A random source whose every draw is the one the test chooses. */
+  class Drawn extends Rng {
+    private readonly draw: number;
+    constructor(draw: number) {
+      super([0, 0, 0, 0]);
+      this.draw = draw;
+    }
+    override next(): number {
+      return this.draw;
+    }
+  }
+
+  it('comes with the same fill each time one world builds the vehicle, within its spread', () => {
+    const first = built(7).liquidContents;
+    expect(built(7).liquidContents).toEqual(first);
+    expect(first).toMatchObject({ kind: 'filled' });
+    const { volumeMicrolitres } = first as { volumeMicrolitres: number };
+    expect(volumeMicrolitres).toBeGreaterThanOrEqual(spread[0] * capacityMicrolitres);
+    expect(volumeMicrolitres).toBeLessThanOrEqual(spread[1] * capacityMicrolitres);
+  });
+
+  it('takes its spread’s bounds from the lowest and highest draws, and an empty fill from a zero spread', () => {
+    const fill = (range: readonly [number, number], draw: number) => {
+      const item = new ItemFactory().create(owned.registry, can.id);
+      drawInitialFill(owned.registry, item, range, new Drawn(draw));
+      return item.liquidContents;
+    };
+    expect(fill(spread, 0)).toMatchObject({ volumeMicrolitres: spread[0] * capacityMicrolitres });
+    expect(fill(spread, 1 - 2 ** -32)).toMatchObject({ volumeMicrolitres: spread[1] * capacityMicrolitres });
+    expect(fill([0, 0], 0.5)).toEqual({ kind: 'empty' });
+  });
+
+  it('draws from a stream keyed by the world seed and its vehicle, fitting and slot', () => {
+    const stream = vi.spyOn(Rng, 'stream').mockImplementation(() => new Drawn(0));
+    try {
+      expect(built(7, 'fixture.keyed').liquidContents).toMatchObject({
+        volumeMicrolitres: spread[0] * capacityMicrolitres,
+      });
+      expect(stream.mock.calls).toContainEqual([7, loadOutFillStreamId('fixture.keyed', locker.id, slot)]);
+    } finally {
+      stream.mockRestore();
+    }
+    const ids = [
+      loadOutFillStreamId('a', 'b', 'c'),
+      loadOutFillStreamId('x', 'b', 'c'),
+      loadOutFillStreamId('a', 'x', 'c'),
+      loadOutFillStreamId('a', 'b', 'x'),
+    ];
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('is not built without a world seed to draw its fill from', () => {
+    expect(() => built(undefined)).toThrow('world seed');
+  });
+
+  it('needs a fill spread, which only a vessel that comes holding liquid may have', () => {
+    const { issues } = fixture([
+      stowing('fixture_unspread', { stowed: { [slot]: can.id }, stowedFill: {} }),
+      stowing('fixture_stray', { stowed: { [slot]: dry.id }, stowedFill: { [slot]: spread } }),
+    ]);
+    expect(issues.map(({ path }) => path)).toEqual(
+      [0, 1].map((at) => `vehicleBlueprints[${at}].fittings[${index}].stowedFill.${slot}`),
+    );
   });
 });

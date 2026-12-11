@@ -37,6 +37,7 @@ import {
   type BashOutcome,
   BlockEntities,
   type BlockEntity,
+  bodyInTheWay,
   boxIntersectsBody,
   searchTime,
 } from '../core/blockEntities.ts';
@@ -134,7 +135,14 @@ import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
 import { freshDropTarget } from '../core/options.ts';
-import { type Body, bodyOverlapsTerrain, CONTACT_SKIN, type PhysicsParams, stepBody } from '../core/physics.ts';
+import {
+  type Body,
+  bodyOverlapsBlock,
+  bodyOverlapsTerrain,
+  CONTACT_SKIN,
+  type PhysicsParams,
+  stepBody,
+} from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
 import {
@@ -176,7 +184,7 @@ import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
 import type { ColumnSource } from '../core/site.ts';
 import { siteGenerationOf } from '../core/sitePalette.ts';
-import { type PlacedPowerDevice, SitePower } from '../core/sitePower.ts';
+import { type CableOperation, type PlacedPowerDevice, type PowerControl, SitePower } from '../core/sitePower.ts';
 import {
   firearmShotPracticeSkill,
   firearmSteadinessSkill,
@@ -194,9 +202,10 @@ import { applyPersonalStartState, applyStartState } from '../core/startState.ts'
 import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
 import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
 import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
+import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
-import { VehicleOccupancy } from '../core/vehicleProjection.ts';
+import { seatedKitCells } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
@@ -845,6 +854,25 @@ const sessionClock = ({ restore, start }: SessionOptions, ratio: number): ClockS
   return saved ? continueClock(saved.clock, saved.time, ratio) : { ratio, start };
 };
 
+/** A cable operation at a piece the player reaches and may use. */
+const workCable = (
+  power: SitePower,
+  inventory: Inventory,
+  entity: BlockEntity,
+  operation: CableOperation,
+): string | undefined => {
+  const { registry } = inventory;
+  if (operation.operation === 'connect') {
+    return power.connectCable(entity);
+  }
+  if (operation.operation === 'payOut') {
+    // The cable is paid out from what the player carries, never from a pile or another piece.
+    const item = inventory.carriedByUid(operation.itemUid);
+    return item ? power.payOutCable(entity, item) : coreMessage(registry, 'gone');
+  }
+  return power.takeUpCable(entity, operation.itemUid);
+};
+
 const createSessionPower = (
   options: SessionOptions,
   sim: Simulation,
@@ -852,21 +880,23 @@ const createSessionPower = (
   arrived: (origin: Readonly<Vec3>) => boolean,
 ): SitePower | undefined => {
   const saved = options.restore?.world.power;
-  if (!options.powerDevices?.length) {
+  // A site without authored power still has it where its content has powered pieces, since the player can build one.
+  if (![...options.registry.furniture.values()].some((def) => def.power !== undefined)) {
     if (saved) {
-      throw new Error('Saved power has no authored devices');
+      throw new Error('Saved power has no powered pieces');
     }
     return undefined;
   }
   if (options.restore && !saved) {
-    throw new Error('Save is missing authored power state');
+    throw new Error('Save is missing power state');
   }
   const power = new SitePower({
     registry: options.registry,
     inventory,
     arrived,
-    devices: options.powerDevices,
+    devices: options.powerDevices ?? [],
     clock: sim.clock,
+    blockSize: options.scale.blockSize,
     cycle: requireDayCycle(options.registry),
     ...(saved ? { saved } : {}),
   });
@@ -1014,9 +1044,9 @@ export const createSession = (options: SessionOptions) => {
       })
     : new Inventory(registry, undefined, newGameEntities(options), character);
   options.registerVehicles?.(inventory);
-  const vehicleOccupancy = new VehicleOccupancy(registry, inventory.vehicles, s);
-  const vehicleSight = new VehicleOccupancy(registry, inventory.vehicles, s, 'sight');
-  const vehicleLight = new VehicleOccupancy(registry, inventory.vehicles, s, 'light');
+  const vehicleOccupancy = VehicleOccupancy.of(registry, inventory.vehicles, s);
+  const vehicleSight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'sight');
+  const vehicleLight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'light');
   physicalSolid = (x, y, z) => isSolid(x, y, z) || vehicleOccupancy.isSolid(x, y, z);
   // Everything that touches the ground meets its slopes; grid systems stay on its blocks.
   const ground = new RampGround(world, registry.blocks);
@@ -1111,12 +1141,12 @@ export const createSession = (options: SessionOptions) => {
       isSolidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) =>
         isSolid(x, y, z) || vehicleOccupancy.isSolidExcept(vehicleId, x, y, z),
       get version() {
-        return world.version + inventory.vehicles.version;
+        return world.version + vehicleOccupancy.version;
       },
     },
   };
-  const vehicleParts = new VehicleParts(registry, inventory.vehicles, s);
-  const reach = bindReach(reachPlayer, vehicleParts);
+  const vehicleParts = VehicleParts.of(registry, inventory.vehicles, s);
+  const reach = bindReach(reachPlayer);
   inventory.landing = (pos) => settleCell(pos, s, scale.minCy * CHUNK, physicalSolid);
   inventory.dropFeet = feet;
   inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
@@ -2441,7 +2471,10 @@ export const createSession = (options: SessionOptions) => {
       return [x + 0.5, y + 0.25, z + 0.5];
     }
     if (
-      (location?.kind === 'furniture' || location?.kind === 'pieceWork' || location?.kind === 'housing') &&
+      (location?.kind === 'furniture' ||
+        location?.kind === 'pieceWork' ||
+        location?.kind === 'housing' ||
+        location?.kind === 'cable') &&
       !location.entity.carried
     ) {
       const [x, y, z] = location.entity.pos;
@@ -2590,6 +2623,20 @@ export const createSession = (options: SessionOptions) => {
   /** A downed body lies on the floor: the player walks over it and a door closes on it, as actors already do. */
   const standingActorBodies = (): Body[] =>
     [...actorStore.entries()].filter(([, actor]) => !actor.incapacitated).map(([, actor]) => actor.body);
+
+  inventory.stowingInTheWay = ({ vehicleId, ...seating }) => {
+    // A build that does not stand blocks nothing, so its kit can trap no one.
+    if (!inventory.vehicles.stands(vehicleId)) {
+      return;
+    }
+    const cells = seatedKitCells(registry, inventory.vehicles, s, { vehicleId, ...seating });
+    const blocker = bodyInTheWay(
+      (standing) => cells.some((cell) => bodyOverlapsBlock(standing, cell)),
+      body,
+      standingActorBodies(),
+    );
+    return blocker && actionText(registry).vehicleParts.inTheWay[blocker];
+  };
 
   sim.scheduler.register({
     id: 'vehicle-standing',
@@ -3024,7 +3071,7 @@ export const createSession = (options: SessionOptions) => {
         aiming ? aim.frame.pitch : 0,
         loweredPitchRadians,
       ],
-      spaceKey: [...body.pos, world.version, entities.version, inventory.vehicles.version],
+      spaceKey: [...body.pos, world.version, entities.version, vehicleOccupancy.version],
       offset: body.pos,
       amount,
       rollRadians: leanFrame(amount, Player.lean).rollRadians,
@@ -3492,6 +3539,10 @@ export const createSession = (options: SessionOptions) => {
   };
   bindCutting();
   const power = createSessionPower(options, sim, inventory, columnSupply.arrived);
+  /** Throws a piece's switch now; the player's control and a start's `switchedOn` both switch through it. */
+  const throwSwitch = (site: SitePower, control: PowerControl, enabled: boolean): void => {
+    site.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
+  };
   const lampReach = new LampReachCache(
     { world, entities, occluders: vehicleLight, isSightBlocking: isOpaque },
     isLightBlocking,
@@ -3668,8 +3719,24 @@ export const createSession = (options: SessionOptions) => {
       if (refusal) {
         return refusal;
       }
-      power.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
+      throwSwitch(power, control, enabled);
       return undefined;
+    },
+    /**
+     * Pays a cable out from a piece, connects the one being paid out at another, or takes one up at either end; each
+     * at a piece the player reaches, so connecting needs both. A cable taken up goes to the first pocket with room,
+     * else a free hand.
+     */
+    cableControl: (operation: CableOperation): string | undefined => {
+      const entity = entities.byUid(operation.entityUid);
+      if (!(entity && power && inventory.canReachEntity(entity))) {
+        return coreMessage(registry, 'tooFar');
+      }
+      const refusal = entities.useRefusal(entity) ?? sim.body.actionRefusal;
+      if (refusal) {
+        return refusal;
+      }
+      return workCable(power, inventory, entity, operation);
     },
     chargerControl: (uid: number, operation: 'start' | 'stop'): string | undefined => {
       const entity = entities.byUid(uid);
@@ -4164,6 +4231,14 @@ export const createSession = (options: SessionOptions) => {
       body: sim.body,
       damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
       igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
+      switchOn: (furniture, at) => {
+        const control = power?.placedControl({ type: furniture, pos: at });
+        if (power && control) {
+          throwSwitch(power, control, true);
+          return;
+        }
+        return `no piece with a switch stands placed as "${furniture}" at ${at.join(',')}`;
+      },
     },
     restored !== undefined,
   );

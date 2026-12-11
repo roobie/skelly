@@ -1,5 +1,6 @@
 import { claimed } from './capabilities.ts';
 import { fitIssue } from './cargoSpace.ts';
+import { ChangeJournal } from './changeJournal.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { MapEntityStore } from './entities.ts';
@@ -7,7 +8,14 @@ import { type Item, type ItemState, restoreItem, snapshotItem } from './items.ts
 import type { VehicleFittingDef } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { Facing } from './templates.ts';
-import { partMoves, placeFitting, supportProblems, vehicleSitesIssues } from './vehicleBlueprint.ts';
+import {
+  type PlacedFitting,
+  partMoves,
+  placeFitting,
+  supportProblems,
+  vehicleSitesIssues,
+} from './vehicleBlueprint.ts';
+import { admitDrive, type DriveTopology } from './vehicleDriveline.ts';
 import { carriedIssues, type RigidPose } from './vehiclePose.ts';
 
 /** A site's saved service rules: the work an authored site asks for in place of its part's own. */
@@ -269,6 +277,22 @@ const assertSites = (registry: Registry, vehicle: VehicleInstance): void => {
   }
 };
 
+/**
+ * A live build's drive, admitted under the rule blueprints load by (`vehicleDriveline.ts`, `admitDrive`): its links are
+ * its sites', and `placed` its fittings as they stand. It throws for a drive that is unsound, so `validateBuild` turns
+ * such a build away and every build held has one.
+ */
+export const buildDrive = (
+  vehicle: Pick<VehicleInstance, 'sites'>,
+  placed: readonly PlacedFitting[],
+): DriveTopology => {
+  const admission = admitDrive(vehicle.sites, placed);
+  if (!admission.ok) {
+    throw new Error(`Invalid vehicle drive: ${admission.issues.map(([id, message]) => `${id} ${message}`).join('; ')}`);
+  }
+  return admission.topology;
+};
+
 const validateBuild = (registry: Registry, vehicle: VehicleInstance): void => {
   if (vehicle.blueprint !== undefined && !registry.vehicleBlueprints.has(vehicle.blueprint)) {
     throw new Error(`Unknown vehicle blueprint ${vehicle.blueprint}`);
@@ -308,6 +332,7 @@ const validateBuild = (registry: Registry, vehicle: VehicleInstance): void => {
       throw new Error(`Invalid vehicle cargo containment: ${issue}`);
     }
   }
+  buildDrive(vehicle, placed);
 };
 
 /**
@@ -336,13 +361,32 @@ export class VehicleInstances {
   private readonly carries = new Map<number, CarriedVehicle>();
   /** The builds that stopped, or were put back where they are placed, and have not come to stand yet. */
   private readonly waiting = new Set<number>();
-  /** Changes with a build or pose replacement, so derived physical projections rebuild. */
-  version = 0;
   /**
-   * Changes with each move of a build that does not stand, which `version` leaves alone: such a build blocks no cell,
-   * so only what follows it live reads this, and a drive does not rebuild every cell projection on every step.
+   * The build each `revision` step changed, so what is derived from the collection redoes only those
+   * (`changesSince`). The store records only which build changed; whether that changes what a reader derives, such as
+   * the cells a build blocks, is the reader's to work out, so each derived cache keeps its own revision.
    */
-  motion = 0;
+  private readonly journal = new ChangeJournal<number>();
+
+  /**
+   * Goes up when a build changes: added, rebuilt (a part opened or shut among them), ended, carried, come to stand,
+   * or restowed.
+   */
+  get revision(): number {
+    return this.journal.stamp;
+  }
+
+  /**
+   * The builds changed since `revision` had the given value, repeats included; undefined when the journal no longer
+   * reaches back that far, so the reader must look at every build.
+   */
+  changesSince(revision: number): readonly number[] | undefined {
+    return this.journal.since(revision);
+  }
+
+  private changed(id: number): void {
+    this.journal.record(id, this.store.size);
+  }
 
   get records(): IterableIterator<[number, VehicleInstance]> {
     return this.store.entries();
@@ -388,7 +432,6 @@ export class VehicleInstances {
     if (sameCarry(this.carries.get(id), carried)) {
       return;
     }
-    const stood = this.stands(id);
     if (carried) {
       this.carries.set(id, carried);
     } else {
@@ -399,11 +442,30 @@ export class VehicleInstances {
     } else {
       this.waiting.add(id);
     }
-    if (stood) {
-      this.version += 1;
-    } else {
-      this.motion += 1;
+    this.changed(id);
+  }
+
+  /**
+   * Records that kit came into, left or changed in a stowage slot of the fitted part `part`, if a build holds it. Kit
+   * blocks and is picked with its build, but a part's pockets are the inventory's to change in place, so the inventory
+   * reports it, as it does furniture contents.
+   */
+  restowed(part: Item): void {
+    const fitted = this.fittingOf(part);
+    if (fitted) {
+      this.changed(fitted.vehicleId);
     }
+  }
+
+  /** The build and fitting the part `part` is fitted in, if any. */
+  fittingOf(part: Item): { readonly vehicleId: number; readonly fittingId: string } | undefined {
+    for (const [vehicleId, vehicle] of this.records) {
+      const fitting = vehicle.fittings.find(({ item }) => item === part);
+      if (fitting) {
+        return { vehicleId, fittingId: fitting.id };
+      }
+    }
+    return undefined;
   }
 
   /** Stands every stopped build `clear` finds free to block its cells; the rest wait for the next call. */
@@ -411,7 +473,7 @@ export class VehicleInstances {
     for (const id of [...this.waiting]) {
       if (clear(id)) {
         this.waiting.delete(id);
-        this.version += 1;
+        this.changed(id);
       }
     }
   }
@@ -426,7 +488,7 @@ export class VehicleInstances {
     for (const id of other.waiting) {
       this.waiting.add(id);
     }
-    this.version += 1;
+    this.journal.restart();
   }
 
   /** Whether the build placed under `key` ended; its placement then stays empty. */
@@ -441,7 +503,7 @@ export class VehicleInstances {
     validateBuild(registry, vehicle);
     assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [] });
     const id = this.store.add(vehicle);
-    this.version += 1;
+    this.changed(id);
     return id;
   }
 
@@ -459,7 +521,7 @@ export class VehicleInstances {
     if (!this.store.replace(id, vehicle)) {
       throw new Error(`Unknown vehicle ${id}`);
     }
-    this.version += 1;
+    this.changed(id);
   }
 
   /** Opens or shuts one fitted part, through the same validation as any rebuild, so only a part that opens can. */
@@ -494,7 +556,7 @@ export class VehicleInstances {
     this.ended.add(vehicle.placementKey);
     this.carries.delete(id);
     this.waiting.delete(id);
-    this.version += 1;
+    this.changed(id);
   }
 
   snapshotState(foodAt?: number): Readonly<VehicleInstancesState> {
@@ -535,6 +597,6 @@ export class VehicleInstances {
     for (const id of state.unsettled) {
       this.waiting.add(id);
     }
-    this.version += 1;
+    this.journal.restart();
   }
 }

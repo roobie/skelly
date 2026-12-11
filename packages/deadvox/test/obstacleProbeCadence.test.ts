@@ -181,7 +181,7 @@ it('keeps landed blows on the attack cooldown when the probe interval outlasts i
 /** What the seal flips and who it tells: the three owners a closure can arrive through. */
 type ClosureOwner = 'piece' | 'terrain' | 'vehicle';
 
-/** A vehicle collection's revision and its solid boxes, moved by hand. */
+/** Vehicle occupancy's revision and its solid boxes, moved by hand. */
 interface ParkedVehicles {
   version: number;
   boxes: { min: Vec3; max: Vec3; shade: number }[];

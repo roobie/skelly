@@ -1,7 +1,7 @@
 // A map-long road must not enter every column's test, so a site's tracks are asked through their segments filed by
 // column; each answer equals the walk over every track's whole polyline.
 import { segmentDistanceAt } from './authoredTerrain.mjs';
-import { ColumnIndex, metreColumns } from './columnIndex.ts';
+import { ColumnIndex, touchedColumns } from './columnIndex.ts';
 import { CHUNK } from './coords.ts';
 
 /** A track as the index reads it: a polyline and its surface width, in metres. */
@@ -41,7 +41,7 @@ export class TrackSegments {
     });
     this.index = new ColumnIndex(segments, ({ a, b, halfWidth }) => {
       const grow = halfWidth + reach + blockSize;
-      return metreColumns(
+      return touchedColumns(
         {
           x0: Math.min(a[0], b[0]) - grow,
           z0: Math.min(a[1], b[1]) - grow,
@@ -73,13 +73,37 @@ export class TrackSegments {
     const excess = margin - this.reach + this.blockSize;
     let found = -1;
     for (const { track, a, b, halfWidth } of this.index.across(
-      metreColumns({ x0: x - excess, z0: z - excess, x1: x + excess, z1: z + excess }, this.span),
+      touchedColumns({ x0: x - excess, z0: z - excess, x1: x + excess, z1: z + excess }, this.span),
     )) {
       if (track < limit && (found < 0 || track < found) && segmentDistanceAt(x, z, a, b) <= halfWidth + margin) {
         found = track;
       }
     }
     return found;
+  }
+
+  /**
+   * The point on the nearest track below `limit` and its clearance there (its distance past the track's half-width);
+   * undefined when no segment of one is filed in the point's column. Exact within `reach`: past it a nearer segment
+   * may sit in another column.
+   */
+  nearest(x: number, z: number, limit: number): { at: [number, number]; clearance: number } | undefined {
+    let best: { at: [number, number]; clearance: number } | undefined;
+    for (const { track, a, b, halfWidth } of this.index.in(Math.floor(x / this.span), Math.floor(z / this.span))) {
+      if (track >= limit) {
+        break;
+      }
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const length2 = dx * dx + dz * dz;
+      const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / length2));
+      const at: [number, number] = [a[0] + t * dx, a[1] + t * dz];
+      const clearance = Math.hypot(x - at[0], z - at[1]) - halfWidth;
+      if (!best || clearance < best.clearance) {
+        best = { at, clearance };
+      }
+    }
+    return best;
   }
 
   /**

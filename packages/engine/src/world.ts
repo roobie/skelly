@@ -27,6 +27,7 @@ export {
   type BuildingOrigin,
   ComposedSiteRefusal,
   type FillRowId,
+  promisedJoin,
   type SiteComposition,
 } from './core/composeLayout.ts';
 export { CHUNK, chunkKey, compassBearing, toChunk, toLocal, type Vec3, yawFromBearing } from './core/coords.ts';
@@ -84,6 +85,8 @@ export { HORDE_MEMBERS, TEMPLATE_BLOCK_SIZE } from './core/settlementSpawns.ts';
 export { placementLootContext } from './core/site.ts';
 export { siteGenerationOf, sitePalette, terrainShapeOf } from './core/sitePalette.ts';
 export {
+  type CableOperation,
+  type CableView,
   type ConsumerSupply,
   type PlacedPowerDevice,
   type PowerControl,

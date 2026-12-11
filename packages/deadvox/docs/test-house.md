@@ -155,7 +155,7 @@ lighting, refrigeration demand and charging demonstrate ordinary home systems ra
 than privileged test equipment. The generator switch saves fuel; the main breaker
 makes a blackout test possible without pretending solar and storage stop with the
 generator. See `mods/skelly.deadvox.scenario.test-house/templates-test-house.jsonnet`, `templates`, and
-`docs/electricity.md`, "Authored building wiring".
+`docs/electricity.md`, "Wiring".
 
 The showroom pavilion and its slot row belong in normal mode. A look request must work
 in the profile BR plays without debug keys, and a slot holds ordinary furniture that a
@@ -319,5 +319,5 @@ See `mods/skelly.deadvox.scenario.test-house/templates-test-house.jsonnet`, `tes
 Authored sites use the template block scale; do not retain a code-built house as a
 fallback for other scales. A mixed-scale benchmark plan runs on a generated site such as the
 forest through its start mod, since an authored site requires the authored scale; the launcher picks
-the forest for such a plan. See `src/bench/run.ts`, `benchStartConfig`, `site/launcher.js`, `startSite`,
+the forest for such a plan. See `src/bench/run.ts`, `benchStartConfig`, `site/deadvoxLink.js`, `startSite`,
 and `packages/engine/src/core/authoredSite.ts`, `AuthoredSite`.

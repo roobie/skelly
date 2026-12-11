@@ -1,4 +1,4 @@
-import type { BlockEntities } from '../core/blockEntities.ts';
+import { BlockEntities } from '../core/blockEntities.ts';
 import { worldOpaque, worldSolid } from '../core/collision.ts';
 import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
@@ -7,7 +7,7 @@ import type { SolidAt } from '../core/raycast.ts';
 import type { LayoutVehicle } from '../core/schema.ts';
 import type { SkyBounds } from '../core/skylight.ts';
 import type { TerrainRead } from '../core/terrainRead.ts';
-import { projectVehicleParts } from '../core/vehicleProjection.ts';
+import { blockingBoxes, projectVehicleParts } from '../core/vehicleProjection.ts';
 
 export type { LayoutVehicle } from '../core/schema.ts';
 
@@ -36,17 +36,18 @@ export const registerLayoutVehicles = (
 
 /**
  * Each parked vehicle's whole envelope in blocks, as a sky field box, so it shades wherever the layout parks it. A
- * vehicle with no parts blocks nothing and gets no box.
+ * vehicle with no parts blocks nothing and gets no box. The world seed builds each vehicle as the session will.
  */
 export const layoutVehicleSkyBoxes = (
   registry: Registry,
   vehicles: readonly LayoutVehicle[],
   blockSize: number,
+  seed: number,
 ): SkyBounds[] => {
-  const inventory = new Inventory(registry);
+  const inventory = new Inventory(registry, undefined, new BlockEntities(registry, seed));
   registerLayoutVehicles(inventory, vehicles, blockSize);
   return [...inventory.vehicles.records].flatMap(([vehicleId, vehicle]) => {
-    const boxes = projectVehicleParts(registry, vehicleId, vehicle, blockSize).flatMap((part) => part.boxes);
+    const boxes = projectVehicleParts(registry, vehicleId, vehicle, blockSize).flatMap(blockingBoxes);
     if (boxes.length === 0) {
       return [];
     }

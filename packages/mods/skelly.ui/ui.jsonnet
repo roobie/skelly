@@ -62,6 +62,7 @@ local core = import 'ui-core-text.libsonnet';
       someoneOnIt: "Someone's standing on it",
       holdsUp: "Something's resting on it",
       holdsItems: "There's still something in it",
+      cabled: "A cable's plugged into it",
       barricaded: "Something's in the doorway",
       reserved: core.coreMessages.placementReserved,
       fallsOnPlayer: "What's on top would fall on me",

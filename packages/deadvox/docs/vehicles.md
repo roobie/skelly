@@ -8,8 +8,9 @@ read_if:
   - you change the crane truck, its lifting rule or the troop carrier's crew space or stowage
   - you pick a real vehicle as the reference for a new one
   - you change what a fuel tank holds, or fill a parked vehicle's tank
+  - you stow a vessel in a vehicle's load-out, or change how full a stowed vessel comes
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
-  - you change how a vehicle's stowed kit is drawn or where it sits in its slot
+  - you change how a vehicle's stowed kit is drawn, where it sits in its slot, what it blocks or how it is picked
 ---
 
 # Content vehicles
@@ -142,6 +143,17 @@ because items keep no bounds yet. The factory load-out is the game's own, since 
 (`packages/mods/skelly.ground-vehicles/fire-engine.jsonnet`, `fireEngineStowed`), and a slot that will not seat it
 stops the spawn, as required furniture stock does.
 
+A vessel the load-out stows comes as full as a draw from its fitting's spread, so a found vehicle's jerry can holds
+whatever it was left with rather than a factory-full can. Every stowed vessel that leaves its factory holding liquid
+needs a spread, and validation refuses a load-out without one, so no new vehicle gets a full can by forgetting the rule
+(`packages/engine/src/core/vehicleBlueprint.ts`, `stowedFillIssues`). The draw is keyed by the world seed and by the
+vehicle's placement, the fitting and the slot, never by build order, so one world always builds the same load-out and
+adding a fitting shifts no other can (`packages/engine/src/core/fill.ts`, `loadOutFillStreamId`). The drawn level is
+the can's own state from then on, kept by the save like a fill the player pours. A parked vehicle's placement sets what
+its own fittings hold, such as the Holdout 4×4's low tank, and never what its load-out stows: the placement sets the
+vehicle's state, and the kit in its pockets follows the blueprint. A start that needs a known can level puts the can in
+its own kit, whose fill it sets.
+
 Kit in a slot is drawn with its own look, its seat mated to the slot as ports mate
 (`packages/skelly-assets/docs/decisions/0017-stowage-slots.md`), inside its part's posing group, so a part that swings
 or is carried takes its kit with it. A far twin's kit stands at the reflected slot turned half a turn, never reflected,
@@ -157,12 +169,26 @@ kit stowed in the open, such as a spare in its carrier. See `test/stowedKit.test
 
 Kit in a slot weighs where it is seated, with everything it holds at its own mass centre, in the build's mass, centre
 of mass and inertia, because a loaded locker or a stowed spare is real weight out on the body
-(`packages/engine/src/core/stowage.ts`, `stowedMasses`). A stowable item must have model parts, since they are what
+(`packages/engine/src/core/stowage.ts`, `stowedBodies`). A stowable item must have model parts, since they are what
 place its mass in the slot. Mass is read from a build as it stands, so it follows kit stowed or taken out
 (`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`); a blueprint claims none, because its load-out is
 filled when it spawns. A car being driven reads its mass once, when it is taken, until #2391 moves driving out of the
 spike. A tank's liquid, what a fitted container holds outside its slots, a cargo space's contents and the people
 aboard do not count until #2436, since none has a seat to place it by. See `test/stowedMass.test.ts`.
+
+Kit in a slot blocks with its model's baked boxes at that same seat, on every channel its holding part blocks and with
+that part's share, because a spare in an open carrier is as solid as the carrier and obstruction is authored per part
+while kit is cargo. Its boxes travel with its holding part's projection, apart from the part's own, so a swing sweeps
+them and occupancy, a build's bounds, reach, the sky field and removing the part read both
+(`packages/engine/src/core/vehicleProjection.ts`, `blockingBoxes`). A layout keeps clear the ground a parked
+vehicle's factory kit takes up as well as its parts' (`packages/engine/src/core/vehicleProjection.ts`, `parkedBoxes`).
+Kit is picked as itself, by its slot, and a tap on it inspects the build rather than working its holder's opening
+(`packages/engine/src/core/interactionPick.ts`, `nearestVehiclePart`). Stowing or taking out kit is a change of its
+build, recorded in the store's journal, so only that build re-projects (`packages/engine/src/core/vehicleInstances.ts`,
+`restowed`). A pile resting on kit does not settle when the kit alone is taken out until #2551. Kit is not stowed
+where its cells would close on a body standing there, for the reason a part is not shut on one
+(`packages/engine/src/game/session.ts`, `stowingInTheWay`). See `test/stowedKitBlocks.test.ts` and
+`test/vehicleOccupancy.test.ts`.
 
 A fitted container is opened from the inventory's surroundings like a bag in a pile, because what is in reach is one
 list however it got there (`packages/engine/src/core/reach.ts`, `vehicleContainers`). A site `behind` a closure keeps
@@ -304,8 +330,8 @@ mover, because a frame falls between two steps and shows a pose the simulation n
 and the shade box it gives the sky stay at its placement until #322, so a carried build is lit as where it was placed
 and shades that spot.
 
-While it moves, the build blocks no cell and only picking and reach follow it: cell readers are keyed by the store's
-revision, and a revision on every step of a drive would rebuild every one of them on every step. A moving build's
+While it moves, the build blocks no cell and only picking and reach follow it: cell readers rebuild when the cells
+change, and a build that blocked cells while moving would change them, and rebuild every reader, on every step. A moving build's
 collision is therefore its mover's own until the simulation has swept collision (#322). Once it stops it comes to
 stand and blocks the cells of its boxes' bounds, as a turned part does, but only when no body is in those cells: a
 cell that turned solid around a body would trap it, so a build that stopped around one, or was put back where one now

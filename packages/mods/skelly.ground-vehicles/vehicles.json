@@ -3845,11 +3845,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.94999999999999996,
-            "peakSlip": 0.14000000000000001
+            "peakSlip": 0.14000000000000001,
+            "relaxationMetres": 0.29999999999999999
           },
           "longitudinal": {
             "friction": 1.05,
-            "peakSlip": 0.12
+            "peakSlip": 0.12,
+            "relaxationMetres": 0.29999999999999999
           }
         },
         "tyreVoice": {
@@ -4253,6 +4255,9 @@
       "name": "Hatchback front strut",
       "size": [4, 6],
       "vehicle": {
+        "brake": {
+          "torqueNewtonMetres": 950
+        },
         "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -4285,6 +4290,10 @@
         "antiRoll": {
           "dampingNewtonSimSecondsPerMetre": 1000,
           "stiffnessNewtonsPerMetre": 20000
+        },
+        "brake": {
+          "handbrakeNewtonMetres": 2000,
+          "torqueNewtonMetres": 800
         },
         "capabilities": ["structure"],
         "drops": {
@@ -4637,11 +4646,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.69999999999999996,
-            "peakSlip": 0.16
+            "peakSlip": 0.16,
+            "relaxationMetres": 0.45000000000000001
           },
           "longitudinal": {
             "friction": 0.75,
-            "peakSlip": 0.12
+            "peakSlip": 0.12,
+            "relaxationMetres": 0.45000000000000001
           }
         },
         "tyreVoice": {
@@ -4708,6 +4719,9 @@
       "name": "Truck front axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "torqueNewtonMetres": 3900
+        },
         "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -4729,6 +4743,10 @@
       "name": "Truck rear axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "handbrakeNewtonMetres": 2900,
+          "torqueNewtonMetres": 1100
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -5802,6 +5820,10 @@
           "dampingNewtonSimSecondsPerMetre": 1000,
           "stiffnessNewtonsPerMetre": 20000
         },
+        "brake": {
+          "handbrakeNewtonMetres": 3400,
+          "torqueNewtonMetres": 1700
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -6168,6 +6190,9 @@
       "name": "Front strut",
       "size": [4, 6],
       "vehicle": {
+        "brake": {
+          "torqueNewtonMetres": 900
+        },
         "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -7021,6 +7046,10 @@
           "dampingNewtonSimSecondsPerMetre": 1000,
           "stiffnessNewtonsPerMetre": 20000
         },
+        "brake": {
+          "handbrakeNewtonMetres": 2800,
+          "torqueNewtonMetres": 1300
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -7056,11 +7085,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.75,
-            "peakSlip": 0.17999999999999999
+            "peakSlip": 0.17999999999999999,
+            "relaxationMetres": 0.34999999999999998
           },
           "longitudinal": {
             "friction": 0.80000000000000004,
-            "peakSlip": 0.14000000000000001
+            "peakSlip": 0.14000000000000001,
+            "relaxationMetres": 0.34999999999999998
           }
         },
         "tyreVoice": {
@@ -7358,6 +7389,10 @@
       "name": "Portal axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "handbrakeNewtonMetres": 2500,
+          "torqueNewtonMetres": 3600
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -7415,11 +7450,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.75,
-            "peakSlip": 0.17999999999999999
+            "peakSlip": 0.17999999999999999,
+            "relaxationMetres": 0.34999999999999998
           },
           "longitudinal": {
             "friction": 0.80000000000000004,
-            "peakSlip": 0.14000000000000001
+            "peakSlip": 0.14000000000000001,
+            "relaxationMetres": 0.34999999999999998
           }
         },
         "tyreVoice": {
@@ -8758,11 +8795,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.5,
-            "peakSlip": 0.29999999999999999
+            "peakSlip": 0.29999999999999999,
+            "relaxationMetres": 0.45000000000000001
           },
           "longitudinal": {
             "friction": 1,
-            "peakSlip": 0.10000000000000001
+            "peakSlip": 0.10000000000000001,
+            "relaxationMetres": 0.45000000000000001
           }
         }
       },
@@ -8775,6 +8814,10 @@
       "name": "Track drive sprocket",
       "size": [6, 6],
       "vehicle": {
+        "brake": {
+          "handbrakeNewtonMetres": 20000,
+          "torqueNewtonMetres": 32000
+        },
         "capabilities": [],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -8832,11 +8875,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.5,
-            "peakSlip": 0.29999999999999999
+            "peakSlip": 0.29999999999999999,
+            "relaxationMetres": 0.45000000000000001
           },
           "longitudinal": {
             "friction": 1,
-            "peakSlip": 0.10000000000000001
+            "peakSlip": 0.10000000000000001,
+            "relaxationMetres": 0.45000000000000001
           }
         }
       },
@@ -9414,11 +9459,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.75,
-            "peakSlip": 0.17999999999999999
+            "peakSlip": 0.17999999999999999,
+            "relaxationMetres": 0.34999999999999998
           },
           "longitudinal": {
             "friction": 0.80000000000000004,
-            "peakSlip": 0.14000000000000001
+            "peakSlip": 0.14000000000000001,
+            "relaxationMetres": 0.34999999999999998
           }
         },
         "tyreVoice": {
@@ -10606,6 +10653,9 @@
       "name": "Steered axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "torqueNewtonMetres": 11500
+        },
         "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -10627,6 +10677,10 @@
       "name": "Driven axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "handbrakeNewtonMetres": 6000,
+          "torqueNewtonMetres": 4000
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -10663,11 +10717,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.69999999999999996,
-            "peakSlip": 0.16
+            "peakSlip": 0.16,
+            "relaxationMetres": 0.45000000000000001
           },
           "longitudinal": {
             "friction": 0.75,
-            "peakSlip": 0.12
+            "peakSlip": 0.12,
+            "relaxationMetres": 0.45000000000000001
           }
         },
         "tyreVoice": {
@@ -10804,6 +10860,9 @@
       "name": "Heavy steered axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "torqueNewtonMetres": 23000
+        },
         "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -10825,6 +10884,10 @@
       "name": "Heavy drive axle",
       "size": [12, 3],
       "vehicle": {
+        "brake": {
+          "handbrakeNewtonMetres": 16000,
+          "torqueNewtonMetres": 16000
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -11070,11 +11133,13 @@
         "tyre": {
           "lateral": {
             "friction": 0.69999999999999996,
-            "peakSlip": 0.16
+            "peakSlip": 0.16,
+            "relaxationMetres": 0.45000000000000001
           },
           "longitudinal": {
             "friction": 0.75,
-            "peakSlip": 0.12
+            "peakSlip": 0.12,
+            "relaxationMetres": 0.45000000000000001
           }
         },
         "tyreVoice": {

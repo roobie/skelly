@@ -5,6 +5,7 @@ import type { PoweredLight } from '@skelly/engine/internal/core/sitePower.ts';
 import { NOT_LOADED, type TerrainRead } from '@skelly/engine/internal/core/terrainRead.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { Inventory } from '@skelly/engine/inventory';
 import { VehicleOccupancy } from '@skelly/engine/vehicles';
 import { BlockEntities, CHUNK, Chunk, sitePalette, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
@@ -79,7 +80,7 @@ const parkedHatchback = () => {
     origin: [4, 1, 4],
     facing: 'w',
   });
-  const boxes = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize).boxes();
+  const boxes = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize).boxes();
   const low = [0, 1, 2].map((axis) => Math.min(...boxes.map(({ min }) => min[axis]!))) as Vec3;
   const high = [0, 1, 2].map((axis) => Math.max(...boxes.map(({ max }) => max[axis]!))) as Vec3;
   return { vehicles: inventory.vehicles, id, low, high };
@@ -135,7 +136,8 @@ describe('lamp reach', () => {
     const entities = new BlockEntities(fixtureRegistry);
     const door = entities.add({ type: 'memo_door', pos: [-1, 1, 2], size: [1, 3, 2], facing: 'n' })!;
     const window = entities.add({ type: 'memo_window', pos: [2, 1, 0], size: [...windowDef.size], facing: 'n' })!;
-    const { inventory } = createRuntime();
+    // A collection is projected with one registry, so the vehicles stand in this test's registry, not a session's.
+    const inventory = new Inventory(fixtureRegistry);
     const id = inventory.registerVehicle({
       placementKey: 'memo_vehicle',
       blueprint: 'hatchback',
@@ -152,7 +154,7 @@ describe('lamp reach', () => {
     const furnitureOnly = worldLightBlocking(source, fixtureRegistry, entities);
     const light = withLightVehicles(
       furnitureOnly,
-      new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize, 'light'),
+      VehicleOccupancy.of(fixtureRegistry, inventory.vehicles, scale.blockSize, 'light'),
     );
     const makeMemo = (): LightMemo => ({ min: [-2, -2, -2], size: CHUNK + 4, cells: new Uint8Array((CHUNK + 4) ** 3) });
     const check = () => {
@@ -183,7 +185,7 @@ describe('lamp reach', () => {
     ];
     expect(entities.operateWindow(window, 'unlatch', from, [])).toBeUndefined();
     expect(entities.operateWindow(window, 'open', from, [])).toBeUndefined();
-    inventory.vehicles.setOpen(registry, id, opening.id, true);
+    inventory.vehicles.setOpen(fixtureRegistry, id, opening.id, true);
     check();
   });
 
@@ -337,7 +339,7 @@ describe('lamp reach', () => {
     const lid = vehicles
       .get(id)!
       .fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.opening && blocks(item.type))!;
-    const occluders = new VehicleOccupancy(registry, vehicles, scale.blockSize, 'light');
+    const occluders = VehicleOccupancy.of(registry, vehicles, scale.blockSize, 'light');
     const world = new World();
     // The lamp hangs at the vehicle, so its whole reach lies within this box.
     const reach = Math.ceil(TUNING.rangeMetres / scale.blockSize) + 2;
@@ -382,8 +384,8 @@ describe('lamp reach', () => {
 
   it('restarts a lamp’s sight rays when its vehicle owner clears the line of sight outside the lamp’s cube', () => {
     const { vehicles, id, low } = parkedHatchback();
-    const sight = new VehicleOccupancy(registry, vehicles, scale.blockSize, 'sight');
-    const occluders = new VehicleOccupancy(registry, vehicles, scale.blockSize, 'light');
+    const sight = VehicleOccupancy.of(registry, vehicles, scale.blockSize, 'sight');
+    const occluders = VehicleOccupancy.of(registry, vehicles, scale.blockSize, 'light');
     // The sight run farthest along x: the rest of the vehicle lies between it and the camera, never by the lamp.
     const far = sight.boxes().reduce((best, run) => (run.max[0] > best.max[0] ? run : best));
     const [, rowY, rowZ] = far.min;

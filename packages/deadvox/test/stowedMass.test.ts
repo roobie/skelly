@@ -1,6 +1,6 @@
 import { buildRegistry } from '@skelly/engine/content';
 import { massCentre, modelBodyParts } from '@skelly/engine/internal/core/modelMass.ts';
-import { stowedMasses } from '@skelly/engine/internal/core/stowage.ts';
+import { stowedBodies } from '@skelly/engine/internal/core/stowage.ts';
 import { assembledVehicle, type MassBody } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { weightOf } from '@skelly/engine/inventory';
@@ -9,8 +9,7 @@ import type { Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { carModelOf } from '../src/debug/driveSpike/carModel.ts';
 import { baseContentSources } from './baseContentFiles.ts';
-import { registry as base } from './snapshotTestSupport.ts';
-import { far, kitType, near, parkedFixture, registry, slot } from './stowedKitSupport.ts';
+import { far, kitModel, kitType, near, parkedFixture, registry, slot } from './stowedKitSupport.ts';
 
 const kitKg = (item: Parameters<typeof weightOf>[1]) => weightOf(registry, item) / 1000;
 const minus = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -64,7 +63,7 @@ describe('stowed kit mass', () => {
     const at: Vec3 = [0.5, 1.25, -2];
     for (const fittingId of [near.id, far.id]) {
       const { mirror } = fitting(fittingId);
-      const [mass] = stowedMasses(registry, { ...fitting(fittingId), at });
+      const [mass] = stowedBodies(registry, { ...fitting(fittingId), at });
       const seated = seatedPose(registry, {
         owner: 'fixture_rack',
         slot: slot.id,
@@ -102,7 +101,7 @@ describe('stowed kit mass', () => {
   });
 
   it('refuses a stowable item whose model has no parts to place its mass by', () => {
-    const model = base.models.get(base.items.get(kitType)!.model!)!;
+    const model = registry.models.get(kitModel)!;
     const { parts: _parts, ...atom } = model;
     const { issues } = buildRegistry([
       ...baseContentSources(),
@@ -112,7 +111,7 @@ describe('stowed kit mass', () => {
           models: [{ ...atom, id: 'fixture_stowable_atom' }],
           items: [
             {
-              ...base.items.get(kitType)!,
+              ...registry.items.get(kitType)!,
               id: 'fixture_stowable',
               name: 'Fixture stowable',
               model: 'fixture_stowable_atom',

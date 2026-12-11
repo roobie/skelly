@@ -14,6 +14,8 @@ local roughHill(x) = { kind: 'hill', centre: [x, roughZ], radii: [24, 18], rise:
 // Just the tracks and the hills, with a margin for the view to reach past the lanes' ends.
 local bounds = { x0: -40, z0: -80, x1: straightEnd + 40, z1: 80 };
 {
+  // Hidden, so the handbrake look parks on the same grade without a second hill to keep in step.
+  roughHill:: roughHill,
   layouts: [{
     id: 'driveSpike',
     demo: true,

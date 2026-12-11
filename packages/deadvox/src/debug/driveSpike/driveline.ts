@@ -1,3 +1,4 @@
+import type { TractionWorld } from '@skelly/engine/vehicles';
 import type { CarModel } from './carModel.ts';
 import { GRAVITY } from './vehicleFrame.ts';
 
@@ -10,6 +11,13 @@ const RESISTANCE = {
   airDensity: 1.2,
   rollingResistance: 0.015,
 } as const;
+
+/**
+ * What holds every build back on the bench, as the drive's prediction reads it (`tractionOf`).
+ *
+ * @internal Exported for tests, which hold the contact models to the prediction.
+ */
+export const TRACTION_WORLD: TractionWorld = { gravity: GRAVITY, rollingResistance: RESISTANCE.rollingResistance };
 
 /** How a build is held back, as accelerations of the whole car. */
 export interface Driveline {

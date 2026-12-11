@@ -284,7 +284,7 @@ sound borrowed from another item. Air and non-solid terrain cannot receive piles
 need no default. Overlapping vehicle parts need a stable receiver; authored order
 supplies it without a separate priority setting. See `packages/engine/src/core/dropSounds.ts`,
 `checkDropSounds` and `pileDropSound`,
-`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartAt`, and `packages/engine/src/game/audioPresentation.ts`,
+`packages/engine/src/core/vehicleOccupancy.ts`, `VehicleOccupancy.partAt`, and `packages/engine/src/game/audioPresentation.ts`,
 `handlingMoveCompleteCue`. A landing case is voiced only through its sound family: cases land
 on every shot, so a receiver that gives the family no sound stays silent instead of repeating its
 any-item drop, and a case without a family, such as a pump hull, keeps its firearm's own drop
