@@ -1,5 +1,6 @@
 // A stowage slot seats one item by a word it accepts (`packages/skelly-assets/docs/decisions/0017-stowage-slots.md`).
 
+import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type Item, weightOf } from './items.ts';
@@ -95,28 +96,59 @@ export const stowedKit = (registry: Registry, owner: Item): { readonly slot: str
     return slot !== undefined && item ? [{ slot, item }] : [];
   });
 
+/** One item seated in a slot of a fitting, as a body in the vehicle frame. */
+export interface StowedBody extends MassBody {
+  readonly slot: string;
+  readonly item: Item;
+}
+
+/** A fitting where it is built in the vehicle frame, and the part fitted there. */
+type SeatingFitting = Pick<VehicleFitting<Item>, 'at' | 'mirror' | 'item'>;
+
+/** A fitting where it is built, by the type of its part alone, as a blueprint names it. */
+type SeatOwner = Pick<VehicleFitting<Pick<Item, 'type'>>, 'at' | 'mirror' | 'item'>;
+
 /**
- * What a fitting holds in its stowage slots, each item as a mass seated in its slot, in the vehicle frame: the item and
- * everything it holds, at its body's mass centre and spread over its body's boxes, since its contents have no place of
- * their own. Kit is seated as its part stands at rest, as the part's own mass is placed. Content gives every stowable
- * item a body (`content.ts`, `checkItemMass`), so one without throws.
+ * The body parts of an item type's model, and the pose that seats them in slot `slot` of a fitting in the vehicle
+ * frame, the part at rest. Content gives every stowable item a body (`content.ts`, `checkItemMass`), so one without
+ * throws.
  */
-export const stowedMasses = (
+const seatedModel = (registry: Registry, { at, mirror, item: owner }: SeatOwner, slot: string, type: string) => {
+  const model = registry.models.get(registry.items.get(type)?.model ?? '');
+  if (model?.parts === undefined) {
+    throw new Error(`Stowed "${type}" has no model parts to place it by`);
+  }
+  const seated = seatedPose(registry, { owner: owner.type, slot, item: type, mirror: mirror === true });
+  const pose = { ...seated, translation: seated.translation.map((value, axis) => value + at[axis]!) as Vec3 };
+  const body = Object.values(modelBodyParts(model));
+  return { pose, body, collision: body.flatMap(({ collision }) => (collision ?? []).map((box) => poseBox(pose, box))) };
+};
+
+/**
+ * The boxes an item of type `type` would take up seated in slot `slot` of a fitting, in the vehicle frame with the part
+ * at rest, as `stowedBodies` places kit that is there.
+ */
+export const seatedBoxes = (
   registry: Registry,
-  { at, mirror, item: owner }: Pick<VehicleFitting<Item>, 'at' | 'mirror' | 'item'>,
-): MassBody[] =>
-  stowedKit(registry, owner).map(({ slot, item }) => {
-    const model = registry.models.get(registry.items.get(item.type)?.model ?? '');
-    if (model?.parts === undefined) {
-      throw new Error(`Stowed "${item.type}" has no model parts to place its mass by`);
-    }
-    const seated = seatedPose(registry, { owner: owner.type, slot, item: item.type, mirror: mirror === true });
-    const pose = { ...seated, translation: seated.translation.map((value, axis) => value + at[axis]!) as Vec3 };
-    const body = Object.values(modelBodyParts(model));
+  fitting: SeatOwner,
+  { slot, type }: { readonly slot: string; readonly type: string },
+): ModelBox[] => seatedModel(registry, fitting, slot, type).collision;
+
+/**
+ * What a fitting holds in its stowage slots, each item as a body seated in its slot, in the vehicle frame: its body's
+ * boxes, which it blocks and is picked by, and the item and everything it holds as a mass at its body's mass centre and
+ * spread over those boxes, since its contents have no place of their own. Kit is seated as its part stands at rest, as
+ * the part's own body is placed.
+ */
+export const stowedBodies = (registry: Registry, fitting: SeatingFitting): StowedBody[] =>
+  stowedKit(registry, fitting.item).map(({ slot, item }) => {
+    const { pose, body, collision } = seatedModel(registry, fitting, slot, item.type);
     return {
+      slot,
+      item,
       massKg: weightOf(registry, item) / 1000,
       centreOfMass: applyPose(pose, massCentre(body)),
-      collision: body.flatMap(({ collision }) => (collision ?? []).map((box) => poseBox(pose, box))),
+      collision,
     };
   });
 

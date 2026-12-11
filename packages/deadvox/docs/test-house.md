@@ -288,6 +288,11 @@ the hung tools are in view at spawn. Open it with
 `?start-mod=skelly.deadvox.scenario.test-house.fire-engine-kit-look#{debug:true}`. See
 `mods/skelly.deadvox.scenario.test-house.fire-engine-kit-look/layouts.jsonnet`, `layouts`.
 
+The classic 4×4's spare wheel, stowed in the carrier on its tailgate, has one as well: the 4×4 stands in the same lot
+and the tester spawns behind it, facing the spare, which comes out by hand and goes back. Open it with
+`?start-mod=skelly.deadvox.scenario.test-house.classic-4x4-spare-look#{debug:true}`. See
+`mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/layouts.jsonnet`, `layouts`.
+
 The building and its ordinary furnishings stay in normal mode. Shared house power makes
 its lighting part of the same home, and roof access must not cross a vehicle bay. See
 `mods/skelly.deadvox.scenario.test-house/templates-test-house.jsonnet`, `test_house_garage_ladder`.

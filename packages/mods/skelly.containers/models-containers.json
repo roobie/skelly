@@ -115,7 +115,7 @@
       "paintable": ["cloth", "trim"],
       "parts": {
         "hiking_backpack": {
-          "centreOfMass": [0, 0.28711519719316475, -0.0089633552075888516],
+          "centreOfMass": [0, 0.28700332691868607, -0.0094205616621546688],
           "massKg": 1.3999999999999999,
           "node": "hiking_backpack:bag"
         }
@@ -143,12 +143,24 @@
       },
       "parts": {
         "jerry_can": {
-          "centreOfMass": [-0.00027423897337937455, 0.21481420419758526, 9.4139543996277537e-5],
+          "centreOfMass": [-0.00027906133469229747, 0.21471600425329657, 9.3396120091926053e-5],
           "massKg": 4,
           "node": "jerry_can:compound"
         }
       },
-      "roll": 0
+      "roll": 0,
+      "stowage": {
+        "seats": [
+          {
+            "frame": {
+              "normal": [0, -1, 0],
+              "position": [0, -0.0040000000000000001, 0],
+              "up": [0, 0, 1]
+            },
+            "standard": "jerry-can"
+          }
+        ]
+      }
     },
     {
       "drawnBounds": {

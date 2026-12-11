@@ -83,7 +83,7 @@ export class PlayerSeat {
   private readonly options: PlayerSeatOptions;
   private seat: VehicleSeat | undefined;
   /** The seat's place in the vehicle frame, read again whenever the build may have changed. */
-  private place: { readonly at: SeatPlace; readonly version: number } | undefined;
+  private place: { readonly at: SeatPlace; readonly revision: number } | undefined;
 
   constructor(options: PlayerSeatOptions, restored: VehicleSeat | null = null) {
     this.options = options;
@@ -104,7 +104,7 @@ export class PlayerSeat {
       return 'noSeat';
     }
     this.seat = { vehicleId, fittingId: seat.fittingId };
-    this.place = { at: seat, version: vehicles.version };
+    this.place = { at: seat, revision: vehicles.revision };
     this.follow(body);
     return 'seated';
   }
@@ -171,10 +171,10 @@ export class PlayerSeat {
 
   private placeOf(seat: VehicleSeat): SeatPlace | undefined {
     const { registry, vehicles } = this.options;
-    if (this.place?.version !== vehicles.version) {
+    if (this.place?.revision !== vehicles.revision) {
       const vehicle = vehicles.get(seat.vehicleId);
       const at = vehicle && seatPlaceOf(registry, vehicle, seat.fittingId);
-      this.place = at && { at, version: vehicles.version };
+      this.place = at && { at, revision: vehicles.revision };
     }
     return this.place?.at;
   }

@@ -5,11 +5,23 @@ import { baseContentSources } from './baseContentFiles.ts';
 import { registry as base } from './snapshotTestSupport.ts';
 
 // A test-owned rack: a shipped part that opens, and its far twin, given one stowage slot, with an item that seats
-// there stowed in both. Shipped content is only found by what it does, so a case holds whatever the vehicles are.
+// there stowed in both. Shipped content is only found by what it does, so a case holds whatever the vehicles are. The
+// kit holds nothing, since a stowed vessel's load-out also needs a fill spread the rack has no reason to author.
 const seatsOf = (type: string) => base.models.get(base.items.get(type)?.model ?? '')?.stowage?.seats ?? [];
-export const kitType = [...base.items.values()].find(({ id, container }) => !container && seatsOf(id).length > 0)!.id;
-export const kitModel = base.items.get(kitType)!.model!;
-export const seat = seatsOf(kitType)[0]!;
+const shippedKit = base.items.get(
+  [...base.items.values()].find(({ id, container, vessel }) => !(container || vessel) && seatsOf(id).length > 0)!.id,
+)!;
+export const seat = seatsOf(shippedKit.id)[0]!;
+const shippedKitModel = base.models.get(shippedKit.model!)!;
+// The kit is a test-owned copy of a shipped stowable item whose body bakes one box, since kit blocks and is picked by
+// its model's baked boxes and a shipped hand tool may bake none. The box reaches from the seat away from the slot,
+// past the rack, so some cells are the kit's alone.
+export const kitType = 'fixture_kit_item';
+export const kitModel = 'fixture_kit_model';
+const kitBox = {
+  min: seat.frame.position.map((value, axis) => Math.min(value, value - seat.frame.normal[axis]! * 1.2) - 0.2),
+  max: seat.frame.position.map((value, axis) => Math.max(value, value - seat.frame.normal[axis]! * 1.2) + 0.2),
+} as { min: Vec3; max: Vec3 };
 const [shipped, near, far] = [...base.vehicleBlueprints.values()].flatMap((blueprint) =>
   blueprint.fittings.flatMap((fitting) => {
     const twin = blueprint.fittings.find((other) => other.part === fitting.part && other.mirror && !fitting.mirror);
@@ -27,7 +39,7 @@ const rackModel = base.models.get(base.items.get(near.part)!.model!)!;
 export const slot = {
   id: 'fixture_hook',
   accepts: [seat.standard],
-  envelope: { min: [0, -1, -1], max: [1, 1, 1] },
+  envelope: { min: [0, -1, -1] as Vec3, max: [1, 1, 1] as Vec3 },
   frame: { position: [0.25, 0.5, 0.75] as Vec3, normal: [0, 0, 1] as Vec3, up: [0, 1, 0] as Vec3 },
 };
 export const stowedRack = { part: 'fixture_rack', stowed: { [slot.id]: kitType } };
@@ -36,8 +48,18 @@ const built = buildRegistry([
   {
     source: 'stowed-kit-fixture.json',
     data: {
-      models: [{ ...rackModel, id: 'fixture_rack_model', stowage: { slots: [slot] } }],
+      models: [
+        { ...rackModel, id: 'fixture_rack_model', stowage: { slots: [slot] } },
+        {
+          ...shippedKitModel,
+          id: kitModel,
+          parts: Object.fromEntries(
+            Object.entries(shippedKitModel.parts!).map(([name, part]) => [name, { ...part, collision: [kitBox] }]),
+          ),
+        },
+      ],
       items: [
+        { ...shippedKit, id: kitType, name: 'Fixture kit', model: kitModel },
         {
           ...base.items.get(near.part)!,
           id: 'fixture_rack',

@@ -2,7 +2,8 @@ import type { SkyBlocker } from './skylight.ts';
 
 /**
  * Standing vehicles' blocking boxes on one obstruction channel, the blockers that are neither blocks nor standing pieces;
- * `version` is the vehicle collection's revision, so it moves whenever `boxes` may on any channel.
+ * `version` is the occupancy's revision (`vehicleOccupancy.ts`, `VehicleOccupancy.version`), which moves whenever
+ * `boxes` may on any channel.
  */
 export interface VehicleOccluders {
   readonly version: number;

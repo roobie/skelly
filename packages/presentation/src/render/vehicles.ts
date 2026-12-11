@@ -2,6 +2,7 @@ import type { Registry } from '@skelly/engine/content';
 import type { Inventory, Item } from '@skelly/engine/inventory';
 import type { SkyBounds } from '@skelly/engine/sky';
 import {
+  blockingBoxes,
   projectVehicleParts,
   savedClock,
   seatedPose,
@@ -235,7 +236,7 @@ export class VehicleMeshes {
    */
   sync({ vehicles, version }: Pick<Inventory, 'vehicles' | 'version'>, time: number): void {
     if (this.occupied?.vehicles !== vehicles) {
-      this.occupied = { vehicles, light: new VehicleOccupancy(this.registry, vehicles, this.blockSize, 'light') };
+      this.occupied = { vehicles, light: VehicleOccupancy.of(this.registry, vehicles, this.blockSize, 'light') };
     }
     this.modelsLoaded = this.models.version !== this.modelsSeen;
     this.modelsSeen = this.models.version;
@@ -307,7 +308,7 @@ export class VehicleMeshes {
         blocked: (x, y, z) => light.isSolidFor(id, x, y, z),
         own: parts
           .filter((part) => light.shareOf(part) > 0)
-          .flatMap((part) => part.boxes)
+          .flatMap(blockingBoxes)
           .map(({ min, max }) => ({
             min: min.map((value) => value / this.blockSize) as Vec3,
             max: max.map((value) => value / this.blockSize) as Vec3,

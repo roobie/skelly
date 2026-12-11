@@ -1325,6 +1325,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.cell-repair-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.controls-look/pack/manifest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.controls-look/pack/manifest.json"
     },
@@ -2465,6 +2477,10 @@
       "output": "packages/mods/skelly.day-cycle/pack/manifest.json"
     },
     {
+      "source": "packages/mods/skelly.electric-power/assets/manifest.jsonnet",
+      "output": "packages/mods/skelly.electric-power/assets/manifest.json"
+    },
+    {
       "source": "packages/mods/skelly.electric-power/electric-power-furniture.jsonnet",
       "output": "packages/mods/skelly.electric-power/electric-power-furniture.json"
     },
@@ -2475,6 +2491,10 @@
     {
       "source": "packages/mods/skelly.electric-power/electric-power-sounds.jsonnet",
       "output": "packages/mods/skelly.electric-power/electric-power-sounds.json"
+    },
+    {
+      "source": "packages/mods/skelly.electric-power/models-electric-power.jsonnet",
+      "output": "packages/mods/skelly.electric-power/models-electric-power.json"
     },
     {
       "source": "packages/mods/skelly.electric-power/pack/manifest.jsonnet",

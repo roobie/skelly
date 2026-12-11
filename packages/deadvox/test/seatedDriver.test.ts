@@ -73,7 +73,7 @@ const placedExtent = (blueprint: string) => {
     origin: ORIGIN,
     facing: 'n',
   });
-  return extentOf(new VehicleParts(registry, probe.vehicles, blockSize).boxesOf(id));
+  return extentOf(VehicleParts.of(registry, probe.vehicles, blockSize).boxesOf(id));
 };
 
 /** A session on a floor with a `blueprint` build placed, or loaded from `restored` with build `restored.id` in it. */
@@ -129,7 +129,7 @@ const fixture = (
   const id =
     restored?.id ??
     session.inventory.registerVehicle({ blueprint, placementKey: 'seated.driven', origin: ORIGIN, facing: 'n' });
-  const parts = new VehicleParts(registry, vehicles, blockSize);
+  const parts = VehicleParts.of(registry, vehicles, blockSize);
   const run = (frames = SETTLE_FRAMES): void => {
     for (let frame = 0; frame < frames; frame++) {
       session.frame(1 / 60);

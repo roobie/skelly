@@ -6,8 +6,10 @@
 
 import { type Blow, strengthPast } from './blow.ts';
 import { claimed } from './capabilities.ts';
+import { ChangeJournal } from './changeJournal.ts';
+import { boxColumns, ColumnIndex, envelopeColumns } from './columnIndex.ts';
 import type { FurnitureDef, Registry } from './content.ts';
-import { toChunk, type Vec3 } from './coords.ts';
+import { CHUNK, type Vec3 } from './coords.ts';
 import { coreMessage, coreRefusal, type Refusal } from './coreText.ts';
 import { type DestructibleHit, resolveDestructibleHit } from './destructibleHit.ts';
 import { EventQueue } from './events.ts';
@@ -336,7 +338,9 @@ export const boardingFits = (def: FurnitureDef, boarding: BoardingDef): boolean 
   boarding.fits === 'door' ? boardableDoor(def) : def.window !== undefined;
 
 const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
-const columnKey = (cx: number, cz: number) => `${cx},${cz}`;
+/** The columns a piece's cells reach into. */
+const pieceColumns = ({ pos, size }: Pick<BlockEntity, 'pos' | 'size'>) =>
+  envelopeColumns({ x0: pos[0], z0: pos[2], x1: pos[0] + size[0], z1: pos[2] + size[2] });
 
 /** Everything a piece's drawn look and blocking cells follow from, so a view can skip pieces that didn't change. */
 export const poseKey = (entity: BlockEntity, wear = 0): string =>
@@ -445,7 +449,7 @@ export class BlockEntities {
    */
   private readonly uids = new Map<number, BlockEntity>();
   /** Each standing piece under every world column its cells reach into. */
-  private readonly columns = new Map<string, Set<BlockEntity>>();
+  private columns = new ColumnIndex<BlockEntity>([], pieceColumns);
   /** Each piece's place in `byOrigin`, so a by-column lookup lists pieces in the order `all` does. */
   private readonly sequence = new Map<BlockEntity, number>();
   private sequenced = 0;
@@ -457,13 +461,9 @@ export class BlockEntities {
   private readonly windowLightCells = new Set<string>();
   /** Derived, never saved: the standing windows under each world column, so `windowNear` need not scan cells. */
   private windowIndexAt = -1;
-  private readonly windowColumns = new Map<string, BlockEntity[]>();
-  /**
-   * Derived, never saved: the piece each `standing` step after `journalFrom` changed, oldest first, so a view can
-   * redraw only those (`standingChangesSince`).
-   */
-  private readonly journal: BlockEntity[] = [];
-  private journalFrom = 0;
+  private windowColumns = new ColumnIndex<BlockEntity>([], pieceColumns);
+  /** The piece each `standing` step changed, so a view can redraw only those (`standingChangesSince`). */
+  private readonly journal = new ChangeJournal<BlockEntity>();
   /** Gravity moves the view has not consumed; derived and deliberately absent from saves. */
   readonly falls = new EventQueue<FallRecord>();
   /** Goes up on every change, so views know when to redraw. */
@@ -495,7 +495,7 @@ export class BlockEntities {
    * lock leaves it, so collision and sky light don't rebuild for what can't change them.
    */
   get standing(): number {
-    return this.journalFrom + this.journal.length;
+    return this.journal.stamp;
   }
 
   /**
@@ -504,9 +504,7 @@ export class BlockEntities {
    * look at every piece.
    */
   standingChangesSince(standing: number): readonly BlockEntity[] | undefined {
-    return standing < this.journalFrom || standing > this.standing
-      ? undefined
-      : this.journal.slice(standing - this.journalFrom);
+    return this.journal.since(standing);
   }
 
   /**
@@ -560,15 +558,7 @@ export class BlockEntities {
    * `all` lists them. Columns are coarse, so callers still test each piece's own box.
    */
   near(low: Readonly<Vec3>, high: Readonly<Vec3>): BlockEntity[] {
-    const found = new Set<BlockEntity>();
-    for (let cx = toChunk(Math.floor(low[0])); cx <= toChunk(Math.floor(high[0])); cx++) {
-      for (let cz = toChunk(Math.floor(low[2])); cz <= toChunk(Math.floor(high[2])); cz++) {
-        for (const entity of this.columns.get(columnKey(cx, cz)) ?? []) {
-          found.add(entity);
-        }
-      }
-    }
-    return this.listed(found);
+    return this.listed(new Set(this.columns.across(boxColumns(low, high, CHUNK))));
   }
 
   /** Live pieces in the order `all` lists them. */
@@ -666,8 +656,7 @@ export class BlockEntities {
     // A restored count could repeat one a view cached for another state, and the view would keep the stale state.
     this.version = Math.max(this.version, restored.version) + 1;
     // Every piece is new, so the journal restarts past every step a view could have drawn.
-    this.journalFrom = this.standing + 1;
-    this.journal.length = 0;
+    this.journal.restart();
   }
 
   static restoreState(registry: Registry, state: BlockEntitiesState): BlockEntities {
@@ -694,15 +683,15 @@ export class BlockEntities {
 
   private reindex(): void {
     this.uids.clear();
-    this.columns.clear();
     this.sequence.clear();
     this.held = undefined;
     for (const entity of this.byOrigin.values()) {
       this.track(entity);
-      if (!entity.carried) {
-        this.index(entity, true);
-      }
     }
+    this.columns = new ColumnIndex(
+      [...this.byOrigin.values()].filter(({ carried }) => !carried),
+      pieceColumns,
+    );
   }
 
   private track(entity: BlockEntity): void {
@@ -724,26 +713,14 @@ export class BlockEntities {
 
   /** Records a change to a piece's cells, pose or blocking: a `standing` step. */
   private standingChanged(entity: BlockEntity): void {
-    this.journal.push(entity);
-    if (this.journal.length > this.byOrigin.size) {
-      // Past one step per piece, replaying the journal costs a reader more than looking at every piece.
-      const dropped = Math.ceil(this.journal.length / 2);
-      this.journal.splice(0, dropped);
-      this.journalFrom += dropped;
-    }
+    this.journal.record(entity, this.byOrigin.size);
   }
 
   private index(entity: BlockEntity, filled: boolean): void {
-    for (let cx = toChunk(entity.pos[0]); cx <= toChunk(entity.pos[0] + entity.size[0] - 1); cx++) {
-      for (let cz = toChunk(entity.pos[2]); cz <= toChunk(entity.pos[2] + entity.size[2] - 1); cz++) {
-        const column = columnKey(cx, cz);
-        const pieces = this.columns.get(column);
-        if (filled) {
-          (pieces ?? this.columns.set(column, new Set()).get(column)!).add(entity);
-        } else if (pieces?.delete(entity) && pieces.size === 0) {
-          this.columns.delete(column);
-        }
-      }
+    if (filled) {
+      this.columns.put(entity);
+    } else {
+      this.columns.remove(entity);
     }
   }
 
@@ -1416,31 +1393,20 @@ export class BlockEntities {
     if (this.windowIndexAt !== this.standing) {
       this.rebuildWindowColumns();
     }
-    for (let cx = toChunk(Math.floor(low[0] - margin)); cx <= toChunk(Math.floor(high[0] + margin)); cx++) {
-      for (let cz = toChunk(Math.floor(low[2] - margin)); cz <= toChunk(Math.floor(high[2] + margin)); cz++) {
-        for (const entity of this.windowColumns.get(columnKey(cx, cz)) ?? []) {
-          if (this.windowOverlaps(entity, low, high, margin)) {
-            return true;
-          }
-        }
+    const grown = (point: Readonly<Vec3>, by: number) => point.map((value) => value + by) as Vec3;
+    for (const entity of this.windowColumns.across(boxColumns(grown(low, -margin), grown(high, margin), CHUNK))) {
+      if (this.windowOverlaps(entity, low, high, margin)) {
+        return true;
       }
     }
     return false;
   }
 
   private rebuildWindowColumns(): void {
-    this.windowColumns.clear();
-    for (const entity of this.all) {
-      if (!entity.window) {
-        continue;
-      }
-      for (let cx = toChunk(entity.pos[0]); cx <= toChunk(entity.pos[0] + entity.size[0] - 1); cx++) {
-        for (let cz = toChunk(entity.pos[2]); cz <= toChunk(entity.pos[2] + entity.size[2] - 1); cz++) {
-          const column = columnKey(cx, cz);
-          (this.windowColumns.get(column) ?? this.windowColumns.set(column, []).get(column)!).push(entity);
-        }
-      }
-    }
+    this.windowColumns = new ColumnIndex(
+      [...this.all].filter(({ window }) => window),
+      pieceColumns,
+    );
     this.windowIndexAt = this.standing;
   }
 

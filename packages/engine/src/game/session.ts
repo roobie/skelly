@@ -37,6 +37,7 @@ import {
   type BashOutcome,
   BlockEntities,
   type BlockEntity,
+  bodyInTheWay,
   boxIntersectsBody,
   searchTime,
 } from '../core/blockEntities.ts';
@@ -134,7 +135,14 @@ import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
 import { freshDropTarget } from '../core/options.ts';
-import { type Body, bodyOverlapsTerrain, CONTACT_SKIN, type PhysicsParams, stepBody } from '../core/physics.ts';
+import {
+  type Body,
+  bodyOverlapsBlock,
+  bodyOverlapsTerrain,
+  CONTACT_SKIN,
+  type PhysicsParams,
+  stepBody,
+} from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
 import {
@@ -194,9 +202,10 @@ import { applyPersonalStartState, applyStartState } from '../core/startState.ts'
 import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
 import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
 import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
+import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
-import { VehicleOccupancy } from '../core/vehicleProjection.ts';
+import { seatedKitCells } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
 import { seatDoorOf } from '../core/vehicleSeat.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
@@ -1037,9 +1046,9 @@ export const createSession = (options: SessionOptions) => {
       })
     : new Inventory(registry, undefined, newGameEntities(options), character);
   options.registerVehicles?.(inventory);
-  const vehicleOccupancy = new VehicleOccupancy(registry, inventory.vehicles, s);
-  const vehicleSight = new VehicleOccupancy(registry, inventory.vehicles, s, 'sight');
-  const vehicleLight = new VehicleOccupancy(registry, inventory.vehicles, s, 'light');
+  const vehicleOccupancy = VehicleOccupancy.of(registry, inventory.vehicles, s);
+  const vehicleSight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'sight');
+  const vehicleLight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'light');
   physicalSolid = (x, y, z) => isSolid(x, y, z) || vehicleOccupancy.isSolid(x, y, z);
   // Everything that touches the ground meets its slopes; grid systems stay on its blocks.
   const ground = new RampGround(world, registry.blocks);
@@ -1134,12 +1143,12 @@ export const createSession = (options: SessionOptions) => {
       isSolidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) =>
         isSolid(x, y, z) || vehicleOccupancy.isSolidExcept(vehicleId, x, y, z),
       get version() {
-        return world.version + inventory.vehicles.version;
+        return world.version + vehicleOccupancy.version;
       },
     },
   };
-  const vehicleParts = new VehicleParts(registry, inventory.vehicles, s);
-  const reach = bindReach(reachPlayer, vehicleParts);
+  const vehicleParts = VehicleParts.of(registry, inventory.vehicles, s);
+  const reach = bindReach(reachPlayer);
   const playerSeat = new PlayerSeat(
     {
       registry,
@@ -2646,6 +2655,20 @@ export const createSession = (options: SessionOptions) => {
   const standingActorBodies = (): Body[] =>
     [...actorStore.entries()].filter(([, actor]) => !actor.incapacitated).map(([, actor]) => actor.body);
 
+  inventory.stowingInTheWay = ({ vehicleId, ...seating }) => {
+    // A build that does not stand blocks nothing, so its kit can trap no one.
+    if (!inventory.vehicles.stands(vehicleId)) {
+      return;
+    }
+    const cells = seatedKitCells(registry, inventory.vehicles, s, { vehicleId, ...seating });
+    const blocker = bodyInTheWay(
+      (standing) => cells.some((cell) => bodyOverlapsBlock(standing, cell)),
+      bodyAmongBodies(),
+      standingActorBodies(),
+    );
+    return blocker && actionText(registry).vehicleParts.inTheWay[blocker];
+  };
+
   sim.scheduler.register({
     id: 'vehicle-standing',
     rate: PHYSICS_RATE,
@@ -3079,7 +3102,7 @@ export const createSession = (options: SessionOptions) => {
         aiming ? aim.frame.pitch : 0,
         loweredPitchRadians,
       ],
-      spaceKey: [...body.pos, world.version, entities.version, inventory.vehicles.version],
+      spaceKey: [...body.pos, world.version, entities.version, vehicleOccupancy.version],
       offset: body.pos,
       amount,
       rollRadians: leanFrame(amount, Player.lean).rollRadians,

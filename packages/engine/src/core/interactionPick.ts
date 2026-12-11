@@ -1,3 +1,4 @@
+import type { ModelBox } from '@skelly/thing-core/schema';
 import type { BlockEntity } from './blockEntities.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityId } from './entities.ts';
@@ -28,6 +29,8 @@ export type InteractionTarget =
       readonly kind: 'vehicle';
       readonly vehicleId: number;
       readonly fittingId: string;
+      /** The stowage slot of `fittingId` whose kit is picked; absent when the part itself is. */
+      readonly slot?: string;
       readonly distanceBlocks: number;
     };
 
@@ -64,10 +67,11 @@ interface InteractionPickOptions extends FurniturePickOptions {
     readonly body: Pick<Body, 'pos' | 'halfWidth' | 'height'>;
   }>;
   /**
-   * Occupied vehicle parts, picked by their own boxes. When given, `isSolid` and `isOpaque` must leave vehicle
-   * cells out: the cells round each box outward, so they would hide the part behind its own rasterized cells.
+   * Occupied vehicle parts, each picked by its own boxes and its stowed kit by the kit's. When given, `isSolid` and
+   * `isOpaque` must leave vehicle cells out: the cells round each box outward, so they would hide the part behind its
+   * own rasterized cells.
    */
-  readonly vehicleParts?: Iterable<Pick<VehiclePartProjection, 'vehicleId' | 'fittingId' | 'boxes'>>;
+  readonly vehicleParts?: Iterable<Pick<VehiclePartProjection, 'vehicleId' | 'fittingId' | 'boxes' | 'stowed'>>;
 }
 
 const rayBoxDistance = ({ origin, direction, low, high, maxDistance }: RayBox): number | undefined => {
@@ -256,7 +260,7 @@ const nearestVehiclePart = (
   direction: Vec3,
 ): Extract<InteractionTarget, { kind: 'vehicle' }> | undefined => {
   let nearest: Extract<InteractionTarget, { kind: 'vehicle' }> | undefined;
-  for (const { vehicleId, fittingId, boxes } of options.vehicleParts ?? []) {
+  const consider = (boxes: Iterable<ModelBox>, target: Omit<NonNullable<typeof nearest>, 'distanceBlocks'>) => {
     for (const { min, max } of boxes) {
       const distanceBlocks = rayBoxDistance({
         origin: options.origin,
@@ -266,8 +270,14 @@ const nearestVehiclePart = (
         maxDistance: options.maxDistance,
       });
       if (distanceBlocks !== undefined && (!nearest || distanceBlocks < nearest.distanceBlocks)) {
-        nearest = { kind: 'vehicle', vehicleId, fittingId, distanceBlocks };
+        nearest = { ...target, distanceBlocks };
       }
+    }
+  };
+  for (const { vehicleId, fittingId, boxes, stowed } of options.vehicleParts ?? []) {
+    consider(boxes, { kind: 'vehicle', vehicleId, fittingId });
+    for (const { slot, boxes: kit } of stowed) {
+      consider(kit, { kind: 'vehicle', vehicleId, fittingId, slot });
     }
   }
   return nearest;

@@ -449,7 +449,7 @@ export interface ActorSystemOptions {
    */
   watchChunks?: (changed: (cx: number, cy: number, cz: number) => void) => () => void;
   /**
-   * The vehicles' solid boxes on the physical channel (`src/core/vehicleProjection.ts`, `VehicleOccupancy`), read
+   * The vehicles' solid boxes on the physical channel (`src/core/vehicleOccupancy.ts`, `VehicleOccupancy`), read
    * through the occluder cursor the light caches share, so vehicle obstruction ends a wait only where it changed
    * (#1957).
    */

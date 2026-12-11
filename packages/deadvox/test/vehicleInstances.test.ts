@@ -238,10 +238,10 @@ describe('production vehicle ownership', () => {
     const { fittings } = inventory.vehicles.get(id)!;
     const moving = fittings.find(opens)!;
     const still = fittings.find((fitting) => !opens(fitting))!;
-    const { version } = inventory.vehicles;
+    const { revision } = inventory.vehicles;
 
     inventory.vehicles.setOpen(registry, id, moving.id, true);
-    expect(inventory.vehicles.version).toBeGreaterThan(version);
+    expect(inventory.vehicles.revision).toBeGreaterThan(revision);
     expect(() => inventory.vehicles.setOpen(registry, id, still.id, true)).toThrow();
 
     const before = capture(runtime);

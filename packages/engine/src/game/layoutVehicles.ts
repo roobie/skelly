@@ -7,7 +7,7 @@ import type { SolidAt } from '../core/raycast.ts';
 import type { LayoutVehicle } from '../core/schema.ts';
 import type { SkyBounds } from '../core/skylight.ts';
 import type { TerrainRead } from '../core/terrainRead.ts';
-import { projectVehicleParts } from '../core/vehicleProjection.ts';
+import { blockingBoxes, projectVehicleParts } from '../core/vehicleProjection.ts';
 
 export type { LayoutVehicle } from '../core/schema.ts';
 
@@ -47,7 +47,7 @@ export const layoutVehicleSkyBoxes = (
   const inventory = new Inventory(registry, undefined, new BlockEntities(registry, seed));
   registerLayoutVehicles(inventory, vehicles, blockSize);
   return [...inventory.vehicles.records].flatMap(([vehicleId, vehicle]) => {
-    const boxes = projectVehicleParts(registry, vehicleId, vehicle, blockSize).flatMap((part) => part.boxes);
+    const boxes = projectVehicleParts(registry, vehicleId, vehicle, blockSize).flatMap(blockingBoxes);
     if (boxes.length === 0) {
       return [];
     }
