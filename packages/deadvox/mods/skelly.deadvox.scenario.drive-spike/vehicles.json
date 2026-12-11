@@ -976,7 +976,10 @@
           "at": [0, 1.2, -2.0700000000000003],
           "finish": "paint-sand",
           "id": "spare_wheel",
-          "part": "spare_wheel_carrier",
+          "part": "spare_wheel_carrier_265_75r16",
+          "stowed": {
+            "wheel": "wheel_265_75r16"
+          },
           "supportedBy": ["tailgate"]
         },
         {
@@ -2101,7 +2104,10 @@
           "at": [0, 1.2, -2.0700000000000003],
           "finish": "paint-sand",
           "id": "spare_wheel",
-          "part": "spare_wheel_carrier",
+          "part": "spare_wheel_carrier_265_75r16",
+          "stowed": {
+            "wheel": "wheel_265_75r16"
+          },
           "supportedBy": ["tailgate"]
         },
         {
@@ -2477,7 +2483,10 @@
           "at": [0, 1.2, -2.0700000000000003],
           "finish": "paint-sand",
           "id": "spare_wheel",
-          "part": "spare_wheel_carrier",
+          "part": "spare_wheel_carrier_265_75r16",
+          "stowed": {
+            "wheel": "wheel_265_75r16"
+          },
           "supportedBy": ["tailgate"]
         },
         {
