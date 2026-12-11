@@ -5,7 +5,7 @@ import { coreMessage } from './coreText.ts';
 import { planVehicleRemovalPiles } from './furnitureMove.ts';
 import type { Inventory, VehicleTransfer } from './inventory.ts';
 import { VehicleOccupancy } from './vehicleOccupancy.ts';
-import { projectBuild } from './vehicleProjection.ts';
+import { blockingBoxes, projectBuild } from './vehicleProjection.ts';
 
 interface RemovalContext {
   readonly terrain: CanonicalTerrain;
@@ -34,7 +34,8 @@ const attemptRemoval = (context: RemovalContext, request: VehicleTransfer): stri
   const part = projectBuild(inventory.registry, inventory.vehicles, blockSize, request.vehicleId).find(
     (entry) => entry.fittingId === request.fittingId,
   )!;
-  const boxes = part.boxes.map(({ min, max }) => {
+  // The kit leaves with its part, so piles resting on either may fall.
+  const boxes = blockingBoxes(part).map(({ min, max }) => {
     const pos = min.map((value) => Math.floor(value / blockSize)) as Vec3;
     const size = max.map((value, axis) => Math.ceil(value / blockSize) - pos[axis]!) as Vec3;
     if (supply.read({ x0: pos[0], x1: pos[0] + size[0], z0: pos[2], z1: pos[2] + size[2] })) {

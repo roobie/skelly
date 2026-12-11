@@ -3,7 +3,12 @@ import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionP
 import { bodyOverlapsBlock } from '@skelly/engine/internal/core/physics.ts';
 import { traceShot } from '@skelly/engine/internal/core/shotTrace.ts';
 import { type VehicleObstructionChannel, VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
-import { cellsOfBox, projectBuild, seatedKitCells } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import {
+  cellsOfBox,
+  parkedBoxes,
+  projectBuild,
+  seatedKitCells,
+} from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { blockingBoxes, VehicleParts } from '@skelly/engine/vehicles';
 import { BlockEntities, bodyOverlapsTerrain, CHUNK, type Vec3, World, worldSolid } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
@@ -100,6 +105,21 @@ describe('stowed kit blocks and is picked', () => {
       expect(occupancy.isSolid(...cell)).toBe(false);
     }
     expect(pick() ?? {}).not.toMatchObject({ fittingId: near.id, slot: slot.id });
+  });
+
+  it('is in the ground a layout keeps clear for the parked build that comes with it', () => {
+    const origin: Vec3 = [3, 7, -2];
+    const { inventory, id } = parkedFixture(origin);
+    const parked = cellsOf(
+      parkedBoxes(registry, {
+        blueprint: 'fixture_kit',
+        position: origin.map((value) => value * BLOCK) as Vec3,
+        facing: 'e',
+      }),
+    );
+    const blocked = [...cellsOf(projectBuild(registry, inventory.vehicles, BLOCK, id).flatMap(blockingBoxes)).keys()];
+    expect(blocked.length).toBeGreaterThan(0);
+    expect(blocked.filter((cell) => !parked.has(cell))).toEqual([]);
   });
 
   it('is not stowed onto the player standing where it would block, and is once the player has stepped clear', () => {

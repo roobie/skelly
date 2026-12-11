@@ -105,12 +105,15 @@ export interface StowedBody extends MassBody {
 /** A fitting where it is built in the vehicle frame, and the part fitted there. */
 type SeatingFitting = Pick<VehicleFitting<Item>, 'at' | 'mirror' | 'item'>;
 
+/** A fitting where it is built, by the type of its part alone, as a blueprint names it. */
+type SeatOwner = Pick<VehicleFitting<Pick<Item, 'type'>>, 'at' | 'mirror' | 'item'>;
+
 /**
  * The body parts of an item type's model, and the pose that seats them in slot `slot` of a fitting in the vehicle
  * frame, the part at rest. Content gives every stowable item a body (`content.ts`, `checkItemMass`), so one without
  * throws.
  */
-const seatedModel = (registry: Registry, { at, mirror, item: owner }: SeatingFitting, slot: string, type: string) => {
+const seatedModel = (registry: Registry, { at, mirror, item: owner }: SeatOwner, slot: string, type: string) => {
   const model = registry.models.get(registry.items.get(type)?.model ?? '');
   if (model?.parts === undefined) {
     throw new Error(`Stowed "${type}" has no model parts to place it by`);
@@ -127,7 +130,7 @@ const seatedModel = (registry: Registry, { at, mirror, item: owner }: SeatingFit
  */
 export const seatedBoxes = (
   registry: Registry,
-  fitting: SeatingFitting,
+  fitting: SeatOwner,
   { slot, type }: { readonly slot: string; readonly type: string },
 ): ModelBox[] => seatedModel(registry, fitting, slot, type).collision;
 

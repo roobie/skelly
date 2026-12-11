@@ -38,7 +38,7 @@ const rackModel = base.models.get(base.items.get(near.part)!.model!)!;
 export const slot = {
   id: 'fixture_hook',
   accepts: [seat.standard],
-  envelope: { min: [0, -1, -1], max: [1, 1, 1] },
+  envelope: { min: [0, -1, -1] as Vec3, max: [1, 1, 1] as Vec3 },
   frame: { position: [0.25, 0.5, 0.75] as Vec3, normal: [0, 0, 1] as Vec3, up: [0, 1, 0] as Vec3 },
 };
 export const stowedRack = { part: 'fixture_rack', stowed: { [slot.id]: kitType } };

@@ -102,18 +102,27 @@ interface Parked {
   readonly facing: VehicleInstance['facing'];
 }
 
-/** A blueprint's collision boxes parked at `position` with `facing`, in world metres, turned as a placed build's are. */
+/**
+ * A blueprint's collision boxes parked at `position` with `facing`, in world metres, turned as a placed build's are: its
+ * parts' and the kit it is built with, since that kit blocks as the build will (`blockingBoxes`).
+ */
 export const parkedBoxes = (registry: Registry, { blueprint, position, facing }: Parked): ModelBox[] => {
   const yaw = yawForFacing(facing);
-  return loadVehicleBlueprint(registry, blueprint).fittings.flatMap(({ collision }) =>
-    collision.map((box) =>
+  const kit = registry.vehicleBlueprints
+    .get(blueprint)!
+    .fittings.flatMap(({ at, mirror, part, stowed = {} }) =>
+      Object.entries(stowed).flatMap(([slot, type]) =>
+        seatedBoxes(registry, { at, mirror, item: { type: part } }, { slot, type }),
+      ),
+    );
+  return [...loadVehicleBlueprint(registry, blueprint).fittings.flatMap(({ collision }) => collision), ...kit].map(
+    (box) =>
       boundsOf(
         boxCorners(box).map((corner): Vec3 => {
           const [x, z] = turned(yaw, corner);
           return [position[0] + x, position[1] + corner[1], position[2] + z];
         }),
       ),
-    ),
   );
 };
 
