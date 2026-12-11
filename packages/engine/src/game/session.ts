@@ -2638,7 +2638,7 @@ export const createSession = (options: SessionOptions) => {
             actors: actorSystem,
           });
         }
-        inventory.rotDeadBodies(time, placeActorDrop);
+        inventory.rotDeadBodies(time, (cell) => actorReady(cell[0], cell[2]), placeActorDrop);
         actorSystem.tickActive(dt, time, heldItemUids());
       } finally {
         actorTickPlayerSense = undefined;

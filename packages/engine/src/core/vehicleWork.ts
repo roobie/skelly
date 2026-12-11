@@ -71,6 +71,7 @@ const reachableSource = (inventory: Inventory, location: Location): boolean => {
     case 'actorWorn':
     case 'actorCarry':
     case 'buried':
+    case 'pendingPile':
     case 'slot':
     case 'work':
     case 'pieceWork':

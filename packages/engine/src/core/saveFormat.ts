@@ -193,7 +193,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 92;
+export const SAVE_SCHEMA_VERSION = 94;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -654,6 +654,7 @@ const inventoryCore = obj({
       carry: arr(lazy(() => itemSchema)),
     }),
   ),
+  pendingPiles: arr(obj({ cell: tuple(safeInt, safeInt, safeInt), items: arr(lazy(() => itemSchema)) })),
   hands: obj({ right: opt(lazy(() => itemSchema)), left: opt(lazy(() => itemSchema)) }),
   worn: record(
     lazy(() => itemSchema),
@@ -1621,6 +1622,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
         nextDeadBodyId: savedInventory.nextDeadBodyId,
         deadBodies: savedInventory.deadBodies,
         deadBodyOrigins: savedInventory.deadBodyOrigins,
+        pendingPiles: savedInventory.pendingPiles,
         hands: savedInventory.hands,
         worn: savedInventory.worn,
         looted: savedInventory.looted,
