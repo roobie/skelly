@@ -422,7 +422,8 @@ const benchOf = (build: TractionBuild, world: TractionWorld): Bench => {
   const bandOf = wheels.map((_, index) => bands.find((members) => members.includes(index)));
   /**
    * Per-wheel `values` with each band's summed onto its first wheel and none left on the others, so a band pushes,
-   * grips and spins up as the one wheel it turns as.
+   * grips and spins up as the one wheel it turns as. It holds because a track's sprocket drives its whole band, so
+   * every wheel of a band is on one leg and one coupled shaft.
    */
   const pooled = (values: readonly number[]): number[] =>
     values.map((value, index) => {
