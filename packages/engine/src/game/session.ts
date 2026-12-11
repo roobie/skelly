@@ -2504,30 +2504,39 @@ export const createSession = (options: SessionOptions) => {
       use(ladderHold.refusal(offSide(character)), controls.useOff);
     }
   };
-  /** Where an explosive goes off, in blocks: its pile, its standing furniture, or the player carrying it or its piece. */
+  /**
+   * Where an explosive goes off, in blocks: its pile, its dead body or waiting kit, its standing furniture, or the
+   * player carrying it or its piece.
+   */
   const detonationPoint = (item: Item): Vec3 | undefined => {
     let location = inventory.locate(item);
     while (location?.kind === 'pocket' || location?.kind === 'slot' || location?.kind === 'work') {
       location = inventory.locate(location.owner);
     }
-    if (location?.kind === 'buried') {
-      return location.cell.map((value) => value + 0.5) as Vec3;
+    return location && rootDetonationPoint(location);
+  };
+  const rootDetonationPoint = (location: Location): Vec3 => {
+    switch (location.kind) {
+      case 'buried':
+      case 'pendingPile':
+        return location.cell.map((value) => value + 0.5) as Vec3;
+      case 'bodyWorn':
+      case 'bodyCarry':
+        return bodyCentre(inventory.deadBodies.get(location.bodyId)!.body);
+      case 'pile': {
+        const [x, y, z] = location.pile.pos;
+        return [x + 0.5, y + 0.25, z + 0.5];
+      }
+      case 'furniture':
+      case 'pieceWork':
+      case 'housing':
+      case 'cable': {
+        const [x, y, z] = location.entity.pos;
+        return location.entity.carried ? bodyCentre(body) : [x + 0.5, y + 0.5, z + 0.5];
+      }
+      default:
+        return bodyCentre(body);
     }
-    if (location?.kind === 'pile') {
-      const [x, y, z] = location.pile.pos;
-      return [x + 0.5, y + 0.25, z + 0.5];
-    }
-    if (
-      (location?.kind === 'furniture' ||
-        location?.kind === 'pieceWork' ||
-        location?.kind === 'housing' ||
-        location?.kind === 'cable') &&
-      !location.entity.carried
-    ) {
-      const [x, y, z] = location.entity.pos;
-      return [x + 0.5, y + 0.5, z + 0.5];
-    }
-    return location ? bodyCentre(body) : undefined;
   };
   const explosiveTerrainTargets = (at: Vec3, spec: ExplosiveSpec, directions: readonly Vec3[]) => {
     const cells = [...blastCells({ origin: at, blast: spec.blast, blockSize: s, isSolid: apertureTerrain })].map(

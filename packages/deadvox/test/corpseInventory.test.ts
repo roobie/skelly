@@ -9,7 +9,7 @@ import { createSession, IDLE } from '@skelly/engine/session';
 import { ACTIVE_ACTOR_RATE } from '@skelly/engine/sim';
 import { makeScale, type Vec3, World } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 
@@ -224,6 +224,25 @@ describe('saved corpse ownership', () => {
       const items = [...run.inventory.items()];
       expect(new Set(items.map(({ item: node }) => node.uid)).size).toBe(items.length);
     }
+  });
+
+  it('a lit grenade in kit waiting for its area explodes at the body’s cell, not at the player', () => {
+    const session = makeRotSession(undefined, () => false, { rotSimSeconds: simSeconds(0.5) });
+    const { record, item } = setup(session.inventory, floorSpec);
+    const cell = record.body.pos.map(Math.floor) as Vec3;
+    session.inventory.markDeadBodySearched(record.id);
+    const grenade = session.inventory.create('frag_grenade');
+    expect(session.inventory.add(grenade, { kind: 'hand', side: 'right' })).toBe(true);
+    session.fuses.togglePin(grenade);
+    expect(session.inventory.move(grenade, { kind: 'pocket', owner: item, pocket: 0 }).ok).toBe(true);
+    const detonate = vi.spyOn(session.actors, 'detonate');
+    const fuse = registry.items.get('frag_grenade')!.explosive!.fuseSimSeconds;
+    session.frame(record.rotAtSimTimestamp + 1 / ACTIVE_ACTOR_RATE);
+    expect(session.inventory.deadBodies.has(record.id)).toBe(false);
+    expect(detonate).not.toHaveBeenCalled();
+    session.frame(fuse);
+    expect(detonate).toHaveBeenCalledOnce();
+    expect(detonate.mock.calls[0]![0].fragments.origin).toEqual(cell.map((value) => value + 0.5));
   });
 
   it('kit that still finds no room when its area loads is deleted then, leaving the blocking piles as they were', () => {
