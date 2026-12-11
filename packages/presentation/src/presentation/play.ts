@@ -138,7 +138,7 @@ import {
   type Refusal,
   refusalText,
 } from '@skelly/engine/text';
-import { fittedOpening, projectedPiece, vehicleName } from '@skelly/engine/vehicles';
+import { driverSeatOf, fittedOpening, projectedPiece, vehicleName } from '@skelly/engine/vehicles';
 import {
   type BlockEntity,
   boardingFits,
@@ -1037,12 +1037,29 @@ const startPlayWith = (
     heldRadialEntries(survival.availableItemActions(item), screenText.actionMenu.treat, actionMenuTuning.directions);
   const emoteMenuEntries = (): RadialAction[] =>
     emoteRadialEntries(router.emotes, screenText.emote, actionMenuTuning.directions);
+  /**
+   * A vehicle part's held actions besides its tap's: a driver's seat's is getting in. Only the debug drive spike drives
+   * a seated player or gets them out until #2402, so a page without it offers no seat.
+   */
+  const vehicleMenuEntries = ({
+    vehicleId,
+    fittingId,
+    slot,
+  }: Extract<InteractionTarget, { kind: 'vehicle' }>): RadialAction[] => {
+    const vehicle = session.vehicles.get(vehicleId);
+    const seat = debugTools && slot === undefined && vehicle && driverSeatOf(registry, vehicle);
+    return seat && seat.fittingId === fittingId
+      ? radialEntries([{ id: 'get_in', label: screenText.vehicle.getIn }], actionMenuTuning.directions.vehicle)
+      : [];
+  };
+  /** The part whose held actions the open vehicle menu offers. */
+  let vehicleMenuPart: Extract<InteractionTarget, { kind: 'vehicle' }> | undefined;
   const emotePress = new EmotePress({
     menu: actionMenu,
     entries: emoteMenuEntries,
     perform: (emote) => router.emotes.perform(emote),
   });
-  const openTarget = (source: 'furniture' | 'held'): number | undefined => {
+  const openTarget = (source: 'furniture' | 'held' | 'vehicle'): number | undefined => {
     const { opened } = actionMenu;
     return opened?.source === source ? opened.uid : undefined;
   };
@@ -1058,6 +1075,9 @@ const startPlayWith = (
     const item = openHeldItem();
     if (item) {
       return heldMenuEntries(item);
+    }
+    if (openTarget('vehicle') !== undefined) {
+      return vehicleMenuPart && vehicleMenuEntries(vehicleMenuPart);
     }
     const uid = openTarget('furniture');
     const entity = uid === undefined ? undefined : entities.byUid(uid);
@@ -1195,12 +1215,13 @@ const startPlayWith = (
       interact: {
         keyDown: (action, at) => {
           actionMenu.sync('furniture', undefined);
+          actionMenu.sync('vehicle', undefined);
           interactionPressTarget = interactionTargetAt();
           interactInput.keyDown(action, at);
         },
         keyUp: (action, at) => {
-          // The press that held the furniture menu open confirms what it points at on release.
-          const confirming = openTarget('furniture') !== undefined;
+          // The press that held the furniture or vehicle menu open confirms what it points at on release.
+          const confirming = openTarget('furniture') !== undefined || openTarget('vehicle') !== undefined;
           interactInput.keyUp(action, at);
           if (confirming) {
             interactionPressTarget = interactionTargetAt();
@@ -2622,13 +2643,14 @@ const startPlayWith = (
   };
 
   /**
-   * A part that opens names its own verb for the tap and leaves inspection to the hold; any other part, and stowed
-   * kit, inspects.
+   * A part that opens names its own verb for the tap and leaves inspection to the hold; a seat the player can get into
+   * inspects on the tap and names getting in for the hold; any other part, and stowed kit, inspects.
    */
   const vehiclePartHint = (
     key: HintText,
-    { vehicleId, fittingId, slot }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    target: Extract<InteractionTarget, { kind: 'vehicle' }>,
   ): HintText | undefined => {
+    const { vehicleId, fittingId, slot } = target;
     const vehicle = session.vehicles.get(vehicleId);
     const name = vehicle && vehicleName(registry, vehicle);
     const part = partName(vehicleId, fittingId, slot);
@@ -2637,14 +2659,16 @@ const startPlayWith = (
       return undefined;
     }
     const verbs = slot === undefined ? fitted.opening?.verbs : undefined;
-    return verbs
-      ? fillHint(screenText.vehicle.operate, {
-          key,
-          action: (fitted.open ? verbs.close : verbs.open).toLowerCase(),
-          part,
-          vehicle: name,
-        })
-      : fillHint(screenText.vehicle.inspect, { key, part, vehicle: name });
+    if (verbs) {
+      return fillHint(screenText.vehicle.operate, {
+        key,
+        action: (fitted.open ? verbs.close : verbs.open).toLowerCase(),
+        part,
+        vehicle: name,
+      });
+    }
+    const seat = vehicleMenuEntries(target).length > 0;
+    return fillHint(seat ? screenText.vehicle.seat : screenText.vehicle.inspect, { key, part, vehicle: name });
   };
 
   type FurniturePart = Extract<InteractionTarget, { kind: 'furniture' }>['part'];
@@ -2776,19 +2800,36 @@ const startPlayWith = (
     openedVehicleId = vehicleId;
   }
 
+  /** What a choice from a vehicle part's held actions does. */
+  const vehicleChoicePayload = (
+    { vehicleId, fittingId }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    chosen: RadialAction | undefined,
+  ): ReplayActionPayload | undefined =>
+    chosen?.id === 'get_in' ? { kind: 'vehicle.seat', vehicleId, fittingId } : undefined;
+
   /**
-   * A tap opens or shuts a part that opens, as a building's door does; a hold, or a tap on any other part or on stowed
-   * kit, inspects, which is where kit is taken out.
+   * A tap opens or shuts a part that opens, as a building's door does; a hold offers the part's own held actions, such
+   * as getting into a seat, through the action menu. A hold on a part without them, or a tap on any other part or on
+   * stowed kit, inspects, which is where kit is taken out.
    */
   function vehiclePartPayload(
-    { vehicleId, fittingId, slot }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    target: Extract<InteractionTarget, { kind: 'vehicle' }>,
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined {
+    const { vehicleId, fittingId, slot } = target;
+    if (actionMenu.isOpen('vehicle', vehicleId) && vehicleMenuPart) {
+      return vehicleChoicePayload(vehicleMenuPart, actionMenu.confirm(vehicleMenuEntries(vehicleMenuPart)));
+    }
     if (mode === 'pocket' && slot === undefined && fittedOpening(inventory, vehicleId, fittingId)?.opening) {
       return { kind: 'vehicle.part', vehicleId, fittingId };
     }
-    openVehicle(vehicleId);
-    return undefined;
+    const held = mode === 'wield' ? vehicleMenuEntries(target) : [];
+    if (held.length === 0) {
+      openVehicle(vehicleId);
+      return undefined;
+    }
+    vehicleMenuPart = target;
+    return vehicleChoicePayload(target, actionMenu.open('vehicle', { uid: vehicleId }, held));
   }
 
   /** The opened vehicle's section; walking out of reach closes it. */
@@ -3360,6 +3401,12 @@ const startPlayWith = (
       !carry &&
       (replayPlayer !== undefined || keyboardInput.held('world.interact'));
     actionMenu.sync('furniture', choosingFurniture ? target.entity.uid : undefined, sim.paused);
+    const choosingVehicle =
+      pick === undefined &&
+      target?.kind === 'vehicle' &&
+      !carry &&
+      (replayPlayer !== undefined || keyboardInput.held('world.interact'));
+    actionMenu.sync('vehicle', choosingVehicle ? target.vehicleId : undefined, sim.paused);
     syncHeldActionMenu(sim.paused);
     const interactionHint = interactionHintFor(target, carry, pick);
     drawActionMenu(visible.interaction && input.locked && !debugTools?.buildOn);

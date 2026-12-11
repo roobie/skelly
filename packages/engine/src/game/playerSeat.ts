@@ -5,12 +5,12 @@ import { raycast, type SolidAt } from '../core/raycast.ts';
 import type { VehicleInstances } from '../core/vehicleInstances.ts';
 import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, projectBuild } from '../core/vehicleProjection.ts';
-import { driverSeatOf, type SeatPlace, seatPlaceOf, type VehicleSeat } from '../core/vehicleSeat.ts';
+import { driverSeatOf, type SeatPlace, seatDoorOf, seatPlaceOf, type VehicleSeat } from '../core/vehicleSeat.ts';
 
-/** Why a body did or did not take a build's driver's seat. */
-export type SitOutcome = 'seated' | 'noSeat';
+/** Why a body did or did not take a build's seat; one already seated takes no other seat without getting out. */
+export type SitOutcome = 'seated' | 'noSeat' | 'doorShut' | 'alreadySeated';
 /** Why a seated body did or did not get out. */
-export type LeaveOutcome = 'left' | 'noRoom';
+export type LeaveOutcome = 'left' | 'noRoom' | 'doorShut';
 /** Whether the door by a seat began to open or shut, the seat has none, or why it was refused. */
 export type DoorOutcome = 'operating' | 'noDoor' | { readonly refusal: string };
 
@@ -95,7 +95,7 @@ export class PlayerSeat {
     return this.seat;
   }
 
-  /** Seats the player in build `vehicleId`'s driver's seat and places `body` there. */
+  /** Seats the player in build `vehicleId`'s driver's seat and places `body` there, as the debug take does: no door. */
   sit(vehicleId: number, body: Body): SitOutcome {
     const { registry, vehicles } = this.options;
     const vehicle = vehicles.get(vehicleId);
@@ -103,15 +103,31 @@ export class PlayerSeat {
     if (!seat) {
       return 'noSeat';
     }
-    this.seat = { vehicleId, fittingId: seat.fittingId };
-    this.place = { at: seat, revision: vehicles.revision };
-    this.follow(body);
-    return 'seated';
+    return this.seatAt({ vehicleId, fittingId: seat.fittingId }, seat, body);
   }
 
   /**
-   * Stands `body` in free ground beside the seat's build, on the seat's side first, and ends the seat; refused while
-   * no such ground can be reached from the seat, so a body never gets out into a wall.
+   * Seats the player from outside in seat `fittingId` of build `vehicleId` and places `body` there. A body gets in by
+   * the door by the seat, so it is refused while that door is shut.
+   */
+  enter(vehicleId: number, fittingId: string, body: Body): SitOutcome {
+    if (this.seat) {
+      return 'alreadySeated';
+    }
+    const { registry, vehicles } = this.options;
+    const vehicle = vehicles.get(vehicleId);
+    const at = vehicle && seatPlaceOf(registry, vehicle, fittingId);
+    if (!at) {
+      return 'noSeat';
+    }
+    const seat = { vehicleId, fittingId };
+    return this.doorShut(seat) ? 'doorShut' : this.seatAt(seat, at, body);
+  }
+
+  /**
+   * Stands `body` in free ground beside the seat's build, on the seat's side first, and ends the seat. A body gets out
+   * by the door by the seat, so it is refused while that door is shut, and while no such ground can be reached from the
+   * seat, so a body never gets out into a wall.
    */
   leave(body: Body): LeaveOutcome {
     const { seat } = this;
@@ -119,6 +135,9 @@ export class PlayerSeat {
     if (!(seat && at)) {
       this.end();
       return 'left';
+    }
+    if (this.doorShut(seat)) {
+      return 'doorShut';
     }
     const spot = this.exitSpot(body, seat, at);
     if (!spot) {
@@ -167,6 +186,20 @@ export class PlayerSeat {
   end(): void {
     this.seat = undefined;
     this.place = undefined;
+  }
+
+  private seatAt(seat: VehicleSeat, at: SeatPlace, body: Body): SitOutcome {
+    this.seat = seat;
+    this.place = { at, revision: this.options.vehicles.revision };
+    this.follow(body);
+    return 'seated';
+  }
+
+  /** The seat has a door and it is not open; a seat with none is reached without one. */
+  private doorShut({ vehicleId, fittingId }: VehicleSeat): boolean {
+    const vehicle = this.options.vehicles.get(vehicleId);
+    const door = vehicle && seatDoorOf(this.options.registry, vehicle, fittingId);
+    return door !== undefined && vehicle?.fittings.find(({ id }) => id === door)?.open !== true;
   }
 
   private placeOf(seat: VehicleSeat): SeatPlace | undefined {

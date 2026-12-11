@@ -1,3 +1,4 @@
+import { actionText } from '@skelly/engine/input';
 import { getBuildRevision } from '@skelly/engine/packs';
 import { playerTuning } from '@skelly/engine/sim';
 import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
@@ -445,13 +446,19 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     exitKey.cancel();
   };
 
-  /** Gets the player out beside the car, which stays held where it stopped; refused where there is no room to. */
+  /**
+   * Gets the player out beside the car, which stays held where it stopped; refused while the door by the seat is shut
+   * and where there is no room to.
+   */
   const leave = (): void => {
-    if (hooks.seat.leave() === 'noRoom') {
+    const outcome = hooks.seat.leave();
+    if (outcome === 'doorShut') {
+      hooks.showNotice(actionText(registry).vehicleParts.doorShut);
+    } else if (outcome === 'noRoom') {
       hooks.showNotice('No room to get out here');
-      return;
+    } else {
+      letGo();
     }
-    letGo();
   };
 
   /** Opens or shuts the door by the driver's seat, as a tap on it from outside does. */
@@ -466,7 +473,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
 
   const exitKey = createExitKey({ held: () => hooks.keyboard.held(EXIT_ACTION), door, leave });
 
-  /** Takes up the seat a load restored: the car is set down where its build is placed, as a save keeps no carry. */
+  /**
+   * Takes up a seat the player got into on foot or a load restored, in a build the spike does not hold: the car is set
+   * down where its build is placed, as a save keeps no carry.
+   */
   const resume = async (id: number): Promise<void> => {
     const vehicle = hooks.inventory.vehicles.get(id);
     if (!vehicle) {
@@ -483,7 +493,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
 
   /**
    * Lets go of the view once the player no longer drives, as when they die or the seat's build is gone, so the game gets
-   * the input back, and takes up a seat a load restored.
+   * the input back, and takes up a seat the player got into on foot or a load restored.
    */
   const followSeat = (): void => {
     if (!driving() && view) {

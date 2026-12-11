@@ -4120,8 +4120,21 @@ export const createSession = (options: SessionOptions) => {
       get occupied() {
         return playerSeat.occupied;
       },
-      /** Seats the player in build `vehicleId`'s driver's seat. */
+      /** Seats the player in build `vehicleId`'s driver's seat, with no door to pass: the debug take. */
       sit: (vehicleId: number): SitOutcome => playerSeat.sit(vehicleId, body),
+      /** Seats the player in seat `fittingId` of build `vehicleId` from where they stand; why not, when refused. */
+      enter: (vehicleId: number, fittingId: string): string | undefined => {
+        if (!inventory.canReachVehicle(vehicleId)) {
+          return text.common.tooFar;
+        }
+        const refusals: Record<Exclude<SitOutcome, 'seated'>, string> = {
+          noSeat: text.common.gone,
+          doorShut: text.vehicleParts.doorShut,
+          alreadySeated: text.vehicleParts.seated,
+        };
+        const outcome = playerSeat.enter(vehicleId, fittingId, body);
+        return outcome === 'seated' ? undefined : refusals[outcome];
+      },
       /** Gets the player out beside the seat's build. */
       leave: (): LeaveOutcome => playerSeat.leave(body),
       /** Starts opening or shutting the door by the seat, as a tap on it does. */

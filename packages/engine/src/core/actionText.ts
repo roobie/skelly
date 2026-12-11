@@ -95,6 +95,10 @@ export const ActionTextSchema = strictObject({
     operate: Template('action', 'part'),
     /** Why a part will not open or shut: the player, or something else, stands where it would go. */
     inTheWay: strictObject({ player: Line, other: Line }),
+    /** Why the player will not get into or out of a seat: the door by it is shut. */
+    doorShut: Line,
+    /** Why the player will not get into a seat: they already sit in one. */
+    seated: Line,
   }),
   /** Interaction hints; `{key}` is drawn as the bound key's cap. */
   hints: strictObject({

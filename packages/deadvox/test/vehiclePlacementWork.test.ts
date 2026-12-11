@@ -84,6 +84,7 @@ const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActio
     quickbar: runtime.quickbar,
     vehicleWork: runtime.session.beginVehicleWork,
     operateVehiclePart: runtime.session.operateVehiclePart,
+    enterSeat: runtime.session.seat.enter,
     craftTakeApartCell: unexpected,
     cutCell: unexpected,
     search: unexpected,
