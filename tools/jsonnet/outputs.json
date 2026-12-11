@@ -1061,7 +1061,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/layouts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/pack/manifest.json"
     },
     {
@@ -1161,7 +1161,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.beam-look/layouts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.beam-look/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.beam-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.beam-look/pack/manifest.json"
     },
     {
@@ -1189,7 +1189,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/layouts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/pack/manifest.json"
     },
     {
@@ -1341,7 +1341,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/layouts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/pack/manifest.json"
     },
     {
@@ -1625,7 +1625,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/layouts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/pack/manifest.json"
     },
     {
@@ -1893,7 +1893,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/layouts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/pack/manifest.json"
     },
     {
@@ -2489,7 +2489,7 @@
       "output": "packages/mods/skelly.day-cycle/pack/manifest.json"
     },
     {
-      "source": "packages/mods/skelly.electric-power/assets/manifest.jsonnet",
+      "source": "packages/mods/skelly.electric-power/assets/manifest.content.ts",
       "output": "packages/mods/skelly.electric-power/assets/manifest.json"
     },
     {
@@ -2509,7 +2509,7 @@
       "output": "packages/mods/skelly.electric-power/models-electric-power.json"
     },
     {
-      "source": "packages/mods/skelly.electric-power/pack/manifest.jsonnet",
+      "source": "packages/mods/skelly.electric-power/pack/manifest.content.ts",
       "output": "packages/mods/skelly.electric-power/pack/manifest.json"
     },
     {
