@@ -3098,8 +3098,8 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   saves and replays stay exact. Region and material state is simulation state:
   it goes into the save snapshot and the replay state fingerprint.
 
-Still open: shambler bleeding consequences, breach charges (#2120), and the
-sounds for severing and destruction.
+Still open: shambler bleeding consequences and the sounds for severing and
+destruction.
 
 ## Light
 

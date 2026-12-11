@@ -422,9 +422,10 @@ export class Inventory {
     }
   }
 
-  private restoreMounted(mounted: InventoryState['mounted']): void {
+  /** Supports resolve against the saved pieces, which a shared store passed to restore receives only afterwards. */
+  private restoreMounted(mounted: InventoryState['mounted'], savedEntities: BlockEntities): void {
     for (const entry of mounted) {
-      if (entry.anchor.kind === 'piece' && !facePosition(entry.anchor, this.entities, 1, () => false)) {
+      if (entry.anchor.kind === 'piece' && !facePosition(entry.anchor, savedEntities, 1, () => false)) {
         throw new Error('Missing or invalid mounted support');
       }
       this.mounted.push({ item: restoreItem(this.registry, entry.item), anchor: structuredClone(entry.anchor) });
@@ -716,7 +717,7 @@ export class Inventory {
         items: pile.items.map((placed) => restorePlaced(registry, placed)),
       });
     }
-    inventory.restoreMounted(state.mounted);
+    inventory.restoreMounted(state.mounted, restoredEntities);
     for (const [type, count] of state.looted) {
       inventory.looted.set(type, count);
     }

@@ -9,7 +9,7 @@ import { toChunk, type Vec3 } from './coords.ts';
 import type { FaceSupportLoss } from './faceAnchor.ts';
 import { dropSpots, type Inventory, type Pile, type Spot } from './inventory.ts';
 import { PILE_GRID } from './inventoryScale.ts';
-import { couldFit, findSpot, fitsAt, type Item, type Placed } from './items.ts';
+import { couldFit, findSpot, fitsAt, type Item, itemStackLimit, type Placed } from './items.ts';
 import { settleCell } from './itemThrow.ts';
 import { ladderOutward } from './ladders.ts';
 import { ATTRIBUTE_AVERAGE, modified } from './modifiers.ts';
@@ -585,10 +585,14 @@ const fitPlaced = (
   placed: Placed,
 ): PileMove | undefined => {
   const { registry } = mover.inventory;
-  const kept: Spot = { x: placed.x!, y: placed.y!, rotated: placed.rotated! };
+  // An item from a pile-layout pocket has no spot to keep.
+  const kept: Spot | undefined =
+    placed.x === undefined || placed.y === undefined
+      ? undefined
+      : { x: placed.x, y: placed.y, rotated: placed.rotated ?? false };
   for (const to of targets) {
     const grid = { size: PILE_GRID, placed: gridAt(to) };
-    const at = fitsAt(registry, grid, placed.item, kept) ? kept : findSpot(registry, grid, placed.item);
+    const at = kept && fitsAt(registry, grid, placed.item, kept) ? kept : findSpot(registry, grid, placed.item);
     if (at) {
       return { placed, to, at };
     }
@@ -698,6 +702,35 @@ const dropStandIns = (inventory: Inventory, yields: readonly { item: string; cou
     }));
   });
 
+/**
+ * A stockpile's stacks leave it at their carried size, as a drop from it does, so ground piles never hold a stack the
+ * inventory refuses. Each extra part is planned as its own placement and split off its source at commit.
+ */
+const carriedContents = (
+  inventory: Inventory,
+  piece: BlockEntity,
+  splits: Map<Placed, { source: Placed; count: number }>,
+): Placed[] => {
+  const contents = piece.pockets?.flat() ?? [];
+  if (inventory.entities.defOf(piece).container?.stockpile !== true) {
+    return contents;
+  }
+  return contents.flatMap((placed) => {
+    const limit = itemStackLimit(inventory.registry.items.get(placed.item.type)!);
+    if (placed.item.count <= limit) {
+      return [placed];
+    }
+    const head: Placed = { ...placed, item: { ...placed.item, count: limit } };
+    const parts = Array.from({ length: Math.ceil(placed.item.count / limit) - 1 }, (_, at): Placed => {
+      const count = Math.min(limit, placed.item.count - (at + 1) * limit);
+      const part: Placed = { item: { ...placed.item, uid: 0, count }, x: 0, y: 0, rotated: false };
+      splits.set(part, { source: head, count });
+      return part;
+    });
+    return [head, ...parts];
+  });
+};
+
 /** Refuse before owner writes when drops have no room, because destruction must conserve supplies. */
 export const ruinFurniture = (mover: FurnitureMover, entity: BlockEntity): BlockEntity[] | undefined => {
   const plan = planRuin(mover, [entity]);
@@ -719,6 +752,8 @@ export interface RuinPlan {
   readonly moves: readonly PileMove[];
   readonly standIns: ReadonlySet<Placed>;
   readonly dropped: ReadonlySet<Placed>;
+  /** Parts split off a dropped stockpile stack at commit, each naming the placement of the stack it leaves. */
+  readonly splits: ReadonlyMap<Placed, { source: Placed; count: number }>;
 }
 
 /**
@@ -783,10 +818,11 @@ export const planRuin = (
     }
   }
   const standIns = new Set<Placed>();
+  const splits = new Map<Placed, { source: Placed; count: number }>();
   const loose = [
     ...destroyed.map((piece) => ({
       contents: [
-        ...(piece.pockets?.flat() ?? []),
+        ...carriedContents(inventory, piece, splits),
         ...housedParts(inventory, piece, standIns),
         ...jobInputs(piece),
         ...laidCables(piece),
@@ -832,7 +868,40 @@ export const planRuin = (
     moves,
     standIns,
     dropped,
+    splits,
   };
+};
+
+const admittedItem = (inventory: Inventory, uid: number): Item => {
+  const item = inventory.itemByUid(uid);
+  if (!item) {
+    throw new Error(`Missing admitted ruin item ${uid}`);
+  }
+  return item;
+};
+
+/** The live placement a planned one stands for: a split part, a made stand-in, a dropped item or a piled one. */
+const resolveRuinPlacement = (
+  inventory: Inventory,
+  plan: RuinPlan,
+  piled: ReadonlyMap<number, Placed>,
+  placed: Placed,
+): Placed => {
+  const split = plan.splits.get(placed);
+  if (split) {
+    return { ...placed, item: inventory.factory.split(admittedItem(inventory, split.source.item.uid), split.count) };
+  }
+  if (plan.standIns.has(placed)) {
+    return { ...placed, item: inventory.create(placed.item.type, placed.item.count, placed.item.condition) };
+  }
+  if (plan.dropped.has(placed)) {
+    return { ...placed, item: admittedItem(inventory, placed.item.uid) };
+  }
+  const inPile = piled.get(placed.item.uid);
+  if (!inPile) {
+    throw new Error(`Missing admitted piled item ${placed.item.uid}`);
+  }
+  return inPile;
 };
 
 /** Apply only an admitted plan, resolving private owner references after supply publication. */
@@ -848,26 +917,11 @@ export const commitRuin = (mover: FurnitureMover, plan: RuinPlan): BlockEntity[]
   const destroyed = plan.destroyed.map(entity);
   const falls = plan.falls.map(({ uid, y }) => ({ entity: entity(uid), y }));
   const piled = new Map([...inventory.piles.values()].flatMap(({ items }) => items.map((p) => [p.item.uid, p])));
-  const moves = plan.moves.map((move) => {
-    const { placed } = move;
-    let resolved: Placed;
-    if (plan.standIns.has(placed)) {
-      resolved = { ...placed, item: inventory.create(placed.item.type, placed.item.count, placed.item.condition) };
-    } else if (plan.dropped.has(placed)) {
-      const item = inventory.itemByUid(placed.item.uid);
-      if (!item) {
-        throw new Error(`Missing admitted ruin item ${placed.item.uid}`);
-      }
-      resolved = { ...placed, item };
-    } else {
-      const inPile = piled.get(placed.item.uid);
-      if (!inPile) {
-        throw new Error(`Missing admitted piled item ${placed.item.uid}`);
-      }
-      resolved = inPile;
-    }
-    return { ...move, placed: resolved, loose: plan.dropped.has(placed) };
-  });
+  const moves = plan.moves.map((move) => ({
+    ...move,
+    placed: resolveRuinPlacement(inventory, plan, piled, move.placed),
+    loose: plan.dropped.has(move.placed),
+  }));
   for (const { placed, loose } of moves) {
     if (loose) {
       inventory.detachMounted(placed.item);

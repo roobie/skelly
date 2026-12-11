@@ -10,7 +10,7 @@ import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
 import { Inventory, type Item } from '@skelly/engine/inventory';
-import type { Vec3 } from '@skelly/engine/world';
+import { BlockEntities, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 
@@ -104,6 +104,31 @@ describe('face-owned charges', () => {
     expect(resumed.consume(restored)).toBe(true);
     expect(resumed.itemByUid(charge.uid)).toBeUndefined();
     expect(resumed.mounted).toEqual([]);
+  });
+
+  it('restores a burning charge on a piece into the shared piece store play passes, which is empty until restore', () => {
+    const { inventory, charge, fuses } = fixture();
+    const piece = inventory.entities.add({
+      type: 'crate',
+      pos: [2, 0, 0],
+      size: registry.furniture.get('crate')!.size,
+      facing: 'n',
+    })!;
+    fuses.togglePin(charge);
+    expect(
+      inventory.move(charge, {
+        kind: 'face',
+        anchor: { kind: 'piece', uid: piece.uid, part: 'body', box: 0, point: [0.5, 0.5, 0], normal: [0, 0, -1] },
+      }).ok,
+    ).toBe(true);
+    fuses.advance(1, () => false);
+    const shared = new BlockEntities(registry);
+    const resumed = Inventory.restoreState(registry, structuredClone(inventory.snapshotState()), shared);
+    resumed.faceEnvironment = environment;
+    expect(resumed.entities).toBe(shared);
+    expect(resumed.mounted.map(({ item }) => item.uid)).toEqual([charge.uid]);
+    expect(resumed.itemByUid(charge.uid)!.fuseRemainingSimSeconds).toBe(charge.fuseRemainingSimSeconds);
+    expect(resumed.resolveFace(resumed.mounted[0]!.anchor)).toBeDefined();
   });
 
   it('rejects duplicate ownership and malformed or dangling saved supports', () => {
