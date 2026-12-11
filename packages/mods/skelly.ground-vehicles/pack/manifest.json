@@ -1186,7 +1186,7 @@
     },
     {
       "kind": "json",
-      "path": "things/spare_wheel_carrier.model.json"
+      "path": "things/spare_wheel_carrier_265_75r16.model.json"
     },
     {
       "kind": "json",
@@ -2446,7 +2446,7 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/spare_wheel_carrier.glb"
+      "path": "assets/models/spare_wheel_carrier_265_75r16.glb"
     },
     {
       "kind": "asset",

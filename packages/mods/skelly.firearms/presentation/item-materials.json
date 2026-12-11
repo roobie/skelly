@@ -789,14 +789,12 @@
       "steel-blued",
       "steel-blued",
       "wood-walnut",
-      "wood-walnut",
       "steel-blued",
       "steel-blued",
       "steel-blued",
       "steel-parkerized",
       "steel-blued",
-      "steel-blued",
-      "wood-walnut"
+      "steel-blued"
     ]
   },
   "assets/models/rifle_anti_materiel.glb": {
@@ -858,8 +856,7 @@
       "steel-blued",
       "steel-blued",
       "steel-blued",
-      "rubber-black",
-      "wood-walnut"
+      "rubber-black"
     ]
   },
   "assets/models/rifle_pipe.glb": {
@@ -876,7 +873,6 @@
       "scrap-rusted",
       "steel-blued",
       "scrap-rusted",
-      "wood-pine",
       "tape-grey"
     ]
   },
@@ -977,7 +973,6 @@
       "steel-blued",
       "steel-blued",
       "rubber-black",
-      "wood-walnut",
       "steel-blued"
     ]
   },

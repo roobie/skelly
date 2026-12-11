@@ -409,6 +409,7 @@ local fightingVehicle = releasedFittings(fightingVehicleSites, fightingVehicleSu
   transmission: { from: 'engine' },
   sprocket: { from: 'transmission' },
 });
+local spareWheelCarrier = import 'packages/skelly-assets/built/skelly.ground-vehicles/things/spare_wheel_carrier_265_75r16.model.json';
 // The classic 4×4 is body-on-axles here: the release has no separate chassis, so the shell carries both beam axles.
 local classic4x4Sites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/classic_4x4.placements.json').sites;
 local classic4x4Supports = {
@@ -456,7 +457,7 @@ local classic4x4 = releasedFittings(classic4x4Sites, classic4x4Supports, 'paint-
   front_prop_shaft: { from: 'gearbox', output: 'front' },
   rear_axle: { from: 'prop_shaft' },
   front_axle: { from: 'front_prop_shaft' },
-}, parts={ gearbox: 'gearbox_inline_4wd' });
+}, stowed={ spare_wheel: { wheel: 'wheel_265_75r16' } }, parts={ gearbox: 'gearbox_inline_4wd' });
 // The fuel tank hangs in its straps; the exhaust runs pipe to pipe from the engine, each section on the one before.
 local saloonSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/saloon.placements.json').sites;
 local saloonSupports = {
@@ -712,7 +713,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_pump_light.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/drive_belt_light.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_van.model.json',
-    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/spare_wheel_carrier.model.json',
+    spareWheelCarrier,
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/tow_hitch.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/wheel_265_75r16.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/headlamp_round.model.json',
@@ -1069,7 +1070,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('drive_belt_light', 'Drive belt', [6, 4], []),
     // A 4x4's tank, 70 to 90 L.
     part('fuel_tank_van', 'Van fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(75, 'gasoline'),
-    part('spare_wheel_carrier', 'Spare wheel carrier', [6, 6], []),
+    part('spare_wheel_carrier_265_75r16', 'Spare wheel carrier', [3, 3], ['storage'])
+    + { container: vehicles.stowageContainer(spareWheelCarrier) },
     part('tow_hitch', 'Tow hitch', [3, 2], []),
     part('wheel_265_75r16', 'Wheel 265/75 R16', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
     part('headlamp_round', 'Round headlamp', [2, 2], ['light', 'glazing']),

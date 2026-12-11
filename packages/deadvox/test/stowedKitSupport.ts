@@ -5,10 +5,11 @@ import { baseContentSources } from './baseContentFiles.ts';
 import { registry as base } from './snapshotTestSupport.ts';
 
 // A test-owned rack: a shipped part that opens, and its far twin, given one stowage slot, with an item that seats
-// there stowed in both. Shipped content is only found by what it does, so a case holds whatever the vehicles are.
+// there stowed in both. Shipped content is only found by what it does, so a case holds whatever the vehicles are. The
+// kit holds nothing, since a stowed vessel's load-out also needs a fill spread the rack has no reason to author.
 const seatsOf = (type: string) => base.models.get(base.items.get(type)?.model ?? '')?.stowage?.seats ?? [];
 const shippedKit = base.items.get(
-  [...base.items.values()].find(({ id, container }) => !container && seatsOf(id).length > 0)!.id,
+  [...base.items.values()].find(({ id, container, vessel }) => !(container || vessel) && seatsOf(id).length > 0)!.id,
 )!;
 export const seat = seatsOf(shippedKit.id)[0]!;
 const shippedKitModel = base.models.get(shippedKit.model!)!;

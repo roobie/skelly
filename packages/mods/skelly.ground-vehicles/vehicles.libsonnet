@@ -250,6 +250,7 @@ local siteName(id) =
       bar: 'Bar clip',
       machine: 'Machine bay',
       cone: 'Cone bay',
+      'wheel-265-75r16': 'Wheel mount',
     },
   },
   stowageContainer(model):: {

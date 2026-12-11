@@ -238,7 +238,7 @@
       },
       "parts": {
         "package": {
-          "centreOfMass": [0, 0.10306451612903228, 0],
+          "centreOfMass": [0, 0.10466666666666666, 0],
           "massKg": 0.25,
           "node": "package:carton"
         }
