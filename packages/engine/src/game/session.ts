@@ -37,6 +37,7 @@ import {
   type BashOutcome,
   BlockEntities,
   type BlockEntity,
+  bodyInTheWay,
   boxIntersectsBody,
   searchTime,
 } from '../core/blockEntities.ts';
@@ -134,7 +135,14 @@ import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
 import { freshDropTarget } from '../core/options.ts';
-import { type Body, bodyOverlapsTerrain, CONTACT_SKIN, type PhysicsParams, stepBody } from '../core/physics.ts';
+import {
+  type Body,
+  bodyOverlapsBlock,
+  bodyOverlapsTerrain,
+  CONTACT_SKIN,
+  type PhysicsParams,
+  stepBody,
+} from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
 import {
@@ -197,6 +205,7 @@ import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
 import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
+import { seatedKitCells } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
@@ -2614,6 +2623,20 @@ export const createSession = (options: SessionOptions) => {
   /** A downed body lies on the floor: the player walks over it and a door closes on it, as actors already do. */
   const standingActorBodies = (): Body[] =>
     [...actorStore.entries()].filter(([, actor]) => !actor.incapacitated).map(([, actor]) => actor.body);
+
+  inventory.stowingInTheWay = ({ vehicleId, ...seating }) => {
+    // A build that does not stand blocks nothing, so its kit can trap no one.
+    if (!inventory.vehicles.stands(vehicleId)) {
+      return;
+    }
+    const cells = seatedKitCells(registry, inventory.vehicles, s, { vehicleId, ...seating });
+    const blocker = bodyInTheWay(
+      (standing) => cells.some((cell) => bodyOverlapsBlock(standing, cell)),
+      body,
+      standingActorBodies(),
+    );
+    return blocker && actionText(registry).vehicleParts.inTheWay[blocker];
+  };
 
   sim.scheduler.register({
     id: 'vehicle-standing',

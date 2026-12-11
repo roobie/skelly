@@ -4,7 +4,7 @@ import type { Vec3 } from './coords.ts';
 import type { SkyBlocker } from './skylight.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
 import { VehicleParts } from './vehicleParts.ts';
-import { cellsOfBox, type VehiclePartProjection } from './vehicleProjection.ts';
+import { blockingBoxes, cellsOfBox, type VehiclePartProjection } from './vehicleProjection.ts';
 
 /** Derived physical cells from the same occupied fitting boxes as rendering and picking. */
 export type VehicleObstructionChannel = 'sight' | 'light' | 'sound' | 'combat';
@@ -157,7 +157,7 @@ export class VehicleOccupancy {
         .find(
           (candidate) =>
             this.shareOf(candidate) > 0 &&
-            candidate.boxes.some((box) =>
+            blockingBoxes(candidate).some((box) =>
               cell.every(
                 (value, axis) =>
                   value >= Math.floor(box.min[axis]! / this.blockSize) &&
@@ -188,7 +188,11 @@ export class VehicleOccupancy {
     return this.runs.boxes;
   }
 
-  /** How much of the channel a part stops: all of it with no channel, its content share or flag otherwise. */
+  /**
+   * How much of the channel a part and its kit stop: all of it with no channel, the part's content share or flag
+   * otherwise. Obstruction is authored per vehicle part, and kit is cargo rather than a fitting, so it stops what the
+   * part holding it does.
+   */
   shareOf(part: VehiclePartProjection): number {
     return this.channel ? Number(this.registry.items.get(part.item.type)?.vehicle?.obstruction[this.channel] ?? 0) : 1;
   }
@@ -275,7 +279,7 @@ export class VehicleOccupancy {
       if (strength <= 0) {
         continue;
       }
-      for (const box of part.boxes) {
+      for (const box of blockingBoxes(part)) {
         for (const at of cellsOfBox(box, this.blockSize)) {
           const key = at.join(',');
           if ((claimed.get(key)?.strength ?? 0) < strength) {

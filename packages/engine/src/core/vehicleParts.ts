@@ -3,9 +3,12 @@ import { boxColumns, ColumnIndex } from './columnIndex.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
-import { projectBuild, type VehiclePartProjection } from './vehicleProjection.ts';
+import { blockingBoxes, projectBuild, type VehiclePartProjection } from './vehicleProjection.ts';
 
-/** One build's occupied parts where it is, their boxes, and the bounds holding every box, in world metres. */
+/**
+ * One build's occupied parts where it is, the boxes they and their kit block with, and the bounds holding every box, in
+ * world metres.
+ */
 interface ProjectedBuild {
   readonly parts: readonly VehiclePartProjection[];
   readonly boxes: readonly ModelBox[];
@@ -79,7 +82,7 @@ export class VehicleParts {
     return this.builds.get(vehicleId)?.parts ?? NO_PARTS;
   }
 
-  /** One build's part boxes in world metres; none for an unknown build. */
+  /** The boxes one build's parts and their kit block with, in world metres; none for an unknown build. */
   boxesOf(vehicleId: number): readonly ModelBox[] {
     this.refresh();
     return this.builds.get(vehicleId)?.boxes ?? NO_BOXES;
@@ -116,7 +119,7 @@ export class VehicleParts {
       return;
     }
     const parts = projectBuild(this.registry, this.vehicles, this.blockSize, vehicleId);
-    const boxes = parts.flatMap((part) => part.boxes);
+    const boxes = parts.flatMap(blockingBoxes);
     const bounds = boundsOf(boxes);
     this.builds.set(vehicleId, { parts, boxes, bounds });
     if (bounds) {

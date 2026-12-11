@@ -10,7 +10,7 @@ read_if:
   - you change what a fuel tank holds, or fill a parked vehicle's tank
   - you stow a vessel in a vehicle's load-out, or change how full a stowed vessel comes
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
-  - you change how a vehicle's stowed kit is drawn or where it sits in its slot
+  - you change how a vehicle's stowed kit is drawn, where it sits in its slot, what it blocks or how it is picked
 ---
 
 # Content vehicles
@@ -166,12 +166,26 @@ slots empty (`packages/presentation/src/render/workshopVehicle.ts`, `contentDisp
 
 Kit in a slot weighs where it is seated, with everything it holds at its own mass centre, in the build's mass, centre
 of mass and inertia, because a loaded locker or a stowed spare is real weight out on the body
-(`packages/engine/src/core/stowage.ts`, `stowedMasses`). A stowable item must have model parts, since they are what
+(`packages/engine/src/core/stowage.ts`, `stowedBodies`). A stowable item must have model parts, since they are what
 place its mass in the slot. Mass is read from a build as it stands, so it follows kit stowed or taken out
 (`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`); a blueprint claims none, because its load-out is
 filled when it spawns. A car being driven reads its mass once, when it is taken, until #2391 moves driving out of the
 spike. A tank's liquid, what a fitted container holds outside its slots, a cargo space's contents and the people
 aboard do not count until #2436, since none has a seat to place it by. See `test/stowedMass.test.ts`.
+
+Kit in a slot blocks with its model's baked boxes at that same seat, on every channel its holding part blocks and with
+that part's share, because a spare in an open carrier is as solid as the carrier and obstruction is authored per part
+while kit is cargo. Its boxes travel with its holding part's projection, apart from the part's own, so a swing sweeps
+them and occupancy, a build's bounds, reach, the sky field and removing the part read both
+(`packages/engine/src/core/vehicleProjection.ts`, `blockingBoxes`). A layout keeps clear the ground a parked
+vehicle's factory kit takes up as well as its parts' (`packages/engine/src/core/vehicleProjection.ts`, `parkedBoxes`).
+Kit is picked as itself, by its slot, and a tap on it inspects the build rather than working its holder's opening
+(`packages/engine/src/core/interactionPick.ts`, `nearestVehiclePart`). Stowing or taking out kit is a change of its
+build, recorded in the store's journal, so only that build re-projects (`packages/engine/src/core/vehicleInstances.ts`,
+`restowed`). A pile resting on kit does not settle when the kit alone is taken out until #2551. Kit is not stowed
+where its cells would close on a body standing there, for the reason a part is not shut on one
+(`packages/engine/src/game/session.ts`, `stowingInTheWay`). See `test/stowedKitBlocks.test.ts` and
+`test/vehicleOccupancy.test.ts`.
 
 A fitted container is opened from the inventory's surroundings like a bag in a pile, because what is in reach is one
 list however it got there (`packages/engine/src/core/reach.ts`, `vehicleContainers`). A site `behind` a closure keeps
