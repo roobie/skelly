@@ -83,21 +83,31 @@ export class TrackSegments {
   }
 
   /**
-   * Visits every segment of a track below `limit` filed in the point's column, with the segment's point nearest the
-   * point and the clearance there (its distance past the track's half-width). Every segment within `reach` is visited:
-   * past it a segment may sit in another column.
+   * Visits each track below `limit` with a segment filed in the point's column, with the track's point nearest the
+   * point and its clearance there (its distance past the track's half-width). Exact within `reach`: past it a nearer
+   * segment may sit in another column.
    */
-  eachNear(x: number, z: number, limit: number, visit: (at: [number, number], clearance: number) => void): void {
-    for (const { track, a, b, halfWidth } of this.index.in(Math.floor(x / this.span), Math.floor(z / this.span))) {
+  eachNearest(x: number, z: number, limit: number, visit: (at: [number, number], clearance: number) => void): void {
+    const segments = this.index.in(Math.floor(x / this.span), Math.floor(z / this.span));
+    for (let i = 0; i < segments.length; ) {
+      const { track, halfWidth } = segments[i]!;
       if (track >= limit) {
         return;
       }
-      const dx = b[0] - a[0];
-      const dz = b[1] - a[1];
-      const length2 = dx * dx + dz * dz;
-      const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / length2));
-      const at: [number, number] = [a[0] + t * dx, a[1] + t * dz];
-      visit(at, Math.hypot(x - at[0], z - at[1]) - halfWidth);
+      let best: { at: [number, number]; clearance: number } | undefined;
+      for (; i < segments.length && segments[i]!.track === track; i++) {
+        const { a, b } = segments[i]!;
+        const dx = b[0] - a[0];
+        const dz = b[1] - a[1];
+        const length2 = dx * dx + dz * dz;
+        const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / length2));
+        const at: [number, number] = [a[0] + t * dx, a[1] + t * dz];
+        const clearance = Math.hypot(x - at[0], z - at[1]) - halfWidth;
+        if (!best || clearance < best.clearance) {
+          best = { at, clearance };
+        }
+      }
+      visit(best!.at, best!.clearance);
     }
   }
 

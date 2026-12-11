@@ -116,9 +116,10 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   /**
    * The profile levelled across the tracks to their centrelines: the profile at a track's nearest point on the surface,
    * blending back to the column's own over the shoulder, so a road on a hillside is a cut shelf, not a tilted strip.
-   * Where shoulders overlap, at a junction, between close roads or inside a bend, the shelf is the mean of each
-   * segment's centreline weighted by its pull: taking only the nearest one would jump between two heights where the
-   * nearest changes, a ledge no walker climbs. A lot's or a spawn's ground keeps its profile, as it keeps off noise.
+   * Where two tracks' shoulders overlap, at a junction or between close roads, the shelf is the mean of each track's
+   * centreline weighted by its pull: taking only the nearest track would jump between two heights where the nearest
+   * changes, a ledge no walker climbs. One track keeps its own nearest point, so a vertex on a straight road adds no
+   * second shelf. A lot's or a spawn's ground keeps its profile, as it keeps off noise.
    */
   const levelled = (profile: number, xm: number, zm: number, held: number): number => {
     if (held === 0) {
@@ -127,7 +128,7 @@ export function createAuthoredGround(data: AuthoredGroundData) {
     let pull = 0;
     let total = 0;
     let sum = 0;
-    ways.eachNear(xm, zm, tracks.length, (at, clearance) => {
+    ways.eachNearest(xm, zm, tracks.length, (at, clearance) => {
       const weight = clearance >= topography.roadShoulderMetres ? 0 : 1 - shoulderWeight(clearance);
       if (weight > 0) {
         pull = Math.max(pull, weight);
