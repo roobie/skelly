@@ -2,7 +2,7 @@ import { type ModelDef, ModelSchema } from '@skelly/engine/content';
 import { actionStrokeTimes } from '@skelly/engine/internal/core/firearmAction.ts';
 import { heldEjectionPose } from '@skelly/engine/internal/core/heldPose.ts';
 import { simPerMinute, simSeconds } from '@skelly/engine/internal/core/time.ts';
-import { heldGripOffset } from '@skelly/engine/pose';
+import { heldGripOffset, pressCheckSeconds } from '@skelly/engine/pose';
 import { posePoint } from '@skelly/motion/motion';
 import {
   type ActionPose,
@@ -13,8 +13,12 @@ import {
   magazineMotion,
   partMatrixAt,
   poseActionParts,
+  posePartShares,
+  pressCheckAt,
+  pressCheckWithCover,
   sampleActionPose,
   sampleActionStroke,
+  shutCoverClock,
 } from '@skelly/presentation/internal/render/firearmModel.ts';
 import { prepareModel } from '@skelly/presentation/internal/render/models.ts';
 import { Box3, Group, type Matrix4, type Object3D, Raycaster, Vector3 } from 'three';
@@ -171,6 +175,64 @@ describe('exported firearm presentation', () => {
         expect(sameMatrix(part.node.matrix, partMatrixAt(part, moves ? 1 : 0))).toBe(true);
       }
     }
+  });
+
+  it('moves a part apart from the action only in a press check, open where the clip opens it and shut at its end', async () => {
+    const opensInCheck = (model: ModelDef, node: string): boolean =>
+      model.gun?.pressCheck?.keys.some((key) => (key.parts?.[node] ?? 0) > 0) ?? false;
+    const gun = [...baseRegistry().models.values()].find((model) =>
+      (model.gun?.moving ?? []).some(({ node }) => opensInCheck(model, node)),
+    )!;
+    const { action, moving = [], pressCheck } = gun.gun!;
+    const gltf = await load(gun);
+    const clone = cloneHeldModel(
+      prepareModel(gun, gltf.scene).held,
+      actionPartPaths(gltf.scene, action, gltf.parser, gun.gun),
+    );
+    const moved = clone.parts.filter((part) => moving.some(({ node }) => node === part.id));
+    expect(moved).toHaveLength(moving.length);
+    // Firing, racking and an action held open follow the action's cycles, which these parts are in none of.
+    for (const frame of [
+      { mode: 'fire', elapsed: 0.01 },
+      { mode: 'hand', elapsed: actionStrokeTimes(action!, 'hand').release },
+      { mode: 'hand', elapsed: 0, actionOpen: true },
+    ] as const) {
+      poseActionParts(clone.parts, sampleActionPose(action!, frame));
+      expect(
+        moved.filter((part) => !atRest(part)).map(({ id }) => id),
+        frame.mode,
+      ).toEqual([]);
+    }
+    const duration = pressCheckSeconds(pressCheck!);
+    const leftRest = new Set<string>();
+    for (let step = 0; step <= 200; step++) {
+      posePartShares(clone.parts, pressCheckAt(pressCheck!, { elapsed: (step / 200) * duration, duration }).parts);
+      for (const { id } of moved.filter((part) => !atRest(part))) {
+        leftRest.add(id);
+      }
+    }
+    const opened = moved.filter((part) => opensInCheck(gun, part.id)).map(({ id }) => id);
+    expect(opened.length).toBeGreaterThan(0);
+    expect([...leftRest].sort()).toEqual(opened.sort());
+    expect(
+      moved.filter((part) => !atRest(part)).map(({ id }) => id),
+      'shut when the check ends',
+    ).toEqual([]);
+  });
+
+  it('keeps a sprung port cover open into a press check until its hand shuts it, and eases it shut in the shut job', () => {
+    const gun = [...baseRegistry().models.values()].find((model) => model.gun?.portCover && model.gun.pressCheck)!;
+    const { node } = gun.gun!.portCover!;
+    const clip = gun.gun!.pressCheck!;
+    const duration = pressCheckSeconds(clip);
+    const shareAt = (elapsed: number, open: boolean) =>
+      pressCheckWithCover(clip, { elapsed, duration }, { node, open }).parts[node] ?? 0;
+    // The clip itself starts with the cover shut, as a check of a gun whose cover is closed does.
+    expect(shareAt(0, false)).toBe(0);
+    expect(shareAt(0, true)).toBe(1);
+    expect(shareAt(duration, true)).toBe(0);
+    expect(shutCoverClock({ elapsed: 0, duration: 1 })).toBe(1);
+    expect(shutCoverClock({ elapsed: 1, duration: 1 })).toBe(0);
   });
 
   it('caps fire at the rpm period while retaining draw, hold and return proportions', () => {

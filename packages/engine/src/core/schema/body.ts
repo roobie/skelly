@@ -134,26 +134,16 @@ const CriticalNeedSchema = pipe(
   check((rule) => (rule.below === undefined) !== (rule.above === undefined), 'needs exactly one of below and above'),
 );
 
-/** Survival needs and stamina. Vitals run 0 to 100; fatigue is sleep debt (`src/core/needs.ts`). */
+/** Survival needs; fatigue is unbounded sleep debt (`src/core/needs.ts`). */
 const NeedsTuningSchema = strictObject({
-  /** The needs and stamina a new character starts with. */
-  spawn: strictObject({ calories: NeedPercent, hydration: NeedPercent, fatigue: NonNegative, stamina: NeedPercent }),
+  /** The needs a new character starts with. */
+  spawn: strictObject({ calories: NeedPercent, hydration: NeedPercent, fatigue: NonNegative }),
   /** Resting calories and hydration lost per Game hour. */
   drainPerGameHour: strictObject({ calories: GamePerHour, hydration: GamePerHour }),
   /** Need points lost (or sleep debt gained) per stamina point actually spent. */
   costPerStamina: strictObject({ calories: NonNegative, hydration: NonNegative, fatigue: NonNegative }),
   /** Health lost per Game hour while calories or hydration sit at 0; both add up. */
   healthLossPerGameHour: strictObject({ starving: GamePerHour, dehydrated: GamePerHour }),
-  stamina: strictObject({
-    /** Spent per Sim second of sprinting. */
-    sprintPerSimSecond: SimRate,
-    /** Recovered per Sim second when not sprinting. */
-    recoverPerSimSecond: SimRate,
-    /** Recovery is scaled by this while any critical need holds. */
-    wornRecoveryFactor: Fraction,
-    /** Below this stamina you're winded and can't start sprinting. */
-    windedBelow: NeedPercent,
-  }),
   /** 100% calories is this many kilocalories, and 100% hydration this many millilitres. */
   full: strictObject({ kcal: Positive, ml: Positive }),
   /** Crossing one of these interrupts a long action and says its message. */
@@ -185,10 +175,10 @@ export const BodyTuningSchema = pipe(
     knockoutSimSeconds: PositiveSimSeconds,
     /** Why the player can't act while unconscious. */
     knockoutRefusal: Name,
-    /** Sim seconds to wait after stamina reaches zero before recovery begins. */
-    staminaRegenDelaySimSeconds: PositiveSimSeconds,
-    /** Player eye height in metres while unconscious and prone. */
-    proneEyeHeightMetres: Positive,
+    /** Body-owned resources share the character's pool store rather than duplicating needs. */
+    resources: strictObject({ exertion: Id }),
+    /** Admission and spending stay separate from the pool's capacity and recovery. */
+    exertion: strictObject({ sprintPerSimSecond: SimRate, windedBelow: NeedPercent }),
     /** Where on the upright body a grenade fragment strikes, as fractions of its height: above `head` hits the head, above `torso` the torso, else a leg. */
     fragmentRegionHeights: pipe(
       strictObject({ head: Fraction, torso: Fraction }),

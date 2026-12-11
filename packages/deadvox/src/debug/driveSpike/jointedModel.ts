@@ -1,10 +1,12 @@
+import { REVERSE_GEAR } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import type { RevoluteImpulseJoint } from '../../core/rapier.ts';
 import type { WheelFitting } from './carModel.ts';
 import type { ContactContext, ContactModel } from './contactModel.ts';
-import type { DriveInput, WheelPose } from './driveInput.ts';
+import { type DriveInput, STRAIGHT_AHEAD, type WheelPose } from './driveInput.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
 import { LEFT } from './vehicleFrame.ts';
+import { driveEffort } from './wheelDrive.ts';
 
 const TUNING = {
   topSpeed: 10,
@@ -19,6 +21,13 @@ const TUNING = {
 } as const;
 
 const QUARTER_TURN_ABOUT_Z = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
+
+/**
+ * Wheels are in a collision group of their own and meet everything but each other: the stations of a track's belt
+ * overlap their neighbours, and wheels that pushed each other apart would tear the belt.
+ */
+const WHEEL_GROUP = 0x00_02;
+const WHEEL_COLLISION_GROUPS = (WHEEL_GROUP << 16) | (0xff_ff & ~WHEEL_GROUP);
 
 /**
  * A probe, not a driving model: each wheel a cylinder body on a revolute joint to the hull, spun by a velocity motor.
@@ -36,6 +45,8 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
   const defaultPgsIterations = solver.numInternalPgsIterations;
   solver.numInternalPgsIterations = TUNING.internalPgsIterations;
 
+  // The model drives no powertrain, so of the box it keeps only which way the driver last put it.
+  let astern = false;
   const rigs = car.wheels.map((wheel) => {
     const { x, y, z } = new Vector3(...wheel.axle).applyQuaternion(q).add(position);
     const wheelBody = world.createRigidBody(
@@ -45,6 +56,7 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
       ColliderDesc.cylinder(wheel.widthMetres / 2, wheel.rollingRadiusMetres)
         .setRotation(QUARTER_TURN_ABOUT_Z)
         .setMass(wheel.massKg)
+        .setCollisionGroups(WHEEL_COLLISION_GROUPS)
         .setFriction(TUNING.friction),
       wheelBody,
     );
@@ -77,17 +89,21 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
     if (input.brake > 0 || input.handbrake) {
       return [0, TUNING.brakeFactor];
     }
+    const effort = driveEffort(wheel, input, astern);
     // A lifted throttle coasts, as it does under the other models, rather than braking.
-    if (!wheel.driven || input.throttle === 0) {
+    if (effort === 0) {
       return [0, 0];
     }
-    const direction = input.reverse ? -1 : 1;
-    const top = direction > 0 ? TUNING.topSpeed : TUNING.reverseTopSpeed;
-    return [(input.throttle * direction * top) / wheel.rollingRadiusMetres, TUNING.motorFactor];
+    // The gear is the driver's, not the wheel's: a track run backwards to turn the build runs as fast as the other.
+    const top = astern ? TUNING.reverseTopSpeed : TUNING.topSpeed;
+    return [(effort * top) / wheel.rollingRadiusMetres, TUNING.motorFactor];
   };
 
   return {
     step(input: DriveInput) {
+      if (input.shift !== undefined) {
+        astern = input.shift === REVERSE_GEAR;
+      }
       for (const { wheel, joint } of rigs) {
         joint.configureMotorVelocity(...motorFor(wheel, input));
       }
@@ -101,7 +117,7 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
     },
     wheelPoses(): readonly WheelPose[] {
       return rigs.map(({ collider }, index) => ({
-        steerRadians: 0,
+        steer: STRAIGHT_AHEAD,
         spinRadians: spins[index]!,
         suspensionMetres: 0,
         inContact: touches(collider),

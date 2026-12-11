@@ -86,6 +86,8 @@ export const SimDurationRange = strictObject({ min: PositiveSimSeconds, max: Pos
 
 export const PositiveGameHours = pipe(Positive, transform(gameHours));
 
+export const GameHours = pipe(NonNegative, transform(gameHours));
+
 export const PositiveGameMinutes = pipe(Positive, transform(gameMinutes));
 
 export const GameMinutes = pipe(NonNegative, transform(gameMinutes));

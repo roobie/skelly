@@ -18,6 +18,7 @@ import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { fixtureBlockMaterial } from './blockMaterialFixture.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { Simulation } from './simulationFixture.ts';
 
@@ -183,7 +184,13 @@ const make = (saved?: Saved, onTerrainEdited?: (chunks: Vec3[]) => void) => {
   const sim = new Simulation({ seed: 1 });
   const position: [number, number, number] = [0, 2, 0];
   const bodies: Body[] = [];
-  const reach = bindReach({ inventory, position, blockSize: scale.blockSize, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position,
+    blockSize: scale.blockSize,
+    clock: BASE_CLOCK,
+  });
   inventory.worldPlacement = createWorldPlacement({
     inventory,
     terrain,
@@ -348,7 +355,7 @@ it('admits a whole run from one reachable end, including over a void', () => {
     0,
     3,
     cells[0]![0] - tuning.reachMetres / BLOCK_SIZE + 0.5,
-    cells[0]![1] - tuning.chestHeightMetres / BLOCK_SIZE,
+    cells[0]![1] - FIXTURE_CHEST_METRES / BLOCK_SIZE,
     0,
   );
   expect(cells.some((cell) => r.inventory.canReachCell(cell))).toBe(true);

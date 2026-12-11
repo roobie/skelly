@@ -11,13 +11,20 @@ import { describe, expect, it, vi } from 'vitest';
 import { baseRegistry as loadBaseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { FIXTURE_MATERIAL, fixtureBreach } from './economyFixtures.ts';
+import { firearmCertifying } from './firearmAttachmentFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 type Pair = NonNullable<GunModelDef['compatibilityPairs']>[number];
 type Choice = Pair[number];
 
 const baseRegistry = loadBaseRegistry();
 
-const makeFixture = (character?: HandedCharacter, prepareRegistry?: (registry: Registry) => void) => {
+/** The fitting rules are exercised against foregrip rails beside a default attachment, so the gun carries both. */
+const makeFixture = (
+  character?: HandedCharacter,
+  prepareRegistry?: (registry: Registry) => void,
+  firearmType = firearmCertifying(baseRegistry, 'foregrip', { defaults: true }),
+) => {
   const registry: Registry = {
     ...baseRegistry,
     furniture: new Map(baseRegistry.furniture),
@@ -25,7 +32,6 @@ const makeFixture = (character?: HandedCharacter, prepareRegistry?: (registry: R
     models: new Map(baseRegistry.models),
   };
   prepareRegistry?.(registry);
-  const firearmType = 'rifle_assault';
   const modelId = defOf(registry, firearmType).model!;
   const entry = registry.models.get(modelId)!;
   const model = entry.gun!;
@@ -99,6 +105,7 @@ const makeCandidateFixture = (attachmentCount: number, includeOutOfReach = false
   }
   let playerPosition: [number, number, number] = [0, 0, 0];
   bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     inventory: fixture.inventory,
     get position() {
       return playerPosition;
@@ -324,11 +331,14 @@ describe('certified firearm fitting', () => {
       corpse: { figure: body.corpse!.figure, worn: [garmentId] },
     };
     fixture.registry.furniture.set(corpse.id, corpse);
-    const entity = fixture.inventory.furnish({ type: corpse.id, pos: [0, 0, 1], size: corpse.size, facing: 'n' }, [
+    fixture.inventory.furnish({ type: corpse.id, pos: [0, 0, 1], size: corpse.size, facing: 'n' }, [
       { type: fixture.foregrip.type, count: 1, condition: 1 },
-    ])!;
-    fixture.inventory.entities.markSearched(entity);
-    const garment = Object.values(entity.worn!)[0]!;
+    ]);
+    const deadBody = [...fixture.inventory.deadBodies.values()].find(
+      (record) => 'type' in record.look && record.look.type === corpse.id,
+    )!;
+    fixture.inventory.markDeadBodySearched(deadBody.id);
+    const garment = Object.values(deadBody.worn)[0]!;
     const attachment = garment.pockets![0]![0]!.item;
 
     const candidates = fixture.handling.candidates(fixture.firearm.uid, fixture.slot);
@@ -382,7 +392,11 @@ describe('certified firearm fitting', () => {
 
   it('refuses a suppressor fit below its authored fit skill level but removes one at no skill', () => {
     const character = new Character(baseRegistry);
-    const fixture = makeFixture(character);
+    const fixture = makeFixture(
+      character,
+      undefined,
+      firearmCertifying(baseRegistry, 'suppressor', { defaults: false }),
+    );
     const suppressorType = [...fixture.registry.items.values()].find((item) => {
       const model = item.model === undefined ? undefined : fixture.registry.models.get(item.model);
       return model?.gun?.attachment?.kind === 'suppressor';
@@ -432,7 +446,7 @@ describe('certified firearm fitting', () => {
   });
 
   it('keeps an optic with an unavailable view out of fitting with its own refusal', () => {
-    const fixture = makeFixture();
+    const fixture = makeFixture(undefined, undefined, firearmCertifying(baseRegistry, 'optic'));
     const slotFor = (attachmentId: string | undefined) =>
       fixture.model.attachmentSlots!.find(
         ({ id }) => attachmentId !== undefined && fixture.model.compatibility?.[id]?.includes(attachmentId),

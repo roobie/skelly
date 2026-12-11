@@ -18,6 +18,7 @@ import { bindReach, Character, dominantSide, offSide, practiceForNextLevel } fro
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
 const registry = baseRegistry();
@@ -51,7 +52,13 @@ const make = (handedness?: HandSide, content = registry) => {
   const queue = new HandlingQueue(inventory);
   const sim = new Simulation({ seed: 1 });
   const position: [number, number, number] = [0, 0, 0];
-  const reach = bindReach({ inventory, position, blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position,
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   sim.actions.craft = craftActionHooks(inventory, character, reach, {
     feet: () => position,
     calendar: () => sim.calendar,

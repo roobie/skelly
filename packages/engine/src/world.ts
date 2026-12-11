@@ -1,5 +1,5 @@
-export { buildingSource, placementOf } from './core/authoredPlacement.ts';
-export { AuthoredSite } from './core/authoredSite.ts';
+export { buildingFootprint, buildingSource, placementOf } from './core/authoredPlacement.ts';
+export { AuthoredSite, type PlacedActorSpawn } from './core/authoredSite.ts';
 export { cellCondition } from './core/blockDamage.ts';
 export {
   type BashOutcome,
@@ -23,6 +23,13 @@ export { StressCity } from './core/city.ts';
 export { CitySite } from './core/citySite.ts';
 export { terrainSolid, worldMeleeBlocker, worldOpaque, worldSolid, worldSoundBlocking } from './core/collision.ts';
 export { createColumnSupply } from './core/columnSupply.ts';
+export {
+  type BuildingOrigin,
+  ComposedSiteRefusal,
+  type FillRowId,
+  promisedJoin,
+  type SiteComposition,
+} from './core/composeLayout.ts';
 export { CHUNK, chunkKey, compassBearing, toChunk, toLocal, type Vec3, yawFromBearing } from './core/coords.ts';
 export { DECAL_KINDS } from './core/decalKinds.ts';
 export { pickFace } from './core/facePicking.ts';
@@ -51,6 +58,7 @@ export {
 export { GENERATED_SITES } from './core/generatedSites.ts';
 export { climb, LadderHold } from './core/ladders.ts';
 export { type LampReach, LampReachCache, type LampReachTuning } from './core/lampReach.ts';
+export type { LootContext, LootPointSource } from './core/loot.ts';
 export { rotatedSize, rotationOf } from './core/orientation.ts';
 export { type PaperMapCoverage, paperMapBounds } from './core/paperMap.ts';
 export {
@@ -62,13 +70,27 @@ export {
   stepBody,
 } from './core/physics.ts';
 export { POWER_SWITCH_PART, powerSwitchBoxes } from './core/plantInstruments.ts';
-export type { PublicCartographicFeature } from './core/publicCartography.ts';
-export { type RayAt, raycast, type SolidAt, sweepCube } from './core/raycast.ts';
-export { BLOCK_SIZE, chunksFor, makeScale, type Scale, WORLD_BOTTOM_M } from './core/scale.ts';
+export { type PublicCartographicFeature, publicTracks } from './core/publicCartography.ts';
+export { RampGround, type SlopeAt, slopeRays } from './core/rampGround.ts';
+export {
+  type RampCell,
+  type RampRead,
+  rampField,
+  rampPrisms,
+  rampTriangles,
+  solidAt,
+} from './core/rampSurface.ts';
+export { faceCell, type RayAt, raycast, type SolidAt, sweepCube } from './core/raycast.ts';
+export { BLOCK_SIZE, chunksFor, makeScale, type Scale, standingPosition, WORLD_BOTTOM_M } from './core/scale.ts';
 export { HORDE_MEMBERS, TEMPLATE_BLOCK_SIZE } from './core/settlementSpawns.ts';
+export { placementLootContext } from './core/site.ts';
 export { siteGenerationOf, sitePalette, terrainShapeOf } from './core/sitePalette.ts';
 export {
+  type CableOperation,
+  type CableView,
+  type ConsumerSupply,
   type PlacedPowerDevice,
+  type PowerControl,
   type PoweredLight,
   type PoweredSound,
   placedPowerDevices,
@@ -90,7 +112,7 @@ export { createTerrainEvaluator, type TerrainEvaluator } from './core/terrainEva
 export type { SiteTerrainPlan, TerrainPlan } from './core/terrainPlan.ts';
 export { NOT_LOADED, type TerrainRead } from './core/terrainRead.ts';
 export { type WindowPart, windowParts } from './core/windowParts.ts';
-export { isEnclosed, World } from './core/world.ts';
+export { isEnclosed, MESH_REACH, World } from './core/world.ts';
 export { type DoorSide, placementCells, recipeForDestination, type WorldDestination } from './core/worldDestination.ts';
 export {
   generateColumn,
@@ -104,7 +126,9 @@ export {
 export { columnArrival } from './game/columnArrival.ts';
 export { layoutVehicleQueries, registerLayoutVehicles } from './game/layoutVehicles.ts';
 export type { MeshSource, TerrainEditSource } from './game/meshSources.ts';
+export { type OutwardProbe, OutwardSearch } from './game/outwardSearch.ts';
 export type { StreamerStats } from './game/streamer.ts';
+export { TerrainJobs, type TerrainWorkerOptions } from './game/terrainJobs.ts';
 export {
   createTerrainService,
   type FromTerrain,
@@ -113,4 +137,4 @@ export {
   type ToTerrain,
 } from './game/terrainProtocol.ts';
 export type { ViewShape } from './game/viewShape.ts';
-export { createWorldSetup, playerStartFromWorld, siteForReviewMap, type WorldSetup } from './game/worldSetup.ts';
+export { buildRunSite, createWorldSetup, playerStartFromWorld, type WorldSetup } from './game/worldSetup.ts';

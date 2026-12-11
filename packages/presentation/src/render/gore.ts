@@ -157,7 +157,9 @@ const regionNames = (maxima: Actor['type']['regions']): readonly string[] => {
 
 /** How badly a body bleeds, 0 to 1, from its saved wounds: health lost across its regions, severed parts and
  * carved flesh. Derived, so drips and the bloodied tint survive a reload with no state of their own. */
-export const woundSeverity = (actor: Pick<Actor, 'type' | 'regions' | 'severed' | 'carved'>): number => {
+export const woundSeverity = (
+  actor: Pick<Actor, 'regions' | 'severed' | 'carved'> & { type: Pick<Actor['type'], 'regions'> },
+): number => {
   let full = 0;
   let left = 0;
   const maxima = actor.type.regions;

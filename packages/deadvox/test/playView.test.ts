@@ -21,6 +21,7 @@ import { ThirdPersonOrbit } from '@skelly/presentation/internal/presentation/thi
 import { itemLightSlots } from '@skelly/presentation/internal/render/lightPool.ts';
 import { MaterialPatches } from '@skelly/presentation/internal/render/materialPatches.ts';
 import { createPlayView } from '@skelly/presentation/internal/render/playView.ts';
+import { POINT_SLOT } from '@skelly/presentation/internal/render/pointLightLoop.ts';
 import type { SkyEnvironment } from '@skelly/presentation/internal/render/skyEnvironment.ts';
 import type { Engine } from '@skelly/presentation/play';
 import { flashlightDaylightScale, Skylight } from '@skelly/presentation/render';
@@ -383,8 +384,9 @@ const STUB_RENDERER = { autoClear: true, render: () => undefined } as unknown as
 
 const RECEIVER_SCALE = /getSpotLightInfo\([^;]+\);\s*directLight.color \*= ([^;]+);/;
 // Other point-light patches can insert code before the fixture-only attenuation block.
-const FIXTURE_RECEIVER_SCALE =
-  /#if UNROLLED_LOOP_INDEX >= \d+\s*directLight.color \*= ([^;]*\breceiverSkyFade\b[^;]*);/;
+const FIXTURE_RECEIVER_SCALE = new RegExp(
+  String.raw`if \(${POINT_SLOT} >= \d+\) \{\s*directLight.color \*= ([^;]*\breceiverSkyFade\b[^;]*);`,
+);
 
 /** A spot just off the surface the camera looks at, which sees less sky than the camera does. */
 function shadedSpot(f: ReturnType<typeof litWorld>): Vec3 {
@@ -1085,7 +1087,7 @@ describe('play presentation ownership', () => {
     const parked = new Inventory(registry);
     const [blueprint] = [...registry.vehicleBlueprints.keys()];
     parked.registerVehicle({ placementKey: 'lever.parked', blueprint: blueprint!, origin: [0, 0, 0], facing: 'n' });
-    const body = new VehicleOccupancy(registry, parked.vehicles, 0.5);
+    const body = VehicleOccupancy.of(registry, parked.vehicles, 0.5);
     const { view } = fixture((x, y, z) => y < 0 || body.isSolid(x, y, z));
     const boxes = body.boxes();
     const middle = (axis: 0 | 2) =>

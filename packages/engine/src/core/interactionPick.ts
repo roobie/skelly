@@ -1,3 +1,4 @@
+import type { ModelBox } from '@skelly/thing-core/schema';
 import type { BlockEntity } from './blockEntities.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityId } from './entities.ts';
@@ -7,7 +8,7 @@ import { PILE_GRID } from './inventoryScale.ts';
 import type { Item } from './items.ts';
 import { footprint } from './items.ts';
 import type { Body } from './physics.ts';
-import { PILE_BUNDLE_WIDTH, pileBundleHeight, pileLayout } from './pileLayout.ts';
+import { PILE_BUNDLE_WIDTH, type PileFloor, type PileLayout, pileBundleHeight, pileLayout } from './pileLayout.ts';
 import type { SolidAt } from './raycast.ts';
 import { pileScatterPlacements } from './scatterPile.ts';
 import { PILE_DISPLAY_KIND } from './schema.ts';
@@ -23,10 +24,13 @@ export type InteractionTarget =
     }
   | { readonly kind: 'item'; readonly item: Item; readonly distanceBlocks: number }
   | { readonly kind: 'body'; readonly id: EntityId; readonly distanceBlocks: number }
+  | { readonly kind: 'deadBody'; readonly id: number; readonly distanceBlocks: number }
   | {
       readonly kind: 'vehicle';
       readonly vehicleId: number;
       readonly fittingId: string;
+      /** The stowage slot of `fittingId` whose kit is picked; absent when the part itself is. */
+      readonly slot?: string;
       readonly distanceBlocks: number;
     };
 
@@ -53,16 +57,21 @@ interface InteractionPickOptions extends FurniturePickOptions {
   readonly inventory: Pick<Inventory, 'registry' | 'piles' | 'mounted' | 'resolveFace'>;
   readonly worldSeed: number;
   readonly hasModel: (id: string) => boolean;
+  /** The floor piles rest on, as they are drawn. */
+  readonly floor?: PileFloor;
+  /** Saved dead bodies, which F searches. */
+  readonly deadBodies?: Iterable<{ readonly id: number; readonly body: Pick<Body, 'pos' | 'halfWidth' | 'height'> }>;
   /** Downed bodies, which F clears. */
   readonly downedBodies?: Iterable<{
     readonly id: EntityId;
     readonly body: Pick<Body, 'pos' | 'halfWidth' | 'height'>;
   }>;
   /**
-   * Occupied vehicle parts, picked by their own boxes. When given, `isSolid` and `isOpaque` must leave vehicle
-   * cells out: the cells round each box outward, so they would hide the part behind its own rasterized cells.
+   * Occupied vehicle parts, each picked by its own boxes and its stowed kit by the kit's. When given, `isSolid` and
+   * `isOpaque` must leave vehicle cells out: the cells round each box outward, so they would hide the part behind its
+   * own rasterized cells.
    */
-  readonly vehicleParts?: Iterable<Pick<VehiclePartProjection, 'vehicleId' | 'fittingId' | 'boxes'>>;
+  readonly vehicleParts?: Iterable<Pick<VehiclePartProjection, 'vehicleId' | 'fittingId' | 'boxes' | 'stowed'>>;
 }
 
 const rayBoxDistance = ({ origin, direction, low, high, maxDistance }: RayBox): number | undefined => {
@@ -108,25 +117,28 @@ const nearerItem = (current: ItemHit | undefined, candidate: ItemHit | undefined
 const modelHit = (options: {
   readonly inventory: Pick<Inventory, 'registry'>;
   readonly pile: Pile;
-  readonly placed: Pile['items'][number];
+  readonly model: PileLayout['models'][number];
   readonly origin: Vec3;
   readonly direction: Vec3;
   readonly maxDistance: number;
+  readonly blockSize: number;
 }): ItemHit | undefined => {
-  const { inventory, pile, placed, origin, direction, maxDistance } = options;
+  const { inventory, pile, model, origin, direction, maxDistance, blockSize } = options;
+  const { placed } = model;
   const def = inventory.registry.items.get(placed.item.type);
   if (!def) {
     return undefined;
   }
   const [w, h] = footprint(def, placed.rotated!);
   const heightBlocks = Math.max(0.15, w / PILE_GRID.w, h / PILE_GRID.h);
+  const base = model.at[1] / blockSize;
   const distanceBlocks = rayBoxDistance({
     origin,
     direction,
-    low: [pile.pos[0] + placed.x! / PILE_GRID.w, pile.pos[1], pile.pos[2] + placed.y! / PILE_GRID.h],
+    low: [pile.pos[0] + placed.x! / PILE_GRID.w, base, pile.pos[2] + placed.y! / PILE_GRID.h],
     high: [
       pile.pos[0] + (placed.x! + w) / PILE_GRID.w,
-      pile.pos[1] + heightBlocks,
+      base + heightBlocks,
       pile.pos[2] + (placed.y! + h) / PILE_GRID.h,
     ],
     maxDistance,
@@ -137,20 +149,22 @@ const modelHit = (options: {
 const bundleHit = (options: {
   readonly inventory: Pick<Inventory, 'registry'>;
   readonly pile: Pile;
-  readonly bundle: Pile['items'];
+  readonly layout: PileLayout;
   readonly origin: Vec3;
   readonly direction: Vec3;
   readonly maxDistance: number;
   readonly blockSize: number;
 }): ItemHit | undefined => {
-  const { inventory, pile, bundle, origin, direction, maxDistance, blockSize } = options;
+  const { inventory, pile, layout, origin, direction, maxDistance, blockSize } = options;
+  const { bundle } = layout;
   const heightBlocks = pileBundleHeight(inventory.registry, bundle) / blockSize;
   const halfWidth = PILE_BUNDLE_WIDTH / 2;
+  const base = layout.bundleBase / blockSize;
   const distanceBlocks = rayBoxDistance({
     origin,
     direction,
-    low: [pile.pos[0] + 0.5 - halfWidth, pile.pos[1], pile.pos[2] + 0.5 - halfWidth],
-    high: [pile.pos[0] + 0.5 + halfWidth, pile.pos[1] + heightBlocks, pile.pos[2] + 0.5 + halfWidth],
+    low: [pile.pos[0] + 0.5 - halfWidth, base, pile.pos[2] + 0.5 - halfWidth],
+    high: [pile.pos[0] + 0.5 + halfWidth, base + heightBlocks, pile.pos[2] + 0.5 + halfWidth],
     maxDistance,
   });
   const item = [...bundle].sort((a, b) => a.item.uid - b.item.uid)[0]?.item;
@@ -168,28 +182,27 @@ const hitPile = (options: {
   readonly blockSize: number;
   readonly worldSeed: number;
   readonly hasModel: (id: string) => boolean;
+  readonly floor: PileFloor | undefined;
 }): ItemHit | undefined => {
-  const { inventory, pile, origin, direction, maxDistance, blockSize, worldSeed, hasModel } = options;
+  const { inventory, pile, origin, direction, maxDistance, blockSize, worldSeed, hasModel, floor } = options;
   const regularPile = {
     ...pile,
     items: pile.items.filter(
       ({ item }) => inventory.registry.items.get(item.type)?.pileDisplay !== PILE_DISPLAY_KIND.scatter,
     ),
   };
-  const layout = pileLayout(inventory.registry, regularPile, blockSize, hasModel);
+  const layout = pileLayout(inventory.registry, regularPile, blockSize, { hasModel, floor });
   let nearest: ItemHit | undefined;
-  for (const { placed } of layout.models) {
-    nearest = nearerItem(nearest, modelHit({ inventory, pile, placed, origin, direction, maxDistance }));
+  for (const model of layout.models) {
+    nearest = nearerItem(nearest, modelHit({ inventory, pile, model, origin, direction, maxDistance, blockSize }));
   }
-  nearest = nearerItem(
-    nearest,
-    bundleHit({ inventory, pile, bundle: layout.bundle, origin, direction, maxDistance, blockSize }),
-  );
+  nearest = nearerItem(nearest, bundleHit({ inventory, pile, layout, origin, direction, maxDistance, blockSize }));
   for (const { item, position } of pileScatterPlacements({
     registry: inventory.registry,
     pile,
     worldSeed,
     blockSize,
+    floor,
   })) {
     const low = position.map(
       (coordinate, axis) => coordinate / blockSize - SCATTER_PICK_HALF_EXTENTS_METRES[axis]! / blockSize,
@@ -234,6 +247,7 @@ const nearestGroundItem = (options: InteractionPickOptions, direction: Vec3): It
         blockSize: options.blockSize,
         worldSeed: options.worldSeed,
         hasModel: options.hasModel,
+        floor: options.floor,
       }),
     );
   }
@@ -263,7 +277,7 @@ const nearestVehiclePart = (
   direction: Vec3,
 ): Extract<InteractionTarget, { kind: 'vehicle' }> | undefined => {
   let nearest: Extract<InteractionTarget, { kind: 'vehicle' }> | undefined;
-  for (const { vehicleId, fittingId, boxes } of options.vehicleParts ?? []) {
+  const consider = (boxes: Iterable<ModelBox>, target: Omit<NonNullable<typeof nearest>, 'distanceBlocks'>) => {
     for (const { min, max } of boxes) {
       const distanceBlocks = rayBoxDistance({
         origin: options.origin,
@@ -273,8 +287,14 @@ const nearestVehiclePart = (
         maxDistance: options.maxDistance,
       });
       if (distanceBlocks !== undefined && (!nearest || distanceBlocks < nearest.distanceBlocks)) {
-        nearest = { kind: 'vehicle', vehicleId, fittingId, distanceBlocks };
+        nearest = { ...target, distanceBlocks };
       }
+    }
+  };
+  for (const { vehicleId, fittingId, boxes, stowed } of options.vehicleParts ?? []) {
+    consider(boxes, { kind: 'vehicle', vehicleId, fittingId });
+    for (const { slot, boxes: kit } of stowed) {
+      consider(kit, { kind: 'vehicle', vehicleId, fittingId, slot });
     }
   }
   return nearest;
@@ -293,9 +313,15 @@ export const pickInteractionTarget = (options: InteractionPickOptions): Interact
   const direction = options.direction.map((component) => component / magnitude) as Vec3;
   const item = nearestGroundItem(options, direction);
   const body = nearestDownedBody(options, direction);
+  const deadBody = nearestDownedBody({ ...options, downedBodies: options.deadBodies ?? [] }, direction);
   const vehicle = nearestVehiclePart(options, direction);
   // A stable sort: an item wins a tie with a body, and both win a tie with a vehicle part they rest against.
-  const [loose] = [item && ({ kind: 'item', ...item } as const), body && ({ kind: 'body', ...body } as const), vehicle]
+  const [loose] = [
+    item && ({ kind: 'item', ...item } as const),
+    body && ({ kind: 'body', ...body } as const),
+    deadBody && ({ kind: 'deadBody', ...deadBody } as const),
+    vehicle,
+  ]
     .filter((target) => target !== undefined)
     .filter((target) => obstructionDistanceBlocks === undefined || target.distanceBlocks <= obstructionDistanceBlocks)
     .sort((a, b) => a.distanceBlocks - b.distanceBlocks);

@@ -10,7 +10,7 @@ import { checkActorOutfits } from './actorOutfits.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
-import { buildingBriefIssues } from './buildingBriefs.ts';
+import { type BriefIssue, buildingBriefIssues } from './buildingBriefs.ts';
 import type { BundleAdmission } from './bundleAdmission.ts';
 import { capabilityIssues, claimed } from './capabilities.ts';
 import { cityBenchmarkIssues, excludedPoolChoiceIssues, scenarioFitIssues, scenarioPlanIssues } from './cityPlan.ts';
@@ -18,6 +18,7 @@ import { resolveSpawnTime, type SpawnTimeWindow } from './clock.ts';
 import { composedSiteIssues } from './composeLayout.ts';
 import { checkDamageKinds } from './damageContent.ts';
 import { checkDropSounds } from './dropSounds.ts';
+import { hordeMemberIssues } from './eventRules.ts';
 import { isBoltAction } from './firearmAction.ts';
 import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
@@ -43,9 +44,11 @@ import { magazineWellCalibre } from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
 import { type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
+import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
 import { plantInstrumentIssues } from './plantInstruments.ts';
 import { POWER_UNITS } from './powerContent.ts';
+import { RegistryReadMemo } from './registryReads.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import { scenarioSources } from './scenarioComposition.ts';
 import {
@@ -56,6 +59,7 @@ import {
   actorClipIssues,
   actorFigureKey,
   actorFigureKeyParts,
+  actorFigureOwner,
 } from './schema/actors.ts';
 import { START_ROW_LISTS, type StartRow, type StartRowList, startRowKey } from './schema/starts.ts';
 import {
@@ -75,6 +79,7 @@ import {
   type FigureDef,
   type FigureLimb,
   type FurnitureDef,
+  figurePartModels,
   type HandsModelDef,
   HELD_DISPLAY_KIND,
   type ItemDef,
@@ -102,10 +107,12 @@ import { compileTemplate, findPieces, pieceSize, templateLockIds, templateResolv
 import { vehicleContentIssues } from './vehicleBlueprint.ts';
 import { contentVehicleBlocks } from './vehicleShapeSolid.ts';
 import { checkWearSlots } from './wearSlotContent.ts';
+import { MESH_REACH } from './world.ts';
 import { validateWornState, wornSlotOf } from './wornState.ts';
 
 export type {
   ActorDef,
+  DamageKindDef,
   FigureDef,
   FurnitureDef,
   ItemDef,
@@ -1242,15 +1249,19 @@ const checkFigureAttachment = (item: ItemDef, index: number, registry: Registry,
       report('items', item.id, `${path}.frame`, `figure "${figure.id}" has no frame "${entry.frame}"`);
       continue;
     }
-    const model = frame.part === 'body' ? figure.body.model : figure.limbs[frame.part].model;
-    const drawn = registry.models.get(model);
+    const models = figurePartModels(figure, frame.part);
+    const draws = (name: string): boolean =>
+      models.some((id) => {
+        const drawn = registry.models.get(id);
+        return drawn?.parts?.[name] !== undefined || drawn?.pieces?.includes(name) === true;
+      });
     for (const [coverIndex, name] of (entry.covers ?? []).entries()) {
-      if (!(drawn?.parts?.[name] || drawn?.pieces?.includes(name))) {
+      if (!draws(name)) {
         report(
           'items',
           item.id,
           `${path}.covers[${coverIndex}]`,
-          `figure "${figure.id}": model "${model}" has no part or region "${name}"`,
+          `figure "${figure.id}": part "${frame.part}" draws no part or region "${name}"`,
         );
       }
     }
@@ -1272,6 +1283,11 @@ const checkItemMass = (item: ItemDef, registry: Registry, report: Report): void 
         ? 'an assembly sums its model parts and cannot author an item weight'
         : 'an atom needs an authored item weight',
     );
+  }
+  // Stowed, an item weighs and blocks where its seat puts its parts (`stowage.ts`, `stowedBodies`); an atom has none
+  // to place.
+  if (!hasParts && model?.stowage?.seats !== undefined) {
+    report('items', item.id, '.model', 'a stowable item needs a model with parts, which place its mass in a slot');
   }
 };
 
@@ -1362,6 +1378,13 @@ const checkVessel = (item: ItemDef, registry: Registry, report: Report): void =>
   }
 };
 
+/** A vehicle part holds liquid exactly when it is a fuel tank, so a placement can fill only a tank. */
+const checkFuelTank = (item: ItemDef, report: Report): void => {
+  if (item.vehicle && item.vehicle.capabilities.includes('fuel') !== (item.vessel !== undefined)) {
+    report('items', item.id, '.vessel', 'a vehicle part is a vessel exactly when it has the fuel capability');
+  }
+};
+
 const checkDebugStartKits = (items: readonly ItemDef[], report: Report): void => {
   const kits = items.filter((item) => item.debugStartKit);
   if (kits.length > 1) {
@@ -1397,6 +1420,7 @@ const checkItems = (registry: Registry, report: Report) => {
     checkPackaging(item, registry, report);
     checkItemMass(item, registry, report);
     checkVessel(item, registry, report);
+    checkFuelTank(item, report);
     checkItemConsumable(item, registry, report);
     checkItemLight(item, hasIgniter, registry, report);
     checkItemLightModel(item, registry, report);
@@ -2139,6 +2163,7 @@ interface ActorFigureContent {
       | 'regions'
       | 'deathFall'
       | 'severedItems'
+      | 'figureOf'
     >
   >;
   readonly figures: ReadonlyMap<string, unknown>;
@@ -2239,8 +2264,25 @@ const figureTypeIssues = (
   return issues;
 };
 
+/** Why a borrowing type's `figureOf` names no figures: its lender must be an actor type that draws its own. */
+const figureLenderIssue = (
+  actors: ActorFigureContent['actors'],
+  type: Pick<ActorDef, 'figureOf'>,
+): string | undefined => {
+  if (type.figureOf === undefined) {
+    return undefined;
+  }
+  const lender = actors.get(type.figureOf);
+  if (!lender) {
+    return `no actor type "${type.figureOf}"`;
+  }
+  return lender.figureOf === undefined
+    ? undefined
+    : `actor type "${lender.id}" borrows its own figures; figureOf takes one level`;
+};
+
 /**
- * Built figure rows admit when every seed an actor type draws has one, the fused mass's fixed seed included, and each
+ * Built figure rows admit when every seed an actor type draws has one, a borrowing type's from its lender, the fused mass's fixed seed included, and each
  * row's key names an actor type, or an authored figure such as the player's. The browser has no figure bytes, so
  * `actorFigureFileIssues` checks them in Node.
  */
@@ -2253,9 +2295,14 @@ export const actorFigureIssues = (content: ActorFigureContent): ActorFigureIssue
     }
   }
   for (const type of content.actors.values()) {
+    const lender = figureLenderIssue(content.actors, type);
+    if (lender) {
+      issues.push({ section: 'actors', id: type.id, path: '.figureOf', message: lender });
+      continue;
+    }
     const seeds = type.model === 'fused-mass' ? [FUSED_MASS_FIGURE_SEED] : (type.figureSeeds ?? []);
     seeds.forEach((seed, i) => {
-      const key = actorFigureKey(type.id, seed);
+      const key = actorFigureKey(actorFigureOwner(type), seed);
       if (!content.actorFigures.has(key)) {
         const path = type.model === 'fused-mass' ? '.model' : `.figureSeeds[${i}]`;
         issues.push({ section: 'actors', id: type.id, path, message: `no actor figure "${key}"` });
@@ -2289,9 +2336,28 @@ const parseFigureFiles = (
   };
 };
 
+/** What one actor type that draws a built body disagrees with in that body and its clips. */
+const drawingTypeIssues = (
+  type: ActorFigureContent['actors'] extends ReadonlyMap<string, infer T> ? T : never,
+  body: ActorBody,
+  clips: ActorClips,
+): [string, string][] => {
+  const issues = figureTypeIssues(type, body);
+  if (crawlsAfterLegLoss(body) && clips.crawling === undefined) {
+    issues.push(['.clips.crawling', `actor type "${type.id}" crawls after losing a leg and needs a crawling set`]);
+  }
+  if (type.deathFall === 'baked' && !bakesDeathFall(clips)) {
+    issues.push([
+      '.clips.standing.death',
+      `actor type "${type.id}" falls by its baked death fall and needs a death pair`,
+    ]);
+  }
+  return issues;
+};
+
 /**
  * What one figure row's body and clips, parsed from the files it names, disagree with: their schemas, the row's key,
- * the body's clips and its actor type.
+ * the body's clips and every actor type that draws it.
  */
 export const actorFigureFileIssues = (
   content: Pick<ActorFigureContent, 'actors' | 'figures'>,
@@ -2312,19 +2378,16 @@ export const actorFigureFileIssues = (
   for (const message of actorClipIssues(body, clips)) {
     report('.clips', message);
   }
-  const type = content.actors.get(body.type);
-  if (type) {
-    for (const [path, message] of figureTypeIssues(type, body)) {
-      report(path, message);
-    }
-    if (crawlsAfterLegLoss(body) && clips.crawling === undefined) {
-      report('.clips.crawling', `actor type "${type.id}" crawls after losing a leg and needs a crawling set`);
-    }
-    if (type.deathFall === 'baked' && !bakesDeathFall(clips)) {
-      report('.clips.standing.death', `actor type "${type.id}" falls by its baked death fall and needs a death pair`);
-    }
-  } else if (!content.figures.has(body.type)) {
+  if (!(content.actors.has(body.type) || content.figures.has(body.type))) {
     report('.body.type', `no actor type or figure "${body.type}"`);
+  }
+  // The owner and every type borrowing its figures draw this body, so each must agree with it.
+  for (const type of content.actors.values()) {
+    if (actorFigureOwner(type) === body.type) {
+      for (const [path, message] of drawingTypeIssues(type, body, clips)) {
+        report(path, message);
+      }
+    }
   }
   return issues;
 };
@@ -2332,6 +2395,27 @@ export const actorFigureFileIssues = (
 const checkActorFigures = (registry: Registry, report: Report) => {
   for (const { section, id, path, message } of actorFigureIssues(registry)) {
     report(section, id, path, message);
+  }
+};
+
+/** A move, pounce or bash strike names a body strike of its own, never the player's fists claimant. */
+const checkActorStrikes = (registry: Registry, actor: ActorDef, report: Report): void => {
+  const check = (path: string, id: string): void => {
+    const meleeClass = registry.meleeClasses.get(id);
+    if (!meleeClass?.body) {
+      report('actors', actor.id, path, `no body strike "${id}"`);
+    } else if (meleeClass.capability === 'unarmed') {
+      report('actors', actor.id, path, `"${id}" is the player's fists; an actor strikes with its own body`);
+    }
+  };
+  actor.attack?.moves.forEach((move, i) => {
+    check(`.attack.moves[${i}].strike`, move.strike);
+  });
+  actor.pounce?.moves.forEach((move, i) => {
+    check(`.pounce.moves[${i}].strike`, move.strike);
+  });
+  if (actor.bashStrike !== undefined) {
+    check('.bashStrike', actor.bashStrike);
   }
 };
 
@@ -2359,6 +2443,7 @@ const checkActors = (registry: Registry, report: Report) => {
     if (actor.loot !== undefined && !registry.loot.has(actor.loot)) {
       report('actors', actor.id, '.loot', `no loot table "${actor.loot}"`);
     }
+    checkActorStrikes(registry, actor, report);
     const quality = actor.downed?.dismember.quality;
     if (quality !== undefined && !qualities.has(quality)) {
       report('actors', actor.id, '.downed.dismember.quality', `no tool quality "${quality}"`);
@@ -2454,6 +2539,9 @@ const checkRecipeResult = (registry: Registry, recipe: RecipeDef, report: Report
     }
   } else if (!registry.furniture.has(result.entity)) {
     report('recipes', recipe.id, '.result.entity', `no furniture "${result.entity}"`);
+  } else if ((registry.furniture.get(result.entity)!.power?.fuelLitres ?? 0) > 0) {
+    // A piece's fuel is its type's, found or built, so a built one would come with fuel no recipe put in.
+    report('recipes', recipe.id, '.result.entity', `builds "${result.entity}", whose type starts with fuel`);
   }
   if (recipe.kind === 'repair' || recipe.activation) {
     report('recipes', recipe.id, '.result', 'world placement cannot repair or activate an item');
@@ -2735,27 +2823,8 @@ const checkLayoutReferences = (layout: SiteLayoutDef, registry: Registry, report
 };
 
 const checkLayoutVehicles = (layout: SiteLayoutDef, registry: Registry, report: Report): void => {
-  const keys = new Set<string>();
-  for (const [index, vehicle] of (layout.vehicles ?? []).entries()) {
-    const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
-    if (!blueprint) {
-      report('layouts', layout.id, `.vehicles[${index}].blueprint`, `no vehicle blueprint "${vehicle.blueprint}"`);
-    }
-    const unknown = Object.keys(vehicle.wear ?? {}).filter(
-      (fittingId) => blueprint && !blueprint.fittings.some(({ id }) => id === fittingId),
-    );
-    for (const fittingId of unknown) {
-      report(
-        'layouts',
-        layout.id,
-        `.vehicles[${index}].wear.${fittingId}`,
-        `no fitting "${fittingId}" on the blueprint`,
-      );
-    }
-    if (keys.has(vehicle.placementKey)) {
-      report('layouts', layout.id, `.vehicles[${index}].placementKey`, 'duplicate vehicle placement key');
-    }
-    keys.add(vehicle.placementKey);
+  for (const [index, path, message] of parkedVehicleIssues(registry, layout.vehicles ?? [])) {
+    report('layouts', layout.id, `.vehicles[${index}]${path}`, message);
   }
 };
 
@@ -2812,28 +2881,15 @@ const checkEventRules = (registry: Registry, scenario: ScenarioDef, report: Repo
     }
     ids.add(rule.id);
     rule.effects.forEach((effect, effectIndex) => {
+      const path = `.eventRules[${index}].effects[${effectIndex}].members`;
+      const total = effect.members.reduce((sum, { count }) => sum + count, 0);
       if (scenario.hordeCountBudget === undefined) {
-        report(
-          'scenarios',
-          scenario.id,
-          `.eventRules[${index}].effects[${effectIndex}].count`,
-          'needs an authored horde count budget',
-        );
-      } else if (effect.count > scenario.hordeCountBudget) {
-        report(
-          'scenarios',
-          scenario.id,
-          `.eventRules[${index}].effects[${effectIndex}].count`,
-          `exceeds horde count budget ${scenario.hordeCountBudget}`,
-        );
+        report('scenarios', scenario.id, path, 'needs an authored horde count budget');
+      } else if (total > scenario.hordeCountBudget) {
+        report('scenarios', scenario.id, path, `exceeds horde count budget ${scenario.hordeCountBudget}`);
       }
-      if (!registry.actors.has(effect.actor)) {
-        report(
-          'scenarios',
-          scenario.id,
-          `.eventRules[${index}].effects[${effectIndex}].actor`,
-          `no actor type "${effect.actor}"`,
-        );
+      for (const [memberPath, message] of hordeMemberIssues(registry, effect.members, { path, row: 'member' })) {
+        report('scenarios', scenario.id, memberPath, message);
       }
     });
   });
@@ -2954,11 +3010,8 @@ const checkHeartbeatSounds = (registry: Registry, report: Report): void => {
   }
 };
 
-/**
- * Each figure part's model exists and holds every anchor the row names on it, and each limb model holds its rig's
- * parts and pivots, so neither the view nor a stance bends a part that isn't there.
- */
-interface FigurePartNames {
+/** A model a figure row draws, with the anchors and parts the row names on it. */
+export interface FigurePartNames {
   path: string;
   model: string;
   /** Each named anchor as the row path that names it and the anchor name. */
@@ -2967,14 +3020,35 @@ interface FigurePartNames {
   parts: [string, string][];
 }
 
-const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
+/**
+ * @internal Each model a figure draws, with what the row names on it, so a check can find each anchor and part on the
+ * model that holds it: neither the view nor a stance may bend a part that isn't there.
+ */
+export const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
+  const segmentParts = (segment: ArmSegment): [string, string][] =>
+    figure.armRig[segment].parts.map((part, index) => [`.armRig.${segment}.parts[${index}]`, part]);
+  const armSegments = ARM_SEGMENTS.filter((segment) => figure.armRig[segment].mount === undefined);
   const rigAnchors: [string, string][] = [
-    ...ARM_SEGMENTS.map((segment): [string, string] => [`.armRig.${segment}.pivot`, figure.armRig[segment].pivot]),
+    ...ARM_SEGMENTS.map((segment): [string, string] => {
+      const { mount, pivot } = figure.armRig[segment];
+      return mount ? [`.armRig.${segment}.mount.anchor`, mount.anchor] : [`.armRig.${segment}.pivot`, pivot];
+    }),
     ['.armRig.grip', figure.armRig.grip],
   ];
-  const rigParts = ARM_SEGMENTS.flatMap((segment): [string, string][] =>
-    figure.armRig[segment].parts.map((part, index) => [`.armRig.${segment}.parts[${index}]`, part]),
-  );
+  const rigParts = armSegments.flatMap(segmentParts);
+  const mountedSegments = ARM_SEGMENTS.flatMap((segment): FigurePartNames[] => {
+    const { mount, pivot } = figure.armRig[segment];
+    return mount
+      ? [
+          {
+            path: `.armRig.${segment}.mount`,
+            model: mount.model,
+            anchors: [[`.armRig.${segment}.pivot`, pivot]],
+            parts: segmentParts(segment),
+          },
+        ]
+      : [];
+  });
   const legAnchors = LEG_SEGMENTS.map((segment): [string, string] => [
     `.legRig.${segment}.pivot`,
     figure.legRig[segment].pivot,
@@ -2997,9 +3071,15 @@ const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
           figure.body[joint].pivot,
         ]),
         ...figure.body.eyes.map((eye, index): [string, string] => [`.body.eyes[${index}]`, eye]),
+        ...Object.entries(figure.body.clavicle.joints).map(([side, { anchor }]): [string, string] => [
+          `.body.clavicle.joints.${side}.anchor`,
+          anchor,
+        ]),
       ],
       parts: (['spine', 'neck', 'head'] as const).map((joint) => [`.body.${joint}.part`, figure.body[joint].part]),
     },
+    { path: '.body.clavicle', model: figure.body.clavicle.model, anchors: [], parts: [] },
+    ...mountedSegments,
     ...FIGURE_LIMBS.map((limb): FigurePartNames => {
       const arm = isArm(limb);
       return {
@@ -3014,14 +3094,40 @@ const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
 
 const isArm = (limb: FigureLimb): boolean => FIGURE_LIMB_JOINTS[limb].endsWith('Shoulder');
 
+interface ArmRigCoverage {
+  id: string;
+  path: string;
+  segmentOf: Map<string, ArmSegment>;
+}
+
+/** The part map a segment's own model shares with every other segment drawn from it, added on first use. */
+const segmentModelParts = (covered: ArmRigCoverage[], model: string, segment: ArmSegment): Map<string, ArmSegment> => {
+  const known = covered.find(({ id }) => id === model);
+  if (known !== undefined) {
+    return known.segmentOf;
+  }
+  const segmentOf = new Map<string, ArmSegment>();
+  covered.push({ id: model, path: `.armRig.${segment}.mount.model`, segmentOf });
+  return segmentOf;
+};
+
 /**
- * Every arm-model part turns with exactly one arm segment: the first-person view draws only the parts the rig hangs,
- * so a part left out would vanish from view, and a part listed twice would be hung twice.
+ * Every part of an arm model, or of a model an arm segment mounts, turns with exactly one arm segment: the
+ * first-person view draws only the parts the rig hangs, so a part left out would vanish from view, and a part listed
+ * twice would be hung twice.
  */
 const checkArmRigCoverage = (registry: Registry, report: Report, figure: FigureDef): void => {
-  const segmentOf = new Map<string, ArmSegment>();
+  // A segment without a model of its own hangs parts of each arm's model, so both arms share one part map.
+  const armParts = new Map<string, ArmSegment>();
+  const covered: ArmRigCoverage[] = FIGURE_LIMBS.filter(isArm).map((limb) => ({
+    id: figure.limbs[limb].model,
+    path: `.limbs.${limb}.model`,
+    segmentOf: armParts,
+  }));
   for (const segment of ARM_SEGMENTS) {
-    figure.armRig[segment].parts.forEach((part, index) => {
+    const { mount, parts } = figure.armRig[segment];
+    const segmentOf = mount === undefined ? armParts : segmentModelParts(covered, mount.model, segment);
+    parts.forEach((part, index) => {
       const owner = segmentOf.get(part);
       if (owner === undefined) {
         segmentOf.set(part, segment);
@@ -3035,11 +3141,10 @@ const checkArmRigCoverage = (registry: Registry, report: Report, figure: FigureD
       }
     });
   }
-  for (const limb of FIGURE_LIMBS.filter(isArm)) {
-    const id = figure.limbs[limb].model;
+  for (const { id, path, segmentOf } of covered) {
     for (const part of Object.keys(registry.models.get(id)?.parts ?? {})) {
       if (!segmentOf.has(part)) {
-        report('figures', figure.id, `.limbs.${limb}.model`, `model "${id}" part "${part}" is in no arm rig segment`);
+        report('figures', figure.id, path, `model "${id}" part "${part}" is in no arm rig segment`);
       }
     }
   }
@@ -3076,6 +3181,11 @@ const attachmentPivots = (figure: FigureDef, part: FigureDef['attachmentFrames']
 
 const checkFigures = (registry: Registry, report: Report): void => {
   for (const figure of registry.figures.values()) {
+    const model = registry.models.get(figure.body.model);
+    const bounds = model?.drawnBounds;
+    if (model && !bounds?.max.every((value, axis) => value > bounds.min[axis]!)) {
+      report('figures', figure.id, '.body.model', 'body model needs nonempty drawn bounds for prone search');
+    }
     for (const part of figurePartNames(figure)) {
       checkFigurePart(registry, report, figure, part);
     }
@@ -3244,6 +3354,17 @@ const checkBlockShape = (registry: Registry, block: BlockDef, report: Report): v
   }
 };
 
+/** A ramp reaches past its chunk only as far as the mesher's border, so an edit dirties no more chunks than a cube does. */
+const checkRampLength = (block: BlockDef, report: Report): void => {
+  const length = block.rampLength ?? 0;
+  if (length > MESH_REACH) {
+    report('blocks', block.id, '.rampLength', `ramp lengths reach at most ${MESH_REACH} cells, the mesh border`);
+  }
+  if (length > 0 && (!block.solid || block.liquid || block.strut || block.wireMesh || block.fencePosts)) {
+    report('blocks', block.id, '.rampLength', 'ramps require solid bodies and no other shape');
+  }
+};
+
 const checkBlockBurnResult = (registry: Registry, block: BlockDef, report: Report): void => {
   const burn = registry.blockMaterials.get(block.material)?.flammability;
   if ((block.strut || block.loadPath?.kind === 'beam') && burn && !block.burnsTo) {
@@ -3275,6 +3396,7 @@ const checkBlockMaterials = (registry: Registry, report: Report): void => {
   checkBlowSounds(registry, report, 'blockMaterials');
   for (const block of registry.blocks.slice(1)) {
     checkBlockShape(registry, block, report);
+    checkRampLength(block, report);
     checkBlockBurnResult(registry, block, report);
     if (block.fallsTo) {
       checkFallResult(registry, report, { section: 'blocks', id: block.id, result: block.fallsTo });
@@ -3318,8 +3440,14 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
   for (const tuning of registry.body.values()) {
     named('body', tuning.id, '.pain.attributes.knockoutAt', tuning.pain.attributes?.knockoutAt);
   }
-  for (const meleeClass of registry.meleeClasses.values()) {
-    named('meleeClasses', meleeClass.id, '.attributes.impulse', meleeClass.attributes?.impulse);
+  for (const kind of registry.damageKinds.values()) {
+    named('damageKinds', kind.id, '.attributes.damage', kind.attributes?.damage);
+    named('damageKinds', kind.id, '.attributes.impulse', kind.attributes?.impulse);
+  }
+  for (const tuning of registry.player.values()) {
+    named('player', tuning.id, '.stanceChange.attributes', tuning.stanceChange.attributes);
+    named('player', tuning.id, '.movement.attributes', tuning.movement.attributes);
+    named('player', tuning.id, '.jumpEffects.attributes', tuning.jumpEffects?.attributes);
   }
   for (const progression of registry.skillProgression.values()) {
     named('skillProgression', progression.id, '.attributes.practice', progression.attributes?.practice);
@@ -3330,6 +3458,7 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
   }
   for (const actor of registry.actors.values()) {
     named('actors', actor.id, '.attributes', actor.attributes);
+    named('actors', actor.id, '.speed.attributes', actor.speed.attributes);
   }
   for (const item of registry.items.values()) {
     item.modifiers?.forEach(({ attribute }, index) => {
@@ -3342,6 +3471,11 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
 
 /** An ability names the rule it casts and the pool it draws on; an item names the ability it casts. */
 const checkAbilities = (registry: Registry, report: Report): void => {
+  for (const body of registry.body.values()) {
+    if (!registry.pools.has(body.resources.exertion)) {
+      report('body', body.id, '.resources.exertion', `no pool "${body.resources.exertion}"`);
+    }
+  }
   for (const ability of registry.abilities.values()) {
     if (!registry.rules.has(ability.rule)) {
       report('abilities', ability.id, '.rule', `no rule "${ability.rule}"`);
@@ -3448,7 +3582,7 @@ const checkGoreChunkModels = (registry: Registry, report: Report): void => {
 
 const checkHumSounds = (registry: Registry, report: Report): void => {
   for (const device of registry.powerDevices.values()) {
-    const sound = device.kind === 'inexhaustible' ? device.hum?.sound : undefined;
+    const sound = 'hum' in device ? device.hum?.sound : undefined;
     if (sound !== undefined && !registry.sounds.has(sound)) {
       report('powerDevices', device.id, '.hum.sound', `no sound event "${sound}"`);
     }
@@ -3550,11 +3684,16 @@ export const requiredContentIssues = (registry: Registry): ContentIssue[] => {
   return issues;
 };
 
+/** Building fits computed over one registry, reused over another wherever they read alike; see `authoringIssues`. */
+export type BuildingFits = RegistryReadMemo<BriefIssue[]>;
+export const buildingFits = (): BuildingFits => new RegistryReadMemo();
+
 /**
  * Checks only an author needs: nothing the game reads depends on them, so the registry build, which every load, test
- * and bundle stamp pays for, skips them and `validate` runs them.
+ * and bundle stamp pays for, skips them and `validate` runs them. A run that checks several selections passes one
+ * `fits` to each, so a building's fit, the dearest check, is walked again only where a selection changed what it reads.
  */
-export const authoringIssues = (registry: Registry): ContentIssue[] =>
+export const authoringIssues = (registry: Registry, { fits }: { fits?: BuildingFits } = {}): ContentIssue[] =>
   [
     ...templateFitIssues(registry),
     ...mapKitFitIssues(registry),
@@ -3569,7 +3708,7 @@ export const authoringIssues = (registry: Registry): ContentIssue[] =>
         : [],
     ),
     ...excludedPoolChoiceIssues(registry),
-    ...buildingBriefIssues(registry),
+    ...buildingBriefIssues(registry, fits),
   ].map(({ section, id, path, message }) => {
     const origin = registry.contentOrigins.get(`${section}:${id}`)!;
     return { source: origin.source, path: `${origin.path}${path}`, message };
@@ -3674,6 +3813,15 @@ function checkCoverProfileReferences(registry: Registry, report: Report) {
           if (!(coverProfiles && Object.hasOwn(coverProfiles, region.profile))) {
             report(section, definition.id, `.woodlands[${index}].profile`, `no cover profile "${region.profile}"`);
           }
+        });
+      }
+      if ('cover' in definition) {
+        definition.cover?.rules.forEach((rule, index) => {
+          rule.classes.forEach((profile, at) => {
+            if (!(coverProfiles && Object.hasOwn(coverProfiles, profile))) {
+              report(section, definition.id, `.cover.rules[${index}].classes[${at}]`, `no cover profile "${profile}"`);
+            }
+          });
         });
       }
     }

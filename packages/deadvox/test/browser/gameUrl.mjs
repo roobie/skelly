@@ -1,5 +1,6 @@
 // The one place browser scripts build a game page URL, so the query and hash format lives here; why:
-// `packages/deadvox/docs/url-mods.md`, "Browser scripts and CI". Each stage owns the start data it passes.
+// `packages/deadvox/docs/url-mods.md`, "Browser scripts and CI". Each stage owns the start data it passes; only a
+// required part no stage uses on its own, the reentry baseline, has a default here.
 
 import { VIEW_RADIUS_BOUNDS_M } from '@skelly/engine/session';
 import { writeHash } from '../../src/hashState.ts';
@@ -48,6 +49,22 @@ const assertViewRadiusApplies = (radius) => {
  */
 
 /**
+ * The reentry baseline a start row gets when it brings none: every start must have one, and only a stage that
+ * admits a new character after death has a use for its contents.
+ */
+const emptyReentry = {
+  id: 'browser_stage_reentry',
+  kit: [],
+  wounds: [],
+  skills: {},
+  recipes: [],
+  abilities: [],
+  pools: [],
+  blockedSpawnRadiusMetres: 5,
+  spawnAttemptsPerFrame: 3,
+};
+
+/**
  * A mod that supplies exactly one start row, for the game's `start-mod` query parameter.
  * @param {string} id
  * @param {Record<string, unknown>} start
@@ -61,7 +78,7 @@ export const inlineStartMod = (id, start, { dependencies = [], layouts } = {}) =
   product: false,
   dependencies,
   overrides: [],
-  starts: [start],
+  starts: [{ reentry: emptyReentry, ...start }],
   ...(layouts ? { layouts } : {}),
 });
 

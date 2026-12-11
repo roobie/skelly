@@ -6,28 +6,31 @@ local references(value) =
   else if std.isArray(value) then std.flattenArrays([references(entry) for entry in value])
   else if std.isObject(value) then std.flattenArrays([references(value[key]) for key in std.objectFields(value)])
   else [];
+// Membership by object key: go-jsonnet's set and list membership tests scan, and these lists run to thousands.
+local lookup(values) = { [value]: true for value in std.set(values) };
 {
   consumed(id, consumers, release=built)::
     local declared = if std.objectHas(release.packs, id) then release.packs[id].files else [];
     local models = std.flattenArrays([consumer.models for consumer in consumers if std.objectHas(consumer, 'models')]);
-    local sidecarNames = std.set([model.id + '.model.json' for model in models]);
-    local wanted = std.set(references(consumers));
+    local sidecarNames = lookup([model.id + '.model.json' for model in models]);
+    local wanted = lookup(references(consumers));
     local files = [
       path
       for path in declared
-      if std.setMember(path, wanted) || std.setMember(std.split(path, '/')[std.length(std.split(path, '/')) - 1], sidecarNames)
+      if std.objectHas(wanted, path) || std.objectHas(sidecarNames, std.split(path, '/')[std.length(std.split(path, '/')) - 1])
     ];
+    local selectedFiles = lookup(files);
     // Each selected released file with the credit of the row that ships it: a model's mesh or a sound's takes.
     local selected = [
       { path: row.path, credits: row.credits }
       for row in release.models
-      if row.pack == id && std.member(files, row.path)
+      if row.pack == id && std.objectHas(selectedFiles, row.path)
     ] + [
       { path: variant.path, credits: row.credits }
       for row in release.sounds
       if row.pack == id
       for variant in row.variants
-      if std.member(files, variant.path)
+      if std.objectHas(selectedFiles, variant.path)
     ];
     {
       files: files,

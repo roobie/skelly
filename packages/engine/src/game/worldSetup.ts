@@ -14,8 +14,9 @@ import { blockColors, type Registry } from '../core/content.ts';
 import { CHUNK, type Vec3 } from '../core/coords.ts';
 import { Forest } from '../core/forest.ts';
 import { graphicsTuningOf } from '../core/graphicsTuning.ts';
-import { blockLiquids, blockPatterns, blockWeatherability } from '../core/meshInput.ts';
-import type { Scale } from '../core/scale.ts';
+import { blockLiquids, blockPatterns, blockRamps, blockWeatherability } from '../core/meshInput.ts';
+import { playerWorkIn } from '../core/rampSurface.ts';
+import { type Scale, standingPosition } from '../core/scale.ts';
 import { ScenarioCitySite } from '../core/scenarioCity.ts';
 import type { ScenarioKind } from '../core/scenarioKinds.ts';
 import type { AttemptPolicyDef } from '../core/schema/attemptPolicy.ts';
@@ -34,7 +35,7 @@ import type { MesherSource } from './mesherProtocol.ts';
 import { RenderWorld } from './renderWorld.ts';
 import { type ChunkMeshSink, Streamer, type StreamerStats } from './streamer.ts';
 import type { TerrainWorkerSource } from './terrainProtocol.ts';
-import { buildDebugWeatheringTestSite } from './weatheringTestSite.ts';
+import { buildDebugWeatheringTestSite, DebugWeatheringTestSite } from './weatheringTestSite.ts';
 
 export interface WorldSetup extends ColumnSource {
   config: GameConfig;
@@ -78,9 +79,10 @@ const SCENARIO_SITES: Record<ScenarioKind, (options: ScenarioSiteOptions) => Sit
       throw new Error('Expected composedSite scenario');
     }
     const composed = composeLayout(seed, registry, scenario);
-    return new AuthoredSite(seed, registry, scale, composed.layout, {
-      authoredMarkers: scenario.population.authoredMarkers,
+    const layout = { ...composed.layout, authoredMarkers: scenario.population.authoredMarkers };
+    return new AuthoredSite(seed, registry, scale, layout, {
       eventRules: composed.eventRules,
+      composition: composed.composition,
     });
   },
 };
@@ -116,8 +118,9 @@ const buildSite = (config: GameConfig, registry: Registry): Site | undefined => 
   return new StressCity(config.seed, registry, config.scale, config.storeys);
 };
 
-export const siteForReviewMap = (config: GameConfig, registry = config.content.registry): Site | undefined =>
-  buildSite(config, registry);
+/** The site the game builds for `config`, so a review tool draws the same one. */
+export const buildRunSite = (config: GameConfig, registry = config.content.registry): Site | undefined =>
+  buildDebugWeatheringTestSite(config, registry) ?? buildSite(config, registry);
 
 const measuredTerrain = (terrain: TerrainEvaluator, debug: boolean): TerrainEvaluator => {
   if (!debug) {
@@ -147,9 +150,11 @@ export function createWorldSetup(
   const { registry, issues } = config.content;
   const contentErrors = issues.map((i) => `${i.source} ${i.path}: ${i.message}`).join('\n');
   const { seed, scale } = config;
-  const weathering = buildDebugWeatheringTestSite(config, registry);
-  const built: Site | undefined = weathering ?? siteForReviewMap(config, registry);
-  const row = weathering ? undefined : (registry.scenarios.get(config.site) ?? registry.layouts.get(config.site));
+  const built = buildRunSite(config, registry);
+  const row =
+    built instanceof DebugWeatheringTestSite
+      ? undefined
+      : (registry.scenarios.get(config.site) ?? registry.layouts.get(config.site));
   const shape = terrainShapeOf(registry);
   const world = new RenderWorld();
   const entities = new BlockEntities(registry, seed);
@@ -166,6 +171,7 @@ export function createWorldSetup(
   );
   const { groundAt } = terrain;
   const simulationWorld = new SimulationTerrain(terrain);
+  simulationWorld.ramps.set(config.ramps);
   const canonicalTerrain = simulationWorld.canonical;
   simulationWorld.blockDamage.bindGenerated(templateDamageSource(canonicalTerrain, registry, simulationWorld));
   simulationWorld.watchChunks((cx, _cy, cz) => {
@@ -197,6 +203,9 @@ export function createWorldSetup(
     struts: registry.blocks.map((block) => block.strut),
     liquids: blockLiquids(registry),
     fencePosts: registry.blocks.map((block) => block.fencePosts),
+    rampBlocks: blockRamps(registry),
+    ramps: simulationWorld.ramps,
+    playerWork: (chunk) => playerWorkIn(simulationWorld, chunk),
     patterns: blockPatterns(registry),
     weatherable: blockWeatherability(registry),
     scale,
@@ -239,7 +248,7 @@ export function createWorldSetup(
       { bottom: scale.minCy * CHUNK, top: (scale.maxCy + 1) * CHUNK - 1 },
       [
         ...authoredSkyBoxes(built?.authoredPlacements ?? []),
-        ...layoutVehicleSkyBoxes(registry, config.site, scale.blockSize),
+        ...layoutVehicleSkyBoxes(registry, built?.vehicles ?? [], scale.blockSize, seed),
       ],
     ),
     site: built,
@@ -268,23 +277,19 @@ export function playerStartFromWorld(
   debugStart?: DebugStart,
   start: { restoring?: boolean; focus?: string | undefined } = {},
 ): { position: Vec3; yaw: number; unknownFocus?: string } {
-  const { blockSize } = scale;
   const fresh = !start.restoring;
   if (debugStart && fresh) {
     const { x, z, yawDegrees } = debugStart;
     return {
-      position: [x / blockSize, setup.groundAt(x, z) / blockSize + 0.01, z / blockSize],
+      position: standingPosition([x, setup.groundAt(x, z), z], scale),
       yaw: yawDegrees === undefined ? setup.spawn.yaw : (yawDegrees * Math.PI) / 180,
     };
   }
   const focus = fresh ? start.focus : undefined;
   const focused = focus === undefined ? undefined : setup.site?.focus?.(focus);
-  const {
-    pos: [x, y, z],
-    yaw,
-  } = focused ?? setup.spawn;
+  const { pos, yaw } = focused ?? setup.spawn;
   return {
-    position: [x / blockSize, y / blockSize + 0.01, z / blockSize],
+    position: standingPosition(pos, scale),
     yaw,
     ...(focus !== undefined && !focused ? { unknownFocus: focus } : {}),
   };

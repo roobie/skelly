@@ -1,5 +1,5 @@
 import { type ActorDef, requireDayCycle, type WeatheringDef } from '@skelly/engine/content';
-import { debugSpawnActorRow, INPUT_REPLAY_MAX_BYTES } from '@skelly/engine/input';
+import { DRIVE_GEAR_KEYS, debugSpawnActorRow, INPUT_REPLAY_MAX_BYTES } from '@skelly/engine/input';
 import { graphicsTuningOf, lookDefaultsOf, type ShadowState } from '@skelly/engine/look';
 import { getBuildRevision } from '@skelly/engine/packs';
 import type { DebugNoclipStep } from '@skelly/engine/session';
@@ -23,7 +23,7 @@ import {
   unarmedMeleeWeapon,
 } from '@skelly/engine/sim';
 import { WEATHERING_RANGES, type WeatheringUrlState } from '@skelly/engine/sky';
-import { countText, refusalText } from '@skelly/engine/text';
+import { refusalText } from '@skelly/engine/text';
 import { raycast, type Vec3 } from '@skelly/engine/world';
 import {
   type DebugHooks,
@@ -204,8 +204,10 @@ const f3OverlayTemplate = (readout: DebugReadout, visible: boolean, yaw: number,
 `;
 
 const axisGizmoTemplate = (visible: boolean, targetRange: string): TemplateResult => html`
-  <canvas id="debug-axis-gizmo" width="144" height="144" ?hidden=${!visible} role="img" aria-label="World axes: positive X red, Y green, Z blue"></canvas>
-  <span id="debug-target-range" ?hidden=${targetRange === ''} aria-label="Range to crosshair hit">${targetRange}</span>
+  <div class="debug-axis-overlay" ?hidden=${!visible && targetRange === ''}>
+    <canvas id="debug-axis-gizmo" width="144" height="144" ?hidden=${!visible} role="img" aria-label="World axes: positive X red, Y green, Z blue"></canvas>
+    <span id="debug-target-range" ?hidden=${targetRange === ''} aria-label="Range to crosshair hit">${targetRange}</span>
+  </div>
 `;
 
 function paintAxisGizmo(canvas: HTMLCanvasElement, quaternion: readonly [number, number, number, number]): void {
@@ -667,14 +669,12 @@ const panelTemplate = ({
   return html`
   <div id="sky-route-root"></div>
   <div id="shadow-redraws-root"></div>
-  <div id="actor-pose-trace-root"></div>
   <div id="debug-ui-root">
     <div id="debug-center-x" ?hidden=${!crosshairVisible} aria-hidden="true"></div>
     <div class="debug-marker" ?hidden=${open} @click=${toggleOpen}>DEBUG · ${labelForAction('debug.panel-toggle')}</div>
     <div class="debug-marker debug-frozen" ?hidden=${!gameFrozen}>FROZEN · ${labelForAction('debug.freeze-game')}</div>
     <div id="debug-aim-readout" class="debug-aim-readout" aria-live="polite"></div>
     <div id="debug-look-readout" class="debug-aim-readout debug-look-readout"></div>
-    <div id="debug-mouse-readout" class="debug-aim-readout"></div>
     <div id="debug-gun-pose-readout" class="debug-aim-readout" style="left:0.375rem;top:auto;bottom:2rem;transform:none" aria-live="polite"></div>
     <div id="debug-drive-readout" class="debug-aim-readout"></div>
     <section class="debug-panel" data-debug-controls ?hidden=${!open}>
@@ -708,14 +708,18 @@ const panelTemplate = ({
       field.value = '';
       settleJsonChoice(file);
     }} />
-    <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['debug.drive-throttle', 'debug.drive-brake', 'debug.drive-steer-left', 'debug.drive-steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('debug.drive-handbrake')} handbrake, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} cycles the view, the mouse looks around, ${labelForAction('debug.drive-leave')} leaves. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
+    <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['debug.drive-throttle', 'debug.drive-brake', 'debug.drive-steer-left', 'debug.drive-steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('debug.drive-throttle')} twice holds full throttle, ${labelForAction('debug.drive-throttle-up')} / ${labelForAction('debug.drive-throttle-down')} step the throttle setting, ${labelForAction('debug.drive-handbrake')} handbrake, ${Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) => labelForAction(`debug.drive-gear.${i + 1}`)).join(' / ')} gears, ${labelForAction('debug.drive-gear-reverse')} reverse, ${labelForAction('debug.drive-gear-neutral')} neutral, ${labelForAction('debug.drive-range')} high or low range near a standstill, ${labelForAction('debug.drive-starter')} held starts a stalled engine, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} cycles the view, the mouse looks around, ${labelForAction('debug.drive-leave')} leaves. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </div>
     <div class="debug-detail-area"><span class="debug-detail-text"></span></div>
     </section>
-    <div id="debug-axis-gizmo-root"></div>
     <div id="hotbar" hidden></div>
     <div id="spawn" ?hidden=${!spawnOpen}></div>
     <div id="f3-overlay-root"></div>
+  </div>
+  <div id="debug-overlay-root">
+    <div id="actor-pose-trace-root"></div>
+    <div id="debug-mouse-readout" class="debug-overlay-readout"></div>
+    <div id="debug-axis-gizmo-root"></div>
   </div>
 `;
 };
@@ -785,7 +789,6 @@ interface ActionContext {
     DriveSpike,
     | 'takeNearestCar'
     | 'cycleSurface'
-    | 'stepRampRun'
     | 'cycleModel'
     | 'toggleRecording'
     | 'togglePerfRecording'
@@ -798,7 +801,6 @@ interface ActionContext {
     | 'toggleLookAhead'
     | 'lookAhead'
     | 'surface'
-    | 'rampRunCells'
     | 'model'
     | 'car'
     | 'lapState'
@@ -832,6 +834,15 @@ const mannequinActions = (mannequin: DebugHooks['mannequin']): Omit<Action, 'key
         },
       ]
     : [];
+
+const takeNearestCar = (
+  driveSpike: Pick<DriveSpike, 'takeNearestCar'>,
+  showNotice: DebugHooks['showNotice'],
+  view?: string,
+): void =>
+  void driveSpike.takeNearestCar(view).catch((error: unknown) => {
+    showNotice(`Drive spike failed: ${error instanceof Error ? error.message : String(error)}`);
+  });
 
 export const createDebugActions = ({
   hooks,
@@ -869,10 +880,7 @@ export const createDebugActions = ({
         description: 'Take control of the nearest vehicle for the driving spike.',
         group: 'drive',
         detail: () => driveSpike.car ?? 'none yet',
-        run: () =>
-          void driveSpike.takeNearestCar().catch((error: unknown) => {
-            hooks.showNotice(`Drive spike failed: ${error instanceof Error ? error.message : String(error)}`);
-          }),
+        run: () => takeNearestCar(driveSpike, hooks.showNotice),
       },
       {
         id: 'debug.drive-spike-surface',
@@ -881,22 +889,6 @@ export const createDebugActions = ({
         group: 'drive',
         detail: () => driveSpike.surface,
         run: driveSpike.cycleSurface,
-      },
-      {
-        id: 'debug.drive-spike-ramp-run-decrease',
-        label: 'Ramp length −',
-        description: 'Decrease the driving spike ramp length.',
-        group: 'drive',
-        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
-        run: () => driveSpike.stepRampRun(-1),
-      },
-      {
-        id: 'debug.drive-spike-ramp-run-increase',
-        label: 'Ramp length +',
-        description: 'Increase the driving spike ramp length.',
-        group: 'drive',
-        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
-        run: () => driveSpike.stepRampRun(1),
       },
       {
         id: 'debug.drive-spike-model',
@@ -1195,6 +1187,15 @@ export const createDebugActions = ({
         run: () => look.togglePatterns(),
       },
       {
+        id: 'debug.ramps-toggle',
+        label: 'Ramp slopes',
+        description:
+          'Give one-block rises eased slopes, drawn and walked, or steps; the terrain around is remeshed in place.',
+        group: 'look',
+        state: () => hooks.engine.simulationWorld.ramps.on,
+        run: () => hooks.engine.simulationWorld.ramps.set(!hooks.engine.simulationWorld.ramps.on),
+      },
+      {
         id: 'debug.ambient-occlusion-toggle',
         label: 'Wide ambient occlusion',
         description: 'Shade geometry with wide ambient occlusion.',
@@ -1462,6 +1463,15 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     groundAt: (x, z) => hooks.engine.groundAt(x * s, z * s) / s,
   });
   const driveSpike = createDriveSpike(hooks, { offer: downloadJson, choose: chooseJson });
+  // A look that judges a driven car opens at its wheel: the hash names the view to start driving in.
+  let startingDriveView = pageUrl().hash.drive;
+  const afterSimulationStep = (): void => {
+    if (startingDriveView !== undefined) {
+      takeNearestCar(driveSpike, hooks.showNotice, startingDriveView);
+      startingDriveView = undefined;
+    }
+    driveSpike.advance();
+  };
   const keyboardInput = hooks.keyboard;
   const inputBindings = keyboardInput.registry;
   const labelForAction = (actionId: string): string => inputBindings.label(actionId);
@@ -1510,9 +1520,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let readout = emptyReadout;
   let shellKey = '';
   let noclip = false;
-  const build = new BuildMode(hooks.engine, hooks.body, hooks.engine.config.scale.blockSize, {
+  const build = new BuildMode(hooks.engine, () => hooks.body, hooks.engine.config.scale.blockSize, {
     rayCells: hooks.solidity.rayCells,
-    strikeTerrainCell: (cell, blow) => hooks.strikeTerrainCell(cell, blow) !== undefined,
+    // The build tool's strikes stand in for the player's own blows, so what they break is dug.
+    strikeTerrainCell: (cell, blow) => hooks.strikeTerrainCell(cell, blow, 'work') !== undefined,
     igniteTerrainCell: hooks.igniteTerrainCell,
     repairCell: (cell) => {
       const refusal = hooks.repairCell(cell);
@@ -2276,6 +2287,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     render(
       shadowRedraws && shadowRedrawsOpen
         ? shadowRedrawsTemplate({
+            measureScratch: shadowRedraws.measureScratch,
+            toggleScratch: () => {
+              shadowRedraws.toggleScratch();
+              drawShell();
+            },
             counts: shadowRedraws.counts(),
             thresholds: sunShadowTuning.redraw,
             phase: shadowRedraws.phase,
@@ -2301,8 +2317,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     if (!root) {
       return;
     }
+    const visible = Boolean(actorPoseTrace && (actorPoseTrace.enabled || actorPoseTrace.frameCount > 0 || panelOpen));
+    root.hidden = !visible;
     render(
-      actorPoseTrace && (actorPoseTrace.enabled || actorPoseTrace.frameCount > 0 || panelOpen)
+      visible && actorPoseTrace
         ? actorPoseTraceTemplate({
             enabled: actorPoseTrace.enabled,
             frames: actorPoseTrace.frameCount,
@@ -2543,6 +2561,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     get detachedView() {
       return driveSpike.view;
     },
+    get avatarSeat() {
+      return driveSpike.seat;
+    },
     lookDetached: driveSpike.look,
     get perceptionLabels() {
       return hooks.perceptionLabels.enabled();
@@ -2557,6 +2578,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       return revealActors;
     },
     handleAction,
+    handleRelease: (action) => driveSpike.handleRelease(action),
     closeMenus() {
       panelOpen = false;
       spawnMenu.close();
@@ -2602,7 +2624,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       }
     },
     advanceRagdollSweep,
-    afterSimulationStep: driveSpike.advance,
+    afterSimulationStep,
     click: (button, eye, dir) => build.click(button, eye, dir),
     wheel: (delta) => build.wheel(delta),
     stepNoclip: (step: DebugNoclipStep) => stepNoclip(step, playerTuning(hooks.engine.registry)),

@@ -53,7 +53,7 @@ it('cants the ADS gun, bore and sight camera as one physical frame in either lea
     const cant = (point: readonly number[]) =>
       new Vector3(...point).applyAxisAngle(new Vector3(0, 0, 1), lean.rollRadians);
     expect(new Vector3(...gun.muzzleDirection).distanceTo(cant(unrolled.muzzleDirection))).toBeLessThan(1e-12);
-    const camera = adsCameraEye({ figure, pose, ads, pitch });
+    const camera = adsCameraEye({ figure, pose, ads });
     expect(camera.fits).toBe(true);
     const offset = new Vector3(...camera.eye)
       .sub(new Vector3(...pose.eye))
@@ -186,7 +186,7 @@ const cameraCase = ({ model, stance, pitch, side, aimFrame }: ReturnType<typeof 
   const figure = baseRegistry.figures.get('player')!;
   const ads = { model, side, aimFrame };
   const body = playerLookPose({ figure, models: baseRegistry.models, pitch, stance, ads });
-  const camera = adsCameraEye({ figure, pose: body, ads, pitch });
+  const camera = adsCameraEye({ figure, pose: body, ads });
   const gun = heldFirearmTransform({
     holds: figure.holds,
     model,
@@ -296,7 +296,7 @@ it('puts the eye on a scoped long gun sight line in every stance within the came
     for (const pitch of stance === 'prone' ? [-LOOK_PITCH_LIMIT, ...pitches] : pitches) {
       const ads = { model: scoped, side: 'right' as const, aimFrame: NEUTRAL_AIM };
       const pose = playerLookPose({ figure, models: registry.models, pitch, stance, ads });
-      const camera = adsCameraEye({ figure, pose, ads, pitch });
+      const camera = adsCameraEye({ figure, pose, ads });
       expect(camera.fits, `scoped ${stance} ${pitch}`).toBe(true);
     }
   }
@@ -309,29 +309,22 @@ it('uses a non-magnifying optic model’s eye relief to place the ADS eye', () =
   })!;
   expect(opticItem).toBeDefined();
   const attachment = baseRegistry.models.get(opticItem.model!)!.gun!.attachment!;
+  // A free-held gun authors its own ADS eye distance, which wins over the optic's, so the optic rides a stocked gun
+  // that authors none, fitted whether or not the roster certifies that pairing.
   const firearm = [...baseRegistry.items.values()].find((item) => {
     const model = baseRegistry.models.get(item.model ?? '');
     return (
-      model?.hands &&
-      model.gun?.attachmentSlots?.some((slot) => model.gun?.compatibility?.[slot.id]?.includes(attachment.id))
+      model?.hands?.butt &&
+      model.hands.adsStandoffByPitch === undefined &&
+      model.hands.adsViewEyeReliefMetres === undefined &&
+      model.gun?.adsStandoffMetres === undefined &&
+      model.gun?.attachmentSlots?.some((slot) => slot.mount === attachment.mount)
     );
   })!;
   expect(firearm).toBeDefined();
-  const registry = baseRegistry;
-  const inventory = new Inventory(registry);
-  const gun = inventory.create(firearm.id);
-  const firearmModel = registry.models.get(firearm.model!)!;
-  const opticSlot = firearmModel.gun!.attachmentSlots!.find((entry) =>
-    firearmModel.gun!.compatibility?.[entry.id]?.includes(attachment.id),
-  )!;
-  for (const [slotId, child] of Object.entries(gun.slots ?? {})) {
-    const childModel = child && registry.models.get(registry.items.get(child.type)!.model ?? '');
-    if (childModel?.gun?.attachment?.kind === 'optic' || childModel?.gun?.attachment?.kind === 'iron-sight') {
-      inventory.fitSlot(gun, slotId, undefined);
-    }
-  }
-  inventory.fitSlot(gun, opticSlot.id, inventory.create(opticItem.id));
-  const model = sightedFirearmModel(registry, gun)!;
+  const { registry } = withDefaultAttachment(baseRegistry, firearm.id, opticItem.id);
+  const model = sightedFirearmModel(registry, new Inventory(registry).create(firearm.id))!;
+  expect(model.gun?.sight?.kind).toBe('optic');
   const sight = model.gun!.sight!;
   expect(sight.eyeReliefMetres).toBe(attachment.sight!.eyeReliefMetres);
   const pose = heldFirearmTransform({

@@ -48,7 +48,6 @@ find the lip of a step; the surface it drives is decided in
 Weight placement shifts raycast turn-in only slightly, so a mass-placement build
 needs a drive before its handling difference is trusted.
 
-Both models stay bound by [ADR 0008](0008-deterministic-world.md). Arcade's grip
-decay and a start yaw use transcendental math whose last-bit rounding differs
-between engines, so a replay is engine-specific until the deterministic math seam
-exists; see `docs/vehicle-feasibility.md`, "Missing production seams".
+Both models stay bound by [ADR 0008](0008-deterministic-world.md), so a drive
+replays the same in every engine; see
+`docs/vehicle-feasibility.md`, "Missing production seams".

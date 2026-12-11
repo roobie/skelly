@@ -53,6 +53,7 @@ it('uploads within a real-time budget per frame, shares buffer identities and up
   expect(uploads.step([scene])).toBe(false);
   expect(seen).toEqual([position, normal]);
   expect(renderer.autoClear).toBe(true);
+  expect(uploads.completed).toBe(seen.length);
   expect(uploads.step([scene])).toBe(true);
   expect(seen).toEqual([position, normal, index, instance.instanceMatrix]);
   position.needsUpdate = true;
@@ -60,6 +61,7 @@ it('uploads within a real-time budget per frame, shares buffer identities and up
   expect(seen).toEqual([position, normal, index, instance.instanceMatrix, position]);
   expect(uploads.step([scene])).toBe(true);
   expect(renderer.render).toHaveBeenCalledTimes(seen.length);
+  expect(uploads.completed).toBe(seen.length);
   uploads.dispose();
   expect(geometry.getAttribute('position')).toBe(position);
 });

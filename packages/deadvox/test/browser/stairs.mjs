@@ -98,13 +98,16 @@ const FLIGHT_LEG_SECONDS = 20;
 const FLIGHT_VIEWPORT = { width: 320, height: 200 };
 // Walking re-aims at its target between holds, as a player turns the mouse while walking.
 const WALK_SEGMENT_SECONDS = 1;
-const lightingScale = mode === 'lighting-cellar' ? 0.5 : 1;
+// Every lighting witness is a mean brightness, so no mode needs the frames a full-size capture costs.
+const lightingScale = 0.5;
 const pixelCrop = {
   x: 480 * lightingScale,
   y: 260 * lightingScale,
   width: 240 * lightingScale,
   height: 240 * lightingScale,
 };
+// Rows past the image would average as empty pixels into both sides of a comparison and hide a difference.
+const skyCompareRows = 160 * lightingScale;
 /** @type {string | undefined} */
 let failedPhase;
 /**
@@ -195,11 +198,16 @@ const vite = await createStageServer({
         if (id.endsWith('/engine/src/core/authoredSite.ts')) {
           let transformed = injectSiteFixture(code, siteFixture.building);
           if (isLightingMode) {
-            const lot = 'lotOf(building, rect)';
-            assert.equal(code.split(lot).length, 2);
+            // The fixture cabin's lot floor sits at the layout's ground, before the site shapes any ground from it.
+            const built = 'const groundData = layoutGround(registry, seed, layout, pieces);';
+            assert.equal(code.split(built).length, 2);
             transformed = transformed.replace(
-              lot,
-              '{...lotOf(building, rect), ...(building === siteFixture ? {floor: layout.ground} : {})}',
+              built,
+              [
+                'const builtGround = layoutGround(registry, seed, layout, pieces);',
+                'const groundData = {...builtGround, lots: builtGround.lots.map((lot, i) =>',
+                '  layout.buildings[i] === siteFixture ? {...lot, floor: layout.ground} : lot)};',
+              ].join('\n'),
             );
           }
           return transformed;
@@ -690,7 +698,7 @@ try {
           for (const frame of proof.frames) {
             assert.equal(frame.post, post);
             assert.equal(frame.hands, 1);
-            assert.deepEqual(frame.targets, [post]);
+            assert.deepEqual(frame.targets, [true]);
             assert.equal(frame.sequence[0], 'world');
             assert.equal(frame.sequence[1], 'hands');
           }
@@ -1170,7 +1178,9 @@ try {
     await stage([166, 47, 115]);
     const second = await timePhase('second-resident-samples', residents);
     assert.deepEqual(second, first);
-    const secondDark = await luminance(await shot('second-cellar-dark', true));
+    const secondDark = await luminance(
+      await timePhase('second-cellar-dark-capture', () => shot('second-cellar-dark', true)),
+    );
     assert.ok(secondDark < 15, JSON.stringify({ secondDark }));
     return { residentProof: { first, second, secondDark } };
   };
@@ -1219,16 +1229,19 @@ try {
       await stage([126.5, 46, 118], { yaw: -Math.PI / 2, pitch: -0.3 }, { terrain: true });
       await waitForSkyFields([[62.5, 21.5, 59]]);
       await waitForRenderedFrame();
-      const outdoor = await shot('outdoor-normal', true);
+      const outdoor = await timePhase('outdoor-normal-capture', () => shot('outdoor-normal', true));
       await page.evaluate(() => {
         globalThis.skyProofControl.value = 1;
       });
       await waitForRenderedFrame();
-      const outdoorReference = await shot('outdoor-sky-one', true);
+      const outdoorReference = await timePhase('outdoor-sky-one-capture', () => shot('outdoor-sky-one', true));
       await page.evaluate(() => {
         globalThis.skyProofControl.value = 0;
       });
-      const proof = { normal: await luminance(outdoor, 160), reference: await luminance(outdoorReference, 160) };
+      const proof = {
+        normal: await luminance(outdoor, skyCompareRows),
+        reference: await luminance(outdoorReference, skyCompareRows),
+      };
       assert.ok(Math.abs(proof.normal - proof.reference) < 1.5, JSON.stringify(proof));
       return proof;
     });
@@ -1257,19 +1270,23 @@ try {
       assert.equal(raisedCabinVisibility, 0, 'raised cabin field is resident at the atlas stage');
       await lookTo(page, { yaw: -Math.PI / 2, pitch: Math.atan2(3.25, 7) });
       await waitForRenderedFrame();
-      const secondWall = await shot('second-slot-wall-normal', true);
+      const secondWall = await timePhase('second-slot-wall-normal-capture', () =>
+        shot('second-slot-wall-normal', true),
+      );
       await page.evaluate(() => {
         globalThis.skyProofControl.value = 1;
       });
       await waitForRenderedFrame();
-      const secondWallReference = await shot('second-slot-wall-sky-one', true);
+      const secondWallReference = await timePhase('second-slot-wall-sky-one-capture', () =>
+        shot('second-slot-wall-sky-one', true),
+      );
       await page.evaluate(() => {
         globalThis.skyProofControl.value = 0;
       });
       const proof = {
         contrast,
-        normal: await luminance(secondWall, 160),
-        reference: await luminance(secondWallReference, 160),
+        normal: await luminance(secondWall, skyCompareRows),
+        reference: await luminance(secondWallReference, skyCompareRows),
       };
       await writeFile(resolve(artifacts, 'second-slot.json'), JSON.stringify(proof, null, 2));
       assert.ok(Math.abs(proof.normal - proof.reference) < 1.5, JSON.stringify(proof));
@@ -1469,7 +1486,7 @@ try {
   const doorAim = (uid) =>
     page.evaluate(async (doorUid) => {
       const { doorPanel } = await import('/@stage/@skelly/engine/internal/core/blockEntities.ts');
-      const { body, entities } = globalThis.skellyPlayTest.session;
+      const { body, entities, playerEyeHeightMetres } = globalThis.skellyPlayTest.session;
       const door = entities.byUid(doorUid);
       if (!door) {
         throw new Error('The aimed door left the world');
@@ -1479,7 +1496,7 @@ try {
       const s = Math.sin(panel.rotationY);
       const dx = panel.pivot[0] + c * panel.center[0] + s * panel.center[2] - body.pos[0] * 0.5;
       const dz = panel.pivot[2] - s * panel.center[0] + c * panel.center[2] - body.pos[2] * 0.5;
-      const dy = panel.pivot[1] + panel.center[1] - (body.pos[1] * 0.5 + 1.62);
+      const dy = panel.pivot[1] + panel.center[1] - (body.pos[1] * 0.5 + playerEyeHeightMetres);
       return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
     }, uid);
   /** @param {number} residentId */

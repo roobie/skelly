@@ -29,7 +29,7 @@ import { type CastResult, castRefusalText } from './castCommit.ts';
 import { continueActionResumesJob } from './continueAction.ts';
 import { dispatchReplayStanceAction, type StanceReplayAction } from './crouchProneInput.ts';
 import { DOOR_ACTION } from './doorAction.ts';
-import { type FirearmShotInput, firearmHandlingFor } from './firearmHandling.ts';
+import { type FirearmShotInput, firearmHandlingFor, hasExportedFireAction } from './firearmHandling.ts';
 import { FirearmTrigger } from './firearmTrigger.ts';
 import { freeLookAllowsCommand, freeLookAllowsUse } from './freeLook.ts';
 import { furnitureActionsFor } from './furnitureActions.ts';
@@ -130,6 +130,11 @@ interface CommandRouterPresentation {
   /** Menus and reading take a press before gameplay. */
   modal: ModalPorts;
   debugCommand: (action: string, at: number) => boolean;
+  /**
+   * A debug tool that acts on a key's release takes it ahead of the body's refusal, as its press does; true when
+   * consumed.
+   */
+  debugRelease: (action: string) => boolean;
   /** The backquote hint and orbit gesture; true when it consumed the command. */
   hintCommand: (action: string, phase: InputCommand['phase'], at: number) => boolean;
   /**
@@ -380,7 +385,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       throwingStance ||
       action.kind !== 'firearm' ||
       action.item.firearm?.cylinder ||
-      !firearmHandlingFor(action.item, registry).action.fire
+      !hasExportedFireAction(action.item, registry)
     ) {
       return undefined;
     }
@@ -508,6 +513,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       blockSize: s,
       minY: scale.minCy * CHUNK,
       isSolid: session.physicalSolid,
+      slopes: session.slopes,
     });
   }
   function throwHeldItem(item: Item, hand: HandSide, distanceMetres: number): void {
@@ -897,7 +903,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
   };
   // An admitted gesture is recorded; replay drives it back.
   const admitFirearmGesture = (
-    action: 'firearm.load' | 'firearm.rack' | 'firearm.remove' | 'firearm.press-check',
+    action: 'firearm.load' | 'firearm.rack' | 'firearm.remove' | 'firearm.press-check' | 'firearm.shut-cover',
     reason: string | undefined,
   ): boolean => {
     const { sim } = ports.session();
@@ -954,6 +960,15 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       admitFirearmGesture('firearm.press-check', ladderRefusal() ?? ports.session().firearms.pressCheck(uid));
     }
   };
+  /** The held gun whose open port cover the shut-cover job would shut, while input reaches it. */
+  const shutCoverUid = (): number | undefined =>
+    firearmGesturesReachable() ? ports.session().firearms.shutCoverUid() : undefined;
+  const shutCover = (): void => {
+    const uid = shutCoverUid();
+    if (uid !== undefined) {
+      admitFirearmGesture('firearm.shut-cover', ladderRefusal() ?? ports.session().firearms.shutCover(uid));
+    }
+  };
 
   // ---- emotes ----
 
@@ -963,6 +978,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
   };
   const emoteActions: Readonly<Record<Emote, { available: () => boolean; perform: () => void }>> = {
     'press-check': { available: () => pressCheckUid() !== undefined, perform: pressCheck },
+    'shut-cover': { available: () => shutCoverUid() !== undefined, perform: shutCover },
   };
   const emotes: CommandRouter['emotes'] = {
     mode: (mode) => emoteModes[mode](),
@@ -1297,6 +1313,9 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     if (presentation.hintCommand(action, 'up', at)) {
       return;
     }
+    if (presentation.debugRelease(action)) {
+      return;
+    }
     if (ports.sim().body.actionRefusal) {
       liveGestures.cancelHeld();
       return;
@@ -1364,6 +1383,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       pour: (sourceUid, receiverUid) => survival.pour(sourceUid, receiverUid),
       charger: session.chargerControl,
       power: session.powerControl,
+      cable: session.cableControl,
       inventory,
       queue,
       quickbar,
@@ -1446,6 +1466,13 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       turn: () => session.turnFurniture(),
       tip: () => session.tipFurniture(),
       cutCell: (cell) => session.cutCell(cell),
+      searchDeadBody: (id) => {
+        const reason = session.searchDeadBody(id);
+        if (!reason && inventory.deadBodies.get(id)?.searched) {
+          presentation.openInventory('items');
+        }
+        return reason;
+      },
       clearDownedBody: (id, way) => session.clearDownedBody(id, way),
       craftStart: (recipeId, preference, sources) => session.crafting.start(recipeId, preference, sources),
       craftPlace: (recipeId, destination, preference, sources) =>
@@ -1548,6 +1575,9 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
         return true;
       case 'firearm.press-check':
         pressCheck();
+        return true;
+      case 'firearm.shut-cover':
+        shutCover();
         return true;
       case 'throw.stance.toggle':
         toggleThrowingStance();
@@ -1654,7 +1684,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
             ports.buildMode() ||
             (action.kind === 'firearm' &&
               !action.item.firearm?.cylinder &&
-              firearmHandlingFor(action.item, registry).action.fire !== undefined)
+              hasExportedFireAction(action.item, registry))
           )
         ) {
           handUse.perform(dominantSide(ports.inventory().character));

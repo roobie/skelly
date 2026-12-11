@@ -121,7 +121,11 @@ Whoever merges ticks by hand what the workflow cannot. Slice 3's checklist is #2
   row with `look`, and its dependencies with `dependencies`. Reason: the kit owns what every look
   would otherwise re-derive (the base gear and the packs that own it, the top skills, staying off
   another start's site default), so a look states only its site, time and the gear its check
-  needs, and a kit change reaches every fixture.
+  needs, and a kit change reaches every fixture. `tools/jsonnet/lib/start-kit.libsonnet`,
+  `withoutInheritedBeans`, keeps inherited canned beans out of fixture kits and test starts;
+  `testStartsFromLayouts` applies it to scenario starts. A start whose check needs beans authors them
+  itself. Reason: a test start carries only what its check uses, and inherited cans fill a pocket that
+  a start's own gear needs.
 - **deadvox debug, review and test starts give every skill its top level.** Each builds on
   the start kit's fixture row, which sets every content skill there; see
   `tools/jsonnet/lib/start-kit.libsonnet`, `fixture`, and `packages/engine/src/core/startState.ts`,
@@ -132,6 +136,13 @@ Whoever merges ticks by hand what the workflow cannot. Slice 3's checklist is #2
   `packages/engine/src/core/fill.ts`, `setInitialFill`. Reason: fill is a share of the item's own
   capacity, as condition is of its wear, so the author needs no item's units or capacity and the
   type alone makes it valid. A look that waits on something running out starts it nearly empty.
+- **A kit row takes default fittings off its item with `emptySlots`,** naming certified slots, such as
+  a gun's iron sight that no certified fit keeps beside the optic the look fits; see
+  `packages/engine/src/core/startState.ts`, `assembleStartKit`. Reason: a look sets up its whole
+  check, and a default the tool certifies with nothing the look needs would veto the kit.
+- **A look that needs a running generator, or any other placed piece switched on, names it in its start's
+  `switchedOn`;** see `packages/deadvox/docs/url-mods.md`, "Start state in mods". Reason: a found generator starts
+  off, and a look sets up its whole check through the player's own switch rather than by writing power state.
 - **Quote the maintainer's verdict verbatim.** A verdict on one item never counts for another.
 
 ## Slice decision rules

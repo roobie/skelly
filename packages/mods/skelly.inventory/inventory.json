@@ -4,7 +4,6 @@
       "autoPlacementTallMinFreeAreaGainCells": 4,
       "capability": "player",
       "cellMetres": 0.10000000000000001,
-      "chestHeightMetres": 1,
       "conditionBands": [
         {
           "color": "#d23c32",
@@ -33,12 +32,22 @@
         }
       ],
       "containerMaxWidthCells": 10,
+      "deadBodies": {
+        "capacity": 64,
+        "driftMetres": 2,
+        "removeWhenEmpty": false,
+        "rotSimSeconds": 604800
+      },
       "furnitureMove": {
         "carriedView": {
           "bobMetres": 0.014999999999999999,
           "bobPerRealSecond": 0.5,
           "offsetMetres": [0, -0.5, -0.90000000000000002],
           "sizeMetres": 0.45000000000000001
+        },
+        "deathRelease": {
+          "attempts": 64,
+          "radiusMetres": 8
         },
         "fatigue": {
           "carry": {
@@ -70,6 +79,9 @@
             }
           },
           "averageKg": 20
+        },
+        "shove": {
+          "minimumSpeedMetresPerSimSecond": 0.5
         },
         "slide": {
           "stepSimSeconds": 2

@@ -6,8 +6,10 @@
 
 import { type Blow, strengthPast } from './blow.ts';
 import { claimed } from './capabilities.ts';
+import { ChangeJournal } from './changeJournal.ts';
+import { boxColumns, ColumnIndex, envelopeColumns } from './columnIndex.ts';
 import type { FurnitureDef, Registry } from './content.ts';
-import { toChunk, type Vec3 } from './coords.ts';
+import { CHUNK, type Vec3 } from './coords.ts';
 import { coreMessage, coreRefusal, type Refusal } from './coreText.ts';
 import { type DestructibleHit, resolveDestructibleHit } from './destructibleHit.ts';
 import { EventQueue } from './events.ts';
@@ -33,7 +35,6 @@ import {
   snapshotPlaced,
   weightOf,
 } from './items.ts';
-import type { WornItems } from './itemTree.ts';
 import { type Pose, rotatedSize, rotationOf, type Tip } from './orientation.ts';
 import { type Body, bodyOverlapsBlock } from './physics.ts';
 import { BLOCK_SIZE } from './scale.ts';
@@ -48,6 +49,16 @@ import { type DoorSide, placementCells } from './worldDestination.ts';
 interface ChargingState {
   batteryUid: number;
   atGameMilliseconds: number;
+}
+
+/**
+ * A power cable plugged into the piece it was paid out from. `to` is the uid of the piece its other end is connected
+ * at, which no later piece can take; absent, its free end is with the player paying it out
+ * (`src/core/sitePower.ts`, `SitePower.cablesAt`).
+ */
+export interface LaidCable<Node> {
+  readonly item: Node;
+  readonly to?: number;
 }
 
 export interface BlockEntity {
@@ -71,7 +82,6 @@ export interface BlockEntity {
   readonly fixed?: true;
   /** One grid per pocket of the furniture's container. */
   pockets?: Placed[][];
-  worn?: WornItems<Item>;
   /** The world job on this piece, running or paused, which reserves it (`BlockEntities.useRefusal`). */
   work?: Item | undefined;
   /**
@@ -80,6 +90,8 @@ export interface BlockEntity {
    */
   housing?: readonly HousingOverride<Item>[] | undefined;
   charging?: ChargingState | undefined;
+  /** The cables paid out from this piece. Only `BlockEntities` writes them. */
+  cables?: readonly LaidCable<Item>[] | undefined;
   /** A container's contents show once it's been searched. */
   searched: boolean;
   window?: WindowState | undefined;
@@ -134,10 +146,10 @@ export interface BlockEntityState {
   damage?: number;
   broken?: true;
   pockets?: PlacedState[][];
-  worn?: WornItems<ItemState>;
   work?: ItemState;
   housing?: HousingOverride<ItemState>[];
   charging?: ChargingState;
+  cables?: LaidCable<ItemState>[];
 }
 
 export type DoorOperation = 'open' | 'close' | 'lock' | 'unlock' | 'bar' | 'unbar';
@@ -326,7 +338,9 @@ export const boardingFits = (def: FurnitureDef, boarding: BoardingDef): boolean 
   boarding.fits === 'door' ? boardableDoor(def) : def.window !== undefined;
 
 const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
-const columnKey = (cx: number, cz: number) => `${cx},${cz}`;
+/** The columns a piece's cells reach into. */
+const pieceColumns = ({ pos, size }: Pick<BlockEntity, 'pos' | 'size'>) =>
+  envelopeColumns({ x0: pos[0], z0: pos[2], x1: pos[0] + size[0], z1: pos[2] + size[2] });
 
 /** Everything a piece's drawn look and blocking cells follow from, so a view can skip pieces that didn't change. */
 export const poseKey = (entity: BlockEntity, wear = 0): string =>
@@ -410,6 +424,16 @@ const leafState = (entity: BlockEntity): Pick<BlockEntityState, 'lock' | 'bar' |
   ...(entity.broken ? { broken: true as const } : {}),
 });
 
+const cablesSnapshot = (entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'cables'> =>
+  entity.cables === undefined
+    ? {}
+    : {
+        cables: entity.cables.map(({ item, to }) => ({
+          item: snapshotItem(item, foodAt) as ItemState,
+          ...(to === undefined ? {} : { to }),
+        })),
+      };
+
 export class BlockEntities {
   beforeSupportLoss: (entity: BlockEntity, part?: 'leaf') => boolean = () => true;
   liftRefusal: (entity: BlockEntity) => string | undefined = () => undefined;
@@ -426,7 +450,7 @@ export class BlockEntities {
    */
   private readonly uids = new Map<number, BlockEntity>();
   /** Each standing piece under every world column its cells reach into. */
-  private readonly columns = new Map<string, Set<BlockEntity>>();
+  private columns = new ColumnIndex<BlockEntity>([], pieceColumns);
   /** Each piece's place in `byOrigin`, so a by-column lookup lists pieces in the order `all` does. */
   private readonly sequence = new Map<BlockEntity, number>();
   private sequenced = 0;
@@ -438,28 +462,25 @@ export class BlockEntities {
   private readonly windowLightCells = new Set<string>();
   /** Derived, never saved: the standing windows under each world column, so `windowNear` need not scan cells. */
   private windowIndexAt = -1;
-  private readonly windowColumns = new Map<string, BlockEntity[]>();
-  /**
-   * Derived, never saved: the piece each `standing` step after `journalFrom` changed, oldest first, so a view can
-   * redraw only those (`standingChangesSince`).
-   */
-  private readonly journal: BlockEntity[] = [];
-  private journalFrom = 0;
+  private windowColumns = new ColumnIndex<BlockEntity>([], pieceColumns);
+  /** The piece each `standing` step changed, so a view can redraw only those (`standingChangesSince`). */
+  private readonly journal = new ChangeJournal<BlockEntity>();
   /** Gravity moves the view has not consumed; derived and deliberately absent from saves. */
   readonly falls = new EventQueue<FallRecord>();
   /** Goes up on every change, so views know when to redraw. */
   version = 0;
   /**
-   * Wraps each change to a piece's housing slots or job, its ruin, its removal, or where it stands (lift, set-down,
-   * slide or fall), which can change what its parts let it produce, so a power
+   * Wraps each change to a piece's housing slots, job or cables, its arrival, its ruin, its removal, or where it stands
+   * (lift, set-down, slide or fall), which can change what its parts let it produce, so a power
    * owner settles the earlier interval before it and rebalances after (`src/core/sitePower.ts`,
    * `SitePower.aroundChange`). Unset, a change just happens.
    */
   aroundPartsChange: ((entity: BlockEntity, change: () => void) => void) | undefined;
 
   /**
-   * `seed` is the world seed housing baselines derive from. A fixture without one can hold any piece but cannot read
-   * a baseline part, so no part is ever drawn from a seed the save would not carry.
+   * `seed` is the world seed housing baselines and vehicle load-out fills derive from (`src/core/inventory.ts`,
+   * `Inventory.registerVehicle`). A fixture without one can hold any piece but cannot read a baseline part or build a
+   * drawn load-out, so nothing is ever drawn from a seed the save would not carry.
    */
   constructor(registry: Registry, seed?: number) {
     this.registry = registry;
@@ -475,7 +496,7 @@ export class BlockEntities {
    * lock leaves it, so collision and sky light don't rebuild for what can't change them.
    */
   get standing(): number {
-    return this.journalFrom + this.journal.length;
+    return this.journal.stamp;
   }
 
   /**
@@ -484,9 +505,7 @@ export class BlockEntities {
    * look at every piece.
    */
   standingChangesSince(standing: number): readonly BlockEntity[] | undefined {
-    return standing < this.journalFrom || standing > this.standing
-      ? undefined
-      : this.journal.slice(standing - this.journalFrom);
+    return this.journal.since(standing);
   }
 
   /**
@@ -514,11 +533,7 @@ export class BlockEntities {
     const contentsKg = (entity.pockets ?? [])
       .flat()
       .reduce((total, { item }) => total + weightOf(this.registry, item) / 1000, 0);
-    const wornKg = Object.values(entity.worn ?? {}).reduce(
-      (total, item) => total + (item ? weightOf(this.registry, item) / 1000 : 0),
-      0,
-    );
-    return ownMassKg + contentsKg + wornKg;
+    return ownMassKg + contentsKg;
   }
 
   /** Every piece, the carried one too, so what it holds stays owned while it travels. */
@@ -544,15 +559,7 @@ export class BlockEntities {
    * `all` lists them. Columns are coarse, so callers still test each piece's own box.
    */
   near(low: Readonly<Vec3>, high: Readonly<Vec3>): BlockEntity[] {
-    const found = new Set<BlockEntity>();
-    for (let cx = toChunk(Math.floor(low[0])); cx <= toChunk(Math.floor(high[0])); cx++) {
-      for (let cz = toChunk(Math.floor(low[2])); cz <= toChunk(Math.floor(high[2])); cz++) {
-        for (const entity of this.columns.get(columnKey(cx, cz)) ?? []) {
-          found.add(entity);
-        }
-      }
-    }
-    return this.listed(found);
+    return this.listed(new Set(this.columns.across(boxColumns(low, high, CHUNK))));
   }
 
   /** Live pieces in the order `all` lists them. */
@@ -613,21 +620,11 @@ export class BlockEntities {
         ...(entity.pockets === undefined
           ? {}
           : { pockets: entity.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, foodAt))) }),
-        ...this.wornSnapshot(entity, foodAt),
         ...(entity.work === undefined ? {} : { work: snapshotItem(entity.work, foodAt) as ItemState }),
         ...this.housingSnapshot(entity, foodAt),
+        ...cablesSnapshot(entity, foodAt),
       })),
     });
-  }
-
-  private wornSnapshot(entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'worn'> {
-    return entity.worn === undefined
-      ? {}
-      : {
-          worn: Object.fromEntries(
-            Object.entries(entity.worn).flatMap(([slot, item]) => (item ? [[slot, snapshotItem(item, foodAt)]] : [])),
-          ),
-        };
   }
 
   private housingSnapshot(entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'housing'> {
@@ -660,8 +657,7 @@ export class BlockEntities {
     // A restored count could repeat one a view cached for another state, and the view would keep the stale state.
     this.version = Math.max(this.version, restored.version) + 1;
     // Every piece is new, so the journal restarts past every step a view could have drawn.
-    this.journalFrom = this.standing + 1;
-    this.journal.length = 0;
+    this.journal.restart();
   }
 
   static restoreState(registry: Registry, state: BlockEntitiesState): BlockEntities {
@@ -688,15 +684,15 @@ export class BlockEntities {
 
   private reindex(): void {
     this.uids.clear();
-    this.columns.clear();
     this.sequence.clear();
     this.held = undefined;
     for (const entity of this.byOrigin.values()) {
       this.track(entity);
-      if (!entity.carried) {
-        this.index(entity, true);
-      }
     }
+    this.columns = new ColumnIndex(
+      [...this.byOrigin.values()].filter(({ carried }) => !carried),
+      pieceColumns,
+    );
   }
 
   private track(entity: BlockEntity): void {
@@ -718,26 +714,14 @@ export class BlockEntities {
 
   /** Records a change to a piece's cells, pose or blocking: a `standing` step. */
   private standingChanged(entity: BlockEntity): void {
-    this.journal.push(entity);
-    if (this.journal.length > this.byOrigin.size) {
-      // Past one step per piece, replaying the journal costs a reader more than looking at every piece.
-      const dropped = Math.ceil(this.journal.length / 2);
-      this.journal.splice(0, dropped);
-      this.journalFrom += dropped;
-    }
+    this.journal.record(entity, this.byOrigin.size);
   }
 
   private index(entity: BlockEntity, filled: boolean): void {
-    for (let cx = toChunk(entity.pos[0]); cx <= toChunk(entity.pos[0] + entity.size[0] - 1); cx++) {
-      for (let cz = toChunk(entity.pos[2]); cz <= toChunk(entity.pos[2] + entity.size[2] - 1); cz++) {
-        const column = columnKey(cx, cz);
-        const pieces = this.columns.get(column);
-        if (filled) {
-          (pieces ?? this.columns.set(column, new Set()).get(column)!).add(entity);
-        } else if (pieces?.delete(entity) && pieces.size === 0) {
-          this.columns.delete(column);
-        }
-      }
+    if (filled) {
+      this.columns.put(entity);
+    } else {
+      this.columns.remove(entity);
     }
   }
 
@@ -776,11 +760,6 @@ export class BlockEntities {
         grid.map((placed) => restorePlaced(this.registry, placed, this.defOf(entity).container?.stockpile)),
       );
     }
-    if (saved.worn) {
-      entity.worn = Object.fromEntries(
-        Object.entries(saved.worn).map(([slot, item]) => [slot, restoreItem(this.registry, item!)]),
-      );
-    }
     if (saved.work) {
       if (saved.carried) {
         throw new Error('A carried piece cannot hold a world job');
@@ -793,6 +772,69 @@ export class BlockEntities {
     if (saved.housing) {
       this.restoreHousing(entity, saved.housing);
     }
+    if (saved.cables) {
+      this.restoreCables(entity, saved.cables);
+    }
+  }
+
+  private restoreCables(entity: BlockEntity, saved: readonly LaidCable<ItemState>[]): void {
+    if (
+      saved.length === 0 ||
+      !this.defOf(entity).power ||
+      saved.some(
+        ({ item, to }) =>
+          !this.registry.items.get(item.type)?.cable ||
+          (to !== undefined && !(Number.isSafeInteger(to) && to > 0 && to !== entity.uid)),
+      )
+    ) {
+      throw new Error('Invalid saved cable');
+    }
+    entity.cables = saved.map(({ item, to }) => ({
+      item: restoreItem(this.registry, item),
+      ...(to === undefined ? {} : { to }),
+    }));
+  }
+
+  /** Plugs a cable its caller has taken from its owner into a powered piece, paid out with its free end in hand. */
+  plugCable(entity: BlockEntity, item: Item): void {
+    if (!(this.registry.items.get(item.type)?.cable && this.defOf(entity).power)) {
+      throw new Error(`"${entity.type}" cannot take cable "${item.type}"`);
+    }
+    this.changeCables(entity, [...(entity.cables ?? []), { item }]);
+  }
+
+  /** Connects the free end of a cable paid out from a piece at the piece whose uid is `to`. */
+  connectCable(entity: BlockEntity, uid: number, to: number): void {
+    const cables = entity.cables ?? [];
+    const cable = cables.find(({ item }) => item.uid === uid);
+    if (!cable || cable.to !== undefined || to === entity.uid) {
+      throw new Error(`No paid-out cable ${uid} on "${entity.type}"`);
+    }
+    this.changeCables(
+      entity,
+      cables.map((laid) => (laid === cable ? { item: cable.item, to } : laid)),
+    );
+  }
+
+  /** Takes a cable out of the piece it was paid out from, whichever end it is taken up at; its caller places it. */
+  unplugCable(entity: BlockEntity, uid: number): Item {
+    const cable = entity.cables?.find(({ item }) => item.uid === uid);
+    if (!cable) {
+      throw new Error(`No cable ${uid} on "${entity.type}"`);
+    }
+    this.changeCables(
+      entity,
+      entity.cables!.filter((laid) => laid !== cable),
+    );
+    return cable.item;
+  }
+
+  /** A cable change is a parts change, so power settles before it and rewires after. */
+  private changeCables(entity: BlockEntity, cables: readonly LaidCable<Item>[]): void {
+    this.changeParts(entity, () => {
+      entity.cables = cables.length > 0 ? cables : undefined;
+    });
+    this.version += 1;
   }
 
   private restoreHousing(entity: BlockEntity, saved: readonly HousingOverride<ItemState>[]): void {
@@ -1001,6 +1043,8 @@ export class BlockEntities {
       if (spec.boarding) {
         this.restoreBoarding(entity, spec.boarding);
       }
+      // A new piece is a change to where pieces stand, so a powered one built in play is wired from this instant.
+      this.changeParts(entity, () => undefined);
     }
     return entity;
   }
@@ -1017,6 +1061,9 @@ export class BlockEntities {
     const def = this.registry.furniture.get(spec.type);
     if (!def) {
       throw new Error(`content does not define furniture "${spec.type}"`);
+    }
+    if (def.corpse) {
+      throw new Error('Dead people belong to saved body records');
     }
     const window = this.createWindow(spec, def);
     const entity: BlockEntity = {
@@ -1204,18 +1251,17 @@ export class BlockEntities {
 
   /**
    * Why a standing piece can't be taken out of the world by itself: it holds items, in its pockets or its housing
-   * slots, untouched baseline parts included, or it is a door with a piece barricading its doorway. What rests on it
-   * is the mover's to check (`src/core/furnitureMove.ts`, `removalRefusal`). See `packages/deadvox/DESIGN.md`,
-   * "Edits persist".
+   * slots, untouched baseline parts included, a cable was paid out from it, or it is a door with a piece barricading
+   * its doorway. What rests on it is the mover's to check (`src/core/furnitureMove.ts`, `removalRefusal`). See
+   * `packages/deadvox/DESIGN.md`, "Edits persist".
    */
   removalRefusal(entity: BlockEntity): string | undefined {
     const messages = claimed(this.registry.ui, 'interface')!.furnitureMoveMessages;
-    if (
-      Object.values(entity.worn ?? {}).some(Boolean) ||
-      entity.pockets?.some((grid) => grid.length > 0) ||
-      this.housingView(entity).some(({ part }) => part)
-    ) {
+    if (entity.pockets?.some((grid) => grid.length > 0) || this.housingView(entity).some(({ part }) => part)) {
       return messages.holdsItems;
+    }
+    if (entity.cables) {
+      return messages.cabled;
     }
     const barricaded = this.inDoorway(entity) && [...placementCells(entity)].some((pos) => this.cells.has(key(...pos)));
     return barricaded ? messages.barricaded : undefined;
@@ -1246,18 +1292,26 @@ export class BlockEntities {
   }
 
   /**
-   * Takes a ruined piece out of the world for good, and its pockets with it; the caller lays what they held on
-   * piles (`src/core/furnitureMove.ts`, `ruinFurniture`): a blow can't be refused, so the removal refusals don't apply
-   * (`packages/deadvox/DESIGN.md`, "Edits persist").
+   * Takes a piece out of the world for good, standing or carried, and its pockets with it. Neither loss can be
+   * refused, so the removal refusals don't apply: a ruined piece's caller lays what it held on piles
+   * (`src/core/furnitureMove.ts`, `ruinFurniture`; `packages/deadvox/DESIGN.md`, "Edits persist"), and a dead
+   * character's carried piece with no room goes with its contents (`packages/deadvox/DESIGN.md`, "Character").
    */
   destroy(entity: BlockEntity): void {
-    if (this.byOrigin.get(key(...entity.origin)) !== entity || entity.carried) {
-      throw new Error('Only a live standing block entity can be destroyed');
+    if (this.byOrigin.get(key(...entity.origin)) !== entity) {
+      throw new Error('Only a live block entity can be destroyed');
     }
     if (!this.beforeSupportLoss(entity)) {
       throw new Error('Support loss was not admitted');
     }
-    this.changeParts(entity, () => this.unlink(entity));
+    this.changeParts(entity, () => {
+      if (entity.carried) {
+        entity.carried = false;
+        entity.floorLocked = undefined;
+        this.held = undefined;
+      }
+      this.unlink(entity);
+    });
   }
 
   private unlink(entity: BlockEntity): void {
@@ -1293,14 +1347,15 @@ export class BlockEntities {
 
   nonWindowSolid(x: number, y: number, z: number): boolean {
     const entity = this.at(x, y, z);
-    return entity !== undefined && !entity.window && this.blocks(entity) && this.hasPartAt(x, y, z);
+    return entity !== undefined && !entity.window && this.blocks(entity) && this.partAt(entity, x, y, z);
   }
 
   isSolid(x: number, y: number, z: number): boolean {
-    const entity = this.at(x, y, z);
-    const opening = this.doorways.get(key(x, y, z));
+    const cell = key(x, y, z);
+    const opening = this.doorways.get(cell);
+    const entity = this.cells.get(cell) ?? opening;
     return (
-      (entity !== undefined && this.blocks(entity) && this.hasPartAt(x, y, z)) ||
+      (entity !== undefined && this.blocks(entity) && this.partAt(entity, x, y, z)) ||
       (opening !== undefined && opening !== entity && this.windowBlocksCell(opening, x, y, z))
     );
   }
@@ -1308,9 +1363,10 @@ export class BlockEntities {
   /** Whether the entity covering a cell has a part there: a vehicle's or shaped piece's only where it is drawn. */
   hasPartAt(x: number, y: number, z: number): boolean {
     const entity = this.at(x, y, z);
-    if (entity === undefined) {
-      return false;
-    }
+    return entity !== undefined && this.partAt(entity, x, y, z);
+  }
+
+  private partAt(entity: BlockEntity, x: number, y: number, z: number): boolean {
     const def = this.defOf(entity);
     if (entity.window) {
       return this.windowBlocksCell(entity, x, y, z);
@@ -1350,31 +1406,20 @@ export class BlockEntities {
     if (this.windowIndexAt !== this.standing) {
       this.rebuildWindowColumns();
     }
-    for (let cx = toChunk(Math.floor(low[0] - margin)); cx <= toChunk(Math.floor(high[0] + margin)); cx++) {
-      for (let cz = toChunk(Math.floor(low[2] - margin)); cz <= toChunk(Math.floor(high[2] + margin)); cz++) {
-        for (const entity of this.windowColumns.get(columnKey(cx, cz)) ?? []) {
-          if (this.windowOverlaps(entity, low, high, margin)) {
-            return true;
-          }
-        }
+    const grown = (point: Readonly<Vec3>, by: number) => point.map((value) => value + by) as Vec3;
+    for (const entity of this.windowColumns.across(boxColumns(grown(low, -margin), grown(high, margin), CHUNK))) {
+      if (this.windowOverlaps(entity, low, high, margin)) {
+        return true;
       }
     }
     return false;
   }
 
   private rebuildWindowColumns(): void {
-    this.windowColumns.clear();
-    for (const entity of this.all) {
-      if (!entity.window) {
-        continue;
-      }
-      for (let cx = toChunk(entity.pos[0]); cx <= toChunk(entity.pos[0] + entity.size[0] - 1); cx++) {
-        for (let cz = toChunk(entity.pos[2]); cz <= toChunk(entity.pos[2] + entity.size[2] - 1); cz++) {
-          const column = columnKey(cx, cz);
-          (this.windowColumns.get(column) ?? this.windowColumns.set(column, []).get(column)!).push(entity);
-        }
-      }
-    }
+    this.windowColumns = new ColumnIndex(
+      [...this.all].filter(({ window }) => window),
+      pieceColumns,
+    );
     this.windowIndexAt = this.standing;
   }
 
@@ -1410,6 +1455,10 @@ export class BlockEntities {
     );
   }
 
+  private nonWindowBlocks(entity: BlockEntity | undefined): boolean {
+    return entity !== undefined && !entity.window && this.blocks(entity);
+  }
+
   obstructs(x: number, y: number, z: number, _channel: 'sight' | 'light'): boolean {
     const cell = key(x, y, z);
     if (this.windowLightAt !== this.standing) {
@@ -1423,11 +1472,17 @@ export class BlockEntities {
       }
       this.windowLightAt = this.standing;
     }
+    if (this.windowLightCells.has(cell)) {
+      return true;
+    }
+    const piece = this.cells.get(cell);
+    const doorway = this.doorways.get(cell);
+    const entity = piece ?? doorway;
+    // The covering piece owns the shape test even when the doorway behind it supplies the obstruction.
     return (
-      this.windowLightCells.has(cell) ||
-      [this.cells.get(cell), this.doorways.get(cell)].some(
-        (entity) => entity && !entity.window && this.blocks(entity) && this.hasPartAt(x, y, z),
-      )
+      (this.nonWindowBlocks(piece) || this.nonWindowBlocks(doorway)) &&
+      entity !== undefined &&
+      this.partAt(entity, x, y, z)
     );
   }
 

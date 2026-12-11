@@ -7,7 +7,7 @@ export interface DeathSummary {
   cause: string;
   /** Seed of the world this survivor played. */
   worldSeed: number;
-  /** Game seconds from the start to death. */
+  /** Game seconds from the character's entry to its death. */
   survived: number;
   /** Items taken out of furniture, by type. */
   looted: ReadonlyMap<string, number>;
@@ -59,10 +59,11 @@ export const deathViewModel = (registry: Registry, summary: DeathSummary): Death
   };
 };
 
-/** The death screen's one way on: a new world, or what the caller names, such as restarting practice. */
+/** Practice supplies its own action; ordinary play admits a new character. */
 export interface DeathAgain {
   readonly act: () => void;
   readonly label?: string;
+  readonly creation?: HTMLElement;
 }
 
 const deathTemplate = (
@@ -77,7 +78,8 @@ const deathTemplate = (
     <p>${fillText(text.seed, { seed: countText(vm.worldSeed) })}</p>
     <p>${vm.summary}</p>
     <p><a href=${feedbackHref} target="_blank" rel="noopener">${text.feedback}</a></p>
-    <button type="button" @click=${again.act}>${again.label ?? text.newWorld}</button>
+    ${again.creation}
+    <button type="button" @click=${again.act}>${again.label ?? text.newCharacter}</button>
   </div>
 `;
 

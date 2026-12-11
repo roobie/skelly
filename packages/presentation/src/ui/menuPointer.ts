@@ -25,6 +25,21 @@ export interface MenuPointerOptions {
   cursor: HTMLElement;
 }
 
+export const mutationChangesHitTest = (records: readonly MutationRecord[]) =>
+  records.some((record) => {
+    if (record.type === 'childList') {
+      return true;
+    }
+    if (record.type === 'attributes') {
+      return record.target instanceof Element && record.oldValue !== record.target.getAttribute(record.attributeName!);
+    }
+    // Only fixed, pointer-transparent subtrees may promise that text cannot move or cover a hit target.
+    return (
+      !record.target.parentElement?.closest('[data-hit-test-inert-text]') &&
+      record.oldValue !== record.target.textContent
+    );
+  });
+
 export interface MenuPointer {
   /** Places the drawn cursor and its hover styling; call once per frame. */
   update: () => void;
@@ -139,6 +154,10 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
   const forwardLockedMenuPointer = (event: PointerEvent) => {
     event.stopPropagation();
     if (event.type === 'pointermove') {
+      // Chromium can send stationary moves after a redraw; they carry no new menu-cursor position.
+      if (event.movementX === 0 && event.movementY === 0 && event.buttons === 0) {
+        return;
+      }
       input.moveMenuCursor(event.movementX, event.movementY);
       updateCapturedRange(event);
     }
@@ -239,6 +258,48 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
   let forwardingClick = false;
   let hoveredElement: Element | null = null;
   let hoveredFact: Element | null = null;
+  let hitTestDirty = true;
+  let lastHitTestX: number | undefined;
+  let lastHitTestY: number | undefined;
+  let underCursor: Element | null = null;
+  const invalidateHitTestFromMutation = (records: MutationRecord[]) => {
+    if (mutationChangesHitTest(records)) {
+      hitTestDirty = true;
+    }
+  };
+  const invalidateHitTest = () => {
+    hitTestDirty = true;
+  };
+  const hitTestObserver = new MutationObserver(invalidateHitTestFromMutation);
+  hitTestObserver.observe(document.body, {
+    attributes: true,
+    attributeOldValue: true,
+    childList: true,
+    characterData: true,
+    characterDataOldValue: true,
+    subtree: true,
+  });
+  const readPendingMenuChanges = () => {
+    if (mutationChangesHitTest(hitTestObserver.takeRecords())) {
+      hitTestDirty = true;
+    }
+  };
+  document.addEventListener('scroll', invalidateHitTest, true);
+  window.addEventListener('resize', invalidateHitTest);
+  const updateHover = () => {
+    hoveredFact?.classList.remove('game-cursor-hover');
+    hoveredFact = underCursor?.closest('.fact-detail') ?? null;
+    hoveredFact?.classList.add('game-cursor-hover');
+    if (hoveredFact) {
+      placeFactDetail(hoveredFact);
+    }
+    const clickable =
+      underCursor?.closest('button, a, input, select, textarea, [role="button"], [role="option"]') ?? null;
+    cursor.classList.toggle('hand', clickable !== null);
+    hoveredElement?.classList.remove('game-cursor-hover');
+    hoveredElement = clickable;
+    hoveredElement?.classList.add('game-cursor-hover');
+  };
   for (const type of ['click', 'dblclick'] as const) {
     document.addEventListener(
       type,
@@ -285,10 +346,25 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
 
   return {
     update: () => {
-      cursor.hidden = !(input.locked && input.menuPointer);
+      readPendingMenuChanges();
+      const menuPointerActive = input.locked && input.menuPointer;
+      if (!menuPointerActive) {
+        hitTestDirty = true;
+      }
+      const cursorMoved = input.cursorX !== lastHitTestX || input.cursorY !== lastHitTestY;
+      const needsHitTest = menuPointerActive && (hitTestDirty || cursorMoved);
+      // Read before the cursor and hover writes below. In particular, a stationary cursor reuses this result rather
+      // than forcing layout after another menu owner redraws.
+      if (needsHitTest) {
+        underCursor = document.elementFromPoint(input.cursorX, input.cursorY);
+        lastHitTestX = input.cursorX;
+        lastHitTestY = input.cursorY;
+        hitTestDirty = false;
+      }
+      cursor.hidden = !menuPointerActive;
       cursor.style.transform = `translate(${input.cursorX}px, ${input.cursorY}px)`;
-      document.body.classList.toggle('menu-pointer-locked', input.locked && input.menuPointer);
-      if (input.locked && !input.menuPointer) {
+      document.body.classList.toggle('menu-pointer-locked', menuPointerActive);
+      if (!menuPointerActive) {
         hoveredFact?.classList.remove('game-cursor-hover');
         hoveredElement?.classList.remove('game-cursor-hover');
         hoveredFact = null;
@@ -296,19 +372,11 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
         cursor.classList.remove('hand');
         return;
       }
-      const underCursor = document.elementFromPoint(input.cursorX, input.cursorY);
-      hoveredFact?.classList.remove('game-cursor-hover');
-      hoveredFact = input.locked && input.menuPointer ? (underCursor?.closest('.fact-detail') ?? null) : null;
-      hoveredFact?.classList.add('game-cursor-hover');
-      if (hoveredFact) {
-        placeFactDetail(hoveredFact);
+      if (needsHitTest) {
+        updateHover();
       }
-      const clickable =
-        underCursor?.closest('button, a, input, select, textarea, [role="button"], [role="option"]') ?? null;
-      cursor.classList.toggle('hand', clickable !== null);
-      hoveredElement?.classList.remove('game-cursor-hover');
-      hoveredElement = clickable;
-      hoveredElement?.classList.add('game-cursor-hover');
+      // Cursor and hover writes above can mutate a menu root; they do not change the hit we just read.
+      hitTestObserver.takeRecords();
     },
     releaseCaptures: () => {
       capturedPointers.clear();

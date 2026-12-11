@@ -98,8 +98,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 9,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -120,11 +118,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -145,13 +142,17 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
-      "bashKind": "blunt",
+      "attributes": {
+        "strength": 125
+      },
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "capability": ["settlementHorde", "settlementWanderer"],
@@ -437,8 +438,7 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     }
   ],
   "furniture": [

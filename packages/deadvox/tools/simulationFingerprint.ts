@@ -56,6 +56,8 @@ export const SIMULATION_ENTRIES = [
   'engine/core/vehicleWork.ts',
   'engine/core/storage.ts',
   'engine/core/soundPicker.ts',
+  // The ground surface for bodies, rays and cars, so it decides movement and hits.
+  'engine/core/rampSurface.ts',
   'engine/game/player.ts',
   'engine/game/rest.ts',
   'engine/game/survival.ts',
@@ -99,6 +101,7 @@ export const SIMULATION_EXCLUSIONS = [
   // Render-only until weather affects the simulation; then remove this entry and save its state (ADR 0002).
   'engine/core/weather.ts',
   'engine/core/mesher.ts',
+  'engine/core/rampMesh.ts',
   'engine/core/wireMesh.ts',
   'engine/core/fencePosts.ts',
   // What the mesher reads from the world (block arrays copied out of chunks) and its helpers: presentation only.
@@ -116,9 +119,11 @@ export const SIMULATION_EXCLUSIONS = [
   'engine/core/skyTransport.ts',
   'engine/core/shell.ts',
   'engine/core/pileLayout.ts',
-  // Its public-cartography types describe printable features, not simulation or saved state.
+  // Public cartography and its builder describe printable features, not simulation or saved state.
   'engine/core/publicCartography.ts',
   'engine/game/audioPresentation.ts',
+  // Vehicle voices are heard, never simulated: the mapping reads a sound state and writes nothing back.
+  'engine/core/vehicleSound.ts',
   'engine/game/actorAudio.ts',
   // Debug ragdoll staging and its tuning are presentation; corpse physics must not invalidate saves.
   'engine/game/ragdollConfig.ts',
@@ -432,9 +437,14 @@ function trackableModuleFor(
   }
   if (
     extension === '.json' &&
-    ['src/config/', 'src/feasibility/', 'thing-core/', 'asset-models/', RAPIER_SUPPLY_PREFIX].some((prefix) =>
-      relativePath.startsWith(prefix),
-    )
+    [
+      'src/config/',
+      'src/feasibility/',
+      `${ENGINE_PREFIX}core/`,
+      'thing-core/',
+      'asset-models/',
+      RAPIER_SUPPLY_PREFIX,
+    ].some((prefix) => relativePath.startsWith(prefix))
   ) {
     return { file, relativePath, binary: false };
   }

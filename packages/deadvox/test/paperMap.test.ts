@@ -13,6 +13,7 @@ import { decodeSave } from '@skelly/engine/save';
 import { paperMapBounds } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { buildFixtureRegistry } from './economyFixtures.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
 import {
   capture,
   contentLookup,
@@ -218,6 +219,7 @@ it('save round-trip preserves sheet UIDs and coverage in a hand, nested pocket a
 const startWithKit = (kit: StartDef['kit']): StartDef =>
   ({
     id: 'fixture_map_start',
+    reentry: fixtureReentry(),
     site: 'city',
     abilities: [],
     pools: [],

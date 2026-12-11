@@ -7,6 +7,7 @@ import { expect, it } from 'vitest';
 import { baseRegistryWith } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 const built = buildFixtureRegistry([
   {
@@ -83,8 +84,9 @@ it.each(['count_single', 'count_stack'])('bulk creation conserves %s as distinct
   }
 });
 
-it('splits stockpile inputs and bulk craft results without losing a refused finish', () => {
-  const content = baseRegistryWith([
+/** The fixture items over base content, whose inventory rules a whole inventory needs to project and restore. */
+const withBase = () =>
+  baseRegistryWith([
     {
       source: 'fixture-count-craft.json',
       data: {
@@ -93,6 +95,9 @@ it('splits stockpile inputs and bulk craft results without losing a refused fini
       },
     },
   ]);
+
+it('splits stockpile inputs and bulk craft results without losing a refused finish', () => {
+  const content = withBase();
   const character = new Character(content);
   character.learnRecipes(['count_recipe']);
   const inventory = new Inventory(content, undefined, undefined, character);
@@ -100,7 +105,13 @@ it('splits stockpile inputs and bulk craft results without losing a refused fini
   expect(inventory.add(owner, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
   const stock = inventory.factory.create(content, 'count_stack', 7, { stockpile: true });
   expect(inventory.add(stock, { kind: 'pocket', owner, pocket: 0 })).toBe(true);
-  const reach = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    inventory,
+    position: [0, 0, 0],
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   const hooks = craftActionHooks(inventory, character, reach, { feet: () => [0, 0, 0], calendar: () => 0 });
   const recipe = content.recipes.get('count_recipe')!;
   const result = planCraft(recipe, reach(), character);
@@ -131,14 +142,15 @@ it('splits stockpile inputs and bulk craft results without losing a refused fini
 });
 
 it('projects larger material stacks only inside their stockpile owner', () => {
-  const inventory = new Inventory(registry);
+  const content = withBase();
+  const inventory = new Inventory(content);
   const owner = inventory.create('count_store');
   expect(inventory.add(owner, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
-  const stock = inventory.factory.create(registry, 'count_stack', 7, { stockpile: true });
+  const stock = inventory.factory.create(content, 'count_stack', 7, { stockpile: true });
   expect(inventory.add(stock, { kind: 'pocket', owner, pocket: 0 })).toBe(true);
   expect(inventory.project().itemByUid(stock.uid)?.count).toBe(stock.count);
   const saved = structuredClone(inventory.snapshotState());
   const [stored] = saved.piles[0]!.items[0]!.item.pockets![0]!.splice(0);
   saved.hands.right = stored!.item;
-  expect(() => Inventory.restoreState(registry, saved)).toThrow();
+  expect(() => Inventory.restoreState(content, saved)).toThrow(/stack/i);
 });

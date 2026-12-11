@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, loadPlaywright } from './chromium.mjs';
+import { launchChromium } from './chromium.mjs';
 import { craftCatalogueFlow } from './craft-catalogue-flow.mjs';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
@@ -27,8 +27,6 @@ const logPhase = (name) => {
   );
   phaseStarted = now;
 };
-const { firefox } = loadPlaywright();
-
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const houseStart = {
   density: null,
@@ -65,12 +63,9 @@ const houseStart = {
 };
 const itemStatePixelsModule = '/test/browser/item-state-pixels.ts';
 // argv[4], when given, is a PNG path for a debugging screenshot of the around pane; CI never passes it.
-const [, , engine = 'chromium', scenarioFlow] = process.argv;
-assert.ok(['chromium', 'firefox'].includes(engine));
-assert.ok(
-  scenarioFlow === 'ui' || (['handling', 'crafting', 'locker'].includes(scenarioFlow ?? '') && engine === 'chromium'),
-  'choose ui or a Chromium handling/crafting/locker flow',
-);
+const [, , engine, scenarioFlow] = process.argv;
+assert.equal(engine, 'chromium', 'inventory browser contracts run in Chromium');
+assert.ok(['ui', 'handling', 'crafting', 'locker'].includes(scenarioFlow ?? ''), 'choose a Chromium flow');
 /** @type {[number, number]} */
 const RACK_GRID = [5, 6];
 const {
@@ -215,7 +210,7 @@ import { visibleGridName } from '/@stage/@skelly/engine/internal/core/inventoryG
 import { productContent } from '/src/product/content.ts';
 const BUNDLED_CONTENT = productContent.buildBundledContent();
 import { requireDayCycle } from '/@stage/@skelly/engine/internal/core/content.ts';
-import { bindReach } from '/@stage/@skelly/engine/internal/core/reach.ts';
+import { bindReach, standingChestMetres } from '/@stage/@skelly/engine/internal/core/reach.ts';
 import { InventoryScreen } from '/@stage/@skelly/presentation/internal/ui/inventoryScreen.ts';
 import { inputBindings } from '/src/product/input.ts';
 import { mountMenuPointer } from '/@stage/@skelly/presentation/internal/ui/menuPointer.ts';
@@ -241,8 +236,8 @@ const body = new Body({
   antisepticWindowGameHours: 1,
   infectionChance: 0.5,
   knockoutSimSeconds: 1,
-  staminaRegenDelaySimSeconds: 5,
-  proneEyeHeightMetres: 0.2,
+  resources: { exertion: 'fixture_exertion' },
+  exertion: { sprintPerSimSecond: 5, windedBelow: 10 },
   shockPerDamage: { blunt: 2, cut: 0, pierce: 0, acid: 0 },
   outerWearMultiplier: { blunt: 1, cut: 1, pierce: 1, acid: 1 },
   treatmentSimSeconds: 1,
@@ -302,9 +297,10 @@ const populateFloorWrapPiles = () => {
 let needsText = 'health 100% · stamina 100%';
 const dispatches = [];
 let capToken;
-const screen = new InventoryScreen(document.querySelector('#inventory'), inventory, new HandlingQueue(inventory), {
+const queue = new HandlingQueue(inventory);
+const screen = new InventoryScreen(document.querySelector('#inventory'), inventory, () => queue, {
   bindings: inputBindings,
-  reach: bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: { ratio: requireDayCycle(BUNDLED_CONTENT.registry).clockRatio, start: 0 } }),
+  reach: bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, chestHeightMetres: standingChestMetres(BUNDLED_CONTENT.registry), clock: { ratio: requireDayCycle(BUNDLED_CONTENT.registry).clockRatio, start: 0 } }),
   feet: () => [0, 0, 0], nearby: () => [...inventory.piles.values()], distance: () => 0,
   containers: () => [...inventory.entities.all], entityDistance: () => 0, vehicleDistance: () => 0, dispatch: (payload) => { dispatches.push(payload); }, searching: () => false,
   notice: () => {}, describe: () => Array.from({ length: 40 }, (_, i) => 'Detail line ' + i), workOptions: () => [],
@@ -491,14 +487,11 @@ let browser;
 try {
   await vite.listen();
   const serverPort = listeningPort(vite);
-  browser =
-    engine === 'firefox'
-      ? await firefox.launch({ headless: false })
-      : await launchChromium('inventory-scroll', {
-          headless: true,
-          // Exercise the double-scrollbar width budget with desktop-style scrollbars.
-          ignoreDefaultArgs: ['--hide-scrollbars'],
-        });
+  browser = await launchChromium('inventory-scroll', {
+    headless: true,
+    // Exercise the double-scrollbar width budget with desktop-style scrollbars.
+    ignoreDefaultArgs: ['--hide-scrollbars'],
+  });
   const page = await browser.newPage({ viewport: { width: 1280, height: 480 } });
   /** @param {ViewportSize} viewport */
   const resizeViewport = async (viewport) => {
@@ -865,14 +858,12 @@ try {
       vicinityAtFloor.aroundMin > 0 && Math.abs(vicinityAtFloor.aroundWidth - vicinityAtFloor.aroundMin) <= 1,
       `the right clamp leaves the vicinity at its CSS floor: ${JSON.stringify(vicinityAtFloor)}`,
     );
-    process.stdout.write(`${engine}: stable scroll gutter ${vicinityAtFloor.gutter}px\n`);
-    if (engine === 'chromium') {
-      // With overlay scrollbars both gutters are 0, and the cap-wide check below would pass vacuously.
-      assert.ok(
-        vicinityAtFloor.gutter > 0,
-        `Chromium has classic scrollbars (launched without --hide-scrollbars), so the cap-wide rack meets the pane's scroll gutter: ${JSON.stringify(vicinityAtFloor)}`,
-      );
-    }
+    process.stdout.write(`Chromium: stable scroll gutter ${vicinityAtFloor.gutter}px\n`);
+    // With overlay scrollbars both gutters are 0, and the cap-wide check below would pass vacuously.
+    assert.ok(
+      vicinityAtFloor.gutter > 0,
+      `Chromium has classic scrollbars (launched without --hide-scrollbars), so the cap-wide rack meets the pane's scroll gutter: ${JSON.stringify(vicinityAtFloor)}`,
+    );
     await page.evaluate(() => globalThis.scrollFixture.addCapRack());
     const capWideRack = await page.evaluate(() => {
       const around = document.querySelector('#inventory [data-pane="around"]');
@@ -1747,8 +1738,23 @@ try {
     });
     await pressAction(page, 'ui.inventory-toggle');
     logPhase('take-apart and Continue yield inventory to progress');
+    // Which long gun certifies the foregrip is the gun authoring's call, so the flow asks the content.
+    const gunType = await page.evaluate(() => {
+      const { registry } = globalThis.skellyPlayTest.session.inventory;
+      /** @param {string | undefined} id */
+      const gunOf = (id) => (id === undefined ? undefined : registry.models.get(id)?.gun);
+      const grip = gunOf(registry.items.get('foregrip')?.model)?.attachment?.id;
+      return [...registry.items.values()].find(
+        (def) =>
+          def.firearm &&
+          def.twoHanded &&
+          grip !== undefined &&
+          Object.values(gunOf(def.model)?.compatibility ?? {}).some((certified) => certified.includes(grip)),
+      )?.id;
+    });
+    assert.ok(gunType, 'some long gun certifies the foregrip');
     await spawn('foregrip');
-    await spawn('rifle_assault');
+    await spawn(gunType);
     await pressAction(page, 'ui.inventory-toggle');
     await page.waitForFunction(() => {
       const inventory = document.querySelector('#inventory');
@@ -1812,7 +1818,7 @@ try {
       return uid;
     };
     const gripUid = await uidFor('foregrip');
-    const rifleUid = await uidFor('rifle_assault');
+    const rifleUid = await uidFor(gunType);
     assert.ok(Number.isSafeInteger(gripUid) && Number.isSafeInteger(rifleUid));
     await clickThroughMenuCursor(`#inventory [data-uid="${gripUid}"]`);
     await pressAction(page, 'inventory.best-pocket');
@@ -2020,7 +2026,7 @@ try {
       screen.update();
     });
     const fitButtons = page.locator('#inventory .inv-details button.inv-option').filter({ hasText: /Fit .*foregrip/i });
-    assert.ok((await fitButtons.count()) > 0, 'held AR offers the pocketed foregrip as a fit action');
+    assert.ok((await fitButtons.count()) > 0, 'the held long gun offers the pocketed foregrip as a fit action');
     const fitButton = fitButtons.first();
     await fitButton.scrollIntoViewIfNeeded();
     const slotId = await fitButton.evaluate((button) =>
@@ -2553,7 +2559,7 @@ try {
     );
     logPhase('shared control states under locked pointer');
     process.stdout.write(
-      `${engine}: live held-AR pocketed-foregrip fit/removal via locked menu click ${JSON.stringify({ fitSettled, removalSettled })}\n`,
+      `Chromium: live held-long-gun pocketed-foregrip fit/removal via locked menu click ${JSON.stringify({ fitSettled, removalSettled })}\n`,
     );
   }
   if (scenarioFlow === 'crafting') {
@@ -2777,6 +2783,18 @@ try {
     await page.evaluate(() => globalThis.chargerFlow.advance(3));
     assert.equal(await page.evaluate(() => globalThis.chargerFlow.inspect().jobs), 0);
     await chargerButton('charger.start').click();
+    const applianceSwitch = page.locator('[data-power-control] button');
+    await applianceSwitch.click();
+    const switchedOff = await page.evaluate(() => globalThis.chargerFlow.inspect());
+    assert.equal(switchedOff.enabled, false, 'the opened appliance offers its own switch');
+    assert.equal(switchedOff.supply, 'off', 'switching off removes supply');
+    assert.equal(switchedOff.active, true, 'switching off preserves the charging job');
+    await applianceSwitch.click();
+    assert.equal(
+      await page.evaluate(() => globalThis.chargerFlow.inspect().enabled),
+      true,
+      'the switch refreshes without advancing simulation time',
+    );
     const started = await page.evaluate(() => {
       const flow = globalThis.chargerFlow;
       flow.advance(0.5);
@@ -2819,7 +2837,7 @@ try {
     assert.deepEqual(collected.refusals, [], 'every offered charger operation succeeds');
     logPhase('charger leave, blackout, save/reload and collect');
   }
-  process.stdout.write(`${engine}: inventory ${scenarioFlow} contracts passed\n`);
+  process.stdout.write(`Chromium: inventory ${scenarioFlow} contracts passed\n`);
 } finally {
   await browser?.close();
   await vite.close();

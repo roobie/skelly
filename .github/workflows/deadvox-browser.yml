@@ -6,10 +6,6 @@ on:
       shard:
         required: true
         type: string
-      # The caller's validated production bundle, which production-bundle stages serve.
-      bundle-artifact:
-        required: true
-        type: string
 
 jobs:
   run:
@@ -51,13 +47,11 @@ jobs:
           npm_config_prefer_offline: 'true'
         run: npm run setup
       - name: Cache Playwright Chromium
-        if: ${{ inputs.shard != 'firefox' }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install Playwright Chromium
-        if: ${{ inputs.shard != 'firefox' }}
         timeout-minutes: 3
         run: npx playwright install chromium
       - name: Browser UI contract (Chromium)
@@ -72,6 +66,10 @@ jobs:
         if: ${{ inputs.shard == 'input' }}
         timeout-minutes: 1
         run: node test/browser/melee-build-click.mjs native-inputs
+      - name: Debug overlay browser contract
+        if: ${{ inputs.shard == 'input' }}
+        timeout-minutes: 1
+        run: node test/browser/melee-build-click.mjs debug-overlays
       - name: Melee/build-strike browser contract
         if: ${{ inputs.shard == 'input' }}
         timeout-minutes: 1
@@ -112,6 +110,10 @@ jobs:
         if: ${{ inputs.shard == 'input' }}
         timeout-minutes: 2
         run: node test/browser/primary-action-pixel.mjs held
+      - name: Saved-body pixel contract
+        if: ${{ inputs.shard == 'input' }}
+        timeout-minutes: 2
+        run: node test/browser/primary-action-pixel.mjs saved-bodies
       - name: Lake surface pixel contract
         if: ${{ inputs.shard == 'input' }}
         timeout-minutes: 2
@@ -162,85 +164,63 @@ jobs:
         if: ${{ inputs.shard == 'save-other' }}
         timeout-minutes: 1
         run: node test/browser/insecure-saves.mjs
-      - name: Install expression probe browsers and headed Firefox
-        if: ${{ inputs.shard == 'firefox' }}
-        timeout-minutes: 3
-        run: npx playwright install firefox chromium
+      # Vehicle feasibility compares the supported engines, but runs on the Chromium shard so it does not make Firefox a browser-CI target.
       - name: Install feasibility agreement browsers
-        if: ${{ inputs.shard == 'firefox' }}
+        if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 3
-        run: npx playwright install chromium firefox webkit
-      - name: Vehicle driving and contact agreement (Node, Chromium, Firefox, WebKit)
-        if: ${{ inputs.shard == 'firefox' }}
+        run: npx playwright install firefox webkit
+      - name: Vehicle driving agreement (Node, Chromium, Firefox, WebKit)
+        if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
         run: node test/browser/vehicle-feasibility.mjs driving
+      - name: Vehicle arcade contact agreement (Node, Chromium)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-arcade chromium
+      - name: Vehicle arcade contact agreement (Node, Firefox)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-arcade firefox
+      - name: Vehicle arcade contact agreement (Node, WebKit)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-arcade webkit
+      - name: Vehicle raycast contact agreement (Node, Chromium)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-raycast chromium
+      - name: Vehicle raycast contact agreement (Node, Firefox)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-raycast firefox
+      - name: Vehicle raycast contact agreement (Node, WebKit)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-raycast webkit
+      - name: Vehicle jointed contact agreement (Node, Chromium)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-jointed chromium
+      - name: Vehicle jointed contact agreement (Node, Firefox)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-jointed firefox
+      - name: Vehicle jointed contact agreement (Node, WebKit)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs contact-jointed webkit
       - name: Vehicle f64 schedule and restore agreement (Node, Chromium, Firefox, WebKit)
-        if: ${{ inputs.shard == 'firefox' }}
+        if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
         run: node test/browser/vehicle-feasibility.mjs f64
       - name: Vehicle moving-body agreement (Node, Chromium, Firefox, WebKit)
-        if: ${{ inputs.shard == 'firefox' }}
+        if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
         run: node test/browser/vehicle-feasibility.mjs moving-body
       - name: Parked vehicle deterministic Rapier agreement (Node, Chromium, Firefox)
-        if: ${{ inputs.shard == 'firefox' }}
+        if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
         run: node test/browser/vehicle-rapier.mjs
-      # Native first-click #168, Firefox OPFS #224 and Continue #170 remain quarantined.
-      - name: Firefox UI opt-in identity contract
-        if: ${{ inputs.shard == 'firefox' }}
-        timeout-minutes: 1
-        run: xvfb-run -a node test/browser/firefox-ui.mjs identity
-      - name: Firefox UI mods-screen selection and reload contract
-        if: ${{ inputs.shard == 'firefox' }}
-        timeout-minutes: 4
-        run: xvfb-run -a node test/browser/firefox-ui.mjs mods
-      - name: Firefox UI play contract (synthetic pointer lock; native case remains quarantined)
-        if: ${{ inputs.shard == 'firefox' }}
-        timeout-minutes: 2
-        run: xvfb-run -a node test/browser/firefox-ui.mjs play
-      - name: Firefox UI acid-death contract
-        if: ${{ inputs.shard == 'firefox' }}
-        timeout-minutes: 1
-        run: xvfb-run -a node test/browser/firefox-ui.mjs acid-death
-      - name: Firefox inventory-scroll and charger browser contract
-        if: ${{ inputs.shard == 'firefox' }}
-        timeout-minutes: 1
-        run: xvfb-run -a node test/browser/inventory-scroll.mjs firefox ui
-      - name: Firefox busy-lock relaunch (independent of quarantined Continue)
-        if: ${{ inputs.shard == 'firefox' }}
-        timeout-minutes: 2
-        env:
-          SAVE_AUTOSAVE_ONLY: '1'
-          SAVE_AUTOSAVE_BACKEND: indexeddb
-          SAVE_AUTOSAVE_SCENARIO: busy-lock
-        run: xvfb-run -a node test/browser/save-storage.mjs firefox
-      # Production-bundle stages serve the bundle the caller built and validated; see `docs/browser-ci.md`,
-      # "Browser CI ownership and evidence". Kept for the Firefox navigation stage quarantined under #2158;
-      # no CI stage serves the bundle until it is reinstated.
-      - name: Production bundle for Firefox save navigation (kept for quarantined stage)
-        if: ${{ inputs.shard == 'firefox' }}
-        timeout-minutes: 1
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ inputs.bundle-artifact }}
-          path: packages/deadvox/dist
-      - name: Firefox autosave — IndexedDB replacement title persistence
-        if: ${{ inputs.shard == 'firefox' }}
-        timeout-minutes: 1
-        env:
-          SAVE_AUTOSAVE_ONLY: '1'
-          SAVE_AUTOSAVE_BACKEND: indexeddb
-          SAVE_AUTOSAVE_SCENARIO: replacement-title
-        run: xvfb-run -a node test/browser/save-storage.mjs firefox
-      - name: Firefox autosave — IndexedDB replacement recovery
-        if: ${{ inputs.shard == 'firefox' }}
-        timeout-minutes: 1
-        env:
-          SAVE_AUTOSAVE_ONLY: '1'
-          SAVE_AUTOSAVE_BACKEND: indexeddb
-          SAVE_AUTOSAVE_SCENARIO: replacement-recovery
-        run: xvfb-run -a node test/browser/save-storage.mjs firefox
       - name: Inventory scroll and charger browser contract (Chromium)
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
@@ -290,8 +270,8 @@ jobs:
         run: node test/browser/stairs.mjs lighting-atlas
       - name: Main first-mesh reference browser contract
         if: ${{ inputs.shard == 'main-reference' }}
-        # Boots main's startup beside the branch and waits for delivered geometry, not pixels.
-        timeout-minutes: 5
+        # Checks out and sets up main's whole tree, boots it and waits for delivered geometry, not pixels.
+        timeout-minutes: 12
         run: node test/browser/main-first-mesh.mjs
       - name: Vehicle locker loot browser contract (Chromium)
         # Off the stages shard's critical path, and run even when the reference above fails, so its evidence stands.

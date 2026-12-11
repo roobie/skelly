@@ -17,12 +17,13 @@ interface PileShape<Node> {
 export type WornItems<Node> = Partial<Record<WearSlot, Node>>;
 
 interface EntityShape<Node> {
-  readonly worn?: WornItems<Node>;
   readonly pockets?: PlacedItem<Node>[][];
   /** The world job on this piece, running or paused (`packages/deadvox/DESIGN.md`, "World repair selection"). */
   readonly work?: Node | undefined;
   /** Housing slots an event changed; an untouched slot's baseline part is no item until one materialises it. */
   readonly housing?: readonly { readonly slot: string; readonly item?: Node }[] | undefined;
+  /** Cables paid out from this piece (`src/core/blockEntities.ts`, `LaidCable`). */
+  readonly cables?: readonly { readonly item: Node }[] | undefined;
 }
 interface VehicleShape<Node> {
   readonly origin: Vec3;
@@ -48,7 +49,8 @@ export type TreeLocation<Node, Pile, Entity> =
   | { kind: 'hand'; side: HandSide }
   | { kind: 'vehicle'; vehicleId: number; fittingId: string; origin: Vec3 }
   | { kind: 'worn'; slot: WearSlot }
-  | { kind: 'corpseWorn'; entity: Entity; slot: WearSlot }
+  | { kind: 'bodyWorn'; bodyId: number; slot: WearSlot }
+  | { kind: 'bodyCarry'; bodyId: number; index: number }
   | { kind: 'actorWorn'; actorId: number; slot: WearSlot }
   | { kind: 'actorCarry'; actorId: number; index: number }
   | { kind: 'work'; owner: Node }
@@ -57,7 +59,8 @@ export type TreeLocation<Node, Pile, Entity> =
   | { kind: 'pile'; pile: Pile; placed: PlacedItem<Node> }
   | { kind: 'furniture'; entity: Entity; pocket: number; placed: PlacedItem<Node> }
   | { kind: 'pieceWork'; entity: Entity }
-  | { kind: 'housing'; entity: Entity; slot: string };
+  | { kind: 'housing'; entity: Entity; slot: string }
+  | { kind: 'cable'; entity: Entity };
 
 export interface TreeEntry<Node, Pile, Entity> {
   readonly item: Node;
@@ -78,6 +81,7 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
     readonly mounted?: Iterable<{ item: Node; anchor: FaceAnchor }>;
     readonly entities: Iterable<Entity>;
     readonly actors?: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>;
+    readonly bodies?: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>;
     readonly vehicles?: Iterable<readonly [number, VehicleShape<Node>]>;
     readonly buried?: Iterable<{ readonly cell: Vec3; readonly buried?: PlacedItem<Node>[] | undefined }>;
   },
@@ -88,6 +92,7 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
   yield* mountedRoots<Node, Pile, Entity>(forest.mounted ?? [], prefix);
   yield* pileRoots<Node, Pile, Entity>(forest.piles, prefix);
   yield* buriedRoots<Node, Pile, Entity>(forest.buried ?? []);
+  yield* deadBodyRoots<Node, Pile, Entity>(forest.bodies ?? [], prefix);
   yield* actorRoots<Node, Pile, Entity>(forest.actors ?? []);
   yield* vehicleRoots<Node, Pile, Entity>(forest.vehicles ?? []);
   yield* entityRoots<Node, Pile, Entity>(forest.entities, prefix);
@@ -155,6 +160,30 @@ function* buriedRoots<Node, Pile, Entity>(
   }
 }
 
+function* deadBodyRoots<Node, Pile, Entity>(
+  bodies: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>,
+  prefix: string,
+): Generator<TreeEntry<Node, Pile, Entity>> {
+  for (const [bodyId, body] of bodies) {
+    for (const [index, item] of body.carry.entries()) {
+      yield {
+        item,
+        location: { kind: 'bodyCarry', bodyId, index },
+        path: `${prefix}.deadBodies.${bodyId}.carry.${index}`,
+      };
+    }
+    for (const [slot, item] of Object.entries(body.worn) as [WearSlot, Node][]) {
+      if (item) {
+        yield {
+          item,
+          location: { kind: 'bodyWorn', bodyId, slot },
+          path: `${prefix}.deadBodies.${bodyId}.worn.${slot}`,
+        };
+      }
+    }
+  }
+}
+
 function* actorRoots<Node, Pile, Entity>(
   actors: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>,
 ): Generator<TreeEntry<Node, Pile, Entity>> {
@@ -170,13 +199,21 @@ function* actorRoots<Node, Pile, Entity>(
   }
 }
 
+function* cableRoots<Node, Pile, Entity extends EntityShape<Node>>(
+  entity: Entity,
+  path: string,
+): Generator<TreeEntry<Node, Pile, Entity>> {
+  for (const [index, { item }] of (entity.cables ?? []).entries()) {
+    yield { item, location: { kind: 'cable', entity }, path: `${path}.cables[${index}].item` };
+  }
+}
+
 function* entityRoots<Node, Pile, Entity extends EntityShape<Node>>(
   entities: Iterable<Entity>,
   prefix: string,
 ): Generator<TreeEntry<Node, Pile, Entity>> {
   let entityIndex = 0;
   for (const entity of entities) {
-    yield* entityWornRoots<Node, Entity>(entity, prefix, entityIndex);
     if (entity.work) {
       yield {
         item: entity.work,
@@ -202,6 +239,7 @@ function* entityRoots<Node, Pile, Entity extends EntityShape<Node>>(
         };
       }
     }
+    yield* cableRoots<Node, Pile, Entity>(entity, `${prefix}.entities[${entityIndex}]`);
     entityIndex += 1;
   }
 }
@@ -232,18 +270,6 @@ const pocketChildren = <Node extends NodeShape<Node>, Pile, Entity>(
       path: `${root.path}.pockets[${pocket}][${index}].item`,
     })),
   );
-
-function* entityWornRoots<Node, Entity extends EntityShape<Node>>(entity: Entity, prefix: string, entityIndex: number) {
-  for (const [slot, item] of Object.entries(entity.worn ?? {}) as [WearSlot, Node][]) {
-    if (item) {
-      yield {
-        item,
-        location: { kind: 'corpseWorn' as const, entity, slot },
-        path: `${prefix}.entities[${entityIndex}].worn.${slot}`,
-      };
-    }
-  }
-}
 
 /** Preorder, so validation sees a duplicate/cycle before following its children. */
 export function* walkItemTree<Node extends NodeShape<Node>, Pile, Entity>(
@@ -291,6 +317,11 @@ export const savedItemTree = (
         hands: state.hands,
         worn: state.worn,
         mounted: state.mounted,
+        bodies: (function* () {
+          for (const body of state.deadBodies) {
+            yield [body.id, body] as const;
+          }
+        })(),
         actors: actors?.map(({ id, actor }) => [id, actor] as const) ?? [],
         vehicles: vehicles?.instances.map(({ id, vehicle }) => [id, vehicle] as const) ?? [],
         buried: rubble?.entries ?? [],

@@ -2,6 +2,7 @@ import { adsRollDegrees, nearestSightEyeOffset } from './adsView.ts';
 import { type AimFrame, NEUTRAL_AIM } from './aim.ts';
 import type { FigureDef, ModelDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
+import { type GroundLie, type Heading, laidOnGround, liePitch } from './groundLie.ts';
 import { type HeldSeatFrame, heldAdsEye, heldFirearmTransform } from './heldPose.ts';
 import type { HandSide } from './inventory.ts';
 import type { LeanFrame } from './lean.ts';
@@ -66,6 +67,11 @@ export interface PlayerLookPose {
   /** Seats stay in the undeviated look frame; the held transform applies the same outer cant once. */
   readonly unleaned?: PlayerLookPose;
   readonly lateralLean?: { readonly frame: LeanFrame; readonly rotation: Quaternion; readonly pivot: Vec3 };
+  /**
+   * The look pitch the body is posed for: the look's own, or for a lying body the look measured from the ground it
+   * lies along. Whatever frames a held thing from this pose reads it here, so the frame cannot part from the pose.
+   */
+  readonly pitch: number;
   readonly hip: Vec3;
   readonly spine: Vec3;
   readonly neck: Vec3;
@@ -116,10 +122,11 @@ export const playerLeanPoint = (pose: PlayerLookPose, point: Vec3): Vec3 => {
   return add(about(point, lean.pivot, lean.rotation), [lean.frame.offsetMetres, 0, 0]);
 };
 
-export const playerHeldSeatFrame = (pose: PlayerLookPose, pitch: number): HeldSeatFrame => {
+export const playerHeldSeatFrame = (pose: PlayerLookPose): HeldSeatFrame => {
   if (pose.unleaned) {
-    return playerHeldSeatFrame(pose.unleaned, pitch);
+    return playerHeldSeatFrame(pose.unleaned);
   }
+  const { pitch } = pose;
   const torso = multiplyRotation(turnX(-pitch), multiplyRotation(turnX(pose.hipTurn), pose.spineRotation));
   const restEye = add(pose.head, pose.eyeFromHead);
   return {
@@ -221,6 +228,7 @@ const blendLookPoses = (hip: PlayerLookPose, sighted: PlayerLookPose, aim: numbe
   return {
     ...(hip.unleaned && sighted.unleaned ? { unleaned: blendLookPoses(hip.unleaned, sighted.unleaned, aim) } : {}),
     ...(lean ? { lateralLean: lean } : {}),
+    pitch: hip.pitch,
     hip: lerpVec3(hip.hip, sighted.hip, aim),
     spine: lerpVec3(hip.spine, sighted.spine, aim),
     neck: lerpVec3(hip.neck, sighted.neck, aim),
@@ -260,8 +268,10 @@ const partSightedLookPose = ({
   stance,
   lean,
   stancePose,
+  stanceValue,
   ads,
 }: {
+  stanceValue?: ((read: (stance: PlayerStance) => number) => number) | undefined;
   figure: FigureDef;
   models: Models;
   pitch: number;
@@ -271,13 +281,13 @@ const partSightedLookPose = ({
   ads: PlayerAdsPose;
 }): PlayerLookPose => {
   const aim = ads.aim ?? 1;
-  const shared = { figure, models, pitch, stance, lean };
-  const hip = playerLookPose({
+  const shared = { figure, models, pitch, stance, lean, stanceValue };
+  const hip = lookPoseAt({
     ...shared,
     stancePose: stancePose ?? figureStancePose(figure, stance, false),
     ads: undefined,
   });
-  const sighted = playerLookPose({
+  const sighted = lookPoseAt({
     ...shared,
     stancePose: stancePose ?? figureStancePose(figure, stance, true),
     ads: { ...ads, aim: 1 },
@@ -314,15 +324,8 @@ const settledLookPose = (
   };
 };
 
-export const playerLookPose = ({
-  figure,
-  models,
-  pitch,
-  stance,
-  ads,
-  lean,
-  stancePose,
-}: {
+interface LookPoseInput {
+  stanceValue?: ((read: (stance: PlayerStance) => number) => number) | undefined;
   figure: FigureDef;
   models: Models;
   pitch: number;
@@ -330,12 +333,33 @@ export const playerLookPose = ({
   stancePose?: FigureStancePose;
   lean?: LeanFrame | undefined;
   ads?: PlayerAdsPose | undefined;
-}): PlayerLookPose => {
+}
+
+/** The body posed for a look pitch measured from the ground it is on. */
+const lookPoseAt = ({
+  figure,
+  models,
+  pitch,
+  stance,
+  ads,
+  lean,
+  stancePose,
+  stanceValue,
+}: LookPoseInput): PlayerLookPose => {
   if (ads && ads.aim !== undefined && !(Number.isFinite(ads.aim) && ads.aim >= 0 && ads.aim <= 1)) {
     throw new Error('Invalid aim-down-sights pose aim');
   }
   if (ads && (ads.aim ?? 1) < 1) {
-    return partSightedLookPose({ figure, models, pitch, stance, lean, ...(stancePose ? { stancePose } : {}), ads });
+    return partSightedLookPose({
+      figure,
+      models,
+      pitch,
+      stance,
+      lean,
+      stanceValue,
+      ...(stancePose ? { stancePose } : {}),
+      ads,
+    });
   }
   const settledStancePose = stancePose ?? figureStancePose(figure, stance, ads !== undefined);
   const anchors = models.get(figure.body.model)?.anchors;
@@ -357,7 +381,8 @@ export const playerLookPose = ({
     const at = anchor(name);
     return [origin[0] - at[0], origin[1] + at[1], origin[2] - at[2]];
   };
-  const hipAimTurn = -playerLookLean(figure, pitch, stance, ads !== undefined);
+  const readStance = stanceValue ?? ((read: (stance: PlayerStance) => number) => read(stance));
+  const hipAimTurn = -readStance((at) => playerLookLean(figure, pitch, at, ads !== undefined));
   const hipTurn = -settledStancePose.torsoForwardDegrees * RADIANS + hipAimTurn;
   const { torsoShare, neckShare, torsoLimitDegrees, neckLimitDegrees, headLimitDegrees, stockShoulderOffset } =
     figure.aimPose;
@@ -377,6 +402,7 @@ export const playerLookPose = ({
     right: rotateVector(headRoll, sub(rightEye!, eyeAnchor)),
   };
   let pose: PlayerLookPose = {
+    pitch,
     hip: [0, figure.hipHeightMetres, 0],
     spine: point(figure.body.spine.pivot),
     neck: point(figure.body.neck.pivot),
@@ -388,7 +414,7 @@ export const playerLookPose = ({
     hipDrop: settledStancePose.hipDropMetres,
     spineRotation: multiplyRotation(
       turnX(spineTurn),
-      turnZ(ads ? adsRollDegrees(figure, ads.model, stance).torso * RADIANS * adsSign(ads) : 0),
+      turnZ(ads ? readStance((at) => adsRollDegrees(figure, ads.model, at).torso) * RADIANS * adsSign(ads) : 0),
     ),
     neckRotation: turnX(neckTurn),
     headRotation: turnX(headTurn),
@@ -430,6 +456,43 @@ export const playerLookPose = ({
   return settledLookPose(solved, lean, stance, pitch);
 };
 
+/** The way a player turned to `yaw` faces over the ground. */
+export const playerHeading = (yaw: number): Heading => [-Math.sin(yaw), -Math.cos(yaw)];
+
+/** How a body that may lie along the ground is turned on it. */
+export interface LyingLook {
+  /** The ground the body rests along; undefined, the body is upright. */
+  readonly lie: GroundLie | undefined;
+  /** The look's yaw, which the lie is read against. */
+  readonly yaw: number;
+}
+
+/**
+ * The body posed for a look. A lying body poses for the look measured from the ground it lies along, since that ground
+ * already carries its heading up or down: the head makes up the difference, so the look itself stays where the player
+ * points, and past straight up or down the neck has no more to give. This is the one place a lie enters the pose, so
+ * the eye, the held seats and the drawn body cannot take it differently.
+ */
+export const playerLookPose = ({
+  lying,
+  pitch,
+  ...look
+}: LookPoseInput & { lying?: LyingLook | undefined }): PlayerLookPose =>
+  lookPoseAt({
+    ...look,
+    pitch: lying?.lie
+      ? Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch - liePitch(lying.lie, playerHeading(lying.yaw))))
+      : pitch,
+  });
+
+/**
+ * The eye height above the feet the figure holds settled in a stance, looking level on level ground with no lean or
+ * sights. It is the one source for a stance's eye apart from the look: the posed eye only adds look, lean and sights to
+ * the same pose, so retuning a stance's pose moves every reader of this with it.
+ */
+export const settledEyeMetres = (figure: FigureDef, models: Models, stance: PlayerStance): number =>
+  playerLookPose({ figure, models, pitch: 0, stance }).eye[1];
+
 export const playerEyePosition = ({
   feet,
   blockSize,
@@ -440,22 +503,41 @@ export const playerEyePosition = ({
   models,
   ads,
   lean,
+  stancePose,
+  stanceValue,
+  lie,
 }: {
+  stanceValue?: ((read: (stance: PlayerStance) => number) => number) | undefined;
   /** Where the figure stands: the body's feet raised by any worn soles. */
   feet: Readonly<Vec3>;
   blockSize: number;
   yaw: number;
   pitch: number;
   stance: PlayerStance;
+  stancePose?: FigureStancePose;
   figure: FigureDef;
   models: Models;
   ads?: PlayerAdsPose | undefined;
   lean?: LeanFrame | undefined;
+  /** The ground a lying body rests along; omitted, the body is upright. */
+  lie?: GroundLie | undefined;
 }): Vec3 => {
-  const { eye } = playerLookPose({ figure, models, pitch, stance, ads, lean });
-  return [
-    feet[0] + (eye[0] * Math.cos(yaw) + eye[2] * Math.sin(yaw)) / blockSize,
-    feet[1] + eye[1] / blockSize,
-    feet[2] + (-eye[0] * Math.sin(yaw) + eye[2] * Math.cos(yaw)) / blockSize,
+  const { eye } = playerLookPose({
+    figure,
+    models,
+    pitch,
+    stance,
+    ads,
+    lean,
+    stanceValue,
+    ...(stancePose ? { stancePose } : {}),
+    lying: { lie, yaw },
+  });
+  const upright: Vec3 = [
+    (eye[0] * Math.cos(yaw) + eye[2] * Math.sin(yaw)) / blockSize,
+    eye[1] / blockSize,
+    (-eye[0] * Math.sin(yaw) + eye[2] * Math.cos(yaw)) / blockSize,
   ];
+  const fromFeet = lie ? laidOnGround(lie, upright) : upright;
+  return [feet[0] + fromFeet[0], feet[1] + fromFeet[1], feet[2] + fromFeet[2]];
 };

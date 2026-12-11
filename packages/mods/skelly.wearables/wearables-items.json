@@ -115,6 +115,22 @@
           "model": "rubber_boots_worn_foot",
           "pivot": [0, 0, 0],
           "turn": [0, 0, 0]
+        },
+        {
+          "at": [0, 0, 0],
+          "covers": ["ball"],
+          "frame": "left_toes",
+          "model": "rubber_boots_worn_toe",
+          "pivot": [0, 0, 0],
+          "turn": [0, 0, 0]
+        },
+        {
+          "at": [0, 0, 0],
+          "covers": ["ball"],
+          "frame": "right_toes",
+          "model": "rubber_boots_worn_toe",
+          "pivot": [0, 0, 0],
+          "turn": [0, 0, 0]
         }
       ],
       "id": "rubber_boots",
@@ -162,6 +178,22 @@
           "covers": ["foot"],
           "frame": "right_boot",
           "model": "sneakers_worn_foot",
+          "pivot": [0, 0, 0],
+          "turn": [0, 0, 0]
+        },
+        {
+          "at": [0, 0, 0],
+          "covers": ["ball"],
+          "frame": "left_toes",
+          "model": "sneakers_worn_toe",
+          "pivot": [0, 0, 0],
+          "turn": [0, 0, 0]
+        },
+        {
+          "at": [0, 0, 0],
+          "covers": ["ball"],
+          "frame": "right_toes",
+          "model": "sneakers_worn_toe",
           "pivot": [0, 0, 0],
           "turn": [0, 0, 0]
         }
@@ -265,6 +297,22 @@
         },
         {
           "at": [0, 0, 0],
+          "covers": ["clavicle"],
+          "frame": "left_clavicle",
+          "model": "hoodie_worn_clavicle",
+          "pivot": [0, 0, 0],
+          "turn": [0, 0, 0]
+        },
+        {
+          "at": [0, 0, 0],
+          "covers": ["clavicle"],
+          "frame": "right_clavicle",
+          "model": "hoodie_worn_clavicle",
+          "pivot": [0, 0, 0],
+          "turn": [0, 0, 0]
+        },
+        {
+          "at": [0, 0, 0],
           "covers": ["upper"],
           "frame": "left_sleeve",
           "model": "hoodie_worn_upper",
@@ -337,6 +385,22 @@
           "covers": ["torso"],
           "frame": "clothing_body",
           "model": "jacket_worn_body",
+          "pivot": [0, 0, 0],
+          "turn": [0, 0, 0]
+        },
+        {
+          "at": [0, 0, 0],
+          "covers": ["clavicle"],
+          "frame": "left_clavicle",
+          "model": "jacket_worn_clavicle",
+          "pivot": [0, 0, 0],
+          "turn": [0, 0, 0]
+        },
+        {
+          "at": [0, 0, 0],
+          "covers": ["clavicle"],
+          "frame": "right_clavicle",
+          "model": "jacket_worn_clavicle",
           "pivot": [0, 0, 0],
           "turn": [0, 0, 0]
         },
@@ -552,6 +616,27 @@
         },
         "warmth": 1,
         "wearPerDamage": 0.0015
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "clothing",
+      "figureModels": [
+        {
+          "at": [0, 0.10000000000000001, 0],
+          "frame": "head",
+          "model": "baseball_cap",
+          "pivot": [0, 0, 0],
+          "turn": [0, 0, 0]
+        }
+      ],
+      "id": "baseball_cap",
+      "model": "baseball_cap",
+      "name": "Baseball cap",
+      "size": [2, 1],
+      "wearable": {
+        "encumbrance": 0,
+        "slot": "head"
       },
       "workInProgress": false
     }

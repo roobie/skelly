@@ -2,21 +2,25 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, Ray, rapierWasmUrl, World } from '../src/core/rapier.ts';
 import {
-  DEFAULT_RAMP_RUN_CELLS,
-  patchColliders,
+  type BlockWindow,
+  patchOf,
   patchReads,
   RAMP_CELL_FLOATS,
-  RAMP_RUN_CELLS_RANGE,
   type RampPatch,
   type TerrainSource,
-  terrainPatch,
 } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { api, GROUND_BLOCK, type Ground, sourceOf } from './driveSpikeSupport.ts';
+import { colliderDescsOf, FIXTURE_BLOCKS, GROUND_BLOCK, type Ground, SOIL, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 
 const s = scale.blockSize;
-const CENTRE = { x: 0.5 * s, y: (GROUND_BLOCK + 1) * s, z: 0.5 * s };
-const REACH = { halfMetres: 6, belowMetres: 6, aboveMetres: 8 };
+const HALF_BLOCKS = 12;
+/** The blocks a patch is built for: a square around column 0,0, from the world's floor to well above the ground. */
+const BOX: BlockWindow = {
+  min: [-HALF_BLOCKS, 0, -HALF_BLOCKS],
+  max: [HALF_BLOCKS + 1, GROUND_BLOCK + 16, HALF_BLOCKS + 1],
+};
+/** The cells the fixture's soil eases a one-block rise over. */
+const RUN = FIXTURE_BLOCKS[SOIL].rampLength;
 const RISE_AT = 2;
 const RAY_FROM = 100;
 const FLAT_TOP = (GROUND_BLOCK + 1) * s;
@@ -30,18 +34,17 @@ const FACES: readonly (readonly [number, number])[] = [
   [0, -1],
 ];
 
-const rampsFrom = (source: TerrainSource, rampRunCells = DEFAULT_RAMP_RUN_CELLS): RampPatch => {
-  const patch = terrainPatch('ramps', source, CENTRE, { ...REACH, rampRunCells });
+const rampsFrom = (source: TerrainSource): RampPatch => {
+  const patch = patchOf('ramps', source, BOX);
   if (patch.kind !== 'ramps') {
     throw new Error('expected a ramp patch');
   }
   return patch;
 };
 
-const rampsOf = (ground: Ground, rampRunCells = DEFAULT_RAMP_RUN_CELLS): RampPatch =>
-  rampsFrom(sourceOf(ground), rampRunCells);
+const rampsOf = (ground: Ground): RampPatch => rampsFrom(sourceOf(ground));
 
-/** The ramp cells' four corner rises in metres, by `x,z`; the test grounds are one height per column, so a column fixes the cell. */
+/** The ramp cells' four corner rises in blocks, by `x,z`; the test grounds are one height per column, so a column fixes the cell. */
 const risesOf = (patch: RampPatch): Map<string, number[]> => {
   const out = new Map<string, number[]>();
   for (let at = 0; at < patch.ramps.length; at += RAMP_CELL_FLOATS) {
@@ -51,11 +54,11 @@ const risesOf = (patch: RampPatch): Map<string, number[]> => {
 };
 
 /** The surface a patch's colliders make, by ray casts from far above. Free the world when done. */
-const surfaceOf = (ground: Ground, runCells = DEFAULT_RAMP_RUN_CELLS) => surfaceOfPatch(rampsOf(ground, runCells));
+const surfaceOf = (ground: Ground) => surfaceOfPatch(rampsOf(ground));
 
 const surfaceOfPatch = (patch: RampPatch) => {
   const terrain = new World({ x: 0, y: 0, z: 0 });
-  for (const desc of patchColliders(api, patch)) {
+  for (const desc of colliderDescsOf([patch])) {
     terrain.createCollider(desc);
   }
   // Rays see only what a step has put in the query pipeline.
@@ -110,16 +113,18 @@ describe('ramp cells', () => {
       expect(ramped(ground), name).toBe(0);
     }
     const step = sourceOf(rise(1));
-    const canopied: TerrainSource = { ...step, solid: (x, y, z) => step.solid(x, y, z) || y === GROUND_BLOCK + 5 };
+    const canopied: TerrainSource = {
+      ...step,
+      blockAt: (x, y, z) => (y === GROUND_BLOCK + 5 ? SOIL : step.blockAt(x, y, z)),
+    };
     expect(ramped(rise(1)), 'a vacuous rule').toBeGreaterThan(0);
     expect(risesOf(rampsFrom(canopied))).toEqual(risesOf(rampsOf(rise(1))));
   });
 
   it('climbs one block evenly across the run-up, steeper where the run-up is short so it meets the ground below flush', () => {
-    const run = DEFAULT_RAMP_RUN_CELLS;
     const cases: [string, Ground, number][] = [
-      ['a long run-up', rise(1), run],
-      ['a short run-up', shortRunUp(run - 1), run - 1],
+      ['a long run-up', rise(1), RUN],
+      ['a short run-up', shortRunUp(RUN - 1), RUN - 1],
     ];
     for (const [name, ground, flatCells] of cases) {
       const surface = surfaceOf(ground);
@@ -133,32 +138,30 @@ describe('ramp cells', () => {
     }
   });
 
-  it('climbs toward the rise from every side of a pillar, whatever the run length', () => {
-    for (const runCells of [1, RAMP_RUN_CELLS_RANGE.max]) {
-      const surface = surfaceOf(pillar(1), runCells);
-      // The pillar fills the cell [0, 1]; a cell beside it spans one cell away, and `along` runs from its rise edge outward.
-      const along = (d: number, fromRise: number) => {
-        if (d === 0) {
-          return 0.5;
-        }
-        return d > 0 ? -fromRise : 1 + fromRise;
-      };
-      for (const [dx, dz] of FACES) {
-        for (const fromRise of [0.25, 0.75]) {
-          expect(
-            surface.height(along(dx, fromRise), along(dz, fromRise)),
-            `${dx},${dz} at ${fromRise} over ${runCells}`,
-          ).toBeCloseTo(FLAT_TOP + (1 - fromRise / runCells) * s, 4);
-        }
+  it('climbs toward the rise from every side of a pillar', () => {
+    const surface = surfaceOf(pillar(1));
+    // The pillar fills the cell [0, 1]; a cell beside it spans one cell away, and `along` runs from its rise edge outward.
+    const along = (d: number, fromRise: number) => {
+      if (d === 0) {
+        return 0.5;
       }
-      surface.free();
+      return d > 0 ? -fromRise : 1 + fromRise;
+    };
+    for (const [dx, dz] of FACES) {
+      for (const fromRise of [0.25, 0.75]) {
+        expect(surface.height(along(dx, fromRise), along(dz, fromRise)), `${dx},${dz} at ${fromRise}`).toBeCloseTo(
+          FLAT_TOP + (1 - fromRise / RUN) * s,
+          4,
+        );
+      }
     }
+    surface.free();
   });
 
   it('rises smoothly toward the outer corner of a raised square approached diagonally', () => {
     const surface = surfaceOf(corner(false));
     let previous = Number.NEGATIVE_INFINITY;
-    for (let along = -DEFAULT_RAMP_RUN_CELLS; along <= -0.01; along += 0.05) {
+    for (let along = -RUN; along <= -0.01; along += 0.05) {
       const height = surface.height(RISE_AT + along, RISE_AT + along);
       expect(height, `at ${along} cells from the corner`).toBeGreaterThanOrEqual(previous - 1e-6);
       previous = height;
@@ -168,21 +171,14 @@ describe('ramp cells', () => {
   });
 
   it('meets across every cell edge with no step, at corners, a pillar and stairs of any terrace width', () => {
-    const stairCases = [1, 2, 3].flatMap((width) =>
-      [DEFAULT_RAMP_RUN_CELLS, RAMP_RUN_CELLS_RANGE.max].map((runCells): [string, Ground, number] => [
-        `stairs of terraces ${width} wide over ${runCells}`,
-        stairs(width),
-        runCells,
-      ]),
-    );
-    const cases: [string, Ground, number][] = [
-      ['outer corner', corner(false), DEFAULT_RAMP_RUN_CELLS],
-      ['inner corner', corner(true), DEFAULT_RAMP_RUN_CELLS],
-      ['pillar', pillar(1), DEFAULT_RAMP_RUN_CELLS],
-      ...stairCases,
+    const cases: [string, Ground][] = [
+      ['outer corner', corner(false)],
+      ['inner corner', corner(true)],
+      ['pillar', pillar(1)],
+      ...[1, 2, 3].map((width): [string, Ground] => [`stairs of terraces ${width} wide`, stairs(width)]),
     ];
-    for (const [name, ground, runCells] of cases) {
-      const surface = surfaceOf(ground, runCells);
+    for (const [name, ground] of cases) {
+      const surface = surfaceOf(ground);
       for (let along = -3; along < 3; along += 0.25) {
         for (let edge = -3; edge <= 3; edge++) {
           const steps = [
@@ -200,23 +196,19 @@ describe('ramp cells', () => {
 
   it('only climbs when stairs of any terrace width are crossed on the diagonal', () => {
     for (const width of [1, 2, 3]) {
-      for (const runCells of [DEFAULT_RAMP_RUN_CELLS, RAMP_RUN_CELLS_RANGE.max]) {
-        const surface = surfaceOf(stairs(width), runCells);
-        const heights = Array.from({ length: 24 }, (_, step) => surface.height(-3 + step * 0.25, -3 + step * 0.25));
-        heights.forEach((height, step) => {
-          expect(height, `width ${width} over ${runCells} at ${step}`).toBeGreaterThanOrEqual(
-            (heights[step - 1] ?? height) - 1e-6,
-          );
-        });
-        surface.free();
-      }
+      const surface = surfaceOf(stairs(width));
+      const heights = Array.from({ length: 24 }, (_, step) => surface.height(-3 + step * 0.25, -3 + step * 0.25));
+      heights.forEach((height, step) => {
+        expect(height, `width ${width} at ${step}`).toBeGreaterThanOrEqual((heights[step - 1] ?? height) - 1e-6);
+      });
+      surface.free();
     }
   });
 
   it('keeps the valley between two raised sides, never filling an inner corner to a box', () => {
     const surface = surfaceOf(corner(true));
     const centre = surface.height(RISE_AT - 0.5, RISE_AT - 0.5);
-    expect(centre).toBeCloseTo(FLAT_TOP + (1 - 0.5 / DEFAULT_RAMP_RUN_CELLS) * s, 4);
+    expect(centre).toBeCloseTo(FLAT_TOP + (1 - 0.5 / RUN) * s, 4);
     expect(centre).toBeLessThan(FLAT_TOP + s);
     surface.free();
   });
@@ -224,7 +216,7 @@ describe('ramp cells', () => {
   it('is stale when a block changes in the reach the ramps need above the window the voxels cover', () => {
     const source = sourceOf(rise(1));
     const ramps = rampsOf(rise(1));
-    const voxels = terrainPatch('voxels', source, CENTRE, REACH);
+    const voxels = patchOf('voxels', source, BOX);
     const first = voxels.reads.max.at(1)!;
     const edit = { min: [0, first, 0], max: [1, first + 1, 1] } as const;
     expect(patchReads(voxels, edit), 'the voxels read that far').toBe(false);
@@ -233,16 +225,14 @@ describe('ramp cells', () => {
     expect(patchReads(ramps, beyond), 'a ramp patch reads nothing past the rows its cells need').toBe(false);
   });
 
-  it('is stale when a block changes where a rise past the window edge reaches a ramp inside it, for the run length in use', () => {
-    const runCells = DEFAULT_RAMP_RUN_CELLS + 2;
-    const flat = rampsOf(() => GROUND_BLOCK, runCells);
-    const lastCell = Math.floor(CENTRE.x / s) + Math.ceil(REACH.halfMetres / s);
-    const riseColumn = lastCell + runCells;
+  it('is stale when a block changes where a rise past the window edge reaches a ramp inside it', () => {
+    const flat = rampsOf(() => GROUND_BLOCK);
+    const lastCell = BOX.max[0] - 1;
+    const riseColumn = lastCell + RUN;
     const raised: Ground = (x) => GROUND_BLOCK + (x >= riseColumn ? 1 : 0);
-    expect(
-      risesOf(rampsOf(raised, runCells)).has(`${lastCell},${Math.floor(CENTRE.z / s)}`),
-      'the rise past the edge shapes a ramp cell inside it',
-    ).toBe(true);
+    expect(risesOf(rampsOf(raised)).has(`${lastCell},0`), 'the rise past the edge shapes a ramp cell inside it').toBe(
+      true,
+    );
     const block = { min: [riseColumn, GROUND_BLOCK + 1, 0], max: [riseColumn + 1, GROUND_BLOCK + 2, 1] } as const;
     expect(patchReads(flat, block)).toBe(true);
   });

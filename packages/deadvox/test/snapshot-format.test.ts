@@ -39,7 +39,7 @@ import {
 } from './snapshotTestSupport.ts';
 import { wearSlotsLookRegistry } from './wearSlotsLookFixture.ts';
 
-it('round-trips a carried corpse with its garment identity and pocket contents through the save envelope', async () => {
+it('round-trips an authored saved body and its nested kit through the save envelope', async () => {
   const baseBody = [...registry.furniture.values()].find((def) => def.corpse)!;
   const body = {
     ...baseBody,
@@ -49,13 +49,13 @@ it('round-trips a carried corpse with its garment identity and pocket contents t
   const content = { ...registry, furniture: new Map(registry.furniture).set(body.id, body) };
   const source = createRuntime(undefined, false, undefined, { registry: content });
   const { inventory } = source;
-  const corpse = inventory.furnish(
+  inventory.furnish(
     { type: body.id, pos: [100, 3, 100], size: body.size, facing: 'n' },
     [{ type: 'bandage', count: 1, condition: 1 }],
     [],
     1,
   )!;
-  inventory.entities.lift(corpse);
+  const corpse = inventory.authoredBodyAt([100, 3, 100])!;
   const garment = Object.values(corpse.worn!)[0]!;
   expect(garment.pockets!.flat()).toHaveLength(1);
   const saved = capture(source);
@@ -64,7 +64,7 @@ it('round-trips a carried corpse with its garment identity and pocket contents t
     contentLookup: (...query) => registryContentLookup(content, ...query),
   });
   const restored = Inventory.restoreState(content, decoded.snapshot.character.inventory);
-  expect(restored.entities.carrying()!.worn).toEqual(corpse.worn);
+  expect(restored.deadBodies.get(corpse.id)!.worn).toEqual(corpse.worn);
   expect(restored.itemByUid(garment.uid)).toEqual(garment);
   expect(restored.snapshotState()).toEqual(saved.character.inventory);
 });
@@ -313,10 +313,33 @@ it("a hit's acute pain and a painkiller dose under way survive the save codec", 
   expect(saved.doses).toHaveLength(1);
   expect(saved.doses[0]!.elapsedGameSeconds).toBeGreaterThan(0);
 
-  const decoded = await decodeSave(await encodeFixture(capture(source)), { version: formatVersion, contentLookup });
+  const decoded = await decodeSave(await encodeFixture(capture(source)), {
+    version: formatVersion,
+    contentLookup: (...query) => registryContentLookup(content, ...query),
+  });
   expect(
     createRuntime(decoded.snapshot, false, undefined, { registry: content }).sim.body.snapshotState().pain,
   ).toEqual(saved);
+});
+
+it('requires a finite nonnegative saved depletion delay at codec admission', async () => {
+  const saved = structuredClone(capture(createRuntime()));
+  const pool = registry.body.get('player')!.resources.exertion;
+  saved.character.progression.pools[pool]!.depletionDelayRemainingSimSeconds = -1;
+  await expect(encodeFixture(saved)).rejects.toThrow('depletionDelayRemainingSimSeconds');
+  const envelope = parseEnvelope(await encodeFixture(capture(createRuntime())));
+  const { pools } = getObject(getObject(getObject(envelope.payload).character).progression);
+  Reflect.deleteProperty(getObject(getObject(pools)[pool]), 'depletionDelayRemainingSimSeconds');
+  await expect(decodeSave(await sealEnvelope(envelope), { version: formatVersion, contentLookup })).rejects.toThrow(
+    'depletionDelayRemainingSimSeconds',
+  );
+});
+
+it('refuses a restored actor missing its required body pool instead of refilling it', async () => {
+  const saved = structuredClone(capture(createRuntime()));
+  delete saved.character.progression.pools[registry.body.get('player')!.resources.exertion];
+  const decoded = await decodeSave(await encodeFixture(saved), { version: formatVersion, contentLookup });
+  expect(() => createRuntime(decoded.snapshot)).toThrow('missing its body resource');
 });
 
 it('a declared non-melee kind keeps its exposure threshold, accumulated damage and tail through the save codec', async () => {
@@ -334,9 +357,13 @@ it('a declared non-melee kind keeps its exposure threshold, accumulated damage a
   expect(exposure.exposures).toHaveLength(1);
   expect(exposure.exposures[0]!.damage).toBeGreaterThan(1);
   const bytes = await encodeFixture(capture(source));
-  await expect(decodeSave(bytes, { version: formatVersion, contentLookup })).rejects.toThrow(
-    `Unknown damageKind content id "${kind}"`,
-  );
+  await expect(
+    decodeSave(bytes, {
+      version: formatVersion,
+      contentLookup: (...query) =>
+        query[0] === 'damageKind' ? contentLookup(...query) : registryContentLookup(content, ...query),
+    }),
+  ).rejects.toThrow(`Unknown damageKind content id "${kind}"`);
   const decoded = await decodeSave(bytes, {
     version: formatVersion,
     contentLookup: (...query) => registryContentLookup(content, ...query),
@@ -646,6 +673,9 @@ describe('canonical save format', () => {
       nextItemUid: 2,
       hands: { right: carried },
       worn: {},
+      get deadBodies() {
+        throw new Error('Saved carried lookup enumerated world bodies');
+      },
       get piles() {
         throw new Error('Saved carried lookup enumerated world piles');
       },
@@ -717,7 +747,7 @@ describe('canonical save format', () => {
           twoHanded: false,
           hands,
         },
-        source.sim.body.staminaRules,
+        source.sim.body,
       ),
     ).toBe('started');
     const initialHealth = actor.regions.head!;
@@ -894,7 +924,7 @@ describe('canonical save format', () => {
     const snapshot = structuredClone(capture(createRuntime())) as SaveSnapshot;
     snapshot.character.player.yaw = -0;
     snapshot.character.progression.skills.crafting = -0;
-    snapshot.character.simulation.needs.stamina = Number.MIN_VALUE;
+    snapshot.character.progression.pools[registry.body.get('player')!.resources.exertion]!.amount = Number.MIN_VALUE;
     snapshot.character.simulation.needs.calories = 2.225_073_858_507_201e-308;
     snapshot.character.player.body.pos[0] = 0.1 + 0.2;
     snapshot.character.inventory.nextItemUid = Number.MAX_SAFE_INTEGER;
@@ -1090,7 +1120,7 @@ describe('canonical save format', () => {
     badMagic.magic = 'NOT_A_SAVE';
     malformed.push({ name: 'magic', bytes: sealEnvelope(badMagic), message: 'Invalid value' });
     const badSchema = parseEnvelope(valid);
-    badSchema.schemaVersion = 1;
+    badSchema.schemaVersion = formatVersion.schemaVersion - 1;
     malformed.push({ name: 'schema version', bytes: sealEnvelope(badSchema), message: 'schema mismatch' });
 
     const badRle = parseEnvelope(valid);

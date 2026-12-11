@@ -4,6 +4,7 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: imperative CDP contract assertions
 
 import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -15,11 +16,14 @@ import { launchChromium } from './chromium.mjs';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
 import { cdpKey, pressAction, pressCdpAction } from './input-actions.mjs';
 import { dispatchMenuPointerClick, dispatchMenuPointerMove, pressWithDrawnCursor } from './menu-pointer.mjs';
+import { assertFixtureMods, assertOptInModIdentity, selectFixtureMods } from './mods-startup.mjs';
 import { browserStageArgs, browserStageMode, browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { Browser, CDPSession, Page } from 'playwright'
+ * @import { GameUrlParts } from './gameUrl.mjs'
  * @import { ViteDevServer } from 'vite'
  * @import { SessionMetricsV1 } from '@skelly/presentation/internal/presentation/playtestTools.ts'
  * @import { PlayTestHandle } from './playTestHandle.ts'
@@ -39,6 +43,36 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  */
 
 const stageHash = { debug: true, post: false, sunshadow: false, torchshadow: false };
+
+/** @param {string} startId */
+const debugDependencyIds = (startId) => {
+  const root = new URL('../../../', import.meta.url);
+  const manifests = new Map(
+    [...globSync(['deadvox/mods/*/pack/manifest.json', 'mods/*/pack/manifest.json'], { cwd: root })].map((path) => {
+      /** @type {{ id: string; dependencies: string[]; debugOnly?: true }} */
+      const manifest = JSON.parse(readFileSync(new URL(path, root), 'utf8'));
+      return [manifest.id, manifest];
+    }),
+  );
+  const visited = new Set();
+  /** @type {string[]} */
+  const marked = [];
+  /** @param {string} id */
+  const visit = (id) => {
+    if (visited.has(id)) {
+      return;
+    }
+    visited.add(id);
+    const manifest = manifests.get(id);
+    assert.ok(manifest, `dependency ${id} has a manifest`);
+    if (id !== startId && manifest.debugOnly) {
+      marked.push(id);
+    }
+    manifest.dependencies.forEach(visit);
+  };
+  visit(startId);
+  return marked;
+};
 const houseStartMod = inlineStartMod('fixture.ui-browser-contract.house', {
   density: null,
   id: 'ui_browser_contract_house_start',
@@ -95,7 +129,9 @@ let browser;
 let stageCdp;
 /** @type {Page | undefined} */
 let stagePage;
+/** @type {string} */
 let stageOrigin;
+/** @type {string | undefined} */
 let stageUrl;
 let graphics;
 /**
@@ -2554,6 +2590,174 @@ try {
     `skelly-metrics-seed-${sandboxMetrics.seed}.json`,
     'independent-world metrics download identifies its seed',
   );
+  /** @param {GameUrlParts} options */
+  const modsUrl = (options) => browserStageUrl('ui-browser-contract', gameUrl(stageOrigin, options));
+  await assertOptInModIdentity(page, (queryAndHash) =>
+    browserStageUrl('ui-browser-contract', `${stageOrigin}/?${queryAndHash}`),
+  );
+  await page.goto(modsUrl({ harness: { mods: 1, unreadable: 1 } }));
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.equal(await page.locator('#mods-screen').isHidden(), true, 'unreadable mods fail before the selection screen');
+  const combinedStart = 'skelly.deadvox.scenario.holdout.restoration-look';
+  const markedDependencies = debugDependencyIds(combinedStart);
+  assert.ok(markedDependencies.length > 0, 'the combined-refusal fixture depends on a debug-only pack');
+  await page.goto(
+    modsUrl({
+      startMod: combinedStart,
+      hash: { radius: 64 },
+      harness: { 'play-test': 1, 'save-test': 1 },
+    }),
+  );
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.equal(
+    await page.evaluate(() => globalThis.skellyPlayTest),
+    undefined,
+    'a start mod refuses the play-test harness',
+  );
+  const combinedRefusal = (await page.locator('#errors').textContent()) ?? '';
+  assert.ok(
+    markedDependencies.some((id) => combinedRefusal.includes(id)),
+    'the refusal names a debug-only dependency',
+  );
+  assert.equal(combinedRefusal.includes(combinedStart), false);
+  assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
+  const debugPack = 'skelly.deadvox.scenario.test-house.debug';
+  await page.goto(modsUrl({ mods: [debugPack], harness: { 'play-test': 1, 'save-test': 1 } }));
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.ok(((await page.locator('#errors').textContent()) ?? '').includes(debugPack));
+  assert.equal(await page.locator('#mods-screen').isHidden(), true);
+  assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
+  assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
+
+  await page.goto(modsUrl({ hash: stageHash, harness: { mods: 1, 'play-test': 1 } }));
+  const fixtureMod = await selectFixtureMods(page);
+  await page.locator('#go').click();
+  await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest && document.querySelector('#view')));
+  await assertFixtureMods(page, fixtureMod);
+
+  const debugFile = 'fixture.ui-browser-contract.debug-pack';
+  const debugModUrl = (debug = false) =>
+    modsUrl({
+      hash: { debug, save: true, radius: 64, post: false, sunshadow: false, torchshadow: false },
+      harness: { mods: 1, 'play-test': 1, 'save-test': 1 },
+    });
+  const debugContext = await browser.newContext();
+  const debugPage = await debugContext.newPage();
+  await debugPage.goto(debugModUrl());
+  await debugPage.locator('#mods-start').waitFor();
+  await debugPage.locator('#mods-screen input[type=file]').setInputFiles({
+    name: 'debug-pack.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        id: debugFile,
+        version: '1',
+        tier: 'scenario',
+        product: false,
+        debugOnly: true,
+        dependencies: [],
+        overrides: [],
+      }),
+    ),
+  });
+  const debugRow = debugPage.locator('[data-mod-source="mod-1/debug-pack.json"]');
+  await debugRow.waitFor();
+  await debugPage.waitForFunction(
+    () => document.querySelector('#mods-screen input[type=file]')?.hasAttribute('disabled') === false,
+  );
+  assert.equal(
+    await debugPage.locator('#mods-start').isDisabled(),
+    true,
+    'a marked file cannot offer Start without debug',
+  );
+  assert.ok(
+    (await debugPage.locator('#mods-screen [role=alert]').allTextContents()).some((alert) => alert.includes(debugFile)),
+    'the refusal names the marked pack',
+  );
+  // The address differs only in its hash, so goto resolves before the page's own hashchange reload; only the
+  // reloaded document shows what debug admits.
+  await Promise.all([debugPage.waitForEvent('load'), debugPage.goto(debugModUrl(true))]);
+  await debugRow.waitFor();
+  assert.equal(await debugRow.getByRole('checkbox').isChecked(), true, 'the marked file stays selected');
+  assert.equal(await debugPage.locator('#mods-start').isDisabled(), false, 'debug admits the same file');
+  await debugPage.locator('#mods-start').click();
+  await debugPage.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
+  assert.equal(await debugPage.locator('#mods-screen').isHidden(), true);
+  await debugContext.close();
+
+  await page.goto(
+    modsUrl({
+      startMod: 'skelly.deadvox.scenario.test-house.support-buried-look',
+      hash: stageHash,
+      harness: { 'play-test': 1 },
+    }),
+  );
+  await waitFor(
+    () => page.evaluate(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false'),
+    'buried-start readiness',
+  );
+  await click('#go');
+  await waitForWorldLoaded(page);
+  await page.waitForFunction(() => document.body.classList.contains('buried'));
+  const buriedPresentation = await page.evaluate(() => {
+    const { session, engine, audio } = globalThis.skellyPlayTest;
+    const [tuning] = engine.registry.supportTuning.values();
+    const nodes = Reflect.get(audio, 'nodes');
+    const view = document.querySelector('#view');
+    if (!(tuning && nodes && view)) {
+      throw new Error('Buried presentation was not initialized');
+    }
+    const vignette = tuning.buriedVignette;
+    const animation = view
+      .getAnimations({ subtree: true })
+      .find((entry) => entry instanceof CSSAnimation && entry.animationName === 'buried-vignette');
+    if (!animation) {
+      throw new Error('Buried vignette is not animated');
+    }
+    animation.pause();
+    animation.currentTime = 0;
+    const trough = Number(getComputedStyle(view, '::after').opacity);
+    animation.currentTime = (vignette.pulsePeriodRealSeconds * 1000) / 2;
+    const peak = Number(getComputedStyle(view, '::after').opacity);
+    const vignetteStyle = getComputedStyle(view, '::after');
+    const gradient = vignetteStyle.backgroundImage;
+    const period = Number.parseFloat(vignetteStyle.animationDuration);
+    animation.play();
+    return {
+      vignette: {
+        trough,
+        peak,
+        gradient,
+        period,
+        layer: vignetteStyle.zIndex,
+        color: getComputedStyle(document.body).getPropertyValue('--buried-vignette-color').trim(),
+        expected: vignette,
+      },
+      buried: session.body.buried !== undefined,
+      opacity: Number(getComputedStyle(view, '::before').opacity),
+      murkLayer: getComputedStyle(view, '::before').zIndex,
+      expectedOpacity: tuning.buriedMurk,
+      cutoff: nodes.burial.frequency.value,
+      expectedCutoff: tuning.buriedAudioCutoffHz,
+      outputGain: nodes.master.gain.value,
+    };
+  });
+  assert.equal(buriedPresentation.buried, true);
+  assert.ok(buriedPresentation.opacity > 0 && buriedPresentation.opacity < 1, 'murky view is not black');
+  assert.equal(buriedPresentation.opacity, buriedPresentation.expectedOpacity);
+  const { vignette } = buriedPresentation;
+  assert.match(vignette.gradient, /radial-gradient/);
+  assert.equal(buriedPresentation.murkLayer, 'auto');
+  assert.equal(vignette.layer, 'auto', 'the after vignette paints above the before murk by tree order');
+  assert.equal(vignette.color, vignette.expected.color);
+  assert.equal(vignette.period, vignette.expected.pulsePeriodRealSeconds);
+  assert.ok(vignette.peak > vignette.trough, 'the vignette visibly pulses');
+  assert.ok(Math.abs(vignette.peak - vignette.expected.strength) < 1e-6);
+  assert.ok(Math.abs(vignette.trough - vignette.expected.strength * (1 - vignette.expected.pulseDepth)) < 1e-6);
+  assert.equal(buriedPresentation.cutoff, buriedPresentation.expectedCutoff);
+  assert.ok(buriedPresentation.outputGain > 0, 'burial muffles rather than muting output');
+  assert.deepEqual(pageErrors, []);
+
   // This fresh document has no pointer-lock stubs: fullscreen Escape must retain real attention.
   await waitFor(
     () =>
@@ -2668,8 +2872,164 @@ try {
   assert.equal(await page.evaluate(() => Boolean(document.pointerLockElement)), false);
   await page.evaluate(() => document.exitFullscreen());
 
+  // The standalone review map steps its seed and site through the URL. Two small look fixtures keep each render short
+  // and name the site it steps to.
+  const mapSites = {
+    first: { site: 'downspoutLook', mod: 'skelly.deadvox.scenario.buildings.downspout-look' },
+    second: { site: 'townHouseLook', mod: 'skelly.deadvox.scenario.buildings.town-house-look' },
+  };
+  /** @type {string[]} */
+  const mapErrors = [];
+  const mapPage = await page.context().newPage();
+  mapPage.on('pageerror', (error) => mapErrors.push(error.message));
+  const mapUrl = new URL('/map.html', stageOrigin);
+  mapUrl.searchParams.set('mods', `${mapSites.first.mod},${mapSites.second.mod}`);
+  mapUrl.searchParams.set('site', mapSites.first.site);
+  mapUrl.searchParams.set('seed', '5');
+  await mapPage.goto(mapUrl.href, { waitUntil: 'domcontentloaded' });
+  /**
+   * @param {number} seed
+   * @param {string} site
+   * @param {string} step
+   */
+  const mapShows = async (seed, site, step) => {
+    await waitFor(
+      () =>
+        mapPage.evaluate(
+          (expected) =>
+            document.documentElement.dataset.seed === String(expected.seed) &&
+            document.documentElement.dataset.site === expected.site &&
+            document.documentElement.dataset.ready === 'true',
+          { seed, site },
+        ),
+      `review map ready at seed ${seed} on ${site} after ${step}`,
+    );
+    const query = new URL(mapPage.url()).searchParams;
+    assert.deepEqual(
+      { seed: query.get('seed'), site: query.get('site') },
+      { seed: String(seed), site },
+      `the review map URL follows ${step}`,
+    );
+  };
+  await mapShows(5, mapSites.first.site, 'loading');
+  await mapPage.click('#seed-next');
+  await mapShows(6, mapSites.first.site, 'the next-seed button');
+  await mapPage.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.blur());
+  await mapPage.keyboard.press('Period');
+  await mapShows(7, mapSites.first.site, 'the next-seed key');
+  await mapPage.selectOption('#site', mapSites.second.site);
+  await mapShows(7, mapSites.second.site, 'picking a site');
+  await mapPage.goBack();
+  await mapShows(7, mapSites.first.site, 'going back');
+  // A composed site lists its destinations; a row zooms to its footprint and pins its card. The list is drawn with the
+  // layout, before the terrain render, so the step waits on it alone.
+  const composedUrl = new URL('/map.html', stageOrigin);
+  composedUrl.searchParams.set('mods', 'skelly.deadvox.scenario.roads-look');
+  composedUrl.searchParams.set('start', 'roadslook');
+  await mapPage.goto(composedUrl.href, { waitUntil: 'domcontentloaded' });
+  await waitFor(
+    () => mapPage.evaluate(() => Number(document.documentElement.dataset.destinations ?? 0) > 0),
+    "the review map lists the composed site's destinations",
+  );
+  const firstRow = mapPage.locator('#destinations .destination').first();
+  const rowAsk = await firstRow.getAttribute('data-ask');
+  const rowTemplate = await firstRow.getAttribute('data-template');
+  assert.ok(rowAsk && rowTemplate, 'a destination row names its ask and template');
+  await firstRow.click();
+  // The card heads with the template, alone or before its style, then the ask, alone or before its value class; a
+  // whole-text match would pass on the template alone, whose name may contain the ask's.
+  const pinnedLines = await mapPage.locator('#point > *').allTextContents();
+  /** @param {string | undefined} line @param {string} head */
+  const headedBy = (line, head) => line === head || Boolean(line?.startsWith(`${head} · `));
+  assert.ok(
+    headedBy(pinnedLines[0], rowTemplate) && headedBy(pinnedLines[1], rowAsk),
+    `clicking a destination row pins its card, ${rowTemplate} for ${rowAsk}: ${JSON.stringify(pinnedLines)}`,
+  );
+  // A layer switch is kept in the URL, so a link reproduces the layers a review looked at.
+  await mapPage.check('#layers input[value="anchors"]');
+  assert.equal(
+    new URL(mapPage.url()).searchParams.get('layers'),
+    'anchors',
+    'switching on a layer names it in the URL',
+  );
+  // The layer draws on the next frame, so an error it raises lands before the check.
+  await mapPage.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn(undefined))));
+  // What a seed could not place is listed last and pins its card. One look site refuses, so the map draws it as far as
+  // it was composed under the game's reason; the other crowds fill cells, which the game builds without.
+  /**
+   * @param {string} start
+   * @param {'refused' | 'crowded'} kind
+   */
+  const notPlacedShown = async (start, kind) => {
+    const lookUrl = new URL('/map.html', stageOrigin);
+    lookUrl.searchParams.set('mods', 'skelly.deadvox.scenario.not-placed-look');
+    lookUrl.searchParams.set('start', start);
+    await mapPage.goto(lookUrl.href, { waitUntil: 'domcontentloaded' });
+    await waitFor(
+      () =>
+        mapPage.evaluate(
+          () =>
+            Number(document.documentElement.dataset.notPlaced ?? 0) > 0 &&
+            document.documentElement.dataset.ready === 'true',
+        ),
+      `the review map lists what the ${start} look could not place`,
+    );
+    const row = mapPage.locator(`#destinations [data-not-placed="${kind}"]`).first();
+    const label = await row.textContent();
+    assert.ok(label, `the ${start} look lists a ${kind} row`);
+    await row.click();
+    const lines = await mapPage.locator('#point > *').allTextContents();
+    assert.equal(lines[0], label, `clicking the ${kind} row pins its card: ${JSON.stringify(lines)}`);
+  };
+  await notPlacedShown('refusedlook', 'refused');
+  const refusal = mapPage.locator('#error');
+  assert.ok(
+    (await refusal.isVisible()) && (await refusal.textContent())?.includes('"refused_look"'),
+    'the refused look keeps the reason the game refuses it in the error panel',
+  );
+  await notPlacedShown('crowdedlook', 'crowded');
+  assert.equal(await mapPage.locator('#error').isVisible(), false, 'a crowded site is built, so no error shows');
+  // A seed sweep composes each seed in a worker and lists the seeds that missed; the crowded look crowds on every
+  // seed, so the sweep lists a crowded seed, and following it opens that seed's map with the summary kept.
+  await mapPage.fill('#sweep-from', '1');
+  await mapPage.fill('#sweep-to', '3');
+  await mapPage.click('#sweep-run');
+  await waitFor(
+    () => mapPage.evaluate(() => document.documentElement.dataset.sweep === 'done'),
+    'the seed sweep finishes',
+  );
+  assert.equal(new URL(mapPage.url()).searchParams.get('sweep'), '1..3', 'running a sweep names its range in the URL');
+  const collapsed = mapPage.locator('#sweep-table button[aria-expanded="false"]');
+  while ((await collapsed.count()) > 0) {
+    await collapsed.first().click();
+  }
+  const crowdedSeedLink = mapPage.locator('#sweep-table a[data-reason="crowded"]').first();
+  const crowdedSeed = Number(await crowdedSeedLink.getAttribute('data-seed'));
+  assert.ok(crowdedSeed >= 1 && crowdedSeed <= 3, `the sweep lists a crowded seed of its range: ${crowdedSeed}`);
+  await crowdedSeedLink.click();
+  // The look opened at the default seed, outside the range, so only following the link shows this seed.
+  await waitFor(
+    () =>
+      mapPage.evaluate(
+        (seed) =>
+          document.documentElement.dataset.seed === String(seed) &&
+          document.documentElement.dataset.ready === 'true' &&
+          Number(document.documentElement.dataset.notPlaced ?? 0) > 0,
+        crowdedSeed,
+      ),
+    `the review map shows crowded seed ${crowdedSeed} from the sweep`,
+  );
+  assert.ok(
+    (await mapPage.locator('#destinations [data-not-placed="crowded"]').count()) > 0,
+    'the seed the sweep names as crowded lists a crowded row',
+  );
+  assert.equal(new URL(mapPage.url()).searchParams.get('sweep'), '1..3', 'following an outlier keeps the sweep');
+  await mapPage.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn(undefined))));
+  assert.deepEqual(mapErrors, [], 'the review map raises no page errors');
+  await mapPage.close();
+
   process.stdout.write(
-    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats.\n',
+    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin and layer switch, review map refused and crowded asks, review map seed sweep and outlier link.\n',
   );
 } catch (error) {
   if (viteDiagnostics.state !== 'listening') {

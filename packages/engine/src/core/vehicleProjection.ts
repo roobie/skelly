@@ -2,8 +2,15 @@ import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
-import type { SkyBlocker } from './skylight.ts';
-import { type PlacedFitting, placeFitting } from './vehicleBlueprint.ts';
+import type { Rect } from './site.ts';
+import { type StowedBody, seatedBoxes, stowedBodies } from './stowage.ts';
+import {
+  type AssembledVehicle,
+  assembledVehicle,
+  loadVehicleBlueprint,
+  type PlacedFitting,
+  placeFitting,
+} from './vehicleBlueprint.ts';
 import type { VehicleInstance, VehicleInstances } from './vehicleInstances.ts';
 import {
   applyPose,
@@ -27,6 +34,14 @@ interface VehicleFittingTransform {
   readonly mirror: boolean;
 }
 
+/** Kit seated in one of a part's stowage slots. */
+export interface StowedKitProjection {
+  readonly slot: string;
+  readonly item: Item;
+  /** Its model's body boxes in world metres, seated in the slot and posed with the part holding it. */
+  readonly boxes: readonly ModelBox[];
+}
+
 export interface VehiclePartProjection {
   readonly vehicleId: number;
   readonly fittingId: string;
@@ -39,20 +54,88 @@ export interface VehiclePartProjection {
    */
   readonly pose: RigidPose;
   /**
-   * Baked collision boxes in world metres, each the bounds of its box as the part stands posed, so an open door
-   * blocks where it stands open; picking, occupancy, sight and sound share these.
+   * The part's own baked collision boxes in world metres, each the bounds of its box as the part stands posed, so an
+   * open door blocks where it stands open. What the part blocks with includes its kit (`blockingBoxes`).
    */
   readonly boxes: readonly ModelBox[];
+  /** The kit seated in its stowage slots, which blocks and is picked as its own. */
+  readonly stowed: readonly StowedKitProjection[];
 }
+
+/**
+ * Everything a part blocks with, in world metres: its own boxes and its kit's, since a spare in an open carrier is as
+ * solid as the carrier. Occupancy on every channel, a build's bounds and reach read these.
+ */
+export const blockingBoxes = ({ boxes, stowed }: VehiclePartProjection): readonly ModelBox[] =>
+  stowed.length === 0 ? boxes : [...boxes, ...stowed.flatMap((kit) => kit.boxes)];
+
+/** The part in `fittingId`, or the kit in its `slot` when one is named, among a build's projected parts. */
+export const projectedPiece = (
+  parts: readonly VehiclePartProjection[],
+  fittingId: string,
+  slot?: string,
+): VehiclePartProjection | StowedKitProjection | undefined => {
+  const part = parts.find((candidate) => candidate.fittingId === fittingId);
+  return slot === undefined ? part : part?.stowed.find((kit) => kit.slot === slot);
+};
 
 /** Facing north puts the vehicle frame's forward, +z, on world +x. */
 export const yawForFacing = (facing: VehicleInstance['facing']): number =>
   ({ n: Math.PI / 2, e: Math.PI, s: -Math.PI / 2, w: 0 })[facing];
 
+/** The facings in the order a clockwise quarter turn seen from above steps them, which is the reverse of n, e, s, w. */
+const CLOCKWISE_FACINGS: readonly VehicleInstance['facing'][] = ['n', 'w', 's', 'e'];
+
+/** A facing carried by quarter turns clockwise seen from above, as a template's turn carries what stands on it. */
+export const turnedFacing = (facing: VehicleInstance['facing'], quarterTurns: number): VehicleInstance['facing'] =>
+  CLOCKWISE_FACINGS[(CLOCKWISE_FACINGS.indexOf(facing) + quarterTurns) % 4]!;
+
 /** A facing's yaw is a whole quarter turn, so its basis is exact and box edges stay on block boundaries. */
-const turned = (yaw: number, [x, , z]: Vec3): [number, number] => {
+const turned = (yaw: number, [x, , z]: Readonly<Vec3>): [number, number] => {
   const [cos, sin] = [Math.round(Math.cos(yaw)), Math.round(Math.sin(yaw))];
   return [cos * x + sin * z, cos * z - sin * x];
+};
+
+interface Parked {
+  readonly blueprint: string;
+  readonly position: Readonly<Vec3>;
+  readonly facing: VehicleInstance['facing'];
+}
+
+/**
+ * A blueprint's collision boxes parked at `position` with `facing`, in world metres, turned as a placed build's are: its
+ * parts' and the kit it is built with, since that kit blocks as the build will (`blockingBoxes`).
+ */
+export const parkedBoxes = (registry: Registry, { blueprint, position, facing }: Parked): ModelBox[] => {
+  const yaw = yawForFacing(facing);
+  const kit = registry.vehicleBlueprints
+    .get(blueprint)!
+    .fittings.flatMap(({ at, mirror, part, stowed = {} }) =>
+      Object.entries(stowed).flatMap(([slot, type]) =>
+        seatedBoxes(registry, { at, mirror, item: { type: part } }, { slot, type }),
+      ),
+    );
+  return [...loadVehicleBlueprint(registry, blueprint).fittings.flatMap(({ collision }) => collision), ...kit].map(
+    (box) =>
+      boundsOf(
+        boxCorners(box).map((corner): Vec3 => {
+          const [x, z] = turned(yaw, corner);
+          return [position[0] + x, position[1] + corner[1], position[2] + z];
+        }),
+      ),
+  );
+};
+
+/** The ground a parked blueprint covers, in metres: the bounds of its collision. A site keeps it clear of what it grows or
+ * builds. */
+export const parkedOutline = (registry: Registry, vehicle: Parked): Rect => {
+  const boxes = parkedBoxes(registry, vehicle);
+  return {
+    x0: Math.min(...boxes.map(({ min }) => min[0])),
+    z0: Math.min(...boxes.map(({ min }) => min[2])),
+    x1: Math.max(...boxes.map(({ max }) => max[0])),
+    z1: Math.max(...boxes.map(({ max }) => max[2])),
+  };
 };
 
 const transformPoint = ({ position, yaw, mirror }: VehicleFittingTransform, [x, y, z]: Readonly<Vec3>): Vec3 => {
@@ -92,9 +175,13 @@ const vehicleFramePose = (frame: VehicleFittingTransform): RigidPose => {
 interface VehicleRig {
   readonly vehicle: VehicleInstance;
   readonly placed: readonly PlacedFitting[];
+  /** Each placed fitting's kit, seated as its part stands at rest. */
+  readonly stowed: readonly (readonly StowedBody[])[];
   readonly frame: VehicleFittingTransform;
   /** The world's cell size in metres, the grain every obstruction is counted in. */
   readonly blockSize: number;
+  /** The move that carries the build away from its placement (`vehicleInstances.ts`, `CarriedVehicle`), if one does. */
+  readonly carried: RigidPose | undefined;
 }
 
 /** Each of the build's fittings with its part's model, collision and capabilities resolved. */
@@ -105,15 +192,31 @@ export const placedFittings = (registry: Registry, vehicle: VehicleInstance): re
       at: fitting.at,
       ...(fitting.mirror ? { mirror: true } : {}),
       supportedBy: fitting.supportedBy,
+      ...(fitting.drive ? { drive: fitting.drive } : {}),
       part: fitting.item.type,
       ...(fitting.item.cargo ? { cargo: fitting.item.cargo } : {}),
     }),
   );
 
-const rigVehicle = (registry: Registry, vehicle: VehicleInstance, blockSize: number): VehicleRig => ({
+/** The build as one rigid body at rest, as it stands now: its fittings and the kit stowed in them. */
+export const assembledBuild = (registry: Registry, vehicle: VehicleInstance): AssembledVehicle =>
+  assembledVehicle(
+    vehicle.blueprint ?? vehicle.placementKey,
+    placedFittings(registry, vehicle),
+    vehicle.fittings.flatMap((fitting) => stowedBodies(registry, fitting)),
+  );
+
+const rigVehicle = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  blockSize: number,
+  carried?: RigidPose,
+): VehicleRig => ({
   vehicle,
   blockSize,
+  carried,
   placed: placedFittings(registry, vehicle),
+  stowed: vehicle.fittings.map((fitting) => stowedBodies(registry, fitting)),
   frame: {
     position: vehicle.origin.map((value) => value * blockSize) as Vec3,
     yaw: yawForFacing(vehicle.facing),
@@ -150,33 +253,75 @@ const heldAt = ({ fittingId, clock }: PartClock): ReadonlyMap<string, number> =>
 const inWorld = (toWorld: RigidPose, pose: RigidPose): RigidPose =>
   composePoses(composePoses(toWorld, pose), invertPose(toWorld));
 
-/** One fitting's collision in world metres, as it stands at `pose` in the vehicle frame. */
-const worldBoxes = ({ placed, frame }: VehicleRig, index: number, pose: RigidPose): readonly ModelBox[] =>
-  placed[index]!.collision.map((box) => transformBox(frame, poseBox(pose, box)));
+/**
+ * Boxes of the vehicle frame, a part's or its kit's, in world metres, as the part stands at `pose` in the vehicle
+ * frame and the build stands where it is placed or carried.
+ */
+const worldBoxes = ({ frame, carried }: VehicleRig, boxes: readonly ModelBox[], pose: RigidPose): readonly ModelBox[] =>
+  boxes.map((box) => {
+    const parked = transformBox(frame, poseBox(pose, box));
+    return carried ? poseBox(carried, parked) : parked;
+  });
+
+/** A fitting's own collision and its kit's, in the vehicle frame with the part at rest: what moves with the part. */
+const heldBy = ({ placed, stowed }: VehicleRig, index: number): readonly ModelBox[] => [
+  ...placed[index]!.collision,
+  ...stowed[index]!.flatMap(({ collision }) => collision),
+];
+
+/** The rig of a build where it is: where it is placed, or where what carries it has taken it. */
+const rigBuild = (registry: Registry, vehicles: VehicleInstances, blockSize: number, vehicleId: number): VehicleRig => {
+  const vehicle = vehicles.get(vehicleId);
+  if (!vehicle) {
+    throw new Error(`Unknown vehicle ${vehicleId}`);
+  }
+  return rigVehicle(registry, vehicle, blockSize, vehicles.carried(vehicleId)?.pose);
+};
 
 /** Projects only occupied fittings: vacant service sites have neither a model nor a part pick shape. */
-export const projectVehicleParts = (
-  registry: Registry,
-  vehicleId: number,
-  vehicle: VehicleInstance,
-  blockSize: number,
-): readonly VehiclePartProjection[] => {
-  const rig = rigVehicle(registry, vehicle, blockSize);
+const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): readonly VehiclePartProjection[] => {
+  const { vehicle, blockSize, carried } = rig;
   const toWorld = vehicleFramePose(rig.frame);
   const poses = posesOf(rig);
   return vehicle.fittings.map((fitting, index) => {
     const pose = poses.get(fitting.id)!;
+    const moved = inWorld(toWorld, pose);
     return {
       vehicleId,
       fittingId: fitting.id,
       item: fitting.item,
       model: registry.items.get(fitting.item.type)?.model,
       transform: vehicleFittingTransform(vehicle, fitting, blockSize),
-      pose: inWorld(toWorld, pose),
-      boxes: worldBoxes(rig, index, pose),
+      pose: carried ? composePoses(carried, moved) : moved,
+      boxes: worldBoxes(rig, rig.placed[index]!.collision, pose),
+      stowed: rig.stowed[index]!.map(({ slot, item, collision }) => ({
+        slot,
+        item,
+        boxes: worldBoxes(rig, collision, pose),
+      })),
     };
   });
 };
+
+/**
+ * A build's parts where it is placed, whatever carries it: for a build no store holds yet, and for the drawing, whose
+ * meshes are built at the placement and moved from there.
+ */
+export const projectVehicleParts = (
+  registry: Registry,
+  vehicleId: number,
+  vehicle: VehicleInstance,
+  blockSize: number,
+): readonly VehiclePartProjection[] => partsOfRig(registry, vehicleId, rigVehicle(registry, vehicle, blockSize));
+
+/** A stored build's parts where it is, which is what blocks, is picked and is worked on. */
+export const projectBuild = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  vehicleId: number,
+): readonly VehiclePartProjection[] =>
+  partsOfRig(registry, vehicleId, rigBuild(registry, vehicles, blockSize, vehicleId));
 
 /**
  * Each fitting's pose in world metres, as `VehiclePartProjection.pose`, with the parts in `held` partway along their
@@ -194,8 +339,8 @@ export const vehiclePartPoses = (
 };
 
 /**
- * The cells the part in `fittingId` and what it carries take up at each of `clocks`, and between each clock and the
- * next: the bounds holding a box at both, so a swing looked at in steps still covers the cells it passes.
+ * The cells the part in `fittingId` and what it carries, kit included, take up at each of `clocks`, and between each
+ * clock and the next: the bounds holding a box at both, so a swing looked at in steps still covers the cells it passes.
  */
 const swungCells = (rig: VehicleRig, fittingId: string, clocks: readonly number[]): Vec3[] => {
   const swung = carriedWith(rig.placed, fittingId);
@@ -204,7 +349,7 @@ const swungCells = (rig: VehicleRig, fittingId: string, clocks: readonly number[
   let previous: readonly ModelBox[] | undefined;
   for (const clock of clocks) {
     const poses = posesOf(rig, heldAt({ fittingId, clock }));
-    const boxes = indices.flatMap((index) => worldBoxes(rig, index, poses.get(rig.placed[index]!.id)!));
+    const boxes = indices.flatMap((index) => worldBoxes(rig, heldBy(rig, index), poses.get(rig.placed[index]!.id)!));
     boxes.forEach((box, at) => {
       const held = previous ? boundsOf([...boxCorners(previous[at]!), ...boxCorners(box)]) : box;
       for (const cell of cellsOfBox(held, rig.blockSize)) {
@@ -216,25 +361,35 @@ const swungCells = (rig: VehicleRig, fittingId: string, clocks: readonly number[
   return [...cells.values()];
 };
 
-/** The cells a part and what it carries take up partway along its motion, the rest of the vehicle as saved. */
-export const vehiclePartCellsAt = (
-  registry: Registry,
-  vehicle: VehicleInstance,
-  blockSize: number,
-  { fittingId, clock }: PartClock,
-): readonly Vec3[] => swungCells(rigVehicle(registry, vehicle, blockSize), fittingId, [clock]);
+/** One part of a stored build. */
+interface BuildPart {
+  readonly vehicleId: number;
+  readonly fittingId: string;
+}
 
 /**
- * The cells a part and what it carries pass through as it opens from rest to its stop. It is looked at often enough
- * that no point of it moves more than a cell between looks, so the spacing is the world's own grain.
+ * The cells a part and what it carries take up partway along its motion, the rest of the vehicle as saved and the
+ * build where it is.
+ */
+export const vehiclePartCellsAt = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId, clock }: BuildPart & PartClock,
+): readonly Vec3[] => swungCells(rigBuild(registry, vehicles, blockSize, vehicleId), fittingId, [clock]);
+
+/**
+ * The cells a part and what it carries pass through as it opens from rest to its stop, the build where it is. It is
+ * looked at often enough that no point of it moves more than a cell between looks, so the spacing is the world's own
+ * grain.
  */
 export const vehiclePartSwing = (
   registry: Registry,
-  vehicle: VehicleInstance,
+  vehicles: VehicleInstances,
   blockSize: number,
-  fittingId: string,
+  { vehicleId, fittingId }: BuildPart,
 ): readonly Vec3[] => {
-  const rig = rigVehicle(registry, vehicle, blockSize);
+  const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
   const motion = rig.placed.find(({ id }) => id === fittingId)?.motion;
   if (!motion) {
     throw new Error(`Vehicle fitting ${fittingId} does not move`);
@@ -243,9 +398,9 @@ export const vehiclePartSwing = (
   const rest = posesOf(rig, heldAt({ fittingId, clock: 0 }));
   const uncarried = invertPose(rest.get(fittingId)!);
   const swung = carriedWith(rig.placed, fittingId);
-  const points = rig.placed.flatMap(({ id, collision }) =>
+  const points = rig.placed.flatMap(({ id }, index) =>
     swung.has(id)
-      ? collision.flatMap((box) =>
+      ? heldBy(rig, index).flatMap((box) =>
           boxCorners(box).map((corner) => applyPose(composePoses(uncarried, rest.get(id)!), corner)),
         )
       : [],
@@ -253,7 +408,33 @@ export const vehiclePartSwing = (
   return swungCells(rig, fittingId, sweepClocks(motion, points, blockSize));
 };
 
-const cellsOfBox = function* ({ min, max }: ModelBox, blockSize: number): IterableIterator<Vec3> {
+/**
+ * The cells an item of type `type` would block seated in slot `slot` of a part, the part as it stands and the build where
+ * it is, as the projection places kit that is there.
+ */
+export const seatedKitCells = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId, slot, type }: BuildPart & { readonly slot: string; readonly type: string },
+): readonly Vec3[] => {
+  const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
+  const fitting = rig.vehicle.fittings.find(({ id }) => id === fittingId);
+  if (!fitting) {
+    throw new Error(`Unknown vehicle fitting ${vehicleId}/${fittingId}`);
+  }
+  const boxes = worldBoxes(rig, seatedBoxes(registry, fitting, { slot, type }), posesOf(rig).get(fittingId)!);
+  const cells = new Map<string, Vec3>();
+  for (const box of boxes) {
+    for (const cell of cellsOfBox(box, blockSize)) {
+      cells.set(cell.join(','), cell);
+    }
+  }
+  return [...cells.values()];
+};
+
+/** The cells of `blockSize` a box in world metres reaches into. */
+export const cellsOfBox = function* ({ min, max }: ModelBox, blockSize: number): IterableIterator<Vec3> {
   for (let y = Math.floor(min[1] / blockSize); y < Math.ceil(max[1] / blockSize); y += 1) {
     for (let z = Math.floor(min[2] / blockSize); z < Math.ceil(max[2] / blockSize); z += 1) {
       for (let x = Math.floor(min[0] / blockSize); x < Math.ceil(max[0] / blockSize); x += 1) {
@@ -262,162 +443,3 @@ const cellsOfBox = function* ({ min, max }: ModelBox, blockSize: number): Iterab
     }
   }
 };
-
-export const vehiclePartAt = (
-  registry: Registry,
-  vehicles: VehicleInstances,
-  blockSize: number,
-  cell: Readonly<Vec3>,
-): VehiclePartProjection | undefined => {
-  for (const [vehicleId, vehicle] of vehicles.records) {
-    for (const part of projectVehicleParts(registry, vehicleId, vehicle, blockSize)) {
-      if (
-        part.boxes.some(({ min, max }) =>
-          cell.every(
-            (value, axis) => value >= Math.floor(min[axis]! / blockSize) && value < Math.ceil(max[axis]! / blockSize),
-          ),
-        )
-      ) {
-        return part;
-      }
-    }
-  }
-  return undefined;
-};
-
-/** Physical cells derived from the same occupied fitting boxes as rendering and picking. */
-export function* vehicleCells(
-  registry: Registry,
-  vehicles: VehicleInstances,
-  blockSize: number,
-): IterableIterator<Vec3> {
-  for (const [vehicleId, vehicle] of vehicles.records) {
-    for (const { boxes } of projectVehicleParts(registry, vehicleId, vehicle, blockSize)) {
-      for (const box of boxes) {
-        yield* cellsOfBox(box, blockSize);
-      }
-    }
-  }
-}
-
-/** Derived physical cells from the same occupied fitting boxes as rendering and picking. */
-export type VehicleObstructionChannel = 'sight' | 'light' | 'sound' | 'combat';
-
-/** A warmed cell query over one channel; its key is the collection revision, never a stale part snapshot. */
-export class VehicleOccupancy {
-  /** Each occupied cell's owners, and the largest share of the channel its parts stop there. */
-  private readonly cells = new Map<string, { owners: Set<number>; strength: number }>();
-  private seenVersion = -1;
-  private runs: { version: number; boxes: readonly SkyBlocker[] } = { version: -1, boxes: [] };
-
-  private readonly registry: Registry;
-  private readonly vehicles: VehicleInstances;
-  private readonly blockSize: number;
-  private readonly channel: VehicleObstructionChannel | undefined;
-
-  constructor(registry: Registry, vehicles: VehicleInstances, blockSize: number, channel?: VehicleObstructionChannel) {
-    this.registry = registry;
-    this.vehicles = vehicles;
-    this.blockSize = blockSize;
-    this.channel = channel;
-  }
-
-  /** The vehicle collection's revision, which every answer here follows. */
-  get version(): number {
-    return this.vehicles.version;
-  }
-
-  isSolid(x: number, y: number, z: number): boolean {
-    this.rebuild();
-    return this.cells.has(`${x},${y},${z}`);
-  }
-
-  /**
-   * The occupied cells as vertical runs of one strength, one box per unbroken run in a column, in blocks; a run's
-   * shade is the share of the channel its cells stop.
-   */
-  boxes(): readonly SkyBlocker[] {
-    this.rebuild();
-    if (this.runs.version !== this.seenVersion) {
-      const columns = new Map<string, { y: number; strength: number }[]>();
-      for (const [key, { strength }] of this.cells) {
-        const [x, y, z] = key.split(',').map(Number) as Vec3;
-        const column = `${x},${z}`;
-        const heights = columns.get(column);
-        if (heights) {
-          heights.push({ y, strength });
-        } else {
-          columns.set(column, [{ y, strength }]);
-        }
-      }
-      const boxes: SkyBlocker[] = [];
-      for (const [column, heights] of columns) {
-        const [x, z] = column.split(',').map(Number) as [number, number];
-        heights.sort((a, b) => a.y - b.y);
-        let start = 0;
-        for (let at = 1; at <= heights.length; at++) {
-          const [previous, next] = [heights[at - 1]!, heights[at]];
-          if (next?.y !== previous.y + 1 || next.strength !== previous.strength) {
-            boxes.push({
-              min: [x, heights[start]!.y, z],
-              max: [x + 1, previous.y + 1, z + 1],
-              shade: previous.strength,
-            });
-            start = at;
-          }
-        }
-      }
-      this.runs = { version: this.seenVersion, boxes };
-    }
-    return this.runs.boxes;
-  }
-
-  /** Solid because of some vehicle other than this one, so a car's own body can be ignored without ignoring its neighbours. */
-  isSolidExcept(vehicleId: number, x: number, y: number, z: number): boolean {
-    this.rebuild();
-    const owners = this.cells.get(`${x},${y},${z}`)?.owners;
-    return owners !== undefined && [...owners].some((owner) => owner !== vehicleId);
-  }
-
-  /** Solid because of this vehicle, whatever else shares the cell. */
-  isSolidFor(vehicleId: number, x: number, y: number, z: number): boolean {
-    this.rebuild();
-    return this.cells.get(`${x},${y},${z}`)?.owners.has(vehicleId) ?? false;
-  }
-
-  private rebuild(): void {
-    if (this.seenVersion === this.vehicles.version) {
-      return;
-    }
-    this.cells.clear();
-    for (const [vehicleId, vehicle] of this.vehicles.records) {
-      for (const part of projectVehicleParts(this.registry, vehicleId, vehicle, this.blockSize)) {
-        const strength = this.shareOf(part);
-        if (strength > 0) {
-          this.claimCells(vehicleId, part.boxes, strength);
-        }
-      }
-    }
-    this.seenVersion = this.vehicles.version;
-  }
-
-  /** How much of the channel a part stops: all of it with no channel, its content share or flag otherwise. */
-  shareOf(part: VehiclePartProjection): number {
-    return this.channel ? Number(this.registry.items.get(part.item.type)?.vehicle?.obstruction[this.channel] ?? 0) : 1;
-  }
-
-  private claimCells(vehicleId: number, boxes: readonly ModelBox[], strength: number): void {
-    for (const box of boxes) {
-      for (const [x, y, z] of cellsOfBox(box, this.blockSize)) {
-        const key = `${x},${y},${z}`;
-        const cell = this.cells.get(key);
-        if (cell) {
-          cell.owners.add(vehicleId);
-          cell.strength = Math.max(cell.strength, strength);
-        } else {
-          this.cells.set(key, { owners: new Set([vehicleId]), strength });
-        }
-      }
-    }
-  }
-}

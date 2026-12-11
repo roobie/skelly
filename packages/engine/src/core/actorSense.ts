@@ -3,7 +3,7 @@ import type { DayPhase } from './dayPhase.ts';
 import type { Body } from './physics.ts';
 import type { PlayerStance } from './playerStance.ts';
 import type { Rng } from './random.ts';
-import type { SolidAt } from './raycast.ts';
+import type { RayAt, SolidAt } from './raycast.ts';
 import type { ActorDef, SenseDef } from './schema.ts';
 
 export type PlayerMovement = 'walking' | 'jogging' | 'sprinting' | 'still';
@@ -38,10 +38,14 @@ export interface PlayerSense {
   facing: Vec3;
   movement: PlayerMovement;
   stance?: PlayerStance | undefined;
+  stanceScales?: { sightRangeScale: number };
+  hearingRangeFactors?: { walk: number; jog: number; sprint: number };
   lit: boolean;
   lightSeenFrom: number;
   /** Also the height of the light the player carries. */
   eyeHeightMetres: number;
+  /** The chest the player's stance holds above the feet (`stanceChests`); look never moves it, so aim at it stays put. */
+  chestHeightMetres: number;
   /** Direct sunlight at the player's position; omitted by isolated perception fixtures. */
   sunlit?: boolean | undefined;
   lightSources?: readonly SensedLightSource[] | undefined;
@@ -74,7 +78,8 @@ export interface PerceptionInput {
   dayPhase: DayPhase;
   sightBlend: number;
   blockSize: number;
-  isSolid: SolidAt;
+  /** What stops sight, slopes included. */
+  isSolid: RayAt;
   isSunExposedAt?: ((position: Vec3) => boolean) | undefined;
   tuning: SenseDef;
 }

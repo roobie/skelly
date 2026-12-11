@@ -746,6 +746,7 @@ describe('input replay', () => {
   it('records and decodes every screen command dispatched from the inventory, world work included', async () => {
     // Keyed by every payload kind, so a new kind without a row fails typecheck here.
     const commands: { [K in ReplayActionPayload['kind']]: Extract<ReplayActionPayload, { kind: K }> } = {
+      'body.search': { kind: 'body.search', bodyId: 1 },
       'liquid.pour': { kind: 'liquid.pour', sourceUid: 1, receiverUid: 2 },
       'inventory.move': { kind: 'inventory.move', itemUid: 1, target: { kind: 'hand', side: 'right' }, count: 1 },
       'inventory.to-hands': { kind: 'inventory.to-hands', itemUid: 1, feet: [0, 0, 0] },
@@ -768,6 +769,9 @@ describe('input replay', () => {
       'power.set': { kind: 'power.set', entityUid: 1, enabled: true },
       'charger.start': { kind: 'charger.start', entityUid: 1 },
       'charger.stop': { kind: 'charger.stop', entityUid: 1 },
+      'cable.pay-out': { kind: 'cable.pay-out', entityUid: 1, itemUid: 2 },
+      'cable.connect': { kind: 'cable.connect', entityUid: 1 },
+      'cable.take-up': { kind: 'cable.take-up', entityUid: 1, itemUid: 2 },
       'furniture.turn': { kind: 'furniture.turn' },
       'furniture.tip': { kind: 'furniture.tip' },
       'actor.downed': { kind: 'actor.downed', actorId: 1, way: 'finish-off' },

@@ -3,7 +3,7 @@ import type { ParkedPlacement } from './carModel.ts';
 import { CONTACT_MODEL_NAMES, type ContactModelName } from './contactModels.ts';
 import type { DriveInput } from './driveInput.ts';
 import type { CarPose } from './spikeWorld.ts';
-import { RAMP_RUN_CELLS_RANGE, SURFACE_KINDS, type SurfaceKind } from './terrainSurfaces.ts';
+import { SURFACE_KINDS, type SurfaceKind } from './terrainSurfaces.ts';
 
 /**
  * One recorded drive: the build that drove it, where it was set down, and the driver's input on every physics step
@@ -19,8 +19,6 @@ export interface Lap {
   readonly recorded: {
     readonly model: ContactModelName;
     readonly surface: SurfaceKind;
-    /** The ramp run length in force, which shapes the ramps surface and so the drive. */
-    readonly rampRunCells: number;
     readonly finish: string;
   };
 }
@@ -35,14 +33,24 @@ export const finishOf = (pose: CarPose): string =>
     ['rotation', { ...pose.rotation }],
   ]).hash;
 
-type StepRow = readonly [throttle: number, brake: number, steer: number, handbrake: 0 | 1, reverse: 0 | 1];
+type StepRow = readonly [
+  throttle: number,
+  brake: number,
+  steer: number,
+  handbrake: 0 | 1,
+  shift: number | null,
+  changeRange: 0 | 1,
+  starter: 0 | 1,
+];
 
-const rowOf = ({ throttle, brake, steer, handbrake, reverse }: DriveInput): StepRow => [
+const rowOf = ({ throttle, brake, steer, handbrake, shift, changeRange, starter }: DriveInput): StepRow => [
   throttle,
   brake,
   steer,
   handbrake ? 1 : 0,
-  reverse ? 1 : 0,
+  shift ?? null,
+  changeRange ? 1 : 0,
+  starter ? 1 : 0,
 ];
 
 /** A lap as JSON. Numbers round-trip exactly through JSON, so a loaded lap replays like the one recorded. */
@@ -52,21 +60,35 @@ const isNumber = (value: unknown): value is number => typeof value === 'number' 
 const isFlag = (value: unknown): value is 0 | 1 => value === 0 || value === 1;
 const isModel = (value: unknown): value is ContactModelName =>
   (CONTACT_MODEL_NAMES as readonly unknown[]).includes(value);
-const isRunLength = (value: unknown): value is number =>
-  Number.isInteger(value) &&
-  (value as number) >= RAMP_RUN_CELLS_RANGE.min &&
-  (value as number) <= RAMP_RUN_CELLS_RANGE.max;
 const isSurface = (value: unknown): value is SurfaceKind => (SURFACE_KINDS as readonly unknown[]).includes(value);
 
 const stepOf = (row: unknown): DriveInput => {
-  if (!(Array.isArray(row) && row.length === 5)) {
-    throw new Error('A lap step is not five values');
+  if (!(Array.isArray(row) && row.length === 7)) {
+    throw new Error('A lap step is not seven values');
   }
-  const [throttle, brake, steer, handbrake, reverse] = row as unknown[];
-  if (!(isNumber(throttle) && isNumber(brake) && isNumber(steer) && isFlag(handbrake) && isFlag(reverse))) {
+  const [throttle, brake, steer, handbrake, shift, changeRange, starter] = row as unknown[];
+  if (
+    !(
+      isNumber(throttle) &&
+      isNumber(brake) &&
+      isNumber(steer) &&
+      isFlag(handbrake) &&
+      (shift === null || isNumber(shift)) &&
+      isFlag(changeRange) &&
+      isFlag(starter)
+    )
+  ) {
     throw new Error('A lap step holds a value out of its kind');
   }
-  return { throttle, brake, steer, handbrake: handbrake === 1, reverse: reverse === 1 };
+  return {
+    throttle,
+    brake,
+    steer,
+    handbrake: handbrake === 1,
+    ...(shift === null ? {} : { shift }),
+    ...(changeRange === 1 ? { changeRange: true } : {}),
+    starter: starter === 1,
+  };
 };
 
 /** Reads a lap written by `lapJson`, refusing anything that would not replay. */
@@ -85,7 +107,6 @@ export const parseLap = (text: string): Lap => {
       Array.isArray(data.steps) &&
       isModel(recorded?.model) &&
       isSurface(recorded.surface) &&
-      isRunLength(recorded.rampRunCells) &&
       typeof recorded.finish === 'string'
     )
   ) {
@@ -98,7 +119,6 @@ export const parseLap = (text: string): Lap => {
     recorded: {
       model: recorded.model,
       surface: recorded.surface,
-      rampRunCells: recorded.rampRunCells,
       finish: recorded.finish,
     },
   };

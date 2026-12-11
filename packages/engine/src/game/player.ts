@@ -3,20 +3,12 @@
 import { claimed } from '../core/capabilities.ts';
 import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
+import { type EffectActor, modified, UNSKILLED } from '../core/modifiers.ts';
 import type { Body, PhysicsParams } from '../core/physics.ts';
-import type { PlayerStance } from '../core/playerStance.ts';
 import type { PlayerState } from '../core/playerState.ts';
 import type { Scale } from '../core/scale.ts';
 import type { PlayerDef, SenseDef } from '../core/schema.ts';
 import { freezeSnapshot } from '../core/snapshotData.ts';
-
-export const playerTuning = (registry: Registry): PlayerDef => {
-  const tuning = claimed(registry.player, 'player');
-  if (!tuning) {
-    throw new Error('Missing player tuning');
-  }
-  return tuning;
-};
 
 export const playerSenseTuning = (registry: Registry): SenseDef => {
   const tuning = claimed(registry.senses, 'player');
@@ -39,23 +31,6 @@ export const createPlayerBody = (scale: Scale, pos: Vec3, tuning: PlayerDef): Bo
   height: tuning.height / scale.blockSize,
   onGround: false,
 });
-
-/** Which stance key was pressed; `packages/deadvox/DESIGN.md`, "Crouching and lying prone". */
-export type StanceToggle = 'crouch' | 'prone';
-
-/** The stance a key press asks for: crouch toggles standing, prone toggles a crouch, and either rises from prone. */
-export const nextStance = (stance: PlayerStance, toggle: StanceToggle | undefined): PlayerStance => {
-  if (toggle === undefined) {
-    return stance;
-  }
-  if (stance === 'prone') {
-    return 'crouching';
-  }
-  if (toggle === 'prone') {
-    return 'prone';
-  }
-  return stance === 'crouching' ? 'standing' : 'crouching';
-};
 
 export const snapshotPlayer = (
   body: Body,
@@ -87,6 +62,7 @@ export const restorePlayer = (state: PlayerState): PlayerState => ({
   pitch: state.pitch,
   walk: state.walk,
   stance: state.stance,
+  stanceTransition: state.stanceTransition ? { ...state.stanceTransition } : null,
   sprinting: state.sprinting,
   firearmReadyWalking: state.firearmReadyWalking,
   snipingAdsUid: state.snipingAdsUid,
@@ -157,7 +133,7 @@ export const movementPace = (
 export const steer = (
   body: Body,
   scale: Scale,
-  { yaw, intent }: { yaw: number; intent: MoveIntent },
+  { yaw, intent, actor = UNSKILLED }: { yaw: number; intent: MoveIntent; actor?: EffectActor },
   tuning: PlayerDef,
 ): void => {
   if (!(body.onGround || intent.onLadder)) {
@@ -184,13 +160,18 @@ export const steer = (
   } else if (intent.sprint) {
     pace = tuning.sprint;
   }
-  const speed = (pace * (intent.pace ?? 1) * directionFactor) / scale.blockSize;
+  const resolvedPace = intent.onLadder ? pace : modified('movement.speed', pace, actor, tuning.movement);
+  const speed = (resolvedPace * (intent.pace ?? 1) * directionFactor) / scale.blockSize;
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
   // yaw 0 looks down -z; +x is to the right.
   body.vel[0] = (-sin * forward + cos * right) * speed;
   body.vel[2] = (-cos * forward - sin * right) * speed;
   if (intent.jump && body.onGround) {
-    body.vel[1] = tuning.jump / scale.blockSize;
+    const launch = modified('movement.jumpSpeed', tuning.jump, actor, {
+      ...tuning.jumpEffects,
+      maximum: tuning.jumpEffects?.maximumMetresPerSimSecond,
+    });
+    body.vel[1] = launch / scale.blockSize;
   }
 };

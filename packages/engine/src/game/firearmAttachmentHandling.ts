@@ -32,8 +32,12 @@ const availableAt = (
     case 'pile':
       return inventory.canReach(location.pile.pos);
     case 'furniture':
-    case 'corpseWorn':
       return inventory.canReachEntity(location.entity);
+    case 'bodyWorn':
+    case 'bodyCarry': {
+      const body = inventory.deadBodies.get(location.bodyId);
+      return body?.searched === true && inventory.canReachDeadBody(body);
+    }
     case 'face':
     case 'actorWorn':
     case 'actorCarry':
@@ -43,6 +47,7 @@ const availableAt = (
     case 'work':
     case 'pieceWork':
     case 'housing':
+    case 'cable':
       return false;
     default: {
       const unhandled: never = location;
@@ -57,9 +62,10 @@ const available = (
   lookup: (item: Item) => Location | undefined = (owned) => inventory.locate(owned),
 ): boolean => {
   const location = lookup(item);
-  // A corpse garment has no receiving target for a failed fitting's rollback; loot it first.
+  // A body's loose or worn roots cannot receive a failed fitting's rollback.
   return (
-    location?.kind !== 'corpseWorn' &&
+    location?.kind !== 'bodyWorn' &&
+    location?.kind !== 'bodyCarry' &&
     inventory.fittingSourceRefusal(item, lookup) === undefined &&
     availableAt(inventory, location, lookup)
   );

@@ -1,5 +1,15 @@
-import { check, ltValue, maxValue, pipe, strictObject } from 'valibot';
-import { Fraction, Id, NonNegative, Positive, PositiveSimSeconds, SimRate } from './primitives.ts';
+import { check, ltValue, maxValue, optional, pipe, strictObject } from 'valibot';
+import { effectFeeds } from './effectFeeds.ts';
+import {
+  Fraction,
+  Id,
+  NonNegative,
+  NonNegativeSimRate,
+  Positive,
+  PositiveSimSeconds,
+  SimRate,
+  SimSeconds,
+} from './primitives.ts';
 
 export const LoweredStanceSchema = strictObject({
   hearingRangeScale: Fraction,
@@ -8,7 +18,6 @@ export const LoweredStanceSchema = strictObject({
 
 const PlayerStanceTuningSchema = strictObject({
   speedMetresPerSimSecond: SimRate,
-  eyeDropMetres: Positive,
   bodyHeightMetres: Positive,
 });
 
@@ -22,6 +31,11 @@ export const PlayerSchema = strictObject({
   /** What the player weighs before anything carried; a piece that bears a limited load bears this and the carried weight. */
   bodyMassKg: Positive,
   eye: Positive,
+  /**
+   * The chest as a fraction of the eye the figure holds settled in a stance: a fraction keeps the chest under the eye
+   * whatever the pose, and taking it from the settled pose keeps look, lean and sights from moving it.
+   */
+  chestEyeFraction: Fraction,
   walk: SimRate,
   jog: SimRate,
   sprint: SimRate,
@@ -36,7 +50,17 @@ export const PlayerSchema = strictObject({
     stepDurabilityFraction: pipe(Positive, ltValue(1)),
   }),
   stepHeight: Positive,
-  movement: strictObject({ sidewaysSpeedScale: Fraction, backwardSpeedScale: Fraction }),
+  movement: strictObject({
+    sidewaysSpeedScale: Fraction,
+    backwardSpeedScale: Fraction,
+    ...effectFeeds('movement.speed'),
+  }),
+  jumpEffects: optional(
+    strictObject({
+      ...effectFeeds('movement.jumpSpeed'),
+      maximumMetresPerSimSecond: optional(NonNegativeSimRate),
+    }),
+  ),
   lean: strictObject({
     offsetMetres: NonNegative,
     rollDegrees: pipe(NonNegative, maxValue(45)),
@@ -45,10 +69,21 @@ export const PlayerSchema = strictObject({
     movementSpeedScale: Fraction,
     wallMarginMetres: Positive,
   }),
+  stanceChange: strictObject({
+    standing: strictObject({ crouching: SimSeconds, prone: SimSeconds }),
+    crouching: strictObject({ standing: SimSeconds, prone: SimSeconds }),
+    prone: strictObject({ crouching: SimSeconds }),
+    ...effectFeeds('movement.stanceChangeSimSeconds'),
+  }),
   crouch: PlayerStanceTuningSchema,
   prone: PlayerStanceTuningSchema,
   load: pipe(
-    strictObject({ light: NonNegative, heavy: Positive, slowest: Fraction, handlingScale: Fraction }),
+    strictObject({
+      light: NonNegative,
+      heavy: Positive,
+      slowest: Fraction,
+      handlingScale: Fraction,
+    }),
     check(({ light, heavy }) => heavy > light, 'heavy load must exceed light load'),
   ),
   aim: strictObject({

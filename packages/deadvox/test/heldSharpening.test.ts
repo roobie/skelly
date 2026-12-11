@@ -7,6 +7,7 @@ import { craftRows } from '@skelly/presentation/internal/ui/craftReadout.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
 const fixture = (side: HandSide = 'right') => {
@@ -47,7 +48,13 @@ const fixture = (side: HandSide = 'right') => {
     throw new Error('Held sharpening fixture does not fit');
   }
   const queue = new HandlingQueue(inventory);
-  const reach = bindReach({ inventory, position: [0, 0, 0], blockSize: 1, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0, 0, 0],
+    blockSize: 1,
+    clock: BASE_CLOCK,
+  });
   const sharpening = new Sharpening(inventory, queue, { character, reach, clockRatio: BASE_CLOCK.ratio });
   return { registry, character, inventory, blade, stone, side, other, queue, reach, sharpening, field, wheel };
 };

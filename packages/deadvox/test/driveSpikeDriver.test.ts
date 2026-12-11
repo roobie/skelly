@@ -1,22 +1,37 @@
+import { REVERSE_GEAR, suspensionOf } from '@skelly/engine/vehicles';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { carryOf } from '../src/debug/driveSpike/carDrawing.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
 import { DriveControls, type DriveKeys } from '../src/debug/driveSpike/driveControls.ts';
-import type { DriveInput } from '../src/debug/driveSpike/driveInput.ts';
+import { type DriveInput, STRAIGHT_AHEAD } from '../src/debug/driveSpike/driveInput.ts';
+import { sinCosOf } from '../src/debug/driveSpike/exactTrig.ts';
 import { type Placement, PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
 import { type CarPose, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
+import {
+  DOUBLE_PRESS_STEPS,
+  SETTING_MAX_PERCENT,
+  SETTING_MIN_PERCENT,
+  SETTING_STEP_PERCENT,
+  ThrottlePedal,
+} from '../src/debug/driveSpike/throttlePedal.ts';
+import { LONG_HOLD_STEPS, NO_KEYS } from './driveSpikeKeys.ts';
 
-const NO_KEYS: DriveKeys = { throttle: false, brake: false, left: false, right: false, handbrake: false };
-/** Well past any speed at which a key could pick a direction. */
-const CRUISING = 10;
 const CLOSE = 6;
-/** Enough steps to settle any ramp the controls make. */
-const LONG_HOLD_STEPS = Math.ceil(10 / STEP_SECONDS);
+const held = (keys: Partial<DriveKeys>, steps: number, controls: DriveControls): DriveInput[] =>
+  Array.from({ length: steps }, () => controls.step({ ...NO_KEYS, ...keys }));
 
-const held = (keys: Partial<DriveKeys>, steps: number, controls: DriveControls, speed = 0): DriveInput[] =>
-  Array.from({ length: steps }, () => controls.step({ ...NO_KEYS, ...keys }, speed));
+/** The pedal's openings over `steps` steps with the throttle key held or not. */
+const pedalSteps = (pedal: ThrottlePedal, keyHeld: boolean, steps: number): number[] =>
+  Array.from({ length: steps }, () => pedal.step(keyHeld));
+
+/** A pedal set below full, so a fully opened pedal is told from one at its setting. */
+const loweredPedal = (): ThrottlePedal => {
+  const pedal = new ThrottlePedal();
+  pedal.lower();
+  return pedal;
+};
 
 const turned = (yaw: number, pitch = 0, roll = 0): Quaternion =>
   new Quaternion().setFromEuler(new Euler(pitch, yaw, roll, 'YXZ'));
@@ -25,6 +40,7 @@ const poseAt = (position: Vector3, rotation: Quaternion): CarPose => ({
   position: { x: position.x, y: position.y, z: position.z },
   rotation: { x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w },
   heading: 0,
+  velocity: { x: 0, y: 0, z: 0 },
   speed: 0,
   angularSpeed: 0,
 });
@@ -62,31 +78,136 @@ describe('drive controls', () => {
     expect(across[pastCentre + 1]! - across[pastCentre]!).toBeCloseTo(fresh[1]! - fresh[0]!, CLOSE);
   });
 
-  it('brakes with the brake key while moving and selects reverse with it only once nearly stopped', () => {
-    const controls = new DriveControls();
-    const braking = controls.step({ ...NO_KEYS, brake: true }, CRUISING);
-    const reversing = controls.step({ ...NO_KEYS, brake: true }, 0);
+  it('keeps the brake key a brake at a standstill, selecting no gear', () => {
+    const input = new DriveControls().step({ ...NO_KEYS, brake: true });
 
-    expect(braking).toMatchObject({ throttle: 0, brake: 1, reverse: false });
-    expect(reversing).toMatchObject({ throttle: 1, brake: 0, reverse: true });
+    expect(input).toMatchObject({ throttle: 0, brake: 1 });
+    expect(input.shift).toBeUndefined();
   });
 
-  it('brakes a reversing car with the throttle key and selects forward with it only once nearly stopped', () => {
+  it('sends a shift with the next step alone, the last one asked for', () => {
     const controls = new DriveControls();
-    controls.step({ ...NO_KEYS, brake: true }, 0);
-    const braking = controls.step({ ...NO_KEYS, throttle: true }, -CRUISING);
-    const forward = controls.step({ ...NO_KEYS, throttle: true }, 0);
+    controls.shift(2);
+    controls.shift(REVERSE_GEAR);
 
-    expect(braking).toMatchObject({ throttle: 0, brake: 1, reverse: true });
-    expect(forward).toMatchObject({ throttle: 1, brake: 0, reverse: false });
+    expect(controls.step(NO_KEYS).shift).toBe(REVERSE_GEAR);
+    expect(controls.step(NO_KEYS).shift).toBeUndefined();
   });
 
-  it('centres the wheel and selects forward on reset', () => {
+  it('sends a change of range from its key with the next step alone, and none from a key pressed in a replay', () => {
     const controls = new DriveControls();
-    held({ brake: true, left: true }, LONG_HOLD_STEPS, controls);
+    expect(controls.press('debug.drive-range')).toBe(true);
+
+    expect(controls.step(NO_KEYS).changeRange).toBe(true);
+    expect(controls.step(NO_KEYS).changeRange).toBeUndefined();
+    controls.replay();
+    expect(controls.press('debug.drive-range')).toBe(true);
+    expect(controls.step(NO_KEYS).changeRange).toBeUndefined();
+  });
+
+  it('centres the wheel, closes the pedal, forgets an unsent shift and a throttle press, and keeps the setting on reset', () => {
+    const controls = new DriveControls();
+    controls.press('debug.drive-throttle-down');
+    const setting = controls.throttleSettingPercent;
+    controls.press('debug.drive-throttle');
+    held({ left: true, throttle: true }, LONG_HOLD_STEPS, controls);
+    controls.shift(2);
+    controls.press('debug.drive-throttle');
     controls.reset();
 
-    expect(controls.step(NO_KEYS, 0)).toMatchObject({ steer: 0, reverse: false });
+    const input = controls.step(NO_KEYS);
+    expect(input.steer).toBe(0);
+    expect(input.shift).toBeUndefined();
+    expect(input.throttle).toBe(0);
+    expect(controls.throttleSettingPercent).toBe(setting);
+    controls.press('debug.drive-throttle');
+    expect(held({ throttle: true }, LONG_HOLD_STEPS, controls).at(-1)?.throttle).toBe(setting / 100);
+  });
+  it('takes the driving keys during a replay without acting on them, and acts on them again after a reset', () => {
+    const controls = new DriveControls();
+    controls.press('debug.drive-throttle-down');
+    const setting = controls.throttleSettingPercent;
+    controls.replay();
+    for (const action of ['debug.drive-throttle', 'debug.drive-throttle', 'debug.drive-throttle-down']) {
+      expect(controls.press(action)).toBe(true);
+    }
+    controls.press('debug.drive-throttle-up');
+    // An interruption ends the replay with a reset, and the raise key pressed during it is let go afterwards.
+    controls.reset();
+    controls.release('debug.drive-throttle-up');
+
+    expect(controls.throttleSettingPercent).toBe(setting);
+    expect(held({ throttle: true }, LONG_HOLD_STEPS, controls).at(-1)?.throttle).toBe(setting / 100);
+    controls.press('debug.drive-throttle-down');
+    expect(controls.throttleSettingPercent).toBeLessThan(setting);
+  });
+});
+
+describe('throttle pedal', () => {
+  it('eases open to the setting while the key is held and springs shut sooner once it is let go', () => {
+    const pedal = loweredPedal();
+    const setting = pedal.settingPercent / 100;
+    pedal.press();
+    const opening = pedalSteps(pedal, true, LONG_HOLD_STEPS);
+    const closing = pedalSteps(pedal, false, LONG_HOLD_STEPS);
+
+    expect(opening[0]).toBeGreaterThan(0);
+    expect(opening[0]).toBeLessThan(setting);
+    expect(opening.at(-1)).toBe(setting);
+    expect(opening.slice(opening.indexOf(setting)).every((value) => value === setting)).toBe(true);
+    expect(closing.at(-1)).toBe(0);
+    expect(closing.indexOf(0)).toBeLessThan(opening.indexOf(setting));
+  });
+
+  it('keeps the setting between its least and its greatest', () => {
+    const pedal = new ThrottlePedal();
+    const pastEitherEnd = (SETTING_MAX_PERCENT - SETTING_MIN_PERCENT) / SETTING_STEP_PERCENT + 1;
+    for (let i = 0; i < pastEitherEnd; i++) {
+      pedal.lower();
+    }
+    expect(pedal.settingPercent).toBe(SETTING_MIN_PERCENT);
+    for (let i = 0; i < pastEitherEnd; i++) {
+      pedal.raise();
+    }
+    expect(pedal.settingPercent).toBe(SETTING_MAX_PERCENT);
+  });
+
+  it('opens fully on a second press while held, and back to the setting after a release', () => {
+    const pedal = loweredPedal();
+    pedal.press();
+    pedalSteps(pedal, true, 1);
+    pedalSteps(pedal, false, 1);
+    pedal.press();
+    const full = pedalSteps(pedal, true, LONG_HOLD_STEPS);
+    pedalSteps(pedal, false, LONG_HOLD_STEPS);
+    pedal.press();
+    const again = pedalSteps(pedal, true, LONG_HOLD_STEPS);
+
+    expect(full.at(-1)).toBe(1);
+    expect(again.at(-1)).toBe(pedal.settingPercent / 100);
+  });
+
+  it.each([
+    { apart: 0, double: true },
+    { apart: DOUBLE_PRESS_STEPS, double: true },
+    { apart: DOUBLE_PRESS_STEPS + 1, double: false },
+  ])('counts presses $apart steps apart as a double press: $double', ({ apart, double }) => {
+    const pedal = loweredPedal();
+    pedal.press();
+    pedalSteps(pedal, false, apart);
+    pedal.press();
+
+    expect(pedalSteps(pedal, true, LONG_HOLD_STEPS).at(-1)).toBe(double ? 1 : pedal.settingPercent / 100);
+  });
+
+  it('counts no double press when the key is pressed again right after a hold longer than the window', () => {
+    const pedal = loweredPedal();
+    pedal.press();
+    pedalSteps(pedal, true, DOUBLE_PRESS_STEPS + 1);
+    pedalSteps(pedal, false, 1);
+    pedal.press();
+
+    expect(pedalSteps(pedal, true, LONG_HOLD_STEPS).at(-1)).toBe(pedal.settingPercent / 100);
   });
 });
 
@@ -102,18 +223,6 @@ describe('pose trail', () => {
 
     expect(trail.drawn(poseAt(moved, rotation), 0).position.distanceTo(start)).toBeCloseTo(0, CLOSE);
     expect(trail.drawn(poseAt(moved, rotation), 1).position.distanceTo(moved)).toBeCloseTo(0, CLOSE);
-  });
-
-  it('reads speed along the car’s own forward axis, negative when it rolls backwards', () => {
-    const forwards = new PoseTrail();
-    forwards.record(poseAt(start, rotation));
-    forwards.record(poseAt(moved, rotation));
-    const backwards = new PoseTrail();
-    backwards.record(poseAt(moved, rotation));
-    backwards.record(poseAt(start, rotation));
-
-    expect(forwards.forwardSpeed()).toBeCloseTo(0.5 / STEP_SECONDS, CLOSE);
-    expect(backwards.forwardSpeed()).toBeCloseTo(-0.5 / STEP_SECONDS, CLOSE);
   });
 });
 
@@ -181,11 +290,17 @@ describe('car drawing', () => {
       rollingRadiusMetres: 0.3,
       widthMetres: 0.2,
       massKg: 20,
+      tyre: {
+        longitudinal: { friction: 1, peakSlip: 0.1, relaxationMetres: 0.3 },
+        lateral: { friction: 1, peakSlip: 0.1, relaxationMetres: 0.3 },
+      },
       spins: true,
       steered: true,
-      driven: false,
+      leg: undefined,
+      sprung: true,
     },
   ];
+  const car = { wheels, beams: [] };
   const parked = { position: [20, 4, 7] as const, yaw: 1.1 };
   const drawn: Placement = { position: new Vector3(25, 6, 3), rotation: turned(-0.4, 0.2, 0.1) };
   const parkedPoint = (local: Vector3): Vector3 =>
@@ -196,19 +311,19 @@ describe('car drawing', () => {
   const drawnPoint = (local: Vector3): Vector3 => local.clone().applyQuaternion(drawn.rotation).add(drawn.position);
 
   it('carries any point of the parked build to the same point of the car at its drawn pose', () => {
-    const { body } = carryOf(parked, drawn, wheels, []);
+    const { body } = carryOf(parked, drawn, car, []);
     const local = new Vector3(-0.7, 1.3, 2.1);
 
     expect(parkedPoint(local).applyMatrix4(body).distanceTo(drawnPoint(local))).toBeCloseTo(0, CLOSE);
   });
 
   it('leaves a wheel at rest unmoved and keeps a turned wheel’s axle where its suspension puts it', () => {
-    const rest = carryOf(parked, drawn, wheels, [
-      { steerRadians: 0, spinRadians: 0, suspensionMetres: 0, inContact: true },
+    const rest = carryOf(parked, drawn, car, [
+      { steer: STRAIGHT_AHEAD, spinRadians: 0, suspensionMetres: 0, inContact: true },
     ]);
     const lift = 0.05;
-    const turnedWheel = carryOf(parked, drawn, wheels, [
-      { steerRadians: 0.4, spinRadians: 2, suspensionMetres: lift, inContact: true },
+    const turnedWheel = carryOf(parked, drawn, car, [
+      { steer: sinCosOf(0.4), spinRadians: 2, suspensionMetres: lift, inContact: true },
     ]);
     const axle = new Vector3(...wheels[0]!.axle);
     const lifted = axle.clone().add(new Vector3(0, lift, 0));
@@ -221,6 +336,40 @@ describe('car drawing', () => {
   });
 
   it('poses no wheel the contact model left out', () => {
-    expect(carryOf(parked, drawn, wheels, []).parts.size).toBe(0);
+    expect(carryOf(parked, drawn, car, []).parts.size).toBe(0);
+  });
+
+  it('draws a solid axle, and what rides on it, through both its wheels’ hubs', () => {
+    const across = (x: number, fittingId: string) => ({ ...wheels[0]!, fittingId, axle: [x, 0.3, 1.2] as const });
+    const axleCar = {
+      wheels: [across(0.8, 'far'), across(-0.8, 'near')],
+      beams: suspensionOf(
+        [
+          { id: 'axle', supportedBy: [], suspension: { kind: 'solid', articulationMetres: 0.4, springTrackMetres: 1 } },
+          { id: 'strut', supportedBy: ['axle'] },
+          { id: 'far', supportedBy: ['axle'] },
+          { id: 'near', supportedBy: ['strut'] },
+        ],
+        [across(0.8, 'far'), across(-0.8, 'near')],
+      ).beams,
+    };
+    const lifts = [0.12, -0.04];
+    const { parts } = carryOf(
+      parked,
+      drawn,
+      axleCar,
+      lifts.map((suspensionMetres) => ({ steer: STRAIGHT_AHEAD, spinRadians: 0, suspensionMetres, inContact: true })),
+    );
+    const hub = (index: number) => new Vector3(...axleCar.wheels[index]!.axle);
+    const drawnHub = (index: number) => parkedPoint(hub(index).add(new Vector3(0, lifts[index]!, 0)));
+    const carriedHub = (id: string, index: number) => parkedPoint(hub(index)).applyMatrix4(parts.get(id)!);
+    const middle = (a: Vector3, b: Vector3) => a.clone().add(b).multiplyScalar(0.5);
+    const direction = (a: Vector3, b: Vector3) => a.clone().sub(b).normalize();
+
+    for (const id of ['axle', 'strut']) {
+      const [far, near] = [carriedHub(id, 0), carriedHub(id, 1)];
+      expect(middle(far, near).distanceTo(middle(drawnHub(0), drawnHub(1)))).toBeCloseTo(0, CLOSE);
+      expect(direction(far, near).distanceTo(direction(drawnHub(0), drawnHub(1)))).toBeCloseTo(0, CLOSE);
+    }
   });
 });

@@ -6,6 +6,7 @@ import { type FaceAnchor, validFaceAnchor } from '../core/faceAnchor.ts';
 import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory, TargetState } from '../core/inventory.ts';
 import type { PartServiceRequest } from '../core/partService.ts';
+import type { CableOperation } from '../core/sitePower.ts';
 import {
   copyVehicleWorkPlacement,
   type VehicleWorkPlacement,
@@ -36,8 +37,12 @@ export type ReplayActionPayload =
   | { kind: 'power.set'; entityUid: number; enabled: boolean }
   | { kind: 'charger.start'; entityUid: number }
   | { kind: 'charger.stop'; entityUid: number }
+  | { kind: 'cable.pay-out'; entityUid: number; itemUid: number }
+  | { kind: 'cable.connect'; entityUid: number }
+  | { kind: 'cable.take-up'; entityUid: number; itemUid: number }
   | { kind: 'furniture.turn' }
   | { kind: 'furniture.tip' }
+  | { kind: 'body.search'; bodyId: number }
   | { kind: 'actor.downed'; actorId: number; way: DownedBodyWay }
   | { kind: 'inventory.search'; entityUid: number }
   | ({ kind: 'inventory.work'; itemUid: number; operation: WorkOperation } & RecoveryChoices)
@@ -126,6 +131,7 @@ const PAYLOAD_KINDS = [
   'charger.stop',
   'furniture.turn',
   'furniture.tip',
+  'body.search',
   'actor.downed',
   'inventory.search',
   'inventory.work',
@@ -152,6 +158,9 @@ const PAYLOAD_KINDS = [
   'item.throw',
   'cast.cancel',
   'cast.commit',
+  'cable.pay-out',
+  'cable.connect',
+  'cable.take-up',
 ] as const satisfies readonly ReplayActionPayload['kind'][];
 type MissingPayloadKind = Exclude<ReplayActionPayload['kind'], (typeof PAYLOAD_KINDS)[number]>;
 export const REPLAY_PAYLOAD_KINDS: [MissingPayloadKind] extends [never] ? typeof PAYLOAD_KINDS : MissingPayloadKind =
@@ -461,6 +470,11 @@ const isCastCommitPayload = (payload: Record<string, unknown>): boolean =>
 
 const isFacePlacementPayload = (payload: Record<string, unknown>): boolean =>
   isUid(payload.itemUid) && validFaceAnchor(payload.anchor);
+/** A connect names only its piece; paying out and taking up also name the cable. */
+const isCablePayload = (payload: Record<string, unknown>): boolean =>
+  payload.kind === 'cable.connect'
+    ? isUid(payload.entityUid) && Object.keys(payload).length === 2
+    : isUid(payload.entityUid) && isUid(payload.itemUid) && Object.keys(payload).length === 3;
 
 export const isReplayActionPayload = (value: unknown): value is ReplayActionPayload => {
   if (!(value && typeof value === 'object' && !Array.isArray(value))) {
@@ -494,6 +508,10 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'inventory.search':
     case 'furniture.use':
       return isUid(payload.entityUid);
+    case 'cable.connect':
+    case 'cable.pay-out':
+    case 'cable.take-up':
+      return isCablePayload(payload);
     case 'furniture.interact':
       return isInteractPayload(payload);
     case 'furniture.lift':
@@ -504,6 +522,8 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
       return isTriple(payload.pos, Number.isSafeInteger);
     case 'cell.cut':
       return isTriple(payload.cell, Number.isSafeInteger);
+    case 'body.search':
+      return isUid(payload.bodyId);
     case 'actor.downed':
       return isUid(payload.actorId) && isDownedBodyWay(payload.way);
     case 'item.pickup':
@@ -583,6 +603,7 @@ export interface ReplayCommandOwners {
   wieldOrPocket?: (itemUid: number, feet: [number, number, number]) => string | undefined;
   charger?: (entityUid: number, operation: 'start' | 'stop') => string | undefined;
   power?: (entityUid: number, enabled: boolean) => string | undefined;
+  cable?: (operation: CableOperation) => string | undefined;
   work: (itemUid: number, operation: WorkOperation, choices?: RecoveryChoices) => ActionRefusal | undefined;
   pour?: (sourceUid: number, receiverUid: number) => string | undefined;
   fitAttachment?: (firearmUid: number, slotId: string, attachmentUid: number) => string | undefined;
@@ -614,6 +635,7 @@ export interface ReplayCommandOwners {
   tip: () => string | undefined;
   /** Starts cutting the terrain cell with whichever carried tool cuts it. */
   cutCell: (cell: [number, number, number]) => string | undefined;
+  searchDeadBody?: (bodyId: number) => string | undefined;
   clearDownedBody: (actorId: number, way: DownedBodyWay) => string | undefined;
   craftStart: (recipeId: string, preference?: CraftPreference, sources?: CraftSources) => ActionRefusal | undefined;
   craftPlace?: (
@@ -730,6 +752,8 @@ export const applyReplayActionPayload = (
       return owners.tip();
     case 'cell.cut':
       return owners.cutCell(payload.cell);
+    case 'body.search':
+      return owners.searchDeadBody?.(payload.bodyId);
     case 'actor.downed':
       return owners.clearDownedBody(payload.actorId, payload.way);
     case 'power.set':
@@ -737,6 +761,12 @@ export const applyReplayActionPayload = (
     case 'charger.start':
     case 'charger.stop':
       return owners.charger?.(payload.entityUid, payload.kind === 'charger.start' ? 'start' : 'stop');
+    case 'cable.pay-out':
+      return owners.cable?.({ operation: 'payOut', entityUid: payload.entityUid, itemUid: payload.itemUid });
+    case 'cable.connect':
+      return owners.cable?.({ operation: 'connect', entityUid: payload.entityUid });
+    case 'cable.take-up':
+      return owners.cable?.({ operation: 'takeUp', entityUid: payload.entityUid, itemUid: payload.itemUid });
     case 'inventory.search':
       return owners.search(payload.entityUid);
     case 'inventory.work':

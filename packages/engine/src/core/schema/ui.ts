@@ -37,7 +37,19 @@ const slottedTable = <K extends string>(slots: Readonly<Record<K, readonly strin
 /** Labels and messages the screens under `src/ui` draw. */
 const UiScreenTextSchema = strictObject({
   powerControl: slottedTable({ on: [], off: [] }),
+  /** A consumer's supply, by `packages/engine/src/core/sitePower.ts`, `ConsumerSupply`. */
+  consumerSupply: slottedTable({ powered: [], off: [], unwired: [], idle: [], overloaded: [], noSupply: [] }),
   housingFault: slottedTable({ absent: [], incompatible: [], insufficient: [], minimum: ['minimum'] }),
+  /** A powered piece's cables, by `packages/engine/src/core/sitePower.ts`, `CableView`, and their actions. */
+  cable: slottedTable({
+    to: ['piece'],
+    short: ['piece'],
+    paidOut: [],
+    loose: [],
+    payOut: ['item'],
+    connect: [],
+    takeUp: [],
+  }),
   charger: slottedTable({
     idle: [],
     running: [],
@@ -72,7 +84,7 @@ const UiScreenTextSchema = strictObject({
     'rail-top': ['number'],
     'rail-side': ['number'],
     'rail-bottom': ['number'],
-    muzzle: [],
+    muzzle: ['number'],
     sling: [],
     'light-mount': [],
   }),
@@ -131,7 +143,7 @@ const UiScreenTextSchema = strictObject({
     reset: [],
     restored: [],
   }),
-  worldLoading: slottedTable({ loading: [], failed: ['error'], reload: [] }),
+  worldLoading: slottedTable({ loading: [], slow: [], failed: ['error'], reload: [] }),
   /** A page link the game refuses to start from, naming the setting it refused. */
   startup: slottedTable({
     linkRefused: ['name'],
@@ -160,11 +172,11 @@ const UiScreenTextSchema = strictObject({
     noLoot: [],
     lootCount: ['count', 'item'],
     feedback: [],
-    newWorld: [],
+    newCharacter: [],
     spanLong: ['hrs', 'mins'],
     spanShort: ['mins'],
   }),
-  win: slottedTable({ heading: [], seed: ['seed'], played: ['hrs'], export: [], newWorld: [], freshAttempt: [] }),
+  win: slottedTable({ heading: [], seed: ['seed'], played: ['hrs'], export: [], newWorld: [] }),
   rest: slottedTable({ waiting: [], fallingAsleep: [], until: ['rest', 'clock'], stop: ['key'] }),
   /** The continue-or-stop prompt an interruption raises, on the rest card and in the world prompt. */
   prompt: slottedTable({ interruption: ['reason'], continue: ['key'], stop: ['key'] }),
@@ -385,6 +397,10 @@ const UiScreenTextSchema = strictObject({
     incompatible: ['error'],
     newWorld: [],
     replaceSaved: [],
+    worldName: [],
+    worldFacts: ['day', 'savedRealTimeOfDay'],
+    savedWorld: [],
+    replaceWorld: ['world'],
     startFresh: [],
     refusedHint: ['hint'],
     downloadOldSave: [],
@@ -398,6 +414,7 @@ const UiScreenTextSchema = strictObject({
     saved: ['generation', 'reason'],
     saveFailedFor: ['reason', 'error'],
     staleSession: [],
+    retirementConflict: [],
     unacknowledgedSave: [],
     backendChanged: [],
     reloadSession: [],
@@ -533,6 +550,10 @@ export const UiTuningSchema = strictObject({
   id: Id,
   capability: capabilityField('ui'),
   screenText: UiScreenTextSchema,
+  worldNameMaxLength: pipe(
+    Positive,
+    check((value: number) => Number.isSafeInteger(value), 'must be an integer'),
+  ),
   controlTheme: strictObject({
     surface: controlColor,
     hoverSurface: controlColor,
@@ -595,6 +616,7 @@ export const UiTuningSchema = strictObject({
     holdsUp: Name,
     holdsItems: Name,
     charged: Name,
+    cabled: Name,
     barricaded: Name,
     reserved: Name,
     fallsOnPlayer: Name,

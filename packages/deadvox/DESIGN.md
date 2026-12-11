@@ -1,5 +1,7 @@
 ---
 read_if:
+  - you change saved-body placement, ground-derived reload alignment, simulation-time rot or body budget eviction
+  - you change death, new-character admission, shared scenario history or reentry grants
   - you change explosive tuning, placement, charged-piece lifting, fuse ownership, burial, detonation locations or material targeting
   - you change held activation across inventory, quickbar and primary hand use
   - you change shared item-source refusal or carried-item guidance
@@ -13,17 +15,20 @@ read_if:
   - you change content-owned sound selections or weapon audio presentation
   - you change the selected physics build for driving or parked collision
   - you change terrain strikes, block material breakability, block damage persistence, authored supply publication or destructive furniture admission
+  - you change how a site files its furniture, spawn anchors, supply footprints or track segments by column
   - you change shared item-instance presentation, mounted-host motion, pile invalidation, fuel visibility or material wear
   - you change salvage, non-destructive disassembly, intact part recovery or physical settling after vehicle removal
+  - you change how vehicle reach or the interaction pick finds the builds near it, or when a build's parts or blocked cells are projected again
   - you author recipes or item take-apart yields
   - you change liquid recovery destinations or spill consent
   - you change recipe knowledge ownership, skill entitlement or explicit acquisition
+  - you change exertion training, waiting practice, nourishment or sleep conversion
   - you're changing fixed-reservoir lamp fuel, burn accounting or service admission
   - you decide how realism should trade off against tedium
   - you change food exposure ownership or ambient catch-up
   - you change the test-house normal or debug-only boundary, range grading, stock or catalogue
   - you change regional paper-map coverage, item ownership, baseline ground-cover tone or persistence
-  - you change landscape region precedence, edge profiles or Holdout meadow scope
+  - you change landscape region precedence, edge profiles, cover rules read from the relief or Holdout farmland scope
   - you change held sharpening, blade repair entry points or prepared hand pairs
   - you change single-option action menus or consumable-only loading refusals
   - you change the consumable slot lights and tools share, its card slot or its drain rate
@@ -31,7 +36,7 @@ read_if:
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
   - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
-  - you change actor outfits, explicit outfit sources, saved item roots, death-generated kit or the fixture-only equipped death guard
+  - you change actor outfits, explicit outfit sources, saved item roots or conserved death ownership
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -42,7 +47,7 @@ read_if:
   - you trade near-player shadow detail against distance
   - you change sun shadow redraw coalescing, movement thresholds or CPU cost attribution
   - you're choosing world scale, view distance, performance targets or the default render scale
-  - you change player movement, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
+  - you change player or walking-actor movement effects, launch limits, timed stance commitment, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
   - you're changing world block shapes, wire fences or their supports, sight opacity, reach through obstacles, sound blocking or slab geometry
   - you change standing water, basins, the flooded-lot check, water evaluation ownership or how liquids are meshed
   - you're changing ladders, roof hatches or where the player can climb above a fight
@@ -106,7 +111,7 @@ read_if:
   - you're changing military progression, loot economy admission, table-versus-source authority or loot unit planning, ground supply or roll-once persistence, including debug overlays
   - you're changing firearm case ejection, landing, or save presentation
   - you're diagnosing or changing inventory stalls from firearm attachment candidate discovery
-  - you're changing when a running game warns before page exit relative to its last save
+  - you're changing why live play, including disposable practice, warns before page exit, which page loads the game starts without that warning, or how the main menu treats recent saves
   - you're changing what the death card identifies about the played world
   - you're changing what the death-screen loot tally counts
   - you're changing the shoulder slot, weapon slings or how a slung gun is carried
@@ -181,6 +186,10 @@ Terrain goes on screen a whole column at a time and never beyond a column that i
 
 Terrain range should not extend farther diagonally than along an axis. Retention prevents repeated streaming work when the player crosses a column border. See `packages/engine/src/game/streamer.ts`, `Streamer`, and `packages/mods/skelly.graphics/graphics.jsonnet`, `streamHysteresisM`. Fog goes by horizontal distance, not view depth, so turning in place does not change what is drawn. See `packages/presentation/src/render/distanceFog.ts`, `withDistanceFog`.
 
+A column's arrival must not cost more as its site grows, so a site files its placement furniture, spawn anchors and supply footprints by column once, when it is built. A piece arrives with the column its origin lies in, while its footprint is filed under every column it reaches, so a supply check on a neighbouring column still finds its source. Each column keeps the site's placement and piece order, because that order fixes the identities its supply takes in saves and replays. See `packages/engine/src/core/columnIndex.ts`, `ColumnIndex`, and `packages/engine/src/core/placementColumns.ts`, `PlacementColumns`.
+
+For the same reason a generated column does not test every track's whole polyline: a site's ground files each track segment under every column its width and road shoulder reach, so a map-long road costs a column only the segments near it. A track query answers exactly as a walk over every track would, the first track in layout order included, so the index changes no terrain. The ground builds it once and shares it with the cover, and it stays out of the terrain data posted to workers, which remains plain data. See `packages/engine/src/core/trackIndex.ts`, `TrackSegments`, and `packages/engine/src/core/authoredTerrainEvaluator.ts`, `createAuthoredGround`.
+
 The default view radius is content, and the fog reaches full strength at its edge along a curve that content shapes. A shorter radius pulls the fog in until it reads as a grey wall that hides the sky, so the default favours a readable horizon over the cheaper view, and the acceptance below applies at that default. See `packages/mods/skelly.graphics/graphics.jsonnet`, `viewRadiusM` and `fogCurveExponent`, and `packages/engine/src/game/config.ts`, `defaultViewRadiusM`. A start row may name a smaller radius for a cheap, quick-loading test start; see `packages/engine/src/core/schema/starts.ts`, `StartSchema`.
 
 Performance acceptance targets 60 fps on a portable reference-laptop class:
@@ -203,7 +212,7 @@ switch adaptation off and tune it, so a mod can choose a fixed scale or a
 different trade (`PILLARS.md`, "Content forward compatibility"). Explicit player
 choices retain ownership rather than being overwritten by adaptation. See
 `packages/mods/skelly.graphics/graphics.jsonnet`, `packages/presentation/src/render/adaptiveScale.ts`, `AdaptiveScale`,
-`packages/presentation/src/render/mood.ts`, `Mood.setRenderScale`, and `packages/presentation/src/render/screenScale.ts`, `ScreenScale`.
+`packages/presentation/src/render/mood.ts`, `Mood.setRenderScale`.
 Look changes made for performance
 follow `packages/deadvox/GRAPHICS.md`, "Look decisions".
 
@@ -217,8 +226,8 @@ current settings here. See `BLOCK_SIZE` in `packages/engine/src/core/scale.ts`.
 The player's own movement, load and aim tuning belongs in one content home,
 not split between sensory tuning and code, so mods can retune the player without
 changing mechanisms. See `packages/mods/skelly.body/player.jsonnet`, `player`;
-`packages/engine/src/core/schema/player.ts`, `PlayerSchema`; `packages/engine/src/game/player.ts`, `playerTuning`,
-`movementPace` and `steer`; and `packages/engine/src/core/aim.ts`, `AimController`.
+`packages/engine/src/core/schema/player.ts`, `PlayerSchema`; `packages/engine/src/core/playerTuning.ts`, `playerTuning`;
+`packages/engine/src/game/player.ts`, `movementPace` and `steer`; and `packages/engine/src/core/aim.ts`, `AimController`.
 Saved look offsets must obey the geometric ceiling shared by all valid player
 tuning, not a shared pack's chosen tuning: impossible offsets can overflow on
 advancement even when the saved numbers are finite. See `packages/engine/src/core/aim.ts`,
@@ -226,17 +235,48 @@ advancement even when the saved numbers are finite. See `packages/engine/src/cor
 
 ### Crouching and lying prone
 
-Lower stances trade mobility for low routes: collision and eye height must agree,
-and lying flat leaves nothing to jump from. Rising must not put the player inside
-an overhead solid or skip straight from lying flat to standing. Keep stance
-transitions in `packages/engine/src/game/player.ts`, `nextStance`, and clearance in
-`packages/engine/src/game/session.ts`, `settleStance`, rather than duplicating either rule in input
-or rendering.
+Lower stances trade mobility for low routes. Body, eye and shot must agree throughout
+a switch, so simulation time owns the moving pose. Rising sweeps the collider;
+lowering removes volume and must allow escape from an existing overlap.
+Dropping a press feels unresponsive, especially when rising from prone needs two
+presses: finish first, retain only the latest pending press, and resolve it from
+the stance reached. A key never reverses the body; an obstruction does, with one
+no-room notice and the old pending press discarded. A fresh press during the
+safe return is remembered in that same latest-only slot: recovery must not add
+another reason to lose input. Impossible saved returns are refused as
+malformed rather than inventing a recovery pose; see
+`packages/engine/src/core/saveFormat.ts`, `assertStanceTransition`.
+Commitment is tuning, not a prone special case, so duration is content per
+transition, sampled on departure through the actor's effects. See
+`packages/engine/src/core/playerStance.ts`, `nextStance`, and
+`packages/engine/src/game/stance.ts`, `StanceController`.
 
-Hearing and sight treat a prone player as they treat a crouched one, through
-prone's own content fields, because how lying down should affect noticing is
-still open (#550). The camera and the spit's chest target follow the eye height,
-so each stance moves them without stance-specific code.
+Sprint and jump are refused until the switch settles: a switch is a committed
+body movement, and both actions need a settled stance. Blending fades values;
+it does not grant these permissions. See `packages/engine/src/game/session.ts`,
+`createSession`.
+
+Stance-derived numbers fade with the body through one interpolation owner,
+because being noticed, moving and steadying describe the same changing body,
+not separate arrival events. Authored endpoints include standing; a missing
+endpoint is a content error, not a neutral runtime substitute. Hearing's movement
+class contributes to the same fading range, rather than snapping on arrival;
+perception applies the resolved contributions once. Pose caps and sighted torso
+roll use the same body-progress reader so surviving aim cannot snap at arrival. See `packages/engine/src/game/stance.ts`,
+`StanceController.value`, and `packages/engine/src/core/schema/senses.ts`,
+`SenseSchema`. The camera follows the posed eye. A stance's own eye has one
+source, the figure's stance pose: the eye the figure holds settled in it,
+looking level with no lean or sights. The posed eye adds only look, lean and
+sights to that pose, so retuning a pose moves everything placed from the
+stance's eye with it, and no second number can fall behind. The chest, where
+every reach and the player's noise start and the spit aims, stands at a fixed
+fraction of that settled eye and fades through a switch like the other stance
+numbers. Look, lean and sights never move the chest: a player looking down at
+loot on a counter must not lose it. Only the stance moving changes it, so it is
+resolved then, and reach never poses the figure. A knocked-out body, dropped
+prone, sees from the settled prone eye, since it holds no look of its own. See
+`packages/engine/src/core/playerLookPose.ts`, `settledEyeMetres`, and
+`packages/engine/src/core/reach.ts`, `stanceChests`.
 
 Lying prone, the drawn body rests on the ground: a floating body reads wrong,
 so hip drop puts the legs on it, and the lower eye and shot origin that follow
@@ -248,10 +288,28 @@ along the ground does, and the twist and the lean are bounded together by the
 camera offset budget. See
 `packages/mods/skelly.body/figures-player.jsonnet`, `stancePoses`.
 
-The drawn pose must fit its collision height, so a head never pokes through a
-ceiling the body fits under. Visual blending hides the change of shape, but must
-not delay the eye used by sight and collision. See
-`packages/mods/skelly.body/figures-player.jsonnet`, `stancePoses`, and
+On a slope the lying body lies along the ground under its whole length, because a
+level body sinks its chest into the bank and floats its legs off it. The
+simulation owns that lie, not the renderer: the eye, the held gun and the
+first-person arms are the drawn body's own, so a tilt only the renderer knew
+would leave the camera and the muzzle where the body is not. The lie is read from
+where the body is and keeps no state, so it cannot disagree with the ground after
+a load. Over a crest of eased ground it turns gradually, because the body's length
+crosses it a little at a time; at a hard edge, and on landing, it changes at once,
+because the ground itself does. The look stays the player's: the head and arms take up the
+difference and what is held is not canted, so the horizon and the sights stay
+level. The box the body collides with and is hit by stays the low upright one and
+does not turn with the drawn body, because movement and clearance are ruled by
+the box and a turned box would change where a prone body fits. A body lies only on
+ground it rests on: in the air it is level, since a body that took up a slope's
+lie before landing would swing its head through a drop it has not made. See
+`packages/engine/src/core/groundLie.ts`, `groundLie`.
+
+The drawn pose must follow the simulation's blend, not a second render-time
+clock: a delayed drawing would disagree with collision and shots. Aim, readiness,
+firing and handling survive a switch. A grab refuses a new switch but lets an
+existing one finish. See
+`packages/engine/src/game/session.ts`, `createSession`, and
 `packages/presentation/src/render/playerFigure.ts`, `PlayerMeshes`.
 
 The crouch must read as a crouch to anyone watching the avatar, not as sitting:
@@ -271,12 +329,10 @@ the only near-ground exception.
 Zombies use the passage only if their ordinary collision body fits; they do not
 crouch or gain a type-specific exception.
 
-A restored stance must take its height from admitted content rather than saved
-body dimensions. See `packages/engine/src/core/saveFormat.ts`, `decodeSave`;
-`packages/engine/src/game/session.ts`, `setStanceHeight`; `packages/engine/src/core/schema/player.ts`, `PlayerSchema`
-and `SenseSchema`; `packages/engine/src/core/agentPerception.ts`, `loweredStanceTuning`;
-`mods/skelly.deadvox.camp/camp.libsonnet`, `camp_wall_run_crouch_hole`; and
-`packages/engine/src/core/spawnClearance.ts`, `actorBodyDimensions`.
+A restored switch must reconstruct its collider from admitted content and saved
+progress rather than trusting saved body dimensions, because the controller owns
+the pose throughout continuation. See `packages/engine/src/game/stance.ts`,
+`StanceController`, and `packages/engine/src/core/saveFormat.ts`, `decodeSave`.
 
 ### Block shapes
 
@@ -497,7 +553,9 @@ another directly, which keeps consequences observable and boundaries testable.
 
 ## Saves
 
-Leaving or reloading a live save-backed game asks the browser to confirm when its latest completed storage write or successful saved-world load is older than the content-defined real-time window; nothing can be lost right after a load. For saves, the window counts from the completed storage write, not from the saved snapshot. It uses real time because the page, not the game, is what the player closes, so it keeps counting while paused or while the Sim clock is sped up. Title screens, dead games, halted play and games without save storage do not prompt. Save timing and triggers are owned by `docs/decisions/0002-saves.md`. See `packages/presentation/src/presentation/play.ts`, `startPlay`; `packages/presentation/src/ui/saveController.ts`, `SaveController`; and `packages/presentation/src/ui/leaveConfirmation.ts`, `shouldConfirmPageLeave`.
+When the player leaves or reloads the page, the browser asks to confirm throughout live play. A player holding W to run can tap Ctrl and send Ctrl+W accidentally, ending practice as readily as any other live run, so neither disposable practice nor a recent save makes that departure safe. The main menu keeps its real-time window after the latest completed storage write or successful saved-world load, because opening it first is deliberate and nothing can be lost right after a load. It uses real time because the page, not the game, is what the player closes, so it keeps counting while paused or while the Sim clock is sped up. Title screens, dead games, input replay and runs that deliberately disable saving do not prompt.
+
+A page load the game starts, from a button it draws or a recovery it offers, never asks. The ask exists for a stray keystroke, not for a button pressed on purpose, and a load that cannot be cancelled cannot leave the game half-changed: a cancelled new-world load would keep the new seed in the address, and a cancelled recovery reload would keep a failed world running without its recovery box. One module starts every such load and lets it pass the ask, and lint fails a direct load anywhere else in game code; see `packages/presentation/src/ui/pageLoad.ts`, `askBeforePageLeave`, and `tools/lint/game-page-load.grit`. A hash the player edits or follows still asks, because the game reloads on any hash change and only a hash change the game made passes. Save timing and triggers are owned by `docs/decisions/0002-saves.md`. See `packages/presentation/src/presentation/play.ts`, `startPlay`; `packages/presentation/src/ui/saveController.ts`, `SaveController`; and `packages/presentation/src/ui/leaveConfirmation.ts`, `shouldConfirmPageLeave`.
 
 ## World
 
@@ -616,28 +674,60 @@ prop, not a person. One body plan lets figure improvements serve every human.
 Visible equipment must be loot, not a decorative uniform: a silhouette promises an
 item the player can take. The shared base is exposed body and non-lootable underwear;
 removing equipment reveals it again, rather than leaving a painted uniform behind.
-Corpses therefore own the same worn item trees as the player, including pocket contents,
-and use the same garment presentation in the world and while carried. See
-`packages/engine/src/core/blockEntities.ts`, `BlockEntity`,
+Authored and killed bodies therefore share one saved owner for looks, wounds, worn trees
+and carried stock, including pocket contents. Furniture must not remain a second owner.
+See `packages/engine/src/core/deadBody.ts`, `DeadBody`,
 `packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
-`packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
+`packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`. An authored body leaves
+no piece behind, so a route certificate checks stock promised on it the way play reaches it: at the
+box the body is searched in. See `packages/engine/src/core/scenarioRoute.ts`,
+`ScenarioRouteSpace.holderReach`.
 
 Worn eligibility has one boundary for content admission and saved owners so an
 item cannot be admitted as a garment by one path and refused by another. Owner
-policy stays separate: furniture without a corpse cannot acquire worn trees. See
+policy stays separate: ordinary furniture cannot acquire worn trees. See
 `packages/engine/src/core/wornState.ts`, `validateWornState`, and
-`packages/engine/src/core/inventory.ts`, `validateCorpseWornState`.
+`packages/engine/src/core/deadBody.ts`, `restoreDeadBody`.
 
 Clothing should make a body's role readable. Existing garments serve that purpose
 without a decorative tint; dedicated lab-coat or uniform art can replace the choices
 without changing item ownership.
 
-The body stays furniture so its gameplay identity does not depend on its drawing.
-See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and
-`packages/engine/src/core/schema/figures.ts`, `FigureSchema`.
+Downed and dead bodies obey one placement rule: the engine owns place and facing,
+with shared gravity and no horizontal motion. Finishing does not move the body.
+Drawing is only roped to that place. Its complete visible torso stays within the
+engine's model-derived prone search envelope; collision dimensions do not expand
+with that envelope. The torso's rigid ancestry and containing envelope make escape
+impossible, rather than snapping an escaped body into a fallback pose. See
+`packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickIncapacitated`,
+`packages/engine/src/core/proneBody.ts`, `proneSearchBody`, and
+`packages/presentation/src/render/ragdoll.ts`, `RagdollWorld.constrain`.
 
-A dead human shows no material damage steps because its look belongs to the figure;
-the hint still names the damage band so the player can judge its condition.
+The save retains place and facing, not the presentation's tumble. Reload uses a
+canonical prone pose so persistence cannot make ragdoll simulation a second placement
+authority. Like an authored body, it reads its lie from the ground so a reload or ground
+edit cannot leave it level across a slope. Drawing and torso containment must agree on
+that lie or the visible torso could escape its search envelope. See
+`packages/engine/src/core/deadBody.ts`, `snapshotDeadBody`, and
+`packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.canonicalCorpseLie`.
+
+Body rot takes days, not minutes. Bodies leave on their own so they never pile up
+forever. Rot uses simulation time so every player in a shared world sees the same
+body leave, and saving must not renew its lifetime. Authored bodies belong to world
+creation, not first arrival, so streaming
+cannot make them younger. A rotted body leaves on time even in a cramped spot; kit
+without room goes with it, just as other actor drops do. See
+`packages/engine/src/core/inventory.ts`, `Inventory.rotDeadBodies`, and
+`packages/engine/src/game/session.ts`, `placeActorDrop`.
+
+A picture budget must never leave invisible searchable kit, and it must not be a
+second way for kit to leave the world: a route can rely on an item a body holds.
+Saved-body lifetime therefore belongs to the content-sized owner budget, and over it
+the oldest bodies rot at once, so rot alone decides where their kit lands; drawing
+only reads surviving records. Content also decides whether an empty body remains.
+Authored origin claims survive eviction so revisiting a site cannot regenerate its
+body or kit. See `packages/engine/src/core/inventory.ts`,
+`Inventory.enforceBodyBudget` and `Inventory.purgeEmptyDeadBodies`.
 
 ### Ladders and hatches
 
@@ -1276,7 +1366,9 @@ interaction from winning remotely; an already dead survivor cannot activate it.
 Completion stops the attempt, while presentation distinguishes victory from
 acknowledged storage. A failed write leaves the earlier checkpoint intact and
 keeps ordinary save recovery visible, rather than claiming the win is durable.
-A restored completion remains terminal and cannot count another success. See
+A restored completion remains terminal and cannot count another success. The win
+card offers a new world, never a fresh attempt at the same world,
+because one player cannot reset a shared world's goals and history. See
 `packages/engine/src/game/session.ts`, `activateGoal`; `packages/engine/src/core/scenarioRun.ts`, `ScenarioRun`;
 `packages/engine/src/core/saveFormat.ts`, `validateWire`; and `packages/presentation/src/ui/saveController.ts`, `finishWin`.
 
@@ -1822,7 +1914,10 @@ Everything lootable, from furniture to ground piles and downed bodies, is within
 reach only along a clear line from the chest. A solid block or a closed door in
 the way stops the arm; other furniture does not. Reach is a physical arm, so a
 wall that stops the player's body also stops looting, while a table in front of a
-shelf does not. See `packages/engine/src/core/reach.ts`, `clearLine`.
+shelf does not. The chest lowers with the stance, so a prone player reaches under a
+low overhang but not over low cover, as a body lying there would; how far reach
+extends stays inventory tuning, while the chest is the body's. See
+`packages/engine/src/core/reach.ts`, `clearLine` and `reachOrigin`.
 
 Show a name, stack count, condition, and pocket handling time at a glance;
 inspection exposes exact weight, condition, qualities, and times. Grid labels
@@ -2202,11 +2297,27 @@ tools. See `packages/presentation/src/render/avatarMannequin.ts`, `createAvatarM
 `avatarPoses`; `packages/presentation/src/render/heldPresentation.ts`, `heldItemPoses`; and
 `src/debug/groups.ts`, `DEBUG_GROUPS`.
 
-Exertion must consume nourishment and recovery, rather than letting activity cost
-nothing beyond a short pause for breath. Resting metabolism remains independent
-of exertion, so idle and sleeping time do not pay for activity that never happened.
-See `packages/engine/src/core/needs.ts`, `spendStamina` and `stepNeeds`, and
-`packages/mods/skelly.body/body.jsonnet`, `costPerStamina` and `drainPerGameHour`.
+Using a trained skill costs nothing extra; the cost belongs in progressing, so
+food and recovery matter rather than only a short pause for breath. Exertion
+training earns only for food the body actually paid for: eating later must not
+make unfuelled activity pay in full. Resting metabolism remains independent of
+exertion so inactivity never pays an activity's cost. See
+`packages/engine/src/core/body.ts`, `connectResources`; and
+`packages/engine/src/core/needs.ts`, `applyExertion`.
+
+Waiting practice carries without expiry, but only sleep that clears debt can
+convert it. This makes interrupted naps compose without rewarding wake events,
+rest, onset or sleep after full recovery. Each skill's conversion cap is also its
+good-condition rate; nourishment can only lower it. Source tiers survive waiting
+so weak training cannot buy stronger levels, and achieved levels do not fade.
+Carried work has no amount maximum: later, lower gain may still use it. Storage
+bounds the bucket count instead of retaining an activity log, and overflowing
+additions are refused rather than silently clipping usable work. The by-eye check
+of waiting practice happens on Athletics (#2115), where sleep raises a real skill
+and shows what it changes; the mechanism alone only shows a level with no
+player-facing cue.
+See `packages/engine/src/core/character.ts`, `Character.awardPractice` and
+`Character.convertSleepingRecovery`; and `packages/engine/src/core/sim.ts`, `needsTiming`.
 Body temperature is not simulated; #366 is the trigger for deciding how the heat
 property serves it.
 
@@ -2225,17 +2336,79 @@ unresolved direction; its expression format is not chosen.
 Treatment uses a wielded item. The default action treats the worst bleeding
 first, then the most damaged region, because blood loss is what kills soonest.
 Infection risk is deterministic and time-based, with an antiseptic window.
-Knockout is timed: the player is prone, the screen is black, and audio is muted;
-death while unconscious transitions to the death screen. See `Body.advance` in
-`packages/engine/src/core/body.ts` and `playerEyeHeightMetres` in `packages/engine/src/game/session.ts`.
+Knockout is timed: the player drops prone, the screen is black, and audio is muted;
+death while unconscious transitions to the death screen. The body wakes lying where it fell
+and rises only when the player asks, since once the player can act again the stance is
+theirs to choose. See `Body.advance` in `packages/engine/src/core/body.ts`
+and `updateStance` in `packages/engine/src/game/session.ts`.
 
-Death is permanent. A new run starts a new world or a new character in the same
-world; the prior character's item piles remain. The death card identifies the
-world the player actually played, including a continued save. Its loot tally
-counts distinct item units taken from containers, not inventory actions, so
-returning and retaking an item is not another find. See `die` in
-`packages/presentation/src/presentation/play.ts`, `showDeath` in `packages/presentation/src/ui/death.ts`, and `Inventory.countLooted`
-in `packages/engine/src/core/inventory.ts`.
+Death ends a character, not the world: one player's death cannot reset a world
+other players inhabit. Reentry creates a different character rather than healing
+the dead one. World effects belong to the world, so personal admission must not
+repeat them. Shared goals and event history survive a change of character because
+an event's effects cannot be undone for everyone else. See
+`packages/engine/src/game/session.ts`, `replaceControlledCharacter`;
+`packages/engine/src/core/sim.ts`, `Simulation.replaceCharacter`;
+`packages/engine/src/core/startState.ts`, `applyPersonalStartState`; and
+`packages/engine/src/core/scenarioRun.ts`, `ScenarioRun.replaceCharacter`.
+
+A new character starts the way a first-time player does, so a death costs the
+character, not the player's footing. Its personal grants are their own content
+entry on each start, not a reuse of the first start's, so reentry can diverge
+later without touching first entry; a debug start sets its own, so a tester keeps
+full skills across deaths. See `packages/engine/src/core/schema/starts.ts`,
+`ReentrySchema`, and `tools/jsonnet/lib/reentry.libsonnet`.
+
+Each new character is asked for its dominant hand the way a first character is,
+because it is a different person. The world does not pause for that choice: other
+players' worlds cannot wait for one player's death card. See
+`packages/presentation/src/ui/characterCreation.ts`, `characterCreation`.
+
+A new character enters at the start's authored spawn, the place the start was
+written around. A blocked spawn must never stop a
+rejoin, so the character goes to a random spot near it instead, and near that
+spot again while each pick stays blocked. The pick draws from the world's seeded
+random streams so the world's own randomness stays reproducible. The radius is
+content because it is a feel choice. See `packages/engine/src/game/outwardSearch.ts`, `OutwardSearch`.
+
+A piece a character carried belongs to the world, not to whoever carries it, so
+replacing a dead character never passes the piece to the next one. It goes down
+beside the body, else back where it came from, else wherever a search outward
+from the body finds room, so it stays in the world when it can. A piece with room
+nowhere the search tries is deleted with what it holds: one sure outcome is
+simpler than letting the world hold overlapping pieces, and such a cramped spot is
+rare. See `packages/engine/src/game/session.ts`, `releaseDeadCharacterHolds`.
+
+The death card identifies the world actually played so a continued save is not
+mistaken for a different world. Returning and retaking an item must not inflate
+the loot tally. See `packages/presentation/src/ui/death.ts`, `showDeath`, and
+`packages/engine/src/core/inventory.ts`, `Inventory.countLooted`.
+
+### Movement effects
+
+One speed effect serves every player gait, keeping proportional gains in proportion
+instead of privileging one control mode. Resolve the chosen base before downstream
+movement penalties so an additive effect changes speed, not a dimensionless factor.
+Every walking actor reads the same effect with its own attributes and authored skills:
+an effect carried by an actor must not be inert or borrow the player's character.
+Crawling and pounce travel remain separate authored locomotion, not running gains.
+See `packages/engine/src/game/player.ts`, `steer`, and
+`packages/engine/src/core/actorMotion.ts`, `WalkingSpeedOwner`.
+
+Jump limits belong to the final resolved launch speed because jump height decides
+reach: a skill-only bound would let attributes or gear bypass it. Resolve only on
+takeoff so an in-flight progression or equipment change cannot accelerate a body
+with nothing to push against. See `packages/engine/src/core/schema/player.ts`,
+`PlayerSchema`, and `packages/engine/src/game/player.ts`, `steer`.
+
+Walking is a hot actor path, so ordinary effect reads avoid allocating debug
+explanations and feed-entry arrays. Locomotion eligibility is cached separately
+from effect values so injury classification does not allocate on every speed read,
+while changing attributes, skills or modifiers still affects the next decision.
+Traced reads share the same arithmetic rather than a second resolver that could
+disagree with the debug view. See
+`packages/engine/src/core/modifiers.ts`, `modified`, `resolve` and `applyFeeds`, and
+`packages/engine/src/core/actorMotion.ts`, `WalkingSpeedOwner`.
 
 ### Moving in the air
 
@@ -2354,10 +2527,8 @@ rests on the ground rather than its soles. See `packages/engine/src/core/wornFig
 Head gear can sit in front of the eyes, so the player should see what they look
 through. Worn visors and NVG are physical worn geometry, so they share world
 depth and clipping and read the same in every view. The camera-effect visor
-remains until the framework refactor (#1532); the earlier world-geometry attempt
-lives at PR #1369's old head `5836ac87b` and can supply ideas but is too old to
-reuse. Optical strength belongs to content rather than a HUD setting because it
-describes the worn item. See `packages/presentation/src/render/hands.ts`, `HeldItems`, and
+remains until the framework refactor (#1532). Optical strength belongs to content
+rather than a HUD setting because it describes the worn item. See `packages/presentation/src/render/hands.ts`, `HeldItems`, and
 [Character](#character).
 
 **Worn coverage.** Vests take their own outer slot over the torso so a vest and
@@ -2524,6 +2695,38 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   `packages/engine/src/core/meleeCombat.ts`, `meleeBlock` and `blockJolt`;
   `packages/presentation/src/render/playView.ts`, `createPlayView`; `packages/engine/src/game/session.ts`,
   `blockedDamage`; and `packages/mods/skelly.melee/melee-items.jsonnet`, `melee_combat`.
+- **One strike path.** One owner resolves every melee strike, the player's and an
+  enemy's, so strength feeds damage and impulse for everyone and a stronger enemy
+  hits harder through the same rule as a stronger player. A second description of an
+  enemy's blow on its moves would drift from the class and be tech debt
+  (`GLOSSARY.md`, "Tech debt"), so each move, a pounce included, names one strike
+  entry and carries no damage of its own. A strike's base is the blow at strength 100,
+  and strength scales it by its damage kind's curve, which only a melee kind carries.
+  The kind is the one owner, because every strike already names its kind, the player's
+  weapon and an enemy's move alike, so a mod changes one value and player and enemies
+  follow it together. A strong enemy says so in its strength attribute, not in a bigger base, because
+  every later reader of strength reads the attribute. A strike resolves once, when the player's action begins or
+  contact with a target is admitted, so a saved strike never resolves again and
+  loading cannot change a blow. An enemy strikes with its own body entries, never the
+  player's fists, so its claws and bite tune without touching the player. A type with
+  no bash strike never bashes, however strong it is. See
+  `packages/engine/src/core/meleeStrike.ts`, `resolveMeleeStrike`; and
+  `packages/engine/src/core/schema/damageKinds.ts`, `DamageKindSchema`.
+- **A blow shoves.** A direct blow on a free piece, the player's or an enemy's, has two
+  independent outcomes: its full damage, then, if the piece still stands, a shove one
+  cell away from the striker. Strong enemies must be able to push a barricade out of
+  their way, and a shove is one more thing an ordinary blow can do, not a branch that
+  swaps damage out. Reading the shove first would make a piece's damage depend on what
+  stands behind it, so damage never changes with whether the piece moved. The shove reads
+  the raw impulse, not the damage left after the material's resistance, because a soft
+  piece that shrugs off a blunt blow is no harder to push; so a blow too weak to mark a
+  piece may still move it. The gate is only the speed the impulse gives the piece's live
+  mass, what it holds included, so a loaded piece is harder to shove and a blow moves one
+  cell at most. A piece that breaks instead of sliding is a weak barricade, which is the
+  right message. Fastened pieces, doors, windows, vehicles and goals never move, and a
+  blast, fragments or a tearing load never shove: they have no striker to shove away
+  from. The actor goes on by its ordinary pursuit, so no actor move is coupled to the
+  piece. See `packages/engine/src/core/furnitureMove.ts`, `shoveFurniture`.
 - **Firearms** come from the gun authoring tool's assemblies: part choices decide calibre,
   capacity, handling and noise. Ammunition and magazines are items; a magazine holds its
   cartridges and fits a rifle's magazine slot (see "Magazines" and "Rifles" below). The
@@ -2653,7 +2856,7 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   `packages/mods/skelly.firearms/ranged-tuning.jsonnet`, `shotTraceRangeBlocks`.
 - **Magazines:** A detachable magazine is an item whose exported model carries the gun authoring tool's fitted round column. Its calibre and capacity come from that model, as the pump's tube capacity does, so the geometry that fits the rounds also sets how many go in. Its cartridges are item state in feed order, top round first, and save with the magazine; loading pushes onto the top and stripping takes from it, as with a real spring-fed box. Each round loaded or stripped is one handling job, so releasing R loses nothing and the inputs replay deterministically. Hold R loads; stripping is the held magazine's item action, not an R gesture, because R's gestures load, rack and remove (`CONTROLS.md`, "Reload, rack, remove"). Loading and stripping a round both use the firearms skill's reload factor. See `packages/engine/src/core/magazine.ts`, `magazineSpec`, and `packages/engine/src/game/magazineHandling.ts`, `MagazineHandling`.
 - **Rifles:** A magazine is a child item of its firearm, so removing it preserves its identity and state; nested accessories and batteries use the same ownership. Cartridge data owns calibre-specific damage. A magazine change is one handling motion, so holding R does not repeat it and releasing R does not cancel it. Deadvox hand-authors `chargingHandleDegrees` because the gun authoring tool exports no value for it. See `CONTROLS.md`, "Reload, rack, remove" and `docs/firearm-cycle-playback.md` for the player actions and their presentation; `packages/engine/src/core/saveFormat.ts`, `wirePayloadSchema`; `packages/engine/src/core/pellets.ts`, `projectileShot`; `packages/engine/src/core/actorSystem.ts`, `ActorSystem.firePellets`; `packages/engine/src/core/magazine.ts`, `magazineWellCalibre` and `slotsReason`; `packages/engine/src/game/firearmHandling.ts`, `FirearmMechanics`; and `packages/presentation/src/render/handlingTurn.ts`, `handlingRotation`.
-- **Press check:** A press check is there to look and feel cool, so its motion matters more than what it tells: it shows only what the eye sees in the port, with no message. It shows the chamber without changing it, so it is a handling job that moves no round and trains no skill; it takes handling time because the gun is off target while it plays. It plays from unsighted fire and back, so it raises a lowered gun for its length, and the check plays where the player can see it; see `packages/engine/src/game/session.ts`, `raisedFirearm`. The check ends as soon as its gun leaves the hands, rather than failing when its time runs out, so nothing raises, draws or labels a gun the player no longer holds; see `packages/engine/src/game/firearmHandling.ts`, `FirearmMechanics.cancelUnheldPressCheck`. Its timing, easing and moved parts come from the assets' pose-tool clip, so the pose page and the game play one check; the carrier draws back only far enough to show brass, as a real press check does, so the round stays chambered. The first-person turn, lift, look and the off hand's targets are authored in deadvox because the pose frames are framed for a standing doll, not the eye. The lift brings the gun toward the eye and the eyes turn a little toward the port, so the port comes into view while the aim stays put; the lift and turn move only the drawn gun, and the look only the view, never the shot; the crosshair hides for the check, as the held-firearm crosshair rules say. The handling progress label hides during the check because the clip shows its own progress and the label would cover the port; see `packages/presentation/src/render/handlingTurn.ts`, `handlingShift` and `handlingLook`. The port cover is presentation only and never saved, since nothing in play reads it. It is an emote rather than a reload gesture, so it lives under the emote ring's gun mode and R keeps only loading, racking and removal (`CONTROLS.md`, "Emotes"). It is offered for a held magazine-fed gun whose model carries a clip: a magazine-fed gun is what has a press check worth showing, and the clip is what plays it. See `packages/engine/src/core/schema/models.ts`, `PressCheckSchema`; `packages/mods/skelly.firearms/press-check.libsonnet`; `packages/engine/src/core/pressCheck.ts`, `samplePressCheck`; `packages/engine/src/game/firearmHandling.ts`, `FirearmMechanics.pressCheck`; and `packages/presentation/src/render/actorAnimator.ts`, `ActorAnimator.posePressCheck`.
+- **Press check:** A press check is there to look and feel cool, so its motion matters more than what it tells: it shows only what the eye sees in the port, with no message. It shows the chamber without changing it, so it is a handling job that moves no round and trains no skill; it takes handling time because the gun is off target while it plays. It plays from unsighted fire and back, so it raises a lowered gun for its length, and the check plays where the player can see it; see `packages/engine/src/game/session.ts`, `raisedFirearm`. The check ends as soon as its gun leaves the hands, rather than failing when its time runs out, so nothing raises, draws or labels a gun the player no longer holds; a cover shut ends so too, so no hand off the gun shuts its cover; see `packages/engine/src/game/firearmHandling.ts`, `FirearmMechanics.cancelUnheldPortJobs`. Its timing, easing and moved parts come from the assets' pose-tool clip, so the pose page and the game play one check; the carrier draws back only far enough to show brass, as a real press check does, so the round stays chambered. The first-person turn, lift, look and the off hand's targets are authored in deadvox because the pose frames are framed for a standing doll, not the eye. The lift brings the gun toward the eye and the eyes turn a little toward the port, so the port comes into view while the aim stays put; the lift and turn move only the drawn gun, and the look only the view, never the shot; the crosshair hides for the check, as the held-firearm crosshair rules say. The handling progress label hides during the check because the clip shows its own progress and the label would cover the port; see `packages/presentation/src/render/handlingTurn.ts`, `handlingShift` and `handlingLook`. The port cover is the moving part the carrier's first movement springs open, so a shot or a rack opens it and it stays open, saved with the gun, until the press check's hand or the shut-cover job on the gun ring shuts it. That rule is the maintainer's, not the export's, because a real rifle's cover behaves so. Which moving part is the cover, and how long a hand takes to shut it, come from the press check's pose frames, so the pose page and the game agree. The press check moves each part apart from the action by the clip's share, keyed by its exported node, and a cover already open stays open until the clip's hand reaches it. Such parts follow no fire or rack cycle of their own; every one moves only from the gun's saved state and handling job, never from the camera or the view, so every observer sees the same gun. The collapsible stock is such a part too, but nothing adjusts it until #2251, so it stays at its exported rest. See `packages/engine/src/game/firearmHandling.ts`, `FirearmMechanics.shutCover`; `packages/mods/skelly.firearms/press-check.libsonnet`, `portCover`; and `packages/presentation/src/render/firearmModel.ts`, `actionPartPaths` and `pressCheckWithCover`. It is an emote rather than a reload gesture, so it lives under the emote ring's gun mode and R keeps only loading, racking and removal (`CONTROLS.md`, "Emotes"). It is offered for a held magazine-fed gun whose model carries a clip: a magazine-fed gun is what has a press check worth showing, and the clip is what plays it. See `packages/engine/src/core/schema/models.ts`, `PressCheckSchema`; `packages/mods/skelly.firearms/press-check.libsonnet`; `packages/engine/src/core/pressCheck.ts`, `samplePressCheck`; `packages/engine/src/game/firearmHandling.ts`, `FirearmMechanics.pressCheck`; and `packages/presentation/src/render/actorAnimator.ts`, `ActorAnimator.posePressCheck`.
 - **Modular weapons:** Fitted accessories remain complete child items so removal and saving preserve identity, condition and nested contents. Default and fitted models use the same slot-frame contract; connector axes keep distinct attachment shapes aligned without per-kind guesses. Dynamic fitting trusts the gun authoring tool's certificates instead of duplicating its geometry solver, while rail footprints remain separate because a slot anchor does not describe the full occupied span. The sling mount and the light mount, which the gun authoring tool does not export, are the mounts deadvox owns (see [Shoulder and sling](#shoulder-and-sling) and [Light mount on a long gun](#light-mount-on-a-long-gun)). These boundaries keep rendering, saves and compatibility consistent. Firearm details must remain responsive as the inventory fills while the world continues; see `packages/engine/src/game/firearmAttachmentHandling.ts`, `FirearmAttachmentHandling.candidates`; `packages/presentation/src/ui/inventoryScreen.ts`, `viewModel`; `packages/engine/src/core/items.ts`, `ItemFactory.create`, `snapshotItem` and `restoreItem`; `packages/engine/src/core/itemTree.ts`, `walkItemTree`; `packages/presentation/src/render/itemLook.ts`, `itemLook`; and `packages/presentation/src/render/models.ts`, `hideSlotNodes` and `ModelLibrary.attachParts`.
 
   A fitted optic owns the aiming sight line because its mount can obstruct the irons. Visible placement and aiming must share the connector transform so the view and shot remain aligned; see `packages/engine/src/core/firearmSight.ts`, `sightedFirearmModel`. Magnification changes the local sight picture, not the weapon or its ballistics, so zoom selection stays outside saved item and replay state. Content-controlled per-weapon memory lasts for the play session; a fresh session starts at the authored power rather than making a camera preference authoritative simulation state. While an optic is aimed, look sensitivity divides by its applied power so the magnified picture keeps a constant on-screen angular speed; this applies to the surrounding view too because the player has one view direction. See `packages/presentation/src/presentation/opticZoom.ts`, `OpticZoom.appliedPower`; `packages/presentation/src/presentation/input.ts`, `Input.setLookSensitivity`; `packages/engine/src/core/opticView.ts`, `mountedOptic`, `opticViewSettings` and `projectLensAperture`; and `packages/presentation/src/render/opticLens.ts`, `OpticLensRenderer`. The digital thermal optic's explicit unavailable-view content mark keeps it out of loot admission, fitting and ADS until a thermal view exists; the mark makes the omission visible and restores its ordinary loot admission when that view lands. Exposing an optic without its defining view would mislead the player. See `packages/engine/src/game/firearmAttachmentHandling.ts`, `FirearmAttachmentHandling.fitReason`; `tools/jsonnet/lib/economy.libsonnet`, `viewUnavailable`; and `packages/mods/skelly.firearms/items-attachments.libsonnet`, `items`.
@@ -2689,7 +2892,11 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   the shot event selects the sample, not another radius. Near hearing ends at the
   scaled base radius, while the far tier follows the listener's hearing model.
   A real suppressor is quieter than an improvised one, and wear makes either
-  louder. Keep suppression local to shots so other noises retain their range. See
+  louder. Keep suppression local to shots so other noises retain their range.
+  The player's own sounds start at the chest the stance holds, so a lying
+  player's noise starts low and low cover between it and a listener muffles it
+  as a wall would; a fixed origin would let a prone player be heard as though
+  standing. See
   `packages/skelly-assets/tools/packages/gun-authoring-tool/src/gun/attachments.ts`, `suppressors`;
   `packages/engine/src/core/firearmAttachments.ts`, `firearmAttachmentResponse` and
   `wearFirearmAttachments`; `packages/engine/src/core/agentPerception.ts`, `hearVocalNoise`;
@@ -2751,8 +2958,8 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
 `ActorSchema`, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.applyMeleeHit`.
 
 - **Damage comes in types.** Every hit deals a mix of types, and every target
-  resists each type differently. The melee types above (blunt, cut, pierce) are
-  joined by, for example, fragment, blast and breach. The kind of damage decides
+  resists each type differently; the kinds are content
+  (`packages/mods/skelly.melee-classes/damage-kinds.jsonnet`, `damageKinds`). The kind of damage decides
   the outcome, not just the amount. The intended contrast: a hand grenade
   (fragment plus a modest blast) barely marks a brick wall but tears limbs off a
   shambler, while a breaching charge (directional, at contact) destroys a steel
@@ -2762,8 +2969,8 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   explosion's blast strikes both, while its fragments strike only the cells their rays
   meet (`packages/engine/src/game/session.ts`, `explosiveTerrainTargets`). Both reduce a blow by their material's resistance to
   its kind in one shared step, so a kind such as heat means the same against a wall
-  and a door (`packages/engine/src/core/blow.ts`, `strengthPast`). Breach charges
-  are owed under #1332.
+  and a door (`packages/engine/src/core/blow.ts`, `strengthPast`). Blast damage by
+  distance is the hand grenade's rule (`DESIGN.md`, "Hand grenade").
 - **Material admission.** Explicit block and furniture resistances let fragments and pressure
   differ without weapon-name exceptions or a later schema replacement. Missing
   metadata must fail admission rather than hide incomplete content behind a default.
@@ -2840,7 +3047,7 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   body in reach. Finishing it off needs no tool. Dismembering needs a carried
   tool with the type's quality, takes longer and leaves the arms and head as
   items; it is where butchering will start. Either way it ends as a kill does,
-  and its corpse sinks. The action re-checks reach and the tool when it ends, so
+  and the saved body retains its place and kit. The action re-checks reach and the tool when it ends, so
   walking away or cancelling leaves the body lying. Like all handling, an action
   in progress is not saved. The times and the quality are content on the zombie
   type. See `packages/engine/src/core/schema/actors.ts`, `ActorSchema` (`downed`); `packages/engine/src/game/downedBody.ts`,
@@ -2854,8 +3061,8 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   which are gameplay (`mods/skelly.deadvox.actors/enemies.jsonnet`, `severedGore`;
   `packages/engine/src/core/actorSystem.ts`, `ActorSystem.sever`; `packages/presentation/src/render/gore.ts`, `Gore.severed`).
   See `packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.actorSevered`, for the shared launch.
-  Where a droplet lands it leaves a splat. Splats fade and are not
-  saved, so a reload starts clean. A flesh chunk lands on a splat of its own,
+  Where a droplet lands it leaves a splat. Splats are decoration, so they fade
+  rather than being saved, which would add to every save; a reload starts clean. A flesh chunk lands on a splat of its own,
   small enough that the chunk stands out from it, and that splat ends with the
   chunk, whether the chunk expires or a new throw reuses its pool slot: a bare
   splat where a chunk was reads as a chunk that never came. A splat that has
@@ -2876,12 +3083,10 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   [Bleeding](#bleeding)). These cues derive from
   existing body wounds; none adds simulation or save state. Gore stays out of
   the simulation so that blood never changes a fight, a save or a replay.
-  Splats are decoration, so they fade rather than being saved, which would add
-  to every save. The simulation reports each shambler wound through a one-way
+  The simulation reports each shambler wound through a one-way
   callback and reads nothing back, and
   `test/actorSystem.test.ts` checks that a run with a listener matches one without.
-  Droplets and splats live in fixed pools, drips come from the nearest few
-  bodies, and a cap limits the droplets started per frame. Everything here
+  Everything here
   covers the amalgam too, which is fused from shamblers, except where a drip
   starts: a standing amalgam drips from the underside of its own live flesh, not
   from anywhere in its bounding box, because that box is mostly air around a
@@ -2891,12 +3096,10 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   `packages/presentation/src/render/crowd.ts`, `packBloodiness`.
 - **Determinism.** Hit regions, blast falloff and any spread are seeded, so
   saves and replays stay exact. Region and material state is simulation state:
-  it goes into the save snapshot and the source fingerprint.
-Still open: the full list of damage types and each material's resistances,
-shambler bleeding consequences,
-explosives damaging blocks, breach charges, and the sounds for severing and
-destruction (the audio manifest). Blast damage by distance is the hand grenade's
-rule ("Hand grenade").
+  it goes into the save snapshot and the replay state fingerprint.
+
+Still open: shambler bleeding consequences, breach charges (#2120), and the
+sounds for severing and destruction.
 
 ## Light
 
@@ -2959,7 +3162,19 @@ would shade its own skin. The search stops at the car's own light-blocking geome
 cell above the roof is not the sky a seat under the roof sees, so a surface that meets its own
 body first samples the shaded cells inside it, while one facing out through glass still finds
 open sky. Only the car's own cells and geometry count there, because they alone key its
-render; a neighbour shades it through the field. Each layout-parked vehicle gets
+render; a neighbour shades it through the field. The search runs for every vertex whenever
+a build is drawn anew, such as when a part is fitted in play, so it must not freeze a frame.
+Reusing a part's anchors while its model and placement stand would not do: a fitting changes
+the geometry its neighbours' searches stop at, so nearly every part of a compact car is
+re-anchored anyway. Instead each ray tests only the boxes it can reach first, through a tree
+built once per build: a box beyond every search's reach, or behind a nearer entry, changes no
+anchor, so the pass is cheap and its anchors stay exactly those of testing every box. A
+build is drawn anew only when what it is drawn from changes, its own part models arriving
+included: the model library loads its models after the world appears, and redrawing every
+build on each of those loads held the frame rate to a crawl. For the same reason a build that
+stands unchanged is not even projected each frame. Kit stowed in its slots changes without its
+build changing, so a build is checked against its kit again only when the inventory has changed;
+see `packages/presentation/src/render/vehicles.ts`, `DrawnFrom`. Each layout-parked vehicle gets
 its own field because open sky outside every field would otherwise leave a car on open
 ground unshaded; layout vehicles keep their origin in play, so their fields can be fixed
 when the world is set up. Only a few field volumes are resident at once, so a street of
@@ -2968,8 +3183,9 @@ field rebuild is worker transport work, too costly to pay every frame for a movi
 when a vehicle can be driven (#322), it should leave the occluders while it moves and
 rejoin them, and gain a field where it stops, once it parks. See `packages/engine/src/core/skyField.ts`, `SkyFields.setOccluders`,
 `packages/presentation/src/render/skyAnchor.ts`, `addSkyCellAnchors`,
+`packages/presentation/src/render/skyAnchor.ts`, `OwnGeometry`,
 `packages/presentation/src/render/skylight.ts`, `RESIDENT_FIELDS`,
-`packages/engine/src/core/vehicleProjection.ts`, `VehicleOccupancy.boxes`, and
+`packages/engine/src/core/vehicleOccupancy.ts`, `VehicleOccupancy.boxes`, and
 `packages/engine/src/game/layoutVehicles.ts`, `layoutVehicleSkyBoxes`.
 
 Rules that ask whether a place is lit enough, such as reading a page or a sign, take the
@@ -2984,7 +3200,10 @@ A powered fixture's light position has one owner, which the renderer and the rul
 lit from one place and count as lit from another. A fixture with no authored offset shines from the centre of its origin
 cell, which keeps a piece nobody tuned sane; one whose bulb sits elsewhere, such as a ceiling strip or a lamp's shade,
 authors an offset, and the offset turns with the piece. See `packages/engine/src/core/sitePower.ts`, `emitterOf`, and
-`packages/engine/src/core/schema/furniture.ts`, `offset`.
+`packages/engine/src/core/schema/furniture.ts`, `offset`. The emitter sits inside the fixture's body, so the body never
+hides it from the rules: it neither stops the sense ray to the emitter nor shades it from the sun. Otherwise a shade
+over the bulb would make a lamp unseen at night and a lure in daylight. See `packages/engine/src/core/illumination.ts`,
+`reaches`, and `packages/engine/src/core/lights.ts`, `lightSkyPoint`.
 
 A lit fixture shows its own body as lit through content-tuned glow: its light sits inside the opaque body,
 so a point light cannot light the body's outward-facing surfaces. Unpowered pieces must not borrow that glow
@@ -3001,8 +3220,9 @@ reachable mobs only and no own-body occlusion are accepted picture trade-offs fo
 changes from lamp cube-map redraws; keeping a second mob-map path would preserve an unneeded alternative.
 Sun maps, flashlight maps and rules-side light queries keep their own contracts. Incapacitated mobs remain
 crowd; walls, corpses, debris, the player, carried models and vehicles remain mapped, subject to the holder
-exclusion below. Fixture capsules stay debug-only and off by default pending the adoption decision
-on #2141.
+exclusion below. Fixture capsules stay debug-only and off by default. In #2141's adoption check, BR reruns the crowded
+fixture measurement after the per-mob sphere cull; they turn on only if they fit the headroom, otherwise a
+separate card asks whether they merit a per-lamp shadow pass.
 See `packages/presentation/src/render/capsuleShadows.ts`, `CapsuleShadows`, and
 `packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.updateCapsules`.
 The look fixture is in `mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/README.md`, "Capsule look".
@@ -3049,10 +3269,17 @@ Nearby construction must still change the rules' reach for base building to work
 per-cell world-query cost of exact-pose rebuilds, while furniture and vehicles retain their obstruction authority:
 batching must not approximate their masks. Sharing blocking answers within a build does not imply sharing
 visibility between neighbouring rays: clear neighbours do not prove a clear path around a corner. Keeping that
-reuse local to a build prevents it from retaining a shut door or removed wall after invalidation. Parked vehicle
-moves remain outside the reach cache's invalidation.
+reuse local to a build prevents it from retaining a shut door or removed wall after invalidation.
+A vehicle change that moves a light-blocking part, such as the bonnet opening, a part coming off or a build parking,
+stales the reach grids around both the bounds it left and the bounds it took, as a standing piece's change does.
+Otherwise a fixture would keep drawing an obstruction that the reading-light rules no longer see. Any vehicle change
+restarts every lamp's sight rays: they read the vehicles' sight channel, whose changes the light boxes do not show,
+and the vehicles publish one revision for every channel. Rays restart within the per-frame sight budget, so a
+restart costs latency, not a frame. Every reader of vehicle occluder changes, the light caches and the actor
+obstruction sync alike, reads them through one cursor type, so none keeps its own diff that could drift from the others.
 See `packages/engine/src/core/collision.ts`, `worldLightBlocking` and `withLightVehicles`;
-`packages/engine/src/core/lampReach.ts`, `LampReachCache`; `packages/engine/src/core/illumination.ts`, `reaches`;
+`packages/engine/src/core/lampReach.ts`, `LampReachCache`; `packages/engine/src/core/occluderBounds.ts`,
+`OccluderBoundsView`; `packages/engine/src/core/illumination.ts`, `reaches`;
 `packages/presentation/src/render/fixtureReach.ts`, `FixtureReach`; `packages/presentation/src/render/shadows.ts`,
 `Shadows.drawItems`; `packages/presentation/src/render/itemShadowCache.ts`, `ItemShadowCache`;
 `packages/presentation/src/render/mobActors.ts`, `crowdMaterials`; and
@@ -3319,6 +3546,9 @@ this is design intent, not an inventory of implemented systems. The picklist in
 `packages/engine/src/core/schema/actors.ts`, `ACTOR_ABILITIES`, admits an ability only once its runtime
 mechanism lands, because a content value no system reads is a silent no-op.
 
+The roster below is design intent too; the actor content defines which types exist
+(`mods/skelly.deadvox.actors/enemies.jsonnet`, `actors`).
+
 | Tier | Type | Gist |
 | --- | --- | --- |
 | 0 | Shambler | Slow, weak, many |
@@ -3327,19 +3557,31 @@ mechanism lands, because a content value no system reads is a silent no-op.
 | 1 | Runner | Fast, fragile |
 | 1 | Screamer | Weak, but its scream pulls in the horde |
 | 1 | Bloater | Bursts into a noxious cloud |
-| 1 | Acid zombie | Spits acid from a distance; the first ranged enemy and first of the acid evolution line, lab storeys only. See `packages/deadvox/docs/acid-zombie.md`, "Acid zombie" |
+| 1 | Acid zombie | Spits acid from a distance; the first ranged enemy and first of the acid evolution line. See `packages/deadvox/docs/acid-zombie.md`, "Acid zombie" |
 | 2 | Brute | Big, knocks you back, breaks doors |
-| 2 | Military shambler | Armoured; carries ordinary kit at the military camp and the crisis HQ |
-| 2 | Hazmat | Resists acid and fire (from lab sites) |
+| 2 | Military shambler | Armoured; carries ordinary kit |
+| 2 | Hazmat | Resists acid and fire |
 | 3 | Smoulderer | Hot to the touch; sets flammable things on fire |
 | 3 | Incandescent hulk | A brute running a fever of a thousand degrees: glows, sets fires, warps glass. Seen from far away at night |
 | 3 | Lantern | Bioluminescent lure that draws you in, and others |
 
-Each zombie type with a mob in the asset release is named as the release titles that mob, because the release titles each part cut from a mob after it, so a severed arm names the zombie the player met. Zombie types are content definitions used by shared systems; choose behavior through content properties rather than type-id cases. `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, defines those properties, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.emitFootsteps`, uses the declared footstep family. The military shambler appears only at military-camp markers, explicit camp spawns, the crisis HQ's markers and the lab's research level, because the HQ is a military site whose threat should be mostly military shamblers and the research level is where the lab's threat changes kind (`DESIGN.md`, "Gauntlet"); no other place that merely looks military takes them; `packages/engine/src/core/settlementSpawns.ts`, `ordinarySpawnWeights`, excludes authored-only kinds from ordinary selection.
+Zombie types are content definitions used by shared systems; choose behaviour through
+content properties rather than type-id cases. See `packages/engine/src/core/schema/actors.ts`,
+`ActorSchema`. Each zombie type with a mob in the asset release is named as the release
+titles that mob, because the release titles each part cut from a mob after it, so a
+severed arm names the zombie the player met.
 
-Production kit remains death-generated until #487 supplies conserved ownership through
-death and its search contract. The resulting pile saves, so this path needs no separate
-live kit state. Content owns selection so a kit change needs no branch on a kind id.
+Populations are authored. An authored-only kind appears only where a scenario, site or
+spawn source places it, because a type that marks a place's threat must not leak into
+places that merely look alike; ordinary settlement selection never draws it. Where each
+kind appears is content, not design. See `packages/engine/src/core/settlementSpawns.ts`,
+`ordinarySpawnWeights`; `mods/skelly.deadvox.work-sites/military.ts`, `soldier`;
+and `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
+
+Ordinary unoutfitted spawns retain their content-selected death loot until #487
+settles population provenance. Explicit outfits transfer their existing trees instead:
+rerolling would duplicate or replace kit. Content owns selection so a kit change needs
+no branch on a kind id.
 See `packages/engine/src/game/session.ts`, `onDeath`. Ordinary kit does not
 bypass the loot economy: military-only loot stays restricted to site containers
 (`DESIGN.md`, "Loot"). A base kit item inadmissible in its corpse loot context is dead content;
@@ -3350,7 +3592,11 @@ not a second geography authority.
 Production worn items wait for crowd garment drawing: invisible protection would
 contradict the baked clothes the player sees.
 
-The cellar's brute shambler uses a distinct body so it reads as a different threat in the dark. Its authored placement introduces that silhouette before the evolution line introduces brutes, without granting the later door breaking and knockback. Those abilities belong together under `packages/deadvox/EPIC.md`, "5. Holding ground". See `packages/deadvox/docs/content.md`, "City building types", and `packages/engine/src/core/schema/actors.ts`, `BODY_PLAN`.
+The brute shambler uses a distinct figure so it reads as a different threat in the dark.
+Authored placements introduce that silhouette before the evolution line introduces brutes,
+without the heavy-hit response and player knockback, which belong together under
+`packages/deadvox/EPIC.md`, "5. Holding ground". See `packages/engine/src/core/schema/actors.ts`,
+`ActorSchema` (`figure`).
 
 ### Equipment ownership
 
@@ -3369,13 +3615,21 @@ outfits must not become a military-economy loophole. See
 `packages/engine/src/core/itemTree.ts`, `itemRoots` and `savedItemTree`, and
 `packages/engine/src/core/inventory.ts`, `validateInventoryTree`.
 
-Equipment is fixture-only until #487 chooses a conserved death destination. Incapacitation
-retains ownership; lethal damage and finishing refuse retirement rather than discard
-items. Rendering, protection and movement do not read fixture equipment. Live enemy stock
-is neither searchable nor player tool supply. The equipped-owner projection avoids scanning
-naked crowds on item ticks. See `packages/engine/src/core/actorSystem.ts`,
-`ActorSystem.assertDeathAllowed` and `ActorSystem.itemOwners`, and
-`packages/engine/src/core/inventory.ts`, `Inventory.placeOf` and `Inventory.carriedTools`.
+Incapacitation retains live ownership. Lethal damage and finishing move every worn
+and carried tree onto the saved body, preserving item identity, condition and contents
+while emptying the source. Search is explicit and persists through reload; taking a
+piece removes that same tree from its body owner. A body over the budget rots at once,
+so its kit drops to the ground and never stays as an invisible search target. See
+`packages/engine/src/core/deadBody.ts`, `deadActor`,
+`packages/engine/src/core/inventory.ts`, `Inventory.retireActor`, and
+`packages/engine/src/game/session.ts`, `searchDeadBody`.
+
+Live garment drawing, protection and movement do not yet read explicit equipment;
+production worn items still wait for matching crowd presentation. Live enemy stock
+is neither searchable nor player tool supply. The equipped-owner projection avoids
+scanning naked crowds on item ticks. See `packages/engine/src/core/actorSystem.ts`,
+`ActorSystem.itemOwners`, and `packages/engine/src/core/inventory.ts`,
+`Inventory.placeOf` and `Inventory.carriedTools`.
 
 ### Obstacle hops
 
@@ -3430,14 +3684,24 @@ See `packages/engine/src/core/eventRules.ts`, `advanceEventRules`, and `packages
 `EventRuleSchema`.
 
 The first effect releases a horde from an authored world point toward where the
-player stood when it fired. It reuses the horde spawn path, so arrival placement
-is content, not a new placement rule. A released horde keeps its target until it
+player stood when it fired. A release names its members, kinds and counts, and
+each kind arrives as its own horde: a horde's one type drives its tuning and its
+pace, so a fast kind runs ahead of a slow one rather than the whole wave moving
+at its slowest member's speed. The kinds share one spiral around the release
+point, the largest bodies placed first, and a point is skipped while a member
+there could touch one already placed, judged as the bodies collide: boxes for
+bodies that never turn, and a fused mass's reach whichever way it faces. Mixing
+kinds would otherwise put a fused mass over its smaller neighbours, while a
+single kind whose spacing keeps its boxes apart keeps every spiral point. The
+scenario's horde count budget bounds the whole release, the sum of its members,
+because that is what arrives at once. Where a release arrives is content, an
+anchor; the spread only lays its members out around it. A released horde keeps its target until it
 arrives, so a wave sent from far away still comes; that point then becomes its
 home. A sound it hears on the way replaces that target, because hearing is the
 only way a wave learns where the plant is; see
 `docs/holdout.md`, "Waves and attention". Released into unloaded terrain, it waits like any unloaded actor until the abstract tier of
 `EPIC.md`, "4b. The region", moves it. See `packages/engine/src/core/actorSystem.ts`,
-`ActorSystem.releaseHorde`.
+`ActorSystem.releaseHordes`, and `packages/engine/src/core/hordeSpread.ts`, `hordeSpread`.
 
 ### Amalgam body and damage (#308)
 
@@ -3572,6 +3836,7 @@ crouch rules. See `packages/engine/src/core/agentPerception.ts`, `hearingTier`, 
 - **Attention and attacks:** Sight and hearing remain the authorities for choosing targets, so interest chaining must not replace visible prey. Far-hearing direction stays uncertain: a grounded listener projects it onto known terrain rather than learning the source's height. See `packages/engine/src/core/agentPerception.ts`, `seesPlayer` and `farBearingTarget`; and `packages/engine/src/core/actorMotion.ts`, `withinAttackReach`.
 - **Background steps:** Background zombies beeline in big, cheap steps. Each type's content caps how far one step moves it, because that cap, not the chase speed, sets how fast a fast type closes in while unseen. The background tick rate stays in code: it is the scheduler's cadence, saved with its phase, so it is engine timing rather than tuning. See `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickBackground`.
 - **Distant attention and noise persistence:** Solar preference must not replace an active noise target. Distance alone must not make an unseen zombie pursue the player. See `packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes`; and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickBackground`.
+- **Horde membership:** A horde query walks only its own members, because scanning the whole store for each member makes calm hordes quadratic, and waves and crowds multiply both factors. Only a member that can still act takes part in its horde's decisions: a downed body keeps its horde and kit, but it no longer chases, senses light or pulls the group's centre, because nothing it could do would end a chase it held. Membership changes only where actors enter or leave the store or go down, so the actor lifecycle owner keeps it, and no rebuild has to rediscover what that owner already knows; a restore applies the same rule to saved bodies. A chase is recorded the moment it starts: a summary refreshed once per update would let calm members wander off a sighting their group made that update. Members keep store order, so sums and the first member's tuning, and with them saves and replays, match a full scan. See `packages/engine/src/core/agentHorde.ts`, `AgentHorde.join`; `packages/engine/src/core/actorSystem.ts`, `ActorSystem.die` and `ActorSystem.incapacitate`; and `packages/engine/src/core/agent.ts`, `AgentController.setMode`.
 - **Stimulus memory:** An individual's unreachable stimuli must not hold attention forever, and loading must not restart the wait. The choice between real time and game time remains open for BR's decision. A horde keeps a heard target until it reaches it instead (`docs/holdout.md`, "Waves and attention"). See `packages/engine/src/core/schema/actors.ts`, `ActorSchema`; and `packages/engine/src/core/agent.ts`, `AgentController.forgetIndividualStimulus`.
 - **Background cadence persistence:** Save/load resumes the background scheduler's actor phase so a mid-cycle save does not reorder attention and movement updates. See `zombie-background` in `packages/engine/src/game/session.ts`.
 
@@ -3651,8 +3916,8 @@ Calm wandering must not wreck the surroundings merely to reach a formation slot.
 Bashing follows what the zombie attends to. Prey means it bashes on every attack
 cooldown; a place it heard or was sent to means it bashes intermittently, because
 interest without visible prey is less urgent; nothing means it never bashes.
-Members gathering on another member's chase, horde release and lone investigation
-all attend to a place, so they bash intermittently. This is one rule, and each
+Members gathering on another member's chase, horde release, a group drawn by a light
+it sees and lone investigation all attend to a place, so they bash intermittently. This is one rule, and each
 mode's interval is a content field, so changing one needs no mechanism change. See
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`; and
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`.
@@ -3674,7 +3939,7 @@ restart the hunt. See `packages/engine/src/core/agentHorde.ts`,
 `validHordeSnapshotState`; and `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`.
 
 The piece decides what a blow does (`DESIGN.md`, "Base building and electricity").
-Bashing comes from strength, not movement or silhouette. A zombie must leave
+Bashing comes from a bash strike, not movement or silhouette. A zombie must leave
 passable clutter alone rather than wrecking it: only an obstruction with no local
 way past warrants a blow. A landed blow commits it to the piece instead of sliding
 away. The bash interval must survive loading so a save cannot restart noise blows.
@@ -3686,7 +3951,10 @@ must not trigger them. Probe waits are independent of blow timing: changing prob
 cost must not alter urgency. Nearby obstruction changes invalidate a cached probe
 so a closing route cannot delay the first blow, while contact changes alone do not
 invalidate it. Collision owners report their changes; losing that history requires
-invalidating the waits rather than trusting stale geometry. See
+invalidating the waits rather than trusting stale geometry. Vehicles that already stand
+when the actor system is built are no change: otherwise every wait a loaded save holds
+beside a parked vehicle would end on the first tick. See
+`packages/engine/src/core/occluderBounds.ts`, `OccluderBoundsView.record`;
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `wander`;
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`;
 `packages/engine/src/core/actorSystem.ts`, `ActorSystem.syncObstructionChanges`; and
@@ -3712,9 +3980,12 @@ the body rather than making first person another art obligation. Missing model,
 anchor or rig data must fail validation instead of silently drawing a partial
 body. An arm segment names every part that turns with it: the finger bones curl as one rigid piece about
 the knuckles and the thumb bones about the thumb root, and the arm model's per-bone joints stay unposed
-until #1675. The leg rig names only the shin and foot, and every other leg-model part turns with the
-thigh: first person draws every leg part, so none can vanish, and a thigh fitting such as a pouch needs no
-rig entry. Hit regions keep a box layout because the body simulation, not the drawn
+until #1675. The leg rig names the shin, the foot and the toes, each hung from the one before, so the toes
+ride the foot; every other leg-model part turns with the thigh: first person draws every leg part, so none
+can vanish, and a thigh fitting such as a pouch needs no rig entry. The clavicles and the thumb are models
+of their own, drawn apart from the bust and the arm and hung at their anchors, because the assets cut them
+off: a clavicle carries the shoulder's flesh forward without turning the chest, and one thumb model sits
+turned on either doll's hand so one glove fits both. Hit regions keep a box layout because the body simulation, not the drawn
 shape, decides where a hit lands. Gore placement must not change with the observer. See `packages/engine/src/core/schema/figures.ts`, `FigureSchema`,
 `packages/presentation/src/render/armRig.ts`, `buildArmRig`, and `packages/presentation/src/render/playerFigure.ts`,
 `playerFigureLayout` and `PLAYER_REGION_BOXES`.
@@ -3753,7 +4024,7 @@ cannot be authored, blended or added to without a code change per animation.
   bypass support through destruction cascades. See `packages/engine/src/core/furnitureMove.ts`,
   `removalRefusal`.
 - **Doors and locks.** A matching key is the quiet route. The noisy fallback needs the door's forcing tool, not always a crowbar, so finding that tool is part of the trade. How a door yields follows from its material and its own resistance; flimsy and burglary-safe leaves need not yield alike. Forced entry destroys the lock so the breach is one-way. A leaf shows its state, because the player has to see which doors no longer hold, and how close the rest are to giving way, before trusting one: damage repaints it in steps as it grows toward breaking, and a broken leaf has its own look. The leaf's material in the shared furniture material table authors both, so a mod retunes them; the steps and redraws work as for any piece (`DESIGN.md`, "Block entities").
-- **Breach by strength.** A door leaf yields to blows by its piece's breach, so flimsy and burglary-safe leaves yield differently. A blow below the minimum strength does nothing, so a weak attacker cannot grind through by waiting; stronger blows add up until they reach the durability. Zombie strength and a melee weapon's impulse share one scale, so a zombie's bash and a player's strike meet the same gate; a swing that meets no zombie strikes the standing piece, leaf or furniture, in its reach, and the material selects its no-damage sound when the blow records no damage or its damage sound when it does. Every blow makes a noise zombies hear. A broken leaf stands open with its lock gone and cannot be shut, so the breach is one-way, as forcing is, and movement, sight and sound treat it as an open doorway. Damage short of breaking leaves a boarded leaf's opening sides as they were. A container's front is its body, so a blow on it damages the whole piece; on a piece that is no door leaf, the breach sets the durability its condition is measured against, and reaching it ruins the piece (`DESIGN.md`, "Damage, destruction and dismemberment"). See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`, `packages/engine/src/game/session.ts`, `bashPiece` and `strikePiece`, and `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`.
+- **Breach by strength.** A door leaf yields to blows by its piece's breach, so flimsy and burglary-safe leaves yield differently. A blow below the minimum strength does nothing, so a weak attacker cannot grind through by waiting; stronger blows add up until they reach the durability. A zombie's bash is its bash strike's impulse, on the same scale as a melee weapon's, so a zombie's bash and a player's strike meet the same gate; a swing that meets no zombie strikes the standing piece, leaf or furniture, in its reach, and the material selects its no-damage sound when the blow records no damage or its damage sound when it does. Every blow makes a noise zombies hear. A broken leaf stands open with its lock gone and cannot be shut, so the breach is one-way, as forcing is, and movement, sight and sound treat it as an open doorway. Damage short of breaking leaves a boarded leaf's opening sides as they were. A container's front is its body, so a blow on it damages the whole piece; on a piece that is no door leaf, the breach sets the durability its condition is measured against, and reaching it ruins the piece (`DESIGN.md`, "Damage, destruction and dismemberment"). See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`, `packages/engine/src/game/session.ts`, `bashPiece` and `strikePiece`, and `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`.
 - **Door bar.** Barring holds a door shut at the player's choice, so where to bar is a decision about which side to be on. A bar set on a shut door lies on the setter's side: that side must lift it before opening, and the far side is refused. Setting and lifting take time and both hands. The barred side is door state beside the lock, not item state, so a bar on a door survives a save and a bar item is just the thing that sets it; setting spends the item and lifting gives one back. A broken leaf loses its bar with its lock, and boarded doors take no bar. See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.setBar` and `BlockEntities.liftBar`, `packages/engine/src/core/options.ts`, `heldDoorBar`, and `packages/engine/src/core/schema/items.ts`, `ItemSchema`.
 - **Forcing routes trade time against noise.** A door offers more than one forcing method so the player chooses how to pay: the crowbar's prying is slow and the quieter route, the sledgehammer's hammering is fast and the louder one, and it is heavy and two-handed to carry. Each method names its own strike sound and times, so the choice is content, and the noise reaches zombies through the same hearing as any sound. Forcing by method and destroying a leaf by damage stay separate, so boarded doors and bashing leave this choice alone. See `packages/engine/src/core/prying.ts`, `pryPlan`, and `packages/engine/src/core/agentPerception.ts`, `hearPlayer`.
 - **Cutting.** A torch strike is an ordinary blow everywhere: a cutting tool strikes with its own strength and damage kind, and the target's resistance to that kind, reduced in the one step terrain and pieces share (`DESIGN.md`, "Damage, destruction and dismemberment"), decides what it cuts. So a cut has no authored time; it follows from the blows against the target's durability. Other cutters are values, not rules: each tool strikes with its own kind and strength, and metal's cut resistance and minimum strength already keep a hacksaw off steel cells. Every metal block cuts, with no opt-out, because a block that should not is honestly a different material, which is content and changes no code. Steel shrugs off the hand-struck kinds so that only heat really gets in, and a brute's bash holds against a steel door or roof hatch, since one that bashed through would make that false. An actor strong enough to rip a steel door off gets through by its own blow strength, never by lowering steel's resistance (#2056). Plastic takes heat whole, so a torch melts through it fastest, as players expect. Timber resists heat fully, and wood offers a door no cut method, only because a torch does not yet set timber burning through the cell-fire owner (#2046).
@@ -3841,6 +4112,21 @@ Reach uses occupied part boxes rather than the vehicle origin so a touchable par
 stays reachable, and a clear line prevents working through walls without letting the
 vehicle hide its own parts; see `packages/engine/src/core/reach.ts`, `vehicleInReach`, and
 `packages/engine/src/core/interactionPick.ts`, `pickInteractionTarget`.
+Reach and the pick are bounded, so they measure only the builds whose bounds meet the box
+around their limit, and the cost of walking with the inventory open does not grow with the
+vehicles the land places. The collection's journal names each build that changed, including
+one that came to stand, and the shared part projection, every occupancy channel's cells and
+the brick layer redo only those builds, so a door on one car does not re-project or
+re-rasterize the others; the readers of the occupancy's box list still diff the whole list
+on each change until #2447. The collection records
+only which build changed; whether that changes what a reader derives is the reader's to
+decide, so the occupancy keeps its own revision, which a moving build's step leaves alone.
+The journal keeps no more changes than a rebuild of every build would cost to replay, so an
+occupancy that falls behind it rebuilds every build and moves its revision, even if only a
+moving build changed: a spare rebuild, never a stale cell.
+See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.changesSince`;
+`packages/engine/src/core/vehicleParts.ts`, `VehicleParts`; and
+`packages/engine/src/core/vehicleOccupancy.ts`, `VehicleOccupancy`.
 
 **Names.** A site is something a part provides, so the providing part names it: its item lists the
 sites it provides, each one name or a complete name per position, and a placement saves which provider,
@@ -3873,8 +4159,10 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
    surviving parts as world items. Broken attached mass still matters; detached mass
    does not. A part type is an item, `packages/engine/src/core/schema/items.ts`, `ItemSchema`;
    a build owns its fittings, `packages/engine/src/core/vehicleInstances.ts`, `VehicleBuild`.
-4. **Networks at the fidelity play needs.** Steering is a per-part property. Drive is a
-   per-axle driven flag, so front, rear or all-wheel drive is a build choice. Power and
+4. **Networks at the fidelity play needs.** Steering is a per-part property. Drive
+   follows the drive links from the engine, so front, rear or all-wheel drive is a build
+   choice and a missing shaft cuts the drive past it; see
+   `docs/decisions/0015-handling-on-parts.md`, "Decision". Power and
    fuel are vehicle-wide pools: is there a charged battery, is there a tank with gas. The
    fuel tank is a liquid container, and the battery is part of the electricity system,
    which is a graph with batteries as nodes at base scale (see
@@ -3883,8 +4171,9 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
 5. **Behaviour comes from the build:** mass, centre of mass, noise and handling, then
    fuel use, protection and storage. Vehicles make noise, and driving is fast and loud.
    Engine noise is the source, with the chassis/hull damping it; how part noise combines
-   is in `docs/vehicles.md`, "Noise comes from the build". Mass and centre of mass come
-   from the fitted parts' exports; see `packages/engine/src/core/vehicleBlueprint.ts`, `assembledVehicle`.
+   is in `docs/vehicles.md`, "Noise comes from the build". Mass, centre of mass and inertia
+   come from the fitted parts' exports and the kit stowed in them; see
+   `packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`.
 6. **Parts are items.** Intact removal is disassembly, not salvage, under
    `DESIGN.md`, "Crafting". Disassembly and refitting retain condition, appearance,
    resources and contents: changing connection or location must not mint a second
@@ -3914,7 +4203,7 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
    Part-level changes should not require rebuilding unrelated vehicles.
 10. **Obstruction follows the build.** Render, collision and picking derive from the
     same fittings and poses, so removed parts cannot leave invisible walls or
-    selectable empty air. `packages/engine/src/core/vehicleProjection.ts`, `VehicleOccupancy`, makes
+    selectable empty air. `packages/engine/src/core/vehicleOccupancy.ts`, `VehicleOccupancy`, makes
     parked body blockers from occupied exported boxes; `packages/engine/src/core/solidBricks.ts`,
     `worldBricks`, uses the same projection for accelerated physics and navigation.
     This exterior cell approximation leaves clear exported space unfilled rather than
@@ -3925,8 +4214,9 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
     channels to sight, hearing, combat, light, projectiles and blasts. Shared furniture
     reasons are in `docs/content.md`, "Furniture solidity".
 
-**Driving and access.** Road-going arcade handling is sufficient for v1 beta;
-greater realism is the post-beta direction under #322. Driving and parked collision
+**Driving and access.** Handling aims for as much realism as play and the
+deterministic performance contract allow, with its data on the parts; see
+`docs/decisions/0015-handling-on-parts.md`, "Decision". Driving and parked collision
 use the project-owned Rapier f64 build shared with ragdolls, under
 `docs/decisions/0009-rapier-f64-build.md`, "Decision". Engine selection does not
 establish handling or integration acceptance. Determinism and streaming
@@ -4070,12 +4360,23 @@ play, not only decorate it.
     vegetation takes its movement and visibility rules from content properties,
     not its name or appearance.
   - **Placement:** authored sites default to light growth so places stay legible
-    and paths stay clear. Landscape content selects region edges and orders overlapping
-    cover. A later qualifying region wins even with lower density, so land use can
-    clear woodland and the open-ground floor. Units contribute exclusions rather
-    than generating or deleting their own trees. See
-    `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`.
-    Holdout's agricultural ground is meadow or fallow pasture, not crop rows:
+    and paths stay clear. Cover comes from drawn regions, from rules read off the
+    relief, or both, and one owner evaluates them, so trees, both maps and the
+    anchors' woodland check agree. Landscape content selects region edges and orders
+    overlapping cover. A later qualifying region wins even with lower density, so
+    land use can clear woodland and the open-ground floor, and a region wins over the
+    relief's class, so a drawn place keeps its cover among the rules around it.
+    Units contribute exclusions rather than generating or deleting their own trees.
+  - **Cover from the relief:** a drawn woodland wins over the class the relief
+    gives, so an author can still place a wood where a site's story needs one. Rules
+    take the first that holds, so content says which ground claims a point first
+    without keeping bands apart. They read the relief's own profile, not the built
+    ground, so a class depends only on the seed, the relief and content, never on
+    ground noise, lots or the order chunks generate in. Each two-class rule splits
+    by a field of its own, so retuning one rule moves no other. See
+    `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`, and
+    `packages/engine/src/core/schema/layouts.ts`, `CoverSchema`.
+    Holdout's agricultural ground is pasture or fallow, not crop rows:
     cultivation is outside its scope, not prohibited for later farming packs or scenarios.
   - **Noise:** pushing through a bush admits positioned rustle and hearing
     together through F4, on entry and a moving cooldown, faster/louder when
@@ -4183,17 +4484,16 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   through its phases over about a month of game days. On a clear night near
   full moon you can see shapes and find your way outdoors without a light; on
   a new moon, or when it's overcast, you can't. Clouds hide the moon and stars.
-- **Voxel light**: light spread through the block grid, so that inside buildings
-  it's pitch black at night and dim by day, lit only by what comes in through
-  doors and windows. Only diffuse sky light goes through the grid
-  (`packages/presentation/src/render/skylight.ts`, `Skylight`). The sun and the carried beam are lit
-  on their own, and carried or dropped sources are the pool's shadowless point
-  lights (`packages/presentation/src/render/lightPool.ts`, `LightPool`; see "Light"). The actor's
-  hands receive world lighting rather than a camera-specific lighting copy, so
-  they must not glow in enclosed dark spaces; see `packages/presentation/src/render/skylight.ts`,
-  `Skylight`, and `packages/presentation/src/render/playerFigure.ts`, `PlayerMeshes`. Light from torches, lamps and hot
-  zombies through the grid is planned for Slice 4a, with
-  the interior light "Light" describes.
+- **Voxel light**: inside buildings it's pitch black at night and dim by day,
+  lit only by what comes in through doors and windows, so carried light is
+  worth having. Only diffuse sky light spreads through the block grid; see
+  `packages/presentation/src/render/skylight.ts`, `Skylight`. Every other
+  source is lit on its own and kept out of walls for the reasons in
+  `DESIGN.md`, "Light"; see `packages/presentation/src/render/lightPool.ts`,
+  `LightPool`, and `packages/presentation/src/render/shadows.ts`, `Shadows`.
+  The actor's hands receive world lighting rather than a camera-specific
+  lighting copy, so they must not glow in enclosed dark spaces; see
+  `packages/presentation/src/render/playerFigure.ts`, `PlayerMeshes`.
 - **Far terrain:** chunks beyond the near radius switch to low-detail meshes.
   The targets are 128 m near detail and 512 m or more of far terrain; to be
   measured.
@@ -4204,12 +4504,11 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   `MobActorMeshes.syncActor`, `test/runnerRenderContinuity.test.ts`,
   `runEngagement`, and `test/mobActors.test.ts`, `MobActorMeshes`.
 - **Far zombie bodies draw at full detail:** a coarser mesh for distant bodies
-  cut submitted geometry but showed no repeatable whole-frame GPU saving, at two
-  crowd sizes under fixed and adaptive render scale (closed branch
-  `deadvox/far-actor-lod`). Any later coarse path keeps the full skeleton, parts
-  and joint contacts, so severing and stump gore work at any distance, and
-  crawlers keep full detail. Revisit when a frame profile shows far-body cost
-  (#1273).
+  cut submitted geometry but showed no repeatable whole-frame GPU saving, measured
+  at two crowd sizes under fixed and adaptive render scale. Any later coarse path
+  keeps the full skeleton, parts and joint contacts, so severing and stump gore
+  work at any distance, and crawlers keep full detail. Revisit when a frame
+  profile shows far-body cost (#1273).
 - **Sun shadows:** Favor a stable edge near the player over sharp shadows far
   beyond them. The remaining jaggedness is accepted; do not pursue further
   refinement without a new decision. See `packages/presentation/src/render/shadows.ts`,
@@ -4228,17 +4527,20 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   owner rather than building a second sun-only list. See
   `packages/presentation/src/render/flatShadowCasters.ts`, `FlatShadowCasters`.
   Cost profiling must measure CPU service, including culling and draw submission,
-  because the measured frame is CPU-bound rather than waiting for the GPU.
-  Attribution by caster class must not substitute post-cull object submission time
-  for that full cost. In debug, measure each class with a scratch redraw after
-  the real sun refresh, using the same draw path and a sun-light copy with its
-  own map. The independent map leaves the real shadows untouched, while each
-  sample pays three's culling, matrix, geometry and depth-material cost. One run
-  measures every class without hiding any shadows or depending on traversal
-  order. These are independent diagnostic redraws, not additive shares of the
-  real draw's time. See `packages/presentation/src/render/shadows.ts`,
-  `Shadows.drawSunScratch`, and
-  `packages/presentation/src/render/shadowCasterClasses.ts`, `SUN_CASTER_CLASSES`.
+  because a CPU-bound frame cannot be explained by post-cull submission time alone.
+  Scratch measurement is explicitly requested, never implied by attaching a debug
+  observer: the extra redraws otherwise make ordinary debug play slower than real
+  play. The recorder owns the request so diagnostics and measurement callers cannot
+  disagree. The switch belongs beside the readout's numbers and JSON export buttons,
+  because that readout is the consumer of the measurement. It is a plain readout
+  button, not an engine input action: a renderer measurement switch needs no default
+  key or place in the shared action catalogue. One scratch redraw per class measures
+  every class without hiding shadows
+  or depending on traversal order. Independent maps preserve the real shadows; the
+  samples are independent diagnostic redraws, not additive shares of the real draw's
+  time. See
+  `src/debug/shadowRedraws.ts`, `ShadowRedrawRecorder`, and
+  `packages/presentation/src/render/shadows.ts`, `Shadows.drawSunScratch`.
   The sun map is not split into a static-caster copy plus moving casters
   redrawn each frame. A split can only save the static casters' share of the
   real refresh, and the real refresh is cheap. The casters identified as static

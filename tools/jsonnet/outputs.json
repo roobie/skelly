@@ -37,6 +37,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.actors/enemies.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.actors/enemy-strikes.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.actors/enemy-strikes.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.actors/figures-actors.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.actors/figures-actors.json"
     },
@@ -433,6 +437,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-plot-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.town-house-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.town-house-look/layouts.json"
     },
@@ -491,6 +507,18 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.village-shop-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.village-shop-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.cabins/layouts-cabins.jsonnet",
@@ -555,6 +583,14 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/vehicles.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/vehicles.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.floodlights-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.floodlights-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.floodlights-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.floodlights-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.forest/pack/manifest.jsonnet",
@@ -633,6 +669,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.wreck-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.condition-look/condition-look.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.condition-look/condition-look.json"
     },
@@ -649,6 +697,26 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.debug/pack/manifest.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.destinations-look/destinations-look.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.destinations-look/destinations-look.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.destinations-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.destinations-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.holding-pen-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.holding-pen-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.holding-pen-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.holding-pen-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.holding-pen-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.holding-pen-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.hum-look/pack/manifest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.hum-look/pack/manifest.json"
     },
@@ -661,8 +729,40 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.hum-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.map-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.map-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.map-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.map-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.military-complex-look/military-complex-look.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.military-complex-look/military-complex-look.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.military-complex-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.military-complex-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.overlook-look/overlook-look.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.overlook-look/overlook-look.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.overlook-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.overlook-look/pack/manifest.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.play/pack/manifest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.play/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.research-campus-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.research-campus-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.research-campus-look/research-campus-look.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.research-campus-look/research-campus-look.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.restoration-look/pack/manifest.jsonnet",
@@ -689,6 +789,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.restoration/restoration.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.roads-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.roads-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.roads-look/roads-look.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.roads-look/roads-look.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.stores-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.stores-look/layouts.json"
     },
@@ -699,6 +807,14 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.stores-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.stores-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout.jsonnet",
@@ -719,6 +835,14 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.hunting-cabins/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.hunting-cabins/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/content.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/content.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/pack/manifest.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.lock-test/item-economy.jsonnet",
@@ -749,12 +873,60 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.lone-house/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-dead-world/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-dead-world/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-dead-world/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-dead-world/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-template/pack/manifest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-template/pack/manifest.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-template/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-template/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-name/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-name/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-name/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-name/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/templates.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.not-placed-look/not-placed-look.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.not-placed-look/not-placed-look.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.not-placed-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.not-placed-look/pack/manifest.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.playtest.debug/catalogue.jsonnet",
@@ -807,6 +979,50 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.playtest/templates-playtest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.playtest/templates-playtest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.power-cable-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.power-cable-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.power-cable-look/running-plant.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.power-cable-look/running-plant.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.power-cable-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.power-cable-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.power-controls-look/load-bank.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.power-controls-look/load-bank.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.power-controls-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.power-controls-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.power-controls-look/running-plant.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.power-controls-look/running-plant.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.power-controls-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.power-controls-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/templates.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/templates.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.roads-look/pack/manifest.jsonnet",
@@ -883,6 +1099,14 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.all-known-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.all-known-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.anti-materiel-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.anti-materiel-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.anti-materiel-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.anti-materiel-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.bag-of-holding-look/pack/manifest.jsonnet",
@@ -1097,6 +1321,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.cell-repair-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.controls-look/pack/manifest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.controls-look/pack/manifest.json"
     },
@@ -1185,6 +1421,34 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.dressed-corpses-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.enemy-hits-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.enemy-hits-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.enemy-hits-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.enemy-hits-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.enemy-hits-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.enemy-hits-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-look/content.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-look/content.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-worn-look/content.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-worn-look/content.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-worn-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-worn-look/pack/manifest.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fall-drop-look/furniture.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fall-drop-look/furniture.json"
     },
@@ -1219,6 +1483,18 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.finishes/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.finishes/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fire-engine-kit-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fire-engine-kit-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fire-engine-kit-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fire-engine-kit-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fire-engine-kit-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fire-engine-kit-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fire-look/layouts.jsonnet",
@@ -1271,6 +1547,18 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-push-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-push-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-shove-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-shove-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-shove-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-shove-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-shove-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-shove-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.holdout-workshop-support-look/layouts.jsonnet",
@@ -1413,6 +1701,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.light-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.light-loop-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.light-loop-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.light-loop-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.light-loop-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.light-loop-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.light-loop-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lit-window-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lit-window-look/layouts.json"
     },
@@ -1435,6 +1735,18 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.look-hint/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.look-hint/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.movement-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.movement-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.movement-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.movement-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.movement-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.movement-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.outfit-look/layouts.jsonnet",
@@ -1493,6 +1805,26 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.plant-instruments-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.player-body-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.player-body-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.player-body-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.player-body-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.post-off-look/look.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.post-off-look/look.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.post-off-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.post-off-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.post-off-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.post-off-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.press-check-look/pack/manifest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.press-check-look/pack/manifest.json"
     },
@@ -1537,6 +1869,22 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.rubble-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/bodies.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/bodies.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.severed-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.severed-look/layouts.json"
     },
@@ -1571,6 +1919,26 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.sole-lift-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.sole-lift-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stance-fast-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stance-fast-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stance-fast-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stance-fast-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stance-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stance-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stance-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stance-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stance-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.stance-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.strut-look/layouts.jsonnet",
@@ -1813,6 +2181,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.site-generation/site-generation.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.small-finds/finds.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.small-finds/finds.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.small-finds/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.small-finds/pack/manifest.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.weathering/deadvox-weathering.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.weathering/deadvox-weathering.json"
     },
@@ -1831,6 +2207,22 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.woods/templates.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.woods/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/site-furniture.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/site-furniture.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/site-loot.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/site-loot.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox/pack/manifest.jsonnet",
@@ -2141,7 +2533,7 @@
       "output": "packages/mods/skelly.explosives/pack/manifest.json"
     },
     {
-      "source": "packages/mods/skelly.firearms/assets/manifest.jsonnet",
+      "source": "packages/mods/skelly.firearms/assets/manifest.content.ts",
       "output": "packages/mods/skelly.firearms/assets/manifest.json"
     },
     {
@@ -2189,7 +2581,7 @@
       "output": "packages/mods/skelly.firearms/models-gun-parts.json"
     },
     {
-      "source": "packages/mods/skelly.firearms/pack/manifest.jsonnet",
+      "source": "packages/mods/skelly.firearms/pack/manifest.content.ts",
       "output": "packages/mods/skelly.firearms/pack/manifest.json"
     },
     {

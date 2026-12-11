@@ -28,27 +28,25 @@ export const axlesOf = ({
   return axles.sort((a, b) => b.z - a.z).map((axle) => axle.wheels);
 };
 
-/** No wheel carries less than this fraction of the weight, so a lever rule never unloads a wheel entirely. */
-const MIN_LOAD_SHARE = 0.02;
-
 /**
- * Each wheel's share of the weight, spread evenly and then tilted along each ground axis until the shares balance on the
- * centre of mass, so a spring is as stiff as the load it carries and the springs do not pitch or roll a lopsided car.
+ * The distance from the steered axles to the unsteered ones, each group at the mean of its stations, so a tandem rear
+ * turns about its middle. A build with only steered or only unsteered wheels has no such pair, so it falls back to the
+ * span of its end axles, which is zero for a build on one axle or none.
  */
-export const staticLoadShares = (
-  axles: readonly (readonly [number, number, number])[],
-  centreOfMass: readonly [number, number, number],
-): number[] => {
-  const count = axles.length;
-  const tilt = (axis: 0 | 2): number[] => {
-    const mean = axles.reduce((sum, axle) => sum + axle[axis], 0) / count;
-    const spread = axles.reduce((sum, axle) => sum + (axle[axis] - mean) ** 2, 0);
-    const lever = spread > 0 ? (centreOfMass[axis] - mean) / spread : 0;
-    return axles.map((axle) => lever * (axle[axis] - mean));
-  };
-  const alongX = tilt(0);
-  const alongZ = tilt(2);
-  const shares = axles.map((_, index) => Math.max(MIN_LOAD_SHARE, 1 / count + alongX[index]! + alongZ[index]!));
-  const total = shares.reduce((sum, share) => sum + share, 0);
-  return shares.map((share) => share / total);
+export const wheelbaseOf = ({
+  wheels,
+}: {
+  readonly wheels: readonly { readonly axle: readonly number[]; readonly steered: boolean }[];
+}): number => {
+  const stations = axlesOf({ wheels }).map((axle) => ({
+    z: wheels[axle[0]!]!.axle[2] ?? 0,
+    steered: axle.some((index) => wheels[index]!.steered),
+  }));
+  const meanOf = (group: readonly { z: number }[]): number => group.reduce((sum, { z }) => sum + z, 0) / group.length;
+  const steered = stations.filter((station) => station.steered);
+  const unsteered = stations.filter((station) => !station.steered);
+  if (steered.length > 0 && unsteered.length > 0) {
+    return Math.abs(meanOf(steered) - meanOf(unsteered));
+  }
+  return stations.length > 0 ? stations[0]!.z - stations.at(-1)!.z : 0;
 };

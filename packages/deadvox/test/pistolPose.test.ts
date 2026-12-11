@@ -31,7 +31,7 @@ import type { HeldPresentation } from '@skelly/presentation/internal/render/held
 import { createHeldViews } from '@skelly/presentation/internal/render/heldViews.ts';
 import { heldModelFrame, indexModelMaterials, prepareModel } from '@skelly/presentation/internal/render/models.ts';
 import { HeldItems, type ModelLibrary, PlayerMeshes } from '@skelly/presentation/render';
-import { type Object3D, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, type Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -104,7 +104,7 @@ it('brings the aimed pistol sight to the dominant eye on the dominant side of th
       const fromEye = (side: 'right' | 'left') => Math.hypot(...sight.map((v, axis) => v - pose.eyes[side][axis]!));
       expect(fromEye(handedness)).toBeLessThan(fromEye(off));
       expect((pose.eye[0] + sight[0]) * outward).toBeGreaterThan(0);
-      expect(adsCameraEye({ figure, pose, ads, pitch }).eye[0] * outward).toBeGreaterThan(0);
+      expect(adsCameraEye({ figure, pose, ads }).eye[0] * outward).toBeGreaterThan(0);
     }
   }
 });
@@ -171,7 +171,7 @@ it('keeps pistol palms attached to their held and moving slide contacts without 
         const anchor = state.gripAnchors.get(side)!;
         if (progress === 0) {
           const elbow = rig.elbow.getWorldPosition(new Vector3());
-          const wrist = rig.elbow.localToWorld(new Vector3(0, -rig.foreLength, 0));
+          const wrist = rig.elbow.localToWorld(rig.foreSegment.clone());
           expect(elbow.y, `${side} hip elbow stays below the shoulder`).toBeLessThan(
             rig.shoulder.getWorldPosition(new Vector3()).y,
           );
@@ -184,7 +184,7 @@ it('keeps pistol palms attached to their held and moving slide contacts without 
         const palm = new Vector3(0, 0, 1).transformDirection(rig.hand.matrixWorld);
         expect(curled.dot(straight), `${side} fingers curl past the front strap`).toBeLessThanOrEqual(0);
         expect(curled.dot(palm), `${side} fingers turn toward the grip`).toBeGreaterThan(0);
-        expect(knuckles.y, `${side} knuckles wrap the grip below the trigger guard`).toBeLessThan(model.grip!.at[1]);
+        expect(knuckles.y, `${side} knuckles wrap the grip below the slide`).toBeLessThan(model.grip!.at[1]);
         expect(
           rig.hand.getWorldPosition(new Vector3()).distanceTo(anchor.getWorldPosition(new Vector3())),
         ).toBeLessThan(1e-6);
@@ -220,6 +220,54 @@ it('keeps pistol palms attached to their held and moving slide contacts without 
       expect(support.hand.getWorldPosition(new Vector3()).distanceTo(target)).toBeLessThan(1e-6);
       expect(support.shoulder.scale.y).toBeLessThanOrEqual(1 + 1e-6);
       expect(support.elbow.scale.y).toBeLessThanOrEqual(1 + 1e-6);
+    }
+  } finally {
+    view.dispose();
+  }
+});
+
+/** How high a world box's highest corner stands in `frame`. */
+const highestIn = (frame: Object3D, box: Box3): number =>
+  Math.max(
+    ...[0, 1, 2, 3, 4, 5, 6, 7].map(
+      (corner) =>
+        frame.worldToLocal(
+          new Vector3(
+            corner & 1 ? box.max.x : box.min.x,
+            corner & 2 ? box.max.y : box.min.y,
+            corner & 4 ? box.max.z : box.min.z,
+          ),
+        ).y,
+    ),
+  );
+
+// The grip anchor stands where the grip meets the slide's underside, so every digit below it keeps out of the slide.
+it('keeps every finger and thumb of both pistol hands out of the slide, below the grip anchor', async () => {
+  const { figure, model, gun, view } = await pistolFixture();
+  const digits = new Set([...figure.armRig.fingers.parts, ...figure.armRig.thumb.parts]);
+  try {
+    for (const aimingDownSights of [false, true]) {
+      view.update(new PerspectiveCamera(), undefined, 0, {
+        firearms: [],
+        readiness: { uid: gun.uid, progress: 1, aimingDownSights },
+      });
+      const state = heldState(view) as { armRigs: Map<string, ArmRig>; heldByHand: Map<string, Object3D> };
+      const gunFrame = heldModelFrame(state.heldByHand.get('right')!.children[0]!);
+      expect(state.armRigs.size).toBe(2);
+      let checked = 0;
+      for (const [side, rig] of state.armRigs) {
+        rig.hand.traverse((node) => {
+          if (!digits.has(node.userData.part)) {
+            return;
+          }
+          checked += 1;
+          expect(
+            highestIn(gunFrame, new Box3().setFromObject(node, true)),
+            `${side} ${node.userData.part} ADS=${aimingDownSights} below the slide`,
+          ).toBeLessThan(model.grip!.at[1]);
+        });
+      }
+      expect(checked, 'every digit of both hands is checked').toBe(2 * digits.size);
     }
   } finally {
     view.dispose();
@@ -318,7 +366,7 @@ it('keeps pistol grip contacts within fixed arm reach through the look bounds st
             aimFrame: NEUTRAL_AIM,
             loweredPitchRadians: 0,
             stockSeat: bodyPose.stockSeats.right,
-            seatFrame: playerHeldSeatFrame(bodyPose, pitch),
+            seatFrame: playerHeldSeatFrame(bodyPose),
             adsEyes: bodyPose.eyes,
           });
           const gltfScene = source.heldByHand.get('right')!.children[0]!.children[0]!.children[0]!;

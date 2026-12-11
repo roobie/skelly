@@ -1,7 +1,7 @@
 import type { MoveStart } from '@skelly/engine/internal/core/handling.ts';
-import { vehicleCells } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { caseLandingCue, handlingMoveCompleteCue } from '@skelly/engine/sound';
+import { VehicleOccupancy } from '@skelly/engine/vehicles';
 import { World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistryWith } from './baseRegistry.ts';
@@ -162,13 +162,13 @@ describe('pile drop receiver sounds', () => {
 
   it('uses the first authored receiving vehicle part in a shared air cell', () => {
     const f = fixture();
-    f.inventory.registerVehicle({
+    const id = f.inventory.registerVehicle({
       blueprint: 'fixture_car',
       placementKey: 'fixture-car',
       origin: [0, 10, 0],
       facing: 'n',
     });
-    const cells = [...vehicleCells(f.registry, f.inventory.vehicles, 1)];
+    const cells = VehicleOccupancy.of(f.registry, f.inventory.vehicles, 1).cellsOf(id);
     expect(cells.length).toBeGreaterThan(0);
     const cell = cells.reduce((top, candidate) => (candidate[1] > top[1] ? candidate : top));
     expect(f.cue([cell[0], cell[1] + 1, cell[2]])?.event).toBe(f.events[3]);

@@ -26,7 +26,7 @@ import { alwaysRunsAt1x, isStrikeJob, validateLongJob } from './longAction.ts';
 import { MELEE_MOTIONS } from './meleeMotion.ts';
 import { MELEE_PROFILES } from './meleePose.ts';
 import type { PlayerCombatState } from './playerCombat.ts';
-import { PLAYER_STANCES } from './playerStance.ts';
+import { nextStance, PLAYER_STANCES } from './playerStance.ts';
 import { memberKeysMatch } from './savedParticipation.ts';
 import type { SaveSnapshot } from './saveState.ts';
 import { assertScenarioRun } from './scenarioRun.ts';
@@ -98,10 +98,13 @@ export interface EncodeSaveOptions {
   /** Git revision is diagnostic metadata only and is not part of the compatibility digest. */
   buildRevision?: string;
   worldOptions: SaveWorldOptions;
+  /** Storage supplies Unix-epoch real milliseconds; replay and synthetic encodes use the epoch to stay deterministic. */
+  savedAtRealMs?: number;
   maxPayloadBytes?: number;
 }
 
 export interface DecodeSaveOptions {
+  addressedWorld?: string;
   /** Omit in the built game to compare against its injected simulation fingerprint and pack identities. */
   version?: SaveVersionComponents;
   /** Running revision is shown in refusal messages but never gates compatibility. */
@@ -116,6 +119,7 @@ export interface DecodedSave {
   versionIdentity: SaveVersionIdentity;
   generation: number;
   worldOptions: SaveWorldIdentity;
+  savedAtRealMs: number;
 }
 
 interface EncodedChunk extends SavedChunk {
@@ -134,8 +138,10 @@ interface Region {
 }
 
 interface WirePayload {
+  savedAtRealMs: number;
   world: {
     id: string;
+    name?: string;
     options: SaveWorldIdentity;
     power?: SaveSnapshot['world']['power'];
     regions: Record<string, Region>;
@@ -150,6 +156,7 @@ interface WirePayload {
     };
     vehiclesNextId: number;
     vehiclesEnded: string[];
+    vehiclesUnsettled: number[];
     blockEntitiesNextUid: number;
     spawned: string[];
     actorSpawnEligibility: SaveSnapshot['world']['actorSpawnEligibility'];
@@ -158,6 +165,7 @@ interface WirePayload {
     fire: SaveSnapshot['world']['fire'];
     rubble: SaveSnapshot['world']['rubble'];
     support: SaveSnapshot['world']['support'];
+    dug: SaveSnapshot['world']['dug'];
   };
   character: {
     id: string;
@@ -187,7 +195,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 82;
+export const SAVE_SCHEMA_VERSION = 93;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -271,9 +279,10 @@ const progression = obj({
   attributes: record(positive),
   skills: record(skillLevel),
   practice: record(nonNegative),
+  waitingPractice: record(arr(obj({ tier: skillLevel, amount: nonNegative }))),
   learnedRecipes: arr(str({ nonEmpty: true })),
   abilities: record(obj({ level: nonNegativeInt, practice: nonNegative })),
-  pools: record(obj({ amount: nonNegative })),
+  pools: record(obj({ amount: nonNegative, depletionDelayRemainingSimSeconds: nonNegative })),
 });
 const vec3 = tuple(finite, finite, finite);
 const acidGlob = obj({
@@ -340,8 +349,6 @@ const needs = obj({
   calories: num({ min: 0, max: 100 }),
   hydration: num({ min: 0, max: 100 }),
   fatigue: nonNegative,
-  stamina: num({ min: 0, max: 100 }),
-  staminaRegenDelayRemainingSimSeconds: nonNegative,
 });
 const bodyRegionDamage = obj({
   head: num({ min: 0, max: 100 }),
@@ -391,6 +398,7 @@ const clock = obj({
 });
 const simulationFields = {
   time: nonNegative,
+  enteredAt: nonNegative,
   scheduler,
   needs,
   body: bodyState,
@@ -501,6 +509,7 @@ itemSchema = obj({
       roundType: opt(str({ id: true })),
       tube: opt(arr(str({ id: true }))),
       actionOpen: opt(bool),
+      portCoverOpen: opt(bool),
       hammerDown: opt(bool),
       retainedRoundType: opt(str({ id: true })),
       landings: opt(
@@ -637,6 +646,29 @@ const targetStateSchema = obj({
 });
 const inventoryCore = obj({
   nextItemUid: positiveInt,
+  nextDeadBodyId: positiveInt,
+  deadBodyOrigins: arr(obj({ pos: vec3, id: positiveInt })),
+  deadBodies: arr(
+    obj({
+      id: positiveInt,
+      rotAtSimTimestamp: nonNegative,
+      look: union(
+        obj({ actor: str({ id: true }), figureSeed: safeInt }),
+        obj({ figure: str({ id: true }), type: str({ id: true }) }),
+      ),
+      pos: vec3,
+      facing: vec3,
+      wounds: record(nonNegative),
+      severed: arr(str({ nonEmpty: true })),
+      carved: arr(nonNegativeInt),
+      searched: bool,
+      worn: record(
+        lazy(() => itemSchema),
+        str({ id: true }),
+      ),
+      carry: arr(lazy(() => itemSchema)),
+    }),
+  ),
   hands: obj({ right: opt(lazy(() => itemSchema)), left: opt(lazy(() => itemSchema)) }),
   worn: record(
     lazy(() => itemSchema),
@@ -673,21 +705,17 @@ const blockEntitySchema = obj({
   bar: opt(obj({ side: enumeration(['front', 'back']), item: str({ id: true }) })),
   boarding: opt(obj({ side: enumeration(['front', 'back']), type: str({ id: true }), open: opt(enumeration([true])) })),
   pockets: opt(arr(arr(pocketEntrySchema))),
-  worn: opt(
-    record(
-      lazy(() => itemSchema),
-      str({ id: true }),
-    ),
-  ),
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
+  cables: opt(arr(obj({ item: lazy(() => itemSchema), to: opt(safeInt) }))),
 });
 const vehiclePlacementFields = {
   id: str({ id: true }),
   at: vec3,
   mirror: opt(enumeration([true])),
   supportedBy: arr(str({ id: true })),
+  drive: opt(obj({ from: str({ id: true }), output: opt(str({ id: true })) })),
   service: opt(
     obj({
       mount: str({ id: true }),
@@ -710,6 +738,7 @@ const vehiclesStateSchema = obj({
   nextId: positiveInt,
   instances: arr(obj({ id: positiveInt, vehicle: vehicleSchema })),
   ended: arr(str({ nonEmpty: true })),
+  unsettled: arr(positiveInt),
 });
 const pileSchema = obj({ pos: tuple(safeInt, safeInt, safeInt), items: placedGrid });
 const entitiesState = obj({ nextUid: positiveInt, seed: opt(safeInt), entities: arr(blockEntitySchema) });
@@ -799,9 +828,9 @@ const horde = obj({
   mode: enumeration(HORDE_MODES),
   roamTimer: nonNegative,
   riledUntilSimSeconds: opt(nonNegative),
-  heard: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
+  followed: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
   approach: opt(obj({ closestMetres: nonNegative, stalledSimSeconds: nonNegative, resistedSimSeconds: nonNegative })),
-  habituated: arr(obj({ source: str({ nonEmpty: true }), soundedAt: finite })),
+  habituated: arr(obj({ source: str({ nonEmpty: true }), presentAt: finite })),
   lastNoiseId: nonNegativeInt,
   rng: tuple(safeInt, safeInt, safeInt, safeInt),
 });
@@ -900,6 +929,16 @@ const playerState = obj({
   pitch: finite,
   walk: bool,
   stance: enumeration(PLAYER_STANCES),
+  stanceTransition: nullable(
+    obj({
+      from: enumeration(PLAYER_STANCES),
+      to: enumeration(PLAYER_STANCES),
+      progress: num({ min: 0, max: 1 }),
+      durationSimSeconds: nonNegative,
+      pending: nullable(enumeration(['crouch', 'prone'])),
+      phase: enumeration(['outbound', 'returning']),
+    }),
+  ),
   sprinting: bool,
   firearmReadyWalking: bool,
   snipingAdsUid: opt(positiveInt),
@@ -1028,7 +1067,6 @@ const powerState = obj({
       restartBlocked: bool,
     }),
   ),
-  links: arr(obj({ from: str({ nonEmpty: true }), to: str({ nonEmpty: true }), itemUid: positiveInt })),
 });
 
 const blockDamageSchema = obj({
@@ -1052,6 +1090,8 @@ const supportSchema = obj({
   lost: arr(tuple(safeInt, safeInt, safeInt)),
 });
 
+const dugSchema = arr(tuple(safeInt, safeInt, safeInt));
+
 const spawnTime = union(enumeration(SPAWN_TIME_NAMES), nonNegative);
 const actorSpawnEligibility = obj({
   members: arr(str({ nonEmpty: true })),
@@ -1071,8 +1111,10 @@ const actorSpawnEligibility = obj({
 });
 
 const wirePayloadSchema = obj({
+  savedAtRealMs: nonNegativeInt,
   world: obj({
     id: str({ nonEmpty: true }),
+    name: opt(str()),
     options: worldIdentitySchema,
     power: opt(powerState),
     regions: record(
@@ -1105,6 +1147,7 @@ const wirePayloadSchema = obj({
     }),
     vehiclesNextId: positiveInt,
     vehiclesEnded: arr(str({ nonEmpty: true })),
+    vehiclesUnsettled: arr(positiveInt),
     blockEntitiesNextUid: positiveInt,
     spawned: arr(str({ nonEmpty: true })),
     actorSpawnEligibility,
@@ -1113,6 +1156,7 @@ const wirePayloadSchema = obj({
     fire: fireSchema,
     rubble: rubbleSchema,
     support: supportSchema,
+    dug: dugSchema,
   }),
   character: obj({
     id: str({ nonEmpty: true }),
@@ -1480,7 +1524,7 @@ function parseRegionKey(key: string): [number, number] {
   return [x, z];
 }
 
-function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions): WirePayload {
+function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions, savedAtRealMs: number): WirePayload {
   const regionChunks = WORLD_REGION_METRES / (CHUNK * worldOptions.blockSize);
   if (!Number.isSafeInteger(regionChunks) || regionChunks <= 0) {
     throw new Error('World block size does not map chunks to 512 m regions');
@@ -1549,8 +1593,10 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions)
     });
   });
   const wire: WirePayload = {
+    savedAtRealMs,
     world: {
       id: snapshot.world.id,
+      ...(snapshot.world.name === undefined ? {} : { name: snapshot.world.name }),
       ...(snapshot.world.power ? { power: structuredClone(snapshot.world.power) } : {}),
       options: {
         ...worldOptions,
@@ -1569,6 +1615,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions)
       },
       vehiclesNextId: snapshot.world.vehicles.nextId,
       vehiclesEnded: [...snapshot.world.vehicles.ended],
+      vehiclesUnsettled: [...snapshot.world.vehicles.unsettled],
       blockEntitiesNextUid: savedInventory.entities.nextUid,
       spawned: [...snapshot.world.spawned],
       actorSpawnEligibility: structuredClone(snapshot.world.actorSpawnEligibility),
@@ -1577,12 +1624,14 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions)
       fire: structuredClone(snapshot.world.fire),
       rubble: structuredClone(snapshot.world.rubble),
       support: structuredClone(snapshot.world.support),
+      dug: structuredClone(snapshot.world.dug),
     },
     character: {
       id: snapshot.character.id,
       progression: snapshot.character.progression,
       simulation: {
         time: snapshot.character.simulation.time,
+        enteredAt: snapshot.character.simulation.enteredAt,
         scheduler: snapshot.character.simulation.scheduler,
         needs: snapshot.character.simulation.needs,
         body: snapshot.character.simulation.body,
@@ -1597,6 +1646,9 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions)
       aim: snapshot.character.aim,
       inventory: {
         nextItemUid: savedInventory.nextItemUid,
+        nextDeadBodyId: savedInventory.nextDeadBodyId,
+        deadBodies: savedInventory.deadBodies,
+        deadBodyOrigins: savedInventory.deadBodyOrigins,
         hands: savedInventory.hands,
         worn: savedInventory.worn,
         looted: savedInventory.looted,
@@ -1639,6 +1691,7 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
   const snapshot: SaveSnapshot = {
     world: {
       id: wire.world.id,
+      ...(wire.world.name === undefined ? {} : { name: wire.world.name }),
       ...(wire.world.power ? { power: structuredClone(wire.world.power) } : {}),
       columns,
       vehicles: {
@@ -1647,6 +1700,7 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
           ({ order: _order, ...entry }) => entry,
         ),
         ended: [...wire.world.vehiclesEnded],
+        unsettled: [...wire.world.vehiclesUnsettled],
       },
       actors: { ...wire.world.actorSystem, actors: ordered(actors).map(({ order: _order, ...entry }) => entry) },
       spawned: [...wire.world.spawned],
@@ -1656,6 +1710,7 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
       fire: structuredClone(wire.world.fire),
       rubble: structuredClone(wire.world.rubble),
       support: structuredClone(wire.world.support),
+      dug: structuredClone(wire.world.dug),
     },
     character: {
       ...wire.character,
@@ -1885,6 +1940,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
     spawnKeys.add(key);
   }
   const snapshot = restoreWirePayload(wire);
+  assertStanceTransition(snapshot);
   const spawner = new ActorSpawner();
   spawner.restoreState(snapshot.world.spawned);
   spawner.restoreEligibility(snapshot.world.actorSpawnEligibility, (id) => !lookup || lookup('actor', id));
@@ -2153,6 +2209,9 @@ function validateProgressionReferences(
   for (const skill of Object.keys(saved.skills)) {
     check('skill', skill, `character.progression.skills.${skill}`);
   }
+  for (const skill of Object.keys(saved.waitingPractice)) {
+    check('skill', skill, `character.progression.waitingPractice.${skill}`);
+  }
   for (const skill of Object.keys(saved.practice)) {
     check('skill', skill, `character.progression.practice.${skill}`);
   }
@@ -2204,6 +2263,14 @@ function validateActorEquipmentReferences(
       check('outfitMix', spawn.outfitMix, `world.actorSpawnEligibility.instances[${index}].spawn.outfitMix`);
     }
   }
+  for (const deadRecord of snapshot.character.inventory.deadBodies) {
+    check(
+      'actor' in deadRecord.look ? 'actor' : 'furniture',
+      'actor' in deadRecord.look ? deadRecord.look.actor : deadRecord.look.type,
+      `inventory.deadBodies.${deadRecord.id}.look`,
+    );
+    validateWornReferences(deadRecord.worn, lookup, `inventory.deadBodies.${deadRecord.id}.worn`);
+  }
   for (const [index, savedActor] of snapshot.world.actors.actors.entries()) {
     if (savedActor.actor.outfit !== undefined) {
       check('actorOutfit', savedActor.actor.outfit, `world.actors[${index}].outfit`);
@@ -2245,7 +2312,6 @@ function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLo
   }
   for (const [ei, entity] of snapshot.character.inventory.entities.entities.entries()) {
     check('furniture', entity.type, `character.inventory.entities[${ei}].type`);
-    validateWornReferences(entity.worn ?? {}, lookup, `character.inventory.entities[${ei}].worn`);
   }
   const grabbed = grabbedLadder(snapshot);
   if (grabbed) {
@@ -2299,12 +2365,26 @@ function assertCastState(snapshot: SaveSnapshot): void {
   }
 }
 
+function assertStanceTransition(snapshot: SaveSnapshot): void {
+  const { player } = snapshot.character;
+  const t = player.stanceTransition;
+  if (
+    t &&
+    (t.from !== player.stance ||
+      (nextStance(t.from, 'crouch') !== t.to && nextStance(t.from, 'prone') !== t.to) ||
+      (t.phase === 'returning' && PLAYER_STANCES.indexOf(t.to) >= PLAYER_STANCES.indexOf(t.from)))
+  ) {
+    throw new Error('Invalid stance transition');
+  }
+}
+
 function assertSnapshot(snapshot: SaveSnapshot): void {
   canonicalStringify(snapshot, 'snapshot');
   validateSchema(
     obj({
       world: obj({
         id: str({ nonEmpty: true }),
+        name: opt(str()),
         vehicles: vehiclesStateSchema,
         power: opt(powerState),
         columns: arr(
@@ -2331,6 +2411,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
         fire: fireSchema,
         rubble: rubbleSchema,
         support: supportSchema,
+        dug: dugSchema,
       }),
       character: obj({
         id: str({ nonEmpty: true }),
@@ -2351,6 +2432,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
     snapshot,
     'snapshot',
   );
+  assertStanceTransition(snapshot);
   validateSavedColumns(snapshot.world.columns);
   assertAimState(snapshot.character.aim);
   assertAimWobbleNoiseState(snapshot.character.aim.wobbleNoise);
@@ -2390,10 +2472,10 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
   }
 }
 
-function packPayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions): WirePayload {
+function packPayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions, savedAtRealMs: number): WirePayload {
   assertSnapshot(snapshot);
   validateSchema(worldOptionsSchema, worldOptions, 'worldOptions');
-  const wire = makeWirePayload(snapshot, worldOptions);
+  const wire = makeWirePayload(snapshot, worldOptions, savedAtRealMs);
   return wire;
 }
 
@@ -2416,7 +2498,7 @@ export async function encodeSave(snapshot: SaveSnapshot, options: EncodeSaveOpti
   if (!Number.isSafeInteger(maxPayloadBytes) || maxPayloadBytes < 1) {
     throw new Error('Invalid payload limit');
   }
-  const payload = packPayload(snapshotCopy, worldOptions);
+  const payload = packPayload(snapshotCopy, worldOptions, options.savedAtRealMs ?? 0);
   validateSchema(wirePayloadSchema, payload, 'payload');
   validateWire(payload);
   const payloadBytes = canonicalBytes(payload);
@@ -2535,6 +2617,9 @@ export async function decodeSave(input: Uint8Array | ArrayBuffer, options: Decod
   validateSchema(wirePayloadSchema, payload, 'payload');
   const worldOptions = payload.world.options;
   const snapshot = validateWire(payload, contentLookup);
+  if (options.addressedWorld !== undefined && snapshot.world.id !== options.addressedWorld) {
+    throw new Error('Save payload world does not match its storage address');
+  }
   return {
     snapshot: freezeSnapshot(snapshot),
     versionIdentity: {
@@ -2543,6 +2628,7 @@ export async function decodeSave(input: Uint8Array | ArrayBuffer, options: Decod
       buildRevision: parsed.versionIdentity.buildRevision,
     },
     generation: parsed.generation,
+    savedAtRealMs: payload.savedAtRealMs,
     worldOptions: freezeSnapshot(structuredClone(worldOptions)) as SaveWorldIdentity,
   };
 }

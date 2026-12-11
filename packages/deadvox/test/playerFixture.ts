@@ -4,16 +4,17 @@ import { movementPace as paceWith, steer as steerWith } from '@skelly/engine/int
 import { createPlayerBody as bodyFor, physicsFor as paramsFor } from '@skelly/engine/sim';
 import playerContent from '../../mods/skelly.body/player.json' with { type: 'json' };
 
-export type { StanceToggle } from '@skelly/engine/internal/game/player.ts';
+export type { StanceToggle } from '@skelly/engine/internal/core/playerStance.ts';
 export type { MoveIntent } from '@skelly/engine/sim';
 
 export const PLAYER: PlayerDef = {
   id: 'player',
   capability: 'player',
   halfWidth: 0.3,
-  height: 1.8,
+  height: playerContent.player[0]!.height,
   bodyMassKg: playerContent.player[0]!.bodyMassKg,
-  eye: 1.62,
+  eye: playerContent.player[0]!.eye,
+  chestEyeFraction: playerContent.player[0]!.chestEyeFraction,
   walk: simRate(1.8),
   jog: simRate(4.3),
   sprint: simRate(6.5),
@@ -31,8 +32,13 @@ export const PLAYER: PlayerDef = {
     movementSpeedScale: 0.65,
     wallMarginMetres: 0.02,
   },
-  crouch: { speedMetresPerSimSecond: simRate(1), eyeDropMetres: 0.7, bodyHeightMetres: 1.2 },
-  prone: { speedMetresPerSimSecond: simRate(0.5), eyeDropMetres: 1.3, bodyHeightMetres: 0.6 },
+  stanceChange: {
+    standing: { crouching: simSeconds(0), prone: simSeconds(0) },
+    crouching: { standing: simSeconds(0), prone: simSeconds(0) },
+    prone: { crouching: simSeconds(0) },
+  },
+  crouch: { speedMetresPerSimSecond: simRate(1), bodyHeightMetres: 1.2 },
+  prone: { speedMetresPerSimSecond: simRate(0.5), bodyHeightMetres: 0.6 },
   load: { light: 20_000, heavy: 40_000, slowest: 0.6, handlingScale: 0.5 },
   aim: {
     lookSensitivityRadiansPerPixel: 0.0022,

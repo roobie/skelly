@@ -10,6 +10,12 @@ local responses(blunt, cut, pierce, acid) = {
 };
 
 {
+  pools: [{
+    id: 'stamina', name: 'Stamina', maximum: 100,
+    recovery: { clock: 'sim', perSimSecond: 4 },
+    depletionDelaySimSeconds: 5,
+    conditions: { recovery: [{ input: 'anyCriticalNeed', curve: [{ at: 0, factor: 1 }, { at: 1, factor: 0.5 }] }] },
+  }],
   body: [{
     id: 'player',
     sounds: {
@@ -25,8 +31,8 @@ local responses(blunt, cut, pierce, acid) = {
     infectionChance: 0.5,
     knockoutSimSeconds: 20,
     knockoutRefusal: "I'm out cold",
-    staminaRegenDelaySimSeconds: 5,
-    proneEyeHeightMetres: 0.3,
+    resources: { exertion: 'stamina' },
+    exertion: { sprintPerSimSecond: 5, windedBelow: 10 },
     fragmentRegionHeights: { head: 0.85, torso: 0.45 },
     shockPerDamage: responses(2, 0, 0, 1),
     // Acid eats the outermost worn layer, so clothing is a consumable (`packages/deadvox/docs/acid-zombie.md`).
@@ -141,11 +147,10 @@ local responses(blunt, cut, pierce, acid) = {
     shockRecoveryPerSimSecond: 0.1,
     advancedInfectionHealthLossPerSimSecond: 0.0005,
     needs: {
-      spawn: { calories: 40, hydration: 35, fatigue: 70, stamina: 100 },
+      spawn: { calories: 40, hydration: 35, fatigue: 70 },
       drainPerGameHour: { calories: 3, hydration: 5 },
       costPerStamina: { calories: 0.02, hydration: 0.01, fatigue: 0.02 },
       healthLossPerGameHour: { starving: 4, dehydrated: 8 },
-      stamina: { sprintPerSimSecond: 5, recoverPerSimSecond: 4, wornRecoveryFactor: 0.5, windedBelow: 10 },
       full: { kcal: 2500, ml: 2500 },
       critical: [
         { need: 'calories', below: 10, message: "You're starving" },

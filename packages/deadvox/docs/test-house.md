@@ -5,6 +5,7 @@ read_if:
   - you change parking bays or where the test house places vehicles
   - you change the haven's rooms, landscape, lake or south-facing view
   - you add a feature demonstration near the test-house spawn
+  - you change the stance or movement comparison looks or their normal/debug boundary
   - you change the opt-in ragdoll sample's staging or normal/debug boundary
   - you change the liquid-service demonstration's normal-mode boundary or the authored liquid-recovery look
   - you benchmark the test house at a different block scale
@@ -154,7 +155,7 @@ lighting, refrigeration demand and charging demonstrate ordinary home systems ra
 than privileged test equipment. The generator switch saves fuel; the main breaker
 makes a blackout test possible without pretending solar and storage stop with the
 generator. See `mods/skelly.deadvox.scenario.test-house/templates-test-house.jsonnet`, `templates`, and
-`docs/electricity.md`, "Authored building wiring".
+`docs/electricity.md`, "Wiring".
 
 The showroom pavilion and its slot row belong in normal mode. A look request must work
 in the profile BR plays without debug keys, and a slot holds ordinary furniture that a
@@ -187,6 +188,33 @@ a generator-only fixture would hide their independence. Electrical values belong
 content so balancing the haven does not change its mechanisms. See
 `packages/mods/skelly.electric-power/electric-power-furniture.jsonnet`, `furniture`, and
 `packages/mods/skelly.electric-power/power.jsonnet`, `powerDevices`.
+
+## Stance timing look
+
+The stance looks require explicit debug start selection: prepared skill levels and
+a timing modifier are comparison tools, not ordinary rewards. The faster companion
+feeds the same transition durations rather than replacing them, so the look can
+expose modifier sampling without maintaining a second timing table. Shared authored
+geometry keeps clearance comparisons independent of the selected timing. Closing
+the hatch before asking to stand makes refusal observable without racing a fast
+rise. A press during a switch must still be remembered, independently of clearance
+refusal. The looks inherit baseline timings so clearance checks do not disguise
+ordinary stance speed. See
+`mods/skelly.deadvox.scenario.test-house.stance-look/layouts.jsonnet`, `layouts`;
+`mods/skelly.deadvox.scenario.test-house.stance-look/starts.jsonnet`, `starts`; and
+`mods/skelly.deadvox.scenario.test-house.stance-fast-look/starts.jsonnet`, `starts`.
+
+## Movement comparison look
+
+The movement comparison requires explicit debug start selection because its
+prepared gear and paired actors exist to reveal effect ownership, not to reward
+ordinary play. A fixture-only jump limit makes the reach comparison independent
+of the baseline Athletics tuning. The actor pair uses separate owned attributes
+rather than changing the observer, so faster player gear cannot explain a faster
+zombie. Keep the staged actors separated from the player's runway so they cannot
+turn an obstacle check into combat setup. See
+`mods/skelly.deadvox.scenario.test-house.movement-look/layouts.jsonnet`, `layouts`, and
+`mods/skelly.deadvox.scenario.test-house.movement-look/starts.jsonnet`, `starts`.
 
 ## Showroom
 
@@ -239,6 +267,10 @@ space and drive-out routes clear rather than making the parked vehicle occupy ev
 bay. Bays and parked placements share a content owner so moving a bay moves what stands
 in it. See `mods/skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet`, `bays`.
 
+The drivable six-wheel cargo truck stands in the open beside the garage, since it is too long for a bay, so every
+test-house start can drive one without a fixture. See
+`mods/skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet`, `layouts`.
+
 The vehicle finishes site is a separate fixture, so judging paint, glass and sky reflection
 does not crowd the garage. Its opt-in start mod gives the site a start of its own because
 a start mod must hold exactly one start row, which the amalgam look's mod already uses; open it with
@@ -250,6 +282,16 @@ The tracked fighting vehicle has its own fixture for the same reason, and stands
 is too long for a bay. Open it with
 `?start-mod=skelly.deadvox.scenario.test-house.fighting-vehicle-look#{debug:true}`. See
 `mods/skelly.deadvox.scenario.test-house.fighting-vehicle-look/layouts.jsonnet`, `layouts`.
+
+The fire engine's stowed kit has its own fixture too, the engine parked in the same lot with every locker shutter up so
+the hung tools are in view at spawn. Open it with
+`?start-mod=skelly.deadvox.scenario.test-house.fire-engine-kit-look#{debug:true}`. See
+`mods/skelly.deadvox.scenario.test-house.fire-engine-kit-look/layouts.jsonnet`, `layouts`.
+
+The classic 4×4's spare wheel, stowed in the carrier on its tailgate, has one as well: the 4×4 stands in the same lot
+and the tester spawns behind it, facing the spare, which comes out by hand and goes back. Open it with
+`?start-mod=skelly.deadvox.scenario.test-house.classic-4x4-spare-look#{debug:true}`. See
+`mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/layouts.jsonnet`, `layouts`.
 
 The building and its ordinary furnishings stay in normal mode. Shared house power makes
 its lighting part of the same home, and roof access must not cross a vehicle bay. See
@@ -277,5 +319,5 @@ See `mods/skelly.deadvox.scenario.test-house/templates-test-house.jsonnet`, `tes
 Authored sites use the template block scale; do not retain a code-built house as a
 fallback for other scales. A mixed-scale benchmark plan runs on a generated site such as the
 forest through its start mod, since an authored site requires the authored scale; the launcher picks
-the forest for such a plan. See `src/bench/run.ts`, `benchStartConfig`, `site/launcher.js`, `startSite`,
+the forest for such a plan. See `src/bench/run.ts`, `benchStartConfig`, `site/deadvoxLink.js`, `startSite`,
 and `packages/engine/src/core/authoredSite.ts`, `AuthoredSite`.

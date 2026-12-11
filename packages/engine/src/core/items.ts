@@ -810,9 +810,12 @@ const assertAmmunition = (registry: Registry, type: string, state: FirearmState)
   ) {
     throw new Error('Action-open state needs a bolt firearm');
   }
-  const revolverModel = def.model ? registry.models.get(def.model) : undefined;
-  if (revolverModel?.gun?.revolver) {
-    assertCylinderAmmunition(registry, revolverModel, state);
+  const model = def.model ? registry.models.get(def.model) : undefined;
+  if (state.portCoverOpen && !model?.gun?.portCover) {
+    throw new Error('An open port cover needs a gun model with one');
+  }
+  if (model?.gun?.revolver) {
+    assertCylinderAmmunition(registry, model, state);
     return;
   }
   if (state.cylinder) {
@@ -822,7 +825,7 @@ const assertAmmunition = (registry: Registry, type: string, state: FirearmState)
     assertMagazineFedChamber(registry, type, state);
     return;
   }
-  assertIntegralAmmunition(registry, revolverModel, state);
+  assertIntegralAmmunition(registry, model, state);
 };
 
 export const setInitialCylinder = (

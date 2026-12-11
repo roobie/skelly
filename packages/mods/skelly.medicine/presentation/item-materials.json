@@ -1,44 +1,198 @@
 {
   "assets/models/adhesive_bandages.glb": {
+    "bounds": {
+      "min": [-0.03799999877810478, 0, -0.014000000432133675],
+      "max": [0.03799999877810478, 0.09600000083446503, 0.01600000075995922]
+    },
     "materials": ["paper-white", "plastic-blue", "paint-red", "paperboard-tan", "cloth-white"]
   },
-  "assets/models/alcohol_wipes.glb": { "materials": ["paper-white", "plastic-blue", "plastic-black", "foil-alu"] },
-  "assets/models/anaesthetic_cream.glb": { "materials": ["plastic-white", "plastic-red"] },
+  "assets/models/alcohol_wipes.glb": {
+    "bounds": {
+      "min": [-0.03400000184774399, 0, -0.03400000184774399],
+      "max": [0.03400000184774399, 0.08799999952316284, 0.03400000184774399]
+    },
+    "materials": ["paper-white", "plastic-blue", "plastic-black", "foil-alu"]
+  },
+  "assets/models/anaesthetic_cream.glb": {
+    "bounds": {
+      "min": [-0.06599999964237213, 0, -0.014000000432133675],
+      "max": [0.07000000029802322, 0.026000000536441803, 0.014000000432133675]
+    },
+    "materials": ["plastic-white", "plastic-red"]
+  },
   "assets/models/anesthetic_kit.glb": {
+    "bounds": {
+      "min": [-0.10000000149011612, 0, -0.06800000369548798],
+      "max": [0.10000000149011612, 0.164000004529953, 0.06800000369548798]
+    },
     "materials": ["plastic-white", "plastic-amber", "paper-white", "plastic-yellow", "plastic-blue"]
   },
-  "assets/models/antibiotics.glb": { "materials": ["plastic-white", "plastic-blue"] },
-  "assets/models/antiseptic.glb": { "materials": ["paperboard-brown", "plastic-red", "plastic-white"] },
+  "assets/models/antibiotics.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, 0, -0.019999999552965164],
+      "max": [0.019999999552965164, 0.07999999821186066, 0.019999999552965164]
+    },
+    "materials": ["plastic-white", "plastic-blue"]
+  },
+  "assets/models/antiseptic.glb": {
+    "bounds": {
+      "min": [-0.024000000208616257, 0, -0.024000000208616257],
+      "max": [0.024000000208616257, 0.10000000149011612, 0.024000000208616257]
+    },
+    "materials": ["paperboard-brown", "plastic-red", "plastic-white"]
+  },
   "assets/models/antiseptic_cotton_balls.glb": {
+    "bounds": {
+      "min": [-0.04600000008940697, 0, -0.035999998450279236],
+      "max": [0.04600000008940697, 0.02199999988079071, 0.035999998450279236]
+    },
     "materials": ["plastic-bag", "plastic-blue", "cloth-bright-white", "cloth-cream"]
   },
   "assets/models/antiseptic_powder.glb": {
+    "bounds": {
+      "min": [-0.02199999988079071, 0, -0.02199999988079071],
+      "max": [0.02199999988079071, 0.09200000017881393, 0.02199999988079071]
+    },
     "materials": ["plastic-yellow", "paper-white", "plastic-white", "plastic-black"]
   },
-  "assets/models/antiseptic_rag.glb": { "materials": ["cloth-rag", "cloth-saffron"] },
-  "assets/models/bandage.glb": { "materials": ["plastic-white", "paperboard-tan"] },
+  "assets/models/antiseptic_rag.glb": {
+    "bounds": {
+      "min": [-0.07199999690055847, 0, -0.052000001072883606],
+      "max": [0.07199999690055847, 0.019999999552965164, 0.052000001072883606]
+    },
+    "materials": ["cloth-rag", "cloth-saffron"]
+  },
+  "assets/models/bandage.glb": {
+    "bounds": {
+      "min": [-0.03799999877810478, 0, -0.03799999877810478],
+      "max": [0.06400000303983688, 0.04600000008940697, 0.03799999877810478]
+    },
+    "materials": ["plastic-white", "paperboard-tan"]
+  },
   "assets/models/blood_draw_kit.glb": {
+    "bounds": {
+      "min": [-0.06599999964237213, 0, -0.03999999910593033],
+      "max": [0.06599999964237213, 0.019999999552965164, 0.03999999910593033]
+    },
     "materials": ["paper-white", "plastic-blue", "plastic-frosted", "glass-clear", "plastic-red", "plastic-green"]
   },
-  "assets/models/blotter_heap.glb": { "materials": ["plastic-pink"] },
-  "assets/models/bone_syringe.glb": { "materials": ["bone", "flesh-membrane", "plant-purple", "lacquer-red"] },
-  "assets/models/cannabis_oil.glb": { "materials": ["glass-clear", "fuel-amber", "plastic-black"] },
-  "assets/models/cannabis_shatter.glb": { "materials": ["paper-white", "fuel-amber"] },
-  "assets/models/cannabis_wax.glb": { "materials": ["glass-clear", "plastic-yellow", "plastic-black"] },
-  "assets/models/capsule_heap.glb": { "materials": ["plastic-red", "plastic-white"] },
-  "assets/models/cigar.glb": { "materials": ["leather-brown", "paint-red"] },
-  "assets/models/cigarette.glb": { "materials": ["paper-white", "plastic-red", "plastic-black", "alu-bare"] },
-  "assets/models/codeine.glb": { "materials": ["paperboard-brown", "plastic-blue", "plastic-white"] },
-  "assets/models/condom.glb": { "materials": ["foil-gold", "brass"] },
-  "assets/models/contact_lenses.glb": { "materials": ["plastic-white", "plastic-blue", "plastic-green"] },
-  "assets/models/cotton_ball.glb": { "materials": ["fleece-pale"] },
-  "assets/models/cough_syrup.glb": { "materials": ["fuel-amber", "plastic-white", "plastic-blue"] },
-  "assets/models/crystal_heap.glb": { "materials": ["plastic-frosted"] },
+  "assets/models/blotter_heap.glb": {
+    "bounds": {
+      "min": [-0.012000000104308128, 0, -0.00800000037997961],
+      "max": [0.012000000104308128, 0.004000000189989805, 0.00800000037997961]
+    },
+    "materials": ["plastic-pink"]
+  },
+  "assets/models/bone_syringe.glb": {
+    "bounds": {
+      "min": [-0.01600000075995924, 0, -0.10000000149011612],
+      "max": [0.014000000432133697, 0.026000000536441803, 0.10000000149011612]
+    },
+    "materials": ["bone", "flesh-membrane", "plant-purple", "lacquer-red"]
+  },
+  "assets/models/cannabis_oil.glb": {
+    "bounds": {
+      "min": [-0.008000000379979617, 0.0020000000949949026, -0.05400000140070915],
+      "max": [0.008000000379979616, 0.012000000104308128, 0.03400000184774399]
+    },
+    "materials": ["glass-clear", "fuel-amber", "plastic-black"]
+  },
+  "assets/models/cannabis_shatter.glb": {
+    "bounds": {
+      "min": [-0.035999998450279236, 0, -0.035999998450279236],
+      "max": [0.035999998450279236, 0.004000000189989805, 0.035999998450279236]
+    },
+    "materials": ["paper-white", "fuel-amber"]
+  },
+  "assets/models/cannabis_wax.glb": {
+    "bounds": {
+      "min": [-0.03400000184774399, 0, -0.019999999552965164],
+      "max": [0.03799999877810478, 0.019999999552965164, 0.019999999552965164]
+    },
+    "materials": ["glass-clear", "plastic-yellow", "plastic-black"]
+  },
+  "assets/models/capsule_heap.glb": {
+    "bounds": {
+      "min": [-0.012500000186264515, -1.0803341554677104e-10, -0.012000000104308128],
+      "max": [0.012500000186264515, 0.007000000216066837, 0.012999999336898327]
+    },
+    "materials": ["plastic-red", "plastic-white"]
+  },
+  "assets/models/cigar.glb": {
+    "bounds": {
+      "min": [-0.0099999997764826, 0, -0.07599999755620956],
+      "max": [0.0099999997764826, 0.017999999225139618, 0.07599999755620956]
+    },
+    "materials": ["leather-brown", "paint-red"]
+  },
+  "assets/models/cigarette.glb": {
+    "bounds": {
+      "min": [-0.02800000086426735, 0, -0.012000000104308128],
+      "max": [0.02800000086426735, 0.08799999952316284, 0.012000000104308128]
+    },
+    "materials": ["paper-white", "plastic-red", "plastic-black", "alu-bare"]
+  },
+  "assets/models/codeine.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, 0, -0.019999999552965164],
+      "max": [0.019999999552965164, 0.07999999821186066, 0.019999999552965164]
+    },
+    "materials": ["paperboard-brown", "plastic-blue", "plastic-white"]
+  },
+  "assets/models/condom.glb": {
+    "bounds": {
+      "min": [-0.02800000086426735, 0, -0.02800000086426735],
+      "max": [0.02800000086426735, 0.004000000189989805, 0.02800000086426735]
+    },
+    "materials": ["foil-gold", "brass"]
+  },
+  "assets/models/contact_lenses.glb": {
+    "bounds": {
+      "min": [-0.026000000536441803, 0, -0.012000000104308128],
+      "max": [0.026000000536441803, 0.017999999225139618, 0.012000000104308128]
+    },
+    "materials": ["plastic-white", "plastic-blue", "plastic-green"]
+  },
+  "assets/models/cotton_ball.glb": {
+    "bounds": {
+      "min": [-0.024000000208616257, 0, -0.02199999988079071],
+      "max": [0.03200000151991844, 0.035999998450279236, 0.024000000208616257]
+    },
+    "materials": ["fleece-pale"]
+  },
+  "assets/models/cough_syrup.glb": {
+    "bounds": {
+      "min": [-0.03200000151991844, 0, -0.03200000151991844],
+      "max": [0.03200000151991844, 0.16200000047683716, 0.03200000151991844]
+    },
+    "materials": ["fuel-amber", "plastic-white", "plastic-blue"]
+  },
+  "assets/models/crystal_heap.glb": {
+    "bounds": {
+      "min": [-0.00800000037997961, 0, -0.006000000052154064],
+      "max": [0.012000000104308128, 0.00800000037997961, 0.009999999776482582]
+    },
+    "materials": ["plastic-frosted"]
+  },
   "assets/models/crystal_tonic_vial.glb": {
+    "bounds": {
+      "min": [-0.009999999776482582, 0, -0.009999999776482582],
+      "max": [0.009999999776482582, 0.0560000017285347, 0.009999999776482582]
+    },
     "materials": ["glass-clear", "water", "gem-clear", "plastic-white", "rubber-black", "foil-alu"]
   },
-  "assets/models/curved_needle.glb": { "materials": ["steel-stainless"] },
+  "assets/models/curved_needle.glb": {
+    "bounds": {
+      "min": [-0.02800000086426735, 0, -0.009999999776482582],
+      "max": [0.02800000086426735, 0.004000000189989805, 0.026000000536441803]
+    },
+    "materials": ["steel-stainless"]
+  },
   "assets/models/dental_tools.glb": {
+    "bounds": {
+      "min": [-0.10000000149011612, 0, -0.06199999898672104],
+      "max": [0.10000000149011612, 0.017999999225139618, 0.05999999865889549]
+    },
     "materials": [
       "cloth-navy",
       "plastic-black",
@@ -49,44 +203,200 @@
       "steel-mirror"
     ]
   },
-  "assets/models/dentures.glb": { "materials": ["plastic-pink", "plastic-gloss-white"] },
+  "assets/models/dentures.glb": {
+    "bounds": {
+      "min": [-0.029999999329447746, 0, -0.00800000037997961],
+      "max": [0.029999999329447746, 0.03400000184774399, 0.03200000151991844]
+    },
+    "materials": ["plastic-pink", "plastic-gloss-white"]
+  },
   "assets/models/disposable_vape.glb": {
+    "bounds": {
+      "min": [-0.0040000001899898165, 0, -0.052000001072883606],
+      "max": [0.0040000001899898165, 0.009999999776482582, 0.052000001072883606]
+    },
     "materials": ["alu-anodized-black", "plastic-black", "steel-stainless", "plastic-clear-red"]
   },
-  "assets/models/examination_gloves.glb": { "materials": ["plastic-frosted"] },
-  "assets/models/eyedrops.glb": { "materials": ["plastic-white", "paint-police-blue"] },
-  "assets/models/first_aid_box.glb": { "materials": ["plastic-red", "plastic-grey", "paint-white", "plastic-white"] },
+  "assets/models/examination_gloves.glb": {
+    "bounds": {
+      "min": [-0.15000000596046448, 0, -0.1080000028014183],
+      "max": [0.15000000596046448, 0.009999999776482582, 0.17599999904632568]
+    },
+    "materials": ["plastic-frosted"]
+  },
+  "assets/models/eyedrops.glb": {
+    "bounds": {
+      "min": [-0.012000000104308128, 0, -0.012000000104308128],
+      "max": [0.012000000104308128, 0.08399999886751175, 0.012000000104308128]
+    },
+    "materials": ["plastic-white", "paint-police-blue"]
+  },
+  "assets/models/first_aid_box.glb": {
+    "bounds": {
+      "min": [-0.11999999731779099, 0, -0.035999998450279236],
+      "max": [0.11999999731779099, 0.20000000298023224, 0.03999999910593033]
+    },
+    "materials": ["plastic-red", "plastic-grey", "paint-white", "plastic-white"]
+  },
   "assets/models/flu_shot.glb": {
+    "bounds": {
+      "min": [-0.014000000432133692, 0, -0.07800000160932541],
+      "max": [0.014000000432133687, 0.014000000432133675, 0.0560000017285347]
+    },
     "materials": ["paper-white", "glass-clear", "wax-ivory", "rubber-black", "plastic-white", "plastic-yellow"]
   },
-  "assets/models/gum_heap.glb": { "materials": ["plastic-white"] },
-  "assets/models/handrolled_cig.glb": { "materials": ["paper-white", "leather-brown"] },
-  "assets/models/heartburn_syrup.glb": { "materials": ["paint-terracotta", "paper-white"] },
-  "assets/models/heatpack.glb": { "materials": ["plastic-white", "plastic-red", "plastic-orange"] },
-  "assets/models/hemostatic_powder.glb": { "materials": ["paint-olive", "paper-white", "plastic-red"] },
-  "assets/models/hydrogen_peroxide.glb": { "materials": ["paperboard-brown", "plastic-white", "paper-white"] },
-  "assets/models/inhaler.glb": { "materials": ["plastic-blue", "plastic-grey", "alu-bare"] },
+  "assets/models/gum_heap.glb": {
+    "bounds": {
+      "min": [-0.014000000432133675, 0, -0.017000000923871994],
+      "max": [0.010999999940395355, 0.006000000052154064, 0.009999999776482582]
+    },
+    "materials": ["plastic-white"]
+  },
+  "assets/models/handrolled_cig.glb": {
+    "bounds": {
+      "min": [-0.004000000189989814, 0, -0.03799999877810478],
+      "max": [0.004000000189989813, 0.00800000037997961, 0.035999998450279236]
+    },
+    "materials": ["paper-white", "leather-brown"]
+  },
+  "assets/models/heartburn_syrup.glb": {
+    "bounds": {
+      "min": [-0.029999999329447746, 0, -0.029999999329447746],
+      "max": [0.029999999329447746, 0.1679999977350235, 0.029999999329447746]
+    },
+    "materials": ["paint-terracotta", "paper-white"]
+  },
+  "assets/models/heatpack.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.04600000008940697],
+      "max": [0.05999999865889549, 0.014000000432133675, 0.04600000008940697]
+    },
+    "materials": ["plastic-white", "plastic-red", "plastic-orange"]
+  },
+  "assets/models/hemostatic_powder.glb": {
+    "bounds": {
+      "min": [-0.035999998450279236, 0, -0.026000000536441803],
+      "max": [0.035999998450279236, 0.00800000037997961, 0.026000000536441803]
+    },
+    "materials": ["paint-olive", "paper-white", "plastic-red"]
+  },
+  "assets/models/hydrogen_peroxide.glb": {
+    "bounds": {
+      "min": [-0.029999999329447746, 0, -0.029999999329447746],
+      "max": [0.029999999329447746, 0.1420000046491623, 0.029999999329447746]
+    },
+    "materials": ["paperboard-brown", "plastic-white", "paper-white"]
+  },
+  "assets/models/inhaler.glb": {
+    "bounds": {
+      "min": [-0.014000000432133675, 0, -0.012000000104308128],
+      "max": [0.014000000432133675, 0.09600000083446503, 0.035999998450279236]
+    },
+    "materials": ["plastic-blue", "plastic-grey", "alu-bare"]
+  },
   "assets/models/injectable_iron.glb": {
+    "bounds": {
+      "min": [-0.012000000104308128, 0, -0.012000000104308128],
+      "max": [0.012000000104308128, 0.057999998331069946, 0.012000000104308128]
+    },
     "materials": ["glass-clear", "fuel-amber", "paper-white", "alu-bare", "plastic-red"]
   },
   "assets/models/jet_injector.glb": {
+    "bounds": {
+      "min": [-0.016000000759959235, 0, -0.06400000303983688],
+      "max": [0.016000000759959235, 0.08399999886751175, 0.07599999755620956]
+    },
     "materials": ["ceramic-white", "steel-stainless", "plastic-charcoal", "plastic-amber", "paint-red"]
   },
-  "assets/models/joint.glb": { "materials": ["paper-white", "paperboard-tan"] },
-  "assets/models/leaf_heap.glb": { "materials": ["plant-dried", "wood-walnut"] },
-  "assets/models/liquid_bandage_spray.glb": { "materials": ["plastic-white", "plastic-blue", "plastic-grey"] },
-  "assets/models/makeshift_antiseptic.glb": { "materials": ["glass-clear", "wood-birch", "tape-grey"] },
-  "assets/models/makeshift_bandage.glb": { "materials": ["cloth-rag", "cloth-rag-shadow"] },
-  "assets/models/medical_gauze.glb": { "materials": ["paper-white", "cloth-bright-white", "plastic-blue"] },
-  "assets/models/menstrual_pad.glb": { "materials": ["cloth-bright-white", "petal-pink"] },
-  "assets/models/morphine.glb": { "materials": ["glass-grey", "plastic-blue", "plastic-white"] },
-  "assets/models/mugwort_oil.glb": { "materials": ["plastic-amber", "plastic-black", "rubber-black", "tape-grey"] },
-  "assets/models/nicotine_pouch.glb": { "materials": ["plastic-white", "plastic-blue"] },
-  "assets/models/night_cough_syrup.glb": { "materials": ["plastic-green", "plastic-white", "paint-police-blue"] },
+  "assets/models/joint.glb": {
+    "bounds": {
+      "min": [-0.006000000052154071, 0, -0.04399999976158142],
+      "max": [0.006000000052154074, 0.009999999776482582, 0.041999999433755875]
+    },
+    "materials": ["paper-white", "paperboard-tan"]
+  },
+  "assets/models/leaf_heap.glb": {
+    "bounds": {
+      "min": [-0.026000000536441803, 0, -0.01600000075995922],
+      "max": [0.017999999225139618, 0.012000000104308128, 0.024000000208616257]
+    },
+    "materials": ["plant-dried", "wood-walnut"]
+  },
+  "assets/models/liquid_bandage_spray.glb": {
+    "bounds": {
+      "min": [-0.014000000432133675, 0, -0.014000000432133675],
+      "max": [0.014000000432133675, 0.0820000022649765, 0.014000000432133675]
+    },
+    "materials": ["plastic-white", "plastic-blue", "plastic-grey"]
+  },
+  "assets/models/makeshift_antiseptic.glb": {
+    "bounds": {
+      "min": [-0.03200000151991844, 0, -0.03200000151991844],
+      "max": [0.03200000151991844, 0.164000004529953, 0.03200000151991844]
+    },
+    "materials": ["glass-clear", "wood-birch", "tape-grey"]
+  },
+  "assets/models/makeshift_bandage.glb": {
+    "bounds": {
+      "min": [-0.024000000208616257, 0, -0.012000000104308128],
+      "max": [0.024000000208616257, 0.026000000536441803, 0.035999998450279236]
+    },
+    "materials": ["cloth-rag", "cloth-rag-shadow"]
+  },
+  "assets/models/medical_gauze.glb": {
+    "bounds": {
+      "min": [-0.0560000017285347, 0, -0.05000000074505806],
+      "max": [0.0560000017285347, 0.014000000432133675, 0.05000000074505806]
+    },
+    "materials": ["paper-white", "cloth-bright-white", "plastic-blue"]
+  },
+  "assets/models/menstrual_pad.glb": {
+    "bounds": {
+      "min": [-0.10999999940395355, 0, -0.06599999964237213],
+      "max": [0.10999999940395355, 0.006000000052154064, 0.06599999964237213]
+    },
+    "materials": ["cloth-bright-white", "petal-pink"]
+  },
+  "assets/models/morphine.glb": {
+    "bounds": {
+      "min": [-0.009999999776482582, 0, -0.009999999776482582],
+      "max": [0.009999999776482582, 0.07999999821186066, 0.009999999776482582]
+    },
+    "materials": ["glass-grey", "plastic-blue", "plastic-white"]
+  },
+  "assets/models/mugwort_oil.glb": {
+    "bounds": {
+      "min": [-0.017999999225139618, 0, -0.017999999225139618],
+      "max": [0.017999999225139618, 0.10999999940395355, 0.017999999225139618]
+    },
+    "materials": ["plastic-amber", "plastic-black", "rubber-black", "tape-grey"]
+  },
+  "assets/models/nicotine_pouch.glb": {
+    "bounds": {
+      "min": [-0.03400000184774399, 0, -0.03400000184774399],
+      "max": [0.03400000184774399, 0.026000000536441803, 0.03400000184774399]
+    },
+    "materials": ["plastic-white", "plastic-blue"]
+  },
+  "assets/models/night_cough_syrup.glb": {
+    "bounds": {
+      "min": [-0.03200000151991844, 0, -0.03200000151991844],
+      "max": [0.03200000151991844, 0.16200000047683716, 0.03200000151991844]
+    },
+    "materials": ["plastic-green", "plastic-white", "paint-police-blue"]
+  },
   "assets/models/oxygen_concentrator.glb": {
+    "bounds": {
+      "min": [-0.1899999976158142, 0, -0.18000000715255737],
+      "max": [0.1899999976158142, 0.699999988079071, 0.23999999463558197]
+    },
     "materials": ["plastic-white", "plastic-grey", "glass-clear", "plastic-green", "rubber-black"]
   },
   "assets/models/oxygen_tank.glb": {
+    "bounds": {
+      "min": [-0.0560000017285347, 0, -0.0560000017285347],
+      "max": [0.0560000017285347, 0.41200000047683716, 0.09600000083446503]
+    },
     "materials": [
       "alu-bare",
       "paint-green",
@@ -98,9 +408,25 @@
       "plastic-clear"
     ]
   },
-  "assets/models/painkillers.glb": { "materials": ["plastic-white", "plastic-red"] },
-  "assets/models/petri_dish.glb": { "materials": ["glass-clear", "plastic-frosted"] },
+  "assets/models/painkillers.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, 0, -0.019999999552965164],
+      "max": [0.019999999552965164, 0.07000000029802322, 0.019999999552965164]
+    },
+    "materials": ["plastic-white", "plastic-red"]
+  },
+  "assets/models/petri_dish.glb": {
+    "bounds": {
+      "min": [-0.04800000041723251, 0, -0.04800000041723251],
+      "max": [0.04800000041723251, 0.017999999225139618, 0.04800000041723251]
+    },
+    "materials": ["glass-clear", "plastic-frosted"]
+  },
   "assets/models/pillbox.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.01600000075995922],
+      "max": [0.07599999755620956, 0.02199999988079071, 0.019999999552965164]
+    },
     "materials": [
       "plastic-frosted",
       "plastic-red",
@@ -112,27 +438,95 @@
       "plastic-white"
     ]
   },
-  "assets/models/police_first_aid_pack.glb": { "materials": ["plastic-black", "paper-white", "paint-red"] },
-  "assets/models/poppy_cough_syrup.glb": { "materials": ["paint-oxblood", "glass-clear", "cork", "tape-grey"] },
-  "assets/models/powder_heap.glb": { "materials": ["chalk-white"] },
+  "assets/models/police_first_aid_pack.glb": {
+    "bounds": {
+      "min": [-0.0560000017285347, 0, -0.03799999877810478],
+      "max": [0.0560000017285347, 0.012000000104308128, 0.03799999877810478]
+    },
+    "materials": ["plastic-black", "paper-white", "paint-red"]
+  },
+  "assets/models/poppy_cough_syrup.glb": {
+    "bounds": {
+      "min": [-0.03200000151991844, 0, -0.03200000151991844],
+      "max": [0.03200000151991844, 0.1599999964237213, 0.03200000151991844]
+    },
+    "materials": ["paint-oxblood", "glass-clear", "cork", "tape-grey"]
+  },
+  "assets/models/powder_heap.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, 0, -0.019999999552965164],
+      "max": [0.019999999552965164, 0.00800000037997961, 0.019999999552965164]
+    },
+    "materials": ["chalk-white"]
+  },
   "assets/models/prophylactic_antivenom.glb": {
+    "bounds": {
+      "min": [-0.012000000104308128, 0, -0.012000000104308128],
+      "max": [0.012000000104308128, 0.05400000140070915, 0.012000000104308128]
+    },
     "materials": ["plastic-amber", "alu-bare", "plastic-green", "paper-white"]
   },
-  "assets/models/red_capsule.glb": { "materials": ["plastic-clear-red", "plastic-white"] },
-  "assets/models/refined_crystal_powder_phial.glb": { "materials": ["gem-pink", "glass-clear", "lacquer-black"] },
+  "assets/models/red_capsule.glb": {
+    "bounds": {
+      "min": [-0.006000000052154064, 0, -0.014000000432133675],
+      "max": [0.006000000052154064, 0.012000000104308128, 0.014000000432133675]
+    },
+    "materials": ["plastic-clear-red", "plastic-white"]
+  },
+  "assets/models/refined_crystal_powder_phial.glb": {
+    "bounds": {
+      "min": [-0.009999999776482582, 0, -0.009999999776482582],
+      "max": [0.009999999776482582, 0.035999998450279236, 0.009999999776482582]
+    },
+    "materials": ["gem-pink", "glass-clear", "lacquer-black"]
+  },
   "assets/models/rune_banded_steel_syringe.glb": {
+    "bounds": {
+      "min": [-0.02199999988079072, 0, -0.10199999809265137],
+      "max": [0.02199999988079072, 0.026000000536441803, 0.10199999809265137]
+    },
     "materials": ["steel-stainless", "syrup-green", "rubber-black", "brass-polished", "lacquer-red"]
   },
   "assets/models/saline.glb": {
+    "bounds": {
+      "min": [-0.10000000149011612, 0, -0.04399999976158142],
+      "max": [0.09200000017881393, 0.019999999552965164, 0.04399999976158142]
+    },
     "materials": ["plastic-clear", "paper-white", "plastic-white", "plastic-blue", "plastic-red"]
   },
-  "assets/models/scalpel.glb": { "materials": ["steel-stainless", "steel-mirror", "steel-grey"] },
-  "assets/models/sealed_radiation_badge.glb": { "materials": ["foil-alu", "plastic-yellow", "plastic-black"] },
+  "assets/models/scalpel.glb": {
+    "bounds": {
+      "min": [-0.004000000189989805, -0.0020000000949949026, -8.881784618863365e-19],
+      "max": [0.006000000052154093, 0.0020000000949949026, 0.12999999523162842]
+    },
+    "materials": ["steel-stainless", "steel-mirror", "steel-grey"]
+  },
+  "assets/models/sealed_radiation_badge.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.029999999329447746],
+      "max": [0.03999999910593033, 0.009999999776482582, 0.029999999329447746]
+    },
+    "materials": ["foil-alu", "plastic-yellow", "plastic-black"]
+  },
   "assets/models/skunk_neutralizer.glb": {
+    "bounds": {
+      "min": [-0.02800000086426735, 0, -0.02800000086426735],
+      "max": [0.03999999910593033, 0.18799999356269836, 0.02800000086426735]
+    },
     "materials": ["plastic-frosted", "plastic-white", "plastic-black", "plastic-blue", "tape-grey"]
   },
-  "assets/models/small_blue_potion.glb": { "materials": ["glass-clear", "crystal-glow-blue", "cork", "lacquer-red"] },
+  "assets/models/small_blue_potion.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.03999999910593033],
+      "max": [0.03999999910593033, 0.12800000607967377, 0.03999999910593033]
+    },
+    "materials": ["glass-clear", "crystal-glow-blue", "cork", "lacquer-red"]
+  },
   "assets/models/small_oxygen_tank.glb": {
+    "bounds": {
+      "min": [-0.041999999433755875, 0, -0.041999999433755875],
+      "max": [0.041999999433755875, 0.20999999344348907, 0.07199999690055847]
+    },
     "materials": [
       "alu-bare",
       "paint-green",
@@ -144,18 +538,74 @@
       "plastic-clear"
     ]
   },
-  "assets/models/steroid_eyedrops.glb": { "materials": ["enamel-white", "paper-white", "plastic-pink"] },
+  "assets/models/steroid_eyedrops.glb": {
+    "bounds": {
+      "min": [-0.009999999776482582, 0, -0.009999999776482582],
+      "max": [0.009999999776482582, 0.06199999898672104, 0.009999999776482582]
+    },
+    "materials": ["enamel-white", "paper-white", "plastic-pink"]
+  },
   "assets/models/syringe.glb": {
+    "bounds": {
+      "min": [-0.052000001072883606, 0, -0.012000000104308128],
+      "max": [0.05400000140070915, 0.014000000432133675, 0.012000000104308128]
+    },
     "materials": ["plastic-clear", "rubber-black", "plastic-white", "plastic-blue", "plastic-orange"]
   },
-  "assets/models/tablet_heap.glb": { "materials": ["plastic-white"] },
-  "assets/models/thermometer.glb": { "materials": ["plastic-white", "glass-clear", "plastic-red", "plastic-black"] },
-  "assets/models/thyme_oil.glb": { "materials": ["plastic-clear-blue", "plastic-black", "paper-white"] },
+  "assets/models/tablet_heap.glb": {
+    "bounds": {
+      "min": [-0.010999999940395355, 0, -0.01600000075995922],
+      "max": [0.01600000075995922, 0.007199999876320362, 0.0139999995008111]
+    },
+    "materials": ["plastic-white"]
+  },
+  "assets/models/thermometer.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.017999999225139618],
+      "max": [0.07599999755620956, 0.00800000037997961, 0.017999999225139618]
+    },
+    "materials": ["plastic-white", "glass-clear", "plastic-red", "plastic-black"]
+  },
+  "assets/models/thyme_oil.glb": {
+    "bounds": {
+      "min": [-0.01600000075995922, 0, -0.01600000075995922],
+      "max": [0.01600000075995922, 0.07999999821186066, 0.01600000075995922]
+    },
+    "materials": ["plastic-clear-blue", "plastic-black", "paper-white"]
+  },
   "assets/models/trauma_kit_pouch.glb": {
+    "bounds": {
+      "min": [-0.09200000017881393, 0, -0.04399999976158142],
+      "max": [0.09200000017881393, 0.14800000190734863, 0.04399999976158142]
+    },
     "materials": ["cloth-canvas", "paint-charcoal", "plastic-red", "cloth-cotton", "paint-red", "cord-olive"]
   },
-  "assets/models/trauma_shears.glb": { "materials": ["plastic-blue", "steel-stainless", "steel-grey"] },
-  "assets/models/used_heat_pack.glb": { "materials": ["plastic-grey", "paint-oxblood"] },
-  "assets/models/vitamin_c_fragment.glb": { "materials": ["enamel-white"] },
-  "assets/models/wintergreen_ointment.glb": { "materials": ["enamel-white", "paper-white", "plastic-green"] }
+  "assets/models/trauma_shears.glb": {
+    "bounds": {
+      "min": [-0.02999999932944776, 0, -0.0599999986588955],
+      "max": [0.035999998450279236, 0.00800000037997961, 0.09399999678134918]
+    },
+    "materials": ["plastic-blue", "steel-stainless", "steel-grey"]
+  },
+  "assets/models/used_heat_pack.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.04600000008940697],
+      "max": [0.05999999865889549, 0.014000000432133675, 0.04800000041723251]
+    },
+    "materials": ["plastic-grey", "paint-oxblood"]
+  },
+  "assets/models/vitamin_c_fragment.glb": {
+    "bounds": {
+      "min": [-0.009999999776482582, 0, 0],
+      "max": [0.009999999776482582, 0.006000000052154064, 0.009999999776482582]
+    },
+    "materials": ["enamel-white"]
+  },
+  "assets/models/wintergreen_ointment.glb": {
+    "bounds": {
+      "min": [-0.02800000086426735, 0, -0.02800000086426735],
+      "max": [0.02800000086426735, 0.041999999433755875, 0.02800000086426735]
+    },
+    "materials": ["enamel-white", "paper-white", "plastic-green"]
+  }
 }

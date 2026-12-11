@@ -1,3 +1,4 @@
+import { buildingSource, placementOf } from './authoredPlacement.ts';
 import { claimed } from './capabilities.ts';
 import { startReservationIssues } from './cityPlan.ts';
 import type { ElementPath, Registry } from './content.ts';
@@ -10,8 +11,15 @@ import { knownItemSlot, magazineContentsReason } from './magazine.ts';
 import { assertPaperMapItem } from './paperMap.ts';
 import { startFixedLootIssues } from './scenarioComposition.ts';
 import { scenarioStartIssues } from './scenarioStart.ts';
-import type { StartDef, StartKitEntry, StartRowList } from './schema/starts.ts';
+import {
+  type PersonalStartDef,
+  type StartDef,
+  type StartKitEntry,
+  type StartRowList,
+  startRowKey,
+} from './schema/starts.ts';
 import type { ScenarioDef } from './schema.ts';
+import { hasSwitch, placedPowerDevices } from './sitePower.ts';
 import {
   assembleStartKit,
   assertStartKitQuantity,
@@ -61,6 +69,14 @@ const destinationIssues = (
     }
     if (destination.kind === 'slot' && !knownItemSlot(registry, parent.item, destination.slot)) {
       fail('.destination.slot', `parent "${destination.parent}" has no such certified slot`);
+    }
+  }
+};
+
+const emptySlotIssues = (registry: Registry, entry: StartKitEntry, fail: (path: string, message: string) => void) => {
+  for (const slot of entry.emptySlots ?? []) {
+    if (!knownItemSlot(registry, entry.item, slot)) {
+      fail('.emptySlots', `"${entry.item}" has no certified slot "${slot}"`);
     }
   }
 };
@@ -142,6 +158,7 @@ const kitRowIssues = (
     }
   }
   destinationIssues(registry, entry, kit, fail);
+  emptySlotIssues(registry, entry, fail);
 };
 
 /** Lighting and worn slots can only be judged on the assembled items, fittings included. */
@@ -172,7 +189,7 @@ const assembledKitIssues = (
   }
 };
 
-const kitIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
+const kitIssues = (registry: Registry, start: PersonalStartDef, fail: Fail): void => {
   const failRow = (entry: StartKitEntry) => rowFail(fail, 'kit', entry.id);
   const externalParents = new Map<string, StartKitEntry>();
   const debugKit = debugStartKitFor(registry, start);
@@ -247,7 +264,7 @@ const kitIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
 };
 
 /** Granted abilities and pools must exist, and a level must be one the ability reaches. */
-const magicIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
+const magicIssues = (registry: Registry, start: PersonalStartDef, fail: Fail): void => {
   for (const { ability, level } of start.abilities) {
     const def = registry.abilities.get(ability);
     const failRow = rowFail(fail, 'abilities', ability);
@@ -294,10 +311,42 @@ const placementIssues = (
   }
 };
 
+/**
+ * Each piece a start switches on must have a switch and stand at its origin in one of its layout's literal templates.
+ * An assembly's pieces depend on the run's seed, so only a literal template names a piece every run places.
+ */
+const switchedOnIssues = (registry: Registry, start: StartDef, fail: (path: string, message: string) => void): void => {
+  const rows = start.switchedOn ?? [];
+  if (rows.length === 0) {
+    return;
+  }
+  const layout = registry.layouts.get(start.site);
+  if (!layout) {
+    fail('.switchedOn', `site "${start.site}" is not a layout, so the start can name no placed piece`);
+    return;
+  }
+  const placed = placedPowerDevices(
+    registry,
+    layout.buildings
+      .filter((building) => buildingSource(registry, building)?.kind === 'template')
+      .map((building) => placementOf(registry, building, layout.lootContext)),
+  );
+  rows.forEach(({ furniture, at }, index) => {
+    if (!hasSwitch(registry, furniture)) {
+      fail(`.switchedOn[${index}].furniture`, `"${furniture}" is no powered piece with a switch`);
+    } else if (!placed.some(({ type, pos }) => type === furniture && pos.every((value, axis) => value === at[axis]))) {
+      fail(
+        `.switchedOn[${index}].at`,
+        `no "${furniture}" stands placed at ${at.join(',')} in a template of "${layout.id}"`,
+      );
+    }
+  });
+};
+
 /** Reports each skill or attribute a start sets that the content does not define. */
 const unknownIds = (
   registry: Registry,
-  start: StartDef,
+  start: PersonalStartDef,
   section: 'skills' | 'attributes',
   fail: (path: string, message: string) => void,
 ): void => {
@@ -319,6 +368,7 @@ export const startIssues = (registry: Registry): StartIssue[] => {
       fail('.site', `no scenario or layout "${start.site}"`);
     }
     placementIssues(registry, start, scenario, fail);
+    switchedOnIssues(registry, start, fail);
     if (
       start.defaultForSite &&
       [...registry.starts.values()].some(
@@ -327,21 +377,47 @@ export const startIssues = (registry: Registry): StartIssue[] => {
     ) {
       fail('.defaultForSite', `site "${start.site}" has more than one default start`);
     }
-    kitIssues(registry, start, fail);
-    magicIssues(registry, start, fail);
-    unknownIds(registry, start, 'skills', fail);
-    unknownIds(registry, start, 'attributes', fail);
-    start.recipes.forEach((id, index) => {
-      if (!registry.recipes.has(id)) {
-        fail(`.recipes[${index}]`, `no recipe "${id}"`);
-      }
-    });
     const body = scenario ? registry.body.get(scenario.body) : claimed(registry.body, 'player');
-    start.wounds.forEach((wound, index) => {
-      if (!body?.bleeding.tiers.some(({ id }) => id === wound.bleeding)) {
-        fail(`.wounds[${index}].bleeding`, `no bleeding tier "${wound.bleeding}" for this start's body`);
+    const reentryFail: Fail = (path, message) => {
+      if (typeof path === 'string') {
+        fail(`.reentry${path}`, message);
+      } else {
+        const list = path.list as StartRowList;
+        const index = start.reentry[list].findIndex((row) => startRowKey(list, row) === path.element);
+        fail(`.reentry.${list}[${index}]${path.path}`, message);
+      }
+    };
+    start.reentry.kit.forEach((entry, index) => {
+      if (entry.destination.kind === 'pile') {
+        reentryFail(`.kit[${index}].destination`, 'reentry cannot grant world piles');
       }
     });
+    for (const [personal, personalFail] of [
+      [start, fail],
+      [start.reentry, reentryFail],
+    ] as const) {
+      kitIssues(registry, personal, personalFail);
+      magicIssues(registry, personal, personalFail);
+      unknownIds(registry, personal, 'skills', personalFail);
+      unknownIds(registry, personal, 'attributes', personalFail);
+      personal.recipes.forEach((id, index) => {
+        if (!registry.recipes.has(id)) {
+          personalFail(`.recipes[${index}]`, `no recipe "${id}"`);
+        }
+      });
+      if (body && personal.pools.some(({ pool }) => pool === body.resources.exertion)) {
+        rowFail(
+          personalFail,
+          'pools',
+          body.resources.exertion,
+        )('.pool', 'body resource is already granted by the body');
+      }
+      personal.wounds.forEach((wound, index) => {
+        if (!body?.bleeding.tiers.some(({ id }) => id === wound.bleeding)) {
+          personalFail(`.wounds[${index}].bleeding`, `no bleeding tier "${wound.bleeding}" for this start's body`);
+        }
+      });
+    }
   }
   return issues;
 };

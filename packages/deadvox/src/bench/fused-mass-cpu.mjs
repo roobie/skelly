@@ -44,7 +44,7 @@ if (shapeRef !== undefined) {
   });
 }
 // The simulation entry loads the shape, so it is imported only once the hook can substitute it.
-const { ActorSystem, dayPhaseAt, physicsFor, playerTuning } = await import('@skelly/engine/sim');
+const { ActorSystem, dayPhaseAt, physicsFor, playerTuning, standingChestMetres } = await import('@skelly/engine/sim');
 if (shapeRef !== undefined && !substituted) {
   throw new Error('The baseline shape was not loaded');
 }
@@ -158,11 +158,14 @@ for (const { name, corridor } of scenarios) {
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: PLAYER.eye,
+    chestHeightMetres: standingChestMetres(registry),
   };
   const createSystem = () =>
     new ActorSystem({
       attributes: registry.attributes,
       activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
+      meleeClasses: registry.meleeClasses,
+      damageKinds: registry.damageKinds,
       actorFigureFiles,
       player: () => sense,
       isSolid,

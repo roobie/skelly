@@ -67,8 +67,10 @@ import {
 import { type ActorTickScratch, createActorTickScratch } from './actorTickScratch.ts';
 import { snapshotAgent, validActorEventState, validHordeMemberState, validObstacleWanderState } from './agentSave.ts';
 import type { BashOutcome } from './blockEntities.ts';
+import type { Blow } from './blow.ts';
 import type { BodyRegion, DamageKind } from './body.ts';
 import { severedBoneSet } from './boneTree.ts';
+import { claimed } from './capabilities.ts';
 import type { ProjectileVolleyRequest } from './castRules.ts';
 import {
   advanceCastProjectile,
@@ -85,20 +87,24 @@ import {
   sphereExitDistance,
 } from './castVolleys.ts';
 import type { MeleeBlocker } from './collision.ts';
-import type { ActorDef } from './content.ts';
+import type { ActorDef, DamageKindDef, MeleeClassDef } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import type { ExposureContact } from './damageExposure.ts';
 import type { DayPhaseState } from './dayPhase.ts';
+import type { DeadBody } from './deadBody.ts';
 import { type EntityId, type EntityStore, MapEntityStore } from './entities.ts';
 import { advanceActorFootsteps, initialActorFootstepClock } from './footsteps.ts';
 import { carveAround, centralCell, fleshHit, type MissingFlesh, missingFlesh } from './fusedMassCarving.ts';
 import { FUSED_MASS_FIGURE_SEED, type FusedMassFigure } from './fusedMassFigure.ts';
 import { FusedMassShape } from './fusedMassShape.ts';
+import { type HordeKind, hordeSpread } from './hordeSpread.ts';
 import { HUMANOID_REGION_NAMES } from './humanoidRegionNames.ts';
 import { restoreItem } from './items.ts';
 import { copySpentLights, lightSpotOf } from './lightMemory.ts';
 import type { MeleeMotion } from './meleeMotion.ts';
+import { resolveBodyStrike } from './meleeStrike.ts';
 import { modified } from './modifiers.ts';
+import { OccluderBoundsView, type VehicleOccluders } from './occluderBounds.ts';
 import {
   type Body,
   type BodyShape,
@@ -112,6 +118,8 @@ import {
   stepBody,
   stepBodyHorizontal,
 } from './physics.ts';
+import { proneSearchBody } from './proneBody.ts';
+import { slopeRiseAt } from './rampSurface.ts';
 import { Rng } from './random.ts';
 import { type RayAt, raycast, type SolidAt } from './raycast.ts';
 import type { ActorBody } from './schema/actors.ts';
@@ -119,6 +127,7 @@ import type { MeleeCharge, SenseDef } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { type SolidBricks, testedBricks } from './solidBricks.ts';
 import type { SoundId } from './soundEvents.ts';
+import { humanBodyDimensions } from './spawnClearance.ts';
 import { updateStepOffset } from './stepOffset.ts';
 
 export const BACKGROUND_ACTOR_RATE = 2;
@@ -130,6 +139,7 @@ import { AgentController } from './agent.ts';
 import { AgentHorde, type HordeState, snapshotHorde, validHordeSnapshotState } from './agentHorde.ts';
 import { savedAttributesMatch } from './attributes.ts';
 import { blastShare, bodyCentre, type ExplosiveSpec, inSight } from './explosive.ts';
+import type { Inventory } from './inventory.ts';
 import type { PelletShot } from './pellets.ts';
 
 const hasEquipment = (actor: Pick<Actor, 'worn' | 'carry'>): boolean =>
@@ -331,6 +341,12 @@ export interface ActorSystemState {
   castProjectiles: CastProjectileState[];
 }
 
+/** What an obstacle bash did: its damage, and apart from it whether it shoved the piece it struck. */
+export interface ObstacleBlow {
+  outcome: BashOutcome;
+  shoved: boolean;
+}
+
 export interface ActorSystemOptions {
   inventory?: import('./inventory.ts').Inventory;
   activeActorRadiusMetres: number;
@@ -357,12 +373,18 @@ export interface ActorSystemOptions {
   restrained?: ((id: EntityId) => boolean) | undefined;
   /** Visibility alone uses sight opacity. */
   isOpaque: SolidAt;
+  /** What stops an actor's sight of the player: `isOpaque` with the slopes over the ground; omitted, `isOpaque`. */
+  sightCells?: RayAt;
   blockSize: number;
   physics: PhysicsParams;
   tuning: SenseDef;
   player: () => PlayerSense;
   dayPhase: () => DayPhaseState;
   isSunExposedAt?: ((position: Vec3) => boolean) | undefined;
+  /** The melee classes an actor's moves and bash name by id, each a body strike. */
+  meleeClasses: ReadonlyMap<string, MeleeClassDef>;
+  /** The damage kinds those strikes name, whose rows scale each strike by the actor's attributes. */
+  damageKinds: ReadonlyMap<string, DamageKindDef>;
   hurtPlayer: (blow: ActorBlow) => void;
   /** The id is what a renderer keys its corpse on; the actor is already out of the store. */
   onDeath?: (id: EntityId, actor: Actor) => void;
@@ -397,10 +419,11 @@ export interface ActorSystemOptions {
   /** Presentation-only recoil for a confirmed hit. */
   onMeleeContact?: (impulse: number) => void;
   /**
-   * A bash at a pursuing actor's obstacle contact: `ahead` is its box moved the obstacle lookahead along its aim.
-   * The terrain or piece owner resolves it and makes its noise; the outcome when the obstacle took the blow.
+   * A bash at a pursuing actor's obstacle contact: `ahead` is its box moved the obstacle lookahead along its aim,
+   * `blow` its type's bash strike resolved against the actor, and `striker` the actor's own body. The terrain or
+   * piece owner resolves it and makes its noise; the outcome when the obstacle took the blow.
    */
-  bashObstacle?: (ahead: Body, strength: number, kind: string) => BashOutcome | undefined;
+  bashObstacle?: (ahead: Body, blow: Blow, striker: Body) => ObstacleBlow | undefined;
   /**
    * Whether a bashable terrain cell or piece stands in the box moved the obstacle lookahead along an aim. A held-up
    * actor asks this before probing for a way past (#1957), so open air never starts a probe.
@@ -426,21 +449,14 @@ export interface ActorSystemOptions {
    */
   watchChunks?: (changed: (cx: number, cy: number, cz: number) => void) => () => void;
   /**
-   * The vehicle collection's revision and the solid boxes its physical occupancy derives
-   * (`src/core/vehicleProjection.ts`, `VehicleOccupancy`): the revision moves only on a discrete build, pose or
-   * open change, and the boxes that appear or vanish between revisions locate the change, so vehicle obstruction
-   * ends a wait only where it changed (#1957).
+   * The vehicles' solid boxes on the physical channel (`src/core/vehicleOccupancy.ts`, `VehicleOccupancy`), read
+   * through the occluder cursor the light caches share, so vehicle obstruction ends a wait only where it changed
+   * (#1957).
    */
-  vehicleObstruction?: {
-    version: () => number;
-    boxes: () => readonly { min: Readonly<Vec3>; max: Readonly<Vec3> }[];
-  };
+  vehicleObstruction?: VehicleOccluders;
 }
 
 const FUSED_MASS_MEMBER_REGION = /^(member\.\d+)\./;
-
-const vehicleBoxKey = (box: { min: Readonly<Vec3>; max: Readonly<Vec3> }): string =>
-  `${box.min.join(',')}|${box.max.join(',')}`;
 
 const posedRegionsForActor = ({
   id,
@@ -500,11 +516,12 @@ const OBSTACLE_LOOKAHEAD_METRES = 0.7;
 const spitOrigin = (actor: Actor, id: EntityId, scene: ActorPoseScene): Vec3 =>
   posedMouth({ ...actorPoseInputFor(actor, id, scene), spitProgress: 1 });
 
-/** The chest follows the stance through the eye height, so crouching behind low cover lowers the spit's target. */
-const spitChest = (player: PlayerSense, tuning: SenseDef, blockSize: number): Vec3 => {
-  const metres = player.eyeHeightMetres * tuning.chestEyeFraction;
-  return [player.pos[0], player.pos[1] + metres / blockSize, player.pos[2]];
-};
+/** The chest follows the stance, so crouching behind low cover lowers the spit's target. */
+const spitChest = (player: PlayerSense, blockSize: number): Vec3 => [
+  player.pos[0],
+  player.pos[1] + player.chestHeightMetres / blockSize,
+  player.pos[2],
+];
 
 /** The mouth-to-chest line at release, by the same rule as a melee strike. */
 const spitLineClear = (origin: Vec3, chest: Vec3, isSolid: RayAt): boolean => clearLine(origin, chest, isSolid);
@@ -613,8 +630,11 @@ interface JumpObstacleProbe {
 
 const canJumpObstacle = ({ body, direction, isSolid, physics, jumpSpeed, blockSize }: JumpObstacleProbe): boolean => {
   const maxJumpMetres = (jumpSpeed * jumpSpeed) / (2 * physics.gravity * blockSize);
-  const probeX = Math.floor(body.pos[0] + (direction[0] * 0.65) / blockSize);
-  const probeZ = Math.floor(body.pos[2] + (direction[2] * 0.65) / blockSize);
+  const [aheadX, aheadZ] = [
+    body.pos[0] + (direction[0] * 0.65) / blockSize,
+    body.pos[2] + (direction[2] * 0.65) / blockSize,
+  ];
+  const [probeX, probeZ] = [Math.floor(aheadX), Math.floor(aheadZ)];
   const footCell = Math.floor(body.pos[1] + 0.01);
   const maxTop = Math.floor(body.pos[1] + maxJumpMetres / blockSize);
   let top = footCell;
@@ -624,11 +644,14 @@ const canJumpObstacle = ({ body, direction, isSolid, physics, jumpSpeed, blockSi
   if (top === footCell) {
     return false;
   }
-  const riseMetres = (top - body.pos[1]) * blockSize;
+  // The obstacle's ground is its top block's, raised by any slope on it.
+  const slope = physics.slopes?.(probeX, top, probeZ);
+  const ground = top + (slope ? slopeRiseAt(slope, aheadX, aheadZ) : 0);
+  const riseMetres = (ground - body.pos[1]) * blockSize;
   if (riseMetres <= physics.stepHeight * blockSize || riseMetres > maxJumpMetres) {
     return false;
   }
-  for (let y = top; y < Math.ceil(top + body.height); y++) {
+  for (let y = top; y < Math.ceil(ground + body.height); y++) {
     if (isSolid(probeX, y, probeZ)) {
       return false;
     }
@@ -671,12 +694,14 @@ export class ActorSystem {
     }
   }
 
-  private readonly agentHorde: AgentHorde;
+  protected readonly agentHorde: AgentHorde;
 
   private readonly agent: AgentController;
 
   readonly store: EntityStore<Actor>;
   private readonly options: ActorSystemOptions;
+  /** What every actor poses against, its hit regions and its spit included: the ground a crawling body lies along. */
+  private readonly poseScene: ActorPoseScene;
   private globs: { state: AcidGlobState; type: ActorDef }[] = [];
   private puddles: { state: AcidPuddleState; type: ActorDef }[] = [];
   private nextPuddleId = 0;
@@ -712,6 +737,7 @@ export class ActorSystem {
   private readonly solidBricks: SolidBricks;
   /** Per body: its fused mass's shape and the last facing it turned to without meeting terrain; null otherwise. */
   private readonly shapes = new WeakMap<Body, FusedMassCollider | null>();
+  private readonly deadShapes = new WeakMap<Body, FusedMassShape>();
   private readonly missing = new WeakMap<
     Actor,
     { carved: readonly number[]; severed: number; missing: MissingFlesh }
@@ -719,6 +745,12 @@ export class ActorSystem {
 
   constructor(options: ActorSystemOptions) {
     this.options = options;
+    const { blockSize, actorFigureFiles, isSolid, physics } = options;
+    this.poseScene = {
+      blockSize,
+      actorFigureFiles,
+      ...(physics.slopes ? { ground: { isSolid, slopes: physics.slopes } } : {}),
+    };
     this.store = options.store ?? new MapEntityStore<Actor>();
     this.solidBricks = options.solidBricks ?? testedBricks(options.isSolid);
 
@@ -733,9 +765,15 @@ export class ActorSystem {
     this.options.watchChunks?.((cx, cy, cz) => {
       this.changedChunks.set(`${cx},${cy},${cz}`, [cx, cy, cz]);
     });
+    if (options.vehicleObstruction) {
+      this.vehicleBoxes = new OccluderBoundsView(options.vehicleObstruction);
+      // What already stands when the system is built is no change, so a loaded save's waits survive the first sync.
+      this.vehicleBoxes.record();
+    }
   }
 
-  readonly shapeOf: ShapeOf = (body) => this.colliderOf(body)?.shape ?? this.options.physics.shapeOf?.(body);
+  readonly shapeOf: ShapeOf = (body) =>
+    this.deadShapes.get(body) ?? this.colliderOf(body)?.shape ?? this.options.physics.shapeOf?.(body);
 
   /** How many way-past probes every held-up actor has run, so a debug readout or test can count their rate (#1957). */
   wayAroundProbeCount(): number {
@@ -959,7 +997,7 @@ export class ActorSystem {
           mode: horde.mode,
           roamTimer: horde.roamTimer,
           riledUntilSimSeconds: horde.riledUntilSimSeconds,
-          ...(horde.heard === undefined ? {} : { heard: { ...horde.heard } }),
+          ...(horde.followed === undefined ? {} : { followed: { ...horde.followed } }),
           ...(horde.approach === undefined ? {} : { approach: { ...horde.approach } }),
           habituated: horde.habituated.map((habituation) => ({ ...habituation })),
           lastNoiseId: horde.lastNoiseId,
@@ -1188,6 +1226,7 @@ export class ActorSystem {
     this.volleys = cast.volleys;
     this.projectiles = cast.projectiles;
     this.restoreHordes(state, resolveType);
+    this.agentHorde.indexMembers();
     for (const [, actor] of this.store.entries()) {
       if (actor.agent?.hordeId !== undefined) {
         const horde = this.agentHorde.hordes.get(actor.agent.hordeId)?.state;
@@ -1231,8 +1270,8 @@ export class ActorSystem {
               home: copy(position),
               mode: 'idle',
               investigationTier: undefined,
-              behaviorRng: Rng.stream(this.options.seed ?? 0, `actor:${this.store.size + 1}`),
-              soundRng: Rng.stream(this.options.seed ?? 0, `actor-sound:${this.store.size + 1}`),
+              behaviorRng: Rng.stream(this.options.seed ?? 0, `actor:${this.store.nextId}`),
+              soundRng: Rng.stream(this.options.seed ?? 0, `actor-sound:${this.store.nextId}`),
               idleSoundTimer: 8,
               modeTimer: 0,
               searchAnchor: undefined,
@@ -1265,8 +1304,8 @@ export class ActorSystem {
         onGround: false,
       },
       facing: direction,
-      dismemberRng: Rng.stream(this.options.seed ?? 0, `actor-dismember:${this.store.size + 1}`),
-      spitRng: Rng.stream(this.options.seed ?? 0, `actor-spit:${this.store.size + 1}`),
+      dismemberRng: Rng.stream(this.options.seed ?? 0, `actor-dismember:${this.store.nextId}`),
+      spitRng: Rng.stream(this.options.seed ?? 0, `actor-spit:${this.store.nextId}`),
       horizontalSpeed: 0,
       obstacleContact: false,
       headYaw: 0,
@@ -1303,13 +1342,6 @@ export class ActorSystem {
     };
     const id = this.store.add(actor);
     this.trackEquipment(id, actor);
-    // EntityStore ids are stable within the world's entity lifetime.
-    if (actor.agent) {
-      actor.agent.behaviorRng = Rng.stream(this.options.seed ?? 0, `actor:${id}`);
-      actor.agent.soundRng = Rng.stream(this.options.seed ?? 0, `actor-sound:${id}`);
-    }
-    actor.dismemberRng = Rng.stream(this.options.seed ?? 0, `actor-dismember:${id}`);
-    actor.spitRng = Rng.stream(this.options.seed ?? 0, `actor-spit:${id}`);
     if (actor.agent && type.agent) {
       actor.agent.idleSoundTimer = inRange(actor.agent.soundRng, type.agent.idleSound.intervalSimSeconds);
       this.agent.beginIdle(actor);
@@ -1318,6 +1350,36 @@ export class ActorSystem {
   }
 
   addHorde(id: string, type: ActorDef, center: Vec3, count: number): void {
+    this.assertHordeFree(id, type, count, center);
+    this.placeHorde(id, type, center, hordeSpread([{ type, count }], this.options.blockSize)[0]!);
+  }
+
+  /** A horde sent from `center` to `target`, which also becomes its last attention. */
+  releaseHorde(id: string, type: ActorDef, { center, count, target }: { center: Vec3; count: number; target: Vec3 }) {
+    this.addHorde(id, type, center, count);
+    this.sendHorde(id, target);
+  }
+
+  /**
+   * One release of several kinds: each kind is its own horde, `<id>:<index>` in the given order, all spread on one
+   * spiral from `center` and sent to `target`. A horde has one type, whose tuning drives it, so kinds keep their own
+   * pace. See `packages/deadvox/DESIGN.md`, "Scenario events".
+   */
+  releaseHordes(id: string, kinds: readonly HordeKind[], { center, target }: { center: Vec3; target: Vec3 }): void {
+    if (kinds.length === 0) {
+      throw new Error(`Horde release ${id} has no members`);
+    }
+    kinds.forEach(({ type, count }, index) => {
+      this.assertHordeFree(`${id}:${index}`, type, count, center);
+    });
+    const offsets = hordeSpread(kinds, this.options.blockSize);
+    kinds.forEach(({ type }, index) => {
+      this.placeHorde(`${id}:${index}`, type, center, offsets[index]!);
+      this.sendHorde(`${id}:${index}`, target);
+    });
+  }
+
+  private assertHordeFree(id: string, type: ActorDef, count: number, center: Vec3): void {
     if (
       !(type.agent && id) ||
       this.agentHorde.hordes.has(id) ||
@@ -1327,6 +1389,9 @@ export class ActorSystem {
     ) {
       throw new Error(`Invalid or duplicate horde ${id}`);
     }
+  }
+
+  private placeHorde(id: string, type: ActorDef, center: Vec3, offsets: readonly Vec3[]): void {
     const state = {
       id,
       type: type.id,
@@ -1339,27 +1404,19 @@ export class ActorSystem {
     };
     const rng = Rng.stream(this.options.seed ?? 0, `horde:${id}`);
     this.agentHorde.hordes.set(id, { state, rng });
-    const { innerMetres, stepMetres } = type.agent.hordeSpacing;
-    for (let index = 0; index < count; index++) {
-      const angle = index * Math.PI * (3 - Math.sqrt(5));
-      const radiusMetres = innerMetres + stepMetres * Math.sqrt(index);
-      const offset: Vec3 = [
-        (Math.cos(angle) * radiusMetres) / this.options.blockSize,
-        0,
-        (Math.sin(angle) * radiusMetres) / this.options.blockSize,
-      ];
+    for (const offset of offsets) {
       const position: Vec3 = [center[0] + offset[0], center[1], center[2] + offset[2]];
-      const member = this.store.get(this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]]))!;
+      const memberId = this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]]);
+      const member = this.store.get(memberId)!;
       member.agent!.hordeId = id;
-      member.agent!.hordeOffset = offset;
+      member.agent!.hordeOffset = copy(offset);
       member.agent!.home = copy(position);
       member.body.onGround = true;
+      this.agentHorde.join(memberId, member);
     }
   }
 
-  /** A horde sent from `center` to `target`, which also becomes its last attention. */
-  releaseHorde(id: string, type: ActorDef, { center, count, target }: { center: Vec3; count: number; target: Vec3 }) {
-    this.addHorde(id, type, center, count);
+  private sendHorde(id: string, target: Vec3): void {
     const horde = this.agentHorde.hordes.get(id)!.state;
     horde.attention = copy(target);
     horde.target = copy(target);
@@ -1416,6 +1473,7 @@ export class ActorSystem {
     scratch.blockSize = blockSize;
     scratch.isSolid = isSolid;
     scratch.isOpaque = this.options.isOpaque;
+    scratch.sightCells = this.options.sightCells ?? this.options.isOpaque;
     const entries = [...this.store.entries()].filter(
       ([id, actor]) => actor.tier === 'background' && id % sliceCount === sliceIndex,
     );
@@ -1569,38 +1627,9 @@ export class ActorSystem {
     this.changedChunks.clear();
   }
 
-  /** Boxes of vehicle obstruction that appeared or vanished since the collection's revision last moved. */
+  /** Boxes of vehicle obstruction that left or arrived since the last sync, their old and new bounds alike. */
   private changedVehicleBoxes(boxes: { min: Vec3; max: Vec3 }[]): void {
-    const vehicles = this.options.vehicleObstruction;
-    if (!vehicles) {
-      return;
-    }
-    const version = vehicles.version();
-    if (this.vehiclesAt === undefined) {
-      // The first sync baselines what already stands: nothing has changed since the system was built.
-      this.vehiclesAt = version;
-      this.vehicleBoxes = new Set(vehicles.boxes().map((box) => vehicleBoxKey(box)));
-      return;
-    }
-    if (this.vehiclesAt === version) {
-      return;
-    }
-    this.vehiclesAt = version;
-    const keys = new Set<string>();
-    for (const box of vehicles.boxes()) {
-      const key = vehicleBoxKey(box);
-      keys.add(key);
-      if (!this.vehicleBoxes.has(key)) {
-        boxes.push({ min: [...box.min], max: [...box.max] });
-      }
-    }
-    for (const gone of this.vehicleBoxes) {
-      if (!keys.has(gone)) {
-        const [min, max] = gone.split('|').map((axis) => axis.split(',').map(Number) as Vec3) as [Vec3, Vec3];
-        boxes.push({ min, max });
-      }
-    }
-    this.vehicleBoxes = keys;
+    this.vehicleBoxes?.refresh(({ min, max }) => boxes.push({ min: [...min], max: [...max] }));
   }
 
   /** `changed` undefined means an owner lost its change history, so every waiting actor probes anew. */
@@ -1636,8 +1665,7 @@ export class ActorSystem {
   }
 
   private standingAt: number | undefined;
-  private vehiclesAt: number | undefined;
-  private vehicleBoxes = new Set<string>();
+  private readonly vehicleBoxes: OccluderBoundsView | undefined;
   /** Chunk coordinates awaiting the next obstruction sync, keyed by chunk: repeats coalesce to one entry. */
   private readonly changedChunks = new Map<string, Vec3>();
 
@@ -1826,11 +1854,12 @@ export class ActorSystem {
         const moves = reachableActorMoves(actor, pos, player.pos, this.options);
         if (moves.length > 0) {
           const move = pickActorMove(moves, scratch.rng.next());
+          const strike = resolveBodyStrike(this.options, move.strike, actor);
           this.options.hurtPlayer({
-            damage: move.damage,
+            damage: strike.damage,
             hitRegions: move.hitRegions,
             attacker: scratch.id,
-            kind: move.damageKind,
+            kind: strike.kind,
             guardable: true,
           });
         }
@@ -1859,11 +1888,12 @@ export class ActorSystem {
       const time = actor.pounceSimSeconds + dt;
       if (actor.pounceSimSeconds < hitAt && time >= hitAt && pounceLands(actor, pos, player.pos, this.options)) {
         const move = pickActorMove(pounce.moves, scratch.rng.next());
+        const strike = resolveBodyStrike(this.options, move.strike, actor);
         this.options.hurtPlayer({
-          damage: move.damage,
+          damage: strike.damage,
           hitRegions: move.hitRegions,
           attacker: scratch.id,
-          kind: move.damageKind,
+          kind: strike.kind,
           guardable: false,
         });
       }
@@ -1905,8 +1935,8 @@ export class ActorSystem {
       if (actor.spitWindup > 0) {
         return;
       }
-      const chest = spitChest(player, this.options.tuning, blockSize);
-      const origin = spitOrigin(actor, scratch.id, this.options);
+      const chest = spitChest(player, blockSize);
+      const origin = spitOrigin(actor, scratch.id, this.poseScene);
       if (!spitLineClear(origin, chest, this.options.rayCells ?? isSolid)) {
         return;
       }
@@ -1958,7 +1988,7 @@ export class ActorSystem {
     if (actor.agent) {
       this.agent.finishMovementDecision();
     }
-    const poseInput = actorPoseInputFor(actor, id, this.options);
+    const poseInput = actorPoseInputFor(actor, id, this.poseScene);
     const stanceTarget = targetStanceWeight(poseInput);
     actor.stanceWeight = advanceStanceWeight(actor.stanceWeight ?? stanceTarget, stanceTarget, dt);
   }
@@ -2046,15 +2076,17 @@ export class ActorSystem {
     }
     const player = this.options.player();
     const classified = this.classifyTiers(player);
-    const entries = selection === 'active' ? classified.filter(([, actor]) => actor.tier === 'active') : classified;
+    const selected = selection === 'active' ? classified.filter(([, actor]) => actor.tier === 'active') : classified;
     if (this.frozen) {
-      this.tickFrozen(dt, entries);
+      this.tickFrozen(dt, selected);
       return;
     }
     this.syncObstructionChanges();
     this.tickAcidPuddles(dt, player);
     this.tickAcidGlobs(dt, player);
     this.tickCastVolleys(dt, player);
+    // Acid and shots can kill; a dead actor must not go on to perceive, chase, move, attack or push bodies aside.
+    const entries = selected.filter(([id, actor]) => this.store.get(id) === actor);
     const dayState = this.options.dayPhase();
     const { blockSize, isSolid } = this.options;
     const groundedAtTickStart = new Map<Actor, boolean>();
@@ -2066,6 +2098,7 @@ export class ActorSystem {
     scratch.blockSize = blockSize;
     scratch.isSolid = isSolid;
     scratch.isOpaque = this.options.isOpaque;
+    scratch.sightCells = this.options.sightCells ?? this.options.isOpaque;
     scratch.groundedAtTickStart = groundedAtTickStart;
     this.agent.indexIdleSoundDensity();
     for (const [id, actor] of entries) {
@@ -2387,8 +2420,71 @@ export class ActorSystem {
     return contacts.filter((contact) => contact.distance <= distance).sort((a, b) => a.distance - b.distance)[0];
   }
 
+  searchBody(actor: Actor): Body {
+    return proneSearchBody(
+      this.figureFor(actor.type, actor.figureSeed).body,
+      actor.body.pos,
+      this.options.blockSize,
+      this.options.inventory ? claimed(this.options.inventory.registry.inventory, 'player')!.deadBodies.driftMetres : 0,
+    );
+  }
+
+  deadBodySearch(record: DeadBody): Body {
+    const inventory = this.options.inventory!;
+    const drift = claimed(inventory.registry.inventory, 'player')!.deadBodies.driftMetres;
+    if (!('actor' in record.look)) {
+      throw new Error('Actor body search needs actor appearance');
+    }
+    return proneSearchBody(
+      this.figureFor(inventory.registry.actors.get(record.look.actor)!, record.look.figureSeed).body,
+      record.body.pos,
+      this.options.blockSize,
+      drift,
+    );
+  }
+
   tickActive(dt: number, time = 0, hands?: { right: number | null; left: number | null }): void {
+    const { inventory } = this.options;
+    if (inventory) {
+      for (const record of inventory.deadBodies.values()) {
+        // Missing terrain reads solid, which would lift a body resting between cell boundaries.
+        if (!(this.options.isLoaded?.(record.body.pos[0], record.body.pos[2]) ?? true)) {
+          continue;
+        }
+        this.prepareDeadBody(record, inventory);
+        const [, before] = record.body.pos;
+        record.body.vel[0] = 0;
+        record.body.vel[2] = 0;
+        stepBody(record.body, dt, this.options.isSolid, {
+          ...this.options.physics,
+          obstacles: [],
+          shapeOf: this.shapeOf,
+        });
+        if (record.body.pos[1] !== before) {
+          inventory.version += 1;
+        }
+      }
+      inventory.purgeEmptyDeadBodies();
+    }
     this.tick(dt, time, hands, 'active');
+  }
+
+  private prepareDeadBody(record: DeadBody, inventory: Inventory) {
+    const type = 'actor' in record.look ? inventory.registry.actors.get(record.look.actor)! : undefined;
+    Object.assign(
+      record.body,
+      type ? actorBodyDimensions(type, this.options.blockSize) : humanBodyDimensions(this.options.blockSize),
+    );
+    if (type?.model === 'fused-mass' && 'actor' in record.look) {
+      const figure = this.fusedMassOf(type, record.look.figureSeed);
+      let shape = this.deadShapes.get(record.body);
+      if (!shape) {
+        shape = new FusedMassShape(figure, this.options.blockSize, this.solidBricks);
+        this.deadShapes.set(record.body, shape);
+      }
+      shape.keep(record.carved, record.severed.length, () => missingFlesh(figure, record));
+      shape.face(record.facing);
+    }
   }
 
   private firstRegionHit({
@@ -2433,7 +2529,7 @@ export class ActorSystem {
     nearest: RegionHit | undefined,
   ): RegionHit | undefined {
     const { blockSize } = this.options;
-    const posed = posedRegionsForActor({ id, actor, scene: this.options, poseCache });
+    const posed = posedRegionsForActor({ id, actor, scene: this.poseScene, poseCache });
     const figure = actor.type.model === 'fused-mass' ? this.fusedMassOf(actor.type, actor.figureSeed) : undefined;
     let found = nearest;
     for (const regionId of Object.keys(actor.regions)) {
@@ -2853,19 +2949,28 @@ export class ActorSystem {
     const incapacitated =
       actor.type.model !== 'fused-mass' && region === 'torso' && healthAfter === 0 && actor.regions.head! > 0;
     if (incapacitated && !actor.incapacitated) {
-      actor.incapacitated = true;
-      actor.horizontalSpeed = 0;
-      actor.attackWait = 0;
-      actor.attackWindup = 0;
-      actor.body.vel[0] = 0;
-      actor.body.vel[2] = 0;
-      this.options.onIncapacitated?.(id, actor);
+      this.incapacitate(id, actor);
     }
     if (killed) {
-      this.store.remove(id);
-      this.options.onDeath?.(id, actor);
+      this.die(id, actor);
     }
     return incapacitated;
+  }
+
+  /**
+   * The one way play puts an actor down; the debug ragdoll sweep sets the flag on its hordeless props itself. The
+   * body stays in the store with its identity and kit, but stops and leaves its horde's decisions, which a restore
+   * rebuilds by the same rule.
+   */
+  private incapacitate(id: EntityId, actor: Actor): void {
+    actor.incapacitated = true;
+    actor.horizontalSpeed = 0;
+    actor.attackWait = 0;
+    actor.attackWindup = 0;
+    actor.body.vel[0] = 0;
+    actor.body.vel[2] = 0;
+    this.agentHorde.leave(id, actor);
+    this.options.onIncapacitated?.(id, actor);
   }
 
   /**
@@ -2890,14 +2995,21 @@ export class ActorSystem {
       }
     }
     actor.regions.head = 0;
-    this.store.remove(id);
-    this.options.onDeath?.(id, actor);
+    this.die(id, actor);
     return undefined;
   }
 
+  /** The one way an actor leaves the store, so the inventory retires its items and its horde loses the member. */
+  private die(id: EntityId, actor: Actor): void {
+    this.options.inventory?.retireActor(id, actor);
+    this.store.remove(id);
+    this.agentHorde.leave(id, actor);
+    this.options.onDeath?.(id, actor);
+  }
+
   private assertDeathAllowed(actor: Actor): void {
-    if (hasEquipment(actor)) {
-      throw new Error('Equipped actor death awaits a conserved destination');
+    if (hasEquipment(actor) && !this.options.inventory) {
+      throw new Error('Equipped actor death requires an inventory owner');
     }
   }
 

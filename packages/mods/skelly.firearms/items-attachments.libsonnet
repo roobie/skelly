@@ -8,6 +8,14 @@ local opticZoom = { step: 1, rememberPerWeapon: true };
       weight: 80, size: [1, 1], model: 'ak_slant_compensator',
     },
     {
+      id: 'ar15_rail_front_sight', name: 'AR rail front sight', category: 'misc',
+      weight: 31.2, size: [1, 1], model: 'ar15_rail_front_sight',
+    },
+    {
+      id: 'ar15_rear_sight', name: 'AR rail rear sight', category: 'misc',
+      weight: 48, size: [1, 1], model: 'ar15_rear_sight',
+    },
+    {
       id: 'optic_hunting_3_9x', name: '3–9× hunting scope', category: 'misc',
       weight: 400, size: [2, 2], model: 'optic_hunting_3_9x', opticMagnification: 6, opticZoom: opticZoom, opticUnityImage: 'world',
     },
@@ -94,6 +102,10 @@ local opticZoom = { step: 1, rememberPerWeapon: true };
       "weight": 90,
       "size": [1, 1],
       "model": "rail_rear_sight"
+    },
+    {
+      id: 'rail_peep_rear_sight', name: 'Rail-mounted peep rear sight', category: 'misc',
+      weight: 90, size: [1, 1], model: 'rail_peep_rear_sight',
     },
     {
       "id": "real_suppressor",

@@ -2,6 +2,7 @@
 // so a refusal leaves the world as it was (`packages/deadvox/DESIGN.md`, "Moving furniture").
 
 import { type BlockEntities, type BlockEntity, boxIntersectsBody } from './blockEntities.ts';
+import type { Blow } from './blow.ts';
 import { claimed } from './capabilities.ts';
 import type { FurnitureDef } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
@@ -727,6 +728,10 @@ export interface RuinPlan {
 const jobInputs = (piece: BlockEntity): Placed[] =>
   (piece.work?.work?.components ?? []).map((item) => ({ item, x: 0, y: 0, rotated: false }));
 
+/** The cables paid out from a ruined piece fall with it, whole, wherever their far ends were connected. */
+const laidCables = (piece: BlockEntity): Placed[] =>
+  (piece.cables ?? []).map(({ item }) => ({ item, x: 0, y: 0, rotated: false }));
+
 /**
  * The parts a ruined housing holds fall with it, in slot order. A fitted or changed part is its real item; an untouched
  * slot's baseline part is a stand-in until the ruin is admitted, so a refused ruin materialises none.
@@ -782,9 +787,9 @@ export const planRuin = (
     ...destroyed.map((piece) => ({
       contents: [
         ...(piece.pockets?.flat() ?? []),
-        ...Object.values(piece.worn ?? {}).flatMap((item) => (item ? [{ item, x: 0, y: 0, rotated: false }] : [])),
         ...housedParts(inventory, piece, standIns),
         ...jobInputs(piece),
+        ...laidCables(piece),
       ],
       yields: inventory.entities.defOf(piece).ruin?.debris ?? [],
       cells: footprint(piece.pos, piece.size),
@@ -1103,6 +1108,37 @@ export const commitFurnitureSlide = (mover: FurnitureSpace, plan: FurnitureSlide
   shiftSettledPiles(inventory, moves);
 };
 
+/**
+ * A direct blow's shove, read apart from its damage: a free piece moves one cell away from its striker when the blow's
+ * whole impulse over the piece's mass, with what it holds, reaches the content's minimum speed
+ * (`packages/deadvox/DESIGN.md`, "A blow shoves"). Whether it moved.
+ */
+export const shoveFurniture = (
+  mover: FurnitureMover,
+  entity: BlockEntity,
+  blow: Blow,
+  striker: Pick<Body, 'pos'>,
+): boolean => {
+  const { inventory } = mover;
+  const massKg = inventory.entities.massKg(entity);
+  const { minimumSpeedMetresPerSimSecond } = reachTuning(inventory.registry).furnitureMove.shove;
+  if (!(massKg !== undefined && massKg > 0 && blow.strength / massKg >= minimumSpeedMetresPerSimSecond)) {
+    return false;
+  }
+  const pos = slideDestination(striker, entity);
+  const direction: [number, number] = [pos[0] - entity.pos[0], pos[2] - entity.pos[2]];
+  if (direction[0] === 0 && direction[1] === 0) {
+    return false;
+  }
+  const context = spatialContext(mover);
+  const plan = planFurnitureSlide(context, entity, direction);
+  if (typeof plan === 'string') {
+    return false;
+  }
+  commitFurnitureSlide(context, plan);
+  return true;
+};
+
 export const slideDestination = (source: Pick<Body, 'pos'>, entity: BlockEntity): Vec3 => {
   const dx = entity.pos[0] + entity.size[0] / 2 - source.pos[0];
   const dz = entity.pos[2] + entity.size[2] / 2 - source.pos[2];
@@ -1237,13 +1273,23 @@ const blocksApproach = (inventory: Inventory, entity: BlockEntity, cells: Readon
  * returns why not, leaving everything as it was.
  */
 export const placeFurniture = (mover: FurnitureMover, aimed: Readonly<Vec3>): string | undefined => {
-  const { inventory } = mover;
-  const carried = inventory.entities.carrying()!;
-  const result = carried.floorLocked ? floorLockedPlacement(mover) : placement(mover, aimed);
+  const carried = mover.inventory.entities.carrying()!;
+  return standCarried(mover, carried.floorLocked ? floorLockedPlacement(mover) : placement(mover, aimed));
+};
+
+/**
+ * Stands a piece its dead carrier let go of at a cell, as a put-down would but past any reach, since no one is
+ * reaching; returns why not, leaving everything as it was.
+ */
+export const releaseFurniture = (mover: FurnitureMover, cell: Readonly<Vec3>): string | undefined =>
+  standCarried(mover, placement(mover, cell, true));
+
+const standCarried = (mover: FurnitureMover, result: Placement): string | undefined => {
   if ('refusal' in result) {
     return result.refusal;
   }
-  const entity = carried;
+  const { inventory } = mover;
+  const entity = inventory.entities.carrying()!;
   const shadow = new Shadow(mover.terrainSolid, inventory.entities);
   shadow.fill(entity, result.pos, true);
   const moves = resettlePiles(mover, shadow, pilesOver(inventory, [{ pos: result.pos, size: [...entity.size] }]));

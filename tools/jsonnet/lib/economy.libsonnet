@@ -5,6 +5,7 @@ local militaryItems = [
   'cartridge_5_d_56x45', 'cartridge_7_d_62x39',
   'cartridge_box_5_d_56x45', 'cartridge_box_7_d_62x39',
   'magazine_stanag_30', 'magazine_stanag_20', 'magazine_akm_30', 'ak_slant_compensator',
+  'ar15_rear_sight', 'ar15_rail_front_sight',
   'night_vision_goggles', 'breach_charge',
 ];
 local medicalItems = ['codeine', 'morphine'];
@@ -17,12 +18,14 @@ local placedOnly = [
   'work_in_progress', 'spent_case_5_d_56x45',
   'pistol_service', 'magazine_pistol_9', 'cartridge_9x19', 'spent_case_9x19',
   'dad_cabin_key', 'evacuation_note', 'hunter_logbook', 'pharmacy_key', 'medical_research_log',
-  'debug_shotgun_pump', 'sample_note', 'police_armoury_key',
+  'debug_shotgun_pump', 'sample_note', 'police_armoury_key', 'rifle_anti_materiel', 'rail_peep_rear_sight',
 ]
 // A severed part comes only from a cut, so none is loot.
 + (import 'tools/jsonnet/lib/severed-parts.libsonnet').ids;
 local notSpawnable = [
   'pistol_service', 'magazine_pistol_9', 'cartridge_9x19', 'spent_case_9x19',
+  // A gun the hands cannot yet work spawns nowhere; where it spawns, and how rarely, waits on its action.
+  'rifle_anti_materiel',
   'work_in_progress', 'debug_shotgun_pump', 'rubble_stone', 'spent_case_308_h_winchester', 'spent_case_357_h_magnum',
   'spent_case_5_d_56x45', 'spent_case_7_d_62x39', 'spent_case_12_h_gauge_h_00_h_buck',
   'beans', 'soup', 'soda', 'opened_beans', 'opened_soup', 'opened_soda', 'empty_can', 'empty_soda_can',
@@ -49,7 +52,7 @@ local commonItems = [
   'baseball_bat', 'nail_bat', 'spear', 'steel_pipe', 'flashlight', 'headlamp', 'torch', 'candle', 'glowstick', 'road_flare', 'lighter', 'matches',
   'jeans', 'taped_armour', 'cargo_pants', 'rubber_boots', 'sneakers', 'hoodie', 'tank_top', 'jacket', 'utility_vest', 'fanny_pack', 'school_backpack', 'hiking_backpack',
   'shed_key', 'pump_shotgun', 'regional_map', 'stick', 'wax', 'wooden_plank', 'repair_kit', 'copper_wire', 'field_patch',
-  'exciter_brush_set', 'governor_linkage', 'field_fuse', 'bearing_oiler',
+  'exciter_brush_set', 'governor_linkage', 'field_fuse', 'bearing_oiler', 'power_cable',
 ];
 local residential = [
   'small_house', 'bungalow', 'corner_store', 'dads_cabin', 'hunter_cabin',

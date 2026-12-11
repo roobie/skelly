@@ -3,8 +3,21 @@ import { magazineSpec } from '@skelly/engine/internal/core/magazine.ts';
 import type { StartDef, StartKitEntry } from '@skelly/engine/internal/core/schema/starts.ts';
 import { defOf, firearmSlotIds, type Inventory, type Item } from '@skelly/engine/inventory';
 
+export const fixtureReentry = (): StartDef['reentry'] => ({
+  id: 'fixture_reentry',
+  kit: [],
+  wounds: [],
+  skills: {},
+  recipes: [],
+  abilities: [],
+  pools: [],
+  blockedSpawnRadiusMetres: 5,
+  spawnAttemptsPerFrame: 3,
+});
+
 export const fixtureStart = (kit: StartKitEntry[], site = 'testHouse'): StartDef => ({
   id: 'fixture_start',
+  reentry: fixtureReentry(),
   site,
   kit,
   wounds: [],
@@ -12,6 +25,14 @@ export const fixtureStart = (kit: StartKitEntry[], site = 'testHouse'): StartDef
   recipes: [],
   abilities: [],
   pools: [],
+});
+
+/** A kitless fixture start that switches placed pieces on, as a look's start does; a found generator starts off. */
+export const switchingStart = (
+  pieces: readonly { readonly type: string; readonly pos: readonly number[] }[],
+): StartDef => ({
+  ...fixtureStart([]),
+  switchedOn: pieces.map(({ type, pos }) => ({ furniture: type, at: [pos[0]!, pos[1]!, pos[2]!] })),
 });
 
 const backpack: StartKitEntry = { id: 'backpack', item: 'hiking_backpack', destination: { kind: 'worn' } };

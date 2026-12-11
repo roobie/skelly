@@ -24,13 +24,15 @@ import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_DAY_CYCLE, dayStateAtHour } from './dayPhaseFixture.ts';
-import { withDefaultMountedLight } from './firearmAttachmentFixture.ts';
+import { firearmCertifying, withDefaultMountedLight } from './firearmAttachmentFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
 
 const registry = baseRegistry();
+const LIGHT_GUN = firearmCertifying(registry, 'flashlight-mount');
 const SHAMBLER = registry.actors.get('shambler')!;
 const SCALE = makeScale(0.5);
 const POOL_TUNING = TEST_SENSE_TUNING.light;
@@ -90,11 +92,11 @@ describe('made-light point pool', () => {
       id: 'test_stow_light',
       light: { ...base.light!, burning: { ...base.light!.burning!, stow: 'stay' } },
     });
-    const mounted = withDefaultMountedLight(fixtureRegistry, 'rifle_assault', 'flashlight');
+    const mounted = withDefaultMountedLight(fixtureRegistry, LIGHT_GUN, 'flashlight');
     const inventory = new Inventory(mounted.registry);
     const backpack = inventory.create('school_backpack');
     const glow = inventory.create('test_stow_light');
-    const gun = inventory.create('rifle_assault');
+    const gun = inventory.create(LIGHT_GUN);
     const flashlight = gun.slots![mounted.fitted.mountedAt]!;
     const cupboard = inventory.furnish({ type: 'kitchen_cupboard', pos: [0, 0, 0], size: [2, 2, 1], facing: 'n' }, [])!;
     inventory.entities.markSearched(cupboard);
@@ -323,6 +325,7 @@ describe('made-light point pool', () => {
         lit: false,
         lightSeenFrom: 40,
         eyeHeightMetres: 1.3,
+        chestHeightMetres: FIXTURE_CHEST_METRES,
         lightSources: source ? [source] : [],
       }),
       isSolid: floor,
@@ -397,7 +400,7 @@ describe('made-light point pool', () => {
   });
 
   it('shares exposure for carried pockets but excludes lights stored in furniture', () => {
-    const mounted = withDefaultMountedLight(registryWithTestLights(), 'rifle_assault', 'flashlight');
+    const mounted = withDefaultMountedLight(registryWithTestLights(), LIGHT_GUN, 'flashlight');
     const fixtureRegistry = mounted.registry;
     const inventory = new Inventory(fixtureRegistry);
     const backpack = inventory.create('school_backpack');
@@ -416,7 +419,7 @@ describe('made-light point pool', () => {
     });
     expect(pocketSource?.carried).toBe(true);
 
-    const heldGun = inventory.create('rifle_assault');
+    const heldGun = inventory.create(LIGHT_GUN);
     expect(inventory.add(heldGun, { kind: 'hand', side: 'right' })).toBe(true);
     const mountedLight = heldGun.slots?.[mounted.fitted.mountedAt];
     if (!mountedLight) {

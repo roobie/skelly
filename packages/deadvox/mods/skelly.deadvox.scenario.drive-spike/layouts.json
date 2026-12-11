@@ -38,8 +38,8 @@
         "usage": []
       },
       "player": {
-        "bearing": 180,
-        "position": [5, 21, 7]
+        "bearing": 0,
+        "position": [-8, 21, 21.5]
       },
       "terrain": [
         {
@@ -75,17 +75,17 @@
         },
         {
           "points": [[-14, 0], [130, 0]],
-          "surface": "asphalt",
+          "surface": "dirt",
           "width": 8
         },
         {
           "points": [[-14, 40], [130, 40]],
-          "surface": "asphalt",
+          "surface": "dirt",
           "width": 8
         },
         {
           "points": [[-14, -45], [130, -45]],
-          "surface": "asphalt",
+          "surface": "dirt",
           "width": 8
         }
       ],
@@ -109,10 +109,34 @@
           "position": [-8, 21, 10]
         },
         {
+          "blueprint": "classic_4x4_independent",
+          "facing": "n",
+          "placementKey": "driveSpike.classic4x4Independent",
+          "position": [6, 21, 6.5]
+        },
+        {
           "blueprint": "military_cargo_truck",
           "facing": "n",
           "placementKey": "driveSpike.militaryCargoTruck",
           "position": [6, 21, 17.5]
+        },
+        {
+          "blueprint": "military_cargo_truck_bogie",
+          "facing": "n",
+          "placementKey": "driveSpike.militaryCargoTruckBogie",
+          "position": [6, 21, 21.5]
+        },
+        {
+          "blueprint": "cv9040",
+          "facing": "n",
+          "placementKey": "driveSpike.cv9040",
+          "position": [-8, 21, 17.399999999999999]
+        },
+        {
+          "blueprint": "light_tactical_vehicle",
+          "facing": "n",
+          "placementKey": "driveSpike.lightTacticalVehicle",
+          "position": [6, 21, 10.5]
         }
       ],
       "woodlands": [

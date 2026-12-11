@@ -269,6 +269,9 @@ export type FixedLootItemDef = InferOutput<typeof FixedLootItem>;
 
 export type SiteLayoutDef = InferOutput<typeof SiteLayoutSchema>;
 
+/** A vehicle a site parks at its start, in metres: an authored layout's own or one a composed site's ask brought. */
+export type LayoutVehicle = NonNullable<SiteLayoutDef['vehicles']>[number];
+
 export type ScenarioDef = InferOutput<typeof ScenarioSchema>;
 export type CityScenarioDef = Extract<ScenarioDef, { kind: 'assembledCity' }>;
 
@@ -297,6 +300,8 @@ export type RecipeDef = InferOutput<typeof RecipeSchema>;
 export type RecipeCategoryDef = InferOutput<typeof RecipeCategorySchema>;
 
 export type MeleeClassDef = InferOutput<typeof MeleeClassSchema>;
+
+export type DamageKindDef = InferOutput<typeof DamageKindSchema>;
 
 export type BodyTuningDef = InferOutput<typeof BodyTuningSchema>;
 

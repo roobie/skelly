@@ -6,6 +6,7 @@ import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { FIXTURE_MATERIAL, fixtureBreach, fixtureEconomy, fixtureLootContext } from './economyFixtures.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
 
 const baseline = baseRegistry();
 const mutableSections = [
@@ -67,6 +68,7 @@ describe('static reachability', () => {
     registry.recipes.get('fixture_recipe')!.components = [[{ item: 'fixture_stock', count: 1 }]];
     const supplied: StartDef = {
       id: 'fixture_supplied_start',
+      reentry: fixtureReentry(),
       abilities: [],
       pools: [],
       site: 'city',
@@ -97,6 +99,7 @@ describe('static reachability', () => {
     registry.recipes.get('fixture_outside')!.components = [[{ item: 'fixture_outside_stock', count: 1 }]];
     const start: StartDef = {
       id: 'fixture_scoped_start',
+      reentry: fixtureReentry(),
       abilities: [],
       pools: [],
       site: 'city',
@@ -155,6 +158,7 @@ describe('static reachability', () => {
     registry.layouts.set(home.id, home);
     const start: StartDef = {
       id: 'fixture_home_start',
+      reentry: fixtureReentry(),
       abilities: [],
       pools: [],
       site: home.id,
@@ -183,6 +187,7 @@ describe('static reachability', () => {
     ]);
     const start: StartDef = {
       id: 'fixture_trained_start',
+      reentry: fixtureReentry(),
       abilities: [],
       pools: [],
       site: 'city',
@@ -210,6 +215,7 @@ describe('static reachability', () => {
     ]);
     const start: StartDef = {
       id: 'fixture_start',
+      reentry: fixtureReentry(),
       abilities: [],
       pools: [],
       site: 'city',

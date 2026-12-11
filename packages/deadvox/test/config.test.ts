@@ -66,6 +66,13 @@ it("takes a start row's view radius over the content default, and a hash radius 
   expect(radiusFor({ radius: hashed }).radiusM).toBe(hashed);
 });
 
+it('gives a start with no slope setting ground slopes, and the hash ramps key turns them off', () => {
+  const drawn = (hash: { ramps?: boolean }) =>
+    readConfig(new URLSearchParams(), hash, startedOn(BUNDLED_CONTENT, 'city'), ragdollSweepViewer).ramps;
+  expect(drawn({})).toBe(true);
+  expect(drawn({ ramps: false })).toBe(false);
+});
+
 it('takes the ready ring from content and caps it at the requested view', () => {
   const graphics = new Map(BUNDLED_CONTENT.registry.graphics);
   const tuning = graphics.get(fixtureIds.graphics)!;

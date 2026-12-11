@@ -38,7 +38,21 @@
   },
   "assist": { "includes": ["**", "!packages/skelly-assets/**"], "actions": { "source": { "organizeImports": "on" } } },
   // GritQL plugins run with the linter. Each one holds a rule Biome has no built-in for; the why is in its message.
-  "plugins": ["./tools/lint/no-locale-order.grit"],
+  "plugins": [
+    "./tools/lint/no-locale-order.grit",
+    {
+      "path": "./tools/lint/content-purity.grit",
+      "includes": ["**/packages/deadvox/mods/**", "**/packages/mods/**", "**/tools/content/lib/**", "**/*.content.ts"]
+    },
+    {
+      "path": "./tools/lint/game-page-load.grit",
+      "includes": [
+        "**/packages/deadvox/src/**",
+        "**/packages/presentation/src/**",
+        "!**/packages/presentation/src/ui/pageLoad.ts"
+      ]
+    }
+  ],
   "linter": {
     "includes": ["**", "!packages/skelly-assets/**"],
     "rules": {
@@ -149,9 +163,11 @@
         "testPool.ts",
         "tools/actionlint/**",
         "tools/jsonnet/**",
+        "tools/content/*.mjs",
         "tools/skelly-assets/**",
         "tools/pinned-download.mjs",
         "tools/pinned-download.test.mjs",
+        "tools/pinned-download-cache.mjs",
         "tools/browser-ci-step-time.mjs",
         "packages/deadvox/tools/publish-playtest.mjs",
         "packages/deadvox/tools/police-item-models.mjs",
@@ -185,6 +201,45 @@
       // CLIs talk to the terminal.
       "includes": ["**/src/cli/**"],
       "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
+    },
+    {
+      // TypeScript content: modules whose default export is a game document, and the libraries they share. Their
+      // object keys are game ids and plan marks rather than code names, and modules of one family export the same
+      // names, so each is imported by namespace; content runs in the compile and is never bundled. A module reads nothing but its imports, so the clock, the locale, the
+      // environment, the network and the file system are denied here, randomness in `tools/lint/content-purity.grit`, and the compile
+      // refuses a run-time import of anything but content; see `docs/decisions/0011-typescript-content.md`,
+      // "Content module rules".
+      "includes": [
+        "packages/deadvox/mods/**/*.ts",
+        "packages/mods/**/*.ts",
+        "tools/content/lib/**/*.ts",
+        "**/*.content.ts"
+      ],
+      "linter": {
+        "rules": {
+          "performance": { "noNamespaceImport": "off" },
+          "style": {
+            "noDefaultExport": "off",
+            "useNamingConvention": "off",
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "Date": "Content reads no clock; write the date as data.",
+                  "performance": "Content reads no clock.",
+                  "Intl": "Content reads no clock or locale; write the text as data.",
+                  "process": "Content reads no environment; take a build setting as an argument of the default export.",
+                  "fetch": "Content reads no network; import the document instead.",
+                  "crypto": "Content draws no randomness.",
+                  "globalThis": "Content reads nothing but its imports.",
+                  "setTimeout": "Content runs once, at the compile.",
+                  "setInterval": "Content runs once, at the compile."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     {
       // Vite and Vitest require a default export.

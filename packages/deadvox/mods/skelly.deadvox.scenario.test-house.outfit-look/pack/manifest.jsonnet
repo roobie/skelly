@@ -6,5 +6,4 @@ manifest(
   optIn=true,
   content=['outfits', 'layouts', 'starts'],
   dependencies=kit.dependencies(['skelly.deadvox.scenario.test-house', 'skelly.deadvox.actors']),
-  overrides=[{ pack: 'skelly.deadvox.actors', entry: 'actors:shambler' }],
 )

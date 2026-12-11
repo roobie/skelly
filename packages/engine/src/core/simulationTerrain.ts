@@ -14,6 +14,8 @@ export interface SimulationWorld
       | 'fire'
       | 'rubble'
       | 'support'
+      | 'dug'
+      | 'ramps'
       | 'falls'
       | 'setBlock'
       | 'snapshotColumns'
@@ -26,6 +28,7 @@ export class SimulationTerrain implements SimulationWorld {
   readonly canonical: CanonicalTerrain;
   private readonly published = new Set<string>();
   private publicationVersion = 0;
+  private lastPublication: { cx: number; cz: number; loaded: boolean } | undefined;
   private readonly watchers = new Set<(cx: number, cy: number, cz: number, cell?: Readonly<Vec3>) => void>();
 
   constructor(terrain: TerrainEvaluator) {
@@ -55,6 +58,12 @@ export class SimulationTerrain implements SimulationWorld {
   }
   get support(): World['support'] {
     return this.state.support;
+  }
+  get dug(): World['dug'] {
+    return this.state.dug;
+  }
+  get ramps(): World['ramps'] {
+    return this.state.ramps;
   }
   get falls(): World['falls'] {
     return this.state.falls;
@@ -95,7 +104,14 @@ export class SimulationTerrain implements SimulationWorld {
   }
 
   getBlock(x: number, y: number, z: number): BlockRead {
-    if (!this.published.has(`${toChunk(Math.floor(x))},${toChunk(Math.floor(z))}`)) {
+    const cx = toChunk(Math.floor(x));
+    const cz = toChunk(Math.floor(z));
+    let last = this.lastPublication;
+    if (!last || last.cx !== cx || last.cz !== cz) {
+      last = { cx, cz, loaded: this.published.has(`${cx},${cz}`) };
+      this.lastPublication = last;
+    }
+    if (!last.loaded) {
       return NOT_LOADED;
     }
     const { minCy, maxCy } = this.canonical.terrain.scale;
@@ -125,6 +141,7 @@ export class SimulationTerrain implements SimulationWorld {
   }
 
   private publicationChanged(cx: number, cz: number): void {
+    this.lastPublication = undefined;
     this.publicationVersion += 1;
     const { minCy, maxCy } = this.canonical.terrain.scale;
     for (let cy = minCy; cy <= maxCy; cy++) {

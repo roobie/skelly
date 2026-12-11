@@ -17,6 +17,7 @@ import {
   playerTuning,
   reachTuning,
   Simulation,
+  standingChestMetres,
   worldGravity,
 } from '@skelly/engine/sim';
 import { skyAt } from '@skelly/engine/sky';
@@ -150,6 +151,8 @@ export const startShamblerBench = (
     actors = new ActorSystem({
       attributes: engine.registry.attributes,
       activeActorRadiusMetres: siteGenerationOf(engine.registry).activeActorRadiusMetres,
+      meleeClasses: engine.registry.meleeClasses,
+      damageKinds: engine.registry.damageKinds,
       actorFigureFiles,
       seed: run.seed,
       isSolid: parked.isSolid,
@@ -167,6 +170,7 @@ export const startShamblerBench = (
         lit: true,
         lightSeenFrom: 40,
         eyeHeightMetres: Player.eye,
+        chestHeightMetres: standingChestMetres(engine.registry),
       }),
       dayPhase: () => dayPhaseAt(dayCycle, startTime),
       hurtPlayer: ({ damage }) => simulation.hurt(damage, 'a shambler'),

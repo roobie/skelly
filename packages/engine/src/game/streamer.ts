@@ -6,6 +6,8 @@ import { RevealWindow } from '../core/columnReveal.ts';
 import { CHUNK, chunkKey, toChunk, type Vec3 } from '../core/coords.ts';
 import type { FencePostDefs } from '../core/fencePosts.ts';
 import type { MeshData } from '../core/mesher.ts';
+import type { RampRead } from '../core/rampSurface.ts';
+import type { RampSwitch } from '../core/rampSwitch.ts';
 import type { Scale } from '../core/scale.ts';
 import type { SkySnapshot } from '../core/skySnapshot.ts';
 import type { SkyResult } from '../core/skyTransport.ts';
@@ -44,6 +46,18 @@ export const farColumns = (columns: Iterable<string>, [pcx, pcz]: readonly [numb
     return !withinRadius(cx - pcx, cz - pcz, keep);
   });
 
+/** Whether a column and the eight around it are all among `columns`, by key ("cx,cz"). */
+const neighboursIn = (columns: ReadonlySet<string>, cx: number, cz: number): boolean => {
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!columns.has(`${cx + dx},${cz + dz}`)) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
 /**
  * Where finished chunk meshes go, and which columns may be drawn. `sources` names the edits a change answers; without
  * them it is streaming, or the session is not a debug one.
@@ -75,6 +89,12 @@ export interface StreamerOptions {
   /** Liquid flag per block id (`blockLiquids`). */
   liquids?: Uint8Array;
   fencePosts?: FencePostDefs;
+  /** Each block's solidity and ramp length by id (`blockRamps`); without them every rise is drawn as a step. */
+  rampBlocks?: RampRead['blocks'];
+  /** The simulation world's slope switch, which the view follows; without it every rise is drawn as a step. */
+  ramps?: RampSwitch;
+  /** A chunk's cells the player placed or dug (`playerWorkIn`), which keep hard edges where `world` cannot tell. */
+  playerWork?: (chunk: Vec3) => readonly number[];
   scale: Scale;
   /** Mesh radius in chunks (a disc). Terrain is generated for every neighbour of a meshed column. */
   radius: number;
@@ -141,6 +161,8 @@ export class Streamer {
   private readonly generated = new Set<string>(); // resident column keys "cx,cz"
   private readonly published = new Set<string>();
   private publishedPrefix = 0;
+  /** Published columns whose ground `warmColumn` has yet to ready, by column key, oldest first. */
+  private readonly unwarmed = new Map<string, readonly [number, number]>();
   // An edit replaces an existing mesh; it must not close a column that already has its occluders drawn.
   private readonly completeColumns = new Set<string>();
   private readonly dirty = new DirtyChunks();
@@ -151,6 +173,7 @@ export class Streamer {
   private readonly maxInFlight: number;
   private readonly jobs: TerrainJobs | undefined;
   private readonly sources: MeshSources | undefined;
+  private readonly unwatchRamps: (() => unknown) | undefined;
   private generationFailed = false;
   failure: string | undefined;
 
@@ -236,11 +259,23 @@ export class Streamer {
   onColumn: (cx: number, cz: number) => void = () => undefined;
   /** Removes simulation residency on the fixed retention boundary, independently of render work. */
   onColumnUnload: (cx: number, cz: number) => void = () => undefined;
+  /**
+   * Readies what the simulation keeps of a column's ground, such as its slopes, before a query asks for it, and returns
+   * what that cost in columns of the frame's budget, so the work is spread like the terrain's own arrival. The
+   * streamer calls it once a column and the columns around it are published and resident.
+   */
+  warmColumn: (cx: number, cz: number) => number = () => 0;
   /** Handles a deterministic generation failure, so a restored save is refused instead of overwritten. */
   onGenerationError: ((error: unknown) => void) | undefined;
 
   constructor(opts: StreamerOptions) {
     this.opts = opts;
+    this.unwatchRamps = opts.ramps?.watch((on) => {
+      this.remeshDrawn();
+      if (on) {
+        this.unwarmPublished();
+      }
+    });
     this.sources = opts.debug ? new MeshSources() : undefined;
     opts.meshes.setRevealedColumns(new Set());
     this.occluders = Uint8Array.from({ length: opts.colors.length / 3 }, (_, id) =>
@@ -265,9 +300,10 @@ export class Streamer {
         liquids: opts.liquids ?? new Uint8Array(0),
         fencePosts: opts.fencePosts ?? [],
         occluders: this.occluders,
+        ...(opts.rampBlocks ? { rampBlocks: opts.rampBlocks } : {}),
       });
       this.workers.push(worker);
-      this.sentChunks.set(worker, new SentChunks());
+      this.sentChunks.set(worker, new SentChunks(opts.playerWork));
     }
     this.maxInFlight = count * 2;
     if (opts.terrainWorkers) {
@@ -373,6 +409,7 @@ export class Streamer {
     }
     this.settled = false;
     this.published.add(key);
+    this.unwarmAround(cx, cz);
     this.publishFacts(cx, cz);
     if (!this.jobs) {
       this.generate(cx, cz);
@@ -392,6 +429,7 @@ export class Streamer {
     if (!(published || generated)) {
       return;
     }
+    this.unwarmAround(cx, cz);
     this.jobs?.discard(cx, cz);
     this.opts.publication?.unload(cx, cz);
     const { world, scale, meshes } = this.opts;
@@ -506,6 +544,25 @@ export class Streamer {
 
   /** Call after editing blocks with the chunks World.setBlock returned. */
   markEdited(chunks: Vec3[], source: TerrainEditSource): void {
+    this.remesh(chunks, source);
+  }
+
+  /** Stops following the slope switch, for a streamer done with while its world lives on. */
+  dispose(): void {
+    this.unwatchRamps?.();
+  }
+
+  /** Remeshes every drawn chunk and any whose mesh is on its way, so the view shows slopes turned on or off. */
+  private remeshDrawn(): void {
+    const keys = new Set([...this.opts.meshes.keys(), ...this.inFlight]);
+    this.remesh(
+      [...keys].map((key) => key.split(',').map(Number) as Vec3),
+      'ramps',
+    );
+  }
+
+  /** Meshes `chunks` again; a mesh already on its way for one of them is dropped when it arrives. */
+  private remesh(chunks: readonly Vec3[], source: MeshSource): void {
     this.settled = false;
     for (const [cx, cy, cz] of chunks) {
       const key = chunkKey(cx, cy, cz);
@@ -599,7 +656,10 @@ export class Streamer {
 
   /** Publishes around the avatar and generates around the view and, while detached, the avatar; true if work may remain. */
   private admitTerrain({ avatar, view, detached, moved }: StreamFrame): boolean {
-    const published = this.publishNearest(avatar[0], avatar[1]);
+    // Ground comes out of the same budget as publication, and first: the simulation asks of a column as soon as its
+    // surroundings are published, so that column is readied before farther ones arrive.
+    const warmed = this.warmGround(this.opts.columnsPerFrame);
+    const published = this.publishNearest(avatar[0], avatar[1], this.opts.columnsPerFrame - warmed) || warmed > 0;
     const viewRing: GenerationRing = [view, this.viewScan, this.view.generate];
     const rings: GenerationRing[] = detached ? [[avatar, this.avatarScan, this.offsets], viewRing] : [viewRing];
     this.prefetch(rings);
@@ -666,14 +726,15 @@ export class Streamer {
     }
   }
 
-  private publishNearest(pcx: number, pcz: number): boolean {
+  /** Publishes the nearest unpublished columns around the avatar, `budget` at most; true if it published any or some may remain. */
+  private publishNearest(pcx: number, pcz: number, budget: number): boolean {
     if (this.replayControlled) {
       return false;
     }
-    let budget = this.opts.columnsPerFrame;
+    let left = budget;
     let worked = false;
     for (; this.publishedPrefix < this.offsets.length; this.publishedPrefix++) {
-      if (budget === 0) {
+      if (left <= 0) {
         return true;
       }
       const [dx, dz] = this.offsets[this.publishedPrefix]!;
@@ -691,10 +752,55 @@ export class Streamer {
         return true;
       }
       this.published.add(key);
-      budget -= 1;
+      this.unwarmAround(cx, cz);
+      left -= 1;
       worked = true;
     }
     return worked;
+  }
+
+  /**
+   * Leaves the ground of a column and of those around it to be readied again: what is kept of a column's ground reads
+   * the columns around it, so one arriving or leaving changes it.
+   */
+  private unwarmAround(cx: number, cz: number): void {
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const key = `${cx + dx},${cz + dz}`;
+        if (this.published.has(key)) {
+          this.unwarmed.set(key, [cx + dx, cz + dz]);
+        } else {
+          this.unwarmed.delete(key);
+        }
+      }
+    }
+  }
+
+  /** Leaves the ground of every published column to be readied again, as slopes turned on leave none of it built. */
+  private unwarmPublished(): void {
+    this.settled = false;
+    for (const key of this.published) {
+      this.unwarmed.set(key, key.split(',').map(Number) as [number, number]);
+    }
+  }
+
+  /**
+   * Readies the ground of published columns, oldest first, until it has spent `budget`, and returns what it spent. A
+   * column waits until it and the columns around it are published and resident: its ground reads them all, so readied
+   * sooner it would be thrown away when one arrives, or would work out on this thread terrain a worker is bringing.
+   */
+  private warmGround(budget: number): number {
+    let spent = 0;
+    for (const [key, [cx, cz]] of this.unwarmed) {
+      if (spent >= budget) {
+        break;
+      }
+      if (this.neighboursPublished(cx, cz) && this.neighboursGenerated(cx, cz)) {
+        this.unwarmed.delete(key);
+        spent += this.warmColumn(cx, cz);
+      }
+    }
+    return spent;
   }
 
   /** Generates the nearest missing columns within the frame budget; true when it generated any or some may remain. */
@@ -843,6 +949,7 @@ export class Streamer {
     for (const col of farColumns(this.published, this.avatar, keep)) {
       const [cx, cz] = col.split(',').map(Number) as [number, number];
       this.published.delete(col);
+      this.unwarmAround(cx, cz);
       this.publishedPrefix = 0;
       this.opts.publication?.unload(cx, cz);
       this.onColumnUnload(cx, cz);
@@ -879,14 +986,11 @@ export class Streamer {
   }
 
   private neighboursGenerated(cx: number, cz: number): boolean {
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (!this.generated.has(`${cx + dx},${cz + dz}`)) {
-          return false;
-        }
-      }
-    }
-    return true;
+    return neighboursIn(this.generated, cx, cz);
+  }
+
+  private neighboursPublished(cx: number, cz: number): boolean {
+    return neighboursIn(this.published, cx, cz);
   }
 
   /** Generates a column, or installs its saved chunks, if it isn't streamed in yet. Returns true if it did work. */
@@ -995,7 +1099,12 @@ export class Streamer {
     this.nextWorker += 1;
     // The worker builds the padded and wide arrays; the main thread only copies the chunks they read that it lacks.
     const [neighbourhood, transfer] = this.sentChunks.get(worker)!.send(world, [cx, cy, cz], scale.minCy);
-    this.send(worker, { type: 'mesh', key, version: this.versions.get(key) ?? 0, neighbourhood }, transfer);
+    const version = this.versions.get(key) ?? 0;
+    this.send(
+      worker,
+      { type: 'mesh', key, version, neighbourhood, ...(this.opts.ramps?.on ? { slopes: true as const } : {}) },
+      transfer,
+    );
   }
 
   private receive(worker: MesherPort, msg: FromMesher): void {

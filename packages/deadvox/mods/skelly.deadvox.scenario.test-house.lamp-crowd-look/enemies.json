@@ -7,8 +7,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 9,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -29,11 +27,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -54,16 +51,20 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
-      "bashKind": "blunt",
+      "attributes": {
+        "strength": 125
+      },
+      "authoredOnly": true,
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
-      "capability": ["settlementHorde", "settlementWanderer"],
       "cause": "a shambler",
       "chaseMotion": {
         "lurchSimSeconds": 1,
@@ -176,9 +177,10 @@
       },
       "earHeightMetres": 1.3,
       "eyeHeightMetres": 1.3,
+      "figureOf": "shambler",
       "figureSeeds": [1, 2, 3, 4, 5, 6, 7, 8],
       "footstepSound": "shambler",
-      "id": "shambler",
+      "id": "lamp_crowd_shambler",
       "jumpMetresPerSimSecond": 4.6760999999999999,
       "loot": "shambler_pockets",
       "model": "humanoid",
@@ -346,8 +348,7 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     },
     {
       "abilities": [],
@@ -356,8 +357,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 6,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftLeg",
@@ -370,13 +369,18 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "crawler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.40000000000000002
       },
-      "bashKind": "blunt",
+      "attributes": {
+        "strength": 75
+      },
+      "authoredOnly": true,
+      "bashStrike": "crawler_bash",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a crawler",
@@ -492,8 +496,9 @@
       "earHeightMetres": 1.3,
       "eyeHeightMetres": 1.3,
       "figure": "legless-humanoid",
+      "figureOf": "crawler",
       "figureSeeds": [1, 2, 3, 5, 6, 7, 11],
-      "id": "crawler",
+      "id": "lamp_crowd_crawler",
       "jumpMetresPerSimSecond": 4.6760999999999999,
       "loot": "shambler_pockets",
       "model": "humanoid",
@@ -649,8 +654,7 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.34999999999999998
       },
-      "stepLength": 0.45000000000000001,
-      "strength": 3
+      "stepLength": 0.45000000000000001
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { percentile } from '@skelly/engine/math';
 import type { skyRendererIdentity } from '../skyRouteObserver.ts';
-import type { RebuildCause, RebuildTiming, StepTiming } from './spikeWorld.ts';
+import type { RebuildTiming, StepTiming } from './spikeWorld.ts';
+import type { RebuildCause } from './terrainColliders.ts';
 
 /**
  * What a tester's machine did while driving the spike, one sample per drawn frame. All times are real time, read
@@ -14,7 +15,7 @@ export interface PerfSample {
   readonly steps: number;
   readonly solverRealMs: number;
   readonly contactRealMs: number;
-  /** How many terrain rebuilds the frame ran, and their cost split between collecting the patch and the colliders. */
+  /** How many terrain collider changes the frame ran, and their cost split between gathering the pieces and the colliders. */
   readonly rebuilds: number;
   readonly rebuildCollectRealMs: number;
   readonly rebuildCollidersRealMs: number;
@@ -32,7 +33,10 @@ export interface PerfSample {
   readonly drawnAheadMetres: number;
 }
 
-/** One terrain rebuild, with where the window was centred and the sample it landed in. */
+/**
+ * One change to the terrain colliders, with where the car was, the sample it landed in, how many pieces it built and
+ * dropped, and how many still waited after it: a count that keeps growing means the budget falls behind the car.
+ */
 export interface PerfRebuild {
   readonly frame: number;
   readonly cause: RebuildCause;
@@ -41,12 +45,14 @@ export interface PerfRebuild {
   readonly z: number;
   readonly collectRealMs: number;
   readonly collidersRealMs: number;
+  readonly built: number;
+  readonly dropped: number;
+  readonly waiting: number;
 }
 
 /** What makes two recordings comparable. */
 export interface PerfContext {
   readonly surface: string;
-  readonly rampRunCells: number;
   readonly contactModel: string;
   readonly car: string;
   /** The build's placement key, which names the car beside its display name. */
@@ -58,9 +64,17 @@ export interface PerfContext {
   readonly lapReplay: boolean;
   /** Whether the view meshed its disc led ahead of the car rather than around itself. */
   readonly lookAhead: boolean;
+  /** The ramp length of each block type that has one, by block id: they shape the ramps and so their colliders' cost. */
+  readonly rampLengths: Readonly<Record<string, number>>;
   /** The GPU and canvas the game draws with, as `skyRendererIdentity` reads them; undefined without a renderer. */
   readonly hardware: ReturnType<typeof skyRendererIdentity> | undefined;
 }
+
+/** The ramp lengths of `blocks`, by block id, for `PerfContext.rampLengths`. */
+export const rampLengthsOf = (
+  blocks: readonly { readonly id: string; readonly rampLength?: number | undefined }[],
+): Record<string, number> =>
+  Object.fromEntries(blocks.flatMap(({ id, rampLength }) => (rampLength ? [[id, rampLength]] : [])));
 
 /**
  * A frame is a hitch when it takes this many times the median frame, so the bar follows the display's refresh.
@@ -103,7 +117,7 @@ interface PerfSummary {
   readonly rebuildRealMs: Spread | null;
   /** One physics step, solver and contact model together, averaged over a frame that ran several; null without any. */
   readonly stepRealMs: Spread | null;
-  /** Metres between the window centres of successive rebuilds caused by travel, edits and set-up left out. */
+  /** Metres the car went between successive rebuilds caused by travel, edits and set-up left out. */
   readonly travelRebuildSpacingMetres: { readonly mean: number; readonly min: number; readonly max: number } | null;
   /** The slowest frames, longest first, with what each held. */
   readonly worstFrames: readonly (PerfSample & { readonly index: number })[];
@@ -262,13 +276,13 @@ export class PerfRecorder {
     }
   }
 
-  rebuild({ cause, centre, collectRealMs, collidersRealMs }: RebuildTiming): void {
+  rebuild({ cause, centre, collectRealMs, collidersRealMs, built, dropped, waiting }: RebuildTiming): void {
     if (this.open) {
       const { pending } = this.open;
       pending.rebuilds += 1;
       pending.rebuildCollectRealMs += collectRealMs;
       pending.rebuildCollidersRealMs += collidersRealMs;
-      this.open.rebuilds.push({ cause, ...centre, collectRealMs, collidersRealMs });
+      this.open.rebuilds.push({ cause, ...centre, collectRealMs, collidersRealMs, built, dropped, waiting });
     }
   }
 

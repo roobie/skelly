@@ -32,7 +32,7 @@ const absentLeaf = () => {
 };
 
 const models = {
-  version: 1,
+  has: () => true,
   part: () => new Group(),
 };
 
@@ -41,18 +41,57 @@ const placedHolder = (rendered: VehicleMeshes, id: number, index: number) =>
   rendered.groupFor(id)!.children[index]!.children[0]!;
 
 describe('production vehicle projection', () => {
+  it('keeps negative and widely separated cell addresses equal to projected boxes in each channel', () => {
+    const { inventory } = createRuntime();
+    const id = inventory.registerVehicle({
+      ...spec('projection.addresses'),
+      origin: [-40, 7, -40],
+    });
+    const parts = projectVehicleParts(registry, id, inventory.vehicles.get(id)!, scale.blockSize);
+    expect(parts.length).toBeGreaterThan(0);
+    const probes = parts.flatMap(({ boxes }) =>
+      boxes.flatMap(({ min, max }) => {
+        const inside = min.map((value) => Math.floor(value / scale.blockSize)) as [number, number, number];
+        return [
+          inside,
+          [inside[0], inside[1] + 1, inside[2] - 131_072],
+          max.map((value) => Math.ceil(value / scale.blockSize)),
+        ] as [number, number, number][];
+      }),
+    );
+    for (const channel of [undefined, 'sight', 'light'] as const) {
+      const occupancy = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize, channel);
+      for (const cell of probes) {
+        const expected = parts.some(
+          (part) =>
+            (channel === undefined ||
+              Number(registry.items.get(part.item.type)?.vehicle?.obstruction[channel] ?? 0) > 0) &&
+            part.boxes.some(({ min, max }) =>
+              cell.every(
+                (value, axis) =>
+                  value >= Math.floor(min[axis]! / scale.blockSize) && value < Math.ceil(max[axis]! / scale.blockSize),
+              ),
+            ),
+        );
+        expect(occupancy.isSolid(...cell)).toBe(expected);
+        expect(occupancy.isSolidFor(id, ...cell)).toBe(expected);
+        expect(occupancy.isSolidExcept(id, ...cell)).toBe(false);
+      }
+    }
+  });
+
   it('redraws a vehicle when its finishes switch, so the option applies during play', () => {
     const { inventory } = createRuntime();
     const id = inventory.registerVehicle(spec('projection.finishes'));
     const finishes = { enabled: false, dress: vi.fn() };
     const rendered = new VehicleMeshes(registry, models as never, scale.blockSize, finishes);
-    rendered.sync(inventory.vehicles, 0);
+    rendered.sync(inventory, 0);
     const plain = rendered.groupFor(id);
     expect(finishes.dress).not.toHaveBeenCalled();
-    rendered.sync(inventory.vehicles, 0);
+    rendered.sync(inventory, 0);
     expect(rendered.groupFor(id)).toBe(plain);
     finishes.enabled = true;
-    rendered.sync(inventory.vehicles, 0);
+    rendered.sync(inventory, 0);
     expect(rendered.groupFor(id)).not.toBe(plain);
     expect(finishes.dress).toHaveBeenCalled();
   });
@@ -75,7 +114,7 @@ describe('production vehicle projection', () => {
     const partIndex = parts.findIndex((part) => part.fittingId === mirrored.id);
     const projected = parts[partIndex]!;
     const rendered = new VehicleMeshes(registry, models as never, scale.blockSize);
-    rendered.sync(inventory.vehicles, 0);
+    rendered.sync(inventory, 0);
     const holder = placedHolder(rendered, id, parts.slice(0, partIndex + 1).filter((part) => part.model).length - 1);
     const [x, y, z] = loaded.lattice!.origin;
     // Facing east turns the vehicle's forward, +z, onto world -z.
@@ -117,7 +156,7 @@ describe('production vehicle projection', () => {
 
   it('blocks every cell an open part takes up, and gives back exactly what it held shut once it shuts', () => {
     const { inventory } = createRuntime();
-    const occupancy = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize);
+    const occupancy = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize);
     const opens = (type: string) => registry.items.get(type)?.vehicle?.opening !== undefined;
     const blueprints = [...registry.vehicleBlueprints.values()].filter(({ fittings }) =>
       fittings.some(({ part }) => opens(part)),
@@ -134,9 +173,18 @@ describe('production vehicle projection', () => {
       });
       for (const { id: fittingId } of inventory.vehicles.get(id)!.fittings.filter(({ item }) => opens(item.type))) {
         const cellsAt = (clock: number) =>
-          vehiclePartCellsAt(registry, inventory.vehicles.get(id)!, scale.blockSize, { fittingId, clock });
+          vehiclePartCellsAt(registry, inventory.vehicles, scale.blockSize, { vehicleId: id, fittingId, clock });
         const reach = [...cellsAt(0), ...cellsAt(1)];
-        const solidity = () => reach.map((cell) => occupancy.isSolid(...cell));
+        const solidity = () => {
+          const runs = occupancy.boxes();
+          return reach.map((cell) => {
+            const solid = occupancy.isSolid(...cell);
+            expect(
+              runs.some(({ min, max }) => cell.every((value, axis) => value >= min[axis]! && value < max[axis]!)),
+            ).toBe(solid);
+            return solid;
+          });
+        };
         const shut = solidity();
         inventory.vehicles.setOpen(registry, id, fittingId, true);
         expect(
@@ -183,10 +231,10 @@ describe('production vehicle projection', () => {
         const original = paint.color.clone();
         const rendered = new VehicleMeshes(
           registry,
-          { version: 1, part: () => scene.clone() } as never,
+          { has: () => true, part: () => scene.clone() } as never,
           scale.blockSize,
         );
-        rendered.sync(inventory.vehicles, 0);
+        rendered.sync(inventory, 0);
         const meshes = (id: number, fittingId: string) => {
           const parts = projectVehicleParts(registry, id, inventory.vehicles.get(id)!, scale.blockSize).filter(
             (part) => part.model,
@@ -294,14 +342,14 @@ describe('production vehicle projection', () => {
     const first = inventory.registerVehicle(spec('projection.first'));
     const second = inventory.registerVehicle(spec('projection.second'));
     const rendered = new VehicleMeshes(registry, models as never, scale.blockSize);
-    rendered.sync(inventory.vehicles, 0);
+    rendered.sync(inventory, 0);
     const unchanged = rendered.groupFor(second);
     const build = inventory.vehicles.get(first)!;
     inventory.vehicles.replace(registry, first, {
       ...build,
       fittings: build.fittings.filter((fitting) => fitting.id !== absentLeaf()),
     });
-    rendered.sync(inventory.vehicles, 0);
+    rendered.sync(inventory, 0);
 
     expect(rendered.groupFor(first)).not.toBeUndefined();
     expect(rendered.groupFor(second)).toBe(unchanged);
@@ -311,7 +359,7 @@ describe('production vehicle projection', () => {
     const { inventory } = createRuntime();
     const id = inventory.registerVehicle(spec('projection.carry'));
     const rendered = new VehicleMeshes(registry, models as never, scale.blockSize);
-    rendered.sync(inventory.vehicles, 0);
+    rendered.sync(inventory, 0);
     const matricesOf = () => {
       const group = rendered.groupFor(id)!;
       return [group, ...group.children].map((node) => node.matrix.clone());
@@ -323,13 +371,13 @@ describe('production vehicle projection', () => {
     rendered.carry(id, { body: moved, parts: new Map(fittings.map((fitting) => [fitting.id, moved])) });
     const build = inventory.vehicles.get(id)!;
     inventory.vehicles.replace(registry, id, { ...build, fittings });
-    rendered.sync(inventory.vehicles, 0);
+    rendered.sync(inventory, 0);
 
     expect(rendered.groupFor(id)).not.toBe(first);
     expect(rendered.groupFor(id)!.matrix.equals(moved)).toBe(true);
 
     inventory.vehicles.replace(registry, id, build);
-    rendered.sync(inventory.vehicles, 0);
+    rendered.sync(inventory, 0);
     rendered.carry(id, undefined);
 
     expect(matricesOf().every((matrix, index) => matrix.equals(parked[index]!))).toBe(true);
@@ -343,7 +391,7 @@ describe('production vehicle projection', () => {
     const seconds = registry.items.get(door.item.type)!.vehicle!.opening!.handlingSimSeconds;
     const rendered = new VehicleMeshes(registry, models as never, scale.blockSize);
     const drawnAt = (time: number) => {
-      rendered.sync(inventory.vehicles, time);
+      rendered.sync(inventory, time);
       const drawn = projectVehicleParts(registry, id, inventory.vehicles.get(id)!, scale.blockSize).filter(
         ({ model }) => model !== undefined,
       );
@@ -406,9 +454,9 @@ describe('production vehicle projection', () => {
         inventory.registerVehicle({ ...spec('projection.neighbour'), origin: [13, 7, -7] });
       }
       const id = inventory.registerVehicle(spec('projection.anchored'));
-      const solid = { version: 1, part: () => new Group().add(new Mesh(new BoxGeometry(0.4, 0.4, 0.4))) };
+      const solid = { has: () => true, part: () => new Group().add(new Mesh(new BoxGeometry(0.4, 0.4, 0.4))) };
       const rendered = new VehicleMeshes(registry, solid as never, scale.blockSize);
-      rendered.sync(inventory.vehicles, 0);
+      rendered.sync(inventory, 0);
       const anchors: number[] = [];
       rendered.groupFor(id)!.traverse((object) => {
         if (object instanceof Mesh) {
