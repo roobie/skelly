@@ -64,7 +64,7 @@
         {
           "destination": {
             "kind": "pile",
-            "pos": [-15, 42, -3]
+            "pos": [-15, 42, -7]
           },
           "id": "exciter_brush_set",
           "item": "exciter_brush_set"
@@ -72,7 +72,7 @@
         {
           "destination": {
             "kind": "pile",
-            "pos": [-13, 42, -3]
+            "pos": [-13, 42, -7]
           },
           "id": "governor_linkage",
           "item": "governor_linkage"
@@ -80,7 +80,7 @@
         {
           "destination": {
             "kind": "pile",
-            "pos": [-11, 42, -3]
+            "pos": [-11, 42, -7]
           },
           "id": "field_fuse",
           "item": "field_fuse"
@@ -88,7 +88,7 @@
         {
           "destination": {
             "kind": "pile",
-            "pos": [-9, 42, -3]
+            "pos": [-9, 42, -7]
           },
           "id": "bearing_oiler",
           "item": "bearing_oiler"
