@@ -277,14 +277,16 @@ describe('F interaction target selection', () => {
       anchor: [0.5, 1, z] as Vec3,
       body: { pos: [0.5, 0, z] as Vec3, halfWidth: 5, height: 5 },
     });
-    const near = { ...body(7, 1), anchor: [0.5, 0.5, 1] as Vec3 };
-    const behind = body(8, 3.5);
-    const wall: SolidAt = (_x, _y, z) => z === 2;
-    const pick = (isSolid?: SolidAt) =>
-      pickInteractionTarget({ ...options(inventory, [0.5, 1, -1], [0, 0, 1], isSolid), downedBodies: [near, behind] });
+    const near = { ...body(7, 0), anchor: [0.5, 0.5, 0] as Vec3 };
+    const behind = body(8, 2.5);
+    // Reach ends at z 3; the far wall lies past it, where the obstruction scan never looks.
+    const pastReach = body(9, 4.5);
+    const pick = (hidden: ReturnType<typeof body>, isSolid?: SolidAt) =>
+      pickInteractionTarget({ ...options(inventory, [0.5, 1, -1], [0, 0, 1], isSolid), downedBodies: [near, hidden] });
 
-    expect(pick()).toMatchObject({ kind: 'body', id: 8 });
-    expect(pick(wall)).toMatchObject({ kind: 'body', id: 7 });
+    expect(pick(behind)).toMatchObject({ kind: 'body', id: 8 });
+    expect(pick(behind, (_x, _y, z) => z === 1)).toMatchObject({ kind: 'body', id: 7 });
+    expect(pick(pastReach, (_x, _y, z) => z === 4)).toMatchObject({ kind: 'body', id: 7 });
   });
 
   it('picks the vehicle part the ray meets first, unless a wall stands before it', () => {

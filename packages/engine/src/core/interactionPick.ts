@@ -344,10 +344,14 @@ export const pickInteractionTarget = (options: InteractionPickOptions): Interact
   const item = nearestGroundItem(options, direction);
   const unobstructed = (distanceBlocks: number) =>
     obstructionDistanceBlocks === undefined || distanceBlocks <= obstructionDistanceBlocks;
+  // The obstruction scan stops at reach, so a body whose resting point lies past reach could hide behind an unseen wall.
   const body = aimedBody(
     options,
     direction,
-    (alongBlocks) => !unobstructed(alongBlocks) || (furniture !== undefined && alongBlocks >= furniture.distanceBlocks),
+    (alongBlocks) =>
+      alongBlocks > options.maxDistance ||
+      !unobstructed(alongBlocks) ||
+      (furniture !== undefined && alongBlocks >= furniture.distanceBlocks),
   );
   const vehicle = nearestVehiclePart(options, direction);
   // A stable sort: an item wins a tie with a body, and both win a tie with a vehicle part they rest against.
