@@ -20,12 +20,16 @@ export function createExitKey(actions: { held: () => boolean; door: () => void; 
     tap: actions.door,
     hold: actions.leave,
   });
+  // The keyboard drops a press it cancels (focus lost, another context) without its release. The key does not repeat,
+  // so a new press means any press still pending was dropped, and a press the key no longer holds is dropped too, so
+  // neither times out into getting out.
   return {
-    press: (at) => gesture.keyDown(EXIT_ACTION, at),
+    press(at) {
+      gesture.cancel();
+      gesture.keyDown(EXIT_ACTION, at);
+    },
     release: (at) => gesture.keyUp(EXIT_ACTION, at),
     update(at) {
-      // The keyboard drops a press it cancels (focus lost, another context) without its release, so a press the key no
-      // longer holds is dropped here before it can time out into getting out.
       if (!actions.held()) {
         gesture.cancel();
       }

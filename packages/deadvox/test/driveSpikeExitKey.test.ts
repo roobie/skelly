@@ -5,7 +5,7 @@ import { KeyboardInput } from '@skelly/presentation/internal/presentation/inputB
 import { expect, it } from 'vitest';
 import { createExitKey, EXIT_ACTION } from '../src/debug/driveSpike/exitKey.ts';
 
-it('drops an exit press the keyboard cancels, and still takes the next one', () => {
+it('drops an exit press the keyboard cancels, and takes the next press as its own tap or hold', () => {
   const keyboard = new KeyboardInput(
     new BindingRegistry([
       {
@@ -50,6 +50,16 @@ it('drops an exit press the keyboard cancels, and still takes the next one', () 
     holdPast();
     key('keyup');
     expect(done).toEqual(['leave']);
+
+    // A tap straight after a cancelled press, before a frame updates the key, works the door.
+    done.length = 0;
+    key('keydown');
+    keyboard.cancel(undefined, false, 'window-blur');
+    key('keyup');
+    now += RELOAD_GESTURE_MS.hold + 1;
+    key('keydown');
+    key('keyup');
+    expect(done).toEqual(['door']);
   } finally {
     remove();
     canvas.remove();
