@@ -2,7 +2,16 @@ import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { type CarriedVehicle, driverSeatOf, VehicleParts } from '@skelly/engine/vehicles';
-import { type Body, CHUNK, Chunk, makeScale, stepBody, type Vec3, World } from '@skelly/engine/world';
+import {
+  type Body,
+  bodyOverlapsTerrain,
+  CHUNK,
+  Chunk,
+  makeScale,
+  stepBody,
+  type Vec3,
+  World,
+} from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -18,18 +27,25 @@ const SOLID = registry.blocks.findIndex((block) => block.solid);
 const ORIGIN: Vec3 = [8, 1, 8];
 /** How far the build is carried from where it is placed, in metres: far past its own length. */
 const DRIVEN: Vec3 = [0, 0, -20];
+const UNTURNED = [1, 0, 0, 0, 1, 0, 0, 0, 1] as const;
+/** A turn about the vertical, as a carry's row-major rotation. */
+const turned = (radians: number): CarriedVehicle['pose']['rotation'] => {
+  const [c, s] = [Math.cos(radians), Math.sin(radians)];
+  return [c, 0, s, 0, 1, 0, -s, 0, c];
+};
 /** Floor chunk columns, first and last on each axis, reaching past where the build is placed and where it is carried. */
 const [FIRST_CX, LAST_CX] = [-1, 2];
 const [FIRST_CZ, LAST_CZ] = [-4, 2];
 /** Frames enough for the session's player and vehicle ticks to run after a change. */
 const SETTLE_FRAMES = 30;
 
-/** The first blueprint with a seat a driver takes, so the fixture follows the content rather than naming a build. */
-const blueprint = [...registry.vehicleBlueprints.keys()].find((id) => {
+/** Every blueprint with a seat a driver takes, so the fixture follows the content rather than naming a build. */
+const seatedBlueprints = [...registry.vehicleBlueprints.keys()].filter((id) => {
   const probe = new Inventory(registry);
   const vehicleId = probe.registerVehicle({ blueprint: id, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' });
   return driverSeatOf(registry, probe.vehicles.get(vehicleId)!) !== undefined;
 });
+const [firstSeated] = seatedBlueprints;
 
 /** A build's boxes in blocks, and the cells they span. */
 const extentOf = (boxes: readonly { readonly min: Readonly<Vec3>; readonly max: Readonly<Vec3> }[]) => {
@@ -47,10 +63,10 @@ const extentOf = (boxes: readonly { readonly min: Readonly<Vec3>; readonly max: 
 };
 
 /** The build's extent where it is placed, read before any session exists, so the player can start beside it. */
-const placedExtent = () => {
+const placedExtent = (blueprint: string) => {
   const probe = new Inventory(registry);
   const id = probe.registerVehicle({
-    blueprint: blueprint!,
+    blueprint,
     placementKey: 'seated.probe',
     origin: ORIGIN,
     facing: 'n',
@@ -58,8 +74,11 @@ const placedExtent = () => {
   return extentOf(new VehicleParts(registry, probe.vehicles, blockSize).boxesOf(id));
 };
 
-/** A session on a floor with the build placed, or loaded from `restored` with build `restored.id` in it. */
-const fixture = (restored?: { readonly snapshot: Readonly<SaveSnapshot>; readonly id: number }) => {
+/** A session on a floor with a `blueprint` build placed, or loaded from `restored` with build `restored.id` in it. */
+const fixture = (
+  restored?: { readonly snapshot: Readonly<SaveSnapshot>; readonly id: number },
+  blueprint: string | undefined = firstSeated,
+) => {
   if (!blueprint) {
     throw new Error('The fixture content has no build with a driver seat');
   }
@@ -76,7 +95,7 @@ const fixture = (restored?: { readonly snapshot: Readonly<SaveSnapshot>; readonl
       world.addChunk(new Chunk(cx, 1, cz));
     }
   }
-  const parked = placedExtent();
+  const parked = placedExtent(blueprint);
   // The player starts beside the build's middle, where it takes the wheel.
   const start: Vec3 = [parked.max[0] + 1, 1, (parked.min[2] + parked.max[2]) / 2];
   const session = createSession({
@@ -114,8 +133,8 @@ const fixture = (restored?: { readonly snapshot: Readonly<SaveSnapshot>; readonl
       session.frame(1 / 60);
     }
   };
-  const carry = (moving: boolean): void => {
-    const carried: CarriedVehicle = { pose: { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: DRIVEN }, moving };
+  const carry = (moving: boolean, pose: CarriedVehicle['pose'] = { rotation: UNTURNED, translation: DRIVEN }): void => {
+    const carried: CarriedVehicle = { pose, moving };
     vehicles.carry(id, carried);
     run();
   };
@@ -169,23 +188,119 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(f.session.seat.occupied?.vehicleId).toBe(f.id);
   });
 
-  it('gets the driver out on free floor beside the stopped build', () => {
-    const f = fixture();
-    f.session.seat.sit(f.id);
-    f.carry(true);
-    f.carry(false);
+  describe('gets the driver out wherever a driver plausibly stops', () => {
+    /** The pose that turns the placed build by `rotation` about its middle and moves its middle by `by` metres. */
+    const stoppedAt = (
+      f: ReturnType<typeof fixture>,
+      rotation: CarriedVehicle['pose']['rotation'],
+      by: Readonly<Vec3>,
+    ): CarriedVehicle['pose'] => {
+      const middle = [0, 1, 2].map((axis) => ((f.parked.min[axis]! + f.parked.max[axis]!) / 2) * blockSize) as Vec3;
+      const r = rotation;
+      const turnedMiddle = [0, 1, 2].map(
+        (row) => r[row * 3]! * middle[0] + r[row * 3 + 1]! * middle[1] + r[row * 3 + 2]! * middle[2],
+      );
+      return {
+        rotation,
+        translation: [0, 1, 2].map((axis) => middle[axis]! + by[axis]! - turnedMiddle[axis]!) as Vec3,
+      };
+    };
+    /** Stops the build at `pose`, gets the driver out and lets the body settle; where it stood and what it stands in. */
+    const stopAndLeave = (f: ReturnType<typeof fixture>, pose: CarriedVehicle['pose']) => {
+      f.session.seat.sit(f.id);
+      f.carry(true, pose);
+      f.carry(false, pose);
+      const outcome = f.session.seat.leave();
+      const [x, y, z] = f.session.body.pos;
+      f.run();
+      return {
+        outcome,
+        stood: [x, y, z] as Vec3,
+        inSolid: bodyOverlapsTerrain(f.session.body, f.session.physicalSolid),
+      };
+    };
+    /** The build's narrower horizontal axis, across it, and the side of it its driver sits on. */
+    const acrossOf = (f: ReturnType<typeof fixture>) => {
+      const { min, max } = f.parked;
+      const axis: 0 | 2 = max[0] - min[0] < max[2] - min[2] ? 0 : 2;
+      f.session.seat.sit(f.id);
+      f.run(1);
+      const side = f.session.body.pos[axis] > (min[axis] + max[axis]) / 2 ? 1 : -1;
+      f.session.seat.leave();
+      return { axis, side };
+    };
+    /** Fills the floor up to `top` in every column within `reach` blocks of where the build may stop, in blocks. */
+    const raiseFloor = (f: ReturnType<typeof fixture>, top: (x: number, z: number) => number, reach = 6): void => {
+      const { min, max } = f.parked;
+      for (let x = Math.floor(min[0]) - reach; x < Math.ceil(max[0]) + reach; x++) {
+        for (let z = Math.floor(min[2] + DRIVEN[2] / blockSize) - reach; z < Math.ceil(max[2]) + reach; z++) {
+          for (let y = 1; y < top(x, z); y++) {
+            f.world.setBlock(x, y, z, SOLID);
+          }
+        }
+      }
+    };
 
-    expect(f.session.seat.leave()).toBe('left');
-    f.run();
+    // Every build, because whether the whole blocks its cells round out to trap the driver depends on its shape.
+    it('on open floor, stopped between blocks and turned off the axes, from every build', () => {
+      const by: Vec3 = [0.13, 0.04, -9.37];
+      const refused = seatedBlueprints.flatMap((blueprint) => {
+        const f = fixture(undefined, blueprint);
+        const { outcome, stood, inSolid } = stopAndLeave(f, stoppedAt(f, turned(0.4), by));
+        const onFloor = stood[1] === 1 && !inSolid && f.session.seat.occupied === undefined;
+        // Beside where the build stopped, not put back where the wheel was taken.
+        const awayFromStart = f.near(stood, f.start) > -by[2] / blockSize / 2;
+        return outcome === 'left' && onFloor && awayFromStart ? [] : [{ blueprint, outcome, stood }];
+      });
 
-    const { body } = f.session;
-    expect(f.session.seat.occupied).toBeUndefined();
-    const moved = extentOf(f.parts.boxesOf(f.id));
-    const clear = (axis: 0 | 2): boolean =>
-      body.pos[axis] + body.halfWidth <= moved.min[axis] || body.pos[axis] - body.halfWidth >= moved.max[axis];
-    expect(clear(0) || clear(2), 'beside the build').toBe(true);
-    expect(body.pos[1], 'on the floor').toBeCloseTo(1, 3);
-    expect(f.near(body.pos, f.start), 'not back at the start').toBeGreaterThan(-DRIVEN[2] / blockSize / 2);
+      expect(refused, 'builds the driver did not get out of onto the floor').toEqual([]);
+    });
+
+    /**
+     * Builds a wall on the build's seat side and the move that stops the build a tenth of a block short of it, too close
+     * for a body to stand between; the wall's place across the build, in blocks.
+     */
+    const wallBeside = (f: ReturnType<typeof fixture>) => {
+      const { axis, side } = acrossOf(f);
+      const edge = side > 0 ? f.parked.max[axis] : f.parked.min[axis];
+      const wall = side > 0 ? Math.ceil(edge) + 1 : Math.floor(edge) - 2;
+      const byBlocks = side > 0 ? wall - 0.1 - edge : wall + 1.1 - edge;
+      raiseFloor(f, (x, z) => ((axis === 0 ? x : z) === wall ? Math.ceil(f.parked.max[1]) + 2 : 1));
+      const by: Vec3 = axis === 0 ? [byBlocks * blockSize, 0.04, -9.37] : [0.13, 0.04, byBlocks * blockSize];
+      return { axis, side, wall, by };
+    };
+
+    it('beside a wall on the seat side, out on the far side, from every build', () => {
+      const refused = seatedBlueprints.flatMap((blueprint) => {
+        const f = fixture(undefined, blueprint);
+        const { axis, side, wall, by } = wallBeside(f);
+        const { outcome, stood, inSolid } = stopAndLeave(f, stoppedAt(f, UNTURNED, by));
+        const farSide = Math.sign(stood[axis] - wall) === -side;
+        return outcome === 'left' && !inSolid && farSide ? [] : [{ blueprint, outcome, stood }];
+      });
+
+      expect(refused, 'builds the driver did not get out of on the side away from the wall').toEqual([]);
+    });
+
+    it('across a slope, tilted with it, from every build', () => {
+      const refused = seatedBlueprints.flatMap((blueprint) => {
+        const f = fixture(undefined, blueprint);
+        const { axis } = acrossOf(f);
+        const middle = Math.round((f.parked.min[axis] + f.parked.max[axis]) / 2);
+        // Ground falling a block for every two across the build, from four blocks up under its middle.
+        raiseFloor(f, (x, z) => 4 - Math.floor(((axis === 0 ? x : z) - middle) / 2));
+        const tilt = Math.atan(1 / 2);
+        const [c, s] = [Math.cos(tilt), Math.sin(tilt)];
+        // Turned about the build's length so the side down the slope is the lower.
+        const rotation: CarriedVehicle['pose']['rotation'] =
+          axis === 0 ? [c, s, 0, -s, c, 0, 0, 0, 1] : [1, 0, 0, 0, c, -s, 0, s, c];
+        // Lifted onto the ground under its middle, and moved off the block grid but not along the slope.
+        const { outcome, stood, inSolid } = stopAndLeave(f, stoppedAt(f, rotation, [0.07, 1.6, 0.07]));
+        return outcome === 'left' && !inSolid ? [] : [{ blueprint, outcome, stood }];
+      });
+
+      expect(refused, 'builds the driver did not get out of onto the slope').toEqual([]);
+    });
   });
 
   it('keeps the driver seated when no floor beside the build can be reached', () => {

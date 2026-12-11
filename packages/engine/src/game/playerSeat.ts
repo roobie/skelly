@@ -44,15 +44,16 @@ const besideBox = (body: Body, x: number, z: number, box: Box): boolean => {
 };
 
 /**
- * The first point, stepping out from `from` along `direction`, where a body's footprint clears every box, in blocks; none
- * once a step has passed every box's far corner by the body's width.
+ * Each point, stepping out from `from` along `direction`, where a body's footprint clears every box, in blocks, until a
+ * step has passed every box's far corner by the body's width. The cells a standing build blocks round its boxes out to
+ * whole blocks, so the first clear point can still be inside them and later ones are tried too.
  */
-const clearOf = (
+function* clearOf(
   body: Body,
   from: Readonly<Vec3>,
   [dx, , dz]: Readonly<Vec3>,
   boxes: readonly Box[],
-): readonly [number, number] | undefined => {
+): Generator<readonly [number, number]> {
   const length = Math.hypot(dx, dz);
   const farthest =
     Math.max(
@@ -65,11 +66,10 @@ const clearOf = (
     const x = from[0] + (dx / length) * out;
     const z = from[2] + (dz / length) * out;
     if (boxes.every((box) => besideBox(body, x, z, box))) {
-      return [x, z];
+      yield [x, z];
     }
   }
-  return undefined;
-};
+}
 
 /**
  * Which seat the player occupies, and the body's place while it sits there. The seat holds the body inside its build,
@@ -185,8 +185,8 @@ export class PlayerSeat {
 
   /**
    * The first spot, stepping out from the seat to the seat's side, then the far side, then ahead and behind, where a
-   * standing body clears the build, overlaps nothing solid, has ground within a block under its feet, and is seen from
-   * the seat's hips past nothing but the build. Feet in blocks.
+   * standing body clears the build, overlaps nothing solid, has ground other than the build within a block under its
+   * feet, and is seen from the seat's hips past nothing but the build. Feet in blocks.
    */
   private exitSpot(body: Body, seat: VehicleSeat, at: SeatPlace): Vec3 | undefined {
     const { registry, vehicles, blockSize: s, hipHeightMetres, solid, solidExceptVehicle } = this.options;
@@ -202,15 +202,17 @@ export class PlayerSeat {
     const directions = [across, [-across[0], 0, -across[2]], ahead, [-ahead[0], 0, -ahead[2]]] as Vec3[];
     const lowest = Math.min(hips[1], ...boxes.map(({ min }) => min[1]));
     const hipHeight = hipHeightMetres / s;
+    const notThisBuild = (x: number, y: number, z: number): boolean => solidExceptVehicle(seat.vehicleId, x, y, z);
     const seen = (to: Vec3): boolean => {
       const ray: Vec3 = [to[0] - hips[0], to[1] - hips[1], to[2] - hips[2]];
       const length = Math.hypot(...ray);
-      const blocked = (x: number, y: number, z: number): boolean => solidExceptVehicle(seat.vehicleId, x, y, z);
-      return raycast(hips, ray.map((value) => value / length) as Vec3, length, blocked) === undefined;
+      return raycast(hips, ray.map((value) => value / length) as Vec3, length, notThisBuild) === undefined;
     };
+    // A body clear of the build may still be over the whole blocks its cells round out to; it gets out onto the ground,
+    // never onto the build.
     const standing = (x: number, y: number, z: number): boolean =>
       !bodyOverlapsTerrain({ ...body, pos: [x, y, z] }, solid) &&
-      bodyOverlapsTerrain({ ...body, pos: [x, y - 1, z] }, solid);
+      bodyOverlapsTerrain({ ...body, pos: [x, y - 1, z] }, notThisBuild);
     /** The highest footing at `x`, `z` from the seat's height down to a block under the build. */
     const footing = ([x, z]: readonly [number, number]): Vec3 | undefined => {
       for (let y = Math.ceil(hips[1]); y >= Math.floor(lowest) - 1; y--) {
@@ -221,10 +223,11 @@ export class PlayerSeat {
       return undefined;
     };
     for (const direction of directions) {
-      const step = clearOf(body, hips, direction, boxes);
-      const spot = step && footing(step);
-      if (spot) {
-        return spot;
+      for (const step of clearOf(body, hips, direction, boxes)) {
+        const spot = footing(step);
+        if (spot) {
+          return spot;
+        }
       }
     }
     return undefined;
