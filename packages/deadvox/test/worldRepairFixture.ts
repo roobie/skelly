@@ -18,7 +18,7 @@ export const worldRepairSources = () =>
       source: 'world-repair-fixture',
       data: {
         skills: [{ id: 'world_repair_skill', name: 'Fixture repair' }],
-        items: [{ id: STOCK, name: 'Fixture stock', category: 'material', size: [1, 1], weight: 1 }],
+        items: [{ id: STOCK, name: 'Fixture stock', category: 'material', size: [1, 1], weight: 1, stack: 2 }],
         furniture: [PIECE, OTHER_PIECE].map((id) => ({
           id,
           name: 'Fixture piece',

@@ -11,7 +11,7 @@ export const ACTION_MENU_ACTIONS = {
   cell: ['cut', 'repair', 'take_apart'],
   /** A vehicle part's held actions, besides the tap's: a seat's is getting in. */
   vehicle: ['get_in'],
-  held: ['own', 'sharpen', 'open-can', 'magazine:strip', 'consumable:unload', 'continue-work', 'treat'],
+  held: ['own', 'sharpen', 'open-can', 'magazine:strip', 'consumable:unload', 'continue-work', 'treat', 'place'],
   /** The emote ring's modes, each opening a child ring of the emotes content places under it. */
   emote: ['gun'],
 } as const;

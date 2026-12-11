@@ -2,8 +2,10 @@
 read_if:
   - you change saved-body placement, ground-derived reload alignment, simulation-time rot or body budget eviction
   - you change death, new-character admission, shared scenario history or reentry grants
-  - you change explosive fuse ownership, burial or detonation locations
+  - you change explosive tuning, placement, charged-piece lifting, fuse ownership, burial, detonation locations or material targeting
+  - you change held activation across inventory, quickbar and primary hand use
   - you change shared item-source refusal or carried-item guidance
+  - you change item-instance stack limits, bulk item creation or start-kit quantity and destination admission
   - you change inventory pocket layouts, capacity or shared transfer, tuning ownership and save rules
   - you change shared content ownership of UI density or HUD scale
   - you change holders, content forms, how loaded holders nest, how a holder is used or named or how packaged items spawn
@@ -14,7 +16,7 @@ read_if:
   - you change the selected physics build for driving or parked collision
   - you change terrain strikes, block material breakability, block damage persistence, authored supply publication or destructive furniture admission
   - you change how a site files its furniture, spawn anchors, supply footprints or track segments by column
-  - you change shared item-instance presentation, fuel visibility or material wear
+  - you change shared item-instance presentation, mounted-host motion, pile invalidation, fuel visibility or material wear
   - you change salvage, non-destructive disassembly, intact part recovery or physical settling after vehicle removal
   - you change how vehicle reach or the interaction pick finds the builds near it, or when a build's parts or blocked cells are projected again
   - you author recipes or item take-apart yields
@@ -1612,6 +1614,29 @@ own behavior; the game must not branch on item IDs, including when drawing an
 item. See `packages/engine/src/core/schema/items.ts`, `ItemSchema`, and
 `packages/presentation/src/render/itemLook.ts`, `itemLook`.
 
+Stack limits protect identity: a quantity must not make one object's pin or
+contents stand for several objects. Creating or restoring stock cannot bypass
+that rule by avoiding a merge. See `packages/engine/src/core/items.ts`,
+`assertItemCount`. Map-specific failures must remain distinguishable from ordinary
+stock errors so authors can fix the broken sheet contract; see
+`packages/engine/src/core/paperMap.ts`, `assertPaperMapItem`.
+
+A start-kit quantity supplies stock, not an oversized instance: authoring more
+stock must not bypass identity or change landing order. A row referenced as a parent, taking a single-instance
+destination or carrying authored instance state must stay unambiguous: choosing
+one of several parents or copying that state would hide an authoring mistake.
+Default contents do not create that ambiguity: each vessel owns an independent
+initial copy, while authored fill must still identify one instance.
+See `packages/engine/src/core/items.ts`, `ItemFactory.create` and `ItemFactory.createMany`, and
+`packages/engine/src/core/startState.ts`, `assertStartKitQuantity` and `applyStartKit`.
+
+An otherwise valid kit can still overfill its destination once its quantity is
+represented honestly. Authors must see a row-attributed validation issue rather
+than a boot refusal. Validation and startup share inventory placement so capacity
+policy cannot drift; world-owned start work stays outside that inventory-only
+proof. See `packages/engine/src/core/startIssues.ts`, `kitIssues`, and
+`packages/engine/src/core/startState.ts`, `placeEntry`.
+
 Burial must deny taking an item regardless of which action offers it. Source
 admission belongs to one shared leave-place rule, including the outer owner of
 nested items, so an offer and its deferred completion cannot disagree about an
@@ -1764,11 +1789,13 @@ held-display item whose model has no screen. See `packages/presentation/src/rend
 `presentHeldDisplay`, and
 `packages/skelly-assets/tools/packages/thing-core/src/schema.ts`, `NeutralModelSchema`.
 
-Primary action activates the capability of the held item. A held item must not
-become an unarmed attack, and a reserved support hand must not redirect an
-action. Continue preserves the physical fist sequence. See
-`selectPrimaryAction` in `packages/engine/src/game/primaryAction.ts` and `PlayerCombat` in
-`packages/engine/src/core/playerCombat.ts`.
+A held capability must not become unusable merely because the player chooses another
+control. Combat and casting require their world-use intent; activating an inventory
+selection must not become an attack. A held item must not become an unarmed attack,
+and a reserved support hand must not redirect an action. Continue preserves the
+physical fist sequence. See `packages/engine/src/game/handUse.ts`, `activateHeld`;
+`packages/engine/src/game/primaryAction.ts`, `selectPrimaryAction`; and
+`packages/engine/src/core/playerCombat.ts`, `PlayerCombat`.
 
 Every sealed can is opened before it is consumed, but a pull-tab needs no tool,
 so a pull-tab can's opening takes time and no tool quality. A can that needs a
@@ -1935,6 +1962,9 @@ standing furniture, so their appearance agrees with ordinary pickup and carrying
 Spent cases read as loose debris, not stacked material. See
 `packages/presentation/src/render/piles.ts`, `PileMeshes`, `packages/engine/src/core/schema.ts`, `PILE_DISPLAY_KIND`,
 and `docs/readables.md`.
+
+A support can move without changing nearby ground inventory, so following it
+must not redo unrelated pile layout. See `packages/presentation/src/render/piles.ts`, `PileMeshes.sync`.
 
 Pile meshes and presentation endpoints use the same current display projection.
 It accounts for active arc hides and gives scatter items their displayed pose, so
@@ -3073,8 +3103,8 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   saves and replays stay exact. Region and material state is simulation state:
   it goes into the save snapshot and the replay state fingerprint.
 
-Still open: shambler bleeding consequences, breach charges (#2120), and the
-sounds for severing and destruction.
+Still open: shambler bleeding consequences and the sounds for severing and
+destruction.
 
 ## Light
 
@@ -3497,12 +3527,22 @@ A grenade thrown into the horde is meant to be the playtest's climax: the one mo
 - **The pin shows on the model until it is pulled; the lever stays on until release.** A pulled pin leaves the model and comes back when it is put back in, because our rules let the player re-pin a held grenade, so the model has to show which state it is in. The lever stays on after the pin is out, because on a real grenade the hand keeps the lever down; the lever flies and the fuse starts when the grip opens. See `packages/engine/src/core/schema/models.ts`, `PinModelSchema`, and `packages/presentation/src/render/itemLook.ts`, `itemLook`.
 - **It goes off where it is:** at its simulation position, whether the grenade is in a pile or with whoever picked it up. A render-only throw arc never moves its fuse or detonation point. See `detonationPoint` and `detonate` in `packages/engine/src/game/session.ts`.
 - **The blast kills most of the way to its radius.** It reaches every body whose centre it sees, falling to nothing at its radius; a wall between stops it. It kills a shambler over most of its radius and severs limbs nearly to its edge, and it strikes the limbs before the region that kills, so a close blast tears limbs off before it drops the body: the giblets are the point. Which region kills is one rule shared with individual hits, so a blast and a hit never disagree on it. Its own push falls off with its damage and throws the severed parts outward. A full-strength level throw clears the blast, while fragments extend beyond it as a separate hazard; a short throw can still put the thrower in the blast. See `packages/engine/src/core/explosive.ts`, `blastShare`, and `packages/engine/src/core/actorSystem.ts`, `lethalRegion` and `ActorSystem.detonate`.
+- **Material targeting is independent of body harm.** A charge must be able to breach its support without giving its radial body blast the same penetration. Supported contacts bypass ordinary shielding because otherwise the support would shield the neighbours the charge is meant to breach. Neighbouring pieces qualify by surviving solid parts, not broad bounds; an open leaf still holds its charge, so that explicit contact can break it even while ordinary cell bashing treats an open doorway as a gap. Contacts merge by owner so occupying more cells cannot multiply damage. Content selects the mechanism and material kind rather than item identity selecting another damage pipeline. See `packages/engine/src/core/explosive.ts`, `blastMaterialTargets`; `packages/engine/src/core/faceAnchor.ts`, `solidPiecesInCell`; and `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`.
+- **The breach cannot retroactively expose a target.** Material contacts are captured before consumption or destruction, and actor and player effects read the unbroken world. Replanning after each hole would turn one explosion into successive penetrating waves; destroying the shield before body effects would grant the material mechanism's penetration to bodies. The attached face fixes the inward support cell while the detonation point stays just outside it, avoiding a sight ray that begins inside its own shield. See `packages/engine/src/game/session.ts`, `detonate` and `strikeExplosiveTerrain`.
 - **Fragments are seeded shots.** They are rays through the same hit test as shotgun pellets, so walls and bodies stop them and fewer reach a farther body. One fragment severs a shambler's limb, and they reach past the blast, so a crowd around the landing point comes apart. A full-strength throw carries the player beyond fragment reach; shorter throws can still expose the player to fragments. Each ray is traced against every body in range, so the count sets the cost of the moment; the schema caps it. See `packages/engine/src/core/explosive.ts`, `fragmentDirections`; `ActorSystem.firePellets`; and `packages/engine/src/core/schema/items.ts`, `ExplosiveSchema`.
 - **The player takes the same falloff, line of sight and fragments** in a simpler model: one blast hit to the torso, and fragments traced against a body box, which zombie bodies do not shield. A short throw hurts the thrower. See `packages/engine/src/core/explosive.ts`, `fragmentHitsOnBody`.
 - **The blast is the player's noise, heard from where it went off.** It carries further than any other sound, so it draws zombies from far around to the blast rather than to the thrower.
 - **The blast sounds like an explosion; the flash is a placeholder.** The sound is a recorded explosion, because a pitched-down gunshot read as a gun rather than the climax the grenade is for. See `packages/mods/skelly.explosives/explosives-sounds.jsonnet`, `grenade_blast`, and `packages/presentation/src/render/blastFlashes.ts`, `BlastFlashes`.
 
 Grenade previews use the spawn menu or a mod-owned start row; a restored inventory remains save-owned. See `docs/url-mods.md`, "Start state in mods".
+
+## Breach charge
+
+A planted charge starts within touching distance, so its fuse leaves time to back away without requiring a throw. The supported material blow must open ordinary masonry rather than merely mark it, independently of the loose body hazard. The body blast stays radial: breaching a wall must not grant the same penetration to bodies. A breach charge has no fragments because it has no fragmentation casing; standing beside it remains dangerous from the radial body blast. The inventory footprint makes carrying several charges a deliberate kit choice. Military armoury stock makes obtaining a wall-opening explosive deliberate rather than ordinary residential scavenging. The existing explosion recording and strike-sound cap keep one detonation intelligible rather than stacking a sound for every damaged neighbour. See `packages/mods/skelly.explosives/explosives-items.jsonnet`, `breach_charge`, and `packages/mods/skelly.explosives/explosives-sounds.jsonnet`, `grenade_blast`.
+
+A placed charge must read as fixed to its host, so it is drawn with its model's `support` anchor on the face point and its outward side along the face normal, its backing flush whatever the host or face. Picking places the model's drawn bounds the same way, so every visible edge of the charge offers it rather than its host. A face-mounted charge's model must author that anchor, because a guessed contact point would leave it sunk into or floating off the host. See `packages/engine/src/core/faceAnchor.ts`, `mountedAxes`; `packages/presentation/src/render/piles.ts`, `mountedModel`; `packages/engine/src/core/interactionPick.ts`, `mountedBox`; and `packages/engine/src/core/content.ts`, `checkItemFaceMount`.
+
+A review start isolates material shielding, recovery, support release and moving hosts so checking one ownership rule does not require console setup or a combat encounter. Timed checks use fixture-owned variants instead of retuning the production fuse. See `packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/README.md` and `packages/deadvox/test/browser/breach-charge-case.mjs`, `verifyBreachCharge`.
 
 ## Zombies
 

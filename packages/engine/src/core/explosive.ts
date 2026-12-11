@@ -1,4 +1,6 @@
 import { rayBoxEntry } from './actorRegions.ts';
+import { BLAST_MATERIAL_TARGETS } from './blastSelection.ts';
+import type { Blow } from './blow.ts';
 import type { BodyRegion } from './body.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
@@ -172,6 +174,74 @@ export function* blastCells({
     }
   }
 }
+
+/** Material contacts captured before any blast damage changes the world. */
+interface BlastMaterialPlan<Piece> {
+  readonly cells: readonly { readonly cell: Vec3; readonly blow: Readonly<Blow> }[];
+  readonly pieces: readonly { readonly piece: Piece; readonly blow: Readonly<Blow> }[];
+}
+
+/**
+ * A supported charge adds its explicit contacts without sight or radius clipping. Union by owner, taking the
+ * greatest strength, so overlapping cells cannot hit a piece repeatedly or add the radial share twice.
+ */
+export const blastMaterialTargets = <Piece>({
+  origin,
+  blast,
+  blockSize,
+  isTerrain,
+  pieces,
+  pieceVisible,
+  piecesInCell,
+  support,
+}: {
+  origin: Vec3;
+  blast: ExplosiveSpec['blast'];
+  blockSize: number;
+  isTerrain: SolidAt;
+  pieces: Iterable<{ piece: Piece; centre: Vec3 }>;
+  pieceVisible: (piece: Piece) => boolean;
+  piecesInCell: (cell: Vec3) => Iterable<Piece>;
+  support?: { cell: Vec3; piece?: Piece };
+}): BlastMaterialPlan<Piece> => {
+  const cells = new Map<string, { cell: Vec3; blow: Readonly<Blow> }>();
+  const pieceBlows = new Map<Piece, Readonly<Blow>>();
+  const blowAt = (share: number): Readonly<Blow> => ({
+    strength: blast.materialStrength * share,
+    kind: blast.materialKind,
+  });
+  const addPiece = (piece: Piece, share: number): void => {
+    const blow = blowAt(share);
+    if (blow.strength > (pieceBlows.get(piece)?.strength ?? 0)) {
+      pieceBlows.set(piece, blow);
+    }
+  };
+  for (const { cell, share } of blastCells({ origin, blast, blockSize, isSolid: isTerrain })) {
+    cells.set(cell.join(','), { cell, blow: blowAt(share) });
+  }
+  for (const { piece, centre } of pieces) {
+    const share = blastShare(
+      blast,
+      Math.hypot(centre[0] - origin[0], centre[1] - origin[1], centre[2] - origin[2]) * blockSize,
+    );
+    if (share > 0 && pieceVisible(piece)) {
+      addPiece(piece, share);
+    }
+  }
+  const selected = support ? BLAST_MATERIAL_TARGETS[blast.materialTargets](support.cell) : [];
+  if (selected.length > 0 && support?.piece !== undefined) {
+    addPiece(support.piece, 1);
+  }
+  for (const cell of selected) {
+    if (isTerrain(...cell)) {
+      cells.set(cell.join(','), { cell, blow: blowAt(1) });
+    }
+    for (const piece of piecesInCell(cell)) {
+      addPiece(piece, 1);
+    }
+  }
+  return { cells: [...cells.values()], pieces: [...pieceBlows].map(([piece, blow]) => ({ piece, blow })) };
+};
 
 /** A body's centre, in blocks. */
 export const bodyCentre = (body: Body): Vec3 => [body.pos[0], body.pos[1] + body.height / 2, body.pos[2]];

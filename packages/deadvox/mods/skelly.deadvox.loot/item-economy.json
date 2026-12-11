@@ -1315,6 +1315,12 @@
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
+      "id": "breach_charge",
+      "notLoot": false,
+      "tiers": ["Tier2", "Tier3"],
+      "usage": ["Military"]
+    },
+    {
       "id": "copper_wire",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],

@@ -28,6 +28,13 @@ registry.boardings.set(BOARDING, {
     yields: [{ item: 'rag', count: 1, fractions: [1], rounding: 'floor' }],
   },
 });
+const CHARGE = 'world_take_apart_charge';
+const grenade = registry.items.get('frag_grenade')!;
+registry.items.set(CHARGE, {
+  ...grenade,
+  id: CHARGE,
+  explosive: { ...grenade.explosive!, blast: { ...grenade.explosive!.blast, materialTargets: 'face-neighbours' } },
+});
 const messages = () => claimed(registry.ui, 'interface')!.furnitureMoveMessages;
 
 const placeFloor = (runtime: Runtime) => {
@@ -233,6 +240,43 @@ it('keeps a paused boarding removal on its piece through a save', async () => {
   expect(loaded.entities.byUid(piece.uid)).toBe(restored);
   expect(restored.boarding).toBeUndefined();
   expect(landedYield(loaded, before)).toEqual({ totals: jobYield(work), elsewhere: 0 });
+});
+
+it("releases a charge on a piece taken apart with the yield's ground spots already reserved", async () => {
+  const { runtime, piece } = site();
+  const { inventory } = runtime;
+  const release = inventory.releaseSupports;
+  const reservedAtRelease: number[] = [];
+  inventory.releaseSupports = (loss) => {
+    const feet = inventory.dropFeet()!;
+    reservedAtRelease.push(
+      ...dropSpots(feet)
+        .flatMap((spot) => inventory.reservedPlacements(spot))
+        .map(({ item }) => item.uid),
+    );
+    return release(loss);
+  };
+  const charge = inventory.create(CHARGE);
+  arrange(inventory.add(charge, { kind: 'hand', side: 'right' }), 'hold the charge');
+  const mounted = inventory.move(charge, {
+    kind: 'face',
+    anchor: { kind: 'piece', uid: piece.uid, part: 'body', box: 0, point: [0, 0.5, 0.5], normal: [-1, 0, 0] },
+  });
+  arrange(mounted.ok, 'mount the charge on the near side of the piece');
+  expect(runtime.session.crafting.takeApartEntity(piece.uid)).toBeUndefined();
+  const before = uids(runtime);
+  finish(runtime, piece);
+  expect(runtime.entities.byUid(piece.uid)).toBeUndefined();
+  expect(inventory.locate(charge)?.kind).toBe('pile');
+  const made = [...uids(runtime)].filter((uid) => !before.has(uid));
+  expect(made.length).toBeGreaterThan(0);
+  expect(new Set(reservedAtRelease)).toEqual(new Set(made));
+  // Restore validates every pile grid, so an overlapping landing refuses here.
+  const decoded = await decodeSave(await encodeFixture(capture(runtime)), {
+    version: formatVersion,
+    contentLookup: (...query) => contentLookup(registry, ...query),
+  });
+  expect(createRuntime(decoded.snapshot, false, undefined, { registry }).inventory.itemByUid(charge.uid)).toBeDefined();
 });
 
 it('keeps a paused job on its piece through a save, and the loaded job completes with one yield', async () => {

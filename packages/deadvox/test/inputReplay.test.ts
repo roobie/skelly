@@ -754,6 +754,11 @@ describe('input replay', () => {
       'inventory.inspect': { kind: 'inventory.inspect', itemUid: 1 },
       'inventory.activate': { kind: 'inventory.activate', itemUid: 1 },
       'hand.action': { kind: 'hand.action', itemUid: 1, actionId: 'fixture' },
+      'item.place': {
+        kind: 'item.place',
+        itemUid: 1,
+        anchor: { kind: 'cell', cell: [0, 0, 0], point: [0.5, 0.5, 0], normal: [0, 0, -1] },
+      },
       'inventory.wield-or-pocket': { kind: 'inventory.wield-or-pocket', itemUid: 1, feet: [0, 0, 0] },
       'item.pickup': { kind: 'item.pickup', itemUid: 1, mode: 'pocket', feet: [0, 0, 0] },
       'furniture.interact': { kind: 'furniture.interact', entityUid: 1, alternatives: true },

@@ -69,7 +69,7 @@ export interface FurniturePickOptions {
 const swings = new WeakMap<BlockEntities['registry'], number>();
 
 /** The furthest, in blocks, that any door's panel reaches beyond its own cells. */
-const doorSwing = ({ registry }: BlockEntities): number => {
+export const doorSwing = ({ registry }: BlockEntities): number => {
   let swing = swings.get(registry);
   if (swing === undefined) {
     swing = Math.max(0, ...[...registry.furniture.values()].flatMap((def) => (def.door || def.window ? def.size : [])));

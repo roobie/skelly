@@ -38,6 +38,7 @@ const availableAt = (
       const body = inventory.deadBodies.get(location.bodyId);
       return body?.searched === true && inventory.canReachDeadBody(body);
     }
+    case 'face':
     case 'actorWorn':
     case 'actorCarry':
     case 'buried':

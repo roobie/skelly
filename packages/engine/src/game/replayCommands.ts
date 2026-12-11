@@ -2,6 +2,7 @@ import { actionText } from '../core/actionText.ts';
 import { isCastRay } from '../core/castRules.ts';
 import type { RecoveryChoices, WorkOperation } from '../core/craftCommands.ts';
 import type { CraftPreference, CraftSources } from '../core/crafting.ts';
+import { type FaceAnchor, validFaceAnchor } from '../core/faceAnchor.ts';
 import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory, TargetState } from '../core/inventory.ts';
 import type { PartServiceRequest } from '../core/partService.ts';
@@ -24,6 +25,7 @@ export type ReplayActionPayload =
   | { kind: 'inventory.inspect'; itemUid: number }
   | { kind: 'inventory.activate'; itemUid: number }
   | { kind: 'hand.action'; itemUid: number; actionId: string }
+  | { kind: 'item.place'; itemUid: number; anchor: FaceAnchor }
   | { kind: 'inventory.wield-or-pocket'; itemUid: number; feet: [number, number, number] }
   | { kind: 'item.pickup'; itemUid: number; mode: 'pocket' | 'wield'; feet: [number, number, number] }
   | { kind: 'furniture.interact'; entityUid: number; alternatives?: true; part?: 'curtain' }
@@ -116,6 +118,7 @@ const PAYLOAD_KINDS = [
   'inventory.inspect',
   'inventory.activate',
   'hand.action',
+  'item.place',
   'inventory.wield-or-pocket',
   'item.pickup',
   'furniture.interact',
@@ -196,6 +199,8 @@ const isTargetState = (value: unknown): value is TargetState => {
   }
   const target = value as Record<string, unknown>;
   switch (target.kind) {
+    case 'face':
+      return validFaceAnchor(target.anchor);
     case 'hand':
       return target.side === 'right' || target.side === 'left';
     case 'worn':
@@ -465,6 +470,8 @@ const isCastCommitPayload = (payload: Record<string, unknown>): boolean =>
   Number.isFinite(payload.heldSimSeconds) &&
   (payload.heldSimSeconds as number) >= 0;
 
+const isFacePlacementPayload = (payload: Record<string, unknown>): boolean =>
+  isUid(payload.itemUid) && validFaceAnchor(payload.anchor);
 /** A connect names only its piece; paying out and taking up also name the cable. */
 const isCablePayload = (payload: Record<string, unknown>): boolean =>
   payload.kind === 'cable.connect'
@@ -492,6 +499,8 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'inventory.activate':
     case 'inventory.inspect':
       return isUid(payload.itemUid);
+    case 'item.place':
+      return isFacePlacementPayload(payload);
     case 'hand.action':
       return isUid(payload.itemUid) && typeof payload.actionId === 'string' && payload.actionId.length > 0;
     case 'power.set':
@@ -593,6 +602,7 @@ export interface ReplayCommandOwners {
   activate?: (itemUid: number) => string | undefined;
   /** Runs the held item's action `actionId` once, as the action menu or a tap chose it. */
   handAction?: (itemUid: number, actionId: string) => string | undefined;
+  placeFace?: (itemUid: number, anchor: FaceAnchor) => string | undefined;
   wieldOrPocket?: (itemUid: number, feet: [number, number, number]) => string | undefined;
   charger?: (entityUid: number, operation: 'start' | 'stop') => string | undefined;
   power?: (entityUid: number, enabled: boolean) => string | undefined;
@@ -724,6 +734,8 @@ export const applyReplayActionPayload = (
       return applyInventoryItemAction(payload, owners);
     case 'hand.action':
       return owners.handAction?.(payload.itemUid, payload.actionId);
+    case 'item.place':
+      return owners.placeFace?.(payload.itemUid, payload.anchor);
     case 'inventory.inspect':
       owners.inspect?.(payload.itemUid);
       return undefined;

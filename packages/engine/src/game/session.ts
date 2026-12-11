@@ -72,7 +72,7 @@ import { dayPhaseAt } from '../core/dayPhase.ts';
 import { type EntityId, MapEntityStore } from '../core/entities.ts';
 import { advanceEventRules } from '../core/eventRules.ts';
 import {
-  blastCells,
+  blastMaterialTargets,
   blastShare,
   bodyCentre,
   type ExplosiveSpec,
@@ -81,6 +81,7 @@ import {
   fragmentHitsOnBody,
   inSight,
 } from '../core/explosive.ts';
+import { type FacePosition, solidPiecesInCell } from '../core/faceAnchor.ts';
 import { isLongGun } from '../core/firearmFitting.ts';
 import {
   type FirearmsCombatTuning,
@@ -102,6 +103,7 @@ import {
   liftFurniture,
   placeFurniture,
   placement,
+  releaseFaceSupports,
   releaseFurniture,
   removalRefusal,
   removeFurniture,
@@ -231,6 +233,7 @@ import {
 import type { DebugNoclipStep } from './debugNoclipStep.ts';
 import { registerDoorAction } from './doorAction.ts';
 import { type DownedBodyWay, downedBodyPlan, queueDownedBody, registerDownedBodyAction } from './downedBody.ts';
+import { createFacePlacement } from './facePlacement.ts';
 import { FirearmAttachmentHandling, isAttachmentWorkAction } from './firearmAttachmentHandling.ts';
 import {
   FirearmMechanics,
@@ -1086,6 +1089,7 @@ export const createSession = (options: SessionOptions) => {
   };
   const terrainRayCells = groundRays(isSolid);
   const apertureTerrain = terrainSolid(world, registry);
+  inventory.faceEnvironment = { blockSize: s, isTerrain: apertureTerrain };
   const apertureRay = groundRays(apertureTerrain);
   physics.terrainShapeOf = apertureShapes(
     inventory.entities,
@@ -1213,8 +1217,11 @@ export const createSession = (options: SessionOptions) => {
   inventory.rubble = rubbleClearing;
   /** Clears a pinned rubble episode's cell once its yield is planned; a refusal keeps the job paused. */
   const clearRubbleCell = (cell: Readonly<Vec3>): string | undefined => {
-    world.rubble.release(cell);
     const edited = world.setBlock(cell[0], cell[1], cell[2], 0);
+    if (edited.length === 0) {
+      return coreMessage(registry, 'noRoom');
+    }
+    world.rubble.release(cell);
     world.support.lost(registry, [...cell], s);
     options.onTerrainEdited?.(edited, 'rubbleClearing');
     return undefined;
@@ -2505,8 +2512,8 @@ export const createSession = (options: SessionOptions) => {
     }
   };
   /**
-   * Where an explosive goes off, in blocks: its pile, its dead body or waiting kit, its standing furniture, or the
-   * player carrying it or its piece.
+   * Where an explosive goes off, in blocks: its support face, its pile, its dead body or waiting kit, its standing
+   * furniture, or the player carrying it or its piece.
    */
   const detonationPoint = (item: Item): Vec3 | undefined => {
     let location = inventory.locate(item);
@@ -2515,8 +2522,12 @@ export const createSession = (options: SessionOptions) => {
     }
     return location && rootDetonationPoint(location);
   };
-  const rootDetonationPoint = (location: Location): Vec3 => {
+  const rootDetonationPoint = (location: Location): Vec3 | undefined => {
     switch (location.kind) {
+      case 'face': {
+        const position = inventory.resolveFace(location.mounted.anchor);
+        return position?.point.map((value, axis) => value + position.normal[axis]! * 1e-6) as Vec3 | undefined;
+      }
       case 'buried':
       case 'pendingPile':
         return location.cell.map((value) => value + 0.5) as Vec3;
@@ -2538,37 +2549,65 @@ export const createSession = (options: SessionOptions) => {
         return bodyCentre(body);
     }
   };
-  const explosiveTerrainTargets = (at: Vec3, spec: ExplosiveSpec, directions: readonly Vec3[]) => {
-    const cells = [...blastCells({ origin: at, blast: spec.blast, blockSize: s, isSolid: apertureTerrain })].map(
-      ({ cell, share }) => ({ cell, strength: spec.blast.materialStrength * share, kind: 'blast' as const }),
-    );
+  const explosiveTerrainTargets = (
+    at: Vec3,
+    spec: ExplosiveSpec,
+    directions: readonly Vec3[],
+    support?: FacePosition,
+  ) => {
+    const leaves = new Set<BlockEntity>();
+    if (support?.piece && entities.breachable(support.piece)) {
+      leaves.add(support.piece);
+    }
+    const material = blastMaterialTargets({
+      origin: at,
+      blast: spec.blast,
+      blockSize: s,
+      isTerrain: apertureTerrain,
+      pieces: [...entities.all].map((piece) => ({ piece, centre: boxCentre(piece.pos, piece.size) })),
+      pieceVisible: (piece) =>
+        inSight(at, boxCentre(piece.pos, piece.size), (x, y, z) =>
+          entities.at(x, y, z) === piece ? false : physicalSolid(x, y, z),
+        ),
+      piecesInCell: (cell) => {
+        const pieces = solidPiecesInCell(cell, entities, s);
+        for (const piece of pieces) {
+          if (entities.breachable(piece)) {
+            leaves.add(piece);
+          }
+        }
+        return pieces;
+      },
+      ...(support ? { support } : {}),
+    });
     const fragments = directions.flatMap((direction) => {
       const hit = raycast(at, direction, spec.fragments.rangeMetres / s, apertureRay);
-      return hit ? [{ cell: hit.block, strength: spec.fragments.damage, kind: 'fragment' as const }] : [];
+      return hit ? [{ cell: hit.block, blow: { strength: spec.fragments.damage, kind: 'fragment' } }] : [];
     });
-    const pieces = [...entities.all].flatMap((piece) => {
-      const centre = boxCentre(piece.pos, piece.size);
-      const share = blastShare(spec.blast, Math.hypot(centre[0] - at[0], centre[1] - at[1], centre[2] - at[2]) * s);
-      return share > 0 &&
-        inSight(at, centre, (x, y, z) => (entities.at(x, y, z) === piece ? false : physicalSolid(x, y, z)))
-        ? [{ piece, strength: spec.blast.materialStrength * share }]
-        : [];
-    });
-    return { cells: [...cells, ...fragments], pieces };
+    return { cells: [...material.cells, ...fragments], pieces: material.pieces, leaves };
+  };
+  const strikeExplosivePiece = (
+    { piece, blow }: { piece: BlockEntity; blow: Readonly<Blow> },
+    leaves: ReadonlySet<BlockEntity>,
+    sound: boolean,
+  ): BashOutcome | undefined => {
+    if (entities.byUid(piece.uid) !== piece) {
+      return undefined;
+    }
+    return leaves.has(piece)
+      ? settlePiece(piece, entities.bash(piece, blow, 'leaf'), sound)
+      : bashPiece(piece, blow, undefined, sound);
   };
   const strikeExplosiveTerrain = (targets: ReturnType<typeof explosiveTerrainTargets>, soundLimit: number): void => {
     let sounds = 0;
     const sound = () => sounds < soundLimit;
-    for (const { cell, strength, kind } of targets.cells) {
-      if (strikeTerrainCell(cell, { strength, kind }, 'force', { sound: sound(), refusal: false }) && sound()) {
+    for (const { cell, blow } of targets.cells) {
+      if (strikeTerrainCell(cell, blow, 'force', { sound: sound(), refusal: false }) && sound()) {
         sounds += 1;
       }
     }
-    for (const { piece, strength } of targets.pieces) {
-      if (entities.byUid(piece.uid) !== piece) {
-        continue;
-      }
-      if (bashPiece(piece, { strength, kind: 'blast' }, undefined, sound()) && sound()) {
+    for (const contact of targets.pieces) {
+      if (strikeExplosivePiece(contact, targets.leaves, sound()) && sound()) {
         sounds += 1;
       }
     }
@@ -2580,13 +2619,15 @@ export const createSession = (options: SessionOptions) => {
     if (!(spec && at)) {
       return;
     }
+    const location = inventory.locate(item);
+    const support = location?.kind === 'face' ? inventory.resolveFace(location.mounted.anchor) : undefined;
+    const directions = fragmentDirections(sim.rng(`fragments:${item.uid}`), spec.fragments.count);
+    const { damage, impulse, rangeMetres } = spec.fragments;
+    const terrainTargets = explosiveTerrainTargets(at, spec, directions, support);
     const consumed = inventory.consume(item);
     if (!consumed) {
       return;
     }
-    const directions = fragmentDirections(sim.rng(`fragments:${item.uid}`), spec.fragments.count);
-    const { damage, impulse, rangeMetres } = spec.fragments;
-    const terrainTargets = explosiveTerrainTargets(at, spec, directions);
     actorSystem.detonate({
       blast: spec.blast,
       fragments: { origin: at, directions, damage, impulse, rangeMetres, damageKind: spec.fragments.damageKind },
@@ -2721,6 +2762,18 @@ export const createSession = (options: SessionOptions) => {
     crush: crushBodies,
     beforeRelocate: (entity) => power?.beforeRemove(simTimestamp(sim.time), entity),
   });
+  inventory.releaseSupports = (loss) => releaseFaceSupports(furnitureMover(), loss);
+  world.beforeReplaceBlock = (cell, id) =>
+    releaseFaceSupports(
+      {
+        ...furnitureMover(),
+        terrainSolid: (x, y, z) =>
+          x === cell[0] && y === cell[1] && z === cell[2]
+            ? registry.blocks[id]!.solid
+            : moveTerrain(x, y, z) || vehicleOccupancy.isSolid(x, y, z),
+      },
+      { kind: 'cell', cell },
+    );
   const liftPiece = (uid: number, floorLocked = false): string | undefined => {
     const entity = entities.byUid(uid);
     if (!entity) {
@@ -3642,6 +3695,7 @@ export const createSession = (options: SessionOptions) => {
       }
       return found;
     });
+    inventory.assertMountedSupports((cell) => options.terrainDestruction?.terrain.ensureCell(...cell));
     world.blockDamage.restoreState(restored.world.blockDamage, registry, options.onRestoreIssue);
     world.fire.restoreState(restored.world.fire, registry, options.onRestoreIssue);
     world.rubble.restoreState(restored.world.rubble, registry, options.onRestoreIssue);
@@ -3888,6 +3942,7 @@ export const createSession = (options: SessionOptions) => {
     dispose: () => ground.dispose(),
     rayCells,
     terrainRayCells,
+    terrainSurfaceRayCells: apertureRay,
     isOpaque,
     isSoundBlocking: worldSoundBlocking(world, registry, {
       entities: inventory.entities,
@@ -3910,6 +3965,7 @@ export const createSession = (options: SessionOptions) => {
     get magazines() {
       return magazines;
     },
+    facePlacement: createFacePlacement(inventory, () => sim.body.actionRefusal),
     /** Explosives' pins and burning fuses; a pin is pulled here, and the fuse lights once the item leaves the hand. */
     fuses,
     get aim() {

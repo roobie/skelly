@@ -619,6 +619,7 @@ export const UiTuningSchema = strictObject({
     someoneOnIt: Name,
     holdsUp: Name,
     holdsItems: Name,
+    charged: Name,
     cabled: Name,
     barricaded: Name,
     reserved: Name,

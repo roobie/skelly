@@ -8,7 +8,7 @@ read_if:
   - you're changing HUD options, UI layering or choice controls
   - you're changing where keyboard focus goes in pointer-locked menus, how it shows, or which keys a focused control owns
   - you're changing single-choice shortcuts or battery refusal language
-  - you're changing placement reach, refusal facts or the ghost's failing-cell feedback
+  - you're changing placement picking geometry, reach, refusal facts or the ghost's failing-cell feedback
   - you're changing debug/playtest separation or inventory layout
   - you're changing piece or terrain repair entry, rubble clearing, ephemeral Repair tabs or requirement refusals
   - you're changing how a player picks among a crafting or world-work input group's alternatives
@@ -61,6 +61,8 @@ See `packages/engine/src/core/craftCommands.ts`, `CraftCommands.pickingAdmission
 Picking has one exception: a confirm tap on a refused spot shows the reason and keeps picking. The tap was denied,
 not the admitted pick, and another aim can answer it; ending picking would make a near miss cost a restart.
 See `packages/presentation/src/presentation/play.ts`, `confirmPlacementPicking`.
+
+Held items and construction share that picker so cancellation, revalidation and confirm refusal cannot grow different rules. Item placement has no turn command: its face fixes the orientation. The existing spatial ghost marks the contact, not a second HUD mode. Piece selection intersects the surviving boxes and live door panel, preserving nearer world obstructions; a broad piece bound cannot manufacture a supporting face. Terrain and piece surfaces compete separately because the combined collision raster would invent a cell face ahead of a shaped piece's real surface. See `packages/presentation/src/presentation/placementPicking.ts`, `PlacementSubject`; `packages/engine/src/game/facePlacement.ts`, `createFacePlacement`; and `packages/engine/src/core/facePicking.ts`, `pickFace`.
 
 ## Condition
 
