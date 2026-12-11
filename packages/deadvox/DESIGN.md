@@ -3547,8 +3547,8 @@ kind appears is content, not design. See `packages/engine/src/core/settlementSpa
 `ordinarySpawnWeights`; `mods/skelly.deadvox.work-sites/military.ts`, `soldier`;
 and `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
 
-Ordinary unoutfitted spawns retain their content-selected death loot until #487
-settles population provenance. Explicit outfits transfer their existing trees instead:
+A spawn that no source gives an outfit keeps its content-selected death loot; production
+populations gain outfit mixes under #487. Explicit outfits transfer their existing trees instead:
 rerolling would duplicate or replace kit. Content owns selection so a kit change needs
 no branch on a kind id.
 See `packages/engine/src/game/session.ts`, `onDeath`. Ordinary kit does not
