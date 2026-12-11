@@ -239,32 +239,39 @@ const nearestGroundItem = (options: InteractionPickOptions, direction: Vec3): It
   return nearest;
 };
 
-/** How far a ray of unit `direction` passes from `point`, never counting the part behind its origin. */
-const rayMissBlocks = (origin: Vec3, direction: Vec3, point: Readonly<Vec3>): number => {
+/**
+ * Where along a ray of unit `direction` it passes closest to `point`, never behind its origin, and how far it passes
+ * from it there.
+ */
+const rayPass = (origin: Vec3, direction: Vec3, point: Readonly<Vec3>): { alongBlocks: number; missBlocks: number } => {
   const offset = point.map((value, axis) => value - origin[axis]!);
-  const along = Math.max(
+  const alongBlocks = Math.max(
     0,
     offset.reduce((sum, value, axis) => sum + value * direction[axis]!, 0),
   );
-  return Math.hypot(...offset.map((value, axis) => value - along * direction[axis]!));
+  return {
+    alongBlocks,
+    missBlocks: Math.hypot(...offset.map((value, axis) => value - alongBlocks * direction[axis]!)),
+  };
 };
 
 /**
  * The downed or dead body the ray meets that it passes nearest to where it lies. A search box allows for its drawn body's
  * drift, so the boxes of bodies lying together overlap and usually hold the eye: ranked by where the ray enters,
- * they would all tie and F would reach only the first, wherever the player aims. Only a body `seen` can win, so one behind
- * a wall or furniture never hides one in front, and an equal aim goes to the nearer body.
+ * they would all tie and F would reach only the first, wherever the player aims. For the same reason a box can reach
+ * through a wall, so a body competes only if the ray passes it before anything that `blocks` the ray there; one behind a
+ * wall or furniture never hides one in front, and an equal aim goes to the nearer body.
  */
 const aimedBody = (
   options: InteractionPickOptions,
   direction: Vec3,
-  seen: (distanceBlocks: number) => boolean,
+  blocks: (alongBlocks: number) => boolean,
 ): BodyTarget | undefined => {
   const groups: [BodyTarget['kind'], Iterable<BodyEntry>][] = [
     ['body', options.downedBodies ?? []],
     ['deadBody', options.deadBodies ?? []],
   ];
-  let aimed: { readonly target: BodyTarget; readonly missBlocks: number } | undefined;
+  let aimed: { readonly target: BodyTarget; readonly alongBlocks: number; readonly missBlocks: number } | undefined;
   for (const [kind, bodies] of groups) {
     for (const { id, anchor, body } of bodies) {
       const { pos, halfWidth, height } = body;
@@ -275,21 +282,25 @@ const aimedBody = (
         high: [pos[0] + halfWidth, pos[1] + height, pos[2] + halfWidth],
         maxDistance: options.maxDistance,
       });
-      if (distanceBlocks === undefined || !seen(distanceBlocks)) {
+      if (distanceBlocks === undefined) {
         continue;
       }
-      const missBlocks = rayMissBlocks(options.origin, direction, anchor);
-      if (
-        !aimed ||
-        missBlocks < aimed.missBlocks ||
-        (missBlocks === aimed.missBlocks && distanceBlocks < aimed.target.distanceBlocks)
-      ) {
-        aimed = { target: { kind, id, distanceBlocks }, missBlocks };
+      const pass = rayPass(options.origin, direction, anchor);
+      if (!blocks(pass.alongBlocks) && aimsCloser(pass, aimed)) {
+        aimed = { target: { kind, id, distanceBlocks }, ...pass };
       }
     }
   }
   return aimed?.target;
 };
+
+const aimsCloser = (
+  pass: { alongBlocks: number; missBlocks: number },
+  best: { alongBlocks: number; missBlocks: number } | undefined,
+): boolean =>
+  !best ||
+  pass.missBlocks < best.missBlocks ||
+  (pass.missBlocks === best.missBlocks && pass.alongBlocks < best.alongBlocks);
 
 const nearestVehiclePart = (
   options: InteractionPickOptions,
@@ -336,7 +347,7 @@ export const pickInteractionTarget = (options: InteractionPickOptions): Interact
   const body = aimedBody(
     options,
     direction,
-    (distanceBlocks) => unobstructed(distanceBlocks) && (!furniture || distanceBlocks < furniture.distanceBlocks),
+    (alongBlocks) => !unobstructed(alongBlocks) || (furniture !== undefined && alongBlocks >= furniture.distanceBlocks),
   );
   const vehicle = nearestVehiclePart(options, direction);
   // A stable sort: an item wins a tie with a body, and both win a tie with a vehicle part they rest against.

@@ -271,10 +271,11 @@ describe('F interaction target selection', () => {
 
   it('keeps the body in front of a wall targeted when a better-aimed body lies behind it', () => {
     const inventory = new Inventory(registry);
+    // Drift-padded like the overlapping bodies above: the hidden body's box reaches through the wall and holds the eye.
     const body = (id: number, z: number) => ({
       id,
       anchor: [0.5, 1, z] as Vec3,
-      body: { pos: [0.5, 0, z] as Vec3, halfWidth: 0.5, height: 2 },
+      body: { pos: [0.5, 0, z] as Vec3, halfWidth: 5, height: 5 },
     });
     const near = { ...body(7, 1), anchor: [0.5, 0.5, 1] as Vec3 };
     const behind = body(8, 3.5);
