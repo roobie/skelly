@@ -122,6 +122,29 @@ const car = (
   };
 };
 
+/**
+ * A tracked build of the test's car, its gearbox automatic: on each side three wheels in a row that side's leg drives,
+ * the rear one the sprocket, lifted by `sprocketLift`, and the front one on `frontTyre`. They turn as the side's band
+ * unless `banded` is false, when each turns alone.
+ */
+const tracked = ({
+  sprocketLift = 0,
+  frontTyre = TYRE,
+  banded = true,
+}: {
+  sprocketLift?: number;
+  frontTyre?: VehicleTyre;
+  banded?: boolean;
+} = {}): TractionBuild => ({
+  ...car([FRONT, REAR], { gearbox: AUTOMATIC }),
+  wheels: [0.75, -0.75].flatMap((x, side) =>
+    [1.3, 0, -1.3].map((z, at) => ({
+      ...wheel(x, z, side, { lift: at === 2 ? sprocketLift : 0, tyre: at === 0 ? frontTyre : TYRE }),
+      ...(banded ? { trackSide: side } : {}),
+    })),
+  ),
+});
+
 const first = (build: TractionBuild) => tractionOf(build, WORLD)[0]!;
 const lowOf = (build: TractionBuild) => tractionOf(build, WORLD).find(({ range }) => range === 'low')!;
 
@@ -302,6 +325,20 @@ describe('tractionOf', () => {
     expect(tractionOf(car([FRONT, REAR], { coupled: true, finalDrives: [2, 8] }), WORLD)).toEqual([]);
     expect(tractionOf(car([FRONT, REAR], { finalDrives: [2, 8] }), WORLD)).not.toEqual([]);
     expect(tractionOf(car([FRONT, REAR], { coupled: true }), WORLD)).not.toEqual([]);
+  });
+
+  it('passes the drive of a track’s wheel that hangs clear to the ground through its band', () => {
+    const [standing, hanging] = [first(tracked()), first(tracked({ sprocketLift: 0.2 }))];
+    expect(standing.launchLimit).toBe('torque');
+    expect(hanging.launchAcceleration).toBeCloseTo(standing.launchAcceleration, 9);
+  });
+
+  it('holds a track’s band to the grip of all the wheels it stands on together', () => {
+    // On ice, a front wheel alone grips less than its share of the drive; in a band, the others take what it cannot.
+    const iced = { frontTyre: onFriction(0.1) };
+    expect(first(tracked(iced)).launchAcceleration).toBeGreaterThan(
+      first(tracked({ ...iced, banded: false })).launchAcceleration,
+    );
   });
 
   it('gives a driven wheel that hangs clear of the ground no grip', () => {

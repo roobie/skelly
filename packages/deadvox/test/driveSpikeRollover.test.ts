@@ -34,6 +34,7 @@ const TOP_HEAVY: CarModel = (() => {
 })();
 
 const CAR: ProbedCar = {
+  blueprint: 'the top-heavy test car',
   model: TOP_HEAVY,
   placement: { position: [0, (GROUND_BLOCK + 1) * scale.blockSize, 0], yaw: 0 },
   liftMetres: LAP_LIFT_METRES,

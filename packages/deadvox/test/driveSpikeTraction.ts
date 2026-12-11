@@ -15,8 +15,9 @@ import { api, FLAT, settleInLow, sourceOf } from './driveSpikeSupport.ts';
 export const POWERTRAIN_MODELS = ['raycast', 'arcade'] as const;
 export type PowertrainModel = (typeof POWERTRAIN_MODELS)[number];
 
-/** A build to probe: its model, where it stands, and how high above the ground it is set down. */
+/** A build to probe: what the bench calls it, its model, where it stands, and how high above the ground it is set down. */
 export interface ProbedCar {
+  readonly blueprint: string;
   readonly model: CarModel;
   readonly placement: ParkedPlacement;
   readonly liftMetres: number;
@@ -89,7 +90,8 @@ const CLIMB_SECONDS = 6;
  * The build in `gear` of `range`, its driver shifting, on level ground or one leaned to `grade`, after its first step
  * from the brake at full throttle. A model may hold a braked build still without driving it, so the gear is read from
  * that step. An automatic box picks its own gear on that step, and a build whose first gear flares its wheels to the
- * redline within it may already be in second, so only its range is held to the ask.
+ * redline within it may already be in second, so only its range is held to the ask. The build is put in gear on the
+ * level and the bench leans to `grade` as the brake lets go, so it pulls away from rest whatever its brakes hold.
  */
 const pullingAway = (
   car: ProbedCar,
@@ -97,7 +99,7 @@ const pullingAway = (
   { range, gear }: Pick<GearTraction, 'range' | 'gear'>,
   grade = 0,
 ): SpikeWorld => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'ramps', handShifted: true, grade });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'ramps', handShifted: true });
   spike.addCar(car.model, { ...car.placement, yaw: 0 }, car.liftMetres, CONTACT_MODELS[contact]);
   const braked: DriveInput = { ...IDLE_INPUT, brake: 1 };
   // The car comes down first: a wheel still in the air spins as at speed, and a box refuses a gear it would overrev.
@@ -115,11 +117,12 @@ const pullingAway = (
     spike.driveInput = tick === 0 ? { ...braked, shift: gear } : braked;
     spike.step();
   }
+  spike.lean(grade);
   spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
   spike.step();
   const { gear: geared, range: ranged = 'high' } = spike.driveReading() ?? {};
   if ((gearbox.shift === 'manual' && geared !== gear) || ranged !== range) {
-    throw new Error(`the bench could not put the build in gear ${gear} of its ${range} range`);
+    throw new Error(`the bench could not put ${car.blueprint} in gear ${gear} of its ${range} range`);
   }
   return spike;
 };
