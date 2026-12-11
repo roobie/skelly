@@ -215,12 +215,12 @@ class WorldBricks implements SolidBricks {
   }
 
   private vehiclesLayer(): ReadonlyMap<number, readonly [number, number]> {
-    const occupancy = this.occupancy!;
-    const version = occupancy.version;
+    const { occupancy } = this;
+    const { version } = occupancy!;
     if (this.vehicleAt === version) {
       return this.vehicleLayer;
     }
-    const changed = occupancy.changesSince(this.vehicleAt);
+    const changed = occupancy!.changesSince(this.vehicleAt);
     const touched = new Set<number>();
     if (!changed) {
       this.vehicleBricks.clear();
@@ -228,47 +228,55 @@ class WorldBricks implements SolidBricks {
       this.vehicleLayer.clear();
     }
     for (const vehicleId of new Set(changed ?? [...this.vehicles!.records].map(([id]) => id))) {
-      for (const key of this.vehicleBricks.get(vehicleId)?.keys() ?? []) {
-        this.brickOwners.get(key)!.delete(vehicleId);
-        touched.add(key);
-      }
-      this.vehicleBricks.delete(vehicleId);
-      const cells = occupancy.cellsOf(vehicleId);
-      if (cells.length === 0) {
-        continue;
-      }
-      const bricks = new Map<number, [number, number]>();
-      for (const [x, y, z] of cells) {
-        this.addBlock(bricks, x, y, z);
-      }
-      this.vehicleBricks.set(vehicleId, bricks);
-      for (const key of bricks.keys()) {
-        let owners = this.brickOwners.get(key);
-        if (!owners) {
-          owners = new Set();
-          this.brickOwners.set(key, owners);
-        }
-        owners.add(vehicleId);
-        touched.add(key);
-      }
+      this.rebrickVehicle(vehicleId, touched);
     }
     for (const key of touched) {
-      const owners = this.brickOwners.get(key);
-      if (!owners?.size) {
-        this.brickOwners.delete(key);
-        this.vehicleLayer.delete(key);
-        continue;
-      }
-      let [lo, hi] = [0, 0];
-      for (const owner of owners) {
-        const [ownLo, ownHi] = this.vehicleBricks.get(owner)!.get(key)!;
-        lo = (lo | ownLo) >>> 0;
-        hi = (hi | ownHi) >>> 0;
-      }
-      this.vehicleLayer.set(key, [lo, hi]);
+      this.mergeBrick(key);
     }
     this.vehicleAt = version;
     return this.vehicleLayer;
+  }
+
+  private rebrickVehicle(vehicleId: number, touched: Set<number>): void {
+    for (const key of this.vehicleBricks.get(vehicleId)?.keys() ?? []) {
+      this.brickOwners.get(key)!.delete(vehicleId);
+      touched.add(key);
+    }
+    this.vehicleBricks.delete(vehicleId);
+    const cells = this.occupancy!.cellsOf(vehicleId);
+    if (cells.length === 0) {
+      return;
+    }
+    const bricks = new Map<number, [number, number]>();
+    for (const [x, y, z] of cells) {
+      this.addBlock(bricks, x, y, z);
+    }
+    this.vehicleBricks.set(vehicleId, bricks);
+    for (const key of bricks.keys()) {
+      let owners = this.brickOwners.get(key);
+      if (!owners) {
+        owners = new Set();
+        this.brickOwners.set(key, owners);
+      }
+      owners.add(vehicleId);
+      touched.add(key);
+    }
+  }
+
+  private mergeBrick(key: number): void {
+    const owners = this.brickOwners.get(key);
+    if (!owners?.size) {
+      this.brickOwners.delete(key);
+      this.vehicleLayer.delete(key);
+      return;
+    }
+    let [lo, hi] = [0, 0];
+    for (const owner of owners) {
+      const [ownLo, ownHi] = this.vehicleBricks.get(owner)!.get(key)!;
+      lo = (lo | ownLo) >>> 0;
+      hi = (hi | ownHi) >>> 0;
+    }
+    this.vehicleLayer.set(key, [lo, hi]);
   }
 
   private addBlock(layer: Map<number, [number, number]>, x: number, y: number, z: number): void {
