@@ -4,7 +4,7 @@ import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { reach } from '@skelly/engine/internal/core/reach.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { validateWornState } from '@skelly/engine/internal/core/wornState.ts';
-import { HandlingQueue, Inventory } from '@skelly/engine/inventory';
+import { HandlingQueue, Inventory, SLING_SLOT } from '@skelly/engine/inventory';
 import { actorPoseInputFor } from '@skelly/engine/pose';
 import { decodeSave } from '@skelly/engine/save';
 import { contentLookup } from '@skelly/presentation/ui';
@@ -63,7 +63,7 @@ const registry = {
 const options = { registry, fixtureFigures: { [type.id]: 'shambler' } };
 
 // A supplied save is the fixture's initial state, not a production equipment/spawn API.
-const fixture = () => {
+const fixture = (looseType = stock.id) => {
   const runtime = createRuntime(undefined, false, undefined, { ...options, spawn: [100, 3, 101] });
   const id = runtime.zombies.add(type, [100, 3, 100]);
   runtime.inventory.furnish({ type: corpse.id, pos: [105, 3, 100], size: corpse.size, facing: 'n' });
@@ -80,7 +80,7 @@ const fixture = () => {
   if (!runtime.inventory.add(runtime.inventory.create(food.id), { kind: 'pocket', owner: coat, pocket: 0 })) {
     throw new Error('Fixture food placement failed');
   }
-  const loose = runtime.inventory.create(stock.id);
+  const loose = runtime.inventory.create(looseType);
   if (!runtime.inventory.add(loose, { kind: 'pile', pos: [100, 3, 100] })) {
     throw new Error('Fixture carried stock placement failed');
   }
@@ -287,8 +287,8 @@ describe('live actor equipment ownership', () => {
     expect(snapshotItem(coat)).toEqual(snapshot.world.actors.actors.find((entry) => entry.id === id)!.actor.worn[slot]);
   });
 
-  it('searches an incapacitated, not dead actor: its kit is in reach, leaves its ownership when taken and stays searched', async () => {
-    const { snapshot, id, tool } = fixture();
+  const searchDowned = (looseType?: string) => {
+    const { snapshot, id, tool } = fixture(looseType);
     const runtime = restore(snapshot);
     const actor = runtime.zombies.store.get(id)!;
     const coat = actor.worn[slot]!;
@@ -296,15 +296,23 @@ describe('live actor equipment ownership', () => {
     const { center } = posedHumanoidRegionBoxes(actorPoseInputFor(actor, id, { blockSize: 0.5, actorFigureFiles }))
       .torso[0]!;
     runtime.zombies.swing([center[0], center[1], center[2] + 1], [0, 0, -1], { ...FISTS_MELEE, reach: 4 });
-    expect(actor.incapacitated).toBe(true);
-    expect(runtime.zombies.store.get(id)).toBe(actor);
     const inReach = (uid: number) => runtime.session.reach().entries.some(({ item }) => item.uid === uid);
-    expect(inReach(coat.uid)).toBe(false);
+    const downed = actor.incapacitated === true && runtime.zombies.store.get(id) === actor;
+    const reachedBefore = inReach(coat.uid);
+    const refusal = runtime.session.searchDownedActor(id);
+    const { failed } = runtime.handling.tick(runtime.handling.remaining);
+    const kitInReach = inReach(coat.uid) && inReach(tool.uid) && inReach(actor.carry[0]!.uid);
+    return { runtime, id, actor, coat, downed, reachedBefore, refusal, failed, kitInReach };
+  };
 
-    expect(runtime.session.searchDownedActor(id)).toBeUndefined();
-    expect(runtime.handling.tick(runtime.handling.remaining).failed).toEqual([]);
+  it('searches an incapacitated, not dead actor: its kit is in reach, leaves its ownership when taken and stays searched', async () => {
+    const { runtime, id, actor, coat, downed, reachedBefore, refusal, failed, kitInReach } = searchDowned();
+    expect(downed).toBe(true);
+    expect(reachedBefore).toBe(false);
+    expect(refusal).toBeUndefined();
+    expect(failed).toEqual([]);
     expect(actor.searched).toBe(true);
-    expect(inReach(coat.uid) && inReach(tool.uid)).toBe(true);
+    expect(kitInReach).toBe(true);
 
     const decoded = await decodeSave(await encodeFixture(capture(runtime)), {
       version: formatVersion,
@@ -320,6 +328,18 @@ describe('live actor equipment ownership', () => {
     expect(reloaded.zombies.finishDowned(id, false)).toBeUndefined();
     const record = [...reloaded.inventory.deadBodies.values()].find((candidate) => candidate.sourceActorId === id)!;
     expect(record.searched).toBe(true);
+  });
+
+  it('offers no fitting from a searched downed actor’s loose kit, whose root cannot take a failed fit back', () => {
+    const { runtime, actor, kitInReach } = searchDowned('weapon_sling');
+    expect(actor.searched && kitInReach).toBe(true);
+    const sling = actor.carry[0]!;
+    const shotgun = runtime.inventory.create('pump_shotgun');
+    expect(runtime.inventory.add(shotgun, { kind: 'hand', side: 'right' })).toBe(true);
+    const fitting = runtime.session.firearmAttachments;
+    expect(fitting.candidates(shotgun.uid, SLING_SLOT)).not.toContain(sling);
+    expect(runtime.inventory.move(sling, { kind: 'pile', pos: [100, 3, 100] }).ok).toBe(true);
+    expect(fitting.candidates(shotgun.uid, SLING_SLOT)).toContain(sling);
   });
 
   it.each(['vitals', 'finish'] as const)(
