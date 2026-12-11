@@ -1061,6 +1061,22 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.rural-substation/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/templates.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.stairs/layouts-stairs.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.stairs/layouts-stairs.json"
     },
