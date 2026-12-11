@@ -17,7 +17,7 @@ import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
-import { createPlayerBody, physicsFor } from './playerFixture.ts';
+import { createPlayerBody, physicsFor, type StanceToggle } from './playerFixture.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
 const registry = baseRegistry();
@@ -113,6 +113,8 @@ const fixture = (
   const parked = placedExtent(blueprint);
   // The player starts beside the build's middle, where it takes the wheel.
   const start: Vec3 = spawn ?? [parked.max[0] + 1, 1, (parked.min[2] + parked.max[2]) / 2];
+  /** The stance key's next press, as the player makes it. */
+  let toggle: StanceToggle | undefined;
   const session = createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
@@ -127,6 +129,11 @@ const fixture = (
     controls: {
       active: () => true,
       intent: () => IDLE,
+      consumeStanceToggle: () => {
+        const pressed = toggle;
+        toggle = undefined;
+        return pressed;
+      },
       yaw: () => 0,
       pitch: () => 0,
       walking: () => false,
@@ -159,7 +166,10 @@ const fixture = (
   /** Horizontal distance between two points, in blocks. */
   const near = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => Math.hypot(a[0] - b[0], a[2] - b[2]);
   const snapshot = () => session.snapshot({ worldId: 'seated-fixture', characterId: 'seated-character' });
-  return { session, world, id, parts, run, carry, blocked, near, start, parked, snapshot };
+  const pressStance = (pressed: StanceToggle): void => {
+    toggle = pressed;
+  };
+  return { session, world, id, parts, run, carry, blocked, near, start, parked, snapshot, pressStance };
 };
 
 /** Opens the door by the seated driver's seat, if it has one, and waits for it to swing; the door's outcome. */
@@ -428,6 +438,42 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(f.session.inventory.canReachVehicle(f.id), 'the build is in reach').toBe(true);
     expect(f.session.seat.enter(f.id, seat.fittingId)).toBe(actionText(registry).common.tooFar);
     expect(f.session.seat.occupied).toBeUndefined();
+  });
+
+  it('sits a crouched player upright, and keeps them so while seated', () => {
+    const upright = fixture();
+    upright.session.seat.sit(upright.id);
+    upright.run();
+    const f = fixture();
+    f.pressStance('crouch');
+    f.run(SECONDS_TO_SWING * 60);
+    const crouched = f.session.body.height;
+    f.session.seat.sit(f.id);
+    f.pressStance('prone');
+    f.run(SECONDS_TO_SWING * 60);
+
+    expect(crouched, 'crouched before sitting').toBeLessThan(upright.session.body.height);
+    expect(f.session.body.height).toBe(upright.session.body.height);
+  });
+
+  it('springs no ground trap on a seated driver', () => {
+    const f = fixture();
+    f.session.seat.sit(f.id);
+    f.run();
+    const trapType = [...registry.items.values()].find((def) => def.trap !== undefined);
+    if (!trapType) {
+      throw new Error('The fixture content has no trap');
+    }
+    const trap = f.session.inventory.create(trapType.id);
+    const [x, y, z] = f.session.body.pos;
+    // Under the seated body's feet, where a trap springs on a body standing there.
+    expect(f.session.inventory.add(trap, { kind: 'pile', pos: [Math.floor(x), Math.floor(y), Math.floor(z)] })).toBe(
+      true,
+    );
+    trap.trap = { state: 'armed' };
+    f.run();
+
+    expect(trap.trap).toEqual({ state: 'armed' });
   });
 
   it('keeps the driver seated when no floor beside the build can be reached', () => {

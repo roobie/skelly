@@ -1,5 +1,5 @@
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
-// The seated exit look's start: at noon beside the 4x4 that stands against the wall.
+// The seated exit look's start, at noon; where the player stands is the site's (`layouts.content.ts`).
 {
   starts: [kit.fixture + kit.notSiteDefault + {
     id: 'seatedexitlook',

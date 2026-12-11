@@ -340,7 +340,9 @@ The player rides a build in one of its seats, and the seat holds the body: it si
 build is, so it is hit, heard and reaches from there, and nothing of the player stays where they got in
 (`packages/engine/src/game/playerSeat.ts`, `PlayerSeat`). A seated body is among no other bodies, because its build
 is the obstacle where it sits: actors pass through it, and a build, a door or a part shuts without waiting for it, or
-a build that stopped with its driver aboard would never stand. A body gets in and out by the door by its seat, the
+a build that stopped with its driver aboard would never stand. Nor are its feet on the ground, so a trap under
+the build does not catch it, and it sits upright whatever stance it got in from, so its hit box and reach are the
+seated figure's. A body gets in and out by the door by its seat, the
 part that opens nearest it, so both are refused while that door is shut, as a body passes a building's door only
 once it is open; a seat with no part that opens is reached without one. Getting in needs the seat itself in reach,
 not some nearer part of the build, or a long build would seat a player standing at its far end. A wall or a slope the door cannot swing

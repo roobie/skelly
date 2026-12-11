@@ -1006,9 +1006,22 @@ export const createSession = (options: SessionOptions) => {
     if (sim.body.unconscious) {
       stanceController.collapse();
       playerStance = stanceController.settled;
-    } else if (toggle && !debug?.()?.noclip) {
+    } else if (toggle && !debug?.()?.noclip && !playerSeat.occupied) {
       stanceController.request(toggle, traps.holds(undefined) || ladderHold.on || sim.body.actionRefusal !== undefined);
     }
+  };
+  /**
+   * A seat holds the body upright whatever stance it got in from, and the seat follows standing hips, so a crouched or
+   * prone body that sits is stood up at once: otherwise its hit box and chest would sit below the seated figure.
+   */
+  const uprightIfSeated = (outcome: SitOutcome): SitOutcome => {
+    if (outcome === 'seated') {
+      playerStance = 'standing';
+      stanceController = createStanceController(playerStance);
+      body.height = Player.height / s;
+      playerChestMetres = chests.standing;
+    }
+    return outcome;
   };
   const advanceStance = (dt: number): void => {
     stanceController.advance(dt, traps.holds(undefined) || ladderHold.on);
@@ -2629,6 +2642,7 @@ export const createSession = (options: SessionOptions) => {
       }
       traps.step(dt, {
         player: body.pos,
+        playerOnFoot: playerSeat.occupied === undefined,
         actors: [...actorStore.entries()].map(([id, actor]) => [id, actor.body.pos] as const),
         blockSize: s,
         alive: (id) => actorStore.get(id) !== undefined,
@@ -4121,7 +4135,7 @@ export const createSession = (options: SessionOptions) => {
         return playerSeat.occupied;
       },
       /** Seats the player in build `vehicleId`'s driver's seat, with no door to pass: the debug take. */
-      sit: (vehicleId: number): SitOutcome => playerSeat.sit(vehicleId, body),
+      sit: (vehicleId: number): SitOutcome => uprightIfSeated(playerSeat.sit(vehicleId, body)),
       /** Seats the player in seat `fittingId` of build `vehicleId` from where they stand; why not, when refused. */
       enter: (vehicleId: number, fittingId: string): string | undefined => {
         if (!inventory.canReachVehicle(vehicleId, fittingId)) {
@@ -4132,7 +4146,7 @@ export const createSession = (options: SessionOptions) => {
           doorShut: text.vehicleParts.doorShut,
           alreadySeated: text.vehicleParts.seated,
         };
-        const outcome = playerSeat.enter(vehicleId, fittingId, body);
+        const outcome = uprightIfSeated(playerSeat.enter(vehicleId, fittingId, body));
         return outcome === 'seated' ? undefined : refusals[outcome];
       },
       /** Gets the player out beside the seat's build. */
