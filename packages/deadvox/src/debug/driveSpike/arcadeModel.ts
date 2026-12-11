@@ -1,12 +1,12 @@
-import type { DriveReading } from '@skelly/engine/vehicles';
+import { type DriveReading, restingLoadShares, standingAtRest } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
-import type { DriveInput, WheelPose } from './driveInput.ts';
+import { type DriveInput, STRAIGHT_AHEAD, type WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
-import { axlesOf, FORWARD, LEFT, restingLoadShares, standingAtRest, UP, wheelbaseOf } from './vehicleFrame.ts';
-import { driveRequest, idleFor, steersByTracks, tracksAsBody } from './wheelDrive.ts';
+import { axlesOf, FORWARD, LEFT, UP, wheelbaseOf } from './vehicleFrame.ts';
+import { driveRequest, idleFor, passCommands, readingNow, steersByTracks, tracksAsBody } from './wheelDrive.ts';
 
 const { clamp } = MathUtils;
 
@@ -230,16 +230,24 @@ export const createArcadeModel = ({
 
   /**
    * The change in speed along the nose from the engine, as far as a drop ahead allows: the wheels' torques at the
-   * speed the wheels roll at, held to what the tyres could grip. The engine's own braking is among them.
+   * speed the wheels roll at, held to what the tyres could grip. The engine's own braking is among them. The wheels
+   * answer to the drive by rolling at the speed its pull and the `resisting` change from the tyres and the brakes leave
+   * the body with; the air's drag has already been taken this step.
    */
-  const driving = (input: DriveInput, along: number, edge: Edges): number => {
+  const driving = (input: DriveInput, along: number, edge: Edges, resisting: number): number => {
     const { demand, weights } = driveRequest(car, input, astern());
-    reading = powertrain?.step(demand, speedsAt(along), weights);
-    const pull =
-      (reading?.torques ?? []).reduce((sum, torque, index) => sum + torque / wheels[index]!.radius, 0) / massKg;
-    // A pull against the way the car moves, the engine's braking, takes it away from any edge it is heading for.
-    const blocked = pull * along >= 0 && (pull > 0 ? edge.forward : edge.behind);
-    return (blocked ? 0 : clamp(pull, -ARCADE_TUNING.tractionAccel, ARCADE_TUNING.tractionAccel)) * STEP_SECONDS;
+    const pushed = (torques: readonly number[]): number => {
+      const pull = torques.reduce((sum, torque, index) => sum + torque / wheels[index]!.radius, 0) / massKg;
+      // A pull against the way the car moves, the engine's braking, takes it away from any edge it is heading for.
+      const blocked = pull * along >= 0 && (pull > 0 ? edge.forward : edge.behind);
+      return (blocked ? 0 : clamp(pull, -ARCADE_TUNING.tractionAccel, ARCADE_TUNING.tractionAccel)) * STEP_SECONDS;
+    };
+    reading = powertrain?.step(demand, {
+      speeds: speedsAt(along),
+      weights,
+      answer: (torques) => speedsAt(along + pushed(torques) + resisting),
+    });
+    return pushed(reading?.torques ?? []);
   };
 
   const slowing = (along: number, rate: number): number =>
@@ -288,16 +296,14 @@ export const createArcadeModel = ({
     // The share of the slip lost in one step is 1 - exp(-x), here its [2/2] Pade approximant x / (1 + x/2 + x^2/12).
     const decay = gripRateOf(input, along) * STEP_SECONDS;
     const deltaAcross = -across * (decay / (1 + decay / 2 + (decay * decay) / 12));
-    const deltaAlong = driving(input, along, edge) + braking(input, along) + edgeStop(along, edge);
+    const resisting = braking(input, along) + edgeStop(along, edge);
+    const deltaAlong = driving(input, along, edge, resisting) + resisting;
     return velocity.clone().addScaledVector(frame.forward, deltaAlong).addScaledVector(frame.left, deltaAcross);
   };
 
   return {
     step(input: DriveInput) {
-      // A shift is asked on one step only, so the box hears it even on a step that a held or sleeping body skips.
-      if (input.shift !== undefined) {
-        powertrain?.shift(input.shift, speedsAt(vectorOf(body.linvel()).dot(frameOf(body).forward)));
-      }
+      passCommands(powertrain, input, () => speedsAt(vectorOf(body.linvel()).dot(frameOf(body).forward)));
       if (!idle(input)) {
         body.wakeUp();
       }
@@ -333,10 +339,10 @@ export const createArcadeModel = ({
         spins[index] = spins[index]! + ((along - yawRate * wheel.axle.x) / wheel.radius) * STEP_SECONDS;
       });
     },
-    driveReading: () => reading,
+    driveReading: () => readingNow(powertrain, reading),
     wheelPoses(): readonly WheelPose[] {
       return wheels.map(({ steered }, index) => ({
-        steerRadians: steered ? -steer * MAX_STEER_RADIANS : 0,
+        steer: steered ? sinCosOf(-steer * MAX_STEER_RADIANS) : STRAIGHT_AHEAD,
         spinRadians: spins[index]!,
         suspensionMetres: offsets[index]!,
         inContact: grounded[index]!,

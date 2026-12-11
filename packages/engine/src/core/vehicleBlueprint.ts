@@ -9,12 +9,16 @@ import type { ModelBox, ModelParts } from '@skelly/thing-core/schema';
 import { claimed } from './capabilities.ts';
 import { type CargoCells, cargoGrid, fitIssue, placementRegion } from './cargoSpace.ts';
 import type { Registry } from './content.ts';
+import { holdsFactoryLiquid } from './fill.ts';
 import { admitsType } from './holders.ts';
 import type { Item } from './items.ts';
+import { vesselAccepts } from './liquids.ts';
+import { massCentre } from './modelMass.ts';
 import type {
   ContentSection,
   ItemDef,
   VehicleAntiRoll,
+  VehicleBrake,
   VehicleCapability,
   VehicleDriveLink,
   VehicleEngine,
@@ -25,7 +29,7 @@ import type {
   VehicleTyre,
 } from './schema.ts';
 import { slotRefusal } from './stowage.ts';
-import { driveLinkIssues } from './vehicleDriveline.ts';
+import { admitDrive } from './vehicleDriveline.ts';
 import type { VehicleInstance, VehicleWorkPlacement } from './vehicleInstances.ts';
 import { carriedIssues } from './vehiclePose.ts';
 import { suspensionOf } from './vehicleSuspension.ts';
@@ -95,6 +99,7 @@ const driveDataIssues = ({
   finalDrive,
   split,
   coupled,
+  lowRange,
 }: NonNullable<ItemDef['vehicle']>): PathIssue[] => {
   const issues: PathIssue[] = [];
   if (capabilities.includes('power') !== (engine !== undefined)) {
@@ -108,6 +113,9 @@ const driveDataIssues = ({
   }
   if (coupled !== undefined && !split) {
     issues.push(['.vehicle.coupled', 'only a part that divides the drive couples its outputs']);
+  }
+  if (lowRange !== undefined && !capabilities.includes('transmission')) {
+    issues.push(['.vehicle.lowRange', 'only a transmission part has a low range']);
   }
   return issues;
 };
@@ -134,7 +142,16 @@ const voiceIssues = (part: NonNullable<ItemDef['vehicle']>, { sounds }: Pick<Reg
   return issues;
 };
 
-const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>, registry: Pick<Registry, 'sounds'>): PathIssue[] => {
+/** An engine burns a liquid some pack registers, so a typo is refused at the engine rather than at every tank. */
+const engineFuelIssues = (
+  { engine }: NonNullable<ItemDef['vehicle']>,
+  { liquids }: Pick<Registry, 'liquids'>,
+): PathIssue[] => (engine && !liquids.has(engine.fuel) ? [['.vehicle.engine.fuel', `no liquid "${engine.fuel}"`]] : []);
+
+const partMetadataIssues = (
+  part: NonNullable<ItemDef['vehicle']>,
+  registry: Pick<Registry, 'sounds' | 'liquids'>,
+): PathIssue[] => {
   const issues: PathIssue[] = [];
   if (part.cargoSpace && !part.addon) {
     issues.push(['.vehicle.addon', 'a cargo space needs an add-on face requirement']);
@@ -154,9 +171,13 @@ const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>, registry: Pic
   if (antiRoll) {
     issues.push(['.vehicle.antiRoll', antiRoll]);
   }
-  issues.push(...driveDataIssues(part), ...voiceIssues(part, registry));
+  issues.push(...driveDataIssues(part), ...voiceIssues(part, registry), ...engineFuelIssues(part, registry));
   if (part.tyre !== undefined && !part.capabilities.includes('wheel') && !part.capabilities.includes('track')) {
     issues.push(['.vehicle.tyre', 'only a wheel or track part has a tyre']);
+  }
+  // A brake holds what rests on its part, so one on a wheel or a track itself would hold nothing and say nothing of it.
+  if (part.brake && (part.capabilities.includes('wheel') || part.capabilities.includes('track'))) {
+    issues.push(['.vehicle.brake', 'a brake belongs to the part a wheel rests on or a track runs round']);
   }
   return issues;
 };
@@ -266,6 +287,7 @@ const fittingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
   ...bracingIssue(registry, fittings),
   ...siteIssues(registry, fittings),
   ...fittings.flatMap((fitting, i) => stowedIssues(registry, fitting, `.fittings[${i}].stowed`)),
+  ...fittings.flatMap((fitting, i) => stowedFillIssues(registry, fitting, `.fittings[${i}].stowedFill`)),
   ...fittings.flatMap(({ id, behind }, i): PathIssue[] => {
     const closure = behind === undefined ? undefined : fittings.find((other) => other.id === behind);
     if (behind === undefined || (closure && closure.id !== id && registry.items.get(closure.part)?.vehicle?.opening)) {
@@ -291,6 +313,16 @@ const stowedIssues = (registry: Registry, { part, stowed }: VehicleFittingDef, p
       : 'slotNotFor';
     return refusal ? [[`${path}.${slot}`, `slot "${slot}" does not seat "${type}"`]] : [];
   });
+
+/** Every stowed vessel that leaves its factory holding liquid has a drawn fill, and only such a vessel has one. */
+const stowedFillIssues = (registry: Registry, { stowed = {}, stowedFill = {} }: VehicleFittingDef, path: string) => [
+  ...Object.entries(stowed)
+    .filter(([slot, type]) => holdsFactoryLiquid(registry, type) && !Object.hasOwn(stowedFill, slot))
+    .map(([slot, type]): PathIssue => [`${path}.${slot}`, `slot "${slot}" stows "${type}", which needs a fill spread`]),
+  ...Object.keys(stowedFill)
+    .filter((slot) => !(Object.hasOwn(stowed, slot) && holdsFactoryLiquid(registry, stowed[slot]!)))
+    .map((slot): PathIssue => [`${path}.${slot}`, `slot "${slot}" stows no vessel that comes holding liquid`]),
+];
 
 /** Each fitting placed beside all the others: cargo spaces off their free floor, and parts inside one. */
 const placementIssues = (
@@ -348,13 +380,77 @@ const couplingIssues = (registry: Registry, fittings: readonly VehicleFittingDef
   return suspensionOf(placed, wheels).issues.map((issue): PathIssue => ['.fittings', issue]);
 };
 
-/** Drive links a factory build's parts cannot carry. */
-const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] =>
-  fittings.some(({ drive }) => drive)
-    ? driveLinkIssues(fittings.map((fitting) => placeFitting(registry, fitting))).map(
-        ([id, message]): PathIssue => ['.fittings', `fitting "${id}" ${message}`],
-      )
-    : [];
+/**
+ * Drive links a factory build's parts cannot carry; each fitting is its own site. The fittings are not placed, since a
+ * cargo space's body needs the inventory cell size, which the drive does not.
+ */
+const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  const fitted = fittings.map((fitting) => ({
+    id: fitting.id,
+    supportedBy: fitting.supportedBy,
+    ...placeDrive(registry.items.get(fitting.part)?.vehicle ?? {}, fitting),
+  }));
+  const admission = admitDrive(fitted, fitted);
+  return admission.ok
+    ? []
+    : admission.issues.map(([id, message]): PathIssue => ['.fittings', `fitting "${id}" ${message}`]);
+};
+
+/**
+ * Brakes a factory build that drives goes without: a pedal brake and a handbrake on parts its wheels or tracks rest on,
+ * since a brake holds only what rests on its part (`src/core/vehicleBrakes.ts`, `brakesOf`). A wheel a track runs
+ * round turns with the band, so only a brake the track itself rests on holds it. A build that drives with none could
+ * not stop, and one with no handbrake could not be left on a slope.
+ */
+const brakeIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  if (!fittings.some(({ drive }) => drive)) {
+    return [];
+  }
+  const placed = fittings.map((fitting) => placeFitting(registry, fitting));
+  const tracks = placed.filter(({ capabilities }) => capabilities.includes('track'));
+  const banded = new Set(tracks.flatMap(({ supportedBy }) => supportedBy));
+  const running = [
+    ...tracks,
+    ...placed.filter(({ id, capabilities }) => capabilities.includes('wheel') && !banded.has(id)),
+  ];
+  const holding = placed.flatMap(({ id, brake }) =>
+    brake && running.some(({ supportedBy }) => supportedBy.includes(id)) ? [brake] : [],
+  );
+  return [
+    ...(holding.length === 0
+      ? [['.fittings', 'a build that drives needs a brake on a part its wheels or tracks rest on'] as const]
+      : []),
+    ...(holding.some(({ handbrakeNewtonMetres }) => handbrakeNewtonMetres !== undefined)
+      ? []
+      : [['.fittings', 'a build that drives needs a handbrake on a part its wheels or tracks rest on'] as const]),
+  ];
+};
+
+/**
+ * Fuel tanks that do not take what an engine of the same vehicle burns: a petrol tank on a diesel truck could never be
+ * filled with the fuel that runs it.
+ */
+const fuelIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  const burnt = fittings.flatMap(({ part }) => {
+    const fuel = registry.items.get(part)?.vehicle?.engine?.fuel;
+    return fuel === undefined ? [] : [{ engine: part, fuel }];
+  });
+  return fittings.flatMap(({ part }, i): PathIssue[] => {
+    const item = registry.items.get(part);
+    if (!(item?.vessel && item.vehicle?.capabilities.includes('fuel'))) {
+      return [];
+    }
+    const { vessel } = item;
+    return burnt
+      .filter(({ fuel }) => !vesselAccepts(vessel, fuel))
+      .map(
+        ({ engine, fuel }): PathIssue => [
+          `.fittings[${i}]`,
+          `fuel tank "${part}" does not take "${fuel}", which engine "${engine}" burns`,
+        ],
+      );
+  });
+};
 
 /** A blueprint's own issues; it is placed only once its references and parts are sound. */
 const blueprintIssues = (
@@ -376,6 +472,8 @@ const blueprintIssues = (
     ...(addons ? placementIssues(registry, fittings, cellMetres) : []),
     ...couplingIssues(registry, fittings),
     ...driveIssues(registry, fittings),
+    ...brakeIssues(registry, fittings),
+    ...fuelIssues(registry, fittings),
   ];
 };
 
@@ -444,14 +542,20 @@ export interface PlacedFitting {
   readonly suspension?: VehicleSuspension;
   /** How it resists the two wheels resting on it rolling against each other. */
   readonly antiRoll?: VehicleAntiRoll;
+  /** How it brakes the wheels resting on it, or the track that runs round it. */
+  readonly brake?: VehicleBrake;
   /** How a wheel or a track grips the ground. */
   readonly tyre?: VehicleTyre;
-  /** What it gives the drive: an engine's torque, a gearbox's gears, a final drive, or how it splits the drive. */
+  /**
+   * What it gives the drive: an engine's torque, a gearbox's gears, a final drive, how it splits the drive, or a low
+   * range.
+   */
   readonly engine?: VehicleEngine;
   readonly gearbox?: VehicleGearbox;
   readonly finalDrive?: number;
   readonly split?: VehicleSplit;
   readonly coupled?: boolean;
+  readonly lowRange?: number;
   /** Where it takes its drive from. */
   readonly drive?: VehicleDriveLink;
   /** A cargo space's size and pocket. */
@@ -461,11 +565,28 @@ export interface PlacedFitting {
   };
 }
 
+/**
+ * A blueprint's fittings placed as authored. It has no mass: what a build weighs depends on what it holds as it stands
+ * (`AssembledVehicle`), which a blueprint cannot know.
+ */
 export interface LoadedVehicle {
   readonly id: string;
   readonly fittings: readonly PlacedFitting[];
+}
+
+/** A mass in the vehicle frame: spread over its boxes, or all at its centre when it has none. */
+export type MassBody = Pick<PlacedFitting, 'massKg' | 'centreOfMass' | 'collision'>;
+
+/** A build as one rigid body at rest: its fittings and the kit stowed in them, in the vehicle frame and metres. */
+export interface AssembledVehicle {
+  readonly id: string;
+  readonly fittings: readonly PlacedFitting[];
+  /** What its parts hold in their stowage slots, each where it is seated. */
+  readonly stowed: readonly MassBody[];
   readonly massKg: number;
   readonly centreOfMass: Vec3;
+  /** The inertia about the centre of mass, on the vehicle's x, y and z axes. */
+  readonly inertiaDiagonal: Vec3;
 }
 
 const place = ({ at, mirror }: VehicleFittingDef, [x, y, z]: Vec3): Vec3 => [
@@ -480,13 +601,6 @@ const placeBox = (fitting: VehicleFittingDef, { min, max }: ModelBox): ModelBox 
     min: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])],
     max: [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])],
   };
-};
-
-const massCentre = (masses: readonly { readonly massKg: number; readonly centreOfMass: Vec3 }[]): Vec3 => {
-  const total = masses.reduce((sum, { massKg }) => sum + massKg, 0);
-  const moment = (axis: 0 | 1 | 2) =>
-    masses.reduce((sum, { massKg, centreOfMass }) => sum + massKg * centreOfMass[axis], 0) / (total || 1);
-  return [moment(0), moment(1), moment(2)];
 };
 
 /** The one grain every part of a model is drawn at, if they share one. */
@@ -540,14 +654,22 @@ const placeSuspension = (fitting: VehicleFittingDef, suspension: VehicleSuspensi
 
 /** The drive data a part brings and the link its fitting gives it, left off where there is none. */
 const placeDrive = (
-  { engine, gearbox, finalDrive, split, coupled }: NonNullable<ItemDef['vehicle']>,
+  {
+    engine,
+    gearbox,
+    finalDrive,
+    split,
+    coupled,
+    lowRange,
+  }: Pick<NonNullable<ItemDef['vehicle']>, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'lowRange'>,
   { drive }: VehicleFittingDef,
-): Pick<PlacedFitting, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'drive'> => ({
+): Pick<PlacedFitting, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'lowRange' | 'drive'> => ({
   ...(engine ? { engine } : {}),
   ...(gearbox ? { gearbox } : {}),
   ...(finalDrive === undefined ? {} : { finalDrive }),
   ...(split ? { split } : {}),
   ...(coupled ? { coupled } : {}),
+  ...(lowRange === undefined ? {} : { lowRange }),
   ...(drive ? { drive } : {}),
 });
 
@@ -568,6 +690,7 @@ export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): Pl
     ...(item.vehicle.addon ? { addon: item.vehicle.addon } : {}),
     ...(item.vehicle.suspension ? { suspension: placeSuspension(fitting, item.vehicle.suspension) } : {}),
     ...(item.vehicle.antiRoll ? { antiRoll: item.vehicle.antiRoll } : {}),
+    ...(item.vehicle.brake ? { brake: item.vehicle.brake } : {}),
     ...(item.vehicle.tyre ? { tyre: item.vehicle.tyre } : {}),
     ...placeDrive(item.vehicle, fitting),
     supportedBy: fitting.supportedBy,
@@ -643,23 +766,75 @@ export const legalAddonPlacements = (
   });
 };
 
-/** A vehicle of these placed fittings, such as a blueprint with some of its fittings taken off. */
-export const assembledVehicle = (id: string, fittings: readonly PlacedFitting[]): LoadedVehicle => ({
-  id,
-  fittings,
-  massKg: fittings.reduce((sum, { massKg }) => sum + massKg, 0),
-  centreOfMass: massCentre(fittings),
-});
+const volume = ({ min, max }: ModelBox): number => (max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2]);
+
+const boxCentre = ({ min, max }: ModelBox): Vec3 => [
+  (min[0] + max[0]) / 2,
+  (min[1] + max[1]) / 2,
+  (min[2] + max[2]) / 2,
+];
+
+const boxSize = ({ min, max }: ModelBox): Vec3 => [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+
+/** A mass filling a box of `size` evenly, `offset` from the centre of mass, as its inertia contribution. */
+const addInertia = (inertia: [number, number, number], mass: number, size: Vec3, offset: Vec3) => {
+  for (const axis of [0, 1, 2] as const) {
+    const [a, b] = [(axis + 1) % 3, (axis + 2) % 3] as const;
+    inertia[axis] +=
+      (mass / 12) * (size[a]! * size[a]! + size[b]! * size[b]!) +
+      mass * (offset[a]! * offset[a]! + offset[b]! * offset[b]!);
+  }
+};
+
+const offsetFrom = (point: Vec3, centre: Vec3): Vec3 => [
+  point[0] - centre[0],
+  point[1] - centre[1],
+  point[2] - centre[2],
+];
+
+/** Each body's mass is spread over its own boxes by volume, or sits at its own centre when it has none. */
+const inertiaOf = (bodies: readonly MassBody[], centre: Vec3): Vec3 => {
+  const inertia: [number, number, number] = [0, 0, 0];
+  for (const body of bodies) {
+    const total = body.collision.reduce((sum, box) => sum + volume(box), 0);
+    if (total === 0) {
+      addInertia(inertia, body.massKg, [0, 0, 0], offsetFrom(body.centreOfMass, centre));
+      continue;
+    }
+    for (const box of body.collision) {
+      addInertia(inertia, (body.massKg * volume(box)) / total, boxSize(box), offsetFrom(boxCentre(box), centre));
+    }
+  }
+  return inertia;
+};
+
+/**
+ * A vehicle of these placed fittings, such as a blueprint with some of its fittings taken off, and the kit `stowed` in
+ * them, which weighs where it is seated as the fittings do where they stand.
+ */
+export const assembledVehicle = (
+  id: string,
+  fittings: readonly PlacedFitting[],
+  stowed: readonly MassBody[],
+): AssembledVehicle => {
+  const bodies = [...fittings, ...stowed];
+  const centreOfMass = massCentre(bodies);
+  return {
+    id,
+    fittings,
+    stowed,
+    massKg: bodies.reduce((sum, { massKg }) => sum + massKg, 0),
+    centreOfMass,
+    inertiaDiagonal: inertiaOf(bodies, centreOfMass),
+  };
+};
 
 export const loadVehicleBlueprint = (registry: Registry, id: string): LoadedVehicle => {
   const blueprint = registry.vehicleBlueprints.get(id);
   if (!blueprint) {
     throw new Error(`No vehicle blueprint ${id}`);
   }
-  return assembledVehicle(
-    id,
-    blueprint.fittings.map((fitting) => placeFitting(registry, fitting)),
-  );
+  return { id, fittings: blueprint.fittings.map((fitting) => placeFitting(registry, fitting)) };
 };
 
 /** A part rolls on its lowest point, so its axle's height above it is the radius at which the rim keeps ground speed. */

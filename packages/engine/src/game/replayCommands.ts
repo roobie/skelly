@@ -5,6 +5,7 @@ import type { CraftPreference, CraftSources } from '../core/crafting.ts';
 import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory, TargetState } from '../core/inventory.ts';
 import type { PartServiceRequest } from '../core/partService.ts';
+import type { CableOperation } from '../core/sitePower.ts';
 import {
   copyVehicleWorkPlacement,
   type VehicleWorkPlacement,
@@ -34,6 +35,9 @@ export type ReplayActionPayload =
   | { kind: 'power.set'; entityUid: number; enabled: boolean }
   | { kind: 'charger.start'; entityUid: number }
   | { kind: 'charger.stop'; entityUid: number }
+  | { kind: 'cable.pay-out'; entityUid: number; itemUid: number }
+  | { kind: 'cable.connect'; entityUid: number }
+  | { kind: 'cable.take-up'; entityUid: number; itemUid: number }
   | { kind: 'furniture.turn' }
   | { kind: 'furniture.tip' }
   | { kind: 'body.search'; bodyId: number }
@@ -53,6 +57,7 @@ export type ReplayActionPayload =
       itemUid: number;
     } & VehicleWorkPlacement)
   | { kind: 'vehicle.part'; vehicleId: number; fittingId: string }
+  | { kind: 'vehicle.seat'; vehicleId: number; fittingId: string }
   | { kind: 'consumable.load'; deviceUid: number; consumableUid: number }
   | { kind: 'consumable.unload'; deviceUid: number; target: TargetState }
   | { kind: 'craft.start'; recipeId: string; preference?: CraftPreference; sources?: CraftSources }
@@ -136,6 +141,7 @@ const PAYLOAD_KINDS = [
   'firearm.attachment.remove',
   'vehicle.work',
   'vehicle.part',
+  'vehicle.seat',
   'consumable.load',
   'consumable.unload',
   'craft.start',
@@ -153,6 +159,9 @@ const PAYLOAD_KINDS = [
   'item.throw',
   'cast.cancel',
   'cast.commit',
+  'cable.pay-out',
+  'cable.connect',
+  'cable.take-up',
 ] as const satisfies readonly ReplayActionPayload['kind'][];
 type MissingPayloadKind = Exclude<ReplayActionPayload['kind'], (typeof PAYLOAD_KINDS)[number]>;
 export const REPLAY_PAYLOAD_KINDS: [MissingPayloadKind] extends [never] ? typeof PAYLOAD_KINDS : MissingPayloadKind =
@@ -458,6 +467,12 @@ const isCastCommitPayload = (payload: Record<string, unknown>): boolean =>
   Number.isFinite(payload.heldSimSeconds) &&
   (payload.heldSimSeconds as number) >= 0;
 
+/** A connect names only its piece; paying out and taking up also name the cable. */
+const isCablePayload = (payload: Record<string, unknown>): boolean =>
+  payload.kind === 'cable.connect'
+    ? isUid(payload.entityUid) && Object.keys(payload).length === 2
+    : isUid(payload.entityUid) && isUid(payload.itemUid) && Object.keys(payload).length === 3;
+
 export const isReplayActionPayload = (value: unknown): value is ReplayActionPayload => {
   if (!(value && typeof value === 'object' && !Array.isArray(value))) {
     return false;
@@ -488,6 +503,10 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'inventory.search':
     case 'furniture.use':
       return isUid(payload.entityUid);
+    case 'cable.connect':
+    case 'cable.pay-out':
+    case 'cable.take-up':
+      return isCablePayload(payload);
     case 'furniture.interact':
       return isInteractPayload(payload);
     case 'furniture.lift':
@@ -527,6 +546,7 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'vehicle.work':
       return isVehicleWorkPayload(payload);
     case 'vehicle.part':
+    case 'vehicle.seat':
       return isVehiclePartPayload(payload);
     case 'consumable.load':
       return isUid(payload.deviceUid) && isUid(payload.consumableUid);
@@ -580,6 +600,7 @@ export interface ReplayCommandOwners {
   wieldOrPocket?: (itemUid: number, feet: [number, number, number]) => string | undefined;
   charger?: (entityUid: number, operation: 'start' | 'stop') => string | undefined;
   power?: (entityUid: number, enabled: boolean) => string | undefined;
+  cable?: (operation: CableOperation) => string | undefined;
   work: (itemUid: number, operation: WorkOperation, choices?: RecoveryChoices) => ActionRefusal | undefined;
   pour?: (sourceUid: number, receiverUid: number) => string | undefined;
   fitAttachment?: (firearmUid: number, slotId: string, attachmentUid: number) => string | undefined;
@@ -592,6 +613,8 @@ export interface ReplayCommandOwners {
   ) => string | undefined;
   /** Opens a shut vehicle part or shuts an open one, as handling. */
   operateVehiclePart: (vehicleId: number, fittingId: string) => string | undefined;
+  /** Seats the player in a vehicle seat from outside, through the door by it. */
+  enterSeat: (vehicleId: number, fittingId: string) => string | undefined;
   /** Puts a consumable into a device from the device's consumable slot on its item card. */
   loadConsumable: (deviceUid: number, consumableUid: number) => string | undefined;
   /** Takes a device's consumable out of its item-card slot to the chosen place. */
@@ -738,6 +761,12 @@ export const applyReplayActionPayload = (
     case 'charger.start':
     case 'charger.stop':
       return owners.charger?.(payload.entityUid, payload.kind === 'charger.start' ? 'start' : 'stop');
+    case 'cable.pay-out':
+      return owners.cable?.({ operation: 'payOut', entityUid: payload.entityUid, itemUid: payload.itemUid });
+    case 'cable.connect':
+      return owners.cable?.({ operation: 'connect', entityUid: payload.entityUid });
+    case 'cable.take-up':
+      return owners.cable?.({ operation: 'takeUp', entityUid: payload.entityUid, itemUid: payload.itemUid });
     case 'inventory.search':
       return owners.search(payload.entityUid);
     case 'inventory.work':
@@ -767,6 +796,8 @@ export const applyReplayActionPayload = (
       );
     case 'vehicle.part':
       return owners.operateVehiclePart(payload.vehicleId, payload.fittingId);
+    case 'vehicle.seat':
+      return owners.enterSeat(payload.vehicleId, payload.fittingId);
     case 'consumable.load':
       return owners.loadConsumable(payload.deviceUid, payload.consumableUid);
     case 'consumable.unload':

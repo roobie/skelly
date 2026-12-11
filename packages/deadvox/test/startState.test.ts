@@ -1,4 +1,4 @@
-import { buildRegistry, type Registry } from '@skelly/engine/content';
+import { buildRegistry } from '@skelly/engine/content';
 import type { Item } from '@skelly/engine/internal/core/items.ts';
 import { chargeShare } from '@skelly/engine/internal/core/lights.ts';
 import { magazineSpec } from '@skelly/engine/internal/core/magazine.ts';
@@ -16,6 +16,7 @@ import { fixtureSources } from './economyFixtures.ts';
 import { makeAttemptLayout } from './fixtures/attemptPolicy.ts';
 import { fixtureReentry } from './fixtures/debugStarts.ts';
 import { FIXTURE_ABILITY, FIXTURE_POOL, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
+import { sweepGroup } from './sweeps.ts';
 
 const layout = makeAttemptLayout({ player: { position: [0, 0.5, 0], bearing: 0 } });
 const FIXTURE_SKILL = 'fixture_start_skill';
@@ -250,80 +251,72 @@ it('bounds authored skill levels and rejects side-named hands', () => {
 });
 
 describe('debug and fixture starts', () => {
-  const fixtureStarts = () => {
-    const available = readAvailablePacks('.');
-    const contentOf = (pack: (typeof available)[number]) =>
-      pack.manifest.files
-        .filter(({ kind }) => kind === 'content')
-        .map(({ path }) => pack.files.find(({ source }) => source === path)!);
-    const defaults = available.filter(({ manifest }) => !manifest.optIn);
-    const stacks = new Map<string, Registry>();
-    const stackOf = (pack: (typeof available)[number]): Registry => {
-      if (!pack.manifest.optIn) {
-        return baseRegistry();
-      }
-      let stack = stacks.get(pack.manifest.id);
-      if (!stack) {
-        stack = baseRegistryWith(selectFolderClosure([pack.manifest.id], available, defaults).flatMap(contentOf));
-        stacks.set(pack.manifest.id, stack);
-      }
-      return stack;
-    };
-    return available.flatMap((pack) =>
-      contentOf(pack)
-        .flatMap(({ data }) => (data as { starts?: StartDef[] }).starts ?? [])
-        .filter((start) => start.debugOnly)
-        .map((start) => ({ start: parse(StartSchema, start), registry: stackOf(pack) })),
-    );
-  };
+  type Pack = ReturnType<typeof readAvailablePacks>[number];
+  const contentOf = (pack: Pack) =>
+    pack.manifest.files
+      .filter(({ kind }) => kind === 'content')
+      .map(({ path }) => pack.files.find(({ source }) => source === path)!);
+  const debugStartsOf = (pack: Pack) =>
+    contentOf(pack)
+      .flatMap(({ data }) => (data as { starts?: StartDef[] }).starts ?? [])
+      .filter((start) => start.debugOnly)
+      .map((start) => parse(StartSchema, start));
 
-  it('places every fixture start kit', () => {
-    const fixtures = fixtureStarts();
-    expect(fixtures).not.toEqual([]);
-    for (const { start, registry } of fixtures) {
-      const character = new Character(registry, { handedness: 'right' });
-      const inventory = new Inventory(registry, undefined, undefined, character);
-      const body = new Body(claimed(registry.body, 'player')!);
-      expect(() =>
-        applyStartState(inventory, start, {
-          fresh: true,
-          debugStartKit: true,
-          character,
-          body,
-          damageCell: () => undefined,
-          igniteCell: () => true,
-          loseSupport: () => undefined,
-        }),
-      ).not.toThrow();
+  // A start's skill levels come from `startSkills` over whatever skills its stack defines, so the authored rows decide
+  // this alone and no pack stack is built. The new-game application cases cover how the levels reach the character.
+  it('start the player with every content skill at its top level unless the start opts out', () => {
+    const starts = readAvailablePacks('.')
+      .flatMap(debugStartsOf)
+      .filter(({ allSkills }) => allSkills !== null);
+    expect(starts).not.toEqual([]);
+    for (const { id, allSkills, skills } of starts) {
+      expect([id, allSkills, Object.entries(skills).filter(([, level]) => level !== SKILL_LEVEL_MAX)]).toEqual([
+        id,
+        SKILL_LEVEL_MAX,
+        [],
+      ]);
     }
   });
 
-  it('start the player with every content skill at its top level unless the start opts out', () => {
-    // Every fixture start is walked against its own pack's stack, as `src/cli/validate.ts` scopes each start: the
-    // base registry already holds the default packs, so only the stack's opt-in files are laid over it.
-    const fixtures = fixtureStarts().filter(({ start }) => start.allSkills !== null);
-    expect(fixtures.length).toBeGreaterThan(0);
-    for (const { start, registry } of fixtures) {
-      expect(registry.skills.size).toBeGreaterThan(0);
-      const character = new Character(registry, { handedness: 'right' });
-      const inventory = new Inventory(registry, undefined, undefined, character);
-      const body = new Body(claimed(registry.body, 'player')!);
-      applyStartState(
-        inventory,
-        { ...start, kit: [], wounds: [], blockDamage: [], fires: [], supportLoss: [] },
-        {
-          fresh: true,
-          character,
-          body,
-          damageCell: () => {
-            throw new Error('Unexpected start cell damage');
-          },
-        },
-      );
-      for (const skill of registry.skills.keys()) {
-        expect([start.id, skill, character.skills[skill]]).toEqual([start.id, skill, SKILL_LEVEL_MAX]);
+  // Each start needs its own pack's stack, so this walk grows with every look and runs only in the sweep. Every PR
+  // still assembles each start's own kit rows through `startIssues` in validate over every selection, with the debug
+  // kit only standing in as a parent a row may name; nothing there creates or places the debug kit itself. Placing it
+  // at application is covered by the new-game application debug-kit cases on a fixture, not on shipped starts.
+  sweepGroup('every debug start against its own pack stack', () => {
+    it('places every fixture start kit', () => {
+      // Each start is walked against its own pack's stack, as `src/cli/validate.ts` scopes each start: the base
+      // registry already holds the default packs, so only the stack's opt-in files are laid over it.
+      const available = readAvailablePacks('.');
+      const defaults = available.filter(({ manifest }) => !manifest.optIn);
+      const fixtures = available.flatMap((pack) => {
+        const starts = debugStartsOf(pack);
+        if (starts.length === 0) {
+          return [];
+        }
+        const registry = pack.manifest.optIn
+          ? baseRegistryWith(selectFolderClosure([pack.manifest.id], available, defaults).flatMap(contentOf))
+          : baseRegistry();
+        return starts.map((start) => ({ start, registry }));
+      });
+      expect(fixtures).not.toEqual([]);
+      for (const { start, registry } of fixtures) {
+        const character = new Character(registry, { handedness: 'right' });
+        const inventory = new Inventory(registry, undefined, undefined, character);
+        const body = new Body(claimed(registry.body, 'player')!);
+        expect(() =>
+          applyStartState(inventory, start, {
+            fresh: true,
+            debugStartKit: true,
+            character,
+            body,
+            damageCell: () => undefined,
+            igniteCell: () => true,
+            loseSupport: () => undefined,
+            switchOn: () => undefined,
+          }),
+        ).not.toThrow();
       }
-    }
+    });
   });
 });
 
@@ -359,6 +352,19 @@ describe('new-game application', () => {
     expect(context.inventory.hands[handedness === 'left' ? 'right' : 'left']?.type).toBe(start.kit[3]!.item);
     expect(context.character.skills.fixture_start_skill).toBe(start.skills.fixture_start_skill);
     expect(context.character.practice.fixture_start_skill).toBe(0);
+  });
+
+  it("grants every content skill at the start's level, its own skills over it", () => {
+    const start = makeStart({ kit: [], allSkills: SKILL_LEVEL_MAX, skills: { [FIXTURE_SKILL]: 3 } });
+    const context = setup(start);
+    applyStartState(context.inventory, start, context);
+    expect(context.registry.skills.size).toBeGreaterThan(1);
+    for (const skill of context.registry.skills.keys()) {
+      expect([skill, context.character.skills[skill]]).toEqual([
+        skill,
+        skill === FIXTURE_SKILL ? start.skills[FIXTURE_SKILL] : SKILL_LEVEL_MAX,
+      ]);
+    }
   });
 
   const debugStart = () => {

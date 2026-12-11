@@ -32,20 +32,7 @@
   ],
   "id": "skelly.deadvox.scenario.test-house.lamp-crowd-look",
   "optIn": true,
-  "overrides": [
-    {
-      "entry": "actors:shambler",
-      "pack": "skelly.deadvox.actors"
-    },
-    {
-      "entry": "actors:crawler",
-      "pack": "skelly.deadvox.actors"
-    },
-    {
-      "entry": "actors:medic_shambler",
-      "pack": "skelly.deadvox.actors"
-    }
-  ],
+  "overrides": [],
   "product": false,
   "tier": "scenario",
   "version": "1"

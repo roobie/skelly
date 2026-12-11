@@ -1,6 +1,7 @@
 import type { LadderHoldState } from './ladders.ts';
 import type { Body } from './physics.ts';
 import type { PlayerStance } from './playerStance.ts';
+import type { VehicleSeat } from './vehicleSeat.ts';
 
 export interface StanceTransitionState {
   from: PlayerStance;
@@ -23,4 +24,6 @@ export interface PlayerState {
   snipingAdsUid?: number | undefined;
   handlingPausedForKnockout: boolean;
   ladder: LadderHoldState | null;
+  /** The vehicle seat the player sits in; null on foot. */
+  seat: VehicleSeat | null;
 }

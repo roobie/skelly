@@ -117,6 +117,16 @@ export class SpikeWorld {
     this.terrain = new TerrainColliders(options.api, this.world, options.source);
   }
 
+  /**
+   * Leans the bench's gravity to `grade`, as rise over run towards +z, so a probe can stand a build on a grade or tilt a
+   * parked one slowly. Leaning gravity rather than the terrain keeps the grade exact and free of voxel seams. A model that
+   * reads the ground's steepness from the world's up, as the arcade model does, takes the tilted ground for level.
+   */
+  lean(grade: number): void {
+    const across = 1 / Math.sqrt(1 + grade * grade);
+    this.world.gravity = { x: 0, y: -GRAVITY * across, z: -GRAVITY * grade * across };
+  }
+
   get surface(): SurfaceKind {
     return this.surfaceKind;
   }

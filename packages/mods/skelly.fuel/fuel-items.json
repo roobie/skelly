@@ -24,6 +24,11 @@
       "densityGramsPerMillilitre": 0.755,
       "id": "gasoline",
       "name": "Gasoline"
+    },
+    {
+      "densityGramsPerMillilitre": 0.83199999999999996,
+      "id": "diesel",
+      "name": "Diesel"
     }
   ]
 }

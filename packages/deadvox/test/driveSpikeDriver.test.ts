@@ -5,24 +5,33 @@ import { carryOf } from '../src/debug/driveSpike/carDrawing.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
 import { DriveControls, type DriveKeys } from '../src/debug/driveSpike/driveControls.ts';
-import type { DriveInput } from '../src/debug/driveSpike/driveInput.ts';
+import { type DriveInput, STRAIGHT_AHEAD } from '../src/debug/driveSpike/driveInput.ts';
+import { sinCosOf } from '../src/debug/driveSpike/exactTrig.ts';
 import { type Placement, PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
 import { type CarPose, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
+import {
+  DOUBLE_PRESS_STEPS,
+  SETTING_MAX_PERCENT,
+  SETTING_MIN_PERCENT,
+  SETTING_STEP_PERCENT,
+  ThrottlePedal,
+} from '../src/debug/driveSpike/throttlePedal.ts';
+import { LONG_HOLD_STEPS, NO_KEYS } from './driveSpikeKeys.ts';
 
-const NO_KEYS: DriveKeys = {
-  throttle: false,
-  brake: false,
-  left: false,
-  right: false,
-  handbrake: false,
-  starter: false,
-};
 const CLOSE = 6;
-/** Enough steps to settle any ramp the controls make. */
-const LONG_HOLD_STEPS = Math.ceil(10 / STEP_SECONDS);
-
 const held = (keys: Partial<DriveKeys>, steps: number, controls: DriveControls): DriveInput[] =>
   Array.from({ length: steps }, () => controls.step({ ...NO_KEYS, ...keys }));
+
+/** The pedal's openings over `steps` steps with the throttle key held or not. */
+const pedalSteps = (pedal: ThrottlePedal, keyHeld: boolean, steps: number): number[] =>
+  Array.from({ length: steps }, () => pedal.step(keyHeld));
+
+/** A pedal set below full, so a fully opened pedal is told from one at its setting. */
+const loweredPedal = (): ThrottlePedal => {
+  const pedal = new ThrottlePedal();
+  pedal.lower();
+  return pedal;
+};
 
 const turned = (yaw: number, pitch = 0, roll = 0): Quaternion =>
   new Quaternion().setFromEuler(new Euler(pitch, yaw, roll, 'YXZ'));
@@ -85,15 +94,120 @@ describe('drive controls', () => {
     expect(controls.step(NO_KEYS).shift).toBeUndefined();
   });
 
-  it('centres the wheel and forgets an unsent shift on reset', () => {
+  it('sends a change of range from its key with the next step alone, and none from a key pressed in a replay', () => {
     const controls = new DriveControls();
-    held({ left: true }, LONG_HOLD_STEPS, controls);
+    expect(controls.press('debug.drive-range')).toBe(true);
+
+    expect(controls.step(NO_KEYS).changeRange).toBe(true);
+    expect(controls.step(NO_KEYS).changeRange).toBeUndefined();
+    controls.replay();
+    expect(controls.press('debug.drive-range')).toBe(true);
+    expect(controls.step(NO_KEYS).changeRange).toBeUndefined();
+  });
+
+  it('centres the wheel, closes the pedal, forgets an unsent shift and a throttle press, and keeps the setting on reset', () => {
+    const controls = new DriveControls();
+    controls.press('debug.drive-throttle-down');
+    const setting = controls.throttleSettingPercent;
+    controls.press('debug.drive-throttle');
+    held({ left: true, throttle: true }, LONG_HOLD_STEPS, controls);
     controls.shift(2);
+    controls.press('debug.drive-throttle');
     controls.reset();
 
     const input = controls.step(NO_KEYS);
     expect(input.steer).toBe(0);
     expect(input.shift).toBeUndefined();
+    expect(input.throttle).toBe(0);
+    expect(controls.throttleSettingPercent).toBe(setting);
+    controls.press('debug.drive-throttle');
+    expect(held({ throttle: true }, LONG_HOLD_STEPS, controls).at(-1)?.throttle).toBe(setting / 100);
+  });
+  it('takes the driving keys during a replay without acting on them, and acts on them again after a reset', () => {
+    const controls = new DriveControls();
+    controls.press('debug.drive-throttle-down');
+    const setting = controls.throttleSettingPercent;
+    controls.replay();
+    for (const action of ['debug.drive-throttle', 'debug.drive-throttle', 'debug.drive-throttle-down']) {
+      expect(controls.press(action)).toBe(true);
+    }
+    controls.press('debug.drive-throttle-up');
+    // An interruption ends the replay with a reset, and the raise key pressed during it is let go afterwards.
+    controls.reset();
+    controls.release('debug.drive-throttle-up');
+
+    expect(controls.throttleSettingPercent).toBe(setting);
+    expect(held({ throttle: true }, LONG_HOLD_STEPS, controls).at(-1)?.throttle).toBe(setting / 100);
+    controls.press('debug.drive-throttle-down');
+    expect(controls.throttleSettingPercent).toBeLessThan(setting);
+  });
+});
+
+describe('throttle pedal', () => {
+  it('eases open to the setting while the key is held and springs shut sooner once it is let go', () => {
+    const pedal = loweredPedal();
+    const setting = pedal.settingPercent / 100;
+    pedal.press();
+    const opening = pedalSteps(pedal, true, LONG_HOLD_STEPS);
+    const closing = pedalSteps(pedal, false, LONG_HOLD_STEPS);
+
+    expect(opening[0]).toBeGreaterThan(0);
+    expect(opening[0]).toBeLessThan(setting);
+    expect(opening.at(-1)).toBe(setting);
+    expect(opening.slice(opening.indexOf(setting)).every((value) => value === setting)).toBe(true);
+    expect(closing.at(-1)).toBe(0);
+    expect(closing.indexOf(0)).toBeLessThan(opening.indexOf(setting));
+  });
+
+  it('keeps the setting between its least and its greatest', () => {
+    const pedal = new ThrottlePedal();
+    const pastEitherEnd = (SETTING_MAX_PERCENT - SETTING_MIN_PERCENT) / SETTING_STEP_PERCENT + 1;
+    for (let i = 0; i < pastEitherEnd; i++) {
+      pedal.lower();
+    }
+    expect(pedal.settingPercent).toBe(SETTING_MIN_PERCENT);
+    for (let i = 0; i < pastEitherEnd; i++) {
+      pedal.raise();
+    }
+    expect(pedal.settingPercent).toBe(SETTING_MAX_PERCENT);
+  });
+
+  it('opens fully on a second press while held, and back to the setting after a release', () => {
+    const pedal = loweredPedal();
+    pedal.press();
+    pedalSteps(pedal, true, 1);
+    pedalSteps(pedal, false, 1);
+    pedal.press();
+    const full = pedalSteps(pedal, true, LONG_HOLD_STEPS);
+    pedalSteps(pedal, false, LONG_HOLD_STEPS);
+    pedal.press();
+    const again = pedalSteps(pedal, true, LONG_HOLD_STEPS);
+
+    expect(full.at(-1)).toBe(1);
+    expect(again.at(-1)).toBe(pedal.settingPercent / 100);
+  });
+
+  it.each([
+    { apart: 0, double: true },
+    { apart: DOUBLE_PRESS_STEPS, double: true },
+    { apart: DOUBLE_PRESS_STEPS + 1, double: false },
+  ])('counts presses $apart steps apart as a double press: $double', ({ apart, double }) => {
+    const pedal = loweredPedal();
+    pedal.press();
+    pedalSteps(pedal, false, apart);
+    pedal.press();
+
+    expect(pedalSteps(pedal, true, LONG_HOLD_STEPS).at(-1)).toBe(double ? 1 : pedal.settingPercent / 100);
+  });
+
+  it('counts no double press when the key is pressed again right after a hold longer than the window', () => {
+    const pedal = loweredPedal();
+    pedal.press();
+    pedalSteps(pedal, true, DOUBLE_PRESS_STEPS + 1);
+    pedalSteps(pedal, false, 1);
+    pedal.press();
+
+    expect(pedalSteps(pedal, true, LONG_HOLD_STEPS).at(-1)).toBe(pedal.settingPercent / 100);
   });
 });
 
@@ -176,7 +290,10 @@ describe('car drawing', () => {
       rollingRadiusMetres: 0.3,
       widthMetres: 0.2,
       massKg: 20,
-      tyre: { longitudinal: { friction: 1, peakSlip: 0.1 }, lateral: { friction: 1, peakSlip: 0.1 } },
+      tyre: {
+        longitudinal: { friction: 1, peakSlip: 0.1, relaxationMetres: 0.3 },
+        lateral: { friction: 1, peakSlip: 0.1, relaxationMetres: 0.3 },
+      },
       spins: true,
       steered: true,
       leg: undefined,
@@ -202,11 +319,11 @@ describe('car drawing', () => {
 
   it('leaves a wheel at rest unmoved and keeps a turned wheel’s axle where its suspension puts it', () => {
     const rest = carryOf(parked, drawn, car, [
-      { steerRadians: 0, spinRadians: 0, suspensionMetres: 0, inContact: true },
+      { steer: STRAIGHT_AHEAD, spinRadians: 0, suspensionMetres: 0, inContact: true },
     ]);
     const lift = 0.05;
     const turnedWheel = carryOf(parked, drawn, car, [
-      { steerRadians: 0.4, spinRadians: 2, suspensionMetres: lift, inContact: true },
+      { steer: sinCosOf(0.4), spinRadians: 2, suspensionMetres: lift, inContact: true },
     ]);
     const axle = new Vector3(...wheels[0]!.axle);
     const lifted = axle.clone().add(new Vector3(0, lift, 0));
@@ -241,7 +358,7 @@ describe('car drawing', () => {
       parked,
       drawn,
       axleCar,
-      lifts.map((suspensionMetres) => ({ steerRadians: 0, spinRadians: 0, suspensionMetres, inContact: true })),
+      lifts.map((suspensionMetres) => ({ steer: STRAIGHT_AHEAD, spinRadians: 0, suspensionMetres, inContact: true })),
     );
     const hub = (index: number) => new Vector3(...axleCar.wheels[index]!.axle);
     const drawnHub = (index: number) => parkedPoint(hub(index).add(new Vector3(0, lifts[index]!, 0)));

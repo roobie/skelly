@@ -69,10 +69,12 @@ const reachableSource = (inventory: Inventory, location: Location): boolean => {
     case 'actorCarry':
       return inventory.kitInReach(location);
     case 'buried':
+    case 'pendingPile':
     case 'slot':
     case 'work':
     case 'pieceWork':
     case 'housing':
+    case 'cable':
       return false;
     default: {
       const unhandled: never = location;

@@ -2,6 +2,7 @@
 // three buildings that carry it — two walled compounds with a road gate each, and the corner transition whose
 // route bends the road. Marks state their claims, so the layers and ownership cannot disagree: '_' is air
 // reserved for the road and the room, and every other mark is owned.
+local kit = import 'tools/jsonnet/lib/kit-piece.libsonnet';
 local context = { usage: ['Residential'], tier: 'Tier1' };
 local style = 'dirt_roads';
 local palette = {
@@ -12,10 +13,9 @@ local palette = {
   r: { role: 'roof', material: 'sheet' },
   q: { role: 'support', material: 'path' },
 };
-local claim(mark) = std.get({ _: 'R' }, mark, 'S');
 local piece(id, size, layers, ports=[], route=null) = {
   id: id, size: size, style: style, lootContext: context, palette: palette, layers: layers,
-  ownership: { layers: [[std.join('', std.map(claim, std.stringChars(row))) for row in layer] for layer in layers] },
+  ownership: kit.ownership(layers, { _: 'R' }),
   anchors: {}, ports: ports,
   [if route != null then 'route']: route,
 };
@@ -73,13 +73,6 @@ local cornerPiece = piece(
   ],
   route=[[0, 1, 5], [4, 1, 5], [4, 1, 0]]
 );
-local only(id) = [{ ref: { kind: 'piece', id: id }, weight: 1 }];
-local assembly(id, pieceId, size, ports, access=null) = {
-  id: id, lootContext: context, size: size,
-  slots: [{ id: 'body', at: [0, 0, 0], size: size, turn: 0, choices: only(pieceId) }],
-  joins: [], anchors: {}, ports: ports,
-  [if access != null then 'access']: access,
-};
 {
   roadProfiles: [{ id: 'dirt_road', widthMetres: 2.5, surface: 'dirt' }],
   mapStyles: [{
@@ -95,13 +88,10 @@ local assembly(id, pieceId, size, ports, access=null) = {
   }],
   mapPieces: [homesteadPiece, barnPiece, cornerPiece],
   mapAssemblies: [
-    assembly('roads_homestead', 'roads_homestead_piece', [16, 6, 12], [{ id: 'gate', slot: 'body', port: 'gate' }], {
+    kit.assembly('roads_homestead', homesteadPiece, ['gate'], {
       ground: 'ground', entrance: [14, 1, 5], storeys: [{ id: 'ground', floor: 1 }], stairs: [],
     }),
-    assembly('roads_barn', 'roads_barn_piece', [16, 6, 14], [{ id: 'gate', slot: 'body', port: 'gate' }]),
-    assembly('roads_corner', 'roads_corner_piece', [8, 6, 8], [
-      { id: 'gate', slot: 'body', port: 'gate' },
-      { id: 'outward', slot: 'body', port: 'outward' },
-    ]),
+    kit.assembly('roads_barn', barnPiece, ['gate']),
+    kit.assembly('roads_corner', cornerPiece, ['gate', 'outward']),
   ],
 }

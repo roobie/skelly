@@ -9,7 +9,7 @@ import { createSession, IDLE } from '@skelly/engine/session';
 import { ACTIVE_ACTOR_RATE } from '@skelly/engine/sim';
 import { makeScale, type Vec3, World } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 
@@ -37,13 +37,20 @@ const setup = (inventory = new Inventory(registry), placement = spec) => {
   return { inventory, record, slot, item: record.worn[slot]! };
 };
 
-const makeRotSession = (restore?: Readonly<SaveSnapshot>, actorReady = () => true) => {
+type DeadBodyTuning = (typeof registry.inventory extends ReadonlyMap<string, infer T> ? T : never)['deadBodies'];
+
+const makeRotSession = (
+  restore?: Readonly<SaveSnapshot>,
+  actorReady = () => true,
+  deadBodies: Partial<DeadBodyTuning> = { rotSimSeconds: simSeconds(1) },
+  solid = (_x: number, y: number, _z: number): boolean => y === 0,
+) => {
   const tuning = claimed(registry.inventory, 'player')!;
   const content = {
     ...registry,
     inventory: new Map(registry.inventory).set(tuning.id, {
       ...tuning,
-      deadBodies: { ...tuning.deadBodies, rotSimSeconds: simSeconds(1) },
+      deadBodies: { ...tuning.deadBodies, ...deadBodies },
     }),
     items: new Map(registry.items).set('fixture_blocker', {
       ...stock,
@@ -51,7 +58,6 @@ const makeRotSession = (restore?: Readonly<SaveSnapshot>, actorReady = () => tru
       size: [PILE_GRID.w, PILE_GRID.h] as [number, number],
     }),
   };
-  const solid = (_x: number, y: number) => y === 0;
   const session = createSession({
     registry: content,
     actorFigureFiles: stackActorFigureFiles(content),
@@ -79,6 +85,25 @@ const makeRotSession = (restore?: Readonly<SaveSnapshot>, actorReady = () => tru
   });
   session.sim.paused = false;
   return session;
+};
+
+const saveRoundTrip = async (session: ReturnType<typeof makeRotSession>): Promise<Readonly<SaveSnapshot>> => {
+  const version = {
+    simulationHash: '0'.repeat(64),
+    schemaVersion: SAVE_SCHEMA_VERSION,
+    generators: {},
+    contentPacks: [],
+  };
+  const encoded = await encodeSave(session.snapshot({ worldId: 'rot-world', characterId: 'rot-player' }), {
+    generation: 1,
+    version,
+    worldOptions: { blockSize: 0.5, site: 'forest', storeys: 1, density: null },
+  });
+  const decoded = await decodeSave(encoded, {
+    version,
+    contentLookup: (...query) => contentLookup(session.inventory.registry, ...query),
+  });
+  return decoded.snapshot;
 };
 
 const itemCounts = (inventory: Inventory) => {
@@ -149,23 +174,7 @@ describe('saved corpse ownership', () => {
     const counts = itemCounts(session.inventory);
     expect(Object.keys(counts).length).toBeGreaterThan(0);
     session.frame(0.25);
-    const snapshot = session.snapshot({ worldId: 'rot-world', characterId: 'rot-player' });
-    const version = {
-      simulationHash: '0'.repeat(64),
-      schemaVersion: SAVE_SCHEMA_VERSION,
-      generators: {},
-      contentPacks: [],
-    };
-    const encoded = await encodeSave(snapshot, {
-      generation: 1,
-      version,
-      worldOptions: { blockSize: 0.5, site: 'forest', storeys: 1, density: null },
-    });
-    const decoded = await decodeSave(encoded, {
-      version,
-      contentLookup: (...query) => contentLookup(session.inventory.registry, ...query),
-    });
-    const loaded = makeRotSession(decoded.snapshot);
+    const loaded = makeRotSession(await saveRoundTrip(session));
     const tick = 1 / ACTIVE_ACTOR_RATE;
     for (const run of [session, loaded]) {
       run.frame(record.rotAtSimTimestamp + tick - run.sim.time);
@@ -188,11 +197,81 @@ describe('saved corpse ownership', () => {
     expect(loaded.sim.time).toBeCloseTo(session.sim.time);
   });
 
-  it('rot removes a body on time at a full unready drop boundary without duplicating kit', () => {
+  it('kit of a body that rots where its area is not loaded waits at its cell, through a save, and lands once the area loads', async () => {
+    let loaded = false;
+    const session = makeRotSession(undefined, () => loaded);
+    const { record, item } = setup(session.inventory, floorSpec);
+    const pocketItem = item.pockets![0]![0]!.item;
+    const counts = itemCounts(session.inventory);
+    const tick = 1 / ACTIVE_ACTOR_RATE;
+    session.frame(record.rotAtSimTimestamp + tick);
+    expect(session.inventory.deadBodies.has(record.id)).toBe(false);
+    expect(itemCounts(session.inventory)).toEqual(counts);
+    expect(session.inventory.snapshotState().piles).toEqual([]);
+    const reloaded = makeRotSession(await saveRoundTrip(session), () => loaded);
+    for (const run of [session, reloaded]) {
+      run.frame(tick);
+      expect(itemCounts(run.inventory)).toEqual(counts);
+      expect(run.inventory.snapshotState().piles).toEqual([]);
+    }
+    loaded = true;
+    for (const run of [session, reloaded]) {
+      run.frame(tick);
+      const landed = run.inventory.itemByUid(item.uid)!;
+      expect(run.inventory.placeOf(run.inventory.locate(landed)!)).toMatchObject({ kind: 'pile' });
+      expect(landed.pockets![0]![0]!.item.uid).toBe(pocketItem.uid);
+      expect(itemCounts(run.inventory)).toEqual(counts);
+      const items = [...run.inventory.items()];
+      expect(new Set(items.map(({ item: node }) => node.uid)).size).toBe(items.length);
+    }
+  });
+
+  it('a lit grenade in kit waiting for its area explodes at the body’s cell, not at the player', () => {
+    const session = makeRotSession(undefined, () => false, { rotSimSeconds: simSeconds(0.5) });
+    const { record, item } = setup(session.inventory, floorSpec);
+    const cell = record.body.pos.map(Math.floor) as Vec3;
+    session.inventory.markDeadBodySearched(record.id);
+    const grenade = session.inventory.create('frag_grenade');
+    expect(session.inventory.add(grenade, { kind: 'hand', side: 'right' })).toBe(true);
+    session.fuses.togglePin(grenade);
+    expect(session.inventory.move(grenade, { kind: 'pocket', owner: item, pocket: 0 }).ok).toBe(true);
+    const detonate = vi.spyOn(session.actors, 'detonate');
+    const fuse = registry.items.get('frag_grenade')!.explosive!.fuseSimSeconds;
+    session.frame(record.rotAtSimTimestamp + 1 / ACTIVE_ACTOR_RATE);
+    expect(session.inventory.deadBodies.has(record.id)).toBe(false);
+    expect(detonate).not.toHaveBeenCalled();
+    session.frame(fuse);
+    expect(detonate).toHaveBeenCalledOnce();
+    expect(detonate.mock.calls[0]![0].fragments.origin).toEqual(cell.map((value) => value + 0.5));
+  });
+
+  it('consuming the whole of a waiting kit removes its emptied pending pile, through a save', () => {
     const session = makeRotSession(undefined, () => false);
+    const { record, item } = setup(session.inventory, floorSpec);
+    session.frame(record.rotAtSimTimestamp + 1 / ACTIVE_ACTOR_RATE);
+    expect(session.inventory.snapshotState().pendingPiles).toHaveLength(1);
+    expect(session.inventory.consume(session.inventory.itemByUid(item.uid)!)).toBe(true);
+    expect(session.inventory.itemByUid(item.uid)).toBeUndefined();
+    const restored = Inventory.restoreState(session.inventory.registry, session.inventory.snapshotState());
+    expect(restored.snapshotState().pendingPiles).toEqual([]);
+  });
+
+  it('kit that still finds no room when its area loads is deleted then, leaving the blocking piles as they were', () => {
+    let loaded = false;
+    const cramped = new Set<string>();
+    const spawn = [10, 10];
+    const session = makeRotSession(
+      undefined,
+      () => loaded,
+      undefined,
+      (x, y, z) => y <= 0 || !(cramped.has([x, y, z].join(',')) || (x === spawn[0] && z === spawn[1])),
+    );
     const { record } = setup(session.inventory, floorSpec);
     const kitUids = [...session.inventory.items()].map(({ item }) => item.uid);
     const feet = record.body.pos.map(Math.floor) as Vec3;
+    for (const pos of dropSpots(feet)) {
+      cramped.add(pos.join(','));
+    }
     expect(session.inventory.landing(feet)).toEqual(feet);
     for (const pos of dropSpots(feet)) {
       expect(session.inventory.add(session.inventory.create('fixture_blocker'), { kind: 'pile', pos })).toBe(true);
@@ -200,13 +279,16 @@ describe('saved corpse ownership', () => {
     const piles = structuredClone(session.inventory.snapshotState().piles);
     session.frame(record.rotAtSimTimestamp + 1 / ACTIVE_ACTOR_RATE);
     expect(session.inventory.deadBodies.has(record.id)).toBe(false);
-    expect(session.inventory.snapshotState().piles).toEqual(piles);
     expect(kitUids.length).toBeGreaterThan(0);
+    for (const uid of kitUids) {
+      expect(session.inventory.itemByUid(uid)).toBeDefined();
+    }
+    loaded = true;
+    session.frame(1 / ACTIVE_ACTOR_RATE);
+    expect(session.inventory.snapshotState().piles).toEqual(piles);
     for (const uid of kitUids) {
       expect(session.inventory.itemByUid(uid)).toBeUndefined();
     }
-    session.frame(1 / ACTIVE_ACTOR_RATE);
-    expect(session.inventory.snapshotState().piles).toEqual(piles);
   });
 
   it('rejects duplicate identity and invalid wear slots in the saved body forest', () => {
@@ -219,33 +301,32 @@ describe('saved corpse ownership', () => {
     expect(() => Inventory.restoreState(registry, invalid)).toThrow('unknown wear slot');
   });
 
-  it('budget eviction purges kit atomically and its claimed origin cannot respawn it', () => {
-    const tuning = claimed(registry.inventory, 'player')!;
-    const content = {
-      ...registry,
-      inventory: new Map(registry.inventory).set(tuning.id, {
-        ...tuning,
-        deadBodies: { ...tuning.deadBodies, capacity: 2 },
-      }),
-    };
-    const inventory = new Inventory(content);
-    inventory.furnish(spec, [{ type: stock.id, count: 1, condition: 1 }]);
-    const first = [...inventory.deadBodies.values()][0]!;
-    const identities = [...inventory.items()].map(({ item }) => item.uid);
-    expect(identities.length).toBeGreaterThan(0);
-    for (let index = 0; index < claimed(content.inventory, 'player')!.deadBodies.capacity; index++) {
-      inventory.furnish({ ...spec, pos: [index + 1, 0, 0] });
+  it('kills past the body budget leave an authored body’s nested kit on the ground, through a save, and its origin cannot respawn it', async () => {
+    const capacity = 2;
+    const session = makeRotSession(undefined, () => true, { capacity });
+    const { record, item } = setup(session.inventory, floorSpec);
+    const pocketItem = item.pockets![0]![0]!.item;
+    const type = registry.actors.get('shambler')!;
+    for (let kill = 0; kill <= capacity; kill++) {
+      const actorId = session.actors.add(type, [4 + 2 * kill, 1, 4]);
+      session.actors.injureVitals(actorId, 1000);
+      expect(session.actors.store.get(actorId)).toBeUndefined();
     }
-    expect(inventory.deadBodies.has(first.id)).toBe(false);
-    for (const uid of identities) {
-      expect(inventory.itemByUid(uid)).toBeUndefined();
-    }
-    const saved = inventory.snapshotState();
-    const restored = Inventory.restoreState(content, saved);
-    restored.furnish(spec);
-    expect(restored.snapshotState()).toEqual(saved);
-    for (const uid of identities) {
-      expect(restored.itemByUid(uid)).toBeUndefined();
+    const counts = itemCounts(session.inventory);
+    const loaded = makeRotSession(await saveRoundTrip(session), () => true, { capacity });
+    const tick = 1 / ACTIVE_ACTOR_RATE;
+    for (const run of [session, loaded]) {
+      run.frame(tick);
+      expect(run.inventory.deadBodies.has(record.id)).toBe(false);
+      expect(run.inventory.deadBodies.size).toBe(capacity);
+      const dropped = run.inventory.itemByUid(item.uid)!;
+      expect(dropped).toBeDefined();
+      expect(run.inventory.placeOf(run.inventory.locate(dropped)!)).toMatchObject({ kind: 'pile' });
+      expect(dropped.pockets![0]![0]!.item.uid).toBe(pocketItem.uid);
+      expect(itemCounts(run.inventory)).toEqual(counts);
+      run.inventory.furnish(floorSpec);
+      expect(run.inventory.deadBodies.has(record.id)).toBe(false);
+      expect(itemCounts(run.inventory)).toEqual(counts);
     }
   });
 });

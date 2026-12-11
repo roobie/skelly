@@ -273,8 +273,8 @@ describe('F interaction target selection', () => {
     const inventory = new Inventory(registry);
     // Boxes are in world metres; at 0.5 m blocks the near part spans blocks 2–3 along the ray.
     const vehicleParts = [
-      { vehicleId: 3, fittingId: 'far', boxes: [{ min: [0, 0, 2] as Vec3, max: [1, 1, 3] as Vec3 }] },
-      { vehicleId: 3, fittingId: 'near', boxes: [{ min: [0, 0, 1] as Vec3, max: [1, 1, 1.5] as Vec3 }] },
+      { vehicleId: 3, fittingId: 'far', boxes: [{ min: [0, 0, 2] as Vec3, max: [1, 1, 3] as Vec3 }], stowed: [] },
+      { vehicleId: 3, fittingId: 'near', boxes: [{ min: [0, 0, 1] as Vec3, max: [1, 1, 1.5] as Vec3 }], stowed: [] },
     ];
     const ray = options(inventory, [0.5, 0.5, 0], [0, 0, 1]);
 

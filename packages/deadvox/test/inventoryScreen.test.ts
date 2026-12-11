@@ -47,6 +47,7 @@ import {
   withDefaultMountedLight,
 } from './firearmAttachmentFixture.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { BODY_TUNING_FIXTURE, Simulation } from './simulationFixture.ts';
 import { wearSlotsLookRegistry } from './wearSlotsLookFixture.ts';
 
@@ -327,6 +328,7 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
     quickbar,
     vehicleWork: () => undefined,
     operateVehiclePart: () => undefined,
+    enterSeat: () => undefined,
     craftTakeApartCell: () => undefined,
     cutCell: () => undefined,
     search: (uid) => {
@@ -368,7 +370,13 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
   };
   const hooks = {
     bindings: inputBindings,
-    reach: bindReach({ inventory: inv, position: [0, 0, 0], blockSize: 1, clock: BASE_CLOCK }),
+    reach: bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory: inv,
+      position: [0, 0, 0],
+      blockSize: 1,
+      clock: BASE_CLOCK,
+    }),
     feet: () => [0, 0, 0] as [number, number, number],
     nearby: () => [...inv.piles.values()],
     distance: () => 0,
@@ -1597,6 +1605,7 @@ describe('inventory screen Lit rendering', () => {
         removeAttachment: (uid, targetSlot) => handling.remove(uid, targetSlot),
         vehicleWork: () => undefined,
         operateVehiclePart: () => undefined,
+        enterSeat: () => undefined,
         loadConsumable: () => undefined,
         unloadConsumable: () => undefined,
         toHands: () => undefined,

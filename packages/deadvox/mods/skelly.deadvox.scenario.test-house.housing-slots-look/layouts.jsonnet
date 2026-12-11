@@ -3,7 +3,8 @@ local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house
   layouts: [
     layout + {
       id: 'testHouseHousingSlots',
-      // Only the showroom deck: a site is one grid, so the house's own supply would light the lamp without the modules.
+      // Only the showroom deck: the shed shares the showroom's grid key, so its supply would light the lamp without the
+      // modules.
       buildings: [building for building in layout.buildings if building.template == 'test_house_showroom'],
       // The housings, the full bin and the plant modules are in reach from the spawn.
       player: { position: [-10.5, 21.5, -1], bearing: 90 },

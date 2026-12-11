@@ -23,7 +23,7 @@ import {
   type TemplateDef,
 } from '@skelly/engine/internal/core/schema.ts';
 import { ordinarySpawnWeights } from '@skelly/engine/internal/core/settlementSpawns.ts';
-import { furnitureOf, lootPointsOf } from '@skelly/engine/internal/core/site.ts';
+import { furnitureSpawns, lootPointsOf, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '@skelly/engine/internal/core/skillLevels.ts';
 import { templateSpawnClearanceIssues } from '@skelly/engine/internal/core/templateSpatial.ts';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
@@ -1405,10 +1405,9 @@ describe('content', () => {
       origin: [0, 0, 0],
       turn: 0,
     };
-    const spawned = furnitureOf(
+    const spawned = furnitureSpawns(
       { seed: 1, registry },
-      placement,
-      [0, 0],
+      placedFurniture(placement),
       lootPointsOf(registry, 'fixture', placement, [0, 0]),
     ).find((piece) => piece.spec.type === 'review_pedestal')!;
     expect(spawned.loot.map((item) => item.type)).toEqual(['review_only_item']);
@@ -1983,9 +1982,12 @@ describe('content references', () => {
 
   it('refuses placement loot whose table rolls a long gun that fits none of its pockets', () => {
     const gun = { id: 'fixture_long_gun', name: 'Long gun', category: 'weapon', weight: 1, size: [2, 9] };
+    const lootContext = { usage: ['Residential'], tier: 'Tier1' };
     const locker = (grid: [number, number]) => ({
       inventory: (base.find((file) => file.source === 'inventory.json')!.data as ContentFile).inventory,
       items: [gun],
+      // The locker's context admits the gun, which isolates the pocket-fit contract.
+      itemEconomy: [{ id: gun.id, usage: lootContext.usage, tiers: [lootContext.tier], notLoot: false }],
       loot: [
         {
           id: 'fixture_guns',
@@ -2006,6 +2008,7 @@ describe('content references', () => {
       templates: [
         {
           id: 'fixture_locker_template',
+          lootContext,
           size: [2, 4, 1],
           palette: { L: { furniture: 'fixture_locker', loot: 'fixture_guns' } },
           layers: [['LL'], ['LL'], ['LL'], ['LL']],
@@ -2340,6 +2343,25 @@ describe('content references', () => {
         message: expect.stringContaining('craft-and-take-apart cycle returns more material than it consumes:'),
       }),
     ]);
+  });
+
+  it('refuses a recipe that builds a powered type which starts with fuel, so building never makes fuel', () => {
+    const fuelled = [...baseRegistry.furniture.values()].find(({ power }) => (power?.fuelLitres ?? 0) > 0)!.id;
+    const floodlight = base
+      .flatMap(({ data }) => (data as { recipes?: { id: string }[] }).recipes ?? [])
+      .find(({ id }) => id === 'build_floodlight')!;
+    const recipe = { ...floodlight, id: 'fixture_build_fuelled', result: { entity: fuelled, count: 1 } };
+    // The fixture lives in its own file, so its issues are told apart from the rest of the content's.
+    const fixtureSource = 'fuelled-build-fixture.json';
+    const baseline = buildRegistry(base).issues;
+    const { issues } = buildRegistry([...base, { source: fixtureSource, data: { recipes: [recipe] } }]);
+    expect(issues.filter((issue) => issue.source === fixtureSource)).toEqual([
+      expect.objectContaining({
+        path: 'recipes[0].result.entity',
+        message: `builds "${fuelled}", whose type starts with fuel`,
+      }),
+    ]);
+    expect(issues.filter((issue) => issue.source !== fixtureSource)).toEqual(baseline);
   });
 
   it('checks result, tool-quality and declared workstation references, not ordinary furniture IDs', () => {
@@ -2807,8 +2829,10 @@ describe('content references', () => {
       takeApart: undefined,
     };
     const [width, height, depth] = furniture.size;
+    const lootContext = { usage: ['Residential'], tier: 'Tier1' };
     const template = {
       id: 'fixture_nonmilitary_site',
+      lootContext,
       size: [width, height, depth],
       palette: { C: { furniture: furniture.id, loot: lootId } },
       layers: Array.from({ length: height }, () => Array.from({ length: depth }, () => 'C'.repeat(width))),
@@ -2835,6 +2859,7 @@ describe('content references', () => {
               weight: 1,
               size: [1, 1],
             },
+            { id: 'fixture_civil_item', name: 'Civil item', category: 'material', weight: 1, size: [1, 1] },
             {
               id: 'fixture_blade',
               name: 'Fixture blade',
@@ -2844,12 +2869,19 @@ describe('content references', () => {
               tool: { qualities: { [quality]: level } },
             },
           ],
-          itemEconomy: [{ id: 'fixture_military_item', usage: ['Military'], tiers: ['Tier2'], notLoot: false }],
+          itemEconomy: [
+            { id: 'fixture_military_item', usage: ['Military'], tiers: ['Tier2'], notLoot: false },
+            { id: 'fixture_civil_item', usage: lootContext.usage, tiers: [lootContext.tier], notLoot: false },
+          ],
+          // The table must still name one item the site admits, so the military candidate rides beside a civil one.
           loot: [
             {
               id: lootId,
               rolls: [1, 1],
-              entries: [{ id: 'fixture_military_item', item: 'fixture_military_item', weight: 1 }],
+              entries: [
+                { id: 'fixture_military_item', item: 'fixture_military_item', weight: 1 },
+                { id: 'fixture_civil_item', item: 'fixture_civil_item', weight: 1 },
+              ],
             },
           ],
           furniture: [furniture],

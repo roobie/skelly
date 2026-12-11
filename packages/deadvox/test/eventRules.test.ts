@@ -11,12 +11,16 @@ import { BlockEntities, Chunk, makeScale, type Vec3, World, worldSolid } from '@
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
+import { fixtureActorFigures } from './fixtures/actorFigures.ts';
 import { fixtureScenario, fixtureScenarioSources } from './fixtures/scenario.ts';
 import { formatVersion } from './snapshotTestSupport.ts';
 
 const { registry } = startupContent();
 const profile = [...registry.scenarios.values()][0]!;
 const actor = [...registry.actors.values()][0]!;
+/** A fused mass beside a humanoid, so the larger body takes the spread first though it is listed second. */
+const mass = [...registry.actors.values()].find((type) => type.agent && type.model === 'fused-mass')!;
+const humanoid = [...registry.actors.values()].find((type) => type.agent && type.model !== 'fused-mass')!;
 const worldOptions = { blockSize: 0.5, site: profile.id, storeys: 1, density: null };
 const AFTER = gameHours(2);
 /** Inside the one loaded chunk, beside the player. */
@@ -24,12 +28,26 @@ const NEAR: Vec3 = [4, 1, 4];
 /** Far outside every loaded chunk and the active radius. */
 const FAR: Vec3 = [320, 1, 320];
 
-const waveRule = (at: Vec3, conditions: EventRuleDef['conditions'] = []): EventRuleDef => ({
+const waveRule = (
+  at: Vec3,
+  conditions: EventRuleDef['conditions'] = [],
+  members: EventRuleDef['effects'][number]['members'] = [{ actor: actor.id, count: 2 }],
+): EventRuleDef => ({
   id: 'fixture_wave',
   trigger: { kind: 'elapsed', afterGameHours: AFTER },
   conditions,
-  effects: [{ kind: 'releaseHorde', actor: actor.id, count: 2, at }],
+  effects: [{ kind: 'releaseHorde', members, at }],
 });
+
+const mixedRule = (at: Vec3) =>
+  waveRule(
+    at,
+    [],
+    [
+      { actor: humanoid.id, count: 24 },
+      { actor: mass.id, count: 2 },
+    ],
+  );
 
 const fixture = (rule: EventRuleDef, restore?: Readonly<SaveSnapshot>, hiddenPlayer = false, pace = 1) => {
   const dayCycle = requireDayCycle(registry);
@@ -92,7 +110,7 @@ const roundTrip = async (snapshot: Readonly<SaveSnapshot>): Promise<SaveSnapshot
 describe('scenario event rules', () => {
   it('resolves a release horde’s mix at its creation point', () => {
     const rule = waveRule(NEAR);
-    const released: { outfitMix?: string }[] = [];
+    const released: { outfitMix?: string | undefined }[] = [];
     advanceEventRules({
       rules: [rule],
       run: new ScenarioRun('fixture', 0, undefined, { rules: [rule.id], dead: false }),
@@ -101,7 +119,9 @@ describe('scenario event rules', () => {
       player: [0, 1, 0],
       registry,
       actors: {
-        releaseHorde: (_id, _type, options) => released.push(options),
+        releaseHordes: (_id, _kinds, options) => {
+          released.push(options);
+        },
       },
       outfitMixAt: (position) =>
         populationOutfitMix(
@@ -150,17 +170,58 @@ describe('scenario event rules', () => {
     expect(f.released()).toBe(1);
   });
 
+  it('releases every member kind of one rule in one tick, each as its own horde, with no two members overlapping', () => {
+    const rule = mixedRule(FAR);
+    const f = fixture(rule);
+    f.jump(f.due);
+    const { hordes, actors } = f.capture().world.actors;
+    const released = hordes.filter(({ id }) => id.startsWith('event:'));
+    expect(released.map(({ type }) => type)).toEqual(rule.effects[0]!.members.map((member) => member.actor));
+    const members = actors.map((entry) => entry.actor).filter(({ agent }) => agent?.hordeId?.startsWith('event:'));
+    expect(members).toHaveLength(rule.effects[0]!.members.reduce((sum, { count }) => sum + count, 0));
+    for (const member of members) {
+      expect(member.type).toBe(released.find(({ id }) => id === member.agent!.hordeId)!.type);
+    }
+    // Bodies collide as boxes, and a fused mass is turned to face the release centre, so it can reach any point
+    // within its box's half diagonal (`packages/engine/src/core/physics.ts`, `overlapsBody`).
+    const turned = (member: (typeof members)[number]) => registry.actors.get(member.type)!.model === 'fused-mass';
+    const extents = ({ body }: (typeof members)[number]) => [body.halfWidth, body.halfDepth ?? body.halfWidth] as const;
+    const overlap = (one: (typeof members)[number], other: (typeof members)[number]): boolean => {
+      const [ax, , az] = one.agent!.hordeOffset!;
+      const [bx, , bz] = other.agent!.hordeOffset!;
+      const [aw, ad] = extents(one);
+      const [bw, bd] = extents(other);
+      if (turned(one) && turned(other)) {
+        return Math.hypot(ax - bx, az - bz) < Math.hypot(aw, ad) + Math.hypot(bw, bd);
+      }
+      if (turned(one) || turned(other)) {
+        // The turned body's reach, as a circle, against the other's box: the box's nearest point to its centre.
+        const [cx, cz, reach, x, z, w, d] = turned(one)
+          ? [ax, az, Math.hypot(aw, ad), bx, bz, bw, bd]
+          : [bx, bz, Math.hypot(bw, bd), ax, az, aw, ad];
+        const nx = Math.min(Math.max(cx, x - w), x + w);
+        const nz = Math.min(Math.max(cz, z - d), z + d);
+        return Math.hypot(cx - nx, cz - nz) < reach;
+      }
+      return Math.abs(ax - bx) < aw + bw && Math.abs(az - bz) < ad + bd;
+    };
+    const overlapping = members.flatMap((one, index) =>
+      members.slice(index + 1).filter((other) => overlap(one, other)),
+    );
+    expect(overlapping).toEqual([]);
+  });
+
   it.each([
     ['before', -1],
     ['after', 0],
   ])('fires exactly once across a save just %s its time', async (_label, offset) => {
-    const first = fixture(waveRule(NEAR));
+    const first = fixture(mixedRule(NEAR));
     first.jump(first.due + offset);
-    const restored = fixture(waveRule(NEAR), await roundTrip(first.capture()));
+    const restored = fixture(mixedRule(NEAR), await roundTrip(first.capture()));
     // A loaded game waits paused for the player to resume it.
     restored.session.sim.paused = false;
     restored.jump(restored.due + 60);
-    expect(restored.released()).toBe(1);
+    expect(restored.released()).toBe(mixedRule(NEAR).effects[0]!.members.length);
     expect(Object.keys(restored.capture().character.scenarioRun!.eventsFiredAtGameTimestamp)).toEqual(['fixture_wave']);
     if (offset === 0) {
       expect(restored.fired()).toBe(first.fired());
@@ -223,26 +284,44 @@ describe('scenario event rules', () => {
     ['below', 1, true],
     ['at', 2, true],
     ['above', 3, false],
-  ] as const)('accepts a horde count %s its scenario pack budget', (_label, count, accepted) => {
+  ] as const)('accepts a release whose members sum %s its scenario pack budget', (_label, second, accepted) => {
     const scenario = fixtureScenario();
     const sources = fixtureScenarioSources(scenario);
-    const data = sources[0]!.data as { scenarios: unknown[] };
+    const data = sources[0]!.data as {
+      scenarios: unknown[];
+      actors: { id: string; capability?: string[] }[];
+      actorFigures: unknown[];
+    };
+    // A second kind that claims no capability, so the two do not compete for the first one's claims.
+    const { capability: _claims, ...first } = data.actors[0]!;
+    const secondKind = { ...first, id: 'fixture_second_actor' };
+    data.actors.push(secondKind);
+    data.actorFigures.push(...fixtureActorFigures(secondKind));
     data.scenarios = [
       {
         ...scenario,
-        hordeCountBudget: 2,
+        hordeCountBudget: 3,
         eventRules: [
           {
             id: 'fixture_rule',
             trigger: { kind: 'elapsed', afterGameHours: 1 },
-            effects: [{ kind: 'releaseHorde', actor: 'fixture_settlement_actor', count, at: [0, 1, 0] }],
+            effects: [
+              {
+                kind: 'releaseHorde',
+                members: [
+                  { actor: 'fixture_settlement_actor', count: 1 },
+                  { actor: 'fixture_second_actor', count: second },
+                ],
+                at: [0, 1, 0],
+              },
+            ],
           },
         ],
       },
     ];
     const result = buildRegistry(sources);
     expect(result.registry.scenarios.has(scenario.id)).toBe(accepted);
-    expect(result.issues.some((issue) => issue.path.endsWith('.eventRules[0].effects[0].count'))).toBe(!accepted);
+    expect(result.issues.some((issue) => issue.path.endsWith('.eventRules[0].effects[0].members'))).toBe(!accepted);
   });
 
   it('requires an authored horde count budget for a wave', () => {
@@ -256,7 +335,9 @@ describe('scenario event rules', () => {
           {
             id: 'fixture_rule',
             trigger: { kind: 'elapsed', afterGameHours: 1 },
-            effects: [{ kind: 'releaseHorde', actor: 'fixture_settlement_actor', count: 1, at: [0, 1, 0] }],
+            effects: [
+              { kind: 'releaseHorde', members: [{ actor: 'fixture_settlement_actor', count: 1 }], at: [0, 1, 0] },
+            ],
           },
         ],
       },
@@ -266,7 +347,7 @@ describe('scenario event rules', () => {
     expect(result.issues).toContainEqual(
       expect.objectContaining({
         source: 'scenario-fixture.json',
-        path: 'scenarios[0].eventRules[0].effects[0].count',
+        path: 'scenarios[0].eventRules[0].effects[0].members',
         message: 'needs an authored horde count budget',
       }),
     );
@@ -286,18 +367,51 @@ describe('scenario event rules', () => {
 
   it.each([
     ['an unadmitted trigger kind', { trigger: { kind: 'area' } }, '.trigger.kind', 'elapsed'],
-    ['a missing actor type', {}, '.actor', 'no actor type'],
+    ['a missing actor type', {}, '.members[0].actor', 'no actor type'],
+    [
+      'a repeated member kind',
+      {
+        effects: [
+          {
+            kind: 'releaseHorde',
+            members: [
+              { actor: 'fixture_settlement_actor', count: 1 },
+              { actor: 'fixture_settlement_actor', count: 1 },
+            ],
+            at: [0, 1, 0],
+          },
+        ],
+      },
+      '.members[1].actor',
+      'duplicate member',
+    ],
+    [
+      'a member kind without an agent',
+      {
+        effects: [{ kind: 'releaseHorde', members: [{ actor: 'fixture_passive_actor', count: 1 }], at: [0, 1, 0] }],
+      },
+      '.members[0].actor',
+      'cannot join a horde',
+    ],
     ['a duplicate id', 'duplicate', '.id', 'duplicate event rule'],
   ] as const)('rejects a scenario whose rule has %s', (_label, change, pathEnd, message) => {
     const scenario = fixtureScenario();
     const rule = {
       id: 'fixture_rule',
       trigger: { kind: 'elapsed', afterGameHours: 1 },
-      effects: [{ kind: 'releaseHorde', actor: 'missing_fixture_zombie', count: 1, at: [0, 1, 0] }],
+      effects: [{ kind: 'releaseHorde', members: [{ actor: 'missing_fixture_zombie', count: 1 }], at: [0, 1, 0] }],
     };
     const rules = change === 'duplicate' ? [rule, rule] : [{ ...rule, ...change }];
     const sources = fixtureScenarioSources(scenario);
-    const data = sources[0]!.data as { scenarios: unknown[] };
+    const data = sources[0]!.data as {
+      scenarios: unknown[];
+      actors: { id: string; capability?: string[]; agent?: unknown }[];
+      actorFigures: unknown[];
+    };
+    // A kind that stands passive: no agent to move it, and no capability claims to compete with the first kind's.
+    const { capability: _claims, agent: _agent, ...passive } = { ...data.actors[0]!, id: 'fixture_passive_actor' };
+    data.actors.push(passive);
+    data.actorFigures.push(...fixtureActorFigures(passive));
     data.scenarios = [{ ...scenario, outbreakAgeGameHours: 24, eventRules: rules }];
     const rejected = buildRegistry(sources);
     expect(

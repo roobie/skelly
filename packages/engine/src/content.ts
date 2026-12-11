@@ -25,8 +25,10 @@ export {
   type ActorDef,
   actorFigureFileIssues,
   authoringIssues,
+  type BuildingFits,
   blockColors,
   blockId,
+  buildingFits,
   buildRegistry,
   type ContentIssue,
   type ContentSource,
@@ -112,7 +114,6 @@ export {
   type WeatheringDef,
 } from './core/schema.ts';
 export {
-  assembledVehicle,
   loadVehicleBlueprint,
   type PlacedFitting,
   rollingRadius,

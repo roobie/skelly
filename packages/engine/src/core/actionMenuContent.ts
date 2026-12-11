@@ -11,6 +11,8 @@ export const ACTION_MENU_ACTIONS = {
   cell: ['cut', 'repair', 'take_apart'],
   /** What a hold offers on an actor that cannot resist; a tap searches it. */
   body: ['finish-off', 'dismember'],
+  /** A vehicle part's held actions, besides the tap's: a seat's is getting in. */
+  vehicle: ['get_in'],
   held: ['own', 'sharpen', 'open-can', 'magazine:strip', 'consumable:unload', 'continue-work', 'treat'],
   /** The emote ring's modes, each opening a child ring of the emotes content places under it. */
   emote: ['gun'],
@@ -46,6 +48,7 @@ export const ActionMenuTuningSchema = strictObject({
     furniture: directionsFor(ACTION_MENU_ACTIONS.furniture),
     cell: directionsFor(ACTION_MENU_ACTIONS.cell),
     body: directionsFor(ACTION_MENU_ACTIONS.body),
+    vehicle: directionsFor(ACTION_MENU_ACTIONS.vehicle),
     held: directionsFor(ACTION_MENU_ACTIONS.held),
     /** The emote ring's modes: one left out is never offered. */
     emote: partial(directionsFor(ACTION_MENU_ACTIONS.emote)),

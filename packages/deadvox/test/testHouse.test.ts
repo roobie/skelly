@@ -1,6 +1,6 @@
 import { cellsOf, placedPieces } from '@skelly/engine/internal/core/templates.ts';
-import { vehicleCells } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { Inventory } from '@skelly/engine/inventory';
+import { VehicleOccupancy } from '@skelly/engine/vehicles';
 import { CHUNK, footprint, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -74,8 +74,10 @@ const buildingAt = ([x, , z]: Vec3) =>
 const bayCells = (blueprint: string, bay: NonNullable<typeof layout.bays>[number]): Vec3[] => {
   const inventory = new Inventory(registry);
   const origin = bay.position.map((value) => value / s) as Vec3;
-  inventory.registerVehicle({ blueprint, placementKey: 'fixture.bay', origin, facing: bay.facing });
-  return [...vehicleCells(registry, inventory.vehicles, s)];
+  const id = inventory.registerVehicle({ blueprint, placementKey: 'fixture.bay', origin, facing: bay.facing });
+  return VehicleOccupancy.of(registry, inventory.vehicles, s)
+    .cellsOf(id)
+    .map((cell): Vec3 => [...cell]);
 };
 /** Slides the vehicle along its length, one way, until it stands clear of its building or touches something. */
 const leaves = (cells: readonly Vec3[], direction: 1 | -1): boolean => {
@@ -99,8 +101,11 @@ const leaves = (cells: readonly Vec3[], direction: 1 | -1): boolean => {
 };
 
 describe('authored test house', () => {
-  it('lets every parked blueprint drive out of every bay without touching the building', () => {
-    const blueprints = new Set((layout.vehicles ?? []).map(({ blueprint }) => blueprint));
+  // A vehicle too long for a bay stands in the open, so only the blueprints parked in a bay must fit every bay.
+  it('lets every blueprint parked in a bay drive out of every bay without touching the building', () => {
+    const inBay = ({ position, facing }: NonNullable<typeof layout.vehicles>[number]) =>
+      (layout.bays ?? []).some((bay) => bay.facing === facing && bay.position.join() === position.join());
+    const blueprints = new Set((layout.vehicles ?? []).filter(inBay).map(({ blueprint }) => blueprint));
     expect(layout.bays?.length).toBeGreaterThan(0);
     expect(blueprints.size).toBeGreaterThan(0);
     for (const bay of layout.bays ?? []) {

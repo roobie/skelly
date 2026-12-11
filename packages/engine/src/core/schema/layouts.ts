@@ -4,6 +4,7 @@ import {
   type InferOutput,
   integer,
   literal,
+  maxLength,
   maxValue,
   minLength,
   minValue,
@@ -26,6 +27,7 @@ import { hasSegment } from '../authoredTerrain.mjs';
 import { LootContextSchema, LootTierSchema, UsageSchema } from '../loot.ts';
 import { AttemptPolicySchema } from './attemptPolicy.ts';
 import { GuidanceSchema } from './guidance.ts';
+import { LiquidAmountSchema } from './items.ts';
 import { Count, Fraction, GameTimeOfDay, Id, Name } from './primitives.ts';
 import {
   AftermathOddsSchema,
@@ -71,6 +73,17 @@ const TerrainPrimitive = union([
     rise: PositiveMetres,
     width: PositiveMetres,
   }),
+  /** A channel cut along a polyline: a ridge turned over. */
+  strictObject({
+    kind: literal('valley'),
+    points: pipe(
+      array(LayoutPoint),
+      minLength(2),
+      check((points) => hasSegment(points), 'valley needs a non-zero segment'),
+    ),
+    depth: PositiveMetres,
+    width: PositiveMetres,
+  }),
   strictObject({
     kind: literal('hill'),
     centre: LayoutPoint,
@@ -108,6 +121,11 @@ const LayoutBuilding = strictObject({
   fixedLoot: optional(array(FixedLootOverride)),
   /** The population mix for actors appearing inside this placed building. */
   outfitMix: optional(Id),
+  /**
+   * Buildings of one facility share a power grid by naming the same key; see `packages/deadvox/docs/electricity.md`,
+   * "Wiring".
+   */
+  grid: optional(Id),
   /** The lot stands in water on purpose, so the flooded-lot check skips it. */
   overWater: optional(vBoolean()),
 });
@@ -137,6 +155,19 @@ const PositiveHalfMetres = pipe(HalfMetres, minValue(0.5));
  */
 const FixtureWear = pipe(number(), minValue(0, 'must be 0 or more'), maxValue(1 - Number.EPSILON, 'must be below 1'));
 
+/** A parked vehicle but for where it stands, and how it stands apart from the factory, each by fitting id. */
+export const ParkedVehicleFields = {
+  blueprint: Id,
+  placementKey: pipe(string(), nonEmpty()),
+  facing: picklist(['n', 'e', 's', 'w']),
+  /** Fitted parts that stand worn, in place of their factory condition. */
+  wear: optional(record(Id, FixtureWear)),
+  /** Fitted vessels that stand filled, such as a fuel tank, in place of their factory contents. */
+  liquids: optional(record(Id, LiquidAmountSchema)),
+  /** Fitted parts that open, such as a locker's shutter, that stand open in place of shut. */
+  open: optional(array(Id)),
+};
+
 /** Authored feature slots and an optional floor that shows every loaded catalogue row. */
 const ShowroomSchema = strictObject({
   /** The west end of the packed row's front line, feet on the deck; row slots run east from here. */
@@ -162,6 +193,8 @@ const ShowroomSchema = strictObject({
   ),
   /** How far in front of a prop a focus spawn stands. */
   focusDistance: PositiveHalfMetres,
+  /** The slots join the power grid of the buildings that name this key, as a building does. */
+  grid: optional(Id),
   catalogue: optional(
     strictObject({
       /** The floor's north-west corner, feet height; rows run east and each next row lies further south. */
@@ -178,6 +211,68 @@ const ShowroomSchema = strictObject({
   ),
 });
 
+/** A band of one relief input: at least `atLeast` and below `below`; an end left out is open. */
+const CoverBound = pipe(
+  strictObject({ atLeast: optional(Metres), below: optional(Metres) }),
+  check(({ atLeast, below }) => atLeast !== undefined || below !== undefined, 'needs atLeast, below or both'),
+  check(
+    ({ atLeast, below }) => atLeast === undefined || below === undefined || atLeast < below,
+    'needs atLeast below below',
+  ),
+);
+
+/**
+ * Land cover chosen from the relief. Each point takes the first rule whose every band holds; a rule with no `when`
+ * takes the rest. See `packages/deadvox/DESIGN.md`, "A world that feels real", and
+ * `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`.
+ */
+const CoverSchema = strictObject({
+  /** The run a slope is measured over, either side of the point. */
+  slopeStepMetres: PositiveMetres,
+  /** A low-frequency seeded field that offsets each input, so class edges wander off the contours. */
+  breakup: strictObject({
+    wavelengthMetres: PositiveMetres,
+    heightMetres: pipe(Metres, minValue(0)),
+    slope: pipe(Metres, minValue(0)),
+    waterMetres: pipe(Metres, minValue(0)),
+  }),
+  rules: pipe(
+    array(
+      pipe(
+        strictObject({
+          id: Id,
+          when: optional(
+            pipe(
+              strictObject({
+                /** Height above the site's ground, in metres. */
+                heightMetres: optional(CoverBound),
+                /** Rise per metre. */
+                slope: optional(CoverBound),
+                /** Distance to the nearest standing water, zero inside it. */
+                waterMetres: optional(CoverBound),
+              }),
+              check((when) => Object.keys(when).length > 0, 'needs a band; leave when out for the rest'),
+            ),
+          ),
+          /** Profiles from the site generation's `vegetation.regionProfiles`; a pair splits by its own seeded field. */
+          classes: pipe(array(Id), minLength(1), maxLength(2)),
+          splitWavelengthMetres: optional(PositiveMetres),
+        }),
+        check(
+          ({ classes, splitWavelengthMetres }) => (classes.length === 2) === (splitWavelengthMetres !== undefined),
+          'a pair needs splitWavelengthMetres, and one class none',
+        ),
+      ),
+    ),
+    minLength(1),
+    check((rules) => new Set(rules.map(({ id }) => id)).size === rules.length, 'rule ids must be unique'),
+    check(
+      (rules) => rules.every(({ when }, index) => (when === undefined) === (index === rules.length - 1)),
+      'only the last rule, which takes the rest, leaves when out',
+    ),
+  ),
+});
+
 export const SiteLayoutSchema = strictObject({
   attemptPolicy: optional(AttemptPolicySchema),
   guidance: optional(GuidanceSchema),
@@ -186,6 +281,8 @@ export const SiteLayoutSchema = strictObject({
   lootContext: LootContextSchema,
   /** Fixture and showcase layouts are not world sources; unmarked authored layouts contribute building containers and fixed loot. */
   demo: optional(vBoolean()),
+  /** Whether the buildings' own spawn markers spawn; absent spawns them. */
+  authoredMarkers: optional(vBoolean()),
   /** The render-only weathering profile for this site; absent layouts use the default profile. */
   weatheringProfile: optional(Id),
   /** Odds for the slots every building on this site draws. */
@@ -199,18 +296,7 @@ export const SiteLayoutSchema = strictObject({
   population: optional(PopulationSchema),
   terrain: array(TerrainPrimitive),
   buildings: array(LayoutBuilding),
-  vehicles: optional(
-    array(
-      strictObject({
-        blueprint: Id,
-        placementKey: pipe(string(), nonEmpty()),
-        position: MetrePosition,
-        facing: picklist(['n', 'e', 's', 'w']),
-        /** Fitted parts that stand worn, by fitting id, in place of their factory condition. */
-        wear: optional(record(Id, FixtureWear)),
-      }),
-    ),
-  ),
+  vehicles: optional(array(strictObject({ ...ParkedVehicleFields, position: MetrePosition }))),
   /** Vehicle parking bays: a vehicle's origin and facing, whether or not one is parked there. */
   bays: optional(array(strictObject({ position: MetrePosition, facing: picklist(['n', 'e', 's', 'w']) }))),
   showroom: optional(ShowroomSchema),
@@ -229,8 +315,20 @@ export const SiteLayoutSchema = strictObject({
       window: optional(SpawnWindowSchema),
     }),
   ),
-  hordes: optional(array(strictObject({ id: Id, position: MetrePosition, releaseTarget: optional(MetrePosition) }))),
+  hordes: optional(
+    array(
+      strictObject({
+        id: Id,
+        position: MetrePosition,
+        releaseTarget: optional(MetrePosition),
+        /** Fewest and most members; a horde without it takes the settlement horde's size. */
+        members: optional(tuple([pipe(Count, minValue(1)), pipe(Count, minValue(1))])),
+      }),
+    ),
+  ),
   woodlands: array(strictObject({ polygon: pipe(array(LayoutPoint), minLength(3)), profile: Id })),
+  /** Cover read from the relief where no woodland region holds. */
+  cover: optional(CoverSchema),
   /** Standing water: wherever a column inside the polygon has its bed below the level, water fills up to it. */
   water: optional(
     array(
@@ -251,6 +349,11 @@ export const SiteLayoutSchema = strictObject({
       surface: Id,
     }),
   ),
+  /**
+   * Ground a site's plan owns beyond its buildings, such as a compound's yard, so no tree grows there. See
+   * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Compound asks".
+   */
+  yards: optional(array(LayoutRect)),
   /** Observation only: playtest metrics record when the player first stands in each beat's area. */
   beats: optional(array(strictObject({ id: Id, area: LayoutRect }))),
   /** Practice's optional modules: the items each teaches and the labels its steps show. */

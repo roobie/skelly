@@ -32,8 +32,10 @@ export interface ContinuousSound extends SoundSource {
 }
 export interface PlayerSense {
   pos: Vec3;
-  /** When present, the solid player box used for hard movement collisions. */
+  /** When present, the player's box: what actor attacks meet, and, unless `seated`, a solid box bodies move against. */
   body?: Body | undefined;
+  /** The body rides a vehicle seat: it stands among no bodies and on no ground, so it obstructs nothing. */
+  seated?: boolean | undefined;
   /** Direction the player faces, in the x/z plane. */
   facing: Vec3;
   movement: PlayerMovement;
@@ -44,6 +46,8 @@ export interface PlayerSense {
   lightSeenFrom: number;
   /** Also the height of the light the player carries. */
   eyeHeightMetres: number;
+  /** The chest the player's stance holds above the feet (`stanceChests`); look never moves it, so aim at it stays put. */
+  chestHeightMetres: number;
   /** Direct sunlight at the player's position; omitted by isolated perception fixtures. */
   sunlit?: boolean | undefined;
   lightSources?: readonly SensedLightSource[] | undefined;

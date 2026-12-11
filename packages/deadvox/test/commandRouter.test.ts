@@ -83,6 +83,7 @@ const routerPorts = (ports: Partial<CommandRouterPorts>): CommandRouterPorts => 
       screenAction: unused,
     },
     debugCommand: unused,
+    debugRelease: unused,
     hintCommand: unused,
   },
   active: () => true,
@@ -431,7 +432,7 @@ describe('command router', () => {
       playerLookDirection: () => [0, 0, 1],
       inventory,
       entities: new BlockEntities(registry),
-      vehicleParts: { all: () => [] },
+      vehicleParts: { near: () => [], partsOf: () => [] },
       ladderHold: { on: false },
       actorStore: new Map(),
       firearms: { busy: false, isReady: () => true, fireReason: (uid: number) => firearms.fireReason(uid) },
@@ -510,7 +511,7 @@ describe('command router', () => {
     const session = {
       inventory,
       entities: inventory.entities,
-      vehicleParts: { all: () => [] },
+      vehicleParts: { near: () => [], partsOf: () => [] },
       ladderHold: { on: false },
       actorStore: new Map(),
     } as unknown as Session;
@@ -553,6 +554,7 @@ describe('command router', () => {
             mainMenuOpen: () => false,
           },
           debugCommand: () => false,
+          debugRelease: () => false,
           hintCommand: () => false,
         },
         liveGestures: {
@@ -608,6 +610,7 @@ describe('command router', () => {
             mainMenuOpen: () => false,
           },
           debugCommand: () => false,
+          debugRelease: () => false,
           hintCommand: () => false,
         },
         liveGestures: {
@@ -620,6 +623,32 @@ describe('command router', () => {
     router.dispatchInputCommand({ action: 'emote.menu', phase: 'up', at: 100 });
     expect(ring).toEqual(['open', 'release']);
     expect(recorded).toEqual([]);
+  });
+
+  it("gives a debug key's release to the debug tools ahead of the body's refusal", () => {
+    const released: string[] = [];
+    const cancelled: string[] = [];
+    const router = createCommandRouter(
+      routerPorts({
+        // A body that refuses every action, so only the debug tools' turn ahead of that refusal sees the release.
+        sim: () => ({ time: 0, body: { actionRefusal: 'too dazed' } }) as unknown as Pick<Simulation, 'time' | 'body'>,
+        worldReady: () => true,
+        inputContext: () => 'debug-driving',
+        presentation: {
+          ...routerPorts({}).presentation,
+          spectatorAllows: () => true,
+          debugRelease: (action) => {
+            released.push(action);
+            return true;
+          },
+          hintCommand: () => false,
+        },
+        liveGestures: { ...routerPorts({}).liveGestures, cancelHeld: () => cancelled.push('held') },
+      }),
+    );
+    router.dispatchInputCommand({ action: 'debug.drive-throttle-up', phase: 'up', at: 0 });
+    expect(released).toEqual(['debug.drive-throttle-up']);
+    expect(cancelled).toEqual([]);
   });
 
   it("enters the emote ring's gun mode and offers its press check for a gun held only in the off hand", () => {
@@ -781,6 +810,7 @@ describe('command router casts', () => {
             mainMenuOpen: () => false,
           },
           debugCommand: () => false,
+          debugRelease: () => false,
           hintCommand: () => false,
         },
         liveGestures: { ...routerPorts({}).liveGestures, offHandUse: { keyDown: () => false, keyUp: () => undefined } },

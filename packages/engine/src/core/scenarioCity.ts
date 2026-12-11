@@ -1,8 +1,8 @@
 import { lotRect } from './cityLots.ts';
 import { buildCityPlan, type CityGrid, cityGridOf } from './cityPlan.ts';
 import { CitySite } from './citySite.ts';
+import { ColumnIndex, ownerColumn } from './columnIndex.ts';
 import type { Registry } from './content.ts';
-import { toChunk, type Vec3 } from './coords.ts';
 import { populationOutfitMix } from './populationOutfits.ts';
 import { hash3, Rng } from './random.ts';
 import type { Scale } from './scale.ts';
@@ -17,8 +17,8 @@ import { terrainHeight } from './worldgen.ts';
 export class ScenarioCitySite extends CitySite {
   readonly scenario: CityScenarioDef;
   override readonly outfitMixAt: NonNullable<CitySite['outfitMixAt']>;
-  private readonly population = new Map<string, ActorSpawn[]>();
-  private readonly hordes = new Map<string, HordeSpawn[]>();
+  private readonly population: ColumnIndex<ActorSpawn>;
+  private readonly hordes: ColumnIndex<HordeSpawn>;
 
   constructor({
     seed,
@@ -55,16 +55,16 @@ export class ScenarioCitySite extends CitySite {
     this.outfitMixAt = (position, explicitMix) =>
       populationOutfitMix(position, scenario.population.outfit, populationSources, explicitMix);
     const population = scenarioCityPopulation(this, scenario);
-    this.population = population.actors;
-    this.hordes = population.hordes;
+    this.population = new ColumnIndex(population.actors, ({ pos }) => ownerColumn(pos));
+    this.hordes = new ColumnIndex(population.hordes, ({ pos }) => ownerColumn(pos));
   }
 
   override actorsIn(cx: number, cz: number): ActorSpawn[] {
-    return this.population.get(`${cx},${cz}`) ?? [];
+    return [...this.population.in(cx, cz)];
   }
 
   hordesIn(cx: number, cz: number): HordeSpawn[] {
-    return this.hordes.get(`${cx},${cz}`) ?? [];
+    return [...this.hordes.in(cx, cz)];
   }
 }
 
@@ -135,8 +135,8 @@ const hordeGroupStarts = (seed: number, starts: number[], population: CityScenar
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: City sources share one resolution path for ordinary, authored and horde spawns.
 export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, population }: CityScenarioDef) => {
-  const actors = new Map<string, ActorSpawn[]>();
-  const hordes = new Map<string, HordeSpawn[]>();
+  const actors: ActorSpawn[] = [];
+  const hordes: HordeSpawn[] = [];
   const { grid, floor } = site.plan;
   const populationSources = (site.plan.lots ?? []).map(({ definition }) => ({
     ...lotRect(definition),
@@ -151,12 +151,6 @@ export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, populat
   };
   const ordinary = ordinaryBuildings(site);
   const weights = ordinarySpawnWeights(site.registry);
-  const append = <T extends { pos: Vec3 }>(columns: Map<string, T[]>, spawn: T) => {
-    const key = `${toChunk(spawn.pos[0])},${toChunk(spawn.pos[2])}`;
-    const column = columns.get(key) ?? [];
-    column.push(spawn);
-    columns.set(key, column);
-  };
   // Scale the ordinary settlement population by buildings, not by empty reserved-campus area.
   const { groupSize, roadsideOffset, extraStragglers, settlementPressure, authoredMarkers } = population;
   const starts = settlementPressure ? groupStarts(ordinary.length, groupSize) : [];
@@ -172,11 +166,10 @@ export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, populat
       roadsideOffset,
       extraWanderers: extraStragglers,
     })) {
-      append(actors, outfitSpawn(spawn));
+      actors.push(outfitSpawn(spawn));
     }
     if (hordeStarts.has(start)) {
-      append(
-        hordes,
+      hordes.push(
         outfitSpawn(
           settlementHordeSpawn(site.registry, seed, road, {
             roadHeightAt: () => floor,
@@ -187,13 +180,12 @@ export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, populat
     }
   }
   for (const spawn of authoredHordeSpawns(site, population, scenarioId)) {
-    append(hordes, outfitSpawn(spawn));
+    hordes.push(outfitSpawn(spawn));
   }
   const authored = authoredMarkers ? site.placements.filter((placement) => !ordinary.includes(placement)) : [];
   for (const marker of authored.flatMap(placedSpawns)) {
     if (Rng.stream(site.seed, `scenario:${scenarioId}:spawn:${marker.pos.join(',')}`).chance(marker.chance)) {
-      append(
-        actors,
+      actors.push(
         outfitSpawn({
           type: marker.actor,
           pos: marker.pos,

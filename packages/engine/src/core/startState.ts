@@ -280,6 +280,8 @@ export const applyStartState = (
     /** Ignites an authored cell through the session's fire owner. */
     igniteCell?: (cell: Vec3, strength: number) => boolean;
     loseSupport?: (cell: Vec3) => void;
+    /** Switches a placed piece on through the player's power switch; answers why it can't. */
+    switchOn?: (furniture: string, at: Vec3) => string | undefined;
   },
 ): void => {
   if (!context.fresh) {
@@ -301,6 +303,12 @@ export const applyStartState = (
     }
   }
   applyStartFires(inventory, start, context.igniteCell);
+  for (const [index, { furniture, at }] of (start.switchedOn ?? []).entries()) {
+    const refusal = context.switchOn ? context.switchOn(furniture, [...at]) : 'the session has no power owner';
+    if (refusal !== undefined) {
+      startFailure(inventory, start, `switchedOn[${index}]`, refusal);
+    }
+  }
 };
 
 const startKitByOwner = (kit: readonly StartKitEntry[]) => {

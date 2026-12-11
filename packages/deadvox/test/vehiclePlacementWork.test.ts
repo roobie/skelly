@@ -7,7 +7,7 @@ import { bodyOverlapsBlock } from '@skelly/engine/internal/core/physics.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { buildCells, vehiclePartCellsAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { vehiclePartCellsAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { applyReplayActionPayload, isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
@@ -84,6 +84,7 @@ const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActio
     quickbar: runtime.quickbar,
     vehicleWork: runtime.session.beginVehicleWork,
     operateVehiclePart: runtime.session.operateVehiclePart,
+    enterSeat: runtime.session.seat.enter,
     craftTakeApartCell: unexpected,
     cutCell: unexpected,
     search: unexpected,
@@ -599,7 +600,7 @@ describe('vehicle part opening command', () => {
   it('refuses to shut a part on the player standing where it shuts', () => {
     const { registry, runtime, vehicleId, fittingId, cellsAt, isOpen, operate, inTheWay } = door();
     runtime.inventory.vehicles.setOpen(registry, vehicleId, fittingId, true);
-    const occupancy = new VehicleOccupancy(registry, runtime.inventory.vehicles, scale.blockSize);
+    const occupancy = VehicleOccupancy.of(registry, runtime.inventory.vehicles, scale.blockSize);
     const doorway = cellsAt(0).find((cell) => !occupancy.isSolid(...cell) && runtime.world.getBlock(...cell) === 0);
     expect(doorway, 'a cell the shut door takes that the open door leaves free').toBeDefined();
     const [x, y, z] = doorway!;
@@ -629,7 +630,7 @@ describe('a build restored from a save', () => {
       blueprint: 'hatchback',
       placementKey: 'fixture.parked',
     });
-    const [x, y, z] = buildCells(registry, inventory.vehicles, scale.blockSize, taken)[0]!;
+    const [x, y, z] = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize).cellsOf(taken)[0]!;
     // A carry is not saved, so the load puts the build back where the player walked in after it was driven off.
     inventory.vehicles.carry(taken, {
       pose: { ...IDENTITY_POSE, translation: [0, 0, carriedMetres] },
@@ -640,7 +641,7 @@ describe('a build restored from a save', () => {
     const saved = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
     const resumed = createRuntime(saved.snapshot, false, undefined, { registry });
     const { vehicles } = resumed.inventory;
-    const occupancy = new VehicleOccupancy(registry, vehicles, scale.blockSize);
+    const occupancy = VehicleOccupancy.of(registry, vehicles, scale.blockSize);
     return { resumed, vehicles, parked, cell: [x, y, z] as const, blocks: () => occupancy.isSolid(x, y, z) };
   };
 

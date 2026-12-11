@@ -225,6 +225,59 @@
               "slot": "oiler"
             }
           ],
+          "gauge": {
+            "emptyDegrees": -50,
+            "fullDegrees": 30,
+            "markRadius": 0.19,
+            "marks": [
+              {
+                "color": "#34382f",
+                "degrees": -50,
+                "size": [0.014999999999999999, 0.050000000000000003, 0.01]
+              },
+              {
+                "color": "#34382f",
+                "degrees": -10,
+                "size": [0.012, 0.035000000000000003, 0.01]
+              },
+              {
+                "color": "#34382f",
+                "degrees": 30,
+                "size": [0.014999999999999999, 0.050000000000000003, 0.01]
+              },
+              {
+                "color": "#a8432f",
+                "degrees": 50,
+                "size": [0.029999999999999999, 0.050000000000000003, 0.01]
+              }
+            ],
+            "overloadDegrees": 50,
+            "pin": [
+              {
+                "color": "#34382f",
+                "position": [0, 0.085000000000000006, -0.01],
+                "size": [0.014999999999999999, 0.17000000000000001, 0.012]
+              },
+              {
+                "color": "#ad8e53",
+                "position": [0, 0, -0.014999999999999999],
+                "size": [0.050000000000000003, 0.050000000000000003, 0.014999999999999999]
+              }
+            ],
+            "pivot": [0.050000000000000003, -0.17000000000000001, -0.68999999999999995],
+            "plate": [
+              {
+                "color": "#ad8e53",
+                "position": [0.050000000000000003, -0.059999999999999998, -0.65500000000000003],
+                "size": [0.5, 0.32000000000000001, 0.029999999999999999]
+              },
+              {
+                "color": "#e5dfbd",
+                "position": [0.050000000000000003, -0.059999999999999998, -0.67500000000000004],
+                "size": [0.44, 0.26000000000000001, 0.01]
+              }
+            ]
+          },
           "kind": "plant",
           "labels": [
             {
@@ -250,6 +303,12 @@
               "position": [0.76000000000000001, -0.12, -0.66000000000000003],
               "size": [0.17999999999999999, 0.070000000000000007],
               "text": "OFF"
+            },
+            {
+              "color": "#34382f",
+              "position": [0.050000000000000003, -0.10000000000000001, -0.68999999999999995],
+              "size": [0.16, 0.050000000000000003],
+              "text": "LOAD"
             }
           ],
           "offset": [0, 0.080000000000000002, 0.28999999999999998],
@@ -459,6 +518,7 @@
       "category": "material",
       "description": "Carbon brushes in sprung holders. Worn ones no longer reach the commutator.",
       "id": "exciter_brush_set",
+      "model": "exciter_brush_set",
       "name": "Exciter brush set",
       "size": [1, 2],
       "weight": 300,
@@ -468,6 +528,7 @@
       "category": "material",
       "description": "Rods and a spring between the flyball governor and the steam valve. It holds the turbine at speed.",
       "id": "governor_linkage",
+      "model": "governor_linkage",
       "name": "Governor linkage",
       "size": [2, 3],
       "weight": 2500,
@@ -477,6 +538,7 @@
       "category": "material",
       "description": "A cartridge fuse for the field winding. It pushes into its clips by hand.",
       "id": "field_fuse",
+      "model": "field_fuse",
       "name": "Field fuse",
       "size": [1, 1],
       "weight": 150,
@@ -486,6 +548,7 @@
       "category": "material",
       "description": "A glass sight-feed oiler that drips oil onto the main bearing.",
       "id": "bearing_oiler",
+      "model": "bearing_oiler",
       "name": "Bearing oiler",
       "size": [1, 2],
       "weight": 600,

@@ -5,7 +5,7 @@
 // trail as one more surface rect (`packages/engine/src/core/citySite.ts`). No way is drawn where the door meets the
 // road, where the front reaches no road, or where another building stands between.
 import { buildingFootprint } from './authoredPlacement.ts';
-import { polylineDistance, surfaceFoundation } from './authoredTerrain.mjs';
+import { surfaceFoundation } from './authoredTerrain.mjs';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { Approach, SiteLayoutDef } from './schema.ts';
@@ -14,9 +14,10 @@ import type { Rect } from './site.ts';
 import { templateFrontOpening } from './templateSpatial.ts';
 import { type Facing, footprint, type Placement, placedPoint, turnFacing } from './templates.ts';
 import { cityPaving } from './terrainEvaluator.ts';
+import { TrackSegments } from './trackIndex.ts';
 
 /** The outward horizontal step of a facing, in cells. */
-const NORMAL: Record<Exclude<Facing, 'up' | 'down'>, readonly [number, number]> = {
+export const NORMAL: Record<Exclude<Facing, 'up' | 'down'>, readonly [number, number]> = {
   n: [0, -1],
   s: [0, 1],
   e: [1, 0],
@@ -61,15 +62,15 @@ export const roadConnection = (
   }
 };
 
-/** The doorstep cell just outside the front-edge opening, and the front's outward normal, or undefined when the
- * building declares no approach its entrance walk can attach to. */
-const approachCells = (
+/** The doorstep cell just outside the front-edge opening and the front's outward normal, in world cells, or undefined
+ * when the building has no front opening its entrance walk reaches. */
+export const frontDoorstep = (
   registry: Registry,
   placement: Placement,
-): { readonly approach: Approach; readonly door: Vec3; readonly normal: readonly [number, number] } | undefined => {
+): { readonly door: Vec3; readonly normal: readonly [number, number] } | undefined => {
   const { access } = placement.template;
-  const opening = access?.approach && templateFrontOpening(registry, placement.template);
-  if (!(access?.approach && opening)) {
+  const opening = access && templateFrontOpening(registry, placement.template);
+  if (!(access && opening)) {
     return undefined;
   }
   const [dx, dz] = NORMAL[turnFacing(access.front ?? 'n', placement.turn)];
@@ -77,11 +78,18 @@ const approachCells = (
   // frame, so adding it before `placedPoint` would turn it a second time and land the doorstep inside a turned
   // building.
   const placed = placedPoint(placement, opening);
-  return {
-    approach: access.approach,
-    door: [placed[0] + dx, placed[1], placed[2] + dz],
-    normal: [dx, dz],
-  };
+  return { door: [placed[0] + dx, placed[1], placed[2] + dz], normal: [dx, dz] };
+};
+
+/** The doorstep and the front's normal, with the approach the building declares, or undefined when it declares none
+ * or has no front opening. */
+const approachCells = (
+  registry: Registry,
+  placement: Placement,
+): { readonly approach: Approach; readonly door: Vec3; readonly normal: readonly [number, number] } | undefined => {
+  const approach = placement.template.access?.approach;
+  const step = approach && frontDoorstep(registry, placement);
+  return approach && step ? { approach, ...step } : undefined;
 };
 
 /** One trail the terrain draws as a track, in metres: the same shape an authored road takes. */
@@ -116,8 +124,9 @@ export const layoutApproaches = (
   const trails: ApproachTrail[] = [];
   const steps: ApproachSteps[] = [];
   const rects = layout.buildings.map((building) => buildingFootprint(registry, building));
-  const onRoad = (x: number, z: number): boolean =>
-    layout.tracks.some((track) => polylineDistance([x, z], track.points) <= track.width / 2);
+  // The trails this search yields join the ground's tracks only afterwards, so it indexes the layout's own.
+  const roads = new TrackSegments(layout.tracks, TEMPLATE_BLOCK_SIZE, 0);
+  const onRoad = (x: number, z: number): boolean => roads.firstWithin(x, z, 0, layout.tracks.length) >= 0;
   layout.buildings.forEach((building, index) => {
     const cells = placements[index] ? approachCells(registry, placements[index]!) : undefined;
     if (!cells) {

@@ -10,6 +10,7 @@ import { decodeSave } from '@skelly/engine/save';
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles, withFixtureFigures } from './baseContentFiles.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import {
   advance,
@@ -270,7 +271,13 @@ describe('live actor equipment ownership', () => {
     const coat = runtime.zombies.store.get(id)!.worn[slot]!;
     const carried = inventory.carriedTools();
     expect(carried.some((item) => item.uid === coat.uid || item.uid === tool.uid)).toBe(false);
-    const snapshotReach = reach({ inventory, position: [100, 3, 100], blockSize: 0.5, clock: runtime.sim.clock });
+    const snapshotReach = reach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [100, 3, 100],
+      blockSize: 0.5,
+      clock: runtime.sim.clock,
+    });
     expect(snapshotReach.entries.some(({ item }) => item.uid === coat.uid || item.uid === tool.uid)).toBe(false);
     const queue = new HandlingQueue(inventory);
     for (const item of [coat, inventory.itemByUid(tool.uid)!]) {

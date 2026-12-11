@@ -9,14 +9,16 @@ export {
   type DeveloperState,
   defaultViewRadiusM,
   type GameConfig,
+  isReviewSite,
   makeConfig,
+  randomSeed,
   type SiteName,
   savingEnabledFromUrl,
-  siteFromUrl,
   startConfigFromUrl,
 } from './game/config.ts';
 export type { DebugNoclipStep } from './game/debugNoclipStep.ts';
 export { observeRealFrame, type RealFrameObserver } from './game/frameDriver.ts';
+export type { DoorOutcome, LeaveOutcome, SitOutcome } from './game/playerSeat.ts';
 export { createSession, IDLE, PHYSICS_RATE, type Session, type SessionControls } from './game/session.ts';
 export {
   createSimulationStepper,
@@ -31,6 +33,7 @@ export {
   type StartRefusal,
   type StartSelection,
   selectStart,
+  siteDefaultStart,
   startForSite,
   startRefusal,
 } from './game/startSelection.ts';

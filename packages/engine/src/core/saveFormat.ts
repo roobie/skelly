@@ -193,7 +193,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 89;
+export const SAVE_SCHEMA_VERSION = 96;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -396,6 +396,7 @@ const clock = obj({
 });
 const simulationFields = {
   time: nonNegative,
+  enteredAt: nonNegative,
   scheduler,
   needs,
   body: bodyState,
@@ -653,6 +654,7 @@ const inventoryCore = obj({
       carry: arr(lazy(() => itemSchema)),
     }),
   ),
+  pendingPiles: arr(obj({ cell: tuple(safeInt, safeInt, safeInt), items: arr(lazy(() => itemSchema)) })),
   hands: obj({ right: opt(lazy(() => itemSchema)), left: opt(lazy(() => itemSchema)) }),
   worn: record(
     lazy(() => itemSchema),
@@ -692,12 +694,14 @@ const blockEntitySchema = obj({
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
+  cables: opt(arr(obj({ item: lazy(() => itemSchema), to: opt(safeInt) }))),
 });
 const vehiclePlacementFields = {
   id: str({ id: true }),
   at: vec3,
   mirror: opt(enumeration([true])),
   supportedBy: arr(str({ id: true })),
+  behind: opt(str({ id: true })),
   drive: opt(obj({ from: str({ id: true }), output: opt(str({ id: true })) })),
   service: opt(
     obj({
@@ -810,9 +814,9 @@ const horde = obj({
   mode: enumeration(HORDE_MODES),
   roamTimer: nonNegative,
   riledUntilSimSeconds: opt(nonNegative),
-  heard: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
+  followed: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
   approach: opt(obj({ closestMetres: nonNegative, stalledSimSeconds: nonNegative, resistedSimSeconds: nonNegative })),
-  habituated: arr(obj({ source: str({ nonEmpty: true }), soundedAt: finite })),
+  habituated: arr(obj({ source: str({ nonEmpty: true }), presentAt: finite })),
   lastNoiseId: nonNegativeInt,
   rng: tuple(safeInt, safeInt, safeInt, safeInt),
 });
@@ -928,6 +932,8 @@ const playerState = obj({
   handlingPausedForKnockout: bool,
   /** `LadderHoldState` (src/core/ladders.ts): on a ladder, or grabbed and not reached yet. */
   ladder: nullable(union(obj({ on: enumeration([true]) }), obj({ on: enumeration([false]), grabbedUid: positiveInt }))),
+  // The build and seat fitting the player sits in; see `src/core/vehicleSeat.ts`, `VehicleSeat`.
+  seat: nullable(obj({ vehicleId: positiveInt, fittingId: str({ id: true }) })),
 });
 const meleeAction = nullable(
   obj({
@@ -1050,7 +1056,6 @@ const powerState = obj({
       restartBlocked: bool,
     }),
   ),
-  links: arr(obj({ from: str({ nonEmpty: true }), to: str({ nonEmpty: true }), itemUid: positiveInt })),
 });
 
 const blockDamageSchema = obj({
@@ -1600,6 +1605,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
       progression: snapshot.character.progression,
       simulation: {
         time: snapshot.character.simulation.time,
+        enteredAt: snapshot.character.simulation.enteredAt,
         scheduler: snapshot.character.simulation.scheduler,
         needs: snapshot.character.simulation.needs,
         body: snapshot.character.simulation.body,
@@ -1617,6 +1623,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
         nextDeadBodyId: savedInventory.nextDeadBodyId,
         deadBodies: savedInventory.deadBodies,
         deadBodyOrigins: savedInventory.deadBodyOrigins,
+        pendingPiles: savedInventory.pendingPiles,
         hands: savedInventory.hands,
         worn: savedInventory.worn,
         looted: savedInventory.looted,
@@ -2010,6 +2017,19 @@ function validateSnipingAcquisition(snapshot: SaveSnapshot): void {
   }
 }
 
+/** The seat the player sits in is a fitting of a build the save holds. */
+function validateSeatReference(snapshot: SaveSnapshot): void {
+  const { seat } = snapshot.character.player;
+  if (
+    seat &&
+    !snapshot.world.vehicles.instances.some(
+      ({ id, vehicle }) => id === seat.vehicleId && vehicle.fittings.some((fitting) => fitting.id === seat.fittingId),
+    )
+  ) {
+    throw new Error('Missing occupied seat');
+  }
+}
+
 function validateActionReferences(snapshot: SaveSnapshot): void {
   validateSnipingAcquisition(snapshot);
   const { job } = snapshot.character.longAction;
@@ -2046,6 +2066,7 @@ function validateActionReferences(snapshot: SaveSnapshot): void {
   if (snapshot.character.player.ladder?.on === false && !grabbedLadder(snapshot)) {
     throw new Error('Missing grabbed ladder');
   }
+  validateSeatReference(snapshot);
 }
 
 /** The entity a pending ladder grab names, when the save holds it; its content check makes it a ladder. */

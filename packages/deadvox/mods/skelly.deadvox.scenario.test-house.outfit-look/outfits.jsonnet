@@ -1,11 +1,7 @@
-local actors = (import '../skelly.deadvox.actors/enemies.jsonnet').actors;
-local shambler = [actor for actor in actors if actor.id == 'shambler'][0];
-local horde = [actor for actor in actors if actor.id == 'medic_shambler'][0];
+local shambler = [actor for actor in (import '../skelly.deadvox.actors/enemies.jsonnet').actors if actor.id == 'shambler'][0];
+local passive = import 'tools/jsonnet/lib/passive-actor.libsonnet';
 {
-  actors: [
-    shambler + { agent:: null, capability: ['settlementWanderer'] },
-    horde + { capability: ['settlementHorde'] },
-  ],
+  actors: [passive.of(shambler, 'outfit_look_shambler')],
   actorOutfits: [
     { id: 'fixture_outfit_empty' },
     { id: 'fixture_outfit_medical', carried: { kind: 'fixed', items: [{ item: 'bandage', condition: 0.6 }] } },

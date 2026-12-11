@@ -22,6 +22,7 @@ import { expect, it } from 'vitest';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseRegistryWith, baseScreenText } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 import { capture, createRuntime, encodeFixture, formatVersion, formatWorldOptions } from './snapshotTestSupport.ts';
 import { AMOUNT, DURABILITY, PIECE, RECIPE, STOCK, worldRepairSources } from './worldRepairFixture.ts';
@@ -42,7 +43,13 @@ const make = (saved?: Saved) => {
     : new Inventory(registry, undefined, undefined, character);
   const sim = new Simulation({ seed: 1 });
   const position: [number, number, number] = [...ORIGIN];
-  const reach = bindReach({ inventory, position, blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position,
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   const hooks = craftActionHooks(inventory, character, reach, { feet: () => position, calendar: () => sim.calendar });
   sim.actions.craft = hooks;
   if (saved) {
@@ -339,6 +346,7 @@ const dispatch = (r: ReturnType<typeof make>, payload: ReplayActionPayload) => {
     work: (uid, operation) => r.commands.act(uid, operation),
     vehicleWork: unused,
     operateVehiclePart: unused,
+    enterSeat: unused,
     loadConsumable: unused,
     unloadConsumable: unused,
     toHands: unused,

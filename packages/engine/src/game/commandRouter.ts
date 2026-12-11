@@ -130,6 +130,11 @@ interface CommandRouterPresentation {
   /** Menus and reading take a press before gameplay. */
   modal: ModalPorts;
   debugCommand: (action: string, at: number) => boolean;
+  /**
+   * A debug tool that acts on a key's release takes it ahead of the body's refusal, as its press does; true when
+   * consumed.
+   */
+  debugRelease: (action: string) => boolean;
   /** The backquote hint and orbit gesture; true when it consumed the command. */
   hintCommand: (action: string, phase: InputCommand['phase'], at: number) => boolean;
   /**
@@ -1305,6 +1310,9 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     if (presentation.hintCommand(action, 'up', at)) {
       return;
     }
+    if (presentation.debugRelease(action)) {
+      return;
+    }
     if (ports.sim().body.actionRefusal) {
       liveGestures.cancelHeld();
       return;
@@ -1372,6 +1380,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       pour: (sourceUid, receiverUid) => survival.pour(sourceUid, receiverUid),
       charger: session.chargerControl,
       power: session.powerControl,
+      cable: session.cableControl,
       inventory,
       queue,
       quickbar,
@@ -1392,6 +1401,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       work: actOnWork,
       vehicleWork: (work, vehicleId, target, itemUid) => session.beginVehicleWork(work, vehicleId, target, itemUid),
       operateVehiclePart: session.operateVehiclePart,
+      enterSeat: (vehicleId, fittingId) => session.seat.enter(vehicleId, fittingId),
       fitAttachment: (firearmUid, slotId, attachmentUid) =>
         session.firearmAttachments.fit(firearmUid, slotId, attachmentUid),
       removeAttachment: (firearmUid, slotId) => session.firearmAttachments.remove(firearmUid, slotId),

@@ -39,11 +39,13 @@ const availableAt = (
     case 'actorCarry':
       return inventory.kitInReach(location);
     case 'buried':
+    case 'pendingPile':
     case 'vehicle':
     case 'slot':
     case 'work':
     case 'pieceWork':
     case 'housing':
+    case 'cable':
       return false;
     default: {
       const unhandled: never = location;

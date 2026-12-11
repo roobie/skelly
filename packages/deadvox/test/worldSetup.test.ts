@@ -1,7 +1,7 @@
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import type { ScenarioCitySite } from '@skelly/engine/internal/core/scenarioCity.ts';
 import { configFromUrl as readConfig } from '@skelly/engine/session';
-import { createWorldSetup, makeScale, playerStartFromWorld, siteForReviewMap } from '@skelly/engine/world';
+import { buildRunSite, createWorldSetup, makeScale, playerStartFromWorld } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { describe, expect, it } from 'vitest';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
@@ -41,7 +41,7 @@ it('builds authored rows unchanged by a debug profile, including a fixture named
   const layout = { ...makeAttemptLayout(), id: 'testHouse' };
   const registry = { ...original.content.registry, layouts: new Map([[layout.id, layout]]) };
   for (const debug of [false, true]) {
-    const site = siteForReviewMap({ ...original, site: layout.id, debug }, registry);
+    const site = buildRunSite({ ...original, site: layout.id, debug }, registry);
     expect(site).toBeInstanceOf(AuthoredSite);
     expect(site!.spawn).toEqual({ pos: layout.player.position, yaw: 0 });
   }
@@ -55,7 +55,7 @@ describe('selected start on a composed scenario', () => {
   );
   const { profile, registry } = composedFixture([near, far]);
   const original = configFromUrl(new URLSearchParams());
-  const build = (startId: string) => siteForReviewMap({ ...original, site: profile.id, startId }, registry);
+  const build = (startId: string) => buildRunSite({ ...original, site: profile.id, startId }, registry);
 
   it('places each selected start by its own row, not by the site default', () => {
     const [nearPlan, farPlan] = [near, far].map(({ id }) => (build(id) as ScenarioCitySite).plan);
@@ -71,9 +71,7 @@ describe('selected start on a composed scenario', () => {
     const elsewhere = fixtureStartRow(null, { id: 'fixture_elsewhere_start', site: 'testHouse' });
     const mixed = { ...registry, starts: new Map([...registry.starts, [elsewhere.id, elsewhere]]) };
     for (const startId of ['fixture_absent_start', elsewhere.id]) {
-      expect(() => siteForReviewMap({ ...original, site: profile.id, startId }, mixed)).toThrow(
-        'does not start on site',
-      );
+      expect(() => buildRunSite({ ...original, site: profile.id, startId }, mixed)).toThrow('does not start on site');
     }
   });
 });

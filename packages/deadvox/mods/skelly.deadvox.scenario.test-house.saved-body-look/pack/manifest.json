@@ -34,14 +34,6 @@
     {
       "entry": "inventory:player",
       "pack": "skelly.inventory"
-    },
-    {
-      "entry": "actors:shambler",
-      "pack": "skelly.deadvox.actors"
-    },
-    {
-      "entry": "actors:medic_shambler",
-      "pack": "skelly.deadvox.actors"
     }
   ],
   "product": false,

@@ -124,7 +124,7 @@ local recipes = [
 ];
 
 shape.colliding(breach.breaking(itemPolicy.itemPack({
-  items: [slot.part + { category: 'material' } for slot in slots],
+  items: [slot.part + { category: 'material', model: slot.part.id } for slot in slots],
   recipeCategories: [{ id: 'plant_parts', label: 'Plant parts', parent: 'supplies', order: 50 }],
   recipes: recipes,
   powerDevices: [{
@@ -165,7 +165,7 @@ shape.colliding(breach.breaking(itemPolicy.itemPack({
     power: {
       device: 'turbo_generator', fuelLitres: 0, enabled: true,
       // The panel covers the generator's face; each flag stands on its slot's anchor.
-      instruments: plant.switched(plant.look([0, 0.08, 0.29], [plant.flag(slot.id) for slot in slots])),
+      instruments: plant.gauged(plant.switched(plant.look([0, 0.08, 0.29], [plant.flag(slot.id) for slot in slots]))),
       requires: [
         { slot: slot.id, parts: [slot.part.id] }
         + (if std.objectHas(slot, 'minimum') then { minimum: slot.minimum } else {})

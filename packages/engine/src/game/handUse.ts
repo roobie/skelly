@@ -94,18 +94,25 @@ export function createHandUse(deps: HandUseDeps): HandUse {
   const interactionTargetAt = (origin: Vec3, direction: Vec3): InteractionTarget | undefined => {
     const session = deps.session();
     const s = deps.blockSize;
+    const maxDistance = reachTuning(registry).useReachMetres / s;
+    // The pick is bounded, so it asks only the builds whose bounds meet the box around its whole ray.
+    const length = Math.hypot(...direction);
+    const end = origin.map((value, axis) => value + (length === 0 ? 0 : (direction[axis]! / length) * maxDistance));
+    const corner = (pick: (a: number, b: number) => number) =>
+      origin.map((value, axis) => pick(value, end[axis]!) * s) as Vec3;
+    const { vehicleParts } = session;
     return pickInteractionTarget({
       inventory: deps.inventory(),
       entities: session.entities,
       origin,
       direction,
-      maxDistance: reachTuning(registry).useReachMetres / s,
+      maxDistance,
       blockSize: s,
       worldSeed: deps.pick.worldSeed,
       // Vehicles take part through their part boxes, so the cell queries leave them out.
       isSolid: deps.pick.isSolid,
       isOpaque: deps.pick.isOpaque,
-      vehicleParts: session.vehicleParts.all(),
+      vehicleParts: vehicleParts.near(corner(Math.min), corner(Math.max)).flatMap((id) => vehicleParts.partsOf(id)),
       throughLadders: session.ladderHold.on,
       // Piles lay out as drawn once their content's models load, never by load timing (`packages/deadvox/CONTROLS.md`, "Replay boundary").
       hasModel: (id) => registry.models.has(id),

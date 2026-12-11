@@ -37,7 +37,19 @@ const slottedTable = <K extends string>(slots: Readonly<Record<K, readonly strin
 /** Labels and messages the screens under `src/ui` draw. */
 const UiScreenTextSchema = strictObject({
   powerControl: slottedTable({ on: [], off: [] }),
+  /** A consumer's supply, by `packages/engine/src/core/sitePower.ts`, `ConsumerSupply`. */
+  consumerSupply: slottedTable({ powered: [], off: [], unwired: [], idle: [], overloaded: [], noSupply: [] }),
   housingFault: slottedTable({ absent: [], incompatible: [], insufficient: [], minimum: ['minimum'] }),
+  /** A powered piece's cables, by `packages/engine/src/core/sitePower.ts`, `CableView`, and their actions. */
+  cable: slottedTable({
+    to: ['piece'],
+    short: ['piece'],
+    paidOut: [],
+    loose: [],
+    payOut: ['item'],
+    connect: [],
+    takeUp: [],
+  }),
   charger: slottedTable({
     idle: [],
     running: [],
@@ -56,6 +68,10 @@ const UiScreenTextSchema = strictObject({
     inspect: ['key', 'part', 'vehicle'],
     /** A part that opens: a tap opens or shuts it with its own verb, a hold still inspects the vehicle. */
     operate: ['key', 'action', 'part', 'vehicle'],
+    /** A seat the player can get into: a tap inspects the vehicle, a hold gets in. */
+    seat: ['key', 'part', 'vehicle'],
+    /** Getting into the seat looked at, as the hold's choice. */
+    getIn: [],
     heading: ['vehicle', 'distance'],
     empty: ['site'],
     remove: [],
@@ -603,6 +619,7 @@ export const UiTuningSchema = strictObject({
     someoneOnIt: Name,
     holdsUp: Name,
     holdsItems: Name,
+    cabled: Name,
     barricaded: Name,
     reserved: Name,
     fallsOnPlayer: Name,

@@ -8,6 +8,7 @@ read_if:
   - you change scenario-owned starts, product defaults or the starting kit, including the automatic debug kit
   - you change how a start grants abilities or pools, or how a `starts` patch adds rows to another pack's start
   - you change admission or ordinary inventory placement of authored starts
+  - you switch placed pieces on from a start, or change how `switchedOn` is checked or applied
   - you change how the camera or other view state is written back to the URL
   - you write a browser test or CI script that opens the game with a prepared URL
   - you change how the bench reads its run parameters or sets up its world
@@ -48,6 +49,13 @@ Validation and application have separate responsibilities:
 - **Playable-stack validation** checks each start's recipe, kit and skill roots separately so another start cannot conceal missing knowledge. World sources remain stack-wide: static type reachability is not proof that every recipe can be completed within each individual site. A lower-layer stack without starts needs no playable-world closure. See `packages/engine/src/core/reachability.ts`, `checkStartReachability`, and `src/cli/validate.ts`, `validate`.
 - **New game** must use ordinary inventory placement and fitting so content cannot bypass pocket size or slot certification. A refusal stops startup with source and entry attribution instead of silently dropping the item. See `packages/engine/src/core/startState.ts`, `applyStartState`; progression remains character-owned through `packages/engine/src/core/character.ts`, `initializeProgression`.
 
+A start switches placed pieces on with `switchedOn`, naming each by its furniture and origin cell, the identity site
+power keys a device by. It throws each piece's own switch, the one the player works, so a look that needs a running
+generator gets the state play would give rather than power state written by hand. A piece must stand in one of its
+layout's literal templates, because an assembly's pieces vary with the run's seed. Admission refuses a piece without
+a switch, and a name where no such piece stands. See `packages/engine/src/core/startIssues.ts`,
+`switchedOnIssues`, and `packages/engine/src/game/session.ts`, `throwSwitch`.
+
 Callers must identify a fresh game explicitly. Continue and replay restore the saved world and must not reapply kit, wounds, progression or magic grants, including advancing the item allocator or refilling a pool. See `packages/engine/src/core/startState.ts`, `applyStartState`.
 
 ## Demo mods and URL loading
@@ -70,7 +78,7 @@ The mods screen consumes the same admission rule and refusal text, leaving Start
 
 `start-mod` names the run's starting point and gear. Its value is a mod id or inline mod JSON, told apart by the first non-space character; see `packages/engine/src/game/bundledMods.ts`, `startModFromUrl`. The inline form keeps a test's or link's start config with its owner, so a fixture is one row its test can read, not one parameter per setting or a row authored somewhere else. The id form names a committed mod. One parameter takes both forms, so a link cannot name its start two ways, and a refusal names the form it read. A link cannot repeat `start-mod` or pair it with the mods panel; see `src/pageUrl.ts`, `readPageUrl`.
 
-Inline data goes through the same intake as a player's mod, with its admission, diagnostics and byte limit, and the save identity records it as an intake-admitted mod hashed from its data, so a world resumes only with the same data. An id loads like a `?mods=` entry. The start mod loads after the `?mods=` list and must supply exactly one start row, its own or one reached through an explicit dependency; depending on the entry pack alone must not select a start, because that dependency brings the common base stack every page loads, not an explicit choice of starting point. Any other count stops startup with a visible error. See `packages/engine/src/game/bundledMods.ts`, `selectBundledMods`. Browser stages and tools build inline start mods with `test/browser/gameUrl.mjs`, `inlineStartMod`; product links with `src/product/page.ts`, `linkStartMod`; and the launcher with `site/launcher.js`, `launcherStartMod`.
+Inline data goes through the same intake as a player's mod, with its admission, diagnostics and byte limit, and the save identity records it as an intake-admitted mod hashed from its data, so a world resumes only with the same data. An id loads like a `?mods=` entry. The start mod loads after the `?mods=` list and must supply exactly one start row, its own or one reached through an explicit dependency; depending on the entry pack alone must not select a start, because that dependency brings the common base stack every page loads, not an explicit choice of starting point. Any other count stops startup with a visible error. See `packages/engine/src/game/bundledMods.ts`, `selectBundledMods`. Browser stages and tools build inline start mods with `test/browser/gameUrl.mjs`, `inlineStartMod`; product links with `src/product/page.ts`, `linkStartMod`; and the launcher pages with `site/deadvoxLink.js`, `launcherStartMod`.
 
 The start mod selects its row; otherwise the admitted stack supplies the default. A link whose selection is unavailable stays at startup rather than opening another run. Competing default setters require declared dependency overrides, not a winner chosen by URL order; see `docs/decisions/0007-typed-field-patches.md`, "Decision". The game reads a link selection through `packages/engine/src/game/config.ts`, `startConfigFromUrl`; the bench shares its selection rule through `packages/engine/src/game/startSelection.ts`, `runStartId`.
 
@@ -111,7 +119,7 @@ Settings without a home are not supported. One that is needed comes back as a mo
 
 **Bench mode:** `bench` is a harness switch and picks which bench runs; everything else the bench reads follows the same homes as the game, through the same reader and the same refusal of unknown parameters.
 
-- Its world, storeys, density and time of day are its start row's, chosen as the game chooses it; see `docs/url-mods.md`, "Start mod", and `src/bench/run.ts`, `benchStartConfig`. The game's and the launcher's benchmark links carry their own start mod, so a rerun measures the scene earlier results measured whatever the product default start becomes; see `src/bench/run.ts`, `BENCH_WORKLOADS`, and `site/launcher.js`, `startSite`. A bare `?bench=` link takes the shared start order.
+- Its world, storeys, density and time of day are its start row's, chosen as the game chooses it; see `docs/url-mods.md`, "Start mod", and `src/bench/run.ts`, `benchStartConfig`. The game's and the launcher's benchmark links carry their own start mod, so a rerun measures the scene earlier results measured whatever the product default start becomes; see `src/bench/run.ts`, `BENCH_WORKLOADS`, and `site/deadvoxLink.js`, `startSite`. A bare `?bench=` link takes the shared start order.
 - Its run settings are hash keys: the plan, the run index, quick mode, the shambler counts of either bench and the post-processing switch, with the seed as the hash seed override. A key the game already has keeps its one meaning, so the bench reuses `post`, `debug` and `actors`. Slope cost has its own key, not the game's `ramps`: one setting cannot say off and on, and a cost is the difference between two runs of one world on one machine in one sitting; see `src/bench/plan.ts`, `rampCostPlan`. The game's slope-cost link carries the world benchmark's start mod, since levelled ground has no rise to ease; see `src/bench/run.ts`, `rampCostHref`.
 - A bench steps to its next run by changing only the run index in the hash and reloading, keeping the query, so each run loads the same world. See `src/bench/run.ts`, `loadNextRun`.
 
