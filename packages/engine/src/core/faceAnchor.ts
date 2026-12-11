@@ -114,6 +114,19 @@ const hasBodySurface = (definition: FurnitureDef): boolean =>
     (definition.stockAppearance && !definition.shape)
   );
 
+/**
+ * A mounted model's axes in the world: its +y out along the face normal and, on a wall, its +x level, so a charge sits
+ * the same way up on every side of a host. Drawing and picking both place a mounted model's bounds by these.
+ */
+export const mountedAxes = (normal: Vec3): readonly [Vec3, Vec3, Vec3] => {
+  const [x, y, z] = normal;
+  // Up crossed with the normal: level along the face, or undefined on a floor or ceiling.
+  const length = Math.hypot(z, x);
+  const level: Vec3 = length < 1e-3 ? [1, 0, 0] : [z / length, 0, -x / length];
+  const across: Vec3 = [level[1] * z - level[2] * y, level[2] * x - level[0] * z, level[0] * y - level[1] * x];
+  return [level, normal, across];
+};
+
 /** Resolves only surviving solid surfaces, using the same body boxes and leaf pose as drawing and picking. */
 export const facePosition = (
   anchor: FaceAnchor,

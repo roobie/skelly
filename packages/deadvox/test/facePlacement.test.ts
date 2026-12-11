@@ -4,7 +4,7 @@ import { pickFace } from '@skelly/engine/internal/core/facePicking.ts';
 import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
 import { createFacePlacement } from '@skelly/engine/internal/game/facePlacement.ts';
 import { isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
-import { Inventory } from '@skelly/engine/inventory';
+import { Inventory, mountedAxes } from '@skelly/engine/inventory';
 import { bindReach } from '@skelly/engine/sim';
 import type { Vec3 } from '@skelly/engine/world';
 import { PlacementPicking } from '@skelly/presentation/internal/presentation/placementPicking.ts';
@@ -20,13 +20,21 @@ const base = baseRegistry();
 const id = 'fixture_placement_charge';
 const shapeId = 'fixture_placement_shape';
 const grenade = base.items.get('frag_grenade')!;
-const charge = [...base.items.values()].find((item) => item.explosive?.blast.materialTargets === 'face-neighbours')!;
+const modelId = 'fixture_placement_model';
+/** Wider than any footprint cube, so only its drawn bounds can reach its edges. */
+const MODEL_HALF_WIDTH_METRES = 0.4;
 const registry = {
   ...base,
+  models: new Map(base.models).set(modelId, {
+    ...base.models.get(grenade.model!)!,
+    id: modelId,
+    drawnBounds: { min: [-MODEL_HALF_WIDTH_METRES, 0, -0.05], max: [MODEL_HALF_WIDTH_METRES, 0.05, 0.05] },
+    anchors: { support: [0, 0, 0] },
+  }),
   items: new Map(base.items).set(id, {
     ...grenade,
     id,
-    model: charge.model,
+    model: modelId,
     explosive: {
       ...grenade.explosive!,
       blast: { ...grenade.explosive!.blast, materialTargets: 'face-neighbours' as const },
@@ -220,19 +228,25 @@ it('renders and picks an attachment at the live support, then releases its face 
   expect(after.position.distanceTo(before)).toBeGreaterThan(0);
   const support = inventory.resolveFace(leaf)!;
   expect(after.position.distanceTo(new Vector3(...support.point).multiplyScalar(0.5))).toBeLessThan(1e-8);
-  const target = pickInteractionTarget({
-    entities: inventory.entities,
-    inventory,
-    origin: support.point.map((value, axis) => value + support.normal[axis]! * 2) as Vec3,
-    direction: support.normal.map((value) => -value) as Vec3,
-    maxDistance: 5,
-    blockSize: 0.5,
-    isSolid: () => false,
-    isOpaque: () => false,
-    worldSeed: 1,
-    hasModel: () => true,
-  });
-  expect(target).toMatchObject({ kind: 'item', item });
+  const [level] = mountedAxes(support.normal);
+  const pickBeside = (metres: number) =>
+    pickInteractionTarget({
+      entities: inventory.entities,
+      inventory,
+      origin: support.point.map(
+        (value, axis) => value + support.normal[axis]! * 2 + (level[axis]! * metres) / 0.5,
+      ) as Vec3,
+      direction: support.normal.map((value) => -value) as Vec3,
+      maxDistance: 5,
+      blockSize: 0.5,
+      isSolid: () => false,
+      isOpaque: () => false,
+      worldSeed: 1,
+      hasModel: () => true,
+    });
+  expect(pickBeside(0)).toMatchObject({ kind: 'item', item });
+  // A visible edge offers the item, not its host behind it.
+  expect(pickBeside(MODEL_HALF_WIDTH_METRES * 0.9)).toMatchObject({ kind: 'item', item });
   expect(inventory.move(item, { kind: 'hand', side: 'right' }).ok).toBe(true);
   meshes.sync(inventory);
   expect(meshes.drawnModel(item.uid)).toBeUndefined();

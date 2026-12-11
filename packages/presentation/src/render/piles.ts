@@ -9,6 +9,7 @@ import {
   FLAT_FLOOR,
   type Inventory,
   type Item,
+  mountedAxes,
   PILE_BUNDLE_WIDTH,
   type PileFloor,
   type PileScatterPlacement,
@@ -29,7 +30,6 @@ import {
   MeshBasicMaterial,
   MeshLambertMaterial,
   Object3D,
-  Quaternion,
   Vector3,
 } from 'three';
 import { CASE_PLACEHOLDER_GEOMETRY, CASE_PLACEHOLDER_MATERIAL } from './caseVisual.ts';
@@ -77,22 +77,6 @@ const partUids = (item: Item): number[] => [
   item.uid,
   ...Object.values(item.slots ?? {}).flatMap((child) => (child ? partUids(child) : [])),
 ];
-
-const UP = new Vector3(0, 1, 0);
-
-/**
- * A mounted model's turn: its +y out along the face normal and, on a wall, its +x level, so a charge sits the same way
- * up on every side of a host.
- */
-const faceBasis = (normal: Vec3): Matrix4 => {
-  const out = new Vector3(...normal);
-  const level = new Vector3().crossVectors(UP, out);
-  if (level.lengthSq() < 1e-6) {
-    return new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(UP, out));
-  }
-  level.normalize();
-  return new Matrix4().makeBasis(level, out, new Vector3().crossVectors(level, out));
-};
 
 /** Everything a pile's drawn objects and lookups depend on besides the models loaded. */
 const pileSignature = (display: EffectivePileDisplay, looks: readonly (ItemLook | undefined)[]): string =>
@@ -408,7 +392,8 @@ export class PileMeshes {
     part.position.set(-backing[0], -backing[1], -backing[2]);
     const model = new Group().add(part);
     model.position.set(...(face.point.map((value) => value * this.blockSize) as Vec3));
-    model.quaternion.setFromRotationMatrix(faceBasis(face.normal));
+    const [level, out, across] = mountedAxes(face.normal).map((axis) => new Vector3(...axis));
+    model.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(level!, out!, across!));
     castsAndReceives(model);
     freezeMatrices(model);
     return model;
