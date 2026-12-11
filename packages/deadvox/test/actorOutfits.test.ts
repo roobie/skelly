@@ -462,7 +462,7 @@ describe('one actor outfit draw', () => {
     expect(resolved).toEqual([
       'fixture_outfit_empty',
       'fixture_outfit_tools',
-      'fixture_outfit_empty',
+      'fixture_outfit_area',
       'fixture_outfit_medical',
     ]);
     const horde = site.hordesIn!(toChunk(0), toChunk(30))[0]!;

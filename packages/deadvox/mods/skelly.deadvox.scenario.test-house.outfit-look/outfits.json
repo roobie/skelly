@@ -21,6 +21,18 @@
         "table": "fixture_outfit_tools"
       },
       "id": "fixture_outfit_tools"
+    },
+    {
+      "carried": {
+        "items": [
+          {
+            "condition": 1,
+            "item": "matches"
+          }
+        ],
+        "kind": "fixed"
+      },
+      "id": "fixture_outfit_area"
     }
   ],
   "actors": [
@@ -404,6 +416,15 @@
         }
       ],
       "id": "fixture_outfit_empty"
+    },
+    {
+      "entries": [
+        {
+          "outfit": "fixture_outfit_area",
+          "weight": 1
+        }
+      ],
+      "id": "fixture_outfit_area"
     },
     {
       "entries": [
