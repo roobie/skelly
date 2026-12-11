@@ -509,7 +509,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.village-shop-look/starts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/layouts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/layouts.json"
     },
     {
@@ -2197,7 +2197,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.work-sites/site-loot.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.json"
     },
     {

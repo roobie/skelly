@@ -49,29 +49,50 @@ A content module must be a pure function of the files it imports, so identical s
 identical outputs and a cached output can stand in for a cold compile.
 
 - Its default export is its output document. A module that needs build-specific settings
-  default-exports a function of explicit arguments, never reading the environment.
-- It reads no clock, randomness, environment, network or file system. At run time it
-  imports only other content modules, shared content libraries and JSON documents; a
-  type-only import, such as of the engine's types, is erased before it runs.
-- It uses only erasable TypeScript syntax, so Node can run it without a transpiler.
-- A content lint profile enforces the import and global restrictions, and a typecheck
-  program covers every content module and library. Both are delivered with the compile.
+  default-exports a function of explicit arguments, never reading the environment. The
+  compile passes arguments from the first source that needs them (#2536); until then it
+  refuses a function as an output.
+- It reads no clock, randomness, locale, environment, network or file system. At run time it
+  imports only other content modules, shared content libraries and JSON documents, each by
+  a relative path, so the closure holds every file that chose what an import reads; a
+  type-only import, such as of the engine's types, is erased before it runs. The compile
+  refuses any other run-time import. The content lint profile denies the globals that read
+  the outside world, and the evaluator makes them throw and fixes the time zone, so a read
+  the lint misses still fails the compile; see `tools/content/evaluate.mjs`, `RUNNABLE_ROOTS` and
+  `denyOutsideReads`, and `tools/lint/content-purity.grit`.
+- It uses only erasable TypeScript syntax, so Node can run it without a transpiler. One
+  typecheck program covers every content module and library under the repository's strict
+  options; see `tools/content/tsconfig.json`.
+- Its output is printed with object keys sorted, as Jsonnet prints them, so the bytes do not
+  depend on authoring order, and the compile refuses a value JSON cannot hold rather than
+  dropping it; see `tools/content/canonical.mjs`, `canonical`.
 - The compile records each module's import closure from Node's own module resolution, so
   no second resolver can disagree with the runtime about what a module read. That closure
   keys the compile cache, as the Jsonnet closure does in `docs/jsonnet.md`, "Compile cache".
-- A compiled output has one writer. A TypeScript module may import a Jsonnet source's
-  compiled JSON and the reverse, and the content compile orders the two compilers by those
-  imports.
+- A compiled output has one writer. The compile writes every Jsonnet output before it
+  evaluates TypeScript, so a TypeScript module may import a Jsonnet source's compiled JSON.
+  Every TypeScript module evaluates before any TypeScript output is written, so a module
+  imports another TypeScript source as a module, never its output, and a Jsonnet source that
+  imports a TypeScript output fails the compile. One pass per
+  language keeps the TypeScript evaluation in one process; ordering by imports in both
+  directions waits for a migration that needs it (#2536). See `tools/jsonnet/compile.mjs`,
+  `checkCompileOrder`.
 
 ## Migration
 
-Sources move one at a time, slowest first, because the game reads JSON and no consumer
-depends on which language wrote it. Each migration replaces its Jsonnet source in the same
-change and shows the new output equal to the old after sorting keys, since Jsonnet sorts
-object keys and TypeScript keeps insertion order. No source keeps a Jsonnet and a TypeScript
-copy, so no change has to keep two in step.
+Sources move one at a time, because the game reads JSON and no consumer depends on which
+language wrote it. A migration picks sources no open change is editing, so it never has to
+be merged into someone else's work in progress, and among those the slowest first. Each
+migration replaces its Jsonnet source in the same change, and the output it writes is
+byte-identical to the old. No source keeps a Jsonnet and a TypeScript copy.
 
-Until #2536 delivers the TypeScript compile, new content follows `docs/jsonnet.md`.
+A shared library is different. Neither language can import the other's code, and shared
+libraries tie most Jsonnet sources into one import graph, so a source cannot move until every
+library it reaches can. A library that a migrating source needs and Jsonnet sources still
+import therefore keeps both copies, as a registered pair, until its last Jsonnet importer moves.
+The pair test runs both copies on the same arguments and fails when their values differ, so
+neither changes without the other; it also fails once no Jsonnet source imports the Jsonnet
+copy, which is then deleted with its pair. See `test/content-library-pairs.test.mjs`, `PAIRS`.
 
 ## When
 

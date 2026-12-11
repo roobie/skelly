@@ -30,6 +30,8 @@
   // code, so the browser stages' program checks it.
   "exclude": [
     "tools/lit-check",
+    // TypeScript content libraries have their own program, `tools/content/tsconfig.json`.
+    "tools/content/lib",
     "tools/.build",
     "test/actors-deadvox-contract.test.mjs",
     "packages/deadvox/tools/building-sheet.mjs"
