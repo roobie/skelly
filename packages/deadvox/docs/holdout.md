@@ -184,7 +184,8 @@ The land has a road network, because roads are how a run's destinations read as 
 crosses the land and leaves it by two sides, a dirt road joins the home and each large site to it, and tracks run out to
 some of the small destinations. A large site's dirt road docks at a gate, since its gates are its ways in. The roads
 follow the land rather than cutting through it: each class keeps to a grade, the paved road's the gentlest, so a road
-climbs along a slope rather than up it, and on a slope the ground across the road is levelled into a shelf. Roads are
+climbs along a slope rather than up it, and on a slope the ground across the road is levelled into a shelf. Where two
+roads' shoulders meet, the ground between their shelves blends from one to the other, so it stays a walk. Roads are
 laid after the large sites and before the fill, so the destinations stand clear of them and the buildings near a road
 face it, and the tracks after the fill, so they reach buildings already standing; no road crosses a large site's plan,
 a building or water.
