@@ -52,13 +52,13 @@ identical outputs and a cached output can stand in for a cold compile.
   default-exports a function of explicit arguments, never reading the environment. The
   compile passes arguments from the first source that needs them (#2536); until then it
   refuses a function as an output.
-- It reads no clock, randomness, environment, network or file system. At run time it
+- It reads no clock, randomness, locale, environment, network or file system. At run time it
   imports only other content modules, shared content libraries and JSON documents, each by
   a relative path, so the closure holds every file that chose what an import reads; a
   type-only import, such as of the engine's types, is erased before it runs. The compile
   refuses any other run-time import. The content lint profile denies the globals that read
-  the outside world, and the evaluator makes them throw, so a read the lint misses still
-  fails the compile; see `tools/content/evaluate.mjs`, `RUNNABLE_ROOTS` and
+  the outside world, and the evaluator makes them throw and fixes the time zone, so a read
+  the lint misses still fails the compile; see `tools/content/evaluate.mjs`, `RUNNABLE_ROOTS` and
   `denyOutsideReads`, and `tools/lint/content-purity.grit`.
 - It uses only erasable TypeScript syntax, so Node can run it without a transpiler. One
   typecheck program covers every content module and library under the repository's strict

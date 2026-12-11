@@ -11,25 +11,29 @@ export function byCodePoint(a, b) {
 }
 
 /**
- * The value with object keys sorted. Throws on anything JSON cannot hold as written, rather than letting
- * `JSON.stringify` drop it or print it as null: an undefined field, a function, a non-finite number, or an object that
- * is not plain data.
+ * The value printed as JSON with object keys sorted. Throws on anything JSON cannot hold as written, rather than
+ * letting `JSON.stringify` drop it or print it as null: an undefined field or array hole, a function, a non-finite
+ * number, or an object that is not plain data. It prints each object itself, because a rebuilt object would enumerate
+ * integer-like keys first and in numeric order, putting "2" before "10".
  * @param {unknown} value
  * @param {string} path where the value sits in the document, for the error
- * @returns {unknown}
+ * @param {string} indent the indent of the line the value starts on
+ * @returns {string}
  */
-function canonical(value, path) {
+function canonical(value, path, indent) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') {
-    return value;
+    return JSON.stringify(value);
   }
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) {
       throw new Error(`${path} is ${value}, which JSON cannot hold`);
     }
-    return value;
+    return JSON.stringify(value);
   }
+  const inner = `${indent}  `;
   if (Array.isArray(value)) {
-    return value.map((item, index) => canonical(item, `${path}[${index}]`));
+    const items = Array.from(value, (item, index) => `${inner}${canonical(item, `${path}[${index}]`, inner)}`);
+    return items.length === 0 ? '[]' : `[\n${items.join(',\n')}\n${indent}]`;
   }
   if (typeof value === 'object') {
     const prototype = Object.getPrototypeOf(value);
@@ -37,11 +41,10 @@ function canonical(value, path) {
       throw new Error(`${path} is not a plain object`);
     }
     const record = /** @type {Record<string, unknown>} */ (value);
-    return Object.fromEntries(
-      Object.keys(record)
-        .sort(byCodePoint)
-        .map((key) => [key, canonical(record[key], `${path}.${key}`)]),
-    );
+    const fields = Object.keys(record)
+      .sort(byCodePoint)
+      .map((key) => `${inner}${JSON.stringify(key)}: ${canonical(record[key], `${path}.${key}`, inner)}`);
+    return fields.length === 0 ? '{}' : `{\n${fields.join(',\n')}\n${indent}}`;
   }
   throw new Error(`${path} is ${typeof value}, which JSON cannot hold`);
 }
@@ -51,5 +54,5 @@ function canonical(value, path) {
  * @param {unknown} document
  */
 export function documentText(document) {
-  return JSON.stringify(canonical(document, 'output'), null, 2);
+  return canonical(document, 'output', '');
 }

@@ -50,7 +50,16 @@ const edges = new Map();
 const refused = [];
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    const resolved = nextResolve(specifier, context);
+    /** @type {ReturnType<typeof nextResolve>} */
+    let resolved;
+    try {
+      resolved = nextResolve(specifier, context);
+    } catch (error) {
+      // An import that fails to resolve leaves no file in the closure, so a module that caught the failure would be
+      // reused after the file appeared.
+      refused.push(`${context.parentURL ?? 'the evaluator'} imports ${specifier}, which does not resolve`);
+      throw error;
+    }
     if (context.parentURL?.startsWith('file:')) {
       const importer = fileURLToPath(context.parentURL);
       const imported = resolved.url.startsWith('file:') ? fileURLToPath(resolved.url) : resolved.url;
@@ -67,10 +76,13 @@ registerHooks({
 });
 
 /**
- * Replaces the globals that read the clock, randomness, the environment or the network with ones that throw, so a read
- * the content lint misses still fails the compile instead of giving an output a cold compile might not repeat.
+ * Replaces the globals and methods that read the clock, randomness, the locale, the environment or the network with
+ * ones that throw, so a read the content lint misses still fails the compile instead of giving an output a cold compile
+ * might not repeat. A date built from explicit values still reads the time zone, so that is fixed to UTC.
  */
 function denyOutsideReads() {
+  // biome-ignore lint/style/noProcessEnv: Node reads the time zone from here, also when it changes while running.
+  process.env.TZ = 'UTC';
   /** @param {string} what */
   const deny = (what) => () => {
     throw new Error(
@@ -91,8 +103,29 @@ function denyOutsideReads() {
     },
   });
   Math.random = deny('randomness');
-  const outside = { crypto: 'randomness', performance: 'clock', process: 'environment', fetch: 'network' };
-  for (const [name, what] of Object.entries(outside)) {
+  const locale = deny('locale');
+  /** @type {[object, string[]][]} */
+  const localeMethods = [
+    [Date.prototype, ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString']],
+    [Number.prototype, ['toLocaleString']],
+    [BigInt.prototype, ['toLocaleString']],
+    [Array.prototype, ['toLocaleString']],
+    [String.prototype, ['localeCompare', 'toLocaleLowerCase', 'toLocaleUpperCase']],
+  ];
+  for (const [prototype, names] of localeMethods) {
+    for (const name of names) {
+      Object.defineProperty(prototype, name, { value: locale, configurable: true, writable: true });
+    }
+  }
+  /** @type {[string, string][]} */
+  const outside = [
+    ['crypto', 'randomness'],
+    ['performance', 'clock'],
+    ['Intl', 'locale'],
+    ['process', 'environment'],
+    ['fetch', 'network'],
+  ];
+  for (const [name, what] of outside) {
     Object.defineProperty(globalThis, name, { get: deny(what), configurable: true });
   }
 }
