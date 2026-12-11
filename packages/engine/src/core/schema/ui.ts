@@ -68,6 +68,10 @@ const UiScreenTextSchema = strictObject({
     inspect: ['key', 'part', 'vehicle'],
     /** A part that opens: a tap opens or shuts it with its own verb, a hold still inspects the vehicle. */
     operate: ['key', 'action', 'part', 'vehicle'],
+    /** A seat the player can get into: a tap inspects the vehicle, a hold gets in. */
+    seat: ['key', 'part', 'vehicle'],
+    /** Getting into the seat looked at, as the hold's choice. */
+    getIn: [],
     heading: ['vehicle', 'distance'],
     empty: ['site'],
     remove: [],
@@ -615,6 +619,7 @@ export const UiTuningSchema = strictObject({
     someoneOnIt: Name,
     holdsUp: Name,
     holdsItems: Name,
+    charged: Name,
     cabled: Name,
     barricaded: Name,
     reserved: Name,

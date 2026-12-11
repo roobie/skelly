@@ -456,6 +456,9 @@ export interface ActorSystemOptions {
   vehicleObstruction?: VehicleOccluders;
 }
 
+/** The player's body as a solid other bodies move against: none while it sits in a seat, or is not simulated. */
+const playerObstacles = (player: PlayerSense): Body[] => (player.body && !player.seated ? [player.body] : []);
+
 const FUSED_MASS_MEMBER_REGION = /^(member\.\d+)\./;
 
 const posedRegionsForActor = ({
@@ -1464,7 +1467,7 @@ export class ActorSystem {
       this.syncObstructionChanges();
     }
     const { blockSize, isSolid } = this.options;
-    const physics = { ...this.options.physics, obstacles: player.body ? [player.body] : [], shapeOf: this.shapeOf };
+    const physics = { ...this.options.physics, obstacles: playerObstacles(player), shapeOf: this.shapeOf };
     const scratch = this.tickScratch;
     scratch.dt = dt;
     scratch.time = time;
@@ -1740,7 +1743,7 @@ export class ActorSystem {
     // Nothing between the step and the wall probe changes solidity, so the probe reuses what the step found clear.
     const clear: ClearCells = new Map();
     if (!this.restsStill(actor)) {
-      const obstacles = player.body ? [player.body] : [];
+      const obstacles = playerObstacles(player);
       stepBody(actor.body, dt, isSolid, {
         ...this.options.physics,
         stepHeight: this.options.physics.stepHeight + CONTACT_SKIN * 2,
@@ -2001,17 +2004,18 @@ export class ActorSystem {
       dt,
       isSolid,
       blockSize,
-      obstacles: player.body ? [player.body] : [],
+      obstacles: playerObstacles(player),
       shapeOf,
       terrainShapeOf: this.options.physics.terrainShapeOf,
     });
-    if (!player.body) {
+    const [playerBody] = playerObstacles(player);
+    if (!playerBody) {
       return;
     }
     for (const [, actor] of entries) {
       if (!actor.incapacitated) {
         separateBodyPair({
-          first: player.body,
+          first: playerBody,
           second: actor.body,
           dt,
           isSolid,
@@ -2139,7 +2143,7 @@ export class ActorSystem {
       if (!actor.agent) {
         stepBody(actor.body, dt, isSolid, {
           ...this.options.physics,
-          obstacles: player.body ? [player.body] : [],
+          obstacles: playerObstacles(player),
           shapeOf: this.shapeOf,
         });
         this.resolveActorAttack();
@@ -2170,7 +2174,7 @@ export class ActorSystem {
       const damage = puddle.damagePerSimSecond * Math.min(dt, puddle.remainingSimSeconds);
       for (const region of ['leftLeg', 'rightLeg'] as const) {
         const id = `acid-puddle:${puddle.id}:${region}`;
-        if (player.body && feetInAcidPuddle(player.body, puddle, radius) && damage > 0) {
+        if (player.body && !player.seated && feetInAcidPuddle(player.body, puddle, radius) && damage > 0) {
           this.options.onPlayerExposure?.({
             id,
             rate: puddle.damagePerSimSecond / 2,

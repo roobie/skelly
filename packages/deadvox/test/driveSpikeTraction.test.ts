@@ -23,6 +23,7 @@ import { scale } from './snapshotTestSupport.ts';
 
 /** The test's own build, shifted by hand: the tyres bind its first gear, and the engine and the clutch its third. */
 const CAR: ProbedCar = {
+  blueprint: 'the hand-shifted test car',
   model: HAND_SHIFTED_CAR,
   placement: { position: [0, (GROUND_BLOCK + 1) * scale.blockSize, 0], yaw: 0 },
   liftMetres: LAP_LIFT_METRES,

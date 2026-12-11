@@ -32,6 +32,7 @@
             "magazine:strip": 135,
             "open-can": 90,
             "own": 0,
+            "place": 315,
             "sharpen": 45,
             "treat": 270
           },
@@ -42,6 +43,9 @@
             "rightArm": 60,
             "rightLeg": 135,
             "torso": 180
+          },
+          "vehicle": {
+            "get_in": 0
           }
         },
         "entryCap": 8,
@@ -162,6 +166,7 @@
         },
         "itemActions": {
           "openCan": "Open can",
+          "place": "Place",
           "stripRound": "Strip a round",
           "swing": "Swing",
           "use": "Use"
@@ -269,11 +274,13 @@
           "unpack": "Unpack {item}"
         },
         "vehicleParts": {
+          "doorShut": "The door's shut",
           "inTheWay": {
             "other": "Something's in the way",
             "player": "I'm in the way"
           },
-          "operate": "{action} the {part}"
+          "operate": "{action} the {part}",
+          "seated": "I'm already sitting"
         }
       },
       "audioVolumes": {
@@ -362,6 +369,7 @@
         "alreadyUnlocked": "It's already unlocked",
         "alreadyWearing": "I'm already wearing it",
         "alreadyWorking": "I'm already working on it",
+        "attachOne": "I'm holding several items together",
         "barDoorOpen": "I can't bar an open door",
         "barredOtherSide": "It's barred from the other side",
         "beamSpanDetail": "Gap at least {length} m. This beam spans {span} m.",
@@ -382,6 +390,7 @@
         "cablePluggedIn": "It's plugged in",
         "cableStartsHere": "The cable starts here",
         "cableTooShort": "The cable won't reach",
+        "cannotAttach": "There's nothing to fasten the {item} with",
         "cantBar": "I can't bar this door",
         "cantBoard": "That doesn't fit here",
         "cantDouse": "It can't be doused",
@@ -432,6 +441,7 @@
         "materialsChanged": "My materials have changed",
         "needsBothHands": "It needs both hands",
         "needsSling": "It needs a sling to go on my shoulder",
+        "noActivation": "There's nothing to activate on the {item}",
         "noCablePaidOut": "I'm not paying out a cable",
         "noConsumable": "There's no {item} in it",
         "noCurtain": "There's no curtain",
@@ -453,6 +463,7 @@
         "notPowered": "It takes no power",
         "notSearched": "I haven't searched it",
         "notTired": "I'm not tired",
+        "notWearable": "It isn't made to be worn",
         "notWindow": "It isn't a window",
         "nothingToCut": "I have nothing that will cut it",
         "nothingToFit": "I'm not holding anything it fits",
@@ -534,6 +545,7 @@
         "blocksLadder": "It would block the ladder",
         "cabled": "A cable's plugged into it",
         "carryInstead": "I can carry it instead",
+        "charged": "There's a charge on it",
         "coversHatch": "It would cover the hatch",
         "emptyHands": "I'm not carrying anything",
         "fallsOnOther": "What's on top would fall on someone",
@@ -1062,6 +1074,7 @@
         "vehicle": {
           "assembly": "Vehicle",
           "empty": "{site}: empty",
+          "getIn": "Get in",
           "heading": "{vehicle} · {distance} m",
           "inspect": "{key}: inspect the {part} ({vehicle})",
           "install": "Fit {part}",
@@ -1069,7 +1082,8 @@
           "noPart": "No part in reach fits",
           "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): inspect",
           "remove": "Remove",
-          "removing": "Removing {part}"
+          "removing": "Removing {part}",
+          "seat": "{key}: inspect the {part} ({vehicle}) · {key} (hold): get in"
         },
         "win": {
           "export": "Export attempt",

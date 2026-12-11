@@ -2,6 +2,7 @@
   "dependencies": [
     "skelly.basic-recipes",
     "skelly.building-blocks",
+    "skelly.deadvox.scenario.debug",
     "skelly.deadvox.scenario.test-house",
     "skelly.hand-tools",
     "skelly.light-sources",

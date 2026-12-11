@@ -53,12 +53,30 @@
           "item": "bandage"
         },
         {
-          "count": 18,
+          "count": 6,
           "destination": {
             "kind": "pile",
             "pos": [-20, 42, 32]
           },
-          "id": "placement_planks",
+          "id": "placement_planks_0",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-21, 42, 32]
+          },
+          "id": "placement_planks_1",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-22, 42, 32]
+          },
+          "id": "placement_planks_2",
           "item": "wooden_plank"
         },
         {

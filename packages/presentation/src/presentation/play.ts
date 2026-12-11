@@ -152,6 +152,7 @@ import {
   NOT_LOADED,
   OutwardSearch,
   panelFor,
+  pickFace,
   placementCells,
   playerStartFromWorld,
   raycast,
@@ -1037,12 +1038,26 @@ const startPlayWith = (
     heldRadialEntries(survival.availableItemActions(item), screenText.actionMenu.treat, actionMenuTuning.directions);
   const emoteMenuEntries = (): RadialAction[] =>
     emoteRadialEntries(router.emotes, screenText.emote, actionMenuTuning.directions);
+  /**
+   * A vehicle part's held actions besides its tap's: a driver's seat in reach offers getting in. Only the debug drive
+   * spike drives a seated player or gets them out until #2402, so a page without it offers no seat.
+   */
+  const vehicleMenuEntries = ({
+    vehicleId,
+    fittingId,
+    slot,
+  }: Extract<InteractionTarget, { kind: 'vehicle' }>): RadialAction[] =>
+    debugTools && slot === undefined && session.seat.offered(vehicleId, fittingId)
+      ? radialEntries([{ id: 'get_in', label: screenText.vehicle.getIn }], actionMenuTuning.directions.vehicle)
+      : [];
+  /** The part whose held actions the open vehicle menu offers. */
+  let vehicleMenuPart: Extract<InteractionTarget, { kind: 'vehicle' }> | undefined;
   const emotePress = new EmotePress({
     menu: actionMenu,
     entries: emoteMenuEntries,
     perform: (emote) => router.emotes.perform(emote),
   });
-  const openTarget = (source: 'furniture' | 'held'): number | undefined => {
+  const openTarget = (source: 'furniture' | 'held' | 'vehicle'): number | undefined => {
     const { opened } = actionMenu;
     return opened?.source === source ? opened.uid : undefined;
   };
@@ -1058,6 +1073,9 @@ const startPlayWith = (
     const item = openHeldItem();
     if (item) {
       return heldMenuEntries(item);
+    }
+    if (openTarget('vehicle') !== undefined) {
+      return vehicleMenuPart && vehicleMenuEntries(vehicleMenuPart);
     }
     const uid = openTarget('furniture');
     const entity = uid === undefined ? undefined : entities.byUid(uid);
@@ -1141,6 +1159,7 @@ const startPlayWith = (
       debugRelease: (action) => debugTools?.handleRelease(action) ?? false,
       hintCommand: (action, phase, at) => handleHintCommand(action, phase, at),
       pickingCommand: (action) => placementPicking.command(action),
+      pickHeldPlacement: (itemUid) => enterHeldPlacementPicking(itemUid),
     },
     active: () => worldLoading.ready && (Boolean(options.replay) || (input.locked && !input.menuPointer)),
     worldReady: () => worldLoading.ready,
@@ -1195,12 +1214,13 @@ const startPlayWith = (
       interact: {
         keyDown: (action, at) => {
           actionMenu.sync('furniture', undefined);
+          actionMenu.sync('vehicle', undefined);
           interactionPressTarget = interactionTargetAt();
           interactInput.keyDown(action, at);
         },
         keyUp: (action, at) => {
-          // The press that held the furniture menu open confirms what it points at on release.
-          const confirming = openTarget('furniture') !== undefined;
+          // The press that held the furniture or vehicle menu open confirms what it points at on release.
+          const confirming = openTarget('furniture') !== undefined || openTarget('vehicle') !== undefined;
           interactInput.keyUp(action, at);
           if (confirming) {
             interactionPressTarget = interactionTargetAt();
@@ -1977,6 +1997,7 @@ const startPlayWith = (
     roll: () => view.cameraRoll,
     actors: () => actorSystem,
     actorRenderer: actorMeshes,
+    seat: session.seat,
     vehicleMeshes: view.vehicles,
     vehicleAudio: {
       feed: (feeds) => {
@@ -2621,13 +2642,14 @@ const startPlayWith = (
   };
 
   /**
-   * A part that opens names its own verb for the tap and leaves inspection to the hold; any other part, and stowed
-   * kit, inspects.
+   * A part that opens names its own verb for the tap and leaves inspection to the hold; a seat the player can get into
+   * inspects on the tap and names getting in for the hold; any other part, and stowed kit, inspects.
    */
   const vehiclePartHint = (
     key: HintText,
-    { vehicleId, fittingId, slot }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    target: Extract<InteractionTarget, { kind: 'vehicle' }>,
   ): HintText | undefined => {
+    const { vehicleId, fittingId, slot } = target;
     const vehicle = session.vehicles.get(vehicleId);
     const name = vehicle && vehicleName(registry, vehicle);
     const part = partName(vehicleId, fittingId, slot);
@@ -2636,14 +2658,16 @@ const startPlayWith = (
       return undefined;
     }
     const verbs = slot === undefined ? fitted.opening?.verbs : undefined;
-    return verbs
-      ? fillHint(screenText.vehicle.operate, {
-          key,
-          action: (fitted.open ? verbs.close : verbs.open).toLowerCase(),
-          part,
-          vehicle: name,
-        })
-      : fillHint(screenText.vehicle.inspect, { key, part, vehicle: name });
+    if (verbs) {
+      return fillHint(screenText.vehicle.operate, {
+        key,
+        action: (fitted.open ? verbs.close : verbs.open).toLowerCase(),
+        part,
+        vehicle: name,
+      });
+    }
+    const seat = vehicleMenuEntries(target).length > 0;
+    return fillHint(seat ? screenText.vehicle.seat : screenText.vehicle.inspect, { key, part, vehicle: name });
   };
 
   type FurniturePart = Extract<InteractionTarget, { kind: 'furniture' }>['part'];
@@ -2775,19 +2799,36 @@ const startPlayWith = (
     openedVehicleId = vehicleId;
   }
 
+  /** What a choice from a vehicle part's held actions does. */
+  const vehicleChoicePayload = (
+    { vehicleId, fittingId }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    chosen: RadialAction | undefined,
+  ): ReplayActionPayload | undefined =>
+    chosen?.id === 'get_in' ? { kind: 'vehicle.seat', vehicleId, fittingId } : undefined;
+
   /**
-   * A tap opens or shuts a part that opens, as a building's door does; a hold, or a tap on any other part or on stowed
-   * kit, inspects, which is where kit is taken out.
+   * A tap opens or shuts a part that opens, as a building's door does; a hold offers the part's own held actions, such
+   * as getting into a seat, through the action menu. A hold on a part without them, or a tap on any other part or on
+   * stowed kit, inspects, which is where kit is taken out.
    */
   function vehiclePartPayload(
-    { vehicleId, fittingId, slot }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    target: Extract<InteractionTarget, { kind: 'vehicle' }>,
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined {
+    const { vehicleId, fittingId, slot } = target;
+    if (actionMenu.isOpen('vehicle', vehicleId) && vehicleMenuPart) {
+      return vehicleChoicePayload(vehicleMenuPart, actionMenu.confirm(vehicleMenuEntries(vehicleMenuPart)));
+    }
     if (mode === 'pocket' && slot === undefined && fittedOpening(inventory, vehicleId, fittingId)?.opening) {
       return { kind: 'vehicle.part', vehicleId, fittingId };
     }
-    openVehicle(vehicleId);
-    return undefined;
+    const held = mode === 'wield' ? vehicleMenuEntries(target) : [];
+    if (held.length === 0) {
+      openVehicle(vehicleId);
+      return undefined;
+    }
+    vehicleMenuPart = target;
+    return vehicleChoicePayload(target, actionMenu.open('vehicle', { uid: vehicleId }, held));
   }
 
   /** The opened vehicle's section; walking out of reach closes it. */
@@ -3038,7 +3079,7 @@ const startPlayWith = (
     | { recipe: RecipeDef; destination: WorldDestination; refusal: Refusal | undefined }
     | undefined => {
     const picking = placementPicking.current;
-    if (!picking) {
+    if (picking?.kind !== 'recipe') {
       return undefined;
     }
     const recipe = registry.recipes.get(picking.recipeId);
@@ -3061,13 +3102,74 @@ const startPlayWith = (
       return;
     }
     const admission = session.crafting.pickingAdmission(recipeId, chosenUid);
-    if (placementPicking.enter(recipeId, admission, chosenUid)) {
+    if (
+      placementPicking.enter({ kind: 'recipe', recipeId, ...(chosenUid === undefined ? {} : { chosenUid }) }, admission)
+    ) {
       closeInventoryScreen();
     }
   };
 
+  const heldPlacementPick = () => {
+    const active = placementPicking.current;
+    if (active?.kind !== 'item') {
+      return;
+    }
+    const item = inventory.itemByUid(active.itemUid);
+    if (!item) {
+      return;
+    }
+    const anchor = pickFace({
+      entities,
+      origin: eye(),
+      direction: lookDir(),
+      maxDistance: reachTuning(registry).useReachMetres / s,
+      blockSize: s,
+      isSolid: session.terrainSurfaceRayCells,
+      blockers: session.rayCells,
+    });
+    return { item, anchor, ...session.facePlacement.preview(item.uid, anchor) };
+  };
+  const enterHeldPlacementPicking = (itemUid: number): void => {
+    if (placementPicking.enter({ kind: 'item', itemUid }, session.facePlacement.admission(itemUid))) {
+      closeInventoryScreen();
+    }
+  };
+
+  const revalidatePlacementPicking = (): boolean => {
+    const active = placementPicking.current;
+    return (
+      active !== undefined &&
+      placementPicking.admit(
+        active.kind === 'recipe'
+          ? session.crafting.pickingAdmission(active.recipeId, active.chosenUid)
+          : session.facePlacement.admission(active.itemUid),
+      )
+    );
+  };
+
+  const confirmHeldPlacement = (held: NonNullable<ReturnType<typeof heldPlacementPick>>): void => {
+    if (held.refusal) {
+      showRefusal(held.refusal.reason, sim.time);
+      return;
+    }
+    const reason = router.dispatchScreenCommand({ kind: 'item.place', itemUid: held.item.uid, anchor: held.anchor! });
+    if (reason) {
+      showRefusal(reason, sim.time);
+      return;
+    }
+    placementPicking.end();
+  };
+
   /** Pins the picked spot and opens its review; a refused spot stays picked, with its reason. */
   const confirmPlacementPicking = (): void => {
+    if (!revalidatePlacementPicking()) {
+      return;
+    }
+    const held = heldPlacementPick();
+    if (held) {
+      confirmHeldPlacement(held);
+      return;
+    }
     const pick = placementPick();
     if (!pick) {
       return;
@@ -3202,14 +3304,11 @@ const startPlayWith = (
     visible: Readonly<HudOptionsState>,
     target: InteractionTarget | undefined,
     carry: ReturnType<typeof carryPreview>,
-  ): ReturnType<typeof placementPick> => {
+  ): ReturnType<typeof placementPick> | ReturnType<typeof heldPlacementPick> => {
     if (screen.isOpen || sim.dead || reading.isOpen) {
       placementPicking.end();
     }
-    const active = placementPicking.current;
-    if (active) {
-      placementPicking.admit(session.crafting.pickingAdmission(active.recipeId, active.chosenUid));
-    }
+    revalidatePlacementPicking();
     const pick = placementPick();
     if (pick) {
       markPlacement(pick, visible.interactionOutline);
@@ -3217,7 +3316,18 @@ const startPlayWith = (
       markOutline(target, carry, visible.interactionOutline);
     }
     drawPlacementGhost(pick);
-    return pick;
+    const held = heldPlacementPick();
+    if (held?.anchor) {
+      const position = inventory.resolveFace(held.anchor);
+      if (position) {
+        const center = position.point.map((value) => value * s) as Vec3;
+        view.placementGhost.update({
+          boxes: [{ center, size: [s / 4, s / 4, s / 4] }],
+          valid: held.refusal === undefined,
+        });
+      }
+    }
+    return held ?? pick;
   };
 
   /** Outlines the crosshair target, or, while carrying, where the piece would be set down. */
@@ -3280,6 +3390,17 @@ const startPlayWith = (
       conditionedName(screenText.interaction, conditionBand(registry, block.condition), block.name.toLowerCase(), true)
     );
   };
+  const placementHint = (
+    pick: NonNullable<ReturnType<typeof placementPick> | ReturnType<typeof heldPlacementPick>>,
+    key: HintText,
+  ): HintText => {
+    if (pick.refusal) {
+      return pick.refusal.reason;
+    }
+    return 'item' in pick
+      ? fillHint(lines.hints.setDown, { key, name: inventory.name(pick.item) })
+      : fillHint(lines.hints.buildHere, { key, name: repairTargetName(registry, pick.recipe) });
+  };
   const deadBodyHint = (id: number, key: ReturnType<typeof keyCap>): HintText | undefined => {
     const record = inventory.deadBodies.get(id);
     if (!record) {
@@ -3297,16 +3418,11 @@ const startPlayWith = (
   const interactionHintFor = (
     target: InteractionTarget | undefined,
     carry: ReturnType<typeof carryPreview>,
-    pick: ReturnType<typeof placementPick>,
+    pick: ReturnType<typeof placementPick> | ReturnType<typeof heldPlacementPick>,
   ): HintText | undefined => {
     const key = keyCap(inputBindings, 'world.interact');
     if (pick) {
-      return playPickingText(
-        pick.refusal?.reason ?? fillHint(lines.hints.buildHere, { key, name: repairTargetName(registry, pick.recipe) }),
-        screenText.interaction,
-        inputBindings,
-        placementPicking.canTurn,
-      );
+      return playPickingText(placementHint(pick, key), screenText.interaction, inputBindings, placementPicking.canTurn);
     }
     if (carry) {
       return playCarryText(
@@ -3347,7 +3463,7 @@ const startPlayWith = (
     seen: {
       target: InteractionTarget | undefined;
       carry: ReturnType<typeof carryPreview>;
-      pick: ReturnType<typeof placementPick>;
+      pick: ReturnType<typeof placementPick> | ReturnType<typeof heldPlacementPick>;
     },
   ) => {
     const { target, carry, pick } = seen;
@@ -3359,6 +3475,12 @@ const startPlayWith = (
       !carry &&
       (replayPlayer !== undefined || keyboardInput.held('world.interact'));
     actionMenu.sync('furniture', choosingFurniture ? target.entity.uid : undefined, sim.paused);
+    const choosingVehicle =
+      pick === undefined &&
+      target?.kind === 'vehicle' &&
+      !carry &&
+      (replayPlayer !== undefined || keyboardInput.held('world.interact'));
+    actionMenu.sync('vehicle', choosingVehicle ? target.vehicleId : undefined, sim.paused);
     syncHeldActionMenu(sim.paused);
     const interactionHint = interactionHintFor(target, carry, pick);
     drawActionMenu(visible.interaction && input.locked && !debugTools?.buildOn);

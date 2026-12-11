@@ -704,6 +704,16 @@ const checkItemLightModel = (item: ItemDef, registry: Registry, report: Report) 
   }
 };
 
+/** A charge placed on a face is drawn with its model's `support` anchor on the face point. */
+const checkItemFaceMount = (item: ItemDef, registry: Registry, report: Report) => {
+  if (
+    item.explosive?.blast.materialTargets === 'face-neighbours' &&
+    (item.model === undefined || !registry.models.get(item.model)?.anchors?.support)
+  ) {
+    report('items', item.id, '.model', 'a face-mounted charge needs a model with a support anchor');
+  }
+};
+
 const checkItemHeldDisplay = (item: ItemDef, registry: Registry, report: Report) => {
   if (item.heldDisplay === undefined) {
     return;
@@ -1327,6 +1337,13 @@ const checkModelPieces = (registry: Registry, report: Report): void => {
 };
 
 const checkStockpileStack = (item: ItemDef, report: Report): void => {
+  if (item.vessel || item.explosive) {
+    for (const field of ['stack', 'stockpileStack'] as const) {
+      if (item[field] !== undefined) {
+        report('items', item.id, `.${field}`, 'per-instance liquid or explosive state cannot stack');
+      }
+    }
+  }
   if (item.stockpileStack !== undefined && item.stack !== undefined && item.stockpileStack < item.stack) {
     report('items', item.id, '.stockpileStack', 'a stockpile stack cannot be smaller than the carried stack');
   }
@@ -1342,9 +1359,6 @@ const checkVessel = (item: ItemDef, registry: Registry, report: Report): void =>
   const { vessel } = item;
   if (!vessel) {
     return;
-  }
-  if (item.stack !== undefined) {
-    report('items', item.id, '.stack', 'liquid vessels cannot stack');
   }
   if (
     item.consumable ||
@@ -1420,6 +1434,7 @@ const checkItems = (registry: Registry, report: Report) => {
     checkItemConsumable(item, registry, report);
     checkItemLight(item, hasIgniter, registry, report);
     checkItemLightModel(item, registry, report);
+    checkItemFaceMount(item, registry, report);
     checkItemHeldDisplay(item, registry, report);
     checkItemFirearm(item, registry, report);
     checkMeleeModel(item, registry, report);

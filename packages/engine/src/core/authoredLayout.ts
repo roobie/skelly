@@ -35,6 +35,35 @@ export type LayoutPoint = readonly [number, number];
 const insideLayout = (bounds: Rect, [x, z]: LayoutPoint, inset = 0): boolean =>
   x >= bounds.x0 + inset && z >= bounds.z0 + inset && x <= bounds.x1 - inset && z <= bounds.z1 - inset;
 
+/** How far, in metres, a head-on end's last run may stray along the edge it meets. */
+const HEAD_ON_TOLERANCE = 1e-6;
+
+/**
+ * Whether a track's point is an end where the road leaves the land: it lies on a side of the bounds, a half-width
+ * clear of the sides across it, and its last run leaves straight inward. The road then keeps its full width on the
+ * land up to the edge, and only its end's rounded cap lies past it, off the land; a slanted end would cut its width
+ * across the edge. Every other point keeps its half-width inside the bounds.
+ */
+const endsHeadOn = (
+  bounds: Rect,
+  { points, width }: { points: readonly LayoutPoint[]; width: number },
+  index: number,
+): boolean => {
+  const last = points.length - 1;
+  if (points.length < 2 || (index !== 0 && index !== last)) {
+    return false;
+  }
+  const [x, z] = points[index]!;
+  const [nx, nz] = points[index === 0 ? 1 : last - 1]!;
+  const half = width / 2;
+  const acrossX = z >= bounds.z0 + half && z <= bounds.z1 - half && Math.abs(nz - z) <= HEAD_ON_TOLERANCE;
+  const acrossZ = x >= bounds.x0 + half && x <= bounds.x1 - half && Math.abs(nx - x) <= HEAD_ON_TOLERANCE;
+  return (
+    (acrossX && ((x === bounds.x0 && nx > x) || (x === bounds.x1 && nx < x))) ||
+    (acrossZ && ((z === bounds.z0 && nz > z) || (z === bounds.z1 && nz < z)))
+  );
+};
+
 /** Maximum intentional levelling of the raw profile at any half-metre footprint cell. */
 export const FOUNDATION_TOLERANCE = 1;
 /** A site's raw terrain profile in metres, before lots level it. */
@@ -585,7 +614,9 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
   issues.push(...waterIssues(layout, footprints, standing, check));
   layout.tracks.forEach((track, i) => {
     track.points.forEach((p, j) => {
-      check(p, `.tracks[${i}].points[${j}]`, track.width / 2);
+      if (!endsHeadOn(layout.bounds, track, j)) {
+        check(p, `.tracks[${i}].points[${j}]`, track.width / 2);
+      }
     });
     if (!registry.blockIds.has(track.surface)) {
       issues.push([`.tracks[${i}].surface`, `no block "${track.surface}"`]);

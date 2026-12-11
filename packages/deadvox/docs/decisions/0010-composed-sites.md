@@ -244,7 +244,10 @@ road after it hang on it. A target no road can reach is recorded unjoined, with 
 because the destination still stands and can be walked to; the map's seed sweep counts a seed that leaves a named ask
 off the network as disconnected, a failure of the site's design, and only flags one that leaves a fill cell off it.
 An exit anchor stands on its through road where the road leaves the bounds, so a wave arrives by the road; each
-further attempt steps inward along the road. An anchor that no attempt resolves throws, as any unresolved anchor does,
+further attempt steps inward along the road. So the through road's ends lie on the bounds, and layout validation
+admits a track end there when the road meets the edge head-on, keeping its full width on the land up to the edge;
+every other track point keeps half its width inside, as a slanted end would cut its width across the edge. See
+`packages/engine/src/core/authoredLayout.ts`, `endsHeadOn`. An anchor that no attempt resolves throws, as any unresolved anchor does,
 since validation guarantees its road and the land gives it room. See `packages/engine/src/core/composeLayout.ts`,
 `composedSiteIssues` and `anchorColumns`.
 

@@ -9,6 +9,7 @@ export interface SimulationWorld
   extends TerrainRead,
     Pick<
       World,
+      | 'beforeReplaceBlock'
       | 'blockDamage'
       | 'fire'
       | 'rubble'
@@ -37,6 +38,13 @@ export class SimulationTerrain implements SimulationWorld {
 
   get version(): number {
     return this.state.version + this.publicationVersion;
+  }
+
+  get beforeReplaceBlock(): World['beforeReplaceBlock'] {
+    return this.state.beforeReplaceBlock;
+  }
+  set beforeReplaceBlock(callback: World['beforeReplaceBlock']) {
+    this.state.beforeReplaceBlock = callback;
   }
 
   get fire(): World['fire'] {

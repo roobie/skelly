@@ -632,6 +632,7 @@ describe('snapshot state components', () => {
       queue: restored.handling,
       feet: () => restored.player.body.pos.map(Math.floor) as import('@skelly/engine/internal/core/coords.ts').Vec3,
       survival: restored.survival,
+      activateHeld: (subject) => restored.survival.activateHeld(subject),
       notice: () => undefined,
     });
     expect(restored.inventory.quickbarOrigin(held)).toEqual(source);

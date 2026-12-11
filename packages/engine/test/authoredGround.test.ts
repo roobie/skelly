@@ -73,10 +73,68 @@ describe('the ground under a road on a hillside', () => {
     }
   });
 
+  it('levels a road climbing the flank the same with a vertex midway along it', () => {
+    const climbing = (points: [number, number][]) =>
+      createAuthoredGround(data([{ points, width: WIDTH, surface: undefined }]));
+    const whole = climbing([
+      [40, 100],
+      [95, 100],
+    ]);
+    const split = climbing([
+      [40, 100],
+      [65, 100],
+      [95, 100],
+    ]);
+    const differ: string[] = [];
+    for (let x = 55; x <= 75; x += BLOCK) {
+      for (let offset = -(WIDTH / 2 + SHOULDER); offset <= WIDTH / 2 + SHOULDER; offset += BLOCK) {
+        const column: [number, number] = [Math.floor(x / BLOCK), Math.floor((100 + offset) / BLOCK)];
+        if (heightOf(split, column) !== heightOf(whole, column)) {
+          differ.push(`${x},${offset}`);
+        }
+      }
+    }
+    expect(differ).toEqual([]);
+  });
+
   it('meets the hillside again past the shoulder', () => {
     for (const offset of [-(WIDTH / 2 + SHOULDER + 1), WIDTH / 2 + SHOULDER + 1]) {
       expect(heightOf(levelled, cell(offset))).toBe(heightOf(bare, cell(offset)));
     }
+  });
+});
+
+describe('two roads whose shoulders meet on a hillside', () => {
+  // A track forks off the road and climbs away up the flank, so near the fork each column lies within both shoulders,
+  // below one road's shelf and above the other's.
+  const fork = createAuthoredGround(
+    data([
+      road,
+      {
+        points: [
+          [ROAD_X, 100],
+          [ROAD_X + 20, 160],
+        ],
+        width: 2.5,
+        surface: undefined,
+      },
+    ]),
+  );
+
+  it('leaves no step past a block between neighbouring columns', () => {
+    const [x0, x1] = [Math.floor((ROAD_X - 12) / BLOCK), Math.floor((ROAD_X + 30) / BLOCK)];
+    const [z0, z1] = [Math.floor(90 / BLOCK), Math.floor(170 / BLOCK)];
+    const steep: string[] = [];
+    for (let x = x0; x < x1; x++) {
+      for (let z = z0; z < z1; z++) {
+        const here = fork.height(x, z, 0);
+        const step = Math.max(Math.abs(fork.height(x + 1, z, 0) - here), Math.abs(fork.height(x, z + 1, 0) - here));
+        if (step > 1) {
+          steep.push(`${x},${z} steps ${step} blocks`);
+        }
+      }
+    }
+    expect(steep).toEqual([]);
   });
 });
 

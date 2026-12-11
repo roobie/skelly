@@ -40,7 +40,8 @@ local core = import 'ui-core-text.libsonnet';
       directions: {
         furniture: { push: 0, drag: 180, lift: 225, lift_bar: 45, repair: 90, continue: 135, take_apart: 270, board_up: 315 },
         cell: { cut: 45, repair: 90, take_apart: 270 },
-        held: { own: 0, sharpen: 45, 'open-can': 90, 'magazine:strip': 135, 'consumable:unload': 180, 'continue-work': 225, treat: 270 },
+        vehicle: { get_in: 0 },
+        held: { own: 0, sharpen: 45, 'open-can': 90, 'magazine:strip': 135, 'consumable:unload': 180, 'continue-work': 225, treat: 270, place: 315 },
         emote: { gun: 0 },
         gun: { 'press-check': 0, 'shut-cover': 90 },
         treat: { head: 0, rightArm: 60, rightLeg: 135, torso: 180, leftLeg: 225, leftArm: 300 },
@@ -62,6 +63,7 @@ local core = import 'ui-core-text.libsonnet';
       someoneOnIt: "Someone's standing on it",
       holdsUp: "Something's resting on it",
       holdsItems: "There's still something in it",
+      charged: "There's a charge on it",
       cabled: "A cable's plugged into it",
       barricaded: "Something's in the doorway",
       reserved: core.coreMessages.placementReserved,

@@ -77,12 +77,21 @@
           "item": "hand_saw"
         },
         {
-          "count": 8,
+          "count": 4,
           "destination": {
             "kind": "pile",
-            "pos": [-18, 42, 37]
+            "pos": [-17, 42, 37]
           },
           "id": "planks",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 4,
+          "destination": {
+            "kind": "pile",
+            "pos": [-16, 42, 37]
+          },
+          "id": "planks_spare",
           "item": "wooden_plank"
         },
         {

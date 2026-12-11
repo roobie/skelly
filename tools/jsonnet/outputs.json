@@ -969,10 +969,6 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.playtest/ladders.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.playtest/layouts-playtest.jsonnet",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.playtest/layouts-playtest.json"
-    },
-    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.playtest/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.playtest/pack/manifest.json"
     },
@@ -1059,6 +1055,22 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.rural-substation/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.rural-substation/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/templates.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.stairs/layouts-stairs.jsonnet",
@@ -1167,6 +1179,22 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.blast-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.blast-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/items.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/items.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.build-kit-look/layouts.jsonnet",
@@ -2461,6 +2489,10 @@
       "output": "packages/mods/skelly.day-cycle/pack/manifest.json"
     },
     {
+      "source": "packages/mods/skelly.electric-power/assets/manifest.jsonnet",
+      "output": "packages/mods/skelly.electric-power/assets/manifest.json"
+    },
+    {
       "source": "packages/mods/skelly.electric-power/electric-power-furniture.jsonnet",
       "output": "packages/mods/skelly.electric-power/electric-power-furniture.json"
     },
@@ -2471,6 +2503,10 @@
     {
       "source": "packages/mods/skelly.electric-power/electric-power-sounds.jsonnet",
       "output": "packages/mods/skelly.electric-power/electric-power-sounds.json"
+    },
+    {
+      "source": "packages/mods/skelly.electric-power/models-electric-power.jsonnet",
+      "output": "packages/mods/skelly.electric-power/models-electric-power.json"
     },
     {
       "source": "packages/mods/skelly.electric-power/pack/manifest.jsonnet",

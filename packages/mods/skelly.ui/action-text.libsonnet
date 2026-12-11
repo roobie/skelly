@@ -50,6 +50,8 @@
   vehicleParts: {
     operate: '{action} the {part}',
     inTheWay: { player: "I'm in the way", other: "Something's in the way" },
+    doorShut: "The door's shut",
+    seated: "I'm already sitting",
   },
   hints: {
     cancel: 'Cancel ({key})',
@@ -177,6 +179,7 @@
     igniterDetail: 'Fuel for lighting a light held in the other hand',
   },
   itemActions: {
+    place: 'Place',
     stripRound: 'Strip a round',
     swing: 'Swing',
     use: 'Use',

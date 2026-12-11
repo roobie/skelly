@@ -9,7 +9,9 @@ import { Positive } from './schema/primitives.ts';
 export const ACTION_MENU_ACTIONS = {
   furniture: ['push', 'drag', 'lift', 'lift_bar', 'repair', 'continue', 'take_apart', 'board_up'],
   cell: ['cut', 'repair', 'take_apart'],
-  held: ['own', 'sharpen', 'open-can', 'magazine:strip', 'consumable:unload', 'continue-work', 'treat'],
+  /** A vehicle part's held actions, besides the tap's: a seat's is getting in. */
+  vehicle: ['get_in'],
+  held: ['own', 'sharpen', 'open-can', 'magazine:strip', 'consumable:unload', 'continue-work', 'treat', 'place'],
   /** The emote ring's modes, each opening a child ring of the emotes content places under it. */
   emote: ['gun'],
 } as const;
@@ -43,6 +45,7 @@ export const ActionMenuTuningSchema = strictObject({
   directions: strictObject({
     furniture: directionsFor(ACTION_MENU_ACTIONS.furniture),
     cell: directionsFor(ACTION_MENU_ACTIONS.cell),
+    vehicle: directionsFor(ACTION_MENU_ACTIONS.vehicle),
     held: directionsFor(ACTION_MENU_ACTIONS.held),
     /** The emote ring's modes: one left out is never offered. */
     emote: partial(directionsFor(ACTION_MENU_ACTIONS.emote)),

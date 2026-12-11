@@ -328,6 +328,7 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
     quickbar,
     vehicleWork: () => undefined,
     operateVehiclePart: () => undefined,
+    enterSeat: () => undefined,
     craftTakeApartCell: () => undefined,
     cutCell: () => undefined,
     search: (uid) => {
@@ -1604,6 +1605,7 @@ describe('inventory screen Lit rendering', () => {
         removeAttachment: (uid, targetSlot) => handling.remove(uid, targetSlot),
         vehicleWork: () => undefined,
         operateVehiclePart: () => undefined,
+        enterSeat: () => undefined,
         loadConsumable: () => undefined,
         unloadConsumable: () => undefined,
         toHands: () => undefined,

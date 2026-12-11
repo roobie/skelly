@@ -149,6 +149,7 @@ const applyCommand = (
     quickbar: runtime.quickbar,
     vehicleWork: runtime.session.beginVehicleWork,
     operateVehiclePart: runtime.session.operateVehiclePart,
+    enterSeat: runtime.session.seat.enter,
     craftTakeApartCell: () => undefined,
     cutCell: (cell) => runtime.session.cutCell(cell),
     search: (uid) => {
@@ -753,6 +754,11 @@ describe('input replay', () => {
       'inventory.inspect': { kind: 'inventory.inspect', itemUid: 1 },
       'inventory.activate': { kind: 'inventory.activate', itemUid: 1 },
       'hand.action': { kind: 'hand.action', itemUid: 1, actionId: 'fixture' },
+      'item.place': {
+        kind: 'item.place',
+        itemUid: 1,
+        anchor: { kind: 'cell', cell: [0, 0, 0], point: [0.5, 0.5, 0], normal: [0, 0, -1] },
+      },
       'inventory.wield-or-pocket': { kind: 'inventory.wield-or-pocket', itemUid: 1, feet: [0, 0, 0] },
       'item.pickup': { kind: 'item.pickup', itemUid: 1, mode: 'pocket', feet: [0, 0, 0] },
       'furniture.interact': { kind: 'furniture.interact', entityUid: 1, alternatives: true },
@@ -786,6 +792,7 @@ describe('input replay', () => {
         supportedBy: [],
       },
       'vehicle.part': { kind: 'vehicle.part', vehicleId: 1, fittingId: 'fixture' },
+      'vehicle.seat': { kind: 'vehicle.seat', vehicleId: 1, fittingId: 'fixture' },
       'consumable.load': { kind: 'consumable.load', deviceUid: 1, consumableUid: 2 },
       'consumable.unload': { kind: 'consumable.unload', deviceUid: 1, target: { kind: 'hand', side: 'left' } },
       'craft.start': { kind: 'craft.start', recipeId: 'fixture' },

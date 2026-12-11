@@ -7,6 +7,6 @@ manifest(
   content=['layouts', 'starts'],
   dependencies=kit.dependencies([
     'skelly.deadvox.scenario.test-house', 'skelly.building-blocks', 'skelly.manufactured-blocks',
-    'skelly.natural-world',
+    'skelly.natural-world', 'skelly.deadvox.scenario.debug',
   ]),
 )
