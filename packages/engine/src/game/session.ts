@@ -207,7 +207,7 @@ import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
 import { seatedKitCells } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
-import { seatDoorOf } from '../core/vehicleSeat.ts';
+import { driverSeatOf, seatDoorOf } from '../core/vehicleSeat.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
 import { blowLandsOnPane, strikeWindowPane } from '../core/windowImpact.ts';
@@ -1023,6 +1023,9 @@ export const createSession = (options: SessionOptions) => {
     }
     return outcome;
   };
+  /** A seat is reached by itself, not by way of a nearer part of its build. */
+  const seatInReach = (vehicleId: number, fittingId: string): boolean =>
+    inventory.canReachVehicle(vehicleId, fittingId);
   const advanceStance = (dt: number): void => {
     stanceController.advance(dt, traps.holds(undefined) || ladderHold.on);
     playerStance = stanceController.settled;
@@ -4136,9 +4139,21 @@ export const createSession = (options: SessionOptions) => {
       },
       /** Seats the player in build `vehicleId`'s driver's seat, with no door to pass: the debug take. */
       sit: (vehicleId: number): SitOutcome => uprightIfSeated(playerSeat.sit(vehicleId, body)),
+      /**
+       * Whether seat `fittingId` of build `vehicleId` is offered to get into from where the player stands: the build's
+       * driver's seat, within the reach `enter` checks, so the offer and the action cannot disagree.
+       */
+      offered: (vehicleId: number, fittingId: string): boolean => {
+        const vehicle = inventory.vehicles.get(vehicleId);
+        return (
+          vehicle !== undefined &&
+          driverSeatOf(registry, vehicle)?.fittingId === fittingId &&
+          seatInReach(vehicleId, fittingId)
+        );
+      },
       /** Seats the player in seat `fittingId` of build `vehicleId` from where they stand; why not, when refused. */
       enter: (vehicleId: number, fittingId: string): string | undefined => {
-        if (!inventory.canReachVehicle(vehicleId, fittingId)) {
+        if (!seatInReach(vehicleId, fittingId)) {
           return text.common.tooFar;
         }
         const refusals: Record<Exclude<SitOutcome, 'seated'>, string> = {

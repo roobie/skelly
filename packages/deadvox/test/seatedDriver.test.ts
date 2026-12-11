@@ -418,7 +418,7 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: seat.fittingId });
   });
 
-  it('seats no player who reaches the build but not its seat', () => {
+  it('offers getting in, and seats a player, only within reach of the seat itself', () => {
     // The longest build with a door by its seat, entered from the end of it farthest from the seat.
     const blueprint = seatedBlueprints
       .filter(hasSeatDoor)
@@ -438,8 +438,16 @@ describe('a driver who takes the wheel and drives off', () => {
     f.run(SECONDS_TO_SWING * 60);
 
     expect(f.session.inventory.canReachVehicle(f.id), 'the build is in reach').toBe(true);
+    expect(f.session.seat.offered(f.id, seat.fittingId), 'offered from the far end').toBe(false);
     expect(f.session.seat.enter(f.id, seat.fittingId)).toBe(actionText(registry).common.tooFar);
     expect(f.session.seat.occupied).toBeUndefined();
+
+    const seatX = seatBox.max[0] - min[0] < max[0] - seatBox.min[0] ? min[0] - 0.5 : max[0] + 0.5;
+    const near = fixture(undefined, blueprint.id, [seatX, 1, seatZ]);
+    expect(near.session.operateVehiclePart(near.id, seatDoorOf(registry, vehicle, seat.fittingId)!)).toBeUndefined();
+    near.run(SECONDS_TO_SWING * 60);
+    expect(near.session.seat.offered(near.id, seat.fittingId), 'offered beside the seat').toBe(true);
+    expect(near.session.seat.enter(near.id, seat.fittingId)).toBeUndefined();
   });
 
   it('sits a crouched player upright, and keeps them so while seated', () => {

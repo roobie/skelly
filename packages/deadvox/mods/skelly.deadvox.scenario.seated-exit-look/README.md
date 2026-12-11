@@ -12,8 +12,9 @@ Everything below is the world-interaction key
 ("debug.drive-leave") at the wheel; both are F by default.
 
 - **Getting in.** You face the driver's door. Tap to open it, step into the doorway, aim at the
-  seat and hold: you sit at the wheel. The seat's prompt names getting in for the hold. From
-  where you start the seat is out of reach, so a hold there is refused as too far away.
+  seat and hold: you sit at the wheel. The seat's prompt names getting in for the hold only
+  while the seat is within reach. From where you start it is not, so the prompt offers no
+  getting in and a hold there inspects the 4x4.
 - **Getting out.** Tap to shut the door and hold: a notice says the door is shut, and you stay in. Tap to open
   it again and hold: you get out on the driver's side.
 - **Against the wall.** The 4x4 to the north stands with its driver's side against the wall. Its

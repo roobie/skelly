@@ -138,7 +138,7 @@ import {
   type Refusal,
   refusalText,
 } from '@skelly/engine/text';
-import { driverSeatOf, fittedOpening, projectedPiece, vehicleName } from '@skelly/engine/vehicles';
+import { fittedOpening, projectedPiece, vehicleName } from '@skelly/engine/vehicles';
 import {
   type BlockEntity,
   boardingFits,
@@ -1038,20 +1038,17 @@ const startPlayWith = (
   const emoteMenuEntries = (): RadialAction[] =>
     emoteRadialEntries(router.emotes, screenText.emote, actionMenuTuning.directions);
   /**
-   * A vehicle part's held actions besides its tap's: a driver's seat's is getting in. Only the debug drive spike drives
-   * a seated player or gets them out until #2402, so a page without it offers no seat.
+   * A vehicle part's held actions besides its tap's: a driver's seat in reach offers getting in. Only the debug drive
+   * spike drives a seated player or gets them out until #2402, so a page without it offers no seat.
    */
   const vehicleMenuEntries = ({
     vehicleId,
     fittingId,
     slot,
-  }: Extract<InteractionTarget, { kind: 'vehicle' }>): RadialAction[] => {
-    const vehicle = session.vehicles.get(vehicleId);
-    const seat = debugTools && slot === undefined && vehicle && driverSeatOf(registry, vehicle);
-    return seat && seat.fittingId === fittingId
+  }: Extract<InteractionTarget, { kind: 'vehicle' }>): RadialAction[] =>
+    debugTools && slot === undefined && session.seat.offered(vehicleId, fittingId)
       ? radialEntries([{ id: 'get_in', label: screenText.vehicle.getIn }], actionMenuTuning.directions.vehicle)
       : [];
-  };
   /** The part whose held actions the open vehicle menu offers. */
   let vehicleMenuPart: Extract<InteractionTarget, { kind: 'vehicle' }> | undefined;
   const emotePress = new EmotePress({
