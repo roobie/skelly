@@ -1,12 +1,15 @@
 // Every driven build's drive on the bench against what its parts say it should do (`tractionOf`), in every range and
 // gear its driver can hold: the launch on the level and the steepest grade. The raycast model is held to the bands;
-// the arcade model's launch is reported beside it. See `docs/vehicle-feasibility.md`, "Traction probe".
+// the arcade model's launch is reported beside it. Every build's rollover on the tilt table is held to its stance
+// (`stanceOf`) beside them. See `docs/vehicle-feasibility.md`, "Traction probe", and
+// `docs/vehicle-feasibility.md`, "Rollover probe".
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import { decimalText, percentText } from '@skelly/engine/text';
 import type { GearTraction } from '@skelly/engine/vehicles';
 import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
+import { onTiltTable, STANDS_UP_TO, stanceOfCar, TIPS_BY } from './driveSpikeRollover.ts';
 import { driveSpikeRegistry, type ParkedCar, parkedCars } from './driveSpikeSupport.ts';
 import { climbs, gradesAround, LAUNCH_BAND, launchOf, type ProbedCar, predictionOf } from './driveSpikeTraction.ts';
 import { sweepGroup } from './sweeps.ts';
@@ -54,6 +57,33 @@ sweepGroup('traction probe', () => {
         expect.soft(Math.abs((raycast ?? 0) / launchAcceleration - 1), cell).toBeLessThan(LAUNCH_BAND);
         expect.soft(below, cell).toBe(climbed !== undefined);
         expect.soft(above, cell).toBe(false);
+      }
+    }
+    process.stdout.write(`${report.join('\n')}\n`);
+  });
+
+  it('holds every build’s rollover on the tilt table to its stance', () => {
+    // A build with no wheels fitted has no stance to stand on.
+    const builds = parkedCars(driveSpikeRegistry()).filter(({ model }) => model.wheels.length > 0);
+    expect(builds.length, 'builds on wheels').toBeGreaterThan(0);
+    const report = [
+      '| build | side slope predicted, left, right | short of it, left, right | past it, left, right |',
+      '| --- | --- | --- | --- |',
+    ];
+    for (const car of builds) {
+      const probed: ProbedCar = { model: car.model, placement: car.placement, liftMetres: LIFT_METRES };
+      const { leftDown, rightDown } = stanceOfCar(car);
+      const [shortOf, pastIt] = [STANDS_UP_TO, TIPS_BY].map((share) =>
+        (['left', 'right'] as const).map((side) => onTiltTable(probed, 'raycast', share, side)),
+      );
+      report.push(
+        `| ${car.blueprint} | ${decimalText(leftDown)}, ${decimalText(rightDown)} | ${shortOf!.join(', ')} | ${pastIt!.join(', ')} |`,
+      );
+      for (const outcome of shortOf!) {
+        expect.soft(outcome, car.blueprint).toBe('stands');
+      }
+      for (const outcome of pastIt!) {
+        expect.soft(outcome, car.blueprint).toBe('tips');
       }
     }
     process.stdout.write(`${report.join('\n')}\n`);

@@ -669,6 +669,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.wreck-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.handbrake-hill-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.condition-look/condition-look.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.condition-look/condition-look.json"
     },

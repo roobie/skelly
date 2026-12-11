@@ -8,6 +8,7 @@ local opens = vehicles.opens;
 local voices = vehicles.voices;
 local tyres = vehicles.tyres;
 local tyred = vehicles.tyred;
+local braked = vehicles.braked;
 local releasedFittings = vehicles.releasedFittings;
 local fitting(id, part, at, supportedBy=[], service=null, site=null) =
   { id: id, part: part, at: at, supportedBy: supportedBy } +
@@ -43,7 +44,7 @@ local rolling(fittings) = [fitting { spin: true } for fitting in fittings];
 // its origin; shared parts are placed by their own frames.
 local origin = [0, 0, 0];
 local pileSize = vehicles.pileSize;
-local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']) + { vehicle+: { finalDrive: 4.1 } };
+local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']) + { vehicle+: { finalDrive: 4.1 } } + braked(900);
 // A car axle's bar, as stiff at the wheels as a road car's.
 local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPerMetre: 1000 };
 // What an engine and a gearbox give the drive (`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`,
@@ -796,7 +797,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('hatchback_tail_lamp', 'Hatchback tail lamp', [3, 2], ['light']),
     part('hatchback_front_strut', 'Hatchback front strut', [4, 6], ['steered', 'structure']) + {
       vehicle+: { mount: 'hatchback_front_strut', finalDrive: 4.4, sites: { wheel: { near: 'Near front wheel', far: 'Far front wheel' } } },
-    },
+    } + braked(950),
     // A twist beam, like the saloons': its twist is the axle's anti-roll bar.
     part('hatchback_rear_axle', 'Hatchback rear axle', [12, 4], ['structure']) + {
       vehicle+: {
@@ -804,7 +805,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
         sites: { wheel: { near: 'Near rear wheel', far: 'Far rear wheel' } },
         antiRoll: carAntiRoll,
       },
-    },
+    } + braked(800, 2000),
     engine('hatchback_engine', 'Hatchback engine', [6, 5], voices.engines.petrolSmall, {
       idleRevs: 850,
       redlineRevs: 6000,
@@ -823,8 +824,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('hoist_frame_rail', 'Truck frame rail', pileSize, ['structure']),
     part('hoist_crossmember', 'Truck crossmember', [4, 2], ['structure']),
     part('hoist_wheel', 'Truck wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),
-    part('hoist_front_axle', 'Truck front axle', [12, 4], ['steered', 'structure']),
-    part('hoist_rear_axle', 'Truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.1 } },
+    part('hoist_front_axle', 'Truck front axle', [12, 4], ['steered', 'structure']) + braked(3900),
+    part('hoist_rear_axle', 'Truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.1 } } + braked(1100, 2900),
     engine('hoist_engine', 'Truck diesel engine', [8, 6], voices.engines.dieselSix, {
       idleRevs: 700,
       redlineRevs: 2900,
@@ -900,7 +901,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
         suspension: { kind: 'solid', articulationMetres: 0.4, springTrackMetres: 1 },
         antiRoll: carAntiRoll,
       },
-    },
+    } + braked(1700, 3400),
     part('bench_seat_2', 'Two-seat rear bench', pileSize, ['seat']),
     part('bench_seat_3', 'Three-seat rear bench', pileSize, ['seat']),
     engine('engine_i4_petrol', 'Four-cylinder petrol engine', [6, 5], voices.engines.petrolFour, {
@@ -962,7 +963,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('taxi_front_door_band', 'Taxi front door band', pileSize, []),
     part('taxi_rear_door_band', 'Taxi rear door band', pileSize, []),
     // The beam joining the two trailing arms twists as they part, so it is the axle's anti-roll bar.
-    part('twist_beam', 'Twist beam axle', [12, 3], ['structure']) + { vehicle+: { antiRoll: carAntiRoll } },
+    part('twist_beam', 'Twist beam axle', [12, 3], ['structure']) + { vehicle+: { antiRoll: carAntiRoll } } + braked(1300, 2800),
     part('wheel_235_75r15', 'Wheel 235/75 R15', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
     part('light_tactical_vehicle_frame', 'Tactical vehicle frame', pileSize, ['structure']),
     part('light_tactical_vehicle_hull', 'Tactical vehicle hull', pileSize, ['structure', 'protection', 'storage']),
@@ -975,7 +976,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('light_tactical_vehicle_dashboard', 'Tactical vehicle dashboard', pileSize, ['structure']),
     part('light_tactical_vehicle_roof_hatch', 'Tactical vehicle roof hatch', pileSize, ['entry', 'protection']),
     part('light_tactical_vehicle_steering_box', 'Tactical vehicle steering box', [4, 3], ['steered']),
-    part('light_tactical_vehicle_portal_axle', 'Portal axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 4.6 } },
+    // One part front and rear, so its handbrake holds both axles.
+    part('light_tactical_vehicle_portal_axle', 'Portal axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 4.6 } } + braked(3600, 2500),
     part('light_tactical_vehicle_rear_prop_shaft', 'Tactical vehicle rear prop shaft', [12, 1], []),
     part('light_tactical_vehicle_wheel', 'Tactical vehicle wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
     part('light_tactical_vehicle_front_door', 'Tactical vehicle front door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
@@ -1039,7 +1041,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('headlamp_military', 'Military headlamp', [2, 2], ['light', 'glazing']),
     part('cv9040_road_arm', 'Fighting vehicle road arm', [5, 3], ['structure']),
     part('road_wheel_armoured', 'Armoured road wheel', [6, 6], ['wheel']) + tyred(tyres.track),
-    part('track_sprocket_armoured', 'Track drive sprocket', [6, 6], []) + { vehicle+: { finalDrive: 5.6 } },
+    part('track_sprocket_armoured', 'Track drive sprocket', [6, 6], []) + { vehicle+: { finalDrive: 5.6 } } + braked(32000, 20000),
     part('track_idler_armoured', 'Track idler', [6, 6], []),
     part('cv9040_track_band', 'Fighting vehicle track', pileSize, ['track']) + tyred(tyres.track),
     part('classic_4x4_shell', '4×4 body shell', pileSize, ['structure', 'protection', 'storage']),
@@ -1125,15 +1127,15 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     automatic(gearboxHeavy),
     withTransferCase(automatic(gearboxHeavy)),
     part('apc_driver_panel', 'Troop carrier driver panel', pileSize, ['structure']),
-    part('apc_axle_steered', 'Steered axle', [12, 4], ['steered', 'structure']),
-    part('apc_axle_driven', 'Driven axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8 } },
+    part('apc_axle_steered', 'Steered axle', [12, 4], ['steered', 'structure']) + braked(11500),
+    part('apc_axle_driven', 'Driven axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8 } } + braked(4000, 6000),
     part('wheel_military_22_5', 'Military wheel 22.5 in', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),
     part('apc_applique', 'Appliqué armour plate', pileSize, ['protection']),
     part('apc_bench', 'Troop bench', pileSize, ['seat']),
     // A wheeled troop carrier's tank, 250 to 400 L.
     part('apc_fuel_tank', 'Troop carrier fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
-    part('steered_axle_heavy_bare', 'Heavy steered axle', [12, 4], ['steered', 'structure']),
-    part('beam_axle_truck_bare', 'Heavy drive axle', [12, 3], ['structure']) + { vehicle+: { finalDrive: 5.6 } },
+    part('steered_axle_heavy_bare', 'Heavy steered axle', [12, 4], ['steered', 'structure']) + braked(23000),
+    part('beam_axle_truck_bare', 'Heavy drive axle', [12, 3], ['structure']) + { vehicle+: { finalDrive: 5.6 } } + braked(16000, 16000),
     engine('engine_i6_heavy_diesel', 'Heavy six-cylinder diesel engine', pileSize, voices.engines.dieselSix, {
       idleRevs: 650,
       redlineRevs: 2800,

@@ -1,0 +1,28 @@
+// The handbrake look's fixture site: one of the drive spike's rough hills on open ground, with a front-driven hatchback
+// parked on its crown, nose down the long flank. A parked build stands on a levelled lot, so it cannot be parked on the
+// grade itself; from the crown the car rolls onto the slope at the first touch of the throttle.
+local spike = import '../skelly.deadvox.scenario.drive-spike/layouts.jsonnet';
+local ground = 20.5;
+local hill = spike.roughHill(40);
+local crown = hill.centre;
+local top = ground + hill.rise + 0.5;
+{
+  layouts: [{
+    id: 'handbrakeHillLook',
+    demo: true,
+    lootContext: { usage: [], tier: 'Tier1' },
+    bounds: { x0: crown[0] - 40, z0: crown[1] - 30, x1: crown[0] + 40, z1: crown[1] + 30 },
+    ground: ground,
+    terrain: [hill],
+    buildings: [],
+    tracks: [],
+    woodlands: [],
+    // Facing north puts the nose along world +x, down the hill's longer flank.
+    vehicles: [
+      { blueprint: 'hatchback', placementKey: 'handbrakeHillLook.hatchback', position: [crown[0], top, crown[1]], facing: 'n' },
+    ],
+    actors: [],
+    // Beside the car on its lot, so the look link's drive view takes it.
+    player: { position: [crown[0], top, crown[1] + 2.5], bearing: 0 },
+  }],
+}

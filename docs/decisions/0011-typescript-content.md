@@ -49,13 +49,17 @@ A content module must be a pure function of the files it imports, so identical s
 identical outputs and a cached output can stand in for a cold compile.
 
 - Its default export is its output document. A module that needs build-specific settings
-  default-exports a function of explicit arguments, never reading the environment.
-- It reads no clock, randomness, environment, network or file system. At run time it
-  imports only other content modules, shared content libraries and JSON documents; a
+  default-exports a function of explicit arguments, never reading the environment. The
+  compile passes arguments from the first source that needs them (#2536); until then it
+  refuses a function as an output.
+- It reads no clock, randomness, locale, environment, network or file system. At run time it
+  imports only other content modules, shared content libraries and JSON documents, each by
+  a relative path, so the closure holds every file that chose what an import reads; a
   type-only import, such as of the engine's types, is erased before it runs. The compile
-  refuses any other run-time import, and the content lint profile denies the globals that
-  read the outside world; see `tools/content/evaluate.mjs`, `RUNNABLE_ROOTS`, and
-  `tools/lint/content-purity.grit`.
+  refuses any other run-time import. The content lint profile denies the globals that read
+  the outside world, and the evaluator makes them throw and fixes the time zone, so a read
+  the lint misses still fails the compile; see `tools/content/evaluate.mjs`, `RUNNABLE_ROOTS` and
+  `denyOutsideReads`, and `tools/lint/content-purity.grit`.
 - It uses only erasable TypeScript syntax, so Node can run it without a transpiler. One
   typecheck program covers every content module and library under the repository's strict
   options; see `tools/content/tsconfig.json`.
@@ -66,8 +70,10 @@ identical outputs and a cached output can stand in for a cold compile.
   no second resolver can disagree with the runtime about what a module read. That closure
   keys the compile cache, as the Jsonnet closure does in `docs/jsonnet.md`, "Compile cache".
 - A compiled output has one writer. The compile writes every Jsonnet output before it
-  evaluates TypeScript, so a TypeScript module may import a Jsonnet source's compiled JSON,
-  and a Jsonnet source that imports a TypeScript output fails the compile. One pass per
+  evaluates TypeScript, so a TypeScript module may import a Jsonnet source's compiled JSON.
+  Every TypeScript module evaluates before any TypeScript output is written, so a module
+  imports another TypeScript source as a module, never its output, and a Jsonnet source that
+  imports a TypeScript output fails the compile. One pass per
   language keeps the TypeScript evaluation in one process; ordering by imports in both
   directions waits for a migration that needs it (#2536). See `tools/jsonnet/compile.mjs`,
   `checkCompileOrder`.

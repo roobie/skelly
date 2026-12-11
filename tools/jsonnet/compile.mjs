@@ -33,6 +33,8 @@ const TYPESCRIPT_EVALUATOR = resolve(REPOSITORY_ROOT, 'tools/content/evaluate.mj
 const TYPESCRIPT_SUFFIX = '.content.ts';
 const OUTPUT_MANIFEST = resolve(REPOSITORY_ROOT, 'tools/jsonnet/outputs.json');
 const CACHE_DIRECTORY = resolve(REPOSITORY_ROOT, 'node_modules/.cache/skelly-jsonnet');
+/** Outputs a failed compile wrote, kept for the next compile that succeeds to report. See `compileOutputs`. */
+const UNREPORTED_WRITES = 'unreported-writes.json';
 const BIOME_CONFIG = resolve(REPOSITORY_ROOT, 'biome.jsonc');
 const PROCESSED_PATHS = /Files processed:\s*([\s\S]*?)(?:VERBOSE|$)/;
 const PROCESSED_PATH = /^\s*- (.+)$/;
@@ -335,6 +337,10 @@ async function forEachInParallel(items, task) {
   return results;
 }
 
+/** @param {string} repositoryRoot */
+const dependencyFallbackPaths = (repositoryRoot) =>
+  DEPENDENCY_FALLBACK_PATHS.map((path) => resolve(repositoryRoot, path)).filter(existsSync);
+
 /**
  * @param {string} repositoryRoot
  * @param {string} cacheDirectory
@@ -361,9 +367,11 @@ function createCacheContext(repositoryRoot, cacheDirectory) {
   );
   // biome-ignore lint/style/noProcessEnv: an inherited search path ranks below every fallback path, so the listing could resolve an import differently.
   const enabled = !process.env.JSONNET_PATH;
-  const fallbackPaths = DEPENDENCY_FALLBACK_PATHS.map((path) => resolve(repositoryRoot, path)).filter(existsSync);
+  const fallbackPaths = dependencyFallbackPaths(repositoryRoot);
   mkdirSync(cacheDirectory, { recursive: true });
-  return { repositoryRoot, cacheDirectory, hashFile, pipeline, fallbackPaths, enabled };
+  /** Drops the remembered hashes, after this compile rewrote files they may belong to. */
+  const forgetHashes = () => fileHashes.clear();
+  return { repositoryRoot, cacheDirectory, hashFile, forgetHashes, pipeline, fallbackPaths, enabled };
 }
 
 /**
@@ -554,7 +562,8 @@ function evaluatedKey(file, closure, started, context) {
     if (closure.some((path) => statSync(resolve(context.repositoryRoot, path)).mtimeMs >= started)) {
       return null;
     }
-    // Node resolves a content import by its exact path, so no new file can change what an import resolves to.
+    // The evaluator admits only relative imports, which name their file by exact path, so no new file can change what
+    // an import resolves to.
     return { key: closureKey(file, closure, context), closure, absent: [] };
   } catch {
     return null;
@@ -605,24 +614,48 @@ async function publishOutputs(pending, repositoryRoot, rewritten) {
 
 /**
  * Refuses a Jsonnet source that imports a TypeScript output: the compile writes Jsonnet outputs first, so TypeScript
- * modules can import them, and such a source would read the TypeScript output of the previous compile.
+ * modules can import them, and such a source would read the TypeScript output of the previous compile. The closure is
+ * the cache key's when it has one, else the compiler lists it, so neither a disabled cache nor `--check` skips this.
  * @param {SourceFile} file
- * @param {string[] | undefined} closure
+ * @param {CacheKey | null} key
  * @param {Set<string>} typeScriptOutputs
+ * @param {string} repositoryRoot
  */
-function checkCompileOrder(file, closure, typeScriptOutputs) {
-  const imported = closure?.find((path) => typeScriptOutputs.has(path));
+async function checkCompileOrder(file, key, typeScriptOutputs, repositoryRoot) {
+  if (typeScriptOutputs.size === 0) {
+    return;
+  }
+  const closure =
+    key?.closure ??
+    (await jsonnetDependencies(file.source, repositoryRoot, dependencyFallbackPaths(repositoryRoot)))?.map((path) =>
+      relative(repositoryRoot, path),
+    );
+  if (closure === undefined) {
+    // A lazy branch can import a missing file the evaluation never reaches, so the source may still compile.
+    throw new Error(`${file.source}: the compiler cannot list its imports, so its compile order is unknown`);
+  }
+  const imported = closure.find((path) => typeScriptOutputs.has(path));
   if (imported !== undefined) {
     throw new Error(`${file.source} imports ${imported}, a TypeScript source's output, which Jsonnet cannot import`);
   }
 }
 
+/** @param {string} path */
+function readStrings(path) {
+  try {
+    const value = JSON.parse(readFileSync(path, 'utf8'));
+    return isStrings(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Compiles each output whose cache key or on-disk bytes differ from its last compile, and writes it only when its bytes
- * changed; the rest stay untouched. Jsonnet outputs are written before TypeScript modules evaluate, so a module that
- * imports one reads this compile's bytes.
- * A Jsonnet key is computed before compiling, so a file edited during the compile only makes the next run recompile; a
- * TypeScript key, known only after evaluating, is dropped when its closure changed during the evaluation.
+ * changed; the rest stay untouched.
+ * The Jsonnet outputs are written before the TypeScript evaluation, which can then fail. Their writes are kept in the
+ * cache directory and reported by the next compile that succeeds, so a caller that acts on a rewritten output, as the
+ * dev server restarts on a pack's, still sees them.
  * @param {SourceFile[]} files
  * @param {{ repositoryRoot?: string, cacheDirectory?: string }} [options]
  * @returns {Promise<OutputResult[]>}
@@ -632,11 +665,43 @@ export async function compileOutputs(
   { repositoryRoot = REPOSITORY_ROOT, cacheDirectory = CACHE_DIRECTORY } = {},
 ) {
   const context = createCacheContext(repositoryRoot, cacheDirectory);
+  const unreportedPath = join(cacheDirectory, UNREPORTED_WRITES);
+  const unreported = new Set(readStrings(unreportedPath));
+  /** @type {Set<string>} */
+  const rewritten = new Set();
+  /** @type {Map<string, OutputResult>} */
+  let results;
+  try {
+    results = await compileBothLanguages(files, context, rewritten);
+  } catch (error) {
+    if (rewritten.size > 0) {
+      const outputs = [...rewritten].map((target) => relative(repositoryRoot, target));
+      writeAtomically(unreportedPath, JSON.stringify([...new Set([...unreported, ...outputs])]));
+    }
+    throw error;
+  }
+  rmSync(unreportedPath, { force: true });
+  return files.map(({ output }) => {
+    const result = /** @type {OutputResult} */ (results.get(output));
+    return { ...result, written: rewritten.has(result.target) || unreported.has(output) };
+  });
+}
+
+/**
+ * The compile of `compileOutputs`, adding each output it writes to `rewritten`. Jsonnet outputs are written before
+ * TypeScript modules evaluate, so a module that imports one reads this compile's bytes.
+ * A Jsonnet key is computed before compiling, so a file edited during the compile only makes the next run recompile; a
+ * TypeScript key, known only after evaluating, is dropped when its closure changed during the evaluation.
+ * @param {SourceFile[]} files
+ * @param {CacheContext} context
+ * @param {Set<string>} rewritten
+ * @returns {Promise<Map<string, OutputResult>>}
+ */
+async function compileBothLanguages(files, context, rewritten) {
+  const { repositoryRoot } = context;
   const typeScriptOutputs = new Set(files.filter(({ source }) => isTypeScript(source)).map(({ output }) => output));
   /** @type {Map<string, OutputResult>} */
   const results = new Map();
-  /** @type {Set<string>} */
-  const rewritten = new Set();
   const planned = await forEachInParallel(
     files.filter(({ source }) => !isTypeScript(source)),
     async (file) => {
@@ -644,7 +709,7 @@ export async function compileOutputs(
       const entryPath = cacheEntryPath(file.output, context);
       const entry = readCacheEntry(entryPath);
       const key = await cacheKey(file, entry, context);
-      checkCompileOrder(file, key?.closure, typeScriptOutputs);
+      await checkCompileOrder(file, key, typeScriptOutputs, repositoryRoot);
       const inputs = key === null ? null : [...key.closure, ...(key.absent ?? [])];
       if (key !== null && cachedOutputIsCurrent(entry, key.key, target)) {
         return { file, target, reused: true, inputs };
@@ -661,6 +726,7 @@ export async function compileOutputs(
   for (const { file, target, reused, inputs } of planned) {
     results.set(file.output, { target, reused, written: false, inputs });
   }
+  context.forgetHashes();
 
   /** @type {Map<string, { file: SourceFile, entryPath: string }>} */
   const stale = new Map();
@@ -668,7 +734,9 @@ export async function compileOutputs(
     const target = resolve(repositoryRoot, file.output);
     const entryPath = cacheEntryPath(file.output, context);
     const entry = readCacheEntry(entryPath);
-    if (entry !== null && typeScriptOutputIsCurrent(file, entry, target, context)) {
+    // A file the last evaluation read as JSON may since have gained a TypeScript source, which the evaluator refuses.
+    const readsTypeScriptOutput = entry?.closure.some((path) => typeScriptOutputs.has(path)) ?? false;
+    if (entry !== null && !readsTypeScriptOutput && typeScriptOutputIsCurrent(file, entry, target, context)) {
       results.set(file.output, { target, reused: true, written: false, inputs: entry.closure });
     } else {
       stale.set(file.source, { file, entryPath });
@@ -690,10 +758,7 @@ export async function compileOutputs(
     repositoryRoot,
     rewritten,
   );
-  return files.map(({ output }) => {
-    const result = /** @type {OutputResult} */ (results.get(output));
-    return { ...result, written: rewritten.has(result.target) };
-  });
+  return results;
 }
 
 /**
@@ -701,11 +766,15 @@ export async function compileOutputs(
  * @returns {Promise<OutputResult[]>}
  */
 async function checkOutputs(files) {
+  const typeScriptFiles = files.filter(({ source }) => isTypeScript(source));
+  const typeScriptOutputs = new Set(typeScriptFiles.map(({ output }) => output));
   const jsonnet = await forEachInParallel(
     files.filter(({ source }) => !isTypeScript(source)),
-    async (file) => ({ ...file, text: await evaluateJsonnetFile(file.source, REPOSITORY_ROOT) }),
+    async (file) => {
+      await checkCompileOrder(file, null, typeScriptOutputs, REPOSITORY_ROOT);
+      return { ...file, text: await evaluateJsonnetFile(file.source, REPOSITORY_ROOT) };
+    },
   );
-  const typeScriptFiles = files.filter(({ source }) => isTypeScript(source));
   const typeScriptTexts = new Map(
     (
       await evaluateTypeScriptSources(

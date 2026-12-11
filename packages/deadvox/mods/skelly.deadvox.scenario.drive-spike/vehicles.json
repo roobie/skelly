@@ -53,6 +53,9 @@
       "name": "Front strut, beam gearing",
       "size": [4, 6],
       "vehicle": {
+        "brake": {
+          "torqueNewtonMetres": 900
+        },
         "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -75,6 +78,10 @@
       "name": "Rear strut",
       "size": [4, 6],
       "vehicle": {
+        "brake": {
+          "handbrakeNewtonMetres": 1700,
+          "torqueNewtonMetres": 850
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
