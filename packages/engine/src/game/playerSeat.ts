@@ -11,6 +11,8 @@ import { driverSeatOf, type SeatPlace, seatPlaceOf, type VehicleSeat } from '../
 export type SitOutcome = 'seated' | 'noSeat';
 /** Why a seated body did or did not get out. */
 export type LeaveOutcome = 'left' | 'noRoom';
+/** Whether the door by a seat began to open or shut, the seat has none, or why it was refused. */
+export type DoorOutcome = 'operating' | 'noDoor' | { readonly refusal: string };
 
 export interface PlayerSeatOptions {
   readonly registry: Registry;

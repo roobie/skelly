@@ -1,3 +1,4 @@
+import { PressHoldInput, RELOAD_GESTURE_MS } from '@skelly/engine/input';
 import { getBuildRevision } from '@skelly/engine/packs';
 import { playerTuning } from '@skelly/engine/sim';
 import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
@@ -440,6 +441,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     interrupt();
     view = undefined;
     seat = undefined;
+    // The exit key's release reaches the game on foot, not the spike, so its press is dropped here.
+    exitKey.cancel();
   };
 
   /** Gets the player out beside the car, which stays held where it stopped; refused where there is no room to. */
@@ -450,6 +453,24 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
     letGo();
   };
+
+  /** Opens or shuts the door by the driver's seat, as a tap on it from outside does. */
+  const door = (): void => {
+    const outcome = hooks.seat.door();
+    if (outcome === 'noDoor') {
+      hooks.showNotice('This seat has no door');
+    } else if (outcome !== 'operating') {
+      hooks.showNotice(outcome.refusal);
+    }
+  };
+
+  // One key works the door and gets out, as one key opens a door and goes through it on foot: a tap opens or shuts the
+  // door, so getting out takes a hold and a door is never left by a stray press.
+  const exitKey = new PressHoldInput<string>({
+    holdRealMs: () => RELOAD_GESTURE_MS.hold,
+    tap: door,
+    hold: leave,
+  });
 
   /** Takes up the seat a load restored: the car is set down where its build is placed, as a save keeps no carry. */
   const resume = async (id: number): Promise<void> => {
@@ -576,7 +597,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       if (mode) {
         camera.show(mode);
       }
-      hooks.showNotice(`Driving ${car.name}; ${label('debug.drive-leave')} leaves`);
+      const exit = label('debug.drive-leave');
+      hooks.showNotice(`Driving ${car.name}; ${exit} opens the door, hold ${exit} to get out`);
     },
     cycleSurface() {
       interrupt();
@@ -669,7 +691,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     },
     handleAction(action) {
       if (action === 'debug.drive-leave') {
-        leave();
+        exitKey.keyDown(action, performance.now());
       } else if (action === 'debug.drive-reset') {
         reset();
       } else if (action === 'debug.drive-camera') {
@@ -680,6 +702,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return true;
     },
     handleRelease(action) {
+      if (action === 'debug.drive-leave') {
+        exitKey.keyUp(action, performance.now());
+        return true;
+      }
       return controls.release(action);
     },
     toggleWireframe() {
@@ -697,6 +723,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
     },
     advance() {
+      exitKey.update(performance.now());
       followSeat();
       if (!world) {
         return;

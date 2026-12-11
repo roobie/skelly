@@ -45,6 +45,25 @@ export const driverSeatOf = (registry: Registry, vehicle: VehicleInstance): Seat
   return seat && placeOf(seat);
 };
 
+/**
+ * The door a seat's occupant gets in and out by: the part that opens nearest the seat's hips, so the driver's door for
+ * the driver's seat and a hatch where a seat has no door. Undefined when nothing of the build opens or it has no seat
+ * there.
+ */
+export const seatDoorOf = (registry: Registry, vehicle: VehicleInstance, seatFittingId: string): string | undefined => {
+  const placed = placedFittings(registry, vehicle);
+  const seat = seatsIn(placed).find(({ id }) => id === seatFittingId);
+  if (!seat) {
+    return undefined;
+  }
+  const { hips } = placeOf(seat);
+  const doors = placed.filter(({ part }) => registry.items.get(part)?.vehicle?.opening !== undefined);
+  return doors.reduce<PlacedFitting | undefined>(
+    (best, next) => (best && distance(best.centreOfMass, hips) <= distance(next.centreOfMass, hips) ? best : next),
+    undefined,
+  )?.id;
+};
+
 /** The seat fitted as `fittingId`, or undefined when the build has no seat there. */
 export const seatPlaceOf = (registry: Registry, vehicle: VehicleInstance, fittingId: string): SeatPlace | undefined => {
   const seat = seatsIn(placedFittings(registry, vehicle)).find(({ id }) => id === fittingId);

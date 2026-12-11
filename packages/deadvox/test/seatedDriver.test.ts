@@ -38,6 +38,8 @@ const [FIRST_CX, LAST_CX] = [-1, 2];
 const [FIRST_CZ, LAST_CZ] = [-4, 2];
 /** Frames enough for the session's player and vehicle ticks to run after a change. */
 const SETTLE_FRAMES = 30;
+/** Simulated seconds enough for a door's handling to finish, opening or shutting. */
+const SECONDS_TO_SWING = 3;
 
 /** Every blueprint with a seat a driver takes, so the fixture follows the content rather than naming a build. */
 const seatedBlueprints = [...registry.vehicleBlueprints.keys()].filter((id) => {
@@ -301,6 +303,36 @@ describe('a driver who takes the wheel and drives off', () => {
 
       expect(refused, 'builds the driver did not get out of onto the slope').toEqual([]);
     });
+  });
+
+  /** The driver seated in the first build with a door by its seat, the door already set opening. */
+  const openingDoor = (): ReturnType<typeof fixture> => {
+    for (const blueprint of seatedBlueprints) {
+      const f = fixture(undefined, blueprint);
+      f.session.seat.sit(f.id);
+      if (f.session.seat.door() !== 'noDoor') {
+        return f;
+      }
+    }
+    throw new Error('The fixture content has no seated build with a door');
+  };
+
+  it('opens and shuts the door by the seat from the seat', () => {
+    const doored = openingDoor();
+    const openParts = () =>
+      doored.session.inventory.vehicles
+        .get(doored.id)!
+        .fittings.filter(({ open }) => open)
+        .map(({ id }) => id);
+    const shut = openParts();
+    doored.run(SECONDS_TO_SWING * 60);
+    const opened = openParts();
+
+    expect(opened.length, 'one part opened').toBe(shut.length + 1);
+    expect(doored.session.seat.door()).toBe('operating');
+    doored.run(SECONDS_TO_SWING * 60);
+    expect(openParts(), 'and shut again').toEqual(shut);
+    expect(doored.session.seat.occupied?.vehicleId, 'still seated').toBe(doored.id);
   });
 
   it('keeps the driver seated when no floor beside the build can be reached', () => {

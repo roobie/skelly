@@ -198,6 +198,7 @@ import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
 import { VehicleOccupancy } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
+import { seatDoorOf } from '../core/vehicleSeat.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
 import { blowLandsOnPane, strikeWindowPane } from '../core/windowImpact.ts';
@@ -246,7 +247,7 @@ import {
   snapshotPlayer,
   steer,
 } from './player.ts';
-import { type LeaveOutcome, PlayerSeat, type SitOutcome } from './playerSeat.ts';
+import { type DoorOutcome, type LeaveOutcome, PlayerSeat, type SitOutcome } from './playerSeat.ts';
 import { selectPrimaryAction } from './primaryAction.ts';
 import { Quickbar } from './quickbar.ts';
 import { RestController } from './rest.ts';
@@ -1386,6 +1387,14 @@ export const createSession = (options: SessionOptions) => {
     );
 
   let queue = makeQueue();
+  /** Starts opening a shut vehicle part or shutting an open one, as handling named by its own verb; returns why not. */
+  const operateVehiclePart = (vehicleId: number, fittingId: string): string | undefined => {
+    const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
+    if (plan.ok) {
+      queue.enqueueAction(VEHICLE_PART_ACTION, plan.label, plan.durationSimSeconds, { vehicleId, fittingId });
+    }
+    return plan.ok ? undefined : plan.reason;
+  };
   // Where bodies stopped the committed shot's pellets: `onShot` resolves them just before `onTrajectory` traces.
   let bodyStops: readonly (number | undefined)[] = [];
   const makeFirearms = (): FirearmMechanics =>
@@ -3962,14 +3971,7 @@ export const createSession = (options: SessionOptions) => {
         })
       );
     },
-    /** Starts opening a shut vehicle part or shutting an open one, as handling named by its own verb; returns why not. */
-    operateVehiclePart: (vehicleId: number, fittingId: string): string | undefined => {
-      const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
-      if (plan.ok) {
-        queue.enqueueAction(VEHICLE_PART_ACTION, plan.label, plan.durationSimSeconds, { vehicleId, fittingId });
-      }
-      return plan.ok ? undefined : plan.reason;
-    },
+    operateVehiclePart,
     /** The player's noise state; saved with the character. */
     playerAudio,
     worldColumns: () => world.snapshotColumns((id) => registry.blocks[id]!.id),
@@ -4099,6 +4101,17 @@ export const createSession = (options: SessionOptions) => {
       sit: (vehicleId: number): SitOutcome => playerSeat.sit(vehicleId, body),
       /** Gets the player out beside the seat's build. */
       leave: (): LeaveOutcome => playerSeat.leave(body),
+      /** Starts opening or shutting the door by the seat, as a tap on it does. */
+      door: (): DoorOutcome => {
+        const { occupied } = playerSeat;
+        const vehicle = occupied && inventory.vehicles.get(occupied.vehicleId);
+        const door = vehicle && seatDoorOf(registry, vehicle, occupied.fittingId);
+        if (!door) {
+          return 'noDoor';
+        }
+        const refusal = operateVehiclePart(occupied.vehicleId, door);
+        return refusal === undefined ? 'operating' : { refusal };
+      },
     },
     get playerEyeHeightMetres() {
       return playerEyeHeightMetres();
