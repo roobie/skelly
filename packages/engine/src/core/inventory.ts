@@ -3774,6 +3774,9 @@ export class Inventory {
     if (from.kind === 'bodyCarry') {
       return this.deadBodies.get(from.bodyId)?.carry[from.index];
     }
+    if (from.kind === 'pendingPile') {
+      return this.pendingPiles.get(pileKey(from.cell))?.items[from.index];
+    }
     return from.kind === 'worn' ? this.worn[from.slot] : undefined;
   }
 
@@ -3826,8 +3829,14 @@ export class Inventory {
         throw new Error('A laid cable is owned by its piece');
       case 'slot':
         throw new Error('A fitted item is owned by its firearm');
-      case 'pendingPile':
-        throw new Error('A pending pile lands only when its area loads');
+      case 'pendingPile': {
+        const pending = this.pendingPiles.get(pileKey(from.cell))!;
+        pending.items.splice(from.index, 1);
+        if (pending.items.length === 0) {
+          this.pendingPiles.delete(pileKey(from.cell));
+        }
+        return;
+      }
       default:
         from.pile.items.splice(from.pile.items.indexOf(from.placed), 1);
         if (from.pile.items.length === 0) {

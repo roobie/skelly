@@ -245,6 +245,17 @@ describe('saved corpse ownership', () => {
     expect(detonate.mock.calls[0]![0].fragments.origin).toEqual(cell.map((value) => value + 0.5));
   });
 
+  it('consuming the whole of a waiting kit removes its emptied pending pile, through a save', () => {
+    const session = makeRotSession(undefined, () => false);
+    const { record, item } = setup(session.inventory, floorSpec);
+    session.frame(record.rotAtSimTimestamp + 1 / ACTIVE_ACTOR_RATE);
+    expect(session.inventory.snapshotState().pendingPiles).toHaveLength(1);
+    expect(session.inventory.consume(session.inventory.itemByUid(item.uid)!)).toBe(true);
+    expect(session.inventory.itemByUid(item.uid)).toBeUndefined();
+    const restored = Inventory.restoreState(session.inventory.registry, session.inventory.snapshotState());
+    expect(restored.snapshotState().pendingPiles).toEqual([]);
+  });
+
   it('kit that still finds no room when its area loads is deleted then, leaving the blocking piles as they were', () => {
     let loaded = false;
     const cramped = new Set<string>();
