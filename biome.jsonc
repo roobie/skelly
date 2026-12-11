@@ -42,7 +42,7 @@
     "./tools/lint/no-locale-order.grit",
     {
       "path": "./tools/lint/content-purity.grit",
-      "includes": ["**/packages/deadvox/mods/**", "**/packages/mods/**", "**/tools/content/lib/**"]
+      "includes": ["**/packages/deadvox/mods/**", "**/packages/mods/**", "**/tools/content/lib/**", "**/*.content.ts"]
     },
     {
       "path": "./tools/lint/game-page-load.grit",
@@ -209,7 +209,12 @@
       // network and the file system are denied here, randomness in `tools/lint/content-purity.grit`, and the compile
       // refuses a run-time import of anything but content; see `docs/decisions/0011-typescript-content.md`,
       // "Content module rules".
-      "includes": ["packages/deadvox/mods/**/*.ts", "packages/mods/**/*.ts", "tools/content/lib/**/*.ts"],
+      "includes": [
+        "packages/deadvox/mods/**/*.ts",
+        "packages/mods/**/*.ts",
+        "tools/content/lib/**/*.ts",
+        "**/*.content.ts"
+      ],
       "linter": {
         "rules": {
           "performance": { "noNamespaceImport": "off" },

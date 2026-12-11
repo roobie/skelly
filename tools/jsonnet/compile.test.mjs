@@ -14,6 +14,7 @@ import fs, {
 import { syncBuiltinESMExports } from 'node:module';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import process from 'node:process';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import stripJsonComments from 'strip-json-comments';
@@ -29,6 +30,8 @@ import { compileJsonnetFile, REPOSITORY_ROOT } from './index.mjs';
 
 const NO_SOURCES = /No content sources/;
 const OUTSIDE_CONTENT = /may import only content modules, content libraries and JSON/;
+const OUTSIDE_READ = /content reads no (?:randomness|clock)/;
+const IMPORTS_TYPESCRIPT_OUTPUT = /a TypeScript source's output/;
 const CANNOT_CHECK = /cannot be checked/;
 const BATCH_DIAGNOSTICS = /Biome emitted diagnostics/;
 const IGNORED_BATCH_PATH = /Biome did not process packages\/deadvox\/dist\/ignored.json/;
@@ -400,4 +403,56 @@ test('a TypeScript module that runs code from outside content fails the compile'
       "import { now } from '../../../tools/clock.ts';\nexport default { at: now() };\n",
     );
     await assert.rejects(compile(), OUTSIDE_CONTENT);
+  }));
+
+test('a TypeScript module that imports by package metadata fails the compile, since its cache key would miss it', () =>
+  withModuleFixture(async ({ root, compile }) => {
+    writeFileSync(join(root, 'package.json'), '{ "imports": { "#lib": "./packages/mods/fixture/lib.ts" } }\n');
+    writeFileSync(join(root, MODULE.source), "import { value } from '#lib';\nexport default { value };\n");
+    await assert.rejects(compile(), OUTSIDE_CONTENT);
+  }));
+
+test('a TypeScript module that imports another module output fails the compile, since that output is not yet written', () =>
+  withModuleFixture(async ({ root, compile }) => {
+    const directory = join(root, 'packages/mods/fixture');
+    writeFileSync(join(directory, 'second.content.ts'), 'export default { value: 2 };\n');
+    writeFileSync(join(directory, 'second.json'), '{ "value": 1 }\n');
+    writeFileSync(
+      join(root, MODULE.source),
+      "import second from './second.json' with { type: 'json' };\nexport default { second };\n",
+    );
+    await assert.rejects(compile(), OUTSIDE_CONTENT);
+  }));
+
+test('a TypeScript module that reads the clock or randomness fails the compile even past the lint', async () => {
+  const reads = [
+    'const draw = Math.random;\nexport default { value: draw() };\n',
+    'export default { at: new Date().getTime() };\n',
+  ];
+  for (const read of reads) {
+    // biome-ignore lint/performance/noAwaitInLoops: each case gets its own throwaway root.
+    await withModuleFixture(async ({ root, compile }) => {
+      writeFileSync(join(root, MODULE.source), read);
+      await assert.rejects(compile(), OUTSIDE_READ);
+    });
+  }
+});
+
+test('a Jsonnet source that imports a TypeScript output fails the compile with the cache disabled', () =>
+  withModuleFixture(async ({ root, compile }) => {
+    await compile();
+    writeFileSync(join(root, OTHER.source), `import '../${MODULE.output}'\n`);
+    // biome-ignore lint/style/noProcessEnv: an inherited Jsonnet search path is what disables the cache.
+    const environment = process.env;
+    const inherited = environment.JSONNET_PATH;
+    environment.JSONNET_PATH = root;
+    try {
+      await assert.rejects(compile(), IMPORTS_TYPESCRIPT_OUTPUT);
+    } finally {
+      if (inherited === undefined) {
+        Reflect.deleteProperty(environment, 'JSONNET_PATH');
+      } else {
+        environment.JSONNET_PATH = inherited;
+      }
+    }
   }));
