@@ -1,5 +1,6 @@
 // A roads ask on a small composed site: its through road, its joins, the ground it reserves and the anchors at its
 // exits. Why a site routes its roads: `docs/decisions/0010-composed-sites.md`, "Road networks".
+import { authoredLayoutIssues } from '@skelly/engine/internal/core/authoredLayout.ts';
 import { buildingFootprint, layoutBuildingSite, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import {
   ComposedSiteRefusal,
@@ -74,6 +75,10 @@ describe('a through road', () => {
     expect(sides[0]).toBeDefined();
     expect(sides[1]).toBe(OPPOSITE[sides[0]!]);
     expect([through.points[0], through.points.at(-1)]).toEqual(record.exits);
+  });
+
+  it('passes layout validation with its ends on the bounds', () => {
+    expect(authoredLayoutIssues(layout, registry).filter(([at]) => at.startsWith('.tracks'))).toEqual([]);
   });
 
   it('joins the home to the network laid before it', () => {
