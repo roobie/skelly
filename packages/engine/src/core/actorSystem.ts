@@ -27,6 +27,7 @@ import {
   actorHitFlinchDuration,
   actorHobbled,
   actorPoseInputFor,
+  actorRootLiftMetres,
   advanceStanceWeight,
   gaitPhaseGain,
   posedMouth,
@@ -482,8 +483,9 @@ const posedRegionsForActor = ({
   poseCache?.set(id, posed);
   return posed;
 };
-const rayMayHitActor = (actor: Actor, origin: Vec3, direction: Vec3, blockSize: number): boolean => {
-  const centerY = actor.body.pos[1] + actor.body.height * 0.5;
+const rayMayHitActor = (actor: Actor, origin: Vec3, direction: Vec3, scene: ActorPoseScene): boolean => {
+  const { blockSize } = scene;
+  const centerY = actor.body.pos[1] + actor.body.height * 0.5 + actorRootLiftMetres(actor, scene) / blockSize;
   const nearestT = Math.max(
     0,
     (actor.body.pos[0] - origin[0]) * direction[0] +
@@ -2522,7 +2524,7 @@ export class ActorSystem {
   }): RegionHit | undefined {
     let nearest: RegionHit | undefined;
     for (const [id, actor] of this.store.entries()) {
-      if (id !== exclude && !actor.incapacitated && rayMayHitActor(actor, origin, direction, this.options.blockSize)) {
+      if (id !== exclude && !actor.incapacitated && rayMayHitActor(actor, origin, direction, this.poseScene)) {
         nearest = this.nearerRegionHit({ id, actor, origin, direction, isBlocked, poseCache }, nearest);
       }
     }

@@ -87,6 +87,7 @@ export const fittedSoleLift = (
   body: FitBody,
   registry: Registry,
   worn: Readonly<Record<string, Item | undefined>>,
+  hidden?: ReadonlySet<string>,
 ): number => {
   let lift = 0;
   const fit = wornFigureFit(registry, worn);
@@ -100,7 +101,7 @@ export const fittedSoleLift = (
       const binding = bindings?.[entry.frame];
       if (sole && binding?.axis === 'sole') {
         const frame = actorWearFrame(body, binding);
-        if (frame) {
+        if (frame && !hidden?.has(body.bones[frame.bone]!.id)) {
           lift = Math.max(lift, (sole * body.scale * frame.size[1]) / binding.size[1]);
         }
       }

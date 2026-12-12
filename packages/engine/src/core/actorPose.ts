@@ -143,7 +143,11 @@ export const actorRootLiftMetres = (actor: Actor, scene: ActorPoseScene): number
     return step;
   }
   const figure = actorFigure(scene.actorFigureFiles, actor.type, actor.figureSeed);
-  return actorLiesAlongGround(actor, figure) ? step : step + fittedSoleLift(figure.body, scene.registry, actor.worn);
+  if (actorLiesAlongGround(actor, figure)) {
+    return step;
+  }
+  const hidden = actor.severed.length > 0 ? severedBoneSet(figure.body.bones, actor.severed) : undefined;
+  return step + fittedSoleLift(figure.body, scene.registry, actor.worn, hidden);
 };
 
 export const actorPoseInputFor = (
