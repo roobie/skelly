@@ -12,6 +12,8 @@
 // to its pieces, built by `tools/content/lib/storey-loot.ts`; a storey's tier never falls with depth.
 // A site names the `styles` it is built in. With one, the site is one assembly in it; with more, its pieces are built
 // as `<id>_build` in the first, and the assembly `<id>` wraps that build in any of them, each as likely.
+// A site may hang a `sign` (`signs.ts`, `SignSpec`) on its front wall over the door, which the kit adds as furniture
+// of the site's own and a piece of its ground storey.
 //
 // Plan marks. Row 0 is the front. A mark outside this list is looked up in the storey's legend, then the site's.
 //   ','  open ground left to the terrain         ':'  a reserved way across the yard
@@ -60,6 +62,7 @@ import { context as storeyLoot } from '../../../../tools/content/lib/storey-loot
 import type { WindowBays, WindowKind } from '../../../../tools/content/lib/window-slots.ts';
 import { windowSlots } from '../../../../tools/content/lib/window-slots.ts';
 import standingBody from '../../../engine/src/core/standing-body.json' with { type: 'json' };
+import { type SignSpec, signFurniture } from './signs.ts';
 
 type Point = [number, number];
 
@@ -119,10 +122,13 @@ export interface SiteSpec {
   storeys: StoreySpec[];
   legend?: Legend;
   entrance: Point;
+  sign?: SignSpec;
 }
 
 export interface Site {
   styles: string[];
+  // The site's own furniture: its sign.
+  furniture: ReturnType<typeof signFurniture>[];
   // The assembly a layout or a pool places.
   assembly: MapAssembly;
   mapPieces: MapPiece[];
@@ -1007,7 +1013,48 @@ export function site(spec: SiteSpec): Site {
     }
     return found;
   };
+  // The sign hangs on the course over the door heads, in the row in front of the wall, so the street sees it and a
+  // body walking in passes under it.
+  const signCourse = doorTall + 1;
+  const signAt = (sign: SignSpec): Point => {
+    const door = get(doors, ground).find((bay) => bay.entry.face === 'n');
+    if (sign.at === undefined && door === undefined) {
+      throw new Error(`site "${spec.id}": its sign has no front door to hang over; give it \`at\``);
+    }
+    return sign.at ?? [door!.x + 1 - Math.floor(sign.width / 2), door!.z - 1];
+  };
+  const signs = spec.sign === undefined ? [] : [{ ...spec.sign, at: signAt(spec.sign) }];
+  const unhung = signs.filter(
+    ({ at: [x0, z], width: wide }) =>
+      signCourse > get(heights, ground) ||
+      !range(x0, x0 + wide - 1).every(
+        (x) =>
+          inside(x, z) &&
+          inside(x, z + 1) &&
+          layerMark(ground, x, z, signCourse) === ',' &&
+          layerMark(ground, x, z + 1, signCourse) === '#',
+      ),
+  );
+  check(
+    unhung.length === 0,
+    `site "${spec.id}": its sign needs open air with a wall behind it along its whole width, ${signCourse} courses up`,
+  );
+  const signPieces = signs.map(({ width: wide }): MapPiece => {
+    const rows = [['S'.repeat(wide)]];
+    return {
+      ...base,
+      id: `${spec.id}_sign`,
+      lootContext: get(storeyContexts, ground),
+      size: [wide, 1, 1],
+      palette: { S: { furniture: `${spec.id}_sign`, facing: 'n' } },
+      layers: rows,
+      ownership: { layers: claims(rows) },
+      anchors: {},
+      ports: [],
+    };
+  });
   const mapPieces = [
+    ...signPieces,
     ...shells,
     ...roofs,
     ...stairs.map(stairPiece),
@@ -1055,6 +1102,9 @@ export function site(spec: SiteSpec): Site {
     const flight = get(flights, i);
     return [
       whole(get(shells, i), [0, y(get(floors, i) - 1), 0]),
+      ...(i === ground
+        ? signs.map(({ at: [x, z] }, n) => whole(get(signPieces, n), [x, y(get(floors, i) - 1 + signCourse), z]))
+        : []),
       ...(flight === null ? [] : [whole(stairPiece(i), [flight.x0, y(get(floors, i)), flight.z0])]),
       ...talls
         .filter((tall) => tall.storey === i)
@@ -1125,6 +1175,7 @@ export function site(spec: SiteSpec): Site {
   };
   return {
     styles: spec.styles,
+    furniture: signs.map((sign) => signFurniture(`${spec.id}_sign`, sign)),
     assembly: spec.styles.length === 1 ? build : wrapper,
     mapPieces,
     mapAssemblies: [...storeyAssemblies, ...(spec.styles.length === 1 ? [build] : [build, wrapper])],

@@ -55,7 +55,7 @@ Then, site by site:
 On each, judge whether it reads as its trade from the street before a door is opened, and
 whether each room has room to move and fight in. Then:
 
-- **Aid post:** whether the treatment room reads as medical without a sign.
+- **Aid post:** whether the treatment room reads as medical by its fittings alone.
 - **Site office:** whether the plan table, the desk and the hard hats by the door read as the
   foreman's hut.
 - **Fuel store:** whether the drum stacks fill the bays either side of the way in as stock and
@@ -67,7 +67,7 @@ whether each room has room to move and fight in. Then:
 - **Goods shed:** whether the sack and pallet stacks fill the bays as stock and leave a way
   through.
 - **Sawmill:** whether the saw bench and the log stacks read as a working shop.
-- **Clinic:** whether the consulting and treatment rooms read as medical without a sign, and
+- **Clinic:** whether the consulting and treatment rooms read as medical by their fittings alone, and
   the waiting room as public.
 - **Scrap yard:** whether the wrecks, tyres and scrap read as a breaker's yard, and whether the
   4×4 stands on its wheels.

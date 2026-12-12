@@ -437,6 +437,22 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-plot-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/templates.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/layouts.json"
     },
@@ -2671,6 +2687,14 @@
     {
       "source": "packages/mods/skelly.fuel/pack/manifest.content.ts",
       "output": "packages/mods/skelly.fuel/pack/manifest.json"
+    },
+    {
+      "source": "packages/mods/skelly.graphics/assets/manifest.content.ts",
+      "output": "packages/mods/skelly.graphics/assets/manifest.json"
+    },
+    {
+      "source": "packages/mods/skelly.graphics/fonts.content.ts",
+      "output": "packages/mods/skelly.graphics/fonts.json"
     },
     {
       "source": "packages/mods/skelly.graphics/graphics.jsonnet",

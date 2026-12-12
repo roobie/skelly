@@ -31,6 +31,7 @@ export const CONTENT_CAPABILITIES = {
   },
   ui: { interface: 'required' },
   cursors: { gameCursor: 'required' },
+  fonts: { signLettering: 'optional' },
   graphics: { graphics: 'required' },
   look: { defaultLook: 'required' },
   powerTuning: { power: 'optional' },

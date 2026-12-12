@@ -45,6 +45,7 @@ export default {
     kit.style('work_site_sheet', 'galvanized', 'galvanized'),
     kit.style('work_site_timber', 'plank_wall'),
   ],
+  furniture: sites.flatMap((site) => site.furniture),
   buildingBriefs: briefs,
   mapPieces: sites.flatMap((site) => site.mapPieces),
   mapAssemblies: sites.flatMap((site) => site.mapAssemblies),
