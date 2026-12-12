@@ -82,6 +82,7 @@ export const briefs: BuildingBrief[] = [
 export const sites: Site[] = [
   // The foreman's hut: the plan table and the desk, the hard hats by the door, a cement pallet left outside.
   kit.site({
+    sign: { title: 'SITE OFFICE', text: 'All visitors report here. Hard hats on site.', width: 4, color: '#d9a632' },
     ...site('construction_site_office', 'site_office', 'Tier1', ['work_site_timber', 'work_site_sheet']),
     storeys: [
       {
@@ -116,6 +117,7 @@ export const sites: Site[] = [
   }),
   // A roller door beside the man door, cement and timber stacked inside it, the shelving along the back.
   kit.site({
+    sign: { title: 'BUILDING MATERIALS', text: 'Trade counter inside.', width: 6, color: '#d9a632' },
     ...site('construction_materials_store', 'lock_up_store', 'Tier2', [
       'work_site_sheet',
       'work_site_block',
@@ -249,6 +251,7 @@ export const sites: Site[] = [
   // A fenced yard with the crane truck and the skip; the materials hall on columns, and the work room under the
   // office, which its own flight reaches.
   kit.site({
+    sign: { title: 'DEPOT', text: 'Plant hire and contractors.', width: 4, color: '#d9a632' },
     ...site('construction_contractors_depot', 'works_depot', 'Tier3', [
       'work_site_block',
       'work_site_brick',

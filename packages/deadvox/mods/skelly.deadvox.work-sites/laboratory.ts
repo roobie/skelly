@@ -90,6 +90,7 @@ export const briefs: BuildingBrief[] = [
 export const sites: Site[] = [
   // Laboratory benches down both long walls, the cold and the power at the far end.
   kit.site({
+    sign: { title: 'FIELD STATION', text: 'Samples in the cold box by the door.', width: 6, color: '#e9e4d6' },
     ...site('laboratory_field_station', 'field_laboratory', 'Tier2', [
       'work_site_render',
       'work_site_block',
@@ -132,6 +133,12 @@ export const sites: Site[] = [
   // A lobby and a wash-down passage in front of two laboratories, the passage between them ending in the stair down
   // to the cold store; the offices and records stand over the stair hall at the front corner.
   kit.site({
+    sign: {
+      title: 'AGRICULTURAL RESEARCH INSTITUTE',
+      text: 'Visitors report to reception.',
+      width: 8,
+      color: '#e9e4d6',
+    },
     ...site('laboratory_research_block', 'research_block', 'Tier3', ['work_site_block', 'work_site_render']),
     cellars: 1,
     storeys: [

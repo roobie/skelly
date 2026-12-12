@@ -192,6 +192,7 @@ export const sites: Site[] = [
   // The hut, with a tower over its back corner. The flight climbs east along the back wall from the watch room; the
   // tower is as long as the flight's well and landing, and a rail keeps the lookout off the well.
   kit.site({
+    sign: { title: 'CHECKPOINT', text: 'Stop. Show your papers.', width: 4 },
     ...site('military_checkpoint', 'guard_post', 'Tier1', ['work_site_timber', 'work_site_block', 'work_site_sheet']),
     storeys: [
       {
@@ -254,6 +255,7 @@ export const sites: Site[] = [
   }),
   // A stair hall from the front door between the day room and the wash room, the dormitory and the NCO's room over them.
   kit.site({
+    sign: { title: 'BARRACKS', text: 'Lights out at ten.', width: 4 },
     ...site('military_barrack_block', 'barrack_block', 'Tier2', [
       'work_site_block',
       'work_site_brick',
@@ -336,6 +338,7 @@ export const sites: Site[] = [
   // store and the ready store apart at the back; the vehicle stands in the yard beside it. The magazine is the cellar
   // under the ready store, down the railed stair, and the deepest prize of the run, so its storey ranks over the rest.
   kit.site({
+    sign: { title: 'ARMOURY', text: 'Authorised personnel only.', width: 4 },
     ...site('military_armoury', 'armoury', 'Tier3', ['work_site_block']),
     cellars: 1,
     storeys: [
@@ -451,6 +454,7 @@ export const sites: Site[] = [
   // floor; the signals room's stair goes up to the hut on the sandbagged roof. The strongroom ranks a tier above the
   // floors over it, so it is the run's second find after the armoury's magazine.
   kit.site({
+    sign: { title: 'COMMAND POST', text: 'Report to the duty officer.', width: 6 },
     ...site('military_command_post', 'command_post', 'Tier2', ['work_site_block']),
     cellars: 2,
     storeys: [
@@ -591,6 +595,7 @@ export const sites: Site[] = [
   }),
   // A fenced yard with a gate hut, a hall of stores on columns, and the work room under the office storey at its east end.
   kit.site({
+    sign: { title: 'SUPPLY DEPOT', text: 'Sign for everything you take.', width: 6 },
     ...site('military_supply_depot', 'works_depot', 'Tier3', [
       'work_site_sheet',
       'work_site_block',
@@ -697,6 +702,7 @@ export const sites: Site[] = [
   // A tall hall of three vehicle bays behind roller doors, parted by walls that carry the roof's span, a back aisle on
   // a row of columns with spares along it, and the workshop through a doorway at its east end.
   kit.site({
+    sign: { title: 'MOTOR POOL', text: 'Keys from the duty office.', width: 4 },
     ...site('military_vehicle_shed', 'vehicle_shed', 'Tier2', ['work_site_sheet']),
     storeys: [
       {

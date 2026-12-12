@@ -1,0 +1,35 @@
+{
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.deadvox.buildings",
+    "skelly.deadvox.rural-sites",
+    "skelly.deadvox.work-sites",
+    "skelly.hand-tools",
+    "skelly.light-sources",
+    "skelly.manufactured-blocks",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.packaged-foods",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "layouts.json"
+    },
+    {
+      "kind": "content",
+      "path": "starts.json"
+    },
+    {
+      "kind": "content",
+      "path": "templates.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.buildings.sign-text-look",
+  "optIn": true,
+  "overrides": [],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

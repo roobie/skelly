@@ -43,5 +43,17 @@ export const productAssets: PresentationAssets = {
       import: 'default',
     }),
   }),
+  fonts: owned({
+    ...import.meta.glob<string>('../../mods/*/assets/fonts/*.{ttf,otf,woff,woff2}', {
+      eager: true,
+      query: '?url',
+      import: 'default',
+    }),
+    ...import.meta.glob<string>('../../../mods/*/assets/fonts/*.{ttf,otf,woff,woff2}', {
+      eager: true,
+      query: '?url',
+      import: 'default',
+    }),
+  }),
 };
 measureLoad('asset manifest build', assetManifestStart, markLoad('asset manifest build end'));

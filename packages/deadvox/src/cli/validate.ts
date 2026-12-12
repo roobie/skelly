@@ -17,6 +17,7 @@ import {
   type ContentSource,
   checkStartReachability,
   cursorFileIssues,
+  fontFileIssues,
   MANIFEST_PATH,
   modelFileIssues,
   modelPresentationAssetIssues,
@@ -278,6 +279,7 @@ const checkSelection = (
   }
   issues.push(
     ...cursorFileIssues(registry, (contentFile, file) => existsSync(resolve(root, dirname(contentFile), file))),
+    ...fontFileIssues(registry, (contentFile, file) => existsSync(packFile(contentFile, file))),
   );
   issues.push(...modelFileIssues(registry, (contentFile, file) => existsSync(packFile(contentFile, file))));
   issues.push(...soundFileIssues(registry, (contentFile, file) => existsSync(packFile(contentFile, file))));

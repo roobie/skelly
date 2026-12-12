@@ -11,6 +11,7 @@ export {
   assetFileIssues,
   contentFilePack,
   cursorFileIssues,
+  fontFileIssues,
   LICENCES,
   MANIFEST_PATH,
   type Manifest,
@@ -113,6 +114,7 @@ export {
   type WearSlot,
   type WeatheringDef,
 } from './core/schema.ts';
+export { type SignFace, signFace } from './core/signFace.ts';
 export {
   loadVehicleBlueprint,
   type PlacedFitting,

@@ -101,6 +101,12 @@ export const briefs: BuildingBrief[] = [
 
 export const sites: Site[] = [
   kit.site({
+    sign: {
+      title: 'FIRST AID',
+      text: 'Nurse calls Tuesdays and Fridays. Otherwise ring the bell.',
+      width: 4,
+      color: '#e9e4d6',
+    },
     ...site('medical_aid_post', 'aid_post', 'Tier1', ['work_site_render', 'work_site_timber', 'work_site_brick']),
     storeys: [
       {
@@ -135,6 +141,7 @@ export const sites: Site[] = [
   }),
   // A waiting room between two consulting rooms along the front, records, a toilet and the dispensary behind a corridor.
   kit.site({
+    sign: { title: 'CLINIC', text: 'Surgery weekdays eight till four.', width: 4, color: '#e9e4d6' },
     ...site('medical_clinic', 'clinic', 'Tier2', ['work_site_render', 'work_site_brick']),
     storeys: [
       {
@@ -188,6 +195,7 @@ export const sites: Site[] = [
   // A forecourt with the staff car in its bay; treatment rooms either side of the reception, the pharmacy behind a
   // corridor, and the ward and the nurse's station upstairs.
   kit.site({
+    sign: { title: 'HEALTH CENTRE', text: 'Reception on the right. Ward upstairs.', width: 6, color: '#e9e4d6' },
     ...site('medical_health_centre', 'health_centre', 'Tier3', ['work_site_render', 'work_site_brick']),
     storeys: [
       {
