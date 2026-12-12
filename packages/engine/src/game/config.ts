@@ -71,6 +71,7 @@ export interface GameConfig {
   /** Actors are drawn as full built figures (`packages/presentation/src/render/mobActors.ts`) by default; hash
    * `actors:boxes` draws ActorMeshes' six boxes instead. */
   actors: ActorRenderMode;
+  hideCrowdWear?: boolean;
 }
 
 /**
@@ -84,6 +85,7 @@ export type DeveloperState = WeatheringTuning & {
   readonly seed?: number;
   readonly radius?: number;
   readonly actors?: string;
+  readonly crowdWear?: boolean;
   readonly decals?: boolean;
   readonly ramps?: boolean;
   readonly at?: readonly number[];
@@ -306,6 +308,7 @@ export const startConfigFromUrl = (
     config.debugVoicePitch = { voicePitch: hash.voicePitch, voicePitchLarge: hash.voicePitchLarge };
   }
   config.actors = actorRendererFromUrl(hash.actors);
+  config.hideCrowdWear = debug && hash.crowdWear === false;
   return config;
 };
 

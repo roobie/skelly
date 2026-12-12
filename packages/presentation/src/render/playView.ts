@@ -593,6 +593,8 @@ export const createPlayView = (
       ? new MobActorMeshes(s, 64 + reachTuning(registry).deadBodies.capacity, {
           ...corpseBudget(ragdoll, config.ragdollSweep, graphics.mobActors.maxCorpses, look.mobActors),
           savedBodies: inventory.deadBodies,
+          wardrobe: { inventory, models },
+          hideWorn: config.hideCrowdWear === true,
           ragdoll: { ...ragdoll, downedDriftMetres: reachTuning(registry).deadBodies.driftMetres },
           handlingReachMetres: reachTuning(registry).reachMetres,
           gravityMetresPerSimSecondSquared,

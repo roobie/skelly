@@ -70,6 +70,7 @@ import {
   actorLiesAlongGround,
   actorLocomotionTrace,
   actorPoseInputFor,
+  actorRootLiftMetres,
   allocateBoneTransforms,
   applyPoint,
   type BodyAnchor,
@@ -168,6 +169,7 @@ import {
   packSeveredMask,
   placementTurn,
 } from './crowd.ts';
+import { type CrowdWardrobe, CrowdWorn } from './crowdWorn.ts';
 import { fusedMassCoreInteriorAnchor, fusedMassTentaclePose } from './fusedMassTentaclePose.ts';
 import { woundSeverity } from './gore.ts';
 import { patchHeightFog } from './heightFog.ts';
@@ -538,6 +540,8 @@ interface Debris extends SlotHolder {
 }
 
 export interface MobActorMeshesOptions {
+  readonly wardrobe?: CrowdWardrobe;
+  readonly hideWorn?: boolean;
   readonly savedBodies?: ReadonlyMap<number, DeadBody>;
   readonly ragdollSeed?: number | undefined;
   readonly look: LookDefaults['mobActors'];
@@ -866,13 +870,19 @@ export class MobActorMeshes implements ActorRenderer {
   private ragdolls: RagdollWorld | undefined;
 
   private readonly options: MobActorMeshesOptions;
+  private readonly worn: CrowdWorn | undefined;
+  private readonly selectedRows = new Set<number>();
 
   constructor(blockSize: number, requestedCapacity: number | undefined, options: MobActorMeshesOptions) {
     setShadowCasterClass(this.group, 'crowds');
     this.options = options;
     const capacity = requestedCapacity ?? DEFAULT_CAPACITY;
     this.blockSize = blockSize;
-    this.poseScene = { blockSize, actorFigureFiles: options.actorFigureFiles };
+    this.poseScene = {
+      blockSize,
+      actorFigureFiles: options.actorFigureFiles,
+      registry: options.wardrobe?.inventory.registry,
+    };
     this.reveal = options.reveal;
     this.capacity = capacity;
     const fusedMassType = fusedMassTypeOf(options.actors);
@@ -916,6 +926,10 @@ export class MobActorMeshes implements ActorRenderer {
     this.texture.generateMipmaps = false;
     this.texture.needsUpdate = true;
     this.textureUpdates = new PoseTextureUpdates(this.texture, options.canvas);
+    if (options.wardrobe && !options.hideWorn) {
+      this.worn = new CrowdWorn(options.wardrobe, this.texture);
+      this.group.add(this.worn.group);
+    }
 
     const materials = crowdMaterials(this.texture, this.layout);
     this.material = materials.material;
@@ -1514,6 +1528,7 @@ export class MobActorMeshes implements ActorRenderer {
    * freeDebris (expiry or eviction); none of them touch `this.states`/`this.corpses`/`this.debris`
    * themselves — callers do that. */
   private freeSlot(key: SlotKey, entry: SlotHolder): void {
+    this.worn?.free(entry.globalRow);
     const variant = this.variants[entry.variantIndex]!;
     const lastIndex = variant.liveIds.length - 1;
     if (entry.instanceIndex !== lastIndex) {
@@ -2177,7 +2192,11 @@ export class MobActorMeshes implements ActorRenderer {
     const { pos, yaw, headYaw } = this.interpolateRenderPose(actor, this.renderBlend);
     return {
       position: pos,
-      worldPos: [pos[0] * this.blockSize, pos[1] * this.blockSize + (actor.stepOffset ?? 0), pos[2] * this.blockSize],
+      worldPos: [
+        pos[0] * this.blockSize,
+        pos[1] * this.blockSize + actorRootLiftMetres(actor, this.poseScene),
+        pos[2] * this.blockSize,
+      ],
       yaw,
       headYaw,
     };
@@ -2793,6 +2812,7 @@ export class MobActorMeshes implements ActorRenderer {
       }
       const corpse = this.corpses.get(id);
       if (corpse) {
+        this.worn?.sync(corpse.globalRow, this.variants[corpse.variantIndex]!.body, actor.worn);
         this.followCorpse(corpse, actor.body.pos);
       }
       return;
@@ -2805,6 +2825,7 @@ export class MobActorMeshes implements ActorRenderer {
     this.observePerceptionTime(state, actor);
     this.packCells(state, actor.carved);
     const variant = this.variants[state.variantIndex]!;
+    this.worn?.sync(state.globalRow, variant.body, actor.worn);
     const placement = this.currentRenderPlacement(actor);
     this.beginCrawlFall(state, variant, actor);
     this.updatePerceptionLabel(id, actor, state, placement);
@@ -2860,6 +2881,7 @@ export class MobActorMeshes implements ActorRenderer {
     this.advanceCorpses(realDt);
     this.advanceDebris(realDt);
     this.applyReveal();
+    this.worn?.flush();
     this.textureUpdates.flush();
   }
 
@@ -2911,6 +2933,7 @@ export class MobActorMeshes implements ActorRenderer {
       }
       if (corpse) {
         corpse.savedId = record.id;
+        this.worn?.sync(corpse.globalRow, this.variants[corpse.variantIndex]!.body, record.worn);
         this.followCorpse(corpse, record.body.pos);
       }
     }
@@ -3019,6 +3042,7 @@ export class MobActorMeshes implements ActorRenderer {
     const allowed = this.reveal!.isRevealed(x, z);
     const variant = this.variants[holder.variantIndex]!;
     const row = allowed ? holder.globalRow : this.hiddenRow;
+    this.worn?.reveal(holder.globalRow, allowed);
     if (variant.crowdSlotAttr.getX(holder.instanceIndex) !== row) {
       variant.crowdSlotAttr.setX(holder.instanceIndex, row);
       variant.crowdSlotAttr.needsUpdate = true;
@@ -3169,6 +3193,7 @@ export class MobActorMeshes implements ActorRenderer {
    * Only this slot's twin stays visible, so the pass about to draw sees its own rows and no other pass's.
    */
   selectShadowCasters(slot: number, casts: (box: Box3) => boolean, excludeLiveMobs = false): void {
+    this.selectedRows.clear();
     for (const variant of this.variants) {
       const twin = variant.shadowPasses[slot];
       if (!twin) {
@@ -3181,6 +3206,7 @@ export class MobActorMeshes implements ActorRenderer {
       twin.mesh.visible = twin.mesh.count > 0;
       twin.slots.needsUpdate = true;
     }
+    this.worn?.selectShadowCasters(slot, this.selectedRows);
   }
 
   /** Writes the rows of every holder that can cast into the selected volume, densely from 0; returns
@@ -3209,6 +3235,7 @@ export class MobActorMeshes implements ActorRenderer {
       const box = this.holderCasterBox(key, variant);
       if (!box || casts(box)) {
         rows[count] = variant.crowdSlotAttr.getX(holder.instanceIndex);
+        this.selectedRows.add(rows[count]!);
         count += 1;
       }
     }
@@ -3235,7 +3262,12 @@ export class MobActorMeshes implements ActorRenderer {
         if (box && !casts(box)) {
           continue;
         }
-        inputs.push(variant, key, variant.crowdSlotAttr.getX(holder.instanceIndex));
+        inputs.push(
+          variant,
+          key,
+          variant.crowdSlotAttr.getX(holder.instanceIndex),
+          this.worn?.shadowKey(holder.globalRow),
+        );
         for (let bone = 0; bone < variant.bones.length; bone++) {
           const start = crowdTexelIndex(this.layout, holder.globalRow, bone);
           for (let k = 0; k < 12; k++) {
@@ -3291,7 +3323,9 @@ export class MobActorMeshes implements ActorRenderer {
         box.expandByPoint(this.casterPoint.set(data[i + 3]!, data[i + 7]!, data[i + 11]!));
       }
     }
-    return box.isEmpty() ? undefined : box.expandByScalar(variant.casterReach);
+    return box.isEmpty()
+      ? undefined
+      : box.expandByScalar(Math.max(variant.casterReach, this.worn?.reach(globalRow) ?? 0));
   }
 
   /** Adds `headYawRad` as an extra yaw on the head bone, innermost (applied before whatever sway/tilt
@@ -3307,6 +3341,7 @@ export class MobActorMeshes implements ActorRenderer {
     this.tentacleTipGeometry?.dispose();
     this.tentacleMaterial?.dispose();
     this.ragdolls?.dispose();
+    this.worn?.dispose();
     this.textureUpdates.dispose();
     this.texture.dispose();
     this.material.dispose();
