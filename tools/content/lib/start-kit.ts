@@ -122,11 +122,18 @@ interface StartRow {
   readonly kit: readonly { readonly id: string }[];
 }
 
+// Omit on a whole union would discard fields unique to one start and separate each kit from its row.
+type FilteredStart<T extends StartRow> = T extends unknown ? Omit<T, 'kit'> & { kit: T['kit'][number][] } : never;
+type WithoutSiteDefault<T> = T extends unknown ? Omit<T, 'defaultForSite'> : never;
+
 /** Drops inherited canned beans from `row.kit`, matching Jsonnet's `row + kit.withoutInheritedBeans`. */
-export const withoutInheritedBeans = <T extends StartRow>(row: T): Omit<T, 'kit'> & { kit: T['kit'][number][] } => ({
-  ...row,
-  kit: row.kit.filter((entry) => entry.id !== 'beans'),
-});
+export const withoutInheritedBeans = <T extends StartRow>(row: T): FilteredStart<T> => {
+  const result: StartRow = {
+    ...row,
+    kit: row.kit.filter((entry) => entry.id !== 'beans'),
+  };
+  return result as FilteredStart<T>;
+};
 
 const debugReentry: Reentry = {
   ...withoutInheritedBeans(reentry),
@@ -135,7 +142,7 @@ const debugReentry: Reentry = {
 };
 
 type LookRow<T extends StartRow> = Spread<
-  ReturnType<typeof withoutInheritedBeans<T>>,
+  FilteredStart<T>,
   { debugOnly: true; allSkills: number; skills: Readonly<Record<string, number>>; reentry: Reentry }
 >;
 
@@ -174,9 +181,9 @@ export function fixture<T extends FixtureStartOverrides>(overrides: T): Spread<t
  * Drops `defaultForSite` so a fixture beside another start's site leaves that start as the site's default and is
  * reached only as a start mod.
  */
-export function notSiteDefault<T extends { readonly defaultForSite?: unknown }>(start: T): Omit<T, 'defaultForSite'> {
+export function notSiteDefault<T extends { readonly defaultForSite?: unknown }>(start: T): WithoutSiteDefault<T> {
   const { defaultForSite: _, ...rest } = start;
-  return rest;
+  return rest as WithoutSiteDefault<T>;
 }
 
 /** A start mod's manifest dependencies: its own packs plus the owners of every item and recipe the kit hands over. */
