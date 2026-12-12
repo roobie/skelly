@@ -1,4 +1,7 @@
 import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
+import { advanceEventRules } from '@skelly/engine/internal/core/eventRules.ts';
+import { populationOutfitMix } from '@skelly/engine/internal/core/populationOutfits.ts';
+import { ScenarioRun } from '@skelly/engine/internal/core/scenarioRun.ts';
 import type { EventRuleDef } from '@skelly/engine/internal/core/schema.ts';
 import { gameHours } from '@skelly/engine/internal/core/time.ts';
 import { decodeSave, encodeSave, type SaveSnapshot } from '@skelly/engine/save';
@@ -105,6 +108,31 @@ const roundTrip = async (snapshot: Readonly<SaveSnapshot>): Promise<SaveSnapshot
   ).snapshot;
 
 describe('scenario event rules', () => {
+  it('resolves a release horde’s mix at its creation point', () => {
+    const rule = waveRule(NEAR);
+    const released: { outfitMix?: string | undefined }[] = [];
+    advanceEventRules({
+      rules: [rule],
+      run: new ScenarioRun('fixture', 0, undefined, { rules: [rule.id], dead: false }),
+      calendar: AFTER,
+      dayPhase: 'day',
+      player: [0, 1, 0],
+      registry,
+      actors: {
+        releaseHordes: (_id, _kinds, options) => {
+          released.push(options);
+        },
+      },
+      outfitMixAt: (position) =>
+        populationOutfitMix(
+          position,
+          { areas: [{ bounds: { x0: 0, z0: 0, x1: 8, z1: 8 }, bottom: 0, top: 2, outfitMix: 'area' }] },
+          [{ x0: 2, z0: 2, x1: 6, z1: 6, outfitMix: 'lot' }],
+        ),
+    });
+    expect(released[0]!.outfitMix).toBe('lot');
+  });
+
   it('preserves an arrived wave’s riled deadline through the save codec and session restore', async () => {
     const rule = waveRule(NEAR);
     const f = fixture(rule, undefined, true);

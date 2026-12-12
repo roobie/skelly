@@ -5,5 +5,5 @@ manifest(
   tier='scenario',
   optIn=true,
   content=['outfits', 'layouts', 'starts'],
-  dependencies=kit.dependencies(['skelly.deadvox.scenario.test-house', 'skelly.deadvox.actors']),
+  dependencies=kit.dependencies(['skelly.deadvox.scenario.test-house', 'skelly.deadvox.actors', 'skelly.firearms']),
 )

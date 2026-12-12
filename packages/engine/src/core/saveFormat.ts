@@ -195,7 +195,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 95;
+export const SAVE_SCHEMA_VERSION = 96;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -883,6 +883,7 @@ const actor = obj({
   type: str({ id: true }),
   figureSeed: safeInt,
   incapacitated: bool,
+  searched: opt(bool),
   body,
   facing: vec3,
   dismemberRng: tuple(safeInt, safeInt, safeInt, safeInt),

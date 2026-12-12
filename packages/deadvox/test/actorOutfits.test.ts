@@ -6,6 +6,7 @@ import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import { toChunk } from '@skelly/engine/internal/core/coords.ts';
 import { packingRefusal } from '@skelly/engine/internal/core/holders.ts';
 import { ItemFactory, snapshotItem } from '@skelly/engine/internal/core/items.ts';
+import { populationOutfitMix } from '@skelly/engine/internal/core/populationOutfits.ts';
 import { Rng } from '@skelly/engine/internal/core/random.ts';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
 import { HandlingQueue, Inventory } from '@skelly/engine/inventory';
@@ -175,6 +176,68 @@ describe('actor outfit admission', () => {
   });
 });
 
+describe('population outfit sources', () => {
+  const sources = [{ x0: 0, z0: 0, x1: 10, z1: 10, outfitMix: 'placed' }];
+  const population = {
+    defaultOutfitMix: 'default',
+    areas: [{ bounds: { x0: 0, z0: 0, x1: 10, z1: 10 }, bottom: 0, top: 10, outfitMix: 'area' }],
+  };
+  it('resolves explicit, placed, area and default sources in priority order', () => {
+    expect(populationOutfitMix([5, 5, 5], population, sources, 'explicit')).toBe('explicit');
+    expect(populationOutfitMix([5, 5, 5], population, sources)).toBe('placed');
+    expect(populationOutfitMix([15, 5, 5], population, sources)).toBe('default');
+    expect(populationOutfitMix([5, 15, 5], population, [])).toBe('default');
+    expect(populationOutfitMix([5, 5, 5], population, [])).toBe('area');
+  });
+  it('refuses overlapping population areas instead of using list order', () => {
+    const [layout] = registry.layouts.values();
+    const content = {
+      ...registry,
+      layouts: new Map(registry.layouts).set(layout!.id, {
+        ...layout!,
+        population: {
+          areas: [
+            { bounds: { x0: 0, z0: 0, x1: 2, z1: 2 }, bottom: 0, top: 2, outfitMix: mix },
+            { bounds: { x0: 1, z0: 1, x1: 3, z1: 3 }, bottom: 1, top: 3, outfitMix: mix },
+          ],
+        },
+      }),
+    };
+    expect(semanticIssues(content).some((issue) => issue.includes('overlaps another population area'))).toBe(true);
+  });
+  it('keeps horde members’ creation outfits after moving and saves no horde source', async () => {
+    const world = runtime();
+    world.zombies.releaseHorde('outfit-fixture', type, {
+      center: [100, 3, 100],
+      count: 3,
+      target: [120, 3, 100],
+      outfitMix: mix,
+    });
+    const members = [...world.zombies.store.entries()].filter(([, actor]) => actor.agent?.hordeId === 'outfit-fixture');
+    const support = new Set(registry.outfitMixes.get(mix)!.entries.map((entry) => entry.outfit));
+    const outfits = new Map(members.map(([id, actor]) => [id, actor.outfit]));
+    const positions = new Map(members.map(([id, actor]) => [id, [...actor.body.pos]]));
+    for (let step = 0; step < 20; step++) {
+      world.zombies.tickBackground(1, step);
+    }
+    expect(
+      members.some(([id, actor]) => actor.body.pos.some((value, axis) => value !== positions.get(id)![axis])),
+    ).toBe(true);
+    for (const [id, actor] of members) {
+      expect(support.has(actor.outfit!)).toBe(true);
+      expect(actor.outfit).toBe(outfits.get(id));
+    }
+    const saved = capture(world);
+    const horde = saved.world.actors.hordes.find(({ id }) => id === 'outfit-fixture')!;
+    expect('outfitMix' in horde).toBe(false);
+    const decoded = await decodeSave(await encodeFixture(saved), {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(registry, ...query),
+    });
+    expect(decoded.snapshot.world.actors.hordes.find(({ id }) => id === 'outfit-fixture')).toEqual(horde);
+  });
+});
+
 describe('one actor outfit draw', () => {
   const delayedOutfitSave = () => {
     const world = runtime();
@@ -248,6 +311,15 @@ describe('one actor outfit draw', () => {
     expect(world.inventory.locate(stock)).toEqual({ kind: 'actorCarry', actorId: id, index: 0 });
     expect(world.inventory.carriedTools().some((item) => item.uid === stock.uid)).toBe(false);
     expect(new HandlingQueue(world.inventory).enqueue(stock, { kind: 'hand', side: 'left' }).ok).toBe(false);
+  });
+  it('a place mix that dresses humanoids passes over a non-humanoid instead of failing its spawn', () => {
+    const world = runtime();
+    const actor = world.zombies.store.get(
+      world.zombies.add({ ...type, model: 'leaper' }, [100, 3, 100], undefined, mix),
+    )!;
+    expect(actor.outfit).toBeUndefined();
+    expect(actor.worn).toEqual({});
+    expect(actor.carry).toEqual([]);
   });
   it('a draw stays in the mix support, including a deliberately empty outfit', () => {
     const content = {
@@ -390,13 +462,21 @@ describe('one actor outfit draw', () => {
         actors: world.zombies,
       });
     }
-    const selected = [...world.zombies.store.entries()]
-      .map(([, actor]) => actor.outfit)
-      .filter((value) => value !== undefined);
-    expect(selected.length).toBeGreaterThan(0);
-    for (const spawn of layout.actors) {
-      const choices = content.outfitMixes.get(spawn.outfitMix!)!.entries;
-      expect(selected.some((id) => choices.some((entry) => entry.outfit === id))).toBe(true);
-    }
+    const resolved = layout.actors.map((spawn) => {
+      const pos = spawn.position.map((value) => value / 0.5) as [number, number, number];
+      return site
+        .actorsIn(toChunk(pos[0]), toChunk(pos[2]))
+        .find((candidate) => candidate.pos.every((value, axis) => value === pos[axis]))!.outfitMix;
+    });
+    expect(resolved).toEqual([
+      'fixture_outfit_empty',
+      'fixture_outfit_tools',
+      'fixture_outfit_area',
+      'fixture_outfit_medical',
+    ]);
+    const horde = site.hordesIn!(toChunk(0), toChunk(30))[0]!;
+    expect(horde.outfitMix).toBe('fixture_outfit_medical');
+    world.session.onColumn(toChunk(horde.pos[0]), toChunk(horde.pos[2]), site);
+    expect(capture(world).world.actors.hordes.length).toBeGreaterThan(0);
   });
 });

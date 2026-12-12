@@ -5,7 +5,7 @@ import type { ElementPath, Registry } from './content.ts';
 import { setInitialFill } from './fill.ts';
 import { GENERATED_SITES } from './generatedSites.ts';
 import { Inventory } from './inventory.ts';
-import { type Item, ItemFactory, setInitialCylinder } from './items.ts';
+import { type Item, ItemFactory, setInitialCylinder, setInitialTube } from './items.ts';
 import { toggleLight } from './lights.ts';
 import { knownItemSlot, magazineContentsReason } from './magazine.ts';
 import { assertPaperMapItem } from './paperMap.ts';
@@ -142,23 +142,29 @@ const kitRowIssues = (
       fail('.cartridges', reason);
     }
   }
-  if (entry.cylinder !== undefined) {
-    try {
-      const item = new ItemFactory().create(registry, entry.item, entry.count);
-      setInitialCylinder(registry, item, entry.cylinder);
-    } catch (error) {
-      fail('.cylinder', String(error));
-    }
-  }
-  if (entry.fill !== undefined) {
-    try {
-      setInitialFill(registry, new ItemFactory().create(registry, entry.item, entry.count), entry.fill);
-    } catch (error) {
-      fail('.fill', String(error));
-    }
-  }
+  initialStateIssues(registry, entry, fail);
   destinationIssues(registry, entry, kit, fail);
   emptySlotIssues(registry, entry, fail);
+};
+
+/** Each authored starting state is applied to a fresh item through the owner that applies it at the start. */
+const initialStateIssues = (registry: Registry, entry: StartKitEntry, fail: RowFail): void => {
+  const { tube, cylinder, fill } = entry;
+  const appliers: [string, ((item: Item) => void) | undefined][] = [
+    ['.tube', tube && ((item) => setInitialTube(registry, item, tube))],
+    ['.cylinder', cylinder && ((item) => setInitialCylinder(registry, item, cylinder))],
+    ['.fill', fill === undefined ? undefined : (item) => setInitialFill(registry, item, fill)],
+  ];
+  for (const [path, apply] of appliers) {
+    if (!apply) {
+      continue;
+    }
+    try {
+      apply(new ItemFactory().create(registry, entry.item, entry.count));
+    } catch (error) {
+      fail(path, String(error));
+    }
+  }
 };
 
 /** Lighting and worn slots can only be judged on the assembled items, fittings included. */

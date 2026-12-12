@@ -29,6 +29,7 @@ const radians = (degrees: number): number => (degrees * Math.PI) / 180;
 const LONE_ENTRY_ACTS: Readonly<Record<ActionMenuSource, boolean>> = {
   furniture: true,
   cell: true,
+  body: true,
   vehicle: true,
   held: true,
   emote: false,

@@ -20,7 +20,7 @@ import {
   unit,
   wrapAngle,
 } from './actorMotion.ts';
-import { drawActorOutfit } from './actorOutfits.ts';
+import { drawActorOutfit, outfitMixFits } from './actorOutfits.ts';
 import {
   type ActorPoseScene,
   actorCrawls,
@@ -1150,6 +1150,9 @@ export class ActorSystem {
         ) {
           throw new Error(`Invalid pounce state for entity ${id}`);
         }
+        if (actor.searched !== undefined && !(actor.searched && actor.incapacitated)) {
+          throw new Error(`Invalid searched state for entity ${id}`);
+        }
         if (!Array.isArray(actor.carry)) {
           throw new Error('Missing actor carry ownership');
         }
@@ -1244,10 +1247,16 @@ export class ActorSystem {
     if (outfitMix === undefined) {
       return { worn: {}, carry: [] };
     }
-    if (!this.options.inventory) {
+    const { inventory } = this.options;
+    if (!inventory) {
       throw new Error('Actor outfits require the shared inventory');
     }
-    return drawActorOutfit(this.options.inventory, type, outfitMix, {
+    // Admission refuses an explicit mix that cannot dress its actor, so one that cannot here is a place's: it passes
+    // over an actor that cannot wear. See `packages/deadvox/DESIGN.md`, "Equipment ownership".
+    if (!outfitMixFits(inventory.registry, type, outfitMix)) {
+      return { worn: {}, carry: [] };
+    }
+    return drawActorOutfit(inventory, type, outfitMix, {
       seed: this.options.seed ?? 0,
       id: this.store.nextId,
     });
@@ -1352,23 +1361,33 @@ export class ActorSystem {
     return id;
   }
 
-  addHorde(id: string, type: ActorDef, center: Vec3, count: number): void {
+  // biome-ignore lint/complexity/useMaxParams: Horde identity and creation parameters remain distinct from actor state.
+  addHorde(id: string, type: ActorDef, center: Vec3, count: number, outfitMix?: string): void {
     this.assertHordeFree(id, type, count, center);
-    this.placeHorde(id, type, center, hordeSpread([{ type, count }], this.options.blockSize)[0]!);
+    this.placeHorde(id, type, center, hordeSpread([{ type, count }], this.options.blockSize)[0]!, outfitMix);
   }
 
   /** A horde sent from `center` to `target`, which also becomes its last attention. */
-  releaseHorde(id: string, type: ActorDef, { center, count, target }: { center: Vec3; count: number; target: Vec3 }) {
-    this.addHorde(id, type, center, count);
+  releaseHorde(
+    id: string,
+    type: ActorDef,
+    { center, count, target, outfitMix }: { center: Vec3; count: number; target: Vec3; outfitMix?: string },
+  ) {
+    this.addHorde(id, type, center, count, outfitMix);
     this.sendHorde(id, target);
   }
 
   /**
    * One release of several kinds: each kind is its own horde, `<id>:<index>` in the given order, all spread on one
    * spiral from `center` and sent to `target`. A horde has one type, whose tuning drives it, so kinds keep their own
-   * pace. See `packages/deadvox/DESIGN.md`, "Scenario events".
+   * pace. Every kind draws its outfits from the one mix of the release's creation site. See
+   * `packages/deadvox/DESIGN.md`, "Scenario events".
    */
-  releaseHordes(id: string, kinds: readonly HordeKind[], { center, target }: { center: Vec3; target: Vec3 }): void {
+  releaseHordes(
+    id: string,
+    kinds: readonly HordeKind[],
+    { center, target, outfitMix }: { center: Vec3; target: Vec3; outfitMix?: string | undefined },
+  ): void {
     if (kinds.length === 0) {
       throw new Error(`Horde release ${id} has no members`);
     }
@@ -1377,7 +1396,7 @@ export class ActorSystem {
     });
     const offsets = hordeSpread(kinds, this.options.blockSize);
     kinds.forEach(({ type }, index) => {
-      this.placeHorde(`${id}:${index}`, type, center, offsets[index]!);
+      this.placeHorde(`${id}:${index}`, type, center, offsets[index]!, outfitMix);
       this.sendHorde(`${id}:${index}`, target);
     });
   }
@@ -1394,7 +1413,8 @@ export class ActorSystem {
     }
   }
 
-  private placeHorde(id: string, type: ActorDef, center: Vec3, offsets: readonly Vec3[]): void {
+  // biome-ignore lint/complexity/useMaxParams: Horde identity and creation parameters remain distinct from actor state.
+  private placeHorde(id: string, type: ActorDef, center: Vec3, offsets: readonly Vec3[], outfitMix?: string): void {
     const state = {
       id,
       type: type.id,
@@ -1409,7 +1429,7 @@ export class ActorSystem {
     this.agentHorde.hordes.set(id, { state, rng });
     for (const offset of offsets) {
       const position: Vec3 = [center[0] + offset[0], center[1], center[2] + offset[2]];
-      const memberId = this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]]);
+      const memberId = this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]], outfitMix);
       const member = this.store.get(memberId)!;
       member.agent!.hordeId = id;
       member.agent!.hordeOffset = copy(offset);

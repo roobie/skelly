@@ -4,7 +4,7 @@ import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
 import { attachmentIdFor, firearmSlotIds, LIGHT_MOUNT_SLOT, SLING_SLOT } from '../core/firearmFitting.ts';
 import type { HandlingQueue, Job } from '../core/handling.ts';
-import { handlingWeights, type Inventory, type Location, type Target } from '../core/inventory.ts';
+import { bodyKit, handlingWeights, type Inventory, type Location, type Target } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
 import { slotsReason } from '../core/magazine.ts';
 import { modified } from '../core/modifiers.ts';
@@ -34,13 +34,11 @@ const availableAt = (
     case 'furniture':
       return inventory.canReachEntity(location.entity);
     case 'bodyWorn':
-    case 'bodyCarry': {
-      const body = inventory.deadBodies.get(location.bodyId);
-      return body?.searched === true && inventory.canReachDeadBody(body);
-    }
-    case 'face':
+    case 'bodyCarry':
     case 'actorWorn':
     case 'actorCarry':
+      return inventory.kitInReach(location);
+    case 'face':
     case 'buried':
     case 'pendingPile':
     case 'vehicle':
@@ -63,10 +61,10 @@ const available = (
   lookup: (item: Item) => Location | undefined = (owned) => inventory.locate(owned),
 ): boolean => {
   const location = lookup(item);
-  // A body's loose or worn roots cannot receive a failed fitting's rollback.
+  // A body's or downed actor's loose or worn roots cannot receive a failed fitting's rollback.
   return (
-    location?.kind !== 'bodyWorn' &&
-    location?.kind !== 'bodyCarry' &&
+    location !== undefined &&
+    !bodyKit(location) &&
     inventory.fittingSourceRefusal(item, lookup) === undefined &&
     availableAt(inventory, location, lookup)
   );

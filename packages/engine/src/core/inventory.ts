@@ -275,6 +275,13 @@ const spotPart = ({ at, ontoUid, reserved }: { at?: Spot; ontoUid?: number; rese
   ...(reserved ? { reserved } : {}),
 });
 
+/** Worn or carried by a body or a downed actor, which no item is handed back into. */
+export const bodyKit = (location: Location): boolean =>
+  location.kind === 'bodyWorn' ||
+  location.kind === 'bodyCarry' ||
+  location.kind === 'actorWorn' ||
+  location.kind === 'actorCarry';
+
 /** Why an item can't leave where it is, whatever the target. */
 const chargingBattery = (from: Location): boolean =>
   from.kind === 'furniture' && from.entity.charging?.batteryUid === from.placed.item.uid;
@@ -460,6 +467,31 @@ export class Inventory {
       : this.deadBodyProxy(record);
   }
   downedBodyProxy: (actor: Actor) => import('./physics.ts').Body = (actor) => actor.body;
+  /** The live actor by entity id, bound to the actor store. */
+  actorById: (id: number) => Actor | undefined = () => undefined;
+  canReachDownedActor: (actor: Actor) => boolean = () => true;
+
+  /** An actor whose kit is a place like a body's: it cannot resist and the player has searched it. */
+  searchedActor(id: number): Actor | undefined {
+    const actor = this.actorById(id);
+    return actor?.incapacitated && actor.searched ? actor : undefined;
+  }
+
+  /** Whether the location is a searched body's or downed actor's kit within reach. */
+  kitInReach(location: Location): boolean {
+    return bodyKit(location) && this.reachable(this.placeOf(location));
+  }
+
+  markActorSearched(id: number): void {
+    const actor = this.actorById(id);
+    if (!actor?.incapacitated) {
+      throw new Error('Missing incapacitated actor');
+    }
+    if (!actor.searched) {
+      actor.searched = true;
+      this.version += 1;
+    }
+  }
 
   retireActor(actorId: number, actor: Actor): DeadBody {
     const record = deadActor(
@@ -2109,10 +2141,7 @@ export class Inventory {
     } else {
       this.remove(from);
     }
-    if (
-      (from.kind === 'furniture' || from.kind === 'bodyWorn' || from.kind === 'bodyCarry') &&
-      target.kind !== 'furniture'
-    ) {
+    if ((from.kind === 'furniture' || bodyKit(from)) && target.kind !== 'furniture') {
       this.countLooted(moving);
     }
     this.version += 1;
@@ -3026,6 +3055,7 @@ export class Inventory {
           return 0;
         case 'worn':
         case 'bodyWorn':
+        case 'actorWorn':
           return weights.wearSimSeconds;
         case 'pocket':
           return this.pocketHandling(from.owner, from.pocket) + perCell;
@@ -3114,8 +3144,12 @@ export class Inventory {
     if (!place) {
       return true;
     }
-    if (place.kind === 'buried' || place.kind === 'pendingPile' || place.kind === 'actor') {
+    if (place.kind === 'buried' || place.kind === 'pendingPile') {
       return false;
+    }
+    if (place.kind === 'actor') {
+      const actor = this.searchedActor(place.actorId);
+      return actor !== undefined && this.canReachDownedActor(actor);
     }
     if (place.kind === 'face') {
       return this.canReachFace(place.anchor);
@@ -3146,7 +3180,7 @@ export class Inventory {
 
   private searched(place: Place | undefined): boolean {
     return (
-      place?.kind !== 'actor' &&
+      (place?.kind !== 'actor' || this.searchedActor(place.actorId) !== undefined) &&
       (place?.kind !== 'deadBody' || place.body?.searched) &&
       (place?.kind !== 'furniture' || place.entity.searched)
     );
@@ -3240,12 +3274,7 @@ export class Inventory {
 
   private planSwap(item: Item, target: Target, count: number, from: Location): { swap: Item; at?: Spot } | undefined {
     // A batch's reserved spot taken meanwhile fails the move; only a spot the player chose asks for a swap.
-    if (
-      from.kind === 'bodyWorn' ||
-      from.kind === 'bodyCarry' ||
-      count !== item.count ||
-      ('reserved' in target && target.reserved)
-    ) {
+    if (bodyKit(from) || count !== item.count || ('reserved' in target && target.reserved)) {
       return undefined;
     }
     const otherItem = this.itemAtTarget(target, item);
@@ -3317,8 +3346,7 @@ export class Inventory {
       from.kind === 'vehicle' ||
       from.kind === 'housing' ||
       from.kind === 'cable' ||
-      source.kind === 'bodyWorn' ||
-      source.kind === 'bodyCarry' ||
+      bodyKit(source) ||
       chargingBattery(from)
     ) {
       return false;
@@ -3480,7 +3508,7 @@ export class Inventory {
   }
 
   private quickbarOriginOf(item: Item, from: Location): TargetState | undefined {
-    if (from.kind === 'bodyWorn' || from.kind === 'bodyCarry') {
+    if (bodyKit(from)) {
       return undefined;
     }
     if (from.kind === 'hand') {
@@ -3490,10 +3518,7 @@ export class Inventory {
   }
 
   private countSwapLoot(item: Item, from: Location, target: Target): void {
-    if (
-      (from.kind === 'furniture' || from.kind === 'bodyWorn' || from.kind === 'bodyCarry') &&
-      target.kind !== 'furniture'
-    ) {
+    if ((from.kind === 'furniture' || bodyKit(from)) && target.kind !== 'furniture') {
       this.countLooted(item);
     }
   }
@@ -3953,16 +3978,38 @@ export class Inventory {
     if (from.kind === 'pieceWork') {
       return from.entity.work;
     }
-    if (from.kind === 'bodyWorn') {
-      return this.deadBodies.get(from.bodyId)?.worn[from.slot];
+    if (from.kind === 'bodyWorn' || from.kind === 'actorWorn') {
+      return this.equipmentOwner(from)?.worn[from.slot];
     }
-    if (from.kind === 'bodyCarry') {
-      return this.deadBodies.get(from.bodyId)?.carry[from.index];
+    if (from.kind === 'bodyCarry' || from.kind === 'actorCarry') {
+      return this.equipmentOwner(from)?.carry[from.index];
     }
     if (from.kind === 'pendingPile') {
       return this.pendingPiles.get(pileKey(from.cell))?.items[from.index];
     }
     return from.kind === 'worn' ? this.worn[from.slot] : undefined;
+  }
+
+  /** The dead body, or the searched actor that cannot resist, whose kit the location names. */
+  private equipmentOwner(from: Location): Pick<Actor, 'worn' | 'carry'> | undefined {
+    switch (from.kind) {
+      case 'bodyWorn':
+      case 'bodyCarry':
+        return this.deadBodies.get(from.bodyId);
+      case 'actorWorn':
+      case 'actorCarry':
+        return this.searchedActor(from.actorId);
+      default:
+        return undefined;
+    }
+  }
+
+  private searchedEquipmentOwner(from: Location): Pick<Actor, 'worn' | 'carry'> {
+    const owner = this.equipmentOwner(from);
+    if (!owner) {
+      throw new Error('Equipment of an actor that can resist cannot be removed');
+    }
+    return owner;
   }
 
   private remove(from: Location): void {
@@ -3999,14 +4046,13 @@ export class Inventory {
         this.entities.hostWork(from.entity, undefined);
         return;
       case 'bodyWorn':
-        delete this.deadBodies.get(from.bodyId)!.worn[from.slot];
+      case 'actorWorn':
+        delete this.searchedEquipmentOwner(from).worn[from.slot];
         return;
       case 'bodyCarry':
-        this.deadBodies.get(from.bodyId)!.carry.splice(from.index, 1);
-        return;
-      case 'actorWorn':
       case 'actorCarry':
-        throw new Error('Live actor equipment cannot be removed');
+        this.searchedEquipmentOwner(from).carry.splice(from.index, 1);
+        return;
       case 'work':
         throw new Error('Craft inputs are owned by the work item');
       case 'vehicle':

@@ -232,7 +232,13 @@ import {
 } from './castCommit.ts';
 import type { DebugNoclipStep } from './debugNoclipStep.ts';
 import { registerDoorAction } from './doorAction.ts';
-import { type DownedBodyWay, downedBodyPlan, queueDownedBody, registerDownedBodyAction } from './downedBody.ts';
+import {
+  type DownedBodyWay,
+  downedBodyPlan,
+  queueDownedBody,
+  queueDownedSearch,
+  registerDownedBodyAction,
+} from './downedBody.ts';
 import { createFacePlacement } from './facePlacement.ts';
 import { FirearmAttachmentHandling, isAttachmentWorkAction } from './firearmAttachmentHandling.ts';
 import {
@@ -583,6 +589,8 @@ export interface SessionOptions {
     | undefined;
   objective?: Readonly<Vec3> | undefined;
   discovery?: Readonly<ScenarioDiscovery> | undefined;
+  /** Resolves a released event horde's mix at the point it appears. */
+  outfitMixAt?: ((position: Vec3) => string | undefined) | undefined;
   world: SimulationWorld;
   terrainDestruction?: { terrain: CanonicalTerrain; source: ColumnSource };
   isSolid: SolidAt;
@@ -2429,6 +2437,7 @@ export const createSession = (options: SessionOptions) => {
   });
   inventory.actorItems = () => actorSystem.itemOwners();
   inventory.downedBodyProxy = (actor) => actorSystem.searchBody(actor);
+  inventory.actorById = (id) => actorSystem.store.get(id);
   inventory.deadBodyProxy = (record) => actorSystem.deadBodySearch(record);
   const makePlayerCombat = () =>
     new PlayerCombat(
@@ -2686,6 +2695,7 @@ export const createSession = (options: SessionOptions) => {
             player: body.pos,
             registry,
             actors: actorSystem,
+            outfitMixAt: options.outfitMixAt,
           });
         }
         inventory.rotDeadBodies(time, (cell) => actorReady(cell[0], cell[2]), placeActorDrop);
@@ -4023,6 +4033,8 @@ export const createSession = (options: SessionOptions) => {
     /** Queues finishing off or dismembering a downed body; returns why not. */
     clearDownedBody: (id: EntityId, way: DownedBodyWay) =>
       queueDownedBody({ queue, player: reachPlayer, actors: actorSystem }, id, way),
+    /** Queues searching an actor that cannot resist; returns why not. */
+    searchDownedActor: (id: EntityId) => queueDownedSearch({ queue, player: reachPlayer, actors: actorSystem }, id),
     get crafting() {
       return crafting;
     },

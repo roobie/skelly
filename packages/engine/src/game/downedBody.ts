@@ -5,10 +5,11 @@ import type { EntityId } from '../core/entities.ts';
 import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
-import { bodyInReach, type ReachPlayer } from '../core/reach.ts';
+import { bodyInReach, type ReachPlayer, reachTuning } from '../core/reach.ts';
 
 const DOWNED_BODY_ACTION = 'actor.downed';
-const DOWNED_BODY_WAYS = ['finish-off', 'dismember'] as const;
+const DOWNED_SEARCH_ACTION = 'actor.search';
+export const DOWNED_BODY_WAYS = ['finish-off', 'dismember'] as const;
 export type DownedBodyWay = (typeof DOWNED_BODY_WAYS)[number];
 
 type DownedBodyPlan = { ok: true; simSeconds: number; label: string; tool?: Item } | { ok: false; reason: string };
@@ -74,7 +75,49 @@ export const queueDownedBody = (
   return undefined;
 };
 
-/** On completion the plan is checked again: a body gone, out of reach or without the tool stays as it lies. */
+/** Why the player can't search this actor now: only one that cannot resist, within reach, can be searched. */
+const searchRefusal = (player: ReachPlayer, actor: Actor | undefined): string | undefined => {
+  const text = actionText(player.inventory.registry);
+  if (!actor?.incapacitated) {
+    return text.downedBody.gone;
+  }
+  return bodyInReach(player, player.inventory.downedBodyProxy(actor)) ? undefined : text.common.tooFar;
+};
+
+/** Queues searching a downed actor, unless it's searched or queued already; returns why it can't be done now. */
+export const queueDownedSearch = (
+  { queue, player, actors }: { queue: HandlingQueue; player: ReachPlayer; actors: DownedActors },
+  id: EntityId,
+): string | undefined => {
+  const actor = actors.store.get(id);
+  const refusal = searchRefusal(player, actor);
+  if (refusal) {
+    return refusal;
+  }
+  if (
+    actor!.searched ||
+    queue.jobs.some((job) => job.kind === 'action' && job.jobType === DOWNED_SEARCH_ACTION && job.params.actorId === id)
+  ) {
+    return undefined;
+  }
+  const { inventory } = player;
+  queue.enqueueAction(
+    DOWNED_SEARCH_ACTION,
+    fillText(actionText(inventory.registry).play.search, { furniture: actor!.type.name }),
+    inventory.scaleHandlingTime(reachTuning(inventory.registry).search.minSimSeconds),
+    { actorId: id },
+  );
+  return undefined;
+};
+
+const actorIdOf = (actorId: unknown): number => {
+  if (typeof actorId !== 'number' || !Number.isSafeInteger(actorId)) {
+    throw new Error('Invalid downed body target');
+  }
+  return actorId;
+};
+
+/** On completion each plan is checked again: a body gone, out of reach or without the tool stays as it lies. */
 export const registerDownedBodyAction = ({
   queue,
   player,
@@ -85,10 +128,19 @@ export const registerDownedBodyAction = ({
   actors: DownedActors;
 }): void => {
   queue.registerAction(DOWNED_BODY_ACTION, ({ actorId, way }) => {
-    if (typeof actorId !== 'number' || !Number.isSafeInteger(actorId) || !isDownedBodyWay(way)) {
+    const id = actorIdOf(actorId);
+    if (!isDownedBodyWay(way)) {
       throw new Error('Invalid downed body target');
     }
-    const plan = downedBodyPlan(player, actors.store.get(actorId), way);
-    return plan.ok ? actors.finishDowned(actorId, way === 'dismember') : plan.reason;
+    const plan = downedBodyPlan(player, actors.store.get(id), way);
+    return plan.ok ? actors.finishDowned(id, way === 'dismember') : plan.reason;
+  });
+  queue.registerAction(DOWNED_SEARCH_ACTION, ({ actorId }) => {
+    const id = actorIdOf(actorId);
+    const refusal = searchRefusal(player, actors.store.get(id));
+    if (!refusal) {
+      player.inventory.markActorSearched(id);
+    }
+    return refusal;
   });
 };

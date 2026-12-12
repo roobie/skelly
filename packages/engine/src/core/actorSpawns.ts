@@ -3,7 +3,7 @@ import { SECONDS_PER_DAY, SPAWN_TIME_NAMES, type SpawnTimeWindow, spawnWindowOpe
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { type Registry, requireDayCycle } from './content.ts';
 import { memberKeysMatch } from './savedParticipation.ts';
-import type { ActorSpawn, Site } from './site.ts';
+import type { ActorSpawn, HordeSpawn, Site } from './site.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 
 /** Chunk-driven spawns with session-lifetime de-duplication: killed actors stay gone. */
@@ -103,17 +103,27 @@ export class ActorSpawner {
       this.consider(spawn, { cx, cz, registry, actors });
     }
     for (const horde of site.hordesIn?.(cx, cz) ?? []) {
-      const type = registry.actors.get(horde.type);
-      const key = `horde:${horde.id}`;
-      if (type && !this.spawned.has(key)) {
-        if (horde.releaseTarget) {
-          actors.releaseHorde(key, type, { center: horde.pos, count: horde.members, target: horde.releaseTarget });
-        } else {
-          actors.addHorde(key, type, horde.pos, horde.members);
-        }
-        this.spawned.add(key);
-      }
+      this.spawnHorde(horde, registry, actors);
     }
+  }
+
+  private spawnHorde(horde: HordeSpawn, registry: Registry, actors: ActorSystem): void {
+    const type = registry.actors.get(horde.type);
+    const key = `horde:${horde.id}`;
+    if (!type || this.spawned.has(key)) {
+      return;
+    }
+    if (horde.releaseTarget) {
+      actors.releaseHorde(key, type, {
+        center: horde.pos,
+        count: horde.members,
+        target: horde.releaseTarget,
+        ...(horde.outfitMix === undefined ? {} : { outfitMix: horde.outfitMix }),
+      });
+    } else {
+      actors.addHorde(key, type, horde.pos, horde.members, horde.outfitMix);
+    }
+    this.spawned.add(key);
   }
 
   /** Reconsiders only markers in columns already loaded. */

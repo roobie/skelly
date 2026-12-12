@@ -14,13 +14,23 @@ export interface EventRuleAdvance {
   player: Readonly<Vec3>;
   registry: Pick<Registry, 'actors'>;
   actors: Pick<ActorSystem, 'releaseHordes'>;
+  outfitMixAt?: ((position: Vec3) => string | undefined) | undefined;
 }
 
 /**
  * Fires each due rule once, in authored order. Only the calendar and the run's saved firing record decide
  * firing, never column loading or rendering (`packages/deadvox/docs/decisions/0008-deterministic-world.md`, "Decision").
  */
-export const advanceEventRules = ({ rules, run, calendar, dayPhase, player, registry, actors }: EventRuleAdvance) => {
+export const advanceEventRules = ({
+  rules,
+  run,
+  calendar,
+  dayPhase,
+  player,
+  registry,
+  actors,
+  outfitMixAt,
+}: EventRuleAdvance) => {
   if (run.won) {
     return;
   }
@@ -43,7 +53,12 @@ export const advanceEventRules = ({ rules, run, calendar, dayPhase, player, regi
         }
         return { type, count };
       });
-      actors.releaseHordes(`event:${rule.id}:${index}`, kinds, { center: [...effect.at], target: [...player] });
+      const center = [...effect.at] as Vec3;
+      actors.releaseHordes(`event:${rule.id}:${index}`, kinds, {
+        center,
+        target: [...player],
+        outfitMix: outfitMixAt?.(center),
+      });
     });
   }
 };

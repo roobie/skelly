@@ -1,5 +1,5 @@
 // Tiled is build-time only. This Site consumes validated layout JSON and existing ASCII templates.
-import { blocks } from './authoredPlacement.ts';
+import { blocks, buildingFootprint } from './authoredPlacement.ts';
 import { LOT_APRON_M } from './authoredTerrain.mjs';
 import { createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
@@ -11,6 +11,7 @@ import { type Vec3, yawFromBearing } from './coords.ts';
 import { type LootContext, type LootPointSource, type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
 import { PlacementColumns } from './placementColumns.ts';
 import { placementKeyLoot } from './placementLoot.ts';
+import { populationOutfitMix } from './populationOutfits.ts';
 import { type PublicCartographicFeature, publicTracks } from './publicCartography.ts';
 import { Rng } from './random.ts';
 import type { Scale } from './scale.ts';
@@ -52,6 +53,7 @@ export class AuthoredSite implements Site {
   readonly terrain: SiteTerrainPlan;
   readonly placements: readonly Placement[];
   readonly publicCartography: readonly PublicCartographicFeature[];
+  readonly outfitMixAt: NonNullable<Site['outfitMixAt']>;
   get authoredPlacements(): readonly Placement[] {
     return this.placements;
   }
@@ -187,6 +189,21 @@ export class AuthoredSite implements Site {
       data: { catalogue: catalogue?.terrain, trees, litter, sand: terrain.sand },
       placements: terrainPlacements(this.placements),
     };
+    const populationSources = layout.buildings.map((building) => ({
+      ...rectBlocks(buildingFootprint(registry, building)),
+      outfitMix: building.outfitMix,
+    }));
+    const population = layout.population && {
+      ...layout.population,
+      areas: layout.population.areas.map(({ bounds, bottom, top, ...sourceArea }) => ({
+        ...sourceArea,
+        bounds: rectBlocks(bounds),
+        bottom: bottom / s,
+        top: top / s,
+      })),
+    };
+    this.outfitMixAt = (position, explicitMix) =>
+      populationOutfitMix(position, population, populationSources, explicitMix);
     const markers = (
       layout.authoredMarkers === false
         ? []
@@ -209,29 +226,37 @@ export class AuthoredSite implements Site {
     }));
     this.spawns = [...markers, ...explicit]
       .filter((spawn, i) => Rng.stream(seed, `layout:${layout.id}:spawn:${i}`).chance(spawn.chance))
-      .map((spawn) => ({
-        spawn: {
-          type: spawn.type,
-          ...(spawn.outfitMix === undefined ? {} : { outfitMix: spawn.outfitMix }),
-          pos: spawn.pos,
-          ...(spawn.window ? { window: spawn.window } : {}),
-        },
-        building: 'building' in spawn ? spawn.building : undefined,
-      }));
+      .map((spawn) => {
+        const outfitMix = this.outfitMixAt(spawn.pos, spawn.outfitMix);
+        return {
+          spawn: {
+            type: spawn.type,
+            ...(outfitMix === undefined ? {} : { outfitMix }),
+            pos: spawn.pos,
+            ...(spawn.window ? { window: spawn.window } : {}),
+          },
+          building: 'building' in spawn ? spawn.building : undefined,
+        };
+      });
     this.actors = new ColumnIndex(
       this.spawns.map(({ spawn }) => spawn),
       ({ pos }) => ownerColumn(pos),
     );
     this.hordes = new ColumnIndex<HordeSpawn>(
-      (layout.hordes ?? []).map(({ id, position, releaseTarget, members }) => ({
-        id: `${layout.id}_${id}`,
-        type: claimedId(registry.actors, 'settlementHorde'),
-        pos: blocks(position),
-        releaseTarget: releaseTarget && blocks(releaseTarget),
-        members: Rng.stream(seed, `authored-horde:${layout.id}:${id}`).int(
-          ...((members ?? HORDE_MEMBERS) as [number, number]),
-        ),
-      })),
+      (layout.hordes ?? []).map(({ id, position, releaseTarget, members }) => {
+        const pos = blocks(position);
+        const outfitMix = this.outfitMixAt(pos);
+        return {
+          id: `${layout.id}_${id}`,
+          type: claimedId(registry.actors, 'settlementHorde'),
+          pos,
+          ...(outfitMix === undefined ? {} : { outfitMix }),
+          releaseTarget: releaseTarget && blocks(releaseTarget),
+          members: Rng.stream(seed, `authored-horde:${layout.id}:${id}`).int(
+            ...((members ?? HORDE_MEMBERS) as [number, number]),
+          ),
+        };
+      }),
       ({ pos }) => ownerColumn(pos),
     );
   }

@@ -3,7 +3,7 @@ import { type Character, dominantSide, offSide } from './character.ts';
 import type { Vec3 } from './coords.ts';
 import { setInitialFill } from './fill.ts';
 import type { Inventory, Target } from './inventory.ts';
-import { assertItemQuantity, type Item, itemStackLimit, setInitialCylinder } from './items.ts';
+import { assertItemQuantity, type Item, itemStackLimit, setInitialCylinder, setInitialTube } from './items.ts';
 import { toggleLight } from './lights.ts';
 import { assertPaperMapItem } from './paperMap.ts';
 import type { PersonalStartDef, StartDef, StartKitEntry } from './schema/starts.ts';
@@ -71,7 +71,9 @@ export const assertStartKitQuantity = (
   } else if (referencedAsParent) {
     reason = 'another kit entry names this row as its parent';
   } else if (
-    [entry.cartridges, entry.cylinder, entry.fill, entry.paperMap, entry.lit].some((state) => state !== undefined)
+    [entry.cartridges, entry.tube, entry.cylinder, entry.fill, entry.paperMap, entry.lit].some(
+      (state) => state !== undefined,
+    )
   ) {
     reason = 'this row carries per-instance state';
   }
@@ -98,6 +100,9 @@ const createStartItems = (
   for (const item of items) {
     if (entry.cartridges !== undefined) {
       item.cartridges = [...entry.cartridges];
+    }
+    if (entry.tube !== undefined) {
+      setInitialTube(inventory.registry, item, entry.tube);
     }
     if (entry.cylinder !== undefined) {
       setInitialCylinder(inventory.registry, item, entry.cylinder);

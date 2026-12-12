@@ -44,6 +44,7 @@ export type ReplayActionPayload =
   | { kind: 'furniture.tip' }
   | { kind: 'body.search'; bodyId: number }
   | { kind: 'actor.downed'; actorId: number; way: DownedBodyWay }
+  | { kind: 'actor.search'; actorId: number }
   | { kind: 'inventory.search'; entityUid: number }
   | ({ kind: 'inventory.work'; itemUid: number; operation: WorkOperation } & RecoveryChoices)
   | { kind: 'inventory.assign'; slot: number; itemUid: number }
@@ -134,6 +135,7 @@ const PAYLOAD_KINDS = [
   'furniture.tip',
   'body.search',
   'actor.downed',
+  'actor.search',
   'inventory.search',
   'inventory.work',
   'inventory.assign',
@@ -528,6 +530,8 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
       return isUid(payload.bodyId);
     case 'actor.downed':
       return isUid(payload.actorId) && isDownedBodyWay(payload.way);
+    case 'actor.search':
+      return isUid(payload.actorId);
     case 'item.pickup':
       return (
         isUid(payload.itemUid) && (payload.mode === 'pocket' || payload.mode === 'wield') && isTriple(payload.feet)
@@ -642,6 +646,7 @@ export interface ReplayCommandOwners {
   cutCell: (cell: [number, number, number]) => string | undefined;
   searchDeadBody?: (bodyId: number) => string | undefined;
   clearDownedBody: (actorId: number, way: DownedBodyWay) => string | undefined;
+  searchDownedActor?: (actorId: number) => string | undefined;
   craftStart: (recipeId: string, preference?: CraftPreference, sources?: CraftSources) => ActionRefusal | undefined;
   craftPlace?: (
     recipeId: string,
@@ -761,6 +766,8 @@ export const applyReplayActionPayload = (
       return owners.searchDeadBody?.(payload.bodyId);
     case 'actor.downed':
       return owners.clearDownedBody(payload.actorId, payload.way);
+    case 'actor.search':
+      return owners.searchDownedActor?.(payload.actorId);
     case 'power.set':
       return owners.power?.(payload.entityUid, payload.enabled);
     case 'charger.start':

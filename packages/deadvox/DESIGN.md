@@ -3587,8 +3587,8 @@ kind appears is content, not design. See `packages/engine/src/core/settlementSpa
 `ordinarySpawnWeights`; `mods/skelly.deadvox.work-sites/military.ts`, `soldier`;
 and `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
 
-Ordinary unoutfitted spawns retain their content-selected death loot until #487
-settles population provenance. Explicit outfits transfer their existing trees instead:
+A spawn that no source gives an outfit keeps its content-selected death loot; production
+populations gain outfit mixes under #487. Explicit outfits transfer their existing trees instead:
 rerolling would duplicate or replace kit. Content owns selection so a kit change needs
 no branch on a kind id.
 See `packages/engine/src/game/session.ts`, `onDeath`. Ordinary kit does not
@@ -3611,9 +3611,16 @@ without the heavy-hit response and player knockback, which belong together under
 
 An outfit is who the person was, independently of body and behaviour; occupations must
 not multiply body kinds. It is drawn once so a save and a search agree, not rerolled from
-changed recipes at restore. Only an explicitly authored spawn source selects a mix until
-#487 settles population provenance. See `packages/engine/src/core/actorOutfits.ts`,
-`drawActorOutfit` and `checkActorOutfits`, and
+changed recipes at restore. At creation, an explicit spawn mix takes precedence over a
+placed site or lot mix, then an enclosing population area, then the scenario or site default.
+Areas include vertical bounds and may not overlap at their shared priority. Only humanoids
+wear, so admission refuses an explicit mix that could dress a non-humanoid; a place's mix
+passes over a non-humanoid that appears there, which spawns without an outfit, because a
+place cannot know every kind that will appear in it. A horde resolves
+that mix at its creation site, equips all of its members there, and keeps no source after that:
+all members already exist, so a saved source would have no reader. See
+`packages/engine/src/core/populationOutfits.ts`, `populationOutfitMix`,
+`packages/engine/src/core/actorOutfits.ts`, `drawActorOutfit` and `checkActorOutfits`, and
 `packages/engine/src/core/schema/actorOutfits.ts`, `ActorOutfitSchema` and `OutfitMixSchema`.
 
 Worn items, their contents and loose carried stock belong to the same item forest as
@@ -3624,17 +3631,26 @@ outfits must not become a military-economy loophole. See
 `packages/engine/src/core/itemTree.ts`, `itemRoots` and `savedItemTree`, and
 `packages/engine/src/core/inventory.ts`, `validateInventoryTree`.
 
-Incapacitation retains live ownership. Lethal damage and finishing move every worn
-and carried tree onto the saved body, preserving item identity, condition and contents
-while emptying the source. Search is explicit and persists through reload; taking a
-piece removes that same tree from its body owner. A body over the budget rots at once,
-so its kit drops to the ground and never stays as an invisible search target. See
-`packages/engine/src/core/deadBody.ts`, `deadActor`,
-`packages/engine/src/core/inventory.ts`, `Inventory.retireActor`, and
+Any incapacitated actor can be searched, whatever its kind or group: a target that
+cannot resist can be searched, and death is only one way to be unable to resist. Search
+is explicit and persists through reload. A searched actor keeps its kit, which is then
+in reach as a body's is; taking a piece removes that same tree from its owner. Lethal
+damage and finishing move every remaining tree onto the saved body, preserving item
+identity, condition, contents and the search while emptying the source. A body over the
+budget rots at once, so its kit drops to the ground and never stays as an invisible search
+target. See
+`packages/engine/src/game/downedBody.ts`, `queueDownedSearch`,
+`packages/engine/src/core/inventory.ts`, `Inventory.searchedActor` and
+`Inventory.retireActor`, `packages/engine/src/core/deadBody.ts`, `deadActor`, and
 `packages/engine/src/game/session.ts`, `searchDeadBody`.
 
-Live garment drawing, protection and movement do not yet read explicit equipment;
-production worn items still wait for matching crowd presentation. Live enemy stock
+When actors other than the player can sleep (#2289), searching a sleeper may wake it,
+by the potential of the sleep effect: fatigue and the mechanism supplying the sleep
+set it, and a tranquilliser's is high. A deep, induced sleep is what makes a sleeper
+safe to search. What natural sleep does is open in #2289.
+
+Live garment drawing, protection and movement do not read explicit equipment;
+production worn items wait for matching crowd presentation. A standing enemy's stock
 is neither searchable nor player tool supply. The equipped-owner projection avoids
 scanning naked crowds on item ticks. See `packages/engine/src/core/actorSystem.ts`,
 `ActorSystem.itemOwners`, and `packages/engine/src/core/inventory.ts`,

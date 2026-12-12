@@ -124,7 +124,7 @@ it.each(terrain)(
         isSolid: solid,
         isOpaque: solid,
         hasModel: () => false,
-        deadBodies: [{ id: 1, body: bounds().proxy }],
+        deadBodies: [{ id: 1, anchor: body.pos, body: bounds().proxy }],
       });
       expect(target).toMatchObject({ kind: 'deadBody', id: 1 });
       expect(corpse.search!.position).toEqual(body.pos);

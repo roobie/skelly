@@ -59,8 +59,6 @@
     setDown: '{key}: set down {name}',
     buildHere: '{key}: build {name} here',
     groundItem: '{key}: pocket {item} · {key} (hold): wield',
-    downedBody: '{key}: {finish} · {key} (hold): dismember',
-    downedBodyRefused: '{key}: {finish} · {key} (hold): dismember — {reason}',
   },
   attachments: {
     gone: "The attachment isn't there any more",

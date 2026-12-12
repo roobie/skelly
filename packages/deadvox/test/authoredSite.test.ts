@@ -724,6 +724,23 @@ describe('authored layout acceptance', () => {
     ]);
   });
 
+  it('rejects an authored horde whose capability provider has no agent', () => {
+    const fixture: SiteLayoutDef = {
+      ...validationLayout('agentless_horde_fixture'),
+      hordes: [{ id: 'group', position: [5, 0.5, 5] }],
+    };
+    expect(authoredLayoutIssues(fixture, registry)).toEqual([]);
+    const type = registry.actors.get(claimedId(registry.actors, 'settlementHorde'))!;
+    const agentless = {
+      ...registry,
+      actors: new Map(registry.actors).set(type.id, { ...type, agent: undefined }),
+    };
+    expect(authoredLayoutIssues(fixture, agentless)).toContainEqual([
+      '.hordes',
+      expect.stringContaining('needs an agent'),
+    ]);
+  });
+
   it('serves authored hordes only in the columns derived from their layout positions', () => {
     const playtest: SiteLayoutDef = {
       ...validationLayout('horde_columns_fixture'),

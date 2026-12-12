@@ -4,6 +4,10 @@
       "actionMenu": {
         "deadZonePixels": 30,
         "directions": {
+          "body": {
+            "dismember": 270,
+            "finish-off": 90
+          },
           "cell": {
             "cut": 45,
             "repair": 90,
@@ -153,8 +157,6 @@
           "activate": "{key}: activate {name}",
           "buildHere": "{key}: build {name} here",
           "cancel": "Cancel ({key})",
-          "downedBody": "{key}: {finish} · {key} (hold): dismember",
-          "downedBodyRefused": "{key}: {finish} · {key} (hold): dismember — {reason}",
           "groundItem": "{key}: pocket {item} · {key} (hold): wield",
           "setDown": "{key}: set down {name}"
         },

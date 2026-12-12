@@ -544,8 +544,12 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
   checkSpawn([layout.player.position[0], layout.player.position[2]], '.player.position');
   const authoredHordes = layout.hordes ?? [];
   const hordeType = claimed(registry.actors, 'settlementHorde');
-  if (authoredHordes.length > 0 && !hordeType) {
-    issues.push(['.hordes', 'missing required capability "settlementHorde"']);
+  if (authoredHordes.length > 0) {
+    if (!hordeType) {
+      issues.push(['.hordes', 'missing required capability "settlementHorde"']);
+    } else if (!hordeType.agent) {
+      issues.push(['.hordes', `horde actor type "${hordeType.id}" needs an agent`]);
+    }
   }
   const hordeIds = new Set<string>();
   authoredHordes.forEach(({ id, position }, i) => {

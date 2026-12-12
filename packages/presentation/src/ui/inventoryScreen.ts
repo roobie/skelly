@@ -2122,27 +2122,15 @@ export class InventoryScreen {
           .map(({ item }) => this.bagViewModel(item, fillText(text.bagOnFloor, { bag: this.inv.name(item) }))),
       }),
     );
+    for (const { actor } of this.hooks.reach().downedActors) {
+      piles.push(this.kitViewModel(actor.type.name, actor));
+    }
     for (const body of this.hooks.reach().deadBodies) {
-      const items = [...Object.values(body.worn).filter((item): item is Item => item !== undefined), ...body.carry];
       const name =
         'actor' in body.look
           ? this.inv.registry.actors.get(body.look.actor)!.name
           : this.inv.registry.furniture.get(body.look.type)!.name;
-      piles.push({
-        label: name,
-        grids: body.searched
-          ? [
-              this.storageViewModel(
-                undefined,
-                items.map((item) => ({ item })),
-                '',
-              ),
-            ]
-          : [],
-        bags: body.searched
-          ? items.filter((item) => item.pockets).map((item) => this.bagViewModel(item, this.inv.name(item)))
-          : [],
-      });
+      piles.push(body.searched ? this.kitViewModel(name, body) : { label: name, grids: [], bags: [] });
     }
     const vehicleContainers = this.hooks.reach().vehicleContainers.map(({ vehicleId, item }) =>
       this.bagViewModel(
@@ -2229,6 +2217,25 @@ export class InventoryScreen {
       vehicleContainers,
       vehicle,
       details: this.detailsViewModel(),
+    };
+  }
+
+  /** A searched body's or downed actor's worn and carried things, drawn as one grid beside their bags. */
+  private kitViewModel(
+    label: string,
+    kit: { readonly worn: Readonly<Partial<Record<string, Item>>>; readonly carry: readonly Item[] },
+  ): PileViewModel {
+    const items = [...Object.values(kit.worn).filter((item): item is Item => item !== undefined), ...kit.carry];
+    return {
+      label,
+      grids: [
+        this.storageViewModel(
+          undefined,
+          items.map((item) => ({ item })),
+          '',
+        ),
+      ],
+      bags: items.filter((item) => item.pockets).map((item) => this.bagViewModel(item, this.inv.name(item))),
     };
   }
 

@@ -842,6 +842,16 @@ export const setInitialCylinder = (
   item.firearm = state;
 };
 
+export const setInitialTube = (registry: Registry, item: Item, tube: readonly string[]): void => {
+  if (item.firearm?.tube === undefined || item.count !== 1) {
+    throw new Error('Initial tube needs one integral-magazine firearm');
+  }
+  const state = { ...item.firearm, tube: [...tube] };
+  assertFirearmState(state);
+  assertAmmunition(registry, item.type, state);
+  item.firearm = state;
+};
+
 /** Width and height in cells, as placed. */
 export const footprint = (def: ItemDef, rotated: boolean): [number, number] =>
   rotated ? [def.size[1], def.size[0]] : [def.size[0], def.size[1]];

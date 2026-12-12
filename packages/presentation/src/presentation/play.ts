@@ -84,6 +84,7 @@ import {
   cellActionsFor,
   clearedBore,
   crosshairTarget,
+  DOWNED_BODY_WAYS,
   discoveryForPlan,
   dominantSide,
   EmotePress,
@@ -102,6 +103,7 @@ import {
   heldUsePressTaken,
   type InteractionTarget,
   interactionAffordance,
+  isDownedBodyWay,
   type LongJob,
   nextTimeOfDay,
   offSide,
@@ -308,6 +310,9 @@ const scenarioDiscovery = (site: Engine['site']) =>
 
 const scenarioObjective = (site: Engine['site']): Readonly<Vec3> | undefined =>
   site instanceof CitySite ? site.plan.composition?.objective : undefined;
+
+const sessionOutfitSource = (site: Engine['site']) =>
+  site?.outfitMixAt === undefined ? {} : { outfitMixAt: site.outfitMixAt };
 
 interface PlayErrorReportPorts {
   readonly config: Engine['config'];
@@ -1038,6 +1043,17 @@ const startPlayWith = (
     heldRadialEntries(survival.availableItemActions(item), screenText.actionMenu.treat, actionMenuTuning.directions);
   const emoteMenuEntries = (): RadialAction[] =>
     emoteRadialEntries(router.emotes, screenText.emote, actionMenuTuning.directions);
+  /** Each way of clearing a downed body, labelled by its plan; a way it can't take now shows why, unchosen. */
+  const downedBodyMenuEntries = (id: EntityId): RadialAction[] => {
+    const plans = DOWNED_BODY_WAYS.map((way) => session.downedBodyPlan(id, way));
+    return radialEntries(
+      DOWNED_BODY_WAYS.map((way, index) => {
+        const plan = plans[index]!;
+        return { id: way, label: plan.ok ? plan.label : plan.reason };
+      }),
+      actionMenuTuning.directions.body,
+    ).map((entry, index) => (plans[index]!.ok ? entry : { ...entry, unavailable: true }));
+  };
   /**
    * A vehicle part's held actions besides its tap's: a driver's seat in reach offers getting in. Only the debug drive
    * spike drives a seated player or gets them out until #2402, so a page without it offers no seat.
@@ -1057,7 +1073,7 @@ const startPlayWith = (
     entries: emoteMenuEntries,
     perform: (emote) => router.emotes.perform(emote),
   });
-  const openTarget = (source: 'furniture' | 'held' | 'vehicle'): number | undefined => {
+  const openTarget = (source: 'furniture' | 'held' | 'body' | 'vehicle'): number | undefined => {
     const { opened } = actionMenu;
     return opened?.source === source ? opened.uid : undefined;
   };
@@ -1073,6 +1089,10 @@ const startPlayWith = (
     const item = openHeldItem();
     if (item) {
       return heldMenuEntries(item);
+    }
+    const bodyId = openTarget('body');
+    if (bodyId !== undefined) {
+      return downedBodyMenuEntries(bodyId);
     }
     if (openTarget('vehicle') !== undefined) {
       return vehicleMenuPart && vehicleMenuEntries(vehicleMenuPart);
@@ -1214,13 +1234,17 @@ const startPlayWith = (
       interact: {
         keyDown: (action, at) => {
           actionMenu.sync('furniture', undefined);
+          actionMenu.sync('body', undefined);
           actionMenu.sync('vehicle', undefined);
           interactionPressTarget = interactionTargetAt();
           interactInput.keyDown(action, at);
         },
         keyUp: (action, at) => {
-          // The press that held the furniture or vehicle menu open confirms what it points at on release.
-          const confirming = openTarget('furniture') !== undefined || openTarget('vehicle') !== undefined;
+          // The press that held a furniture, body or vehicle menu open confirms what it points at on release.
+          const confirming =
+            openTarget('furniture') !== undefined ||
+            openTarget('body') !== undefined ||
+            openTarget('vehicle') !== undefined;
           interactInput.keyUp(action, at);
           if (confirming) {
             interactionPressTarget = interactionTargetAt();
@@ -1260,6 +1284,7 @@ const startPlayWith = (
     powerDevices: engine.powerDevices,
     objective: scenarioObjective(engine.site),
     discovery: scenarioDiscovery(engine.site),
+    ...sessionOutfitSource(engine.site),
     handedness: options.handedness,
     world: engine.simulationWorld,
     terrainDestruction: { terrain: engine.canonicalTerrain, source: engine },
@@ -2609,16 +2634,18 @@ const startPlayWith = (
     return fillText(doors.pryWithAny, { tools, reason: plan.reason });
   };
 
-  const downedBodyHint = (id: EntityId): HintText => {
-    const finish = session.downedBodyPlan(id, 'finish-off');
-    if (!finish.ok) {
-      return finish.reason;
+  const downedBodyHint = (id: EntityId): HintText | undefined => {
+    const actor = session.actorStore.get(id);
+    if (!actor) {
+      return undefined;
     }
-    const dismember = session.downedBodyPlan(id, 'dismember');
-    const values = { key: keyCap(inputBindings, 'world.interact'), finish: finish.label.toLowerCase() };
-    return dismember.ok
-      ? fillHint(lines.hints.downedBody, values)
-      : fillHint(lines.hints.downedBodyRefused, { ...values, reason: dismember.reason.toLowerCase() });
+    const key = keyCap(inputBindings, 'world.interact');
+    const { name } = actor.type;
+    const tap = fillHint(lines.hints.activate, {
+      key,
+      name: actor.searched ? name : fillText(lines.play.search, { furniture: name }),
+    });
+    return html`${tap} · ${fillHint(screenText.interaction.hold, { key, action: screenText.interaction.actions })}`;
   };
 
   const conditionOf = (entity: BlockEntity) => conditionBand(registry, entities.conditionOf(entity));
@@ -2750,8 +2777,24 @@ const startPlayWith = (
   };
 
   /**
-   * A tap pockets an item or finishes off a downed body; a hold wields the item, dismembers
-   * the body or opens the movable piece's action list.
+   * A tap searches a downed body, or opens what is in reach once it is searched; a hold opens its choices, which the
+   * release confirms.
+   */
+  const downedBodyPayload = (id: EntityId, mode: 'pocket' | 'wield'): ReplayActionPayload | undefined => {
+    if (actionMenu.isOpen('body', id)) {
+      const way = actionMenu.confirm(downedBodyMenuEntries(id))?.id;
+      return way && isDownedBodyWay(way) ? { kind: 'actor.downed', actorId: id, way } : undefined;
+    }
+    if (mode === 'pocket') {
+      return { kind: 'actor.search', actorId: id };
+    }
+    const direct = actionMenu.open('body', { uid: id }, downedBodyMenuEntries(id));
+    return direct && isDownedBodyWay(direct.id) ? { kind: 'actor.downed', actorId: id, way: direct.id } : undefined;
+  };
+
+  /**
+   * A tap pockets an item or searches a downed body; a hold wields the item or opens the body's or the movable
+   * piece's action list.
    */
   function interactionPayload(
     target: Exclude<InteractionTarget, { kind: 'vehicle' }>,
@@ -2783,7 +2826,7 @@ const startPlayWith = (
       case 'deadBody':
         return { kind: 'body.search', bodyId: target.id };
       case 'body':
-        return { kind: 'actor.downed', actorId: target.id, way: mode === 'pocket' ? 'finish-off' : 'dismember' };
+        return downedBodyPayload(target.id, mode);
       default:
         return furniturePayload(target, mode);
     }
@@ -3467,19 +3510,17 @@ const startPlayWith = (
     },
   ) => {
     const { target, carry, pick } = seen;
-    // The furniture menu lasts only as long as the press that opened it; picking owns the use key, so it opens no ring.
+    // A furniture, body or vehicle menu lasts only as long as the press that opened it; picking owns the use key, so it opens no ring.
+    const pressing = replayPlayer !== undefined || keyboardInput.held('world.interact');
     const choosingFurniture =
-      pick === undefined &&
-      target?.kind === 'furniture' &&
-      !target.entity.window &&
-      !carry &&
-      (replayPlayer !== undefined || keyboardInput.held('world.interact'));
+      pick === undefined && target?.kind === 'furniture' && !target.entity.window && !carry && pressing;
     actionMenu.sync('furniture', choosingFurniture ? target.entity.uid : undefined, sim.paused);
-    const choosingVehicle =
-      pick === undefined &&
-      target?.kind === 'vehicle' &&
-      !carry &&
-      (replayPlayer !== undefined || keyboardInput.held('world.interact'));
+    actionMenu.sync(
+      'body',
+      pick === undefined && target?.kind === 'body' && pressing ? target.id : undefined,
+      sim.paused,
+    );
+    const choosingVehicle = pick === undefined && target?.kind === 'vehicle' && !carry && pressing;
     actionMenu.sync('vehicle', choosingVehicle ? target.vehicleId : undefined, sim.paused);
     syncHeldActionMenu(sim.paused);
     const interactionHint = interactionHintFor(target, carry, pick);
