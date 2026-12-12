@@ -3523,7 +3523,11 @@ describe('templates', () => {
       },
     };
     const backed = (wall: string) =>
-      template([['BBB', wall]], { '.': 'air', '#': 'brick', B: { furniture: 'fixture_board', facing: 'n' } }, [3, 1, 2]);
+      template(
+        [['BBB', wall]],
+        { '.': 'air', '#': 'brick', B: { furniture: 'fixture_board', facing: 'n' } },
+        [3, 1, 2],
+      );
     expect(buildRegistry([...templateBase, boards, backed('###')]).issues).toEqual([]);
     const gap = backed('##.');
     expect(buildRegistry([...templateBase, boards, gap]).issues).toContainEqual({
