@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, normalize, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { SOURCE_ROOTS } from '../../../tools/jsonnet/index.mjs';
 
 // The projects are independent on purpose (root README): deadvox copies, it never imports from
 // the gun, thing or vehicle authoring tool, mobgen or site.
@@ -48,6 +49,16 @@ const escapesProject = (file: string, specifier: string): boolean => {
   return fromProject === '..' || fromProject.startsWith(`..${sep}`);
 };
 
+const CONTENT_MODULE_SUFFIX = '.content.ts';
+
+/** Whether a project file is a content module: one the content compile evaluates, under one of its source roots. */
+const contentModule = (file: string): boolean => {
+  const fromRepository = relative(REPOSITORY_ROOT, file).split(sep).join('/');
+  return (
+    file.endsWith(CONTENT_MODULE_SUFFIX) && SOURCE_ROOTS.some((root: string) => fromRepository.startsWith(`${root}/`))
+  );
+};
+
 /** Whether a relative specifier names shared root tooling available to this file. */
 const sharedRootTool = (file: string, specifier: string): boolean => {
   if (!specifier.startsWith('.')) {
@@ -65,7 +76,7 @@ const sharedRootTool = (file: string, specifier: string): boolean => {
   }
   // A content module runs only in the content compile, which writes the JSON the game reads, so it shares the content
   // libraries as Jsonnet sources share `tools/jsonnet/lib`.
-  if (file.endsWith('.content.ts') && fromRepository.startsWith('tools/content/lib/')) {
+  if (contentModule(file) && fromRepository.startsWith('tools/content/lib/')) {
     return true;
   }
   return SHARED_ROOT_TOOLS.some((tool) =>
@@ -91,6 +102,19 @@ describe('deadvox stays independent of its sibling projects', () => {
     expect(offenders).toEqual([]);
   });
 
+  // A game file that imported a content module would bundle the content libraries it imports.
+  it('imports content modules only from other content modules', () => {
+    const offenders = files.flatMap((file) =>
+      contentModule(file)
+        ? []
+        : [...readFileSync(file, 'utf8').matchAll(SPECIFIER)]
+            .map((match) => match[2] ?? '')
+            .filter((specifier) => specifier.endsWith(CONTENT_MODULE_SUFFIX))
+            .map((specifier) => `${file}: ${specifier}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
   it('recognises escaping specifiers', () => {
     expect(escapesProject('src/a.ts', 'gun-authoring-tool/src/x.ts')).toBe(true);
     expect(escapesProject('src/a.ts', '../../README.md')).toBe(true);
@@ -110,6 +134,9 @@ describe('deadvox stays independent of its sibling projects', () => {
     expect(sharedRootTool(join('src', 'a.ts'), '../../../tools/content/lib/pack-manifest.ts')).toBe(false);
     expect(sharedRootTool(join('src', 'config', 'a.content.ts'), '../../../../tools/content/lib/start-kit.ts')).toBe(
       true,
+    );
+    expect(sharedRootTool(join('src', 'product', 'a.content.ts'), '../../../../tools/content/lib/start-kit.ts')).toBe(
+      false,
     );
     expect(sharedRootTool('test/fixtures/a.ts', '../../../../tools/lit-check/inputGuard.ts')).toBe(true);
     expect(sharedRootTool('test/a.ts', '../../../tools/jsonnet/compile.mjs')).toBe(false);
