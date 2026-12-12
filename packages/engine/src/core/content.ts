@@ -7,6 +7,7 @@
 import { type BaseIssue, safeParse } from 'valibot';
 import { actionMenuIssues } from './actionMenuContent.ts';
 import { checkActorOutfits } from './actorOutfits.ts';
+import { actorWearFrame } from './actorWearFit.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
@@ -2185,6 +2186,7 @@ interface ActorFigureContent {
       | 'regions'
       | 'deathFall'
       | 'severedItems'
+      | 'wearSlots'
       | 'figureOf'
     >
   >;
@@ -2358,6 +2360,25 @@ const parseFigureFiles = (
   };
 };
 
+const wearFrameIssues = (
+  type: Pick<ActorDef, 'id' | 'wearSlots'>,
+  body: ActorBody,
+  slots: Registry['wearSlots'] | undefined,
+): [string, string][] => {
+  const issues: [string, string][] = [];
+  if (!slots || body.bodyPlan === 'fused-mass') {
+    return issues;
+  }
+  for (const slot of type.wearSlots) {
+    for (const [frame, fit] of Object.entries(slots.get(slot)?.crowdFit ?? {})) {
+      if (!actorWearFrame(body, fit)) {
+        issues.push(['.body.bones', `actor type "${type.id}" cannot fit ${slot}/${frame}`]);
+      }
+    }
+  }
+  return issues;
+};
+
 /** What one actor type that draws a built body disagrees with in that body and its clips. */
 const drawingTypeIssues = (
   type: ActorFigureContent['actors'] extends ReadonlyMap<string, infer T> ? T : never,
@@ -2382,7 +2403,7 @@ const drawingTypeIssues = (
  * the body's clips and every actor type that draws it.
  */
 export const actorFigureFileIssues = (
-  content: Pick<ActorFigureContent, 'actors' | 'figures'>,
+  content: Pick<ActorFigureContent, 'actors' | 'figures'> & Partial<Pick<Registry, 'wearSlots'>>,
   id: string,
   bodyData: unknown,
   clipsData: unknown,
@@ -2406,6 +2427,9 @@ export const actorFigureFileIssues = (
   // The owner and every type borrowing its figures draw this body, so each must agree with it.
   for (const type of content.actors.values()) {
     if (actorFigureOwner(type) === body.type) {
+      for (const [path, message] of wearFrameIssues(type, body, content.wearSlots)) {
+        report(path, message);
+      }
       for (const [path, message] of drawingTypeIssues(type, body, clips)) {
         report(path, message);
       }

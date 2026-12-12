@@ -9,6 +9,9 @@ type Report = (section: 'wearSlots' | 'items' | 'body' | 'actors', id: string, p
 const checkSlotFrames = (registry: Registry, report: Report): void => {
   for (const slot of registry.wearSlots.values()) {
     slot.attachmentFrames.forEach((frame, index) => {
+      if (slot.crowdFit && !Object.hasOwn(slot.crowdFit, frame)) {
+        report('wearSlots', slot.id, '.crowdFit', `no fit for frame "${frame}"`);
+      }
       for (const figure of registry.figures.values()) {
         if (!Object.hasOwn(figure.attachmentFrames, frame)) {
           report('wearSlots', slot.id, `.attachmentFrames[${index}]`, `figure "${figure.id}" has no frame "${frame}"`);

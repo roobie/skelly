@@ -15,9 +15,11 @@ import {
 import { type ActorFigureFile, type ActorFigureFiles, actorFigure } from './actorFigureFiles.ts';
 import { bodyPlanModel, figureVariantOf } from './actorModels.ts';
 import type { Actor } from './actorState.ts';
+import { fittedSoleLift } from './actorWearFit.ts';
 import { applyPoint, IDENTITY_M, type Mat3, mulMM, mulMV, quatToMat3, rotX, rotY, rotZ } from './boneMath.ts';
 import { type Bone, bodySkeleton } from './bones.ts';
 import { severedBoneSet } from './boneTree.ts';
+import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { fusedMassSeveredBones } from './fusedMassFigure.ts';
 import { type GroundLie, groundLie, LEVEL_LIE, type LieGround, lieRotation } from './groundLie.ts';
@@ -128,18 +130,29 @@ export const gaitPhaseGain = (actor: Actor, { body, clips }: ActorFigureFile, tr
 
 /** What every actor of one world poses against: its block scale and the built figures it loaded. */
 export interface ActorPoseScene {
+  readonly registry?: Registry | undefined;
   readonly blockSize: number;
   readonly actorFigureFiles: ActorFigureFiles;
   /** The world's ground, which a crawling body lies along; omitted, every body is upright. */
   readonly ground?: LieGround | undefined;
 }
 
+export const actorRootLiftMetres = (actor: Actor, scene: ActorPoseScene): number => {
+  const step = actor.stepOffset ?? 0;
+  if (!scene.registry || actor.incapacitated || Object.keys(actor.worn).length === 0) {
+    return step;
+  }
+  const figure = actorFigure(scene.actorFigureFiles, actor.type, actor.figureSeed);
+  return actorLiesAlongGround(actor, figure) ? step : step + fittedSoleLift(figure.body, scene.registry, actor.worn);
+};
+
 export const actorPoseInputFor = (
   actor: Actor,
   id: number,
-  { blockSize, actorFigureFiles, ground }: ActorPoseScene,
+  scene: ActorPoseScene,
   root?: PoseRootOverride,
 ): ActorPoseInput => {
+  const { blockSize, actorFigureFiles, ground } = scene;
   const position = root?.position ?? actor.body.pos;
   const figure = actorFigure(actorFigureFiles, actor.type, actor.figureSeed);
   return {
@@ -148,7 +161,7 @@ export const actorPoseInputFor = (
     seed: actor.figureSeed,
     model: figureVariantOf(actor.type),
     crawling: actorCrawls(actor, figure.body),
-    position: [position[0], position[1] + (actor.stepOffset ?? 0) / blockSize, position[2]],
+    position: [position[0], position[1] + actorRootLiftMetres(actor, scene) / blockSize, position[2]],
     facing: root?.facing ?? actor.facing,
     headYaw: root?.headYaw ?? actor.headYaw,
     gaitPhase: actor.gaitPhase,

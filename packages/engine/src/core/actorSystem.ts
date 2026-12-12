@@ -750,6 +750,7 @@ export class ActorSystem {
     this.options = options;
     const { blockSize, actorFigureFiles, isSolid, physics } = options;
     this.poseScene = {
+      registry: options.inventory?.registry,
       blockSize,
       actorFigureFiles,
       ...(physics.slopes ? { ground: { isSolid, slopes: physics.slopes } } : {}),
