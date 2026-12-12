@@ -1,4 +1,4 @@
-import { type Motion, type MotionStage, posePoint } from '@skelly/motion/motion';
+import { type Motion, type MotionStage, posePoint, sweptDegrees } from '@skelly/motion/motion';
 import type { ModelBox } from '@skelly/thing-core/schema';
 
 /** A point in metres, read-only as thing-core poses it. */
@@ -170,8 +170,8 @@ export const carriedWith = (
 };
 
 /**
- * How far one stage carries a point from rest to its stop: a slide its travel, a hinge the arc about its axis, and a
- * turn the arc out to its first lock and back past rest to the second, three locks in all.
+ * How far one stage carries a point from rest to its stop: a slide its travel, a hinge or a turn the arc it sweeps
+ * about its axis.
  */
 const stageTravel = (stage: MotionStage, [x, y, z]: Vec3): number => {
   if (stage.kind === 'slide') {
@@ -186,8 +186,7 @@ const stageTravel = (stage: MotionStage, [x, y, z]: Vec3): number => {
     axis[0]! * offset[1]! - axis[1]! * offset[0]!,
   ];
   const radius = Math.hypot(...across) / Math.hypot(...axis);
-  const degrees = stage.kind === 'hinge' ? Math.abs(stage.angle) : 3 * Math.abs(stage.lock);
-  return (degrees * Math.PI * radius) / 180;
+  return (sweptDegrees(stage) * Math.PI * radius) / 180;
 };
 
 /**

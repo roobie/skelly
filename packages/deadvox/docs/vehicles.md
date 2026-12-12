@@ -69,10 +69,11 @@ off before a sprocket, idler or road wheel under it does, and it goes on only on
 
 Structure is marked explicitly so code can tell a supporting part from one whose capabilities were forgotten, and an
 empty list can later be refused as an authoring mistake. Getting in and moving are separate: a bonnet moves without
-being a way in, and an open cart is a way in without moving. So a seat is got into only by a way in that opens, never
-by a seat that tips forward beside it. A part opens by hand only when its exported motion has a stop to open to; one that
+being a way in, and an open cart is a way in without moving. So the door by a seat is the nearest way in that opens,
+never a seat that tips forward beside it, and a seat with no such door is reached without one. A seat that slides
+carries whoever sits on it. A part opens by hand only when its exported motion has a stop to open to; one that
 only turns both ways from rest, as a steering wheel does, is turned by what drives it, not opened. See
-`packages/engine/src/core/vehicleSeat.ts`, `seatDoorOf`, and `packages/engine/src/core/vehicleBlueprint.ts`,
+`packages/engine/src/core/vehicleSeat.ts`, `seatDoorOf` and `seatPlaceOf`, and `packages/engine/src/core/vehicleBlueprint.ts`,
 `openingIssue`.
 
 Spin belongs to the fitting rather than the part, because a spare wheel stowed on a rack does not roll, and it is no

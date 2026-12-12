@@ -402,6 +402,42 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(doored.session.seat.leave(), 'with the door open').toBe('left');
   });
 
+  it('carries the driver with the seat when the seat slides', () => {
+    // A build whose driver's seat only slides, so the hips move exactly as the seat's own boxes do.
+    const slides = (candidate: string): boolean => {
+      const probe = new Inventory(registry);
+      const vehicle = probe.vehicles.get(
+        probe.registerVehicle({ blueprint: candidate, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' }),
+      )!;
+      const seat = vehicle.fittings.find(({ id }) => id === driverSeatOf(registry, vehicle)!.fittingId)!;
+      const model = registry.models.get(registry.items.get(seat.item.type)?.model ?? '');
+      const stages = model?.motion?.stages ?? [];
+      return stages.length > 0 && stages.every(({ kind }) => kind === 'slide');
+    };
+    const blueprint = seatedBlueprints.find(slides);
+    expect(blueprint, 'a build whose driver seat slides').toBeDefined();
+    const f = fixture(undefined, blueprint);
+    f.session.seat.sit(f.id);
+    f.run();
+    const seatId = f.session.seat.occupied!.fittingId;
+    const seatAt = (): Readonly<Vec3> => f.parts.partsOf(f.id).find(({ fittingId }) => fittingId === seatId)!.boxes[0]!.min;
+    const [seatBefore, bodyBefore] = [seatAt(), [...f.session.body.pos] as Vec3];
+    f.session.inventory.vehicles.setOpen(registry, f.id, seatId, true);
+    f.run();
+    const [seatAfter, bodyAfter] = [seatAt(), f.session.body.pos];
+
+    expect(
+      Math.hypot(...[0, 1, 2].map((axis) => seatAfter[axis]! - seatBefore[axis]!)),
+      'the seat moved',
+    ).toBeGreaterThan(0);
+    for (const axis of [0, 1, 2]) {
+      expect(bodyAfter[axis]! - bodyBefore[axis]!, `axis ${axis}`).toBeCloseTo(
+        (seatAfter[axis]! - seatBefore[axis]!) / blockSize,
+        6,
+      );
+    }
+  });
+
   it('seats a player from outside only through an open door by the seat', () => {
     const f = fixture(undefined, seatedBlueprints.find(hasSeatDoor));
     const vehicle = f.session.inventory.vehicles.get(f.id)!;

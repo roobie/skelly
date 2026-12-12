@@ -44,7 +44,7 @@ local cargoTruckSupports = {
   rear_mudguard: ['bed_floor'],
   mudflap: ['rear_mudguard'],
   mirror: ['cab'],
-  headlamp: ['grille'],
+  headlamp: ['wing'],
   side_lamp: ['wing'],
   tail_lamp: ['rear_bumper'],
   bed_floor: ['chassis'],

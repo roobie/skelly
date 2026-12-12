@@ -4034,7 +4034,7 @@
           "finish": "paint-olive",
           "id": "headlamp_near",
           "part": "headlamp_military",
-          "supportedBy": ["grille"]
+          "supportedBy": ["wing_near"]
         },
         {
           "at": [0.85999999999999999, 1.3374999999999999, 3.1699999999999999],
@@ -4042,7 +4042,7 @@
           "id": "headlamp_far",
           "mirror": true,
           "part": "headlamp_military",
-          "supportedBy": ["grille"]
+          "supportedBy": ["wing_far"]
         },
         {
           "at": [-1.0600000000000001, 1.7024999999999999, 2.6000000000000001],
@@ -4565,7 +4565,7 @@
           "finish": "paint-olive",
           "id": "headlamp_near",
           "part": "headlamp_military",
-          "supportedBy": ["grille"]
+          "supportedBy": ["wing_near"]
         },
         {
           "at": [0.85999999999999999, 1.3374999999999999, 3.1699999999999999],
@@ -4573,7 +4573,7 @@
           "id": "headlamp_far",
           "mirror": true,
           "part": "headlamp_military",
-          "supportedBy": ["grille"]
+          "supportedBy": ["wing_far"]
         },
         {
           "at": [-1.0600000000000001, 1.7024999999999999, 2.6000000000000001],

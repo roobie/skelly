@@ -1,8 +1,8 @@
 // The shared motion reader must pose every part where the reader it replaced did. The fixture was recorded from the
 // previous reader (per-part axis, stroke and turn, and a rearward/dwell/forward cycle) over the guns with an action
 // and the vehicles with a moving fitting it was recorded against, so a drift in either shows as a pose or a time that
-// moved. The assault rifle is absent: its model was rebuilt after the previous reader was gone, so nothing can record
-// what that reader made of it.
+// moved. The assault rifle and the classic 4×4 are absent: their models were rebuilt after the previous reader was gone,
+// so nothing can record what that reader made of them.
 import { buildRegistry, loadVehicleBlueprint, ModelSchema } from '@skelly/engine/content';
 import { actionStrokeTimes, type FirearmMode } from '@skelly/engine/internal/core/firearmAction.ts';
 import { actionCycleSeconds, actionOpenSeconds, actionPhaseSeconds, ejectSeconds } from '@skelly/engine/inventory';
