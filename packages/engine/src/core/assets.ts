@@ -26,6 +26,7 @@ export const LICENCES = {
     url: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
     credit: true,
   },
+  'OFL-1.1': { name: 'SIL OFL 1.1', url: 'https://openfontlicense.org', credit: true },
   NONE: { name: 'No licence required', url: null, credit: false },
 } as const;
 
@@ -174,6 +175,17 @@ export const cursorFileIssues = (
     return exists(origin.source, cursor.image)
       ? []
       : [{ source: origin.source, path: `${origin.path}.image`, message: `"${cursor.image}" is not in the pack` }];
+  });
+
+export const fontFileIssues = (
+  registry: Registry,
+  exists: (contentFile: string, file: string) => boolean,
+): ContentIssue[] =>
+  [...registry.fonts.values()].flatMap((font) => {
+    const origin = registry.contentOrigins.get(`fonts:${font.id}`)!;
+    return exists(origin.source, font.file)
+      ? []
+      : [{ source: origin.source, path: `${origin.path}.file`, message: `"${font.file}" is not in the pack` }];
   });
 
 export const modelFileIssues = (

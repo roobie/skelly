@@ -581,6 +581,596 @@
       "tags": ["late_modern", "postwar", "central_european", "nordic"]
     }
   ],
+  "furniture": [
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#d9a632",
+      "id": "construction_site_office_sign",
+      "massKg": 8,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "All visitors report here. Hard hats on site.",
+        "title": "SITE OFFICE"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [4, 1, 0.125]
+        }
+      ],
+      "size": [4, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#d9a632",
+      "id": "construction_materials_store_sign",
+      "massKg": 12,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Trade counter inside.",
+        "title": "BUILDING MATERIALS"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [6, 1, 0.125]
+        }
+      ],
+      "size": [6, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#d9a632",
+      "id": "construction_contractors_depot_sign",
+      "massKg": 8,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Plant hire and contractors.",
+        "title": "DEPOT"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [4, 1, 0.125]
+        }
+      ],
+      "size": [4, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#2f3d33",
+      "id": "military_checkpoint_sign",
+      "massKg": 8,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Stop. Show your papers.",
+        "title": "CHECKPOINT"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [4, 1, 0.125]
+        }
+      ],
+      "size": [4, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#2f3d33",
+      "id": "military_barrack_block_sign",
+      "massKg": 8,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Lights out at ten.",
+        "title": "BARRACKS"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [4, 1, 0.125]
+        }
+      ],
+      "size": [4, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#2f3d33",
+      "id": "military_armoury_sign",
+      "massKg": 8,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Authorised personnel only.",
+        "title": "ARMOURY"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [4, 1, 0.125]
+        }
+      ],
+      "size": [4, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#2f3d33",
+      "id": "military_command_post_sign",
+      "massKg": 12,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Report to the duty officer.",
+        "title": "COMMAND POST"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [6, 1, 0.125]
+        }
+      ],
+      "size": [6, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#2f3d33",
+      "id": "military_supply_depot_sign",
+      "massKg": 12,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Sign for everything you take.",
+        "title": "SUPPLY DEPOT"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [6, 1, 0.125]
+        }
+      ],
+      "size": [6, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#2f3d33",
+      "id": "military_vehicle_shed_sign",
+      "massKg": 8,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Keys from the duty office.",
+        "title": "MOTOR POOL"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [4, 1, 0.125]
+        }
+      ],
+      "size": [4, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#e9e4d6",
+      "id": "medical_aid_post_sign",
+      "massKg": 8,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Nurse calls Tuesdays and Fridays. Otherwise ring the bell.",
+        "title": "FIRST AID"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [4, 1, 0.125]
+        }
+      ],
+      "size": [4, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#e9e4d6",
+      "id": "medical_clinic_sign",
+      "massKg": 8,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Surgery weekdays eight till four.",
+        "title": "CLINIC"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [4, 1, 0.125]
+        }
+      ],
+      "size": [4, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#e9e4d6",
+      "id": "medical_health_centre_sign",
+      "massKg": 12,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Reception on the right. Ward upstairs.",
+        "title": "HEALTH CENTRE"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [6, 1, 0.125]
+        }
+      ],
+      "size": [6, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#e9e4d6",
+      "id": "laboratory_field_station_sign",
+      "massKg": 12,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Samples in the cold box by the door.",
+        "title": "FIELD STATION"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [6, 1, 0.125]
+        }
+      ],
+      "size": [6, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#e9e4d6",
+      "id": "laboratory_research_block_sign",
+      "massKg": 16,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Visitors report to reception.",
+        "title": "AGRICULTURAL RESEARCH INSTITUTE"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [8, 1, 0.125]
+        }
+      ],
+      "size": [8, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#7a2f24",
+      "id": "industry_goods_shed_sign",
+      "massKg": 8,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Deliveries to the back.",
+        "title": "GOODS"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [4, 1, 0.125]
+        }
+      ],
+      "size": [4, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#d9a632",
+      "id": "industry_fuel_store_sign",
+      "massKg": 8,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "No smoking. No naked flames.",
+        "title": "FUEL"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [4, 1, 0.125]
+        }
+      ],
+      "size": [4, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#7a2f24",
+      "id": "industry_machine_shop_sign",
+      "massKg": 12,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Repairs and turning while you wait.",
+        "title": "MACHINE SHOP"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [6, 1, 0.125]
+        }
+      ],
+      "size": [6, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#7a2f24",
+      "id": "industry_sawmill_sign",
+      "massKg": 8,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Timber cut to order.",
+        "title": "SAWMILL"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [4, 1, 0.125]
+        }
+      ],
+      "size": [4, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#7a2f24",
+      "id": "industry_metalworks_sign",
+      "massKg": 12,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Welding, fabrication and repairs.",
+        "title": "METALWORKS"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [6, 1, 0.125]
+        }
+      ],
+      "size": [6, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#d9a632",
+      "id": "industry_fuel_depot_sign",
+      "massKg": 12,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "No smoking. No naked flames.",
+        "title": "FUEL DEPOT"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [6, 1, 0.125]
+        }
+      ],
+      "size": [6, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#7a2f24",
+      "id": "industry_freight_warehouse_sign",
+      "massKg": 12,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Collections at the office upstairs.",
+        "title": "FREIGHT WAREHOUSE"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [6, 1, 0.125]
+        }
+      ],
+      "size": [6, 1, 1],
+      "solid": false
+    }
+  ],
   "mapAssemblies": [
     {
       "anchors": {},
@@ -607,6 +1197,21 @@
           ],
           "id": "shell",
           "size": [14, 6, 10],
+          "turn": 0
+        },
+        {
+          "at": [3, 5, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "construction_site_office_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [4, 1, 1],
           "turn": 0
         },
         {
@@ -810,6 +1415,21 @@
           ],
           "id": "shell",
           "size": [18, 7, 12],
+          "turn": 0
+        },
+        {
+          "at": [8, 5, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "construction_materials_store_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [6, 1, 1],
           "turn": 0
         },
         {
@@ -1377,6 +1997,21 @@
           "turn": 0
         },
         {
+          "at": [15, 5, 11],
+          "choices": [
+            {
+              "ref": {
+                "id": "construction_contractors_depot_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [4, 1, 1],
+          "turn": 0
+        },
+        {
           "at": [23, 1, 23],
           "choices": [
             {
@@ -1826,6 +2461,21 @@
           "turn": 0
         },
         {
+          "at": [6, 5, 3],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_checkpoint_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [4, 1, 1],
+          "turn": 0
+        },
+        {
           "at": [6, 1, 10],
           "choices": [
             {
@@ -2240,6 +2890,21 @@
           ],
           "id": "shell",
           "size": [30, 8, 15],
+          "turn": 0
+        },
+        {
+          "at": [15, 5, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_barrack_block_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [4, 1, 1],
           "turn": 0
         },
         {
@@ -2800,6 +3465,21 @@
           "turn": 0
         },
         {
+          "at": [15, 5, 3],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_armoury_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [4, 1, 1],
+          "turn": 0
+        },
+        {
           "at": [16, 1, 4],
           "choices": [
             {
@@ -3063,6 +3743,21 @@
           ],
           "id": "shell",
           "size": [24, 7, 20],
+          "turn": 0
+        },
+        {
+          "at": [9, 5, 2],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_command_post_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [6, 1, 1],
           "turn": 0
         },
         {
@@ -3358,6 +4053,21 @@
           ],
           "id": "shell",
           "size": [34, 7, 26],
+          "turn": 0
+        },
+        {
+          "at": [14, 5, 11],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_supply_depot_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [6, 1, 1],
           "turn": 0
         },
         {
@@ -3810,6 +4520,21 @@
           "turn": 0
         },
         {
+          "at": [34, 5, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_vehicle_shed_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [4, 1, 1],
+          "turn": 0
+        },
+        {
           "at": [35, 1, 1],
           "choices": [
             {
@@ -3985,6 +4710,21 @@
           ],
           "id": "shell",
           "size": [14, 6, 10],
+          "turn": 0
+        },
+        {
+          "at": [4, 5, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "medical_aid_post_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [4, 1, 1],
           "turn": 0
         },
         {
@@ -4196,6 +4936,21 @@
           ],
           "id": "shell",
           "size": [28, 7, 14],
+          "turn": 0
+        },
+        {
+          "at": [12, 5, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "medical_clinic_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [4, 1, 1],
           "turn": 0
         },
         {
@@ -4468,6 +5223,21 @@
           ],
           "id": "shell",
           "size": [34, 8, 26],
+          "turn": 0
+        },
+        {
+          "at": [14, 5, 9],
+          "choices": [
+            {
+              "ref": {
+                "id": "medical_health_centre_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [6, 1, 1],
           "turn": 0
         },
         {
@@ -5050,6 +5820,21 @@
           "turn": 0
         },
         {
+          "at": [7, 5, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "laboratory_field_station_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [6, 1, 1],
+          "turn": 0
+        },
+        {
           "at": [9, 1, 1],
           "choices": [
             {
@@ -5331,6 +6116,21 @@
           ],
           "id": "shell",
           "size": [40, 8, 30],
+          "turn": 0
+        },
+        {
+          "at": [16, 5, 1],
+          "choices": [
+            {
+              "ref": {
+                "id": "laboratory_research_block_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [8, 1, 1],
           "turn": 0
         },
         {
@@ -5698,6 +6498,21 @@
           "turn": 0
         },
         {
+          "at": [10, 5, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_goods_shed_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [4, 1, 1],
+          "turn": 0
+        },
+        {
           "at": [11, 1, 1],
           "choices": [
             {
@@ -5946,6 +6761,21 @@
           "turn": 0
         },
         {
+          "at": [5, 5, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_fuel_store_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [4, 1, 1],
+          "turn": 0
+        },
+        {
           "at": [6, 1, 1],
           "choices": [
             {
@@ -6133,6 +6963,21 @@
           ],
           "id": "shell",
           "size": [16, 7, 11],
+          "turn": 0
+        },
+        {
+          "at": [4, 5, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_machine_shop_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [6, 1, 1],
           "turn": 0
         },
         {
@@ -6535,6 +7380,21 @@
           "id": "shell",
           "size": [24, 7, 16],
           "turn": 0
+        },
+        {
+          "at": [18, 5, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_sawmill_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [4, 1, 1],
+          "turn": 0
         }
       ]
     },
@@ -6693,6 +7553,21 @@
           ],
           "id": "shell",
           "size": [34, 8, 26],
+          "turn": 0
+        },
+        {
+          "at": [5, 5, 11],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_metalworks_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [6, 1, 1],
           "turn": 0
         },
         {
@@ -7012,6 +7887,21 @@
           "turn": 0
         },
         {
+          "at": [16, 5, 14],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_fuel_depot_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [6, 1, 1],
+          "turn": 0
+        },
+        {
           "at": [17, 1, 15],
           "choices": [
             {
@@ -7296,6 +8186,21 @@
           ],
           "id": "shell",
           "size": [44, 7, 30],
+          "turn": 0
+        },
+        {
+          "at": [17, 5, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_freight_warehouse_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [6, 1, 1],
           "turn": 0
         },
         {
@@ -7704,6 +8609,28 @@
     }
   ],
   "mapPieces": [
+    {
+      "anchors": {},
+      "id": "construction_site_office_sign",
+      "layers": [["SSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "construction_site_office_sign"
+        }
+      },
+      "ports": [],
+      "size": [4, 1, 1],
+      "style": "work_site_timber"
+    },
     {
       "anchors": {},
       "id": "construction_site_office_shell",
@@ -8185,6 +9112,28 @@
       "ports": [],
       "size": [3, 3, 1],
       "style": "work_site_timber"
+    },
+    {
+      "anchors": {},
+      "id": "construction_materials_store_sign",
+      "layers": [["SSSSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SSSSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "construction_materials_store_sign"
+        }
+      },
+      "ports": [],
+      "size": [6, 1, 1],
+      "style": "work_site_sheet"
     },
     {
       "anchors": {},
@@ -10049,6 +10998,28 @@
     },
     {
       "anchors": {},
+      "id": "construction_contractors_depot_sign",
+      "layers": [["SSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "construction_contractors_depot_sign"
+        }
+      },
+      "ports": [],
+      "size": [4, 1, 1],
+      "style": "work_site_block"
+    },
+    {
+      "anchors": {},
       "id": "construction_contractors_depot_shell",
       "layers": [
         [
@@ -11464,6 +12435,28 @@
     },
     {
       "anchors": {},
+      "id": "military_checkpoint_sign",
+      "layers": [["SSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["SSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "military_checkpoint_sign"
+        }
+      },
+      "ports": [],
+      "size": [4, 1, 1],
+      "style": "work_site_timber"
+    },
+    {
+      "anchors": {},
       "id": "military_checkpoint_shell",
       "layers": [
         [
@@ -12613,6 +13606,28 @@
     },
     {
       "anchors": {},
+      "id": "military_barrack_block_sign",
+      "layers": [["SSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["SSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "military_barrack_block_sign"
+        }
+      },
+      "ports": [],
+      "size": [4, 1, 1],
+      "style": "work_site_block"
+    },
+    {
+      "anchors": {},
       "id": "military_barrack_block_shell",
       "layers": [
         [
@@ -13714,6 +14729,28 @@
       },
       "ports": [],
       "size": [3, 3, 1],
+      "style": "work_site_block"
+    },
+    {
+      "anchors": {},
+      "id": "military_armoury_sign",
+      "layers": [["SSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["SSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "military_armoury_sign"
+        }
+      },
+      "ports": [],
+      "size": [4, 1, 1],
       "style": "work_site_block"
     },
     {
@@ -15437,6 +16474,28 @@
       },
       "ports": [],
       "size": [2, 4, 1],
+      "style": "work_site_block"
+    },
+    {
+      "anchors": {},
+      "id": "military_command_post_sign",
+      "layers": [["SSSSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["SSSSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "military_command_post_sign"
+        }
+      },
+      "ports": [],
+      "size": [6, 1, 1],
       "style": "work_site_block"
     },
     {
@@ -17597,6 +18656,28 @@
     },
     {
       "anchors": {},
+      "id": "military_supply_depot_sign",
+      "layers": [["SSSSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["SSSSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "military_supply_depot_sign"
+        }
+      },
+      "ports": [],
+      "size": [6, 1, 1],
+      "style": "work_site_sheet"
+    },
+    {
+      "anchors": {},
       "id": "military_supply_depot_shell",
       "layers": [
         [
@@ -18979,6 +20060,28 @@
     },
     {
       "anchors": {},
+      "id": "military_vehicle_shed_sign",
+      "layers": [["SSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["SSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "military_vehicle_shed_sign"
+        }
+      },
+      "ports": [],
+      "size": [4, 1, 1],
+      "style": "work_site_sheet"
+    },
+    {
+      "anchors": {},
       "id": "military_vehicle_shed_shell",
       "layers": [
         [
@@ -19951,6 +21054,28 @@
     },
     {
       "anchors": {},
+      "id": "medical_aid_post_sign",
+      "layers": [["SSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["SSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "medical_aid_post_sign"
+        }
+      },
+      "ports": [],
+      "size": [4, 1, 1],
+      "style": "work_site_render"
+    },
+    {
+      "anchors": {},
       "id": "medical_aid_post_shell",
       "layers": [
         [
@@ -20425,6 +21550,28 @@
       },
       "ports": [],
       "size": [3, 3, 1],
+      "style": "work_site_render"
+    },
+    {
+      "anchors": {},
+      "id": "medical_clinic_sign",
+      "layers": [["SSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["SSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "medical_clinic_sign"
+        }
+      },
+      "ports": [],
+      "size": [4, 1, 1],
       "style": "work_site_render"
     },
     {
@@ -21049,6 +22196,28 @@
       },
       "ports": [],
       "size": [3, 3, 1],
+      "style": "work_site_render"
+    },
+    {
+      "anchors": {},
+      "id": "medical_health_centre_sign",
+      "layers": [["SSSSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["SSSSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "medical_health_centre_sign"
+        }
+      },
+      "ports": [],
+      "size": [6, 1, 1],
       "style": "work_site_render"
     },
     {
@@ -22656,6 +23825,28 @@
     },
     {
       "anchors": {},
+      "id": "laboratory_field_station_sign",
+      "layers": [["SSSSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["SSSSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "laboratory_field_station_sign"
+        }
+      },
+      "ports": [],
+      "size": [6, 1, 1],
+      "style": "work_site_render"
+    },
+    {
+      "anchors": {},
       "id": "laboratory_field_station_shell",
       "layers": [
         [
@@ -23197,6 +24388,28 @@
       "ports": [],
       "size": [3, 3, 1],
       "style": "work_site_render"
+    },
+    {
+      "anchors": {},
+      "id": "laboratory_research_block_sign",
+      "layers": [["SSSSSSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["SSSSSSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "laboratory_research_block_sign"
+        }
+      },
+      "ports": [],
+      "size": [8, 1, 1],
+      "style": "work_site_block"
     },
     {
       "anchors": {},
@@ -25458,6 +26671,28 @@
     },
     {
       "anchors": {},
+      "id": "industry_goods_shed_sign",
+      "layers": [["SSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "industry_goods_shed_sign"
+        }
+      },
+      "ports": [],
+      "size": [4, 1, 1],
+      "style": "work_site_timber"
+    },
+    {
+      "anchors": {},
       "id": "industry_goods_shed_shell",
       "layers": [
         [
@@ -26040,6 +27275,28 @@
     },
     {
       "anchors": {},
+      "id": "industry_fuel_store_sign",
+      "layers": [["SSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "industry_fuel_store_sign"
+        }
+      },
+      "ports": [],
+      "size": [4, 1, 1],
+      "style": "work_site_block"
+    },
+    {
+      "anchors": {},
       "id": "industry_fuel_store_shell",
       "layers": [
         [
@@ -26464,6 +27721,28 @@
       "ports": [],
       "size": [2, 4, 1],
       "style": "work_site_block"
+    },
+    {
+      "anchors": {},
+      "id": "industry_machine_shop_sign",
+      "layers": [["SSSSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SSSSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "industry_machine_shop_sign"
+        }
+      },
+      "ports": [],
+      "size": [6, 1, 1],
+      "style": "work_site_brick"
     },
     {
       "anchors": {},
@@ -27676,6 +28955,28 @@
     },
     {
       "anchors": {},
+      "id": "industry_sawmill_sign",
+      "layers": [["SSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "industry_sawmill_sign"
+        }
+      },
+      "ports": [],
+      "size": [4, 1, 1],
+      "style": "work_site_timber"
+    },
+    {
+      "anchors": {},
       "id": "industry_sawmill_shell",
       "layers": [
         [
@@ -28215,6 +29516,28 @@
       "ports": [],
       "size": [24, 2, 16],
       "style": "work_site_timber"
+    },
+    {
+      "anchors": {},
+      "id": "industry_metalworks_sign",
+      "layers": [["SSSSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SSSSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "industry_metalworks_sign"
+        }
+      },
+      "ports": [],
+      "size": [6, 1, 1],
+      "style": "work_site_brick"
     },
     {
       "anchors": {},
@@ -29211,6 +30534,28 @@
     },
     {
       "anchors": {},
+      "id": "industry_fuel_depot_sign",
+      "layers": [["SSSSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SSSSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "industry_fuel_depot_sign"
+        }
+      },
+      "ports": [],
+      "size": [6, 1, 1],
+      "style": "work_site_sheet"
+    },
+    {
+      "anchors": {},
       "id": "industry_fuel_depot_shell",
       "layers": [
         [
@@ -30044,6 +31389,28 @@
       },
       "ports": [],
       "size": [3, 3, 1],
+      "style": "work_site_sheet"
+    },
+    {
+      "anchors": {},
+      "id": "industry_freight_warehouse_sign",
+      "layers": [["SSSSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier3",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SSSSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "industry_freight_warehouse_sign"
+        }
+      },
+      "ports": [],
+      "size": [6, 1, 1],
       "style": "work_site_sheet"
     },
     {

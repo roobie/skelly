@@ -182,6 +182,7 @@ import {
   type ViewProbes,
 } from '../render/playView.ts';
 import type { RagdollConfig } from '../render/ragdoll.ts';
+import { SignLettering } from '../render/signLettering.ts';
 import { mountActionRadial } from '../ui/actionRadial.ts';
 import { renderAudioOptions } from '../ui/audioOptions.ts';
 import { cablePanels } from '../ui/cablePanel.ts';
@@ -881,13 +882,16 @@ export const startPlay = async (engine: Engine, debugModule: DebugModule | undef
   assertPracticeIsolation(options, Boolean(engine.site?.guidance));
   const figureFetchStart = 'deadvox load: figure asset fetch and decode start';
   performance.mark(figureFetchStart);
-  const actorFigureFiles = await fetchActorFigureFiles(engine.registry, options.assets.figures);
+  const [actorFigureFiles, lettering] = await Promise.all([
+    fetchActorFigureFiles(engine.registry, options.assets.figures),
+    SignLettering.forStack(engine.registry, options.assets.fonts),
+  ]);
   const figureFetchEnd = 'deadvox load: figure asset fetch and decode end';
   performance.mark(figureFetchEnd);
   performance.measure('deadvox load: figure asset fetch and decode', figureFetchStart, figureFetchEnd);
   const sessionSetupStart = 'deadvox load: session setup start';
   performance.mark(sessionSetupStart);
-  const started = startPlayWith(engine, debugModule, options, actorFigureFiles);
+  const started = startPlayWith(engine, debugModule, options, { actorFigureFiles, lettering });
   const sessionSetupEnd = 'deadvox load: session setup end';
   performance.mark(sessionSetupEnd);
   performance.measure('deadvox load: session setup', sessionSetupStart, sessionSetupEnd);
@@ -975,7 +979,10 @@ const startPlayWith = (
   engine: Engine,
   debugModule: DebugModule | undefined,
   options: StartPlayOptions,
-  actorFigureFiles: ActorFigureFiles,
+  {
+    actorFigureFiles,
+    lettering,
+  }: { readonly actorFigureFiles: ActorFigureFiles; readonly lettering: SignLettering | undefined },
 ) => {
   const keyboardInput = options.keyboard;
   const inputBindings = keyboardInput.registry;
@@ -1559,6 +1566,7 @@ const startPlayWith = (
   streamer.warmColumn = session.warmGround;
   const view = createPlayView(engine, inventory, appendError, {
     models: options.assets.models,
+    lettering,
     actorFigureFiles,
     ragdoll: options.ragdoll,
     probes: options.page.probes,

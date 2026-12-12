@@ -1,0 +1,37 @@
+{
+  "templates": [
+    {
+      "id": "sign_text_look_notices",
+      "layers": [
+        ["###########", "###########"],
+        ["...........", "###########"],
+        ["...........", "###########"],
+        ["...........", "###########"],
+        ["..m..n..d..", "###########"],
+        ["...........", "###########"],
+        ["...........", "###########"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "#": "concrete",
+        ".": "air",
+        "d": {
+          "facing": "n",
+          "furniture": "police_duty_notice"
+        },
+        "m": {
+          "facing": "n",
+          "furniture": "workshop_map_board"
+        },
+        "n": {
+          "facing": "n",
+          "furniture": "medical_research_notice"
+        }
+      },
+      "size": [11, 7, 2]
+    }
+  ]
+}

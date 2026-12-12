@@ -96,6 +96,7 @@ import { type FigureSeat, PlayerMeshes } from './playerFigure.ts';
 import type { RagdollConfig } from './ragdoll.ts';
 import { PLAYER_SELF_MASK_LAYER } from './shadowFlags.ts';
 import { ShadowPrograms } from './shadowPrograms.ts';
+import type { SignLettering } from './signLettering.ts';
 import { applySky } from './sky.ts';
 import { createSkyDome, type SkyDome } from './skyDome.ts';
 import { createSkyEnvironment, type SkyEnvironment } from './skyEnvironment.ts';
@@ -298,6 +299,7 @@ export const createPlayView = (
   report: (message: string) => void,
   {
     models: modelFiles,
+    lettering,
     actorFigureFiles,
     ragdoll,
     page = globalThis,
@@ -315,6 +317,8 @@ export const createPlayView = (
     phases?: LoadPhases;
     /** The product's bundled models; see `PresentationAssets`, `models`. */
     models: PackAssetFiles;
+    /** Letters sign faces; without it signs stay plain. The furniture meshes take ownership. */
+    lettering?: SignLettering | undefined;
     /** The session's built actor figures, handed to each pose input (`packages/engine/src/core/actorPose.ts`, `ActorPoseInput`). */
     actorFigureFiles: ActorFigureFiles;
     /** The product's corpse physics tuning. */
@@ -496,6 +500,7 @@ export const createPlayView = (
   const furniture = new FurnitureMeshes(s, meshes, {
     sectorChunks: graphics.furnitureSectorChunks,
     content: { registry, models },
+    lettering,
   });
   const fallDrops = new FallDrops(
     s,

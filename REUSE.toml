@@ -313,3 +313,10 @@ path = [
 ]
 SPDX-FileCopyrightText = "zer0_sol"
 SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = [
+  "packages/mods/skelly.graphics/assets/fonts/jersey10-regular.ttf"
+]
+SPDX-FileCopyrightText = "The Soft Type Project Authors"
+SPDX-License-Identifier = "OFL-1.1"

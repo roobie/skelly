@@ -574,14 +574,14 @@ export const FurnitureSchema = pipe(
   check(
     ({ mount, size, shape, solid }) =>
       mount !== 'wall' ||
-      (size.every((extent) => extent === 1) &&
+      (size[2] === 1 &&
         solid === false &&
         shape?.length === 1 &&
         shape.every(
           ({ position: [x, y, z], size: [w, h, d] }) =>
-            x === 0 && y === 0 && w === 1 && h === 1 && d < 1 && z + d === 1,
+            x === 0 && y === 0 && w === size[0] && h === size[1] && d < 1 && z + d === 1,
         )),
-    'a wall mount needs a non-solid single-cell shape spanning its face, thin and flush with its back',
+    'a wall mount needs a non-solid one-cell-deep shape spanning its face, thin and flush with its back',
   ),
   check(
     ({ mount, size, shape, solid }) =>

@@ -1,0 +1,16 @@
+{
+  "fonts": [
+    {
+      "capability": "signLettering",
+      "emPixels": 18.666666666666668,
+      "file": "assets/fonts/jersey10-regular.ttf",
+      "id": "jersey10",
+      "ink": {
+        "dark": "#26221c",
+        "light": "#ece4cf"
+      },
+      "marginBlocks": 0.08,
+      "rasterScale": 3
+    }
+  ]
+}

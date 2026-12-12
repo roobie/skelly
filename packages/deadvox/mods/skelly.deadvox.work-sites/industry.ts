@@ -125,6 +125,7 @@ export const briefs: BuildingBrief[] = [
 export const sites: Site[] = [
   // Sacks and pallets of freight either side of the way in, crates at the back and a little shelving.
   kit.site({
+    sign: { title: 'GOODS', text: 'Deliveries to the back.', width: 4, color: '#7a2f24' },
     ...site('industry_goods_shed', 'lock_up_store', 'Tier1', [
       'work_site_timber',
       'work_site_sheet',
@@ -169,6 +170,7 @@ export const sites: Site[] = [
   }),
   // Drum stacks in the bays either side of the way in, behind a steel door and a blind front.
   kit.site({
+    sign: { title: 'FUEL', text: 'No smoking. No naked flames.', width: 4, color: '#d9a632' },
     ...site('industry_fuel_store', 'lock_up_store', 'Tier2', [
       'work_site_block',
       'work_site_sheet',
@@ -207,6 +209,7 @@ export const sites: Site[] = [
     entrance: [7, 3],
   }),
   kit.site({
+    sign: { title: 'MACHINE SHOP', text: 'Repairs and turning while you wait.', width: 6, color: '#7a2f24' },
     ...site('industry_machine_shop', 'machine_shop', 'Tier2', [
       'work_site_brick',
       'work_site_block',
@@ -298,6 +301,7 @@ export const sites: Site[] = [
     entrance: [13, 17],
   }),
   kit.site({
+    sign: { title: 'SAWMILL', text: 'Timber cut to order.', width: 4, color: '#7a2f24', at: [18, 0] },
     ...site('industry_sawmill', 'sawmill', 'Tier2', ['work_site_timber', 'work_site_sheet']),
     storeys: [
       {
@@ -342,6 +346,7 @@ export const sites: Site[] = [
   }),
   // Sheet and scrap in the fenced yard; a stores hall of stock, and the work hall with its gantry, furnace and benches.
   kit.site({
+    sign: { title: 'METALWORKS', text: 'Welding, fabrication and repairs.', width: 6, color: '#7a2f24' },
     ...site('industry_metalworks', 'works_depot', 'Tier3', [
       'work_site_brick',
       'work_site_block',
@@ -407,6 +412,7 @@ export const sites: Site[] = [
   }),
   // Two tanks in a bund, the bowser and drum stacks in the yard; the pump house behind, a drum store and the pump room.
   kit.site({
+    sign: { title: 'FUEL DEPOT', text: 'No smoking. No naked flames.', width: 6, color: '#d9a632', at: [16, 14] },
     ...site('industry_fuel_depot', 'works_depot', 'Tier3', [
       'work_site_sheet',
       'work_site_block',
@@ -471,6 +477,7 @@ export const sites: Site[] = [
   // A tall hall on columns behind three roller doors, goods in its bays, and an office on a mezzanine over the back
   // east bay, up its own flight; the rest of the upper storey is the hall rising through it.
   kit.site({
+    sign: { title: 'FREIGHT WAREHOUSE', text: 'Collections at the office upstairs.', width: 6, color: '#7a2f24' },
     ...site('industry_freight_warehouse', 'freight_shed', 'Tier3', [
       'work_site_sheet',
       'work_site_brick',

@@ -103,7 +103,7 @@ import {
   templateSpatialIssues,
   templateSpawnClearanceIssues,
 } from './templateSpatial.ts';
-import { compileTemplate, findPieces, pieceSize, templateLockIds, templateResolves } from './templates.ts';
+import { cellsOf, compileTemplate, findPieces, pieceSize, templateLockIds, templateResolves } from './templates.ts';
 import { vehicleContentIssues } from './vehicleBlueprint.ts';
 import { contentVehicleBlocks } from './vehicleShapeSolid.ts';
 import { checkWearSlots } from './wearSlotContent.ts';
@@ -1870,7 +1870,18 @@ const checkPaletteThing = (registry: Registry, template: TemplateDef, char: stri
   if (pieces?.problem) {
     found.push(['.furniture', pieces.problem]);
   }
-  found.push(...mountIssues(registry, template, entry, pieces?.anchors ?? []));
+  // A wide wall mount needs its wall behind every cell, not only behind its anchor.
+  const cells = furniture ? [...cellsOf(pieceSize(furniture.size, entry.facing ?? 'n', entry.tip))] : [];
+  found.push(
+    ...mountIssues(
+      registry,
+      template,
+      entry,
+      (pieces?.anchors ?? []).flatMap(([x, y, z]) =>
+        cells.map(([dx, dy, dz]): [number, number, number] => [x + dx, y + dy, z + dz]),
+      ),
+    ),
+  );
   if (entry.loot !== undefined && !registry.loot.has(entry.loot)) {
     found.push(['.loot', `no loot table "${entry.loot}"`]);
   }
@@ -1902,20 +1913,20 @@ const mountIssues = (
   registry: Registry,
   template: TemplateDef,
   entry: PaletteThing,
-  anchors: readonly (readonly [number, number, number])[],
+  cells: readonly (readonly [number, number, number])[],
 ): [string, string][] => {
   const mount = entry.furniture === undefined ? undefined : registry.furniture.get(entry.furniture)?.mount;
   if (mount === 'wall') {
-    return wallMountIssues(registry, template, entry, anchors);
+    return wallMountIssues(registry, template, entry, cells);
   }
-  return mount === 'ceiling' ? ceilingMountIssues(registry, template, anchors) : [];
+  return mount === 'ceiling' ? ceilingMountIssues(registry, template, cells) : [];
 };
 
 const wallMountIssues = (
   registry: Registry,
   template: TemplateDef,
   entry: PaletteThing,
-  anchors: readonly (readonly [number, number, number])[],
+  cells: readonly (readonly [number, number, number])[],
 ): [string, string][] => {
   const back: Record<NonNullable<PaletteThing['facing']>, readonly [number, number]> = {
     n: [0, 1],
@@ -1924,7 +1935,7 @@ const wallMountIssues = (
     w: [1, 0],
   };
   const [dx, dz] = back[entry.facing ?? 'n'];
-  return anchors.flatMap(([x, y, z]): [string, string][] =>
+  return cells.flatMap(([x, y, z]): [string, string][] =>
     solidTemplateBlock(registry, template, [...(template.layers[y]?.[z + dz] ?? '')][x + dx])
       ? []
       : [['.furniture', `wall mount at [${x}, ${y}, ${z}] needs a solid block behind its back face`]],
@@ -1934,9 +1945,9 @@ const wallMountIssues = (
 const ceilingMountIssues = (
   registry: Registry,
   template: TemplateDef,
-  anchors: readonly (readonly [number, number, number])[],
+  cells: readonly (readonly [number, number, number])[],
 ): [string, string][] =>
-  anchors.flatMap(([x, y, z]): [string, string][] =>
+  cells.flatMap(([x, y, z]): [string, string][] =>
     solidTemplateBlock(registry, template, [...(template.layers[y + 1]?.[z] ?? '')][x])
       ? []
       : [['.furniture', `ceiling mount at [${x}, ${y}, ${z}] needs a solid block above it`]],
