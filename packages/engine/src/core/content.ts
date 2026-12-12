@@ -3385,6 +3385,10 @@ const checkRampLength = (block: BlockDef, report: Report): void => {
   if (length > 0 && (!block.solid || block.liquid || block.strut || block.wireMesh || block.fencePosts)) {
     report('blocks', block.id, '.rampLength', 'ramps require solid bodies and no other shape');
   }
+  const [eases, stated] = [length > 0, block.slopesFrom !== undefined];
+  if (eases !== stated) {
+    report('blocks', block.id, '.slopesFrom', 'a block states whose slopes it takes exactly when it has a ramp length');
+  }
 };
 
 const checkBlockBurnResult = (registry: Registry, block: BlockDef, report: Report): void => {

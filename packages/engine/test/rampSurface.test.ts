@@ -15,14 +15,18 @@ import {
 import { faceCell, raycast } from '../src/core/raycast.ts';
 import { MESH_REACH, World } from '../src/core/world.ts';
 
-const [AIR, SOFT, SHORT, HARD, WATER] = [0, 1, 2, 3, 4];
-/** Fixture blocks: soft ground eases over the longest run, short ground over a few cells, hard ground not at all. */
+const [AIR, SOFT, SHORT, HARD, WATER, TIDY] = [0, 1, 2, 3, 4, 5];
+/**
+ * Fixture blocks: soft ground eases over the longest run, short ground over a few cells, hard ground not at all, and
+ * tidy paving as far as soft ground but takes slopes only from its own block.
+ */
 const blocks: RampRead['blocks'] = [
   { solid: false },
-  { solid: true, rampLength: MESH_REACH },
-  { solid: true, rampLength: 3 },
+  { solid: true, rampLength: MESH_REACH, slopesFrom: 'any' },
+  { solid: true, rampLength: 3, slopesFrom: 'any' },
   { solid: true },
   { solid: false },
+  { solid: true, rampLength: MESH_REACH, slopesFrom: 'own' },
 ];
 
 /** Terrain whose column at (x, z) is `stack(x, z)` from row 0 up, solid below row 0. */
@@ -110,6 +114,27 @@ describe('ramp surface', () => {
     const hard = rampField(bankedGround(HARD, [SOFT]), window);
     expect(hard.cells.length).toBe(0);
     expect(surfaceHeightAt(hard, 0.5, 0, 1.5)).toBe(1);
+  });
+
+  it('lays no slope from a soft verge onto tidy paving, which still eases its own rises', () => {
+    const window = box(0, MESH_REACH, 0, 4);
+    expect(rampField(bankedGround(TIDY, [SOFT]), window).cells.length).toBe(0);
+    expect(surfaceHeightAt(rampField(bankedGround(TIDY, [TIDY]), window), 0.5, 0, 1.5)).toBeGreaterThan(1);
+  });
+
+  it('keeps the corners tidy paving shares with soft ground at the paving, so the verge slope beside it opens no crack', () => {
+    // Soft ground for z < 2 and tidy paving beyond, below a soft bank at x < 0.
+    const read = terrain((x, z) => {
+      if (x < 0) {
+        return [SOFT, SOFT];
+      }
+      return [z < 2 ? SOFT : TIDY];
+    });
+    const field = rampField(read, box(0, MESH_REACH, 0, 4));
+    expect(rampCellAt(field, 0, 0, 0)).toBeDefined();
+    expect(rampCellAt(field, 0, 0, 2)).toBeUndefined();
+    // The soft cell beside the paving keeps its corners on the shared edge, z = 2, at the paving's top.
+    expect(rampCellAt(field, 0, 0, 1)?.rises.filter((_, corner) => (corner & 1) === 1)).toEqual([0, 0]);
   });
 
   it('lays no slope in a cell a liquid fills', () => {
@@ -274,6 +299,26 @@ describe('ramp length content', () => {
       'blocks[1].rampLength',
       'blocks[2].rampLength',
       'blocks[3].rampLength',
+    ]);
+  });
+
+  it('wants every block that eases to state whose slopes it takes, and no other block to state it', () => {
+    const block = (id: string, extra: object) => ({ id, material: 'fixture', name: id, color: '#808080', ...extra });
+    const { issues } = buildRegistry([
+      {
+        source: 'fixture',
+        data: {
+          blocks: [
+            block('fixture_stated', { solid: true, rampLength: 1, slopesFrom: 'own' }),
+            block('fixture_unstated', { solid: true, rampLength: 1 }),
+            block('fixture_hard', { solid: true, slopesFrom: 'any' }),
+          ],
+        },
+      },
+    ]);
+    expect(issues.filter(({ path }) => path.endsWith('.slopesFrom')).map(({ path }) => path)).toEqual([
+      'blocks[1].slopesFrom',
+      'blocks[2].slopesFrom',
     ]);
   });
 });

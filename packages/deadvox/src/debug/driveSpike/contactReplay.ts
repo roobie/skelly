@@ -39,7 +39,7 @@ const GROUND = 1;
 const ground: TerrainSource = {
   blockSize: BLOCK_METRES,
   minBlockY: 0,
-  blocks: [{ solid: false }, { solid: true, rampLength: MESH_REACH }],
+  blocks: [{ solid: false }, { solid: true, rampLength: MESH_REACH, slopesFrom: 'any' }],
   blockAt: (x, y) => (y <= groundBlock(x) ? GROUND : 0),
   watch: () => () => undefined,
 };

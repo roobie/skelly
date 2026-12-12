@@ -1,0 +1,39 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": -40,
+        "x1": 40,
+        "z0": -60,
+        "z1": 20
+      },
+      "buildings": [
+        {
+          "position": [-7.5, 20.5, -16],
+          "rotation": 0,
+          "template": "verge_spill_look_roads"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "id": "vergeSpillLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21, 2]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": [
+        {
+          "polygon": [[-40, -60], [40, -60], [40, 20], [-40, 20]],
+          "profile": "meadow"
+        }
+      ]
+    }
+  ]
+}
