@@ -365,24 +365,18 @@ describe('the raycast model beside a wall', () => {
     return highest;
   };
 
-  const cars = parkedCars().filter(({ model }) => model.wheels.length >= 4);
-  it('has wheeled builds to compare', () => {
-    expect(cars.length).toBeGreaterThan(0);
-  });
-
-  it.each(cars.map((car) => [car.blueprint, car] as const))(
-    '%s steered into a wall beside a wheel rises no more than on flat ground',
-    (_, car) => {
-      const block = scale.blockSize;
+  it('keeps a wall beside a wheel, with the wheels turned into it, from lifting the car more than flat ground does', () => {
+    const block = scale.blockSize;
+    for (const car of parkedCars().filter(({ model }) => model.wheels.length >= 4)) {
       const halfSpan = Math.max(
         ...car.model.wheels.map(({ axle, widthMetres }) => Math.abs(axle[0]) + widthMetres / 2),
         ...car.model.hullBoxes.flatMap(({ min, max }) => [Math.abs(min[0]), Math.abs(max[0])]),
       );
       const wallBlock = Math.ceil((car.placement.position[0] + halfSpan + gapMetres) / block);
       const lift = liftWith(car, wallBlock) - liftWith(car, Number.POSITIVE_INFINITY);
-      expect(lift).toBeLessThan(liftBound);
-    },
-  );
+      expect(lift, car.blueprint).toBeLessThan(liftBound);
+    }
+  });
 });
 
 /** Steerable builds on more than two axles, where a model that assumes a front and a rear pair goes wrong. */

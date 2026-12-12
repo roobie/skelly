@@ -91,11 +91,7 @@ describe('TrackSegments', () => {
       );
       for (const { at, margin, limit } of cases) {
         const found = linearFirstWithin(at[0], at[1], margin, limit);
-        const actual = index.firstWithin(at[0], at[1], margin, limit);
-        // Constructing a diagnostic for every successful query makes the sweep time out under load.
-        if (actual !== found) {
-          expect(actual, `${at} margin ${margin} limit ${limit}`).toBe(found);
-        }
+        expect(index.firstWithin(at[0], at[1], margin, limit), `${at} margin ${margin} limit ${limit}`).toBe(found);
         answers.push({ found, margin, reach, limit, at });
       }
     }
