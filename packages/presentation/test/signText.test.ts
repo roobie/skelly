@@ -25,6 +25,19 @@ describe('sign face fit', () => {
     expect(Math.max(...widths)).toBeLessThan('aaaa bb'.length);
   });
 
+  it('measures a long title a bounded number of times, not once per possible split', () => {
+    const title = 'one two three four five six seven eight nine ten eleven twelve';
+    const words = title.split(' ').length;
+    let measured = 0;
+    const advance = () => {
+      measured += 1;
+      return 1;
+    };
+    fitText(title, 40, 10, { ...mono, advance });
+    // Each line count measures the title once, plus the words once up front; trying every split grows exponentially.
+    expect(measured).toBeLessThanOrEqual(2 * words * title.length);
+  });
+
   it('fits the lettering inside the face', () => {
     for (const [width, height] of [
       [10, 1],
