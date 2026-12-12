@@ -22,7 +22,8 @@ Judge, from the start and then walking the road:
 - whether the lettering reads the right way round and sits on the board's face, not floating
   off it or sunk into it;
 - whether reading a sign shows the same words its face shows;
-- at the wall, from across the road and then up close, whether a map and a notice should show their
-  titles at all, or read better as plain boards.
+- at the wall, from across the road and then up close, whether each map and notice heading reads
+  as words painted on the board, and whether reading it opens under the same heading without
+  repeating it.
 
 Why the face letters the readable title: `packages/deadvox/docs/readables.md`, "Sign faces".

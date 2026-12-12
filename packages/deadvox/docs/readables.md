@@ -20,7 +20,7 @@ Plaques normally hang with their face centred near the standing eye line because
 
 ## Sign faces
 
-A wall-mounted readable letters its title on its board, so a building's trade reads from the street before its door is opened, and what the face shows and what reading it says cannot drift apart. Nothing else is lettered, and no per-sign texture is authored: a title is a content string, so a pack can retitle or translate a sign without an art pass. Author a title as the words painted on the board, not a description of the board. See `packages/engine/src/core/signFace.ts`, `signFace`.
+A wall-mounted readable letters its title on its board, so a building's trade reads from the street before its door is opened, and what the face shows and what reading it says cannot drift apart. Nothing else is lettered, and no per-sign texture is authored: a title is a content string, so a pack can retitle or translate a sign without an art pass. Author a title as the words painted on the board, not a description of the board. Maps and notices letter a short heading too, so a board worth walking up to says so at a glance without the HUD; the heading is the title, so the text does not repeat it. See `packages/engine/src/core/signFace.ts`, `signFace`.
 
 A sign can be wider than one cell, because a title read from the street needs more board than a plaque does. It is still one thin board flush with its wall, and a template checks the wall behind every cell it covers. See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`, and `packages/engine/src/core/content.ts`, `checkPaletteThing`.
 

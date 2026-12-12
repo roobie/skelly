@@ -234,7 +234,7 @@
         "durability": 60,
         "minimumStrength": 3.5
       },
-      "color": "#9f9675",
+      "color": "#c9c0a0",
       "id": "workshop_map_board",
       "massKg": 2,
       "material": "wood",
@@ -246,7 +246,7 @@
       "name": "Workshop wall map",
       "readable": {
         "text": "The clinic is south, past the hamlet. The military camp lies beyond it.",
-        "title": "Workshop wall map"
+        "title": "LOCAL AREA"
       },
       "shape": [
         {
