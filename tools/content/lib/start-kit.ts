@@ -64,6 +64,15 @@ interface StartOverrides {
   readonly switchedOn?: readonly { readonly furniture: string; readonly at: CellPosition }[];
 }
 
+// Generic spreads infer intersections, but an optional override leaves the inherited value intact when absent.
+type Spread<A, B> = {
+  [K in keyof A as B extends Record<K, unknown> ? never : K]: K extends keyof B
+    ? Required<A>[K] | Required<B>[K]
+    : A[K];
+} & {
+  [K in keyof B as K extends keyof A ? (B extends Record<K, unknown> ? K : never) : K]: B[K];
+};
+
 interface FixtureStartOverrides extends StartOverrides {
   readonly id: string;
   readonly site: string;
@@ -130,15 +139,25 @@ const debugReentry: Reentry = {
 export function look<
   T extends { readonly kit: readonly { readonly id: string }[] },
   O extends StartOverrides = Record<never, never>,
->(row: T, overrides?: O) {
-  return {
+>(
+  row: T,
+  overrides?: O,
+): Spread<
+  Spread<
+    ReturnType<typeof withoutInheritedBeans<T>>,
+    { debugOnly: true; allSkills: number; skills: Readonly<Record<string, number>>; reentry: Reentry }
+  >,
+  O
+> {
+  const result: object = {
     ...withoutInheritedBeans(row),
-    debugOnly: true as const,
+    debugOnly: true,
     allSkills: 10,
-    skills: {} as Readonly<Record<string, number>>,
+    skills: {},
     reentry: debugReentry,
-    ...(overrides ?? ({} as O)),
+    ...(overrides ?? {}),
   };
+  return result as ReturnType<typeof look<T, O>>;
 }
 
 /**
@@ -148,8 +167,9 @@ export function look<
 export const fixtureBase = look(common);
 
 /** Every debug, review and test fixture start inherits `fixtureBase` with `overrides` applied on top. */
-export function fixture<T extends FixtureStartOverrides>(overrides: T) {
-  return { ...fixtureBase, ...overrides };
+export function fixture<T extends FixtureStartOverrides>(overrides: T): Spread<typeof fixtureBase, T> {
+  const result: object = { ...fixtureBase, ...overrides };
+  return result as Spread<typeof fixtureBase, T>;
 }
 
 /**

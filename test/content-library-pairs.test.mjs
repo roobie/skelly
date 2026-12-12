@@ -85,7 +85,7 @@ const CUSTOM_KIT_ROW = {
     { id: 'compass', item: 'compass', destination: { kind: 'worn' } },
   ],
 };
-const LAYOUTS = [{ id: 'TestHouse' }, { id: 'TutorialSite', startTimeGameTimeOfDay: '17:00' }];
+const LAYOUTS = [{ id: 'TestHouse' }, { id: 'TutorialSite', startTimeGameTimeOfDay: '17:00' }, { id: 'ÉCOLE' }];
 
 /** @type {Record<string, { jsonnet: (args: string[]) => string, typescript: (values: any[]) => unknown }>} */
 const START_KIT_CASES = {
@@ -123,7 +123,7 @@ const START_KIT_CASES = {
   },
   lookNotSiteDefault: {
     jsonnet: ([, row, overrides]) => `${row} + lib.look + lib.notSiteDefault + ${overrides}`,
-    typescript: ([, row, overrides]) => notSiteDefault(look(row, overrides)),
+    typescript: ([, row, overrides]) => notSiteDefault(look(/** @type {typeof CUSTOM_KIT_ROW} */ (row), overrides)),
   },
   fromLayouts: {
     jsonnet: ([, layouts]) => `lib.fromLayouts(${layouts})`,
@@ -199,6 +199,7 @@ const PAIRS = [
       ],
       ['look', CUSTOM_KIT_ROW],
       ['lookNotSiteDefault', CUSTOM_KIT_ROW, { id: 'scenario_look', startTimeGameTimeOfDay: '00:00' }],
+      ['lookNotSiteDefault', CUSTOM_KIT_ROW, { skills: { mechanics: 3 }, kit: CUSTOM_KIT_ROW.kit }],
       ['fromLayouts', LAYOUTS],
       ['testStartsFromLayouts', LAYOUTS],
     ],
