@@ -277,7 +277,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.assembly-condition-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.assembly-condition-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.assembly-condition-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.assembly-condition-look/starts.json"
     },
     {
@@ -293,7 +293,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.boarded-door-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.boarded-door-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.boarded-door-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.boarded-door-look/starts.json"
     },
     {
@@ -309,7 +309,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.boarded-window-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.boarded-window-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.boarded-window-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.boarded-window-look/starts.json"
     },
     {
@@ -321,7 +321,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.condition-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.condition-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.condition-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.condition-look/starts.json"
     },
     {
@@ -337,7 +337,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.door-trail-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.door-trail-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.door-trail-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.door-trail-look/starts.json"
     },
     {
@@ -349,7 +349,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.downspout-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.downspout-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.downspout-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.downspout-look/starts.json"
     },
     {
@@ -365,7 +365,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.fixtures-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.fixtures-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.fixtures-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.fixtures-look/starts.json"
     },
     {
@@ -385,7 +385,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.front-edge-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.front-edge-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.front-edge-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.front-edge-look/starts.json"
     },
     {
@@ -397,7 +397,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.misc-support-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.misc-support-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.misc-support-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.misc-support-look/starts.json"
     },
     {
@@ -409,7 +409,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-cellar-support-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-cellar-support-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-cellar-support-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-cellar-support-look/starts.json"
     },
     {
@@ -421,7 +421,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-house-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-house-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-house-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-house-look/starts.json"
     },
     {
@@ -433,7 +433,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-plot-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-plot-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-plot-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.rural-plot-look/starts.json"
     },
     {
@@ -445,7 +445,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/starts.json"
     },
     {
@@ -457,7 +457,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.town-house-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.town-house-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.town-house-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.town-house-look/starts.json"
     },
     {
@@ -469,7 +469,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.townhouse-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.townhouse-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.townhouse-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.townhouse-look/starts.json"
     },
     {
@@ -481,7 +481,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.townhouse-twin-door-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.townhouse-twin-door-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.townhouse-twin-door-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.townhouse-twin-door-look/starts.json"
     },
     {
@@ -493,7 +493,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.townhouse-upper-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.townhouse-upper-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.townhouse-upper-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.townhouse-upper-look/starts.json"
     },
     {
@@ -505,7 +505,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.village-shop-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.village-shop-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.village-shop-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.village-shop-look/starts.json"
     },
     {
@@ -517,7 +517,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/starts.json"
     },
     {
