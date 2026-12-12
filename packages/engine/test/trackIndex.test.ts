@@ -91,7 +91,10 @@ describe('TrackSegments', () => {
       );
       for (const { at, margin, limit } of cases) {
         const found = linearFirstWithin(at[0], at[1], margin, limit);
-        expect(index.firstWithin(at[0], at[1], margin, limit), `${at} margin ${margin} limit ${limit}`).toBe(found);
+        const actual = index.firstWithin(at[0], at[1], margin, limit);
+        if (!Object.is(actual, found)) {
+          expect.fail(`${at} margin ${margin} limit ${limit}: expected track ${found}, got ${actual}`);
+        }
         answers.push({ found, margin, reach, limit, at });
       }
     }
