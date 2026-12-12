@@ -133,6 +133,7 @@ const disposeBatch = (batch: Batch) => {
 export class CrowdWorn {
   readonly group = new Group();
   private readonly batches = new Map<string, Batch>();
+  private shadowSlots = 1;
   private readonly wearers = new Map<number, Wearer>();
   private readonly wardrobe: CrowdWardrobe;
   private readonly texture: DataTexture;
@@ -197,6 +198,7 @@ export class CrowdWorn {
     });
     disposeItemStateMaterials(model);
     const batch: Batch = { colour, shadows: [], bounds, instances: new Set(), dirty: true };
+    this.ensureShadows(batch);
     this.batches.set(look.key, batch);
     return batch;
   }
@@ -298,19 +300,30 @@ export class CrowdWorn {
     }
   }
 
+  // The flat caster scan precedes selection, including the frame a late look first appears.
+  private ensureShadows(batch: Batch) {
+    while (batch.shadows.length < this.shadowSlots) {
+      const shadow = pass();
+      for (const mesh of batch.colour.meshes) {
+        this.addMesh(shadow, mesh.geometry, mesh.material, true);
+      }
+      batch.shadows.push(shadow);
+    }
+  }
+
+  reserveShadowSlots(slots: number) {
+    this.shadowSlots = Math.max(this.shadowSlots, slots);
+    for (const batch of this.batches.values()) {
+      this.ensureShadows(batch);
+    }
+  }
+
   selectShadowCasters(slot: number, selected: ReadonlySet<number>) {
     for (const batch of this.batches.values()) {
       for (const shadow of batch.shadows) {
         for (const mesh of shadow.meshes) {
           mesh.visible = false;
         }
-      }
-      while (batch.shadows.length <= slot) {
-        const shadow = pass();
-        for (const mesh of batch.colour.meshes) {
-          this.addMesh(shadow, mesh.geometry, mesh.material, true);
-        }
-        batch.shadows.push(shadow);
       }
       pack(batch, batch.shadows[slot]!, selected);
     }

@@ -3162,6 +3162,7 @@ export class MobActorMeshes implements ActorRenderer {
     if (!(Number.isInteger(slots) && slots >= 1)) {
       throw new RangeError(`shadow slots must be a positive integer, got ${slots}`);
     }
+    this.worn?.reserveShadowSlots(slots);
     for (const variant of this.variants) {
       for (let slot = variant.shadowPasses.length; slot < slots; slot++) {
         variant.shadowPasses.push(this.addShadowPass(variant.geometry, variant.cells));

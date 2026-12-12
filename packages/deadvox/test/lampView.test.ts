@@ -4,10 +4,22 @@ import { LampReachCache } from '@skelly/engine/internal/core/lampReach.ts';
 import { Inventory, toggleLight } from '@skelly/engine/inventory';
 import { BlockEntities, Chunk, type PoweredLight, type Vec3, World } from '@skelly/engine/world';
 import { ChunkMeshes, LightPool, Shadows } from '@skelly/presentation/render';
-import { DirectionalLight, Group, PerspectiveCamera, PointLight, Scene, type WebGLRenderer } from 'three';
+import {
+  BoxGeometry,
+  DirectionalLight,
+  Group,
+  Mesh,
+  PerspectiveCamera,
+  PointLight,
+  Scene,
+  type WebGLRenderer,
+} from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
+import { MobActorMeshes } from './mobActorsFixture.ts';
+import { createRuntime, scale } from './snapshotTestSupport.ts';
 
 const registry = baseRegistry();
 const tuning = registry.senses.get('player')!.light;
@@ -63,11 +75,13 @@ function shadowPass(visible: () => boolean) {
   const scene = new Scene();
   const lamp = new PointLight('#ffffff', 1, 2);
   scene.add(lamp);
-  let draws = 0;
+  const garmentDraws: number[] = [];
   const renderer = {
     shadowMap: {
-      render: () => {
-        draws += 1;
+      render: (_lights: unknown, casters: Scene) => {
+        garmentDraws.push(
+          casters.children.filter((mesh) => mesh instanceof Mesh && mesh.geometry.hasAttribute('wearFit')).length,
+        );
         lamp.shadow.map = {} as NonNullable<typeof lamp.shadow.map>;
       },
     },
@@ -85,10 +99,58 @@ function shadowPass(visible: () => boolean) {
     () => [visible()],
   );
   const frame = () => renderer.shadowMap.render([], scene, new PerspectiveCamera());
-  return { frame, shadows, draws: () => draws };
+  return { scene, frame, shadows, garmentDraws, draws: () => garmentDraws.length };
 }
 
 describe('item lamp reach meets the view', () => {
+  it('caches a stationary body with its first garment and includes a late garment on the first redraw', () => {
+    const outfit = { id: 'fixture_outfit', worn: { head: { item: 'baseball_cap' }, torso: { item: 'jacket' } } };
+    const mix = { id: 'fixture_mix', entries: [{ outfit: outfit.id, weight: 1 }] };
+    const content = {
+      ...registry,
+      actorOutfits: new Map([[outfit.id, outfit]]),
+      outfitMixes: new Map([[mix.id, mix]]),
+    };
+    const { zombies, inventory } = createRuntime(undefined, false, undefined, { registry: content });
+    const type = content.actors.get('shambler')!;
+    const id = zombies.add(type, [0, 0, 0], undefined, mix.id);
+    const { figureSeed } = zombies.store.get(id)!;
+    zombies.injureVitals(id, Number.MAX_SAFE_INTEGER);
+    const late = new Set(content.items.get('jacket')!.figureModels!.map((part) => part.model));
+    const models = {
+      version: 1,
+      has: (model: string) => !late.has(model),
+      partLook: () => new Mesh(new BoxGeometry()),
+    };
+    const crowd = new MobActorMeshes(scale.blockSize, 1, {
+      actors: new Map([[type.id, { ...type, figureSeeds: [figureSeed] }]]),
+      actorFigureFiles: stackActorFigureFiles(content),
+      savedBodies: inventory.deadBodies,
+      wardrobe: { inventory, models },
+    });
+    const pass = shadowPass(() => true);
+    pass.scene.add(crowd.group);
+    pass.shadows.attachCrowd(crowd);
+    const frame = () => {
+      crowd.sync(zombies.store, 0, 1);
+      pass.frame();
+    };
+    try {
+      frame();
+      expect(pass.garmentDraws[0]).toBeGreaterThan(0);
+      frame();
+      expect(pass.draws()).toBe(1);
+      late.clear();
+      models.version += 1;
+      frame();
+      expect(pass.garmentDraws[1]).toBeGreaterThan(pass.garmentDraws[0]!);
+      frame();
+      expect(pass.draws()).toBe(2);
+    } finally {
+      crowd.dispose();
+    }
+  });
+
   it('reuses a settled item map through mob motion but redraws for a mapped corpse', () => {
     const pass = shadowPass(() => true);
     let pose = 0;
