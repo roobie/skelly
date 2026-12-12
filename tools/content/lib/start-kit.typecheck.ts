@@ -1,0 +1,18 @@
+import { common, fixture, look } from './start-kit.ts';
+
+// Mutual assignability would accept `any`; comparing deferred conditionals only accepts identical types.
+type Equal<A, B> = (<V>() => V extends A ? 1 : 2) extends <V>() => V extends B ? 1 : 2 ? true : false;
+type Expect<T extends true> = T;
+
+const row = { ...common, id: 'scenario', site: 'example', skills: { mechanics: 1 } };
+const reset = look(row);
+const overrides: { skills: { repair: number }; allSkills?: null } = { skills: { repair: 1 } };
+const overridden = look(row, overrides);
+const cleared = fixture({ id: 'test', site: 'example', allSkills: null });
+
+export type StartKitChecks = [
+  Expect<Equal<typeof reset.skills, Readonly<Record<string, number>>>>,
+  Expect<Equal<typeof overridden.skills, { repair: number }>>,
+  Expect<Equal<typeof overridden.allSkills, number | null>>,
+  Expect<Equal<typeof cleared.allSkills, null>>,
+];

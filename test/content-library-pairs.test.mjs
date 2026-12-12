@@ -9,6 +9,19 @@ import { dirname, join, normalize } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { documentText } from '../tools/content/canonical.mjs';
+import { reentry } from '../tools/content/lib/reentry.ts';
+import {
+  common,
+  day,
+  dependencies,
+  fixture,
+  fixtureBase,
+  fromLayouts,
+  look,
+  notSiteDefault,
+  testStartsFromLayouts,
+  withoutInheritedBeans,
+} from '../tools/content/lib/start-kit.ts';
 import { compileJsonnetFile, LIBRARY_ROOT, REPOSITORY_ROOT, SOURCE_ROOTS } from '../tools/jsonnet/index.mjs';
 
 /**
@@ -62,6 +75,66 @@ const CONSUMERS = [
   { sounds: { shot: { takes: ['sounds/shot/2.ogg', 'sounds/shot/1.ogg'] } }, count: 2 },
 ];
 
+const CUSTOM_KIT_ROW = {
+  id: 'scenario_start',
+  site: 'scenarioSite',
+  skills: { mechanics: 1 },
+  defaultForSite: true,
+  kit: [
+    { id: 'beans', item: 'canned_beans', destination: { kind: 'worn' } },
+    { id: 'compass', item: 'compass', destination: { kind: 'worn' } },
+  ],
+};
+const LAYOUTS = [{ id: 'TestHouse' }, { id: 'TutorialSite', startTimeGameTimeOfDay: '17:00' }, { id: 'ÉCOLE' }];
+
+/** @type {Record<string, { jsonnet: (args: string[]) => string, typescript: (values: any[]) => unknown }>} */
+const START_KIT_CASES = {
+  dependencies: {
+    jsonnet: ([, packs]) => `lib.dependencies(${packs})`,
+    typescript: ([, packs]) => dependencies(packs),
+  },
+  day: {
+    jsonnet: () => 'lib.day',
+    typescript: () => day,
+  },
+  common: {
+    jsonnet: () => 'lib.common',
+    typescript: () => common,
+  },
+  fixtureBase: {
+    jsonnet: () => 'lib.fixture',
+    typescript: () => fixtureBase,
+  },
+  withoutInheritedBeans: {
+    jsonnet: ([, row]) => `${row} + lib.withoutInheritedBeans`,
+    typescript: ([, row]) => withoutInheritedBeans(row),
+  },
+  fixture: {
+    jsonnet: ([, overrides]) => `lib.fixture + ${overrides}`,
+    typescript: ([, overrides]) => fixture(overrides),
+  },
+  fixtureNotSiteDefault: {
+    jsonnet: ([, overrides]) => `lib.fixture + lib.notSiteDefault + ${overrides}`,
+    typescript: ([, overrides]) => notSiteDefault(fixture(overrides)),
+  },
+  look: {
+    jsonnet: ([, row]) => `${row} + lib.look`,
+    typescript: ([, row]) => look(row),
+  },
+  lookNotSiteDefault: {
+    jsonnet: ([, row, overrides]) => `${row} + lib.look + lib.notSiteDefault + ${overrides}`,
+    typescript: ([, row, overrides]) => notSiteDefault(look(/** @type {typeof CUSTOM_KIT_ROW} */ (row), overrides)),
+  },
+  fromLayouts: {
+    jsonnet: ([, layouts]) => `lib.fromLayouts(${layouts})`,
+    typescript: ([, layouts]) => fromLayouts(layouts),
+  },
+  testStartsFromLayouts: {
+    jsonnet: ([, layouts]) => `lib.testStartsFromLayouts(${layouts})`,
+    typescript: ([, layouts]) => testStartsFromLayouts(layouts),
+  },
+};
+
 /** @type {Pair[]} */
 const PAIRS = [
   {
@@ -93,12 +166,57 @@ const PAIRS = [
     },
   },
   {
+    jsonnet: 'tools/jsonnet/lib/reentry.libsonnet',
+    typescript: 'tools/content/lib/reentry.ts',
+    cases: [[]],
+    jsonnetCall: () => 'lib',
+    typescriptCall: () => reentry,
+  },
+  {
     jsonnet: 'tools/jsonnet/lib/start-kit.libsonnet',
     typescript: 'tools/content/lib/start-kit.ts',
-    // One pack sorts after every owner and repeats one, so the call orders and drops duplicates.
-    cases: [[[]], [['skelly.zz', 'skelly.melee', 'skelly.aa']]],
-    jsonnetCall: ([packs]) => `lib.dependencies(${packs})`,
-    typescriptCall: (library, [packs]) => library.dependencies(packs),
+    cases: [
+      // One pack sorts after every owner and repeats one, so the call orders and drops duplicates.
+      ['dependencies', []],
+      ['dependencies', ['skelly.zz', 'skelly.melee', 'skelly.aa']],
+      ['day'],
+      ['common'],
+      ['fixtureBase'],
+      ['withoutInheritedBeans', CUSTOM_KIT_ROW],
+      ['fixture', { id: 'fixture_default', site: 'siteA', startTimeGameTimeOfDay: '12:00' }],
+      ['fixtureNotSiteDefault', { id: 'fixture_non_default', site: 'siteB', startTimeGameTimeOfDay: '00:00' }],
+      // A single-colon `defaultForSite` on top of hidden `notSiteDefault` stays hidden in Jsonnet.
+      ['fixtureNotSiteDefault', { id: 'fixture_hidden_override', site: 'siteC', defaultForSite: true }],
+      // Own `kit` replaces the filtered kit without re-filtering beans, and own `skills` overrides `{}`.
+      [
+        'fixture',
+        {
+          id: 'fixture_own_kit',
+          site: 'siteD',
+          kit: [{ id: 'beans', item: 'canned_beans', destination: { kind: 'worn' } }],
+          skills: { mechanics: 3 },
+        },
+      ],
+      ['look', CUSTOM_KIT_ROW],
+      ['lookNotSiteDefault', CUSTOM_KIT_ROW, { id: 'scenario_look', startTimeGameTimeOfDay: '00:00' }],
+      ['lookNotSiteDefault', CUSTOM_KIT_ROW, { skills: { mechanics: 3 }, kit: CUSTOM_KIT_ROW.kit }],
+      ['fromLayouts', LAYOUTS],
+      ['testStartsFromLayouts', LAYOUTS],
+    ],
+    jsonnetCall: (args, [kind]) => {
+      const entry = START_KIT_CASES[kind];
+      if (entry === undefined) {
+        throw new Error(`unknown start-kit pair case ${kind}`);
+      }
+      return entry.jsonnet(args);
+    },
+    typescriptCall: (_library, values) => {
+      const entry = START_KIT_CASES[values[0]];
+      if (entry === undefined) {
+        throw new Error(`unknown start-kit pair case ${values[0]}`);
+      }
+      return entry.typescript(values);
+    },
   },
   {
     jsonnet: 'tools/jsonnet/lib/built-pack.libsonnet',

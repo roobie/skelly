@@ -11,6 +11,8 @@
         "site/benchmarks.js!",
         "test/**/*.mjs",
         "testPool.ts",
+        // tsc checks the start-kit return types without a runtime importer.
+        "tools/content/lib/start-kit.typecheck.ts",
         "tools/**/*.mjs"
       ],
       "project": ["site/**/*.js!", "test/**/*.{js,mjs,ts,tsx}", "tools/**/*.{js,mjs,ts,tsx}"]
