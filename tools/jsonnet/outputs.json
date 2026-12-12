@@ -445,7 +445,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/starts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/starts.json"
     },
     {
