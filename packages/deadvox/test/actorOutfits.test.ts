@@ -348,13 +348,12 @@ describe('one actor outfit draw', () => {
   });
   it('gives an amalgam complete copies of the local outfit as distinct loose items and wears none', () => {
     const world = runtime();
-    const id = world.zombies.add(registry.actors.get('amalgam')!, [100, 3, 100], undefined, mix);
+    const copies = 2;
+    const amalgam = { ...registry.actors.get('amalgam')!, wearSlots: [], outfitBag: { min: copies, max: copies } };
+    const id = world.zombies.add(amalgam, [100, 3, 100], undefined, mix);
     const actor = world.zombies.store.get(id)!;
     expect(actor.outfit).toBe(outfit);
     expect(actor.worn).toEqual({});
-    const copies = actor.carry.filter((item) => item.type === 'jacket').length;
-    expect(copies).toBeGreaterThanOrEqual(1);
-    expect(copies).toBeLessThanOrEqual(5);
     expect(actor.carry.map((item) => item.type).sort()).toEqual(
       Array.from({ length: copies }, () => ['jacket', 'jeans', 'bandage'])
         .flat()
@@ -370,12 +369,14 @@ describe('one actor outfit draw', () => {
   it.each(['crawler', 'leaper'])('allocates no item for a missing %s slot and keeps the rest of the kit', (kind) => {
     const world = runtime();
     const { next } = world.inventory.factory;
-    const id = world.zombies.add(registry.actors.get(kind)!, [100, 3, 100], undefined, mix);
+    const wearSlots = [slot];
+    const figure = { ...registry.actors.get(kind)!, wearSlots, outfitBag: undefined };
+    const id = world.zombies.add(figure, [100, 3, 100], undefined, mix);
     const actor = world.zombies.store.get(id)!;
-    expect(actor.worn[trouserSlot]).toBeUndefined();
+    expect(Object.keys(actor.worn)).toEqual(wearSlots);
     expect(actor.worn[slot]?.type).toBe('jacket');
     expect(actor.carry.map((item) => item.type)).toEqual(['bandage']);
-    expect(world.inventory.factory.next - next).toBe(Object.keys(actor.worn).length + actor.carry.length);
+    expect(world.inventory.factory.next - next).toBe(wearSlots.length + actor.carry.length);
   });
   it('a draw stays in the mix support, including a deliberately empty outfit', () => {
     const content = {

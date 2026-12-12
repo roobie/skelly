@@ -36,7 +36,7 @@ read_if:
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
   - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
-  - you change actor wear slots, outfit bags, crowd garment fitting, outfit sources, saved item roots or conserved death ownership
+  - you change actor wear slots, outfit bags, crowd garment fitting, outfit sources, saved item roots, death ownership or death loot
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -3596,12 +3596,14 @@ kind appears is content, not design. See `packages/engine/src/core/settlementSpa
 `ordinarySpawnWeights`; `mods/skelly.deadvox.work-sites/military.ts`, `soldier`;
 and `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
 
-A spawn that no source gives an outfit keeps its content-selected death loot; production
-populations gain outfit mixes under #487. Explicit outfits transfer their existing trees instead:
-rerolling would duplicate or replace kit. Content owns selection so a kit change needs
-no branch on a kind id.
-See `packages/engine/src/game/session.ts`, `onDeath`. Ordinary kit does not
-bypass the loot economy: military-only loot stays restricted to site containers
+At death, the outfit items an actor still owns pass intact to its body. Rerolling
+those items would duplicate or replace kit. The actor type's death loot rolls
+independently of the outfit and drops on the ground. Whether an outfit should
+suppress or change that roll is open in #2579. See `packages/engine/src/core/inventory.ts`,
+`Inventory.retireActor`, and `packages/engine/src/game/session.ts`, `onDeath`.
+
+Production populations gain outfit mixes under #487. Ordinary kit does not bypass
+the loot economy: military-only loot stays restricted to site containers
 (`DESIGN.md`, "Loot"). A base kit item inadmissible in its corpse loot context is dead content;
 `packages/deadvox/test/content.test.ts`, "gives every zombie kind only kit items its corpse can drop",
 rejects it. Validate does not enforce that rule because a loot table supplies weights,
