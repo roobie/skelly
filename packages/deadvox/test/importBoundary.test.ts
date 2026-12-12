@@ -71,7 +71,7 @@ describe('deadvox stays independent of its sibling projects', () => {
     expect(files).toContain('test/importBoundary.test.ts');
   });
 
-  it('imports no sibling source, allowing only shared root tooling (the Jsonnet compiler and the Lit check)', () => {
+  it('imports no sibling source, allowing only shared root tooling', () => {
     const offenders = files.flatMap((file) =>
       [...readFileSync(file, 'utf8').matchAll(SPECIFIER)]
         .map((match) => match[2] ?? '')

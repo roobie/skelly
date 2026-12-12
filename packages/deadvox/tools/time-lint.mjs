@@ -1,6 +1,6 @@
 // biome-ignore-all lint/correctness/noNodejsModules: This Node-only tool scans source files during CI and local checks.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, extname, join, resolve } from 'node:path';
+import { dirname, extname, join, resolve, sep } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { compareCodeUnits, TEMPORAL_FIELDS } from '@skelly/engine/packs';
@@ -412,7 +412,7 @@ const runtimeSourceFiles = () =>
   SOURCES.flatMap((dir) => walkFiles(dir, (path) => CODE_EXTENSIONS.has(extname(path)))).filter(
     // Content modules under src/config run at compile time, not on the game's clocks.
     (path) =>
-      !(path.startsWith(join(SOURCE, 'config')) && path.endsWith('.content.ts')) &&
+      !(path.startsWith(join(SOURCE, 'config') + sep) && path.endsWith('.content.ts')) &&
       path !== join(ENGINE, 'core', 'schema.ts') &&
       path !== join(ENGINE, 'core', 'temporalFields.ts'),
   );
