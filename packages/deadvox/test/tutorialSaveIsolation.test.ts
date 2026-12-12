@@ -18,7 +18,7 @@ const guidedStart = (options: { saveController?: SaveController; restore?: objec
     },
   });
   const none = { packs: [], urls: {} };
-  const assets = { audio: none, models: none, cursors: none, figures: none };
+  const assets = { audio: none, models: none, cursors: none, figures: none, fonts: none };
   const keyboard = new KeyboardInput(new BindingRegistry(INPUT_BINDINGS));
   const unusedPage = new Proxy({} as PlayPage, {
     get: () => {

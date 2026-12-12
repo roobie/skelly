@@ -1,4 +1,4 @@
-import type { FurnitureDef } from '@skelly/engine/content';
+import { type FurnitureDef, signFace } from '@skelly/engine/content';
 import type { ColumnReveal } from '@skelly/engine/mesh';
 import {
   type BlockEntities,
@@ -38,6 +38,7 @@ import { furnitureDetail } from './furnitureDetail.ts';
 import { withHeightFog } from './heightFog.ts';
 import { setShadowCasterClass, shadowCasterClass } from './shadowCasterClasses.ts';
 import { castsAndReceives } from './shadowFlags.ts';
+import type { SignLettering } from './signLettering.ts';
 import { addSkyAnchors } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
 import { stockShapeStep } from './stockShape.ts';
@@ -128,6 +129,7 @@ export class FurnitureMeshes {
   private readonly reveal: ColumnReveal | undefined;
   private readonly sectorBlocks: number | undefined;
   private readonly content: ContentVehicleView | undefined;
+  private readonly lettering: SignLettering | undefined;
   /** The model library version whose parts the content vehicle looks were staged against. */
   private drawnModels = -1;
   private readonly pieces = new Map<BlockEntity, Piece>();
@@ -138,17 +140,23 @@ export class FurnitureMeshes {
 
   /**
    * `sectorChunks` is the side of the square area one batch of standing pieces covers; without it one batch covers
-   * the world. `content` draws vehicle looks from the content registry's fitted part models.
+   * the world. `content` draws vehicle looks from the content registry's fitted part models. `lettering` letters sign
+   * faces, and this owner disposes it; without it signs stay plain.
    */
   constructor(
     blockSize: number,
     reveal?: ColumnReveal,
-    { sectorChunks, content }: { sectorChunks?: number; content?: ContentVehicleView } = {},
+    {
+      sectorChunks,
+      content,
+      lettering,
+    }: { sectorChunks?: number; content?: ContentVehicleView; lettering?: SignLettering | undefined } = {},
   ) {
     this.blockSize = blockSize;
     this.reveal = reveal;
     this.sectorBlocks = sectorChunks === undefined ? undefined : sectorChunks * CHUNK;
     this.content = content;
+    this.lettering = lettering;
     this.marker.visible = false;
     this.marker.receiveShadow = true;
     this.group.add(this.marker);
@@ -435,6 +443,10 @@ export class FurnitureMeshes {
   private piece(entity: BlockEntity, def: FurnitureDef, pose: string): Omit<Piece, 'models'> {
     const column = this.columnOf(entity);
     const mesh = castsAndReceives(this.meshFor(entity, def));
+    mesh.traverse((part) => {
+      // Paint casts no shadow of its own; the board under it does.
+      part.castShadow &&= part.userData.paint !== true;
+    });
     if (def.vehicle) {
       setShadowCasterClass(mesh, 'vehicles');
     } else if (def.door || def.window) {
@@ -515,6 +527,7 @@ export class FurnitureMeshes {
     this.doorGeometries.clear();
     this.materials.clear();
     this.anchoredMaterials.clear();
+    this.lettering?.dispose();
   }
 
   /** A piece built as it would stand, for drawing it away from the world; it shares this owner's geometry and materials. */
@@ -619,15 +632,45 @@ export class FurnitureMeshes {
     return group;
   }
 
-  /** The single mesh of a plain piece that `standsStill`; doors and windows contribute their own mesh parts. */
-  private standingMesh(entity: BlockEntity, def: FurnitureDef): Mesh<BufferGeometry, MeshLambertMaterial> {
+  /** The mesh of a plain piece that `standsStill`, with its lettering; doors and windows contribute their own parts. */
+  private standingMesh(entity: BlockEntity, def: FurnitureDef): Group | Mesh {
     const vertexColors = Boolean(def.stockAppearance || def.appearance || tintedShape(drawnShape(def, 0)));
     const base = this.damageLook(entity, this.material(vertexColors ? '#ffffff' : def.color, vertexColors), def);
     const material = this.bodyGlow(entity, def, base);
-    if (def.stockAppearance || def.appearance || def.shape) {
-      return this.shaped(entity, def, material);
+    if (!(def.stockAppearance || def.appearance || def.shape)) {
+      return this.box(entity, material);
     }
-    return this.box(entity, material);
+    const shaped = this.shaped(entity, def, material);
+    const face = this.lettering && signFace(def);
+    if (!(this.lettering && face)) {
+      return shaped;
+    }
+    const lettering = new Mesh(
+      this.lettering.geometry(def.id, face, def.size),
+      this.inkMaterial(this.lettering.inkFor(def.shape?.[0]?.color ?? def.color)),
+    );
+    lettering.position.copy(shaped.position);
+    lettering.quaternion.copy(shaped.quaternion);
+    lettering.scale.copy(shaped.scale);
+    lettering.userData.paint = true;
+    const group = new Group();
+    group.add(shaped, lettering);
+    return group;
+  }
+
+  /** The atlas-mapped material lettering in `ink` is drawn with, one per ink, so every sign of an ink batches together. */
+  private inkMaterial(ink: string): MeshLambertMaterial {
+    const key = `ink:${ink}`;
+    let material = this.materials.get(key);
+    if (!material) {
+      material = withHeightFog(
+        new MeshLambertMaterial({ color: ink, map: this.lettering!.texture, alphaTest: 0.5 }),
+        'furniture',
+      );
+      material.defines = { SKY_ANCHOR: '' };
+      this.materials.set(key, material);
+    }
+    return material;
   }
 
   private bodyGlowMesh(entity: BlockEntity, def: FurnitureDef, mesh: Group | Mesh): Group | Mesh {
