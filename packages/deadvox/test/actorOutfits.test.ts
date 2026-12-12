@@ -25,9 +25,11 @@ const mix = 'fixture_mix';
 const unknownSlot = 'fixture_unknown_slot';
 const { slot } = base.items.get('jacket')!.wearable!;
 const trouserSlot = base.items.get('jeans')!.wearable!.slot;
-const nonHumanoid = [...base.actors.values()].find((actor) => actor.model === 'leaper')!;
+const leaper = base.actors.get('leaper')!;
+const fixtureActor = 'fixture_leaper';
 const outfitStreams = /^actor-(outfit|kit):/;
 const definitions = {
+  actors: [{ ...leaper, id: fixtureActor, figureOf: leaper.id, wearSlots: [slot, trouserSlot] }],
   actorOutfits: [
     {
       id: outfit,
@@ -42,7 +44,7 @@ const definitions = {
       id: 'fixture_non_humanoid',
       lootContext: { usage: ['Residential'], tier: 'Tier1' },
       size: [1, 1, 1],
-      palette: { a: { spawn: nonHumanoid.id, outfitMix: mix } },
+      palette: { a: { spawn: fixtureActor, outfitMix: mix } },
       layers: [['a']],
     },
   ],
@@ -53,6 +55,7 @@ if (admitted.issues.length > 0) {
 }
 const { registry } = admitted;
 const type = registry.actors.get('shambler')!;
+const nonHumanoid = registry.actors.get(fixtureActor)!;
 const runtime = (content = registry) => createRuntime(undefined, false, undefined, { registry: content });
 const semanticIssues = (content: typeof registry): string[] => {
   const issues: string[] = [];
@@ -330,12 +333,13 @@ describe('one actor outfit draw', () => {
     const actor = world.zombies.store.get(id)!;
     expect(actor.outfit).toBe(outfit);
     expect(actor.worn[slot]?.type).toBe('jacket');
+    expect(actor.worn[trouserSlot]?.type).toBe('jeans');
     expect(world.inventory.locate(actor.worn[slot]!)).toEqual({ kind: 'actorWorn', actorId: id, slot });
   });
   it('allocates no item for a missing slot and keeps the rest of the kit', () => {
     const world = runtime();
     const { next } = world.inventory.factory;
-    const id = world.zombies.add({ ...type, wearSlots: [slot] }, [100, 3, 100], undefined, mix);
+    const id = world.zombies.add({ ...nonHumanoid, wearSlots: [slot] }, [100, 3, 100], undefined, mix);
     const actor = world.zombies.store.get(id)!;
     expect(actor.worn[trouserSlot]).toBeUndefined();
     expect(actor.worn[slot]?.type).toBe('jacket');
