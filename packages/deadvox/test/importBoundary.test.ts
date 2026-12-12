@@ -12,12 +12,14 @@ const SIBLING = /(^|[\\/])(gun-authoring-tool|thing-authoring-tool|vehicle-autho
 // the Lit check's whole install, which lives at the root so every package's UI can use it, and the
 // Pages analytics injector, which Vite builds and playtest publication must share so the script and
 // badge stay one definition, and the pinned download seed, which every job that sets up a second checkout shares,
-// the main first-mesh reference among them.
+// the main first-mesh reference among them, and the TypeScript content libraries, which content modules share as
+// Jsonnet sources share `tools/jsonnet/lib`.
 const SHARED_ROOT_TOOLS = [
   'tools/jsonnet/index.mjs',
   'tools/lit-check/',
   'tools/pages-analytics/index.ts',
   'tools/pinned-download-cache.mjs',
+  'tools/content/lib/',
 ];
 const REPOSITORY_ROOT = join('..', '..');
 // Static `from '…'`, side-effect `import '…'`, dynamic `import('…')` and `require('…')`.
