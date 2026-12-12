@@ -99,8 +99,8 @@ scenario mods; reuse by two or more scenarios moves them down to product topic m
 Each shared topic gets its own topic-sized product mod rather than joining a broad one such
 as buildings or rural sites, so a scenario that shares one topic loads it without also
 importing an unrelated topic; see
-`mods/skelly.deadvox.woods/pack/manifest.jsonnet` and
-`mods/skelly.deadvox.labs.underground/pack/manifest.jsonnet`.
+`mods/skelly.deadvox.woods/pack/manifest.content.ts` and
+`mods/skelly.deadvox.labs.underground/pack/manifest.content.ts`.
 An id that moves into a product mod drops the scenario's name in the same move, with no
 alias, because reusable definitions start under their shared topic identity; see
 `docs/decisions/0009-content-defined-products.md`, "Definitions and distribution".
@@ -215,12 +215,12 @@ igniter, so a stack can carry them without fire. Their models remain declared by
 `skelly.hand-tools` so a tool-opened can always finds an opener. Portions stay with their
 vessel. The release ships the packaged foods' models in the `skelly.basic-foods` pack, so
 `skelly.packaged-foods` also depends on it; `skelly.basic-foods` never depends on hand tools.
-See `packages/mods/skelly.packaged-foods/pack/manifest.jsonnet`, `dependencies`.
+See `packages/mods/skelly.packaged-foods/pack/manifest.content.ts`, `dependencies`.
 
 **Keys.** A key belongs with its lock-bearing door, not with shared structures whose
 closure cannot supply that lock. Key models live in the product-tier pack `skelly.keys`,
 so each key's pack depends on it; see
-`packages/deadvox/mods/skelly.keys/pack/manifest.jsonnet`, `dependencies`;
+`packages/deadvox/mods/skelly.keys/pack/manifest.content.ts`, `dependencies`;
 `packages/deadvox/mods/skelly.keys/models-keys.jsonnet`; and `packages/engine/src/core/content.ts`, `checkKeys`.
 
 **Liquid vessels.** A vessel lists the liquids it takes or takes any liquid the stack loads, so a general container needs no edge to every mod that adds a liquid and no list to maintain. A lamp keeps its list, because what it holds must burn. See `packages/engine/src/core/liquids.ts`, `vesselAccepts`.
@@ -230,7 +230,7 @@ supplies its inputs, tool qualities, workstation and recipe category. Otherwise 
 goes in `skelly.basic-recipes`, which sits above the topics it combines to avoid
 dependency cycles. Recipe categories belong to `skelly.crafting`; see
 `packages/mods/skelly.crafting/crafting.jsonnet`, `recipeCategories`, and
-`packages/mods/skelly.basic-recipes/pack/manifest.jsonnet`, `dependencies`.
+`packages/mods/skelly.basic-recipes/pack/manifest.content.ts`, `dependencies`.
 
 **Manuals.** A manual's id names what it is, a manual; its player-visible title stays as authored and need not say "Manual". Every manual sits in one theme mod, `skelly.manuals`, so loading it pulls in each topic its manuals teach. See `packages/mods/skelly.manuals/manuals-items.jsonnet`, `book`.
 
@@ -296,8 +296,8 @@ and `packages/engine/src/game/audioPresentation.ts`, `caseLandingCue`.
 **Terrain, sites and transport.** Natural blocks and vegetation are shared content, and so
 are the building blocks with no era of their own: they sit in `skelly.building-blocks`, so any
 stack loads them without present-day surfaces, while the industrial surfaces stay in
-`skelly.manufactured-blocks`. See `packages/mods/skelly.building-blocks/pack/manifest.jsonnet`, `dependencies`, and
-`packages/mods/skelly.manufactured-blocks/pack/manifest.jsonnet`, `dependencies`. A site's distribution and authored run remain
+`skelly.manufactured-blocks`. See `packages/mods/skelly.building-blocks/pack/manifest.content.ts`, `dependencies`, and
+`packages/mods/skelly.manufactured-blocks/pack/manifest.content.ts`, `dependencies`. A site's distribution and authored run remain
 product or scenario content even when its component definitions are shared. A scenario
 that wants a wreck in a base site places it there, so the wreck family keeps one owner,
 with no hole in its generated set and no twin row; the cost is that base sites have no

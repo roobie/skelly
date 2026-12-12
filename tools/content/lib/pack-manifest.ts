@@ -9,6 +9,12 @@ interface PackAssets {
   readonly releasedFiles?: readonly string[];
 }
 
+/** An entry of another pack that this pack replaces. */
+interface Override {
+  readonly pack: string;
+  readonly entry: string;
+}
+
 export interface PackSpec {
   readonly id: string;
   readonly tier: string;
@@ -16,7 +22,7 @@ export interface PackSpec {
   readonly assets?: PackAssets;
   readonly json?: readonly string[];
   readonly dependencies?: readonly string[];
-  readonly overrides?: readonly string[];
+  readonly overrides?: readonly Override[];
   readonly product?: boolean;
   readonly defaultStart?: string | null;
   readonly optIn?: boolean;

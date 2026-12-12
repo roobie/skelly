@@ -1,10 +1,8 @@
 local day = (import 'packages/mods/skelly.day-cycle/dayCycle.json').dayCycle;
-// Importing this kit gives a start mod no runtime dependency, so its manifest declares these owners itself; listing
-// them beside the kit keeps every start's dependencies in step with what the kit hands over.
-local owners = [
-  'skelly.basic-recipes', 'skelly.hand-tools', 'skelly.light-sources', 'skelly.medicine', 'skelly.melee',
-  'skelly.packaged-foods', 'skelly.wearables',
-];
+// Importing this kit gives a start mod no runtime dependency, so its manifest declares these owners itself. One list
+// serves this kit and `tools/content/lib/start-kit.ts`, `dependencies`, so every start's dependencies stay in step
+// with what the kit hands over.
+local owners = import '../../content/lib/start-kit-owners.json';
 local common = {
   seed: 1,
   storeys: 1,
