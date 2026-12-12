@@ -841,6 +841,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/pack/manifest.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/wood-lot.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/wood-lot.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.hunting-cabins/hunting-cabins.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.hunting-cabins/hunting-cabins.json"
     },
