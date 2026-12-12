@@ -1,6 +1,7 @@
 import { common, fixture, look } from './start-kit.ts';
 
-type Equal<A, B> = [A, B] extends [B, A] ? true : false;
+// Mutual assignability would accept `any`; comparing deferred conditionals only accepts identical types.
+type Equal<A, B> = (<V>() => V extends A ? 1 : 2) extends <V>() => V extends B ? 1 : 2 ? true : false;
 type Expect<T extends true> = T;
 
 const row = { ...common, id: 'scenario', site: 'example', skills: { mechanics: 1 } };
