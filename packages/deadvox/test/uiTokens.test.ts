@@ -274,9 +274,12 @@ it('rejects core text missing a key code asks for, so a lost message fails valid
 it('rejects a core template that drops or invents a slot', () => {
   const issues = validateContent({
     source: 'bad-slots.json',
-    data: { ui: [{ ...tuning, coreMessages: { ...coreMessages, cantUse: 'fixture', tooFar: 'fixture {item}' } }] },
+    data: { ui: [{ ...tuning, coreMessages: { ...coreMessages, noActivation: 'fixture', tooFar: 'fixture {item}' } }] },
   });
-  expect(issues.map(({ path }) => path).sort()).toEqual(['ui[0].coreMessages.cantUse', 'ui[0].coreMessages.tooFar']);
+  expect(issues.map(({ path }) => path).sort()).toEqual([
+    'ui[0].coreMessages.noActivation',
+    'ui[0].coreMessages.tooFar',
+  ]);
 });
 
 const leafPaths = (table: TextTable, prefix: string[] = []): string[][] =>

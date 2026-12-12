@@ -16,6 +16,7 @@ import { validCastProjectileState, validCastVolleyState } from './castVolleys.ts
 import { assertClockHistory, type ClockSettings, calendarAt, SPAWN_TIME_NAMES } from './clock.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { CHUNK, CHUNK_VOLUME } from './coords.ts';
+import { validFaceAnchor } from './faceAnchor.ts';
 import { assertFirearmState } from './firearmState.ts';
 import { FOOD_EXPOSURE_DENOMINATOR, foodMillisecondsAt } from './food.ts';
 import type { InventoryState } from './inventory.ts';
@@ -133,6 +134,7 @@ interface Region {
   actors: { order: number; id: number; actor: ActorState }[];
   entities: { order: number; entity: BlockEntityState }[];
   piles: { order: number; pile: InventoryState['piles'][number] }[];
+  mounted: { order: number; mounted: InventoryState['mounted'][number] }[];
 }
 
 interface WirePayload {
@@ -171,7 +173,7 @@ interface WirePayload {
     simulation: Omit<SaveSnapshot['character']['simulation'], 'seed' | 'clock'>;
     player: SaveSnapshot['character']['player'];
     aim: AimSnapshotState;
-    inventory: Omit<InventoryState, 'piles' | 'entities'>;
+    inventory: Omit<InventoryState, 'piles' | 'entities' | 'mounted'>;
     progression: SaveSnapshot['character']['progression'];
     longAction: SaveSnapshot['character']['longAction'];
     playerCombat: PlayerCombatState;
@@ -620,8 +622,21 @@ itemSchema = obj({
 });
 placedSchema = obj({ item: lazy(() => itemSchema), x: nonNegativeInt, y: nonNegativeInt, rotated: bool });
 const placedGrid = arr(lazy(() => placedSchema));
+const faceAnchorSchema = union(
+  obj({ kind: enumeration(['cell']), cell: tuple(safeInt, safeInt, safeInt), point: vec3, normal: vec3 }),
+  obj({
+    kind: enumeration(['piece']),
+    uid: positiveInt,
+    part: enumeration(['body', 'leaf']),
+    box: nonNegativeInt,
+    point: vec3,
+    normal: vec3,
+  }),
+);
+const mountedSchema = obj({ item: lazy(() => itemSchema), anchor: faceAnchorSchema });
 const targetStateSchema = obj({
-  kind: enumeration(['hand', 'worn', 'pocket', 'pile', 'furniture']),
+  kind: enumeration(['hand', 'worn', 'pocket', 'pile', 'furniture', 'face']),
+  anchor: opt(faceAnchorSchema),
   side: opt(enumeration(['right', 'left'])),
   ownerUid: opt(positiveInt),
   pocket: opt(nonNegativeInt),
@@ -732,6 +747,7 @@ const entitiesState = obj({ nextUid: positiveInt, seed: opt(safeInt), entities: 
 const inventory = obj({
   ...inventoryCore.fields,
   piles: arr(pileSchema),
+  mounted: arr(mountedSchema),
   entities: entitiesState,
 });
 const longJob = (jobType: Schema, extra: Record<string, Schema> = {}) =>
@@ -1122,6 +1138,7 @@ const wirePayloadSchema = obj({
         vehicles: arr(obj({ order: nonNegativeInt, id: positiveInt, vehicle: vehicleSchema })),
         entities: arr(obj({ order: nonNegativeInt, entity: blockEntitySchema })),
         piles: arr(obj({ order: nonNegativeInt, pile: pileSchema })),
+        mounted: arr(obj({ order: nonNegativeInt, mounted: mountedSchema })),
       }),
     ),
     actorSystem: obj({
@@ -1527,7 +1544,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
     const key = `${x},${z}`;
     let region = regions.get(key);
     if (!region) {
-      region = { chunks: [], actors: [], entities: [], piles: [], vehicles: [] };
+      region = { chunks: [], actors: [], entities: [], piles: [], vehicles: [], mounted: [] };
       regions.set(key, region);
     }
     return region;
@@ -1566,6 +1583,20 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
     ).piles.push({ order, pile });
   });
   const { inventory: savedInventory } = snapshot.character;
+  savedInventory.mounted.forEach((mounted, order) => {
+    const { anchor } = mounted;
+    const pos =
+      anchor.kind === 'cell'
+        ? anchor.cell
+        : savedInventory.entities.entities.find(({ uid }) => uid === anchor.uid)?.pos;
+    if (!pos) {
+      throw new Error('Missing mounted support');
+    }
+    getRegion(regionIndex(pos[0], worldOptions.blockSize), regionIndex(pos[2], worldOptions.blockSize)).mounted.push({
+      order,
+      mounted,
+    });
+  });
   const wire: WirePayload = {
     savedAtRealMs,
     world: {
@@ -1692,6 +1723,9 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
       simulation: { ...wire.character.simulation, seed: wire.world.options.seed, clock: wire.world.options.clock },
       inventory: {
         ...wire.character.inventory,
+        mounted: ordered(Object.values(wire.world.regions).flatMap((region) => region.mounted)).map(
+          ({ mounted }) => mounted,
+        ),
         piles: ordered(Object.values(wire.world.regions).flatMap((region) => region.piles)).map(({ pile }) => pile),
         entities: {
           nextUid: wire.world.blockEntitiesNextUid,
@@ -1781,6 +1815,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
   const actorOrders: number[] = [];
   const entityOrders: number[] = [];
   const pileOrders: number[] = [];
+  const mountedOrders: number[] = [];
   const vehicleOrders: number[] = [];
   for (const [regionKey, region] of Object.entries(wire.world.regions)) {
     const [regionX, regionZ] = parseRegionKey(regionKey);
@@ -1793,6 +1828,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
         region.actors.length +
         region.entities.length +
         region.piles.length +
+        region.mounted.length +
         region.vehicles.length ===
       0
     ) {
@@ -1849,6 +1885,29 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
         throw new Error(`Block entity ${entity.uid} is in the wrong region`);
       }
     }
+    for (const { order, mounted } of region.mounted) {
+      mountedOrders.push(order);
+      const { anchor } = mounted;
+      if (!validFaceAnchor(anchor)) {
+        throw new Error('Invalid mounted anchor');
+      }
+      const entity =
+        anchor.kind === 'piece'
+          ? Object.values(wire.world.regions)
+              .flatMap((entry) => entry.entities)
+              .find((entry) => entry.entity.uid === anchor.uid)?.entity
+          : undefined;
+      const pos = anchor.kind === 'cell' ? anchor.cell : entity?.pos;
+      if (!pos || entity?.carried || (anchor.kind === 'piece' && anchor.part === 'leaf' && entity?.broken)) {
+        throw new Error('Missing mounted support');
+      }
+      if (
+        regionIndex(pos[0], worldOptions.blockSize) !== regionX ||
+        regionIndex(pos[2], worldOptions.blockSize) !== regionZ
+      ) {
+        throw new Error('Mounted item is in the wrong region');
+      }
+    }
     for (const { order, pile } of region.piles) {
       pileOrders.push(order);
       if (
@@ -1869,6 +1928,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
   checkOrder(actorOrders, 'actor');
   checkOrder(entityOrders, 'block entity');
   checkOrder(pileOrders, 'pile');
+  checkOrder(mountedOrders, 'mounted item');
   checkOrder(vehicleOrders, 'vehicle');
   if (
     new Set(wire.world.rolledColumns).size !== wire.world.rolledColumns.length ||

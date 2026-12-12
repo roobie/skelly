@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, normalize } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { documentText } from '../tools/content/canonical.mjs';
@@ -93,6 +93,14 @@ const PAIRS = [
     },
   },
   {
+    jsonnet: 'tools/jsonnet/lib/start-kit.libsonnet',
+    typescript: 'tools/content/lib/start-kit.ts',
+    // One pack sorts after every owner and repeats one, so the call orders and drops duplicates.
+    cases: [[[]], [['skelly.zz', 'skelly.melee', 'skelly.aa']]],
+    jsonnetCall: ([packs]) => `lib.dependencies(${packs})`,
+    typescriptCall: (library, [packs]) => library.dependencies(packs),
+  },
+  {
     jsonnet: 'tools/jsonnet/lib/built-pack.libsonnet',
     typescript: 'tools/content/lib/built-pack.ts',
     cases: [
@@ -116,7 +124,7 @@ const PAIRS = [
           assets: { sources: [{ files: ['sounds/b.ogg', 'sounds/a.ogg'] }] },
           json: ['presentation/z.json', 'assets/manifest.json'],
           dependencies: ['skelly.bare'],
-          overrides: ['skelly.other'],
+          overrides: [{ pack: 'skelly.bare', entry: 'items:knife' }],
           product: true,
           defaultStart: 'start',
           optIn: true,
@@ -161,17 +169,25 @@ for (const pair of PAIRS) {
 }
 
 const JSONNET_SOURCE = /\.(?:jsonnet|libsonnet)$/;
+const IMPORT = /\bimport\s+'([^']+)'/g;
+
+/**
+ * The repository paths `text`, at `path`, imports: each relative to its file and from the repository root.
+ * @param {string} path
+ * @param {string} text
+ */
+const importedPaths = (path, text) =>
+  [...text.matchAll(IMPORT)].flatMap(([, target = '']) => [join(dirname(path), target), normalize(target)]);
 
 test('every paired Jsonnet library still has a Jsonnet importer', () => {
-  const sources = [...SOURCE_ROOTS, LIBRARY_ROOT].flatMap((root) =>
-    readdirSync(join(REPOSITORY_ROOT, root), { recursive: true, encoding: 'utf8' })
-      .filter((path) => JSONNET_SOURCE.test(path) && !path.split('/').includes('node_modules'))
-      .map((path) => readFileSync(join(REPOSITORY_ROOT, root, path), 'utf8')),
+  const imported = new Set(
+    [...SOURCE_ROOTS, LIBRARY_ROOT].flatMap((root) =>
+      readdirSync(join(REPOSITORY_ROOT, root), { recursive: true, encoding: 'utf8' })
+        .filter((path) => JSONNET_SOURCE.test(path) && !path.split('/').includes('node_modules'))
+        .flatMap((path) => importedPaths(join(root, path), readFileSync(join(REPOSITORY_ROOT, root, path), 'utf8'))),
+    ),
   );
   for (const pair of PAIRS) {
-    assert.ok(
-      sources.some((text) => text.includes(`'${pair.jsonnet}'`)),
-      `${pair.jsonnet} has no Jsonnet importer left; delete it and its pair`,
-    );
+    assert.ok(imported.has(pair.jsonnet), `${pair.jsonnet} has no Jsonnet importer left; delete it and its pair`);
   }
 });

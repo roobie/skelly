@@ -38,6 +38,7 @@ const availableAt = (
     case 'actorWorn':
     case 'actorCarry':
       return inventory.kitInReach(location);
+    case 'face':
     case 'buried':
     case 'pendingPile':
     case 'vehicle':

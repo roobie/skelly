@@ -78,6 +78,7 @@ interface MeleeSelection {
 }
 
 export interface HandUse {
+  activateHeld: (item: Item) => string | undefined;
   perform: (hand: 'right' | 'left') => void;
   /** The nearest visible furniture panel, cell or vehicle part along this look from this eye. */
   interactionTargetAt: (origin: Vec3, direction: Vec3) => InteractionTarget | undefined;
@@ -406,5 +407,26 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     }
   };
 
-  return { perform, interactionTargetAt, refusePrimaryUseWhileHandling, meleeSelection };
+  const activateHeld = (item: Item): string | undefined => {
+    const { survival } = deps.session();
+    const hand = survival.handOf(item);
+    if (hand === undefined) {
+      return survival.activateHeld(item);
+    }
+    const action = selectPrimaryAction(deps.inventory(), hand, survival.selectedItemAction(item)?.id);
+    switch (action.kind) {
+      case 'cast':
+      case 'firearm':
+      case 'melee':
+      case 'fists':
+      case 'none':
+      case 'noop':
+        return survival.activateHeld(item);
+      default:
+        perform(hand);
+        return undefined;
+    }
+  };
+
+  return { activateHeld, perform, interactionTargetAt, refusePrimaryUseWhileHandling, meleeSelection };
 }

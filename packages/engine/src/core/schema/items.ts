@@ -26,6 +26,7 @@ import {
   variant,
   boolean as vBoolean,
 } from 'valibot';
+import { BLAST_MATERIAL_TARGETS } from '../blastSelection.ts';
 import { BODY_REGIONS } from '../body.ts';
 import { MELEE_MOTIONS } from '../meleeMotion.ts';
 import { MELEE_PROFILES } from '../meleePose.ts';
@@ -603,6 +604,8 @@ const ExplosiveSchema = strictObject({
     damageKind: Id,
     radiusMetres: Positive,
     damage: Positive,
+    materialTargets: picklist(Object.keys(BLAST_MATERIAL_TARGETS) as (keyof typeof BLAST_MATERIAL_TARGETS)[]),
+    materialKind: Id,
     /** Strength applied to cells and pieces; body damage stays independent. */
     materialStrength: Positive,
     /** Most terrain and piece blow sounds (and their noise events) one detonation emits. */
@@ -615,7 +618,7 @@ const ExplosiveSchema = strictObject({
    */
   fragments: strictObject({
     damageKind: Id,
-    count: pipe(Count, minValue(1, 'must be at least 1'), maxValue(1000, 'must be at most 1000')),
+    count: pipe(Count, maxValue(1000, 'must be at most 1000')),
     damage: Positive,
     rangeMetres: Positive,
     /** Push in N·s on the struck body. */

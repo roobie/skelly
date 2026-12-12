@@ -1,11 +1,21 @@
 import { buildRegistry } from '@skelly/engine/content';
-import type { Item } from '@skelly/engine/internal/core/items.ts';
+import { Fuses } from '@skelly/engine/internal/core/explosive.ts';
+import { type Item, itemStackLimit } from '@skelly/engine/internal/core/items.ts';
 import { chargeShare } from '@skelly/engine/internal/core/lights.ts';
 import { magazineSpec } from '@skelly/engine/internal/core/magazine.ts';
 import { type StartDef, StartSchema } from '@skelly/engine/internal/core/schema/starts.ts';
 import { SKILL_LEVEL_MAX } from '@skelly/engine/internal/core/skillLevels.ts';
 import { startIssues } from '@skelly/engine/internal/core/startIssues.ts';
-import { CONSUMABLE_SLOT, claimed, Inventory, isLongGun, SLING_SLOT, wantedConsumable } from '@skelly/engine/inventory';
+import { applyStartKit } from '@skelly/engine/internal/core/startState.ts';
+import {
+  CONSUMABLE_SLOT,
+  claimed,
+  Inventory,
+  isLongGun,
+  PILE_GRID,
+  SLING_SLOT,
+  wantedConsumable,
+} from '@skelly/engine/inventory';
 import { selectFolderClosure } from '@skelly/engine/packs';
 import { applyStartState, Body, Character } from '@skelly/engine/sim';
 import { parse } from 'valibot';
@@ -22,6 +32,7 @@ const layout = makeAttemptLayout({ player: { position: [0, 0.5, 0], bearing: 0 }
 const FIXTURE_SKILL = 'fixture_start_skill';
 const MISSING_SKILL = 'fixture_missing_skill';
 const PLACEMENT_REFUSAL = /fixture-start.json.*kit entry "stock".*refused/;
+const KIT_PLACEMENT_REFUSAL = /kit entry "stock".*ordinary inventory placement refused/;
 const makeStart = (overrides: Partial<StartDef> = {}): StartDef => ({
   id: 'fixture_start',
   reentry: fixtureReentry(),
@@ -102,6 +113,193 @@ const sources = (start = makeStart()) =>
     },
     fixtureMagicSource(),
   ]);
+
+describe('start kit quantities', () => {
+  it.each([
+    { kind: 'pile', stockpile: false, quantity: 17, parent: 'bag' },
+    { kind: 'pocket', stockpile: false, quantity: 12, parent: 'bag' },
+    { kind: 'stockpile', stockpile: true, quantity: 17, parent: 'bag' },
+    { kind: 'automatic-debug-pocket', stockpile: true, quantity: 17, parent: 'debug_start_kit' },
+  ])('lands bounded batches in deterministic order in a $kind destination', ({ kind, stockpile, quantity, parent }) => {
+    const start = makeStart({
+      kit: [
+        ...(kind === 'pile' || kind === 'automatic-debug-pocket'
+          ? []
+          : [
+              {
+                id: parent,
+                item: stockpile ? 'fixture_debug_bag' : 'fixture_start_bag',
+                destination: { kind: 'worn' as const },
+              },
+            ]),
+        {
+          id: 'stock',
+          item: 'fixture_start_stock',
+          count: quantity,
+          condition: 0.7,
+          destination: kind === 'pile' ? { kind: 'pile', pos: [0, 0, 0] } : { kind: 'pocket', parent, pocket: 0 },
+        },
+      ],
+    });
+    const result = buildRegistry(sources(start));
+    expect(result.issues).toEqual([]);
+    const inventory = new Inventory(result.registry);
+    if (kind === 'automatic-debug-pocket') {
+      const bag = inventory.create('fixture_debug_bag');
+      expect(inventory.add(bag, { kind: 'worn' })).toBe(true);
+      applyStartKit(inventory, start, 0, new Map([[parent, bag]]));
+    } else {
+      applyStartKit(inventory, start);
+    }
+    const items = (
+      kind === 'pile' ? inventory.piles.get('0,0,0')!.items : inventory.worn.fixture_start_carry!.pockets![0]!
+    ).map(({ item }) => item);
+    const def = result.registry.items.get('fixture_start_stock')!;
+    const limit = itemStackLimit(def, stockpile);
+    expect(items.map(({ count }) => count)).toEqual([
+      ...Array.from({ length: Math.floor(quantity / limit) }, () => limit),
+      ...(quantity % limit ? [quantity % limit] : []),
+    ]);
+    expect(items.reduce((sum, item) => sum + item.count, 0)).toBe(quantity);
+    expect(items.every(({ condition }) => condition === 0.7)).toBe(true);
+    expect(items.map(({ uid }) => uid)).toEqual([...items.map(({ uid }) => uid)].sort((a, b) => a - b));
+    expect(new Set(items.map(({ uid }) => uid)).size).toBe(items.length);
+  });
+
+  it('creates distinct singleton items for a quantity of non-stackable stock', () => {
+    const start = makeStart({
+      kit: [{ id: 'stock', item: 'fixture_start_large', count: 3, destination: { kind: 'pile', pos: [0, 0, 0] } }],
+    });
+    const result = buildRegistry(sources(start));
+    expect(result.issues).toEqual([]);
+    const inventory = new Inventory(result.registry);
+    applyStartKit(inventory, start);
+    const items = inventory.piles.get('0,0,0')!.items.map(({ item }) => item);
+    expect(items).toHaveLength(3);
+    expect(items.every(({ count }) => count === 1)).toBe(true);
+    expect(new Set(items.map(({ uid }) => uid)).size).toBe(items.length);
+  });
+
+  const ambiguous: [string, Partial<StartDef['kit'][number]>, StartDef['kit'], string][] = [
+    ['hand', { destination: { kind: 'hand', role: 'dominant' } }, [], 'hand'],
+    ['worn', { item: 'fixture_start_bag', count: 2, destination: { kind: 'worn' } }, [], 'worn'],
+    [
+      'slot',
+      { destination: { kind: 'slot', parent: 'bag', slot: 'fixture_slot' } },
+      [{ id: 'bag', item: 'fixture_start_bag', destination: { kind: 'worn' } }],
+      'slot',
+    ],
+    [
+      'parent',
+      {},
+      [{ id: 'child', item: 'fixture_start_stock', destination: { kind: 'pocket', parent: 'stock', pocket: 0 } }],
+      'parent',
+    ],
+    ['cartridges', { cartridges: [] }, [], 'per-instance state'],
+    ['cylinder', { cylinder: { chambers: [], aligned: 0, open: false, cocked: false } }, [], 'per-instance state'],
+    ['fill', { fill: 0.5 }, [], 'per-instance state'],
+    ['lit', { lit: true }, [], 'per-instance state'],
+  ];
+  it.each(ambiguous)('attributes an ambiguous %s batch to the authored count', (_kind, fields, extra, reason) => {
+    const entry: StartDef['kit'][number] = {
+      id: 'stock',
+      item: 'fixture_start_stock',
+      count: 6,
+      destination: { kind: 'pile', pos: [0, 0, 0] },
+      ...fields,
+    };
+    const start = makeStart({ kit: [entry, ...extra] });
+    const result = buildRegistry(sources(start));
+    const issue = expect.objectContaining({
+      path: 'starts[0].kit[0].count',
+      message: expect.stringContaining(reason),
+    });
+    expect(result.issues).toEqual(fields.destination?.kind === 'worn' ? [issue] : expect.arrayContaining([issue]));
+    const admitted = buildRegistry(sources());
+    expect(admitted.issues).toEqual([]);
+    expect(() => applyStartKit(new Inventory(admitted.registry), start)).toThrow(reason);
+  });
+
+  it('creates distinct vessels with independent default contents for a quantity row', () => {
+    const quantity = 3;
+    const vessel = {
+      id: 'fixture_start_vessel',
+      name: 'Fixture vessel',
+      category: 'misc',
+      size: [1, 1],
+      weight: 1,
+      workInProgress: false,
+      vessel: {
+        capacityMicrolitres: 20,
+        accepts: 'any',
+        initialContents: { kind: 'filled', liquid: 'fixture_start_liquid', volumeMicrolitres: 10 },
+      },
+    };
+    const start = makeStart({
+      kit: [{ id: 'stock', item: vessel.id, count: quantity, destination: { kind: 'pile', pos: [0, 0, 0] } }],
+    });
+    const result = buildRegistry([
+      ...sources(start),
+      {
+        source: 'fixture-start-vessel.json',
+        data: {
+          items: [vessel],
+          liquids: [{ id: 'fixture_start_liquid', name: 'Fixture liquid', densityGramsPerMillilitre: 1 }],
+        },
+      },
+    ]);
+    expect(result.issues).toEqual([]);
+    const inventory = new Inventory(result.registry);
+    applyStartKit(inventory, start);
+    const items = inventory.piles.get('0,0,0')!.items.map(({ item }) => item);
+    const { initialContents } = result.registry.items.get(vessel.id)!.vessel!;
+    expect(items).toHaveLength(quantity);
+    expect(new Set(items.map(({ uid }) => uid)).size).toBe(quantity);
+    expect(new Set(items.map(({ liquidContents }) => liquidContents)).size).toBe(quantity);
+    for (const item of items) {
+      expect(item.count).toBe(1);
+      expect(item.liquidContents).toEqual(initialContents);
+      expect(item.liquidContents).not.toBe(initialContents);
+    }
+  });
+
+  it.each(['pile', 'pocket'] as const)('reports the authored row when ordinary %s placement refuses', (kind) => {
+    const admitted = buildRegistry(sources());
+    expect(admitted.issues).toEqual([]);
+    const stock = admitted.registry.items.get('fixture_start_stock')!;
+    const destination: StartDef['kit'][number]['destination'] =
+      kind === 'pile' ? { kind, pos: [0, 0, 0] } : { kind, parent: 'bag', pocket: 0 };
+    const start = makeStart({
+      kit: [
+        kind === 'pile'
+          ? {
+              id: 'full',
+              item: stock.id,
+              count: PILE_GRID.w * PILE_GRID.h * itemStackLimit(stock),
+              destination,
+            }
+          : makeStart().kit[0]!,
+        { id: 'stock', item: stock.id, count: kind === 'pile' ? 1 : 25, destination },
+      ],
+    });
+    expect(buildRegistry(sources(start)).issues).toEqual([
+      expect.objectContaining({
+        source: 'fixture-start.json',
+        path: 'starts[0].kit[1].destination',
+        message: expect.stringMatching(KIT_PLACEMENT_REFUSAL),
+      }),
+    ]);
+    expect(() => applyStartKit(new Inventory(admitted.registry), start)).toThrow(PLACEMENT_REFUSAL);
+  });
+
+  it('validates kit landing without executing world-owned start work', () => {
+    const start = makeStart({
+      supportLoss: [[0, 0, 0]],
+      fires: [{ cell: [1, 0, 0], strength: 1 }],
+    });
+    expect(buildRegistry(sources(start)).issues).toEqual([]);
+  });
+});
 
 it('rejects every item when more than one claims the debug start kit', () => {
   const extra = {
@@ -320,6 +518,43 @@ describe('debug and fixture starts', () => {
   });
 });
 
+it('keeps the breach look release-check pile full through ordinary placement admission', () => {
+  const { inventory, registry } = fixtureLookKit(
+    'skelly.deadvox.scenario.test-house.breach-charge-look',
+    'breachchargelook',
+  );
+  const pile = [...inventory.piles.values()].find(({ items }) =>
+    items.some(({ item }) => registry.items.get(item.type)?.explosive),
+  )!;
+  expect(pile).toBeDefined();
+  const charge = inventory.create(pile.items[0]!.item.type);
+  expect(inventory.planAdd(charge, { kind: 'pile', pos: pile.pos }).ok).toBe(false);
+});
+
+it('can project a charge taken from the breach look kit after pulling its pin', () => {
+  const { inventory, registry } = fixtureLookKit(
+    'skelly.deadvox.scenario.test-house.breach-charge-look',
+    'breachchargelook',
+  );
+  const bag = Object.values(inventory.worn).find((item) =>
+    item?.pockets?.some((pocket) => pocket.some(({ item: child }) => registry.items.get(child.type)?.explosive)),
+  )!;
+  expect(bag).toBeDefined();
+  const charge = bag.pockets!.flat().find(({ item }) => registry.items.get(item.type)?.explosive)!.item;
+  expect(inventory.move(charge, { kind: 'hand', side: 'left' }).ok).toBe(true);
+  const fuses = new Fuses(
+    registry,
+    {
+      items: () => [...inventory.items()].map(({ item }) => item),
+      resolve: (uid) => inventory.itemByUid(uid),
+    },
+    () => undefined,
+  );
+  expect(fuses.togglePin(charge)).toBe('pulled');
+  expect(() => inventory.project()).not.toThrow();
+  expect(inventory.project().itemByUid(charge.uid)?.pinPulled).toBe(true);
+});
+
 describe('new-game application', () => {
   const setup = (start: StartDef, handedness: 'left' | 'right' = 'right') => {
     const registry = baseRegistryWith(sources(start));
@@ -398,16 +633,22 @@ describe('new-game application', () => {
     expect(bag.pockets![0]![0]!.item.count).toBeGreaterThan(stack);
   });
 
-  it('takes debug-kit material as a carried stack', () => {
-    const { bag, context } = debugStart();
+  it('takes authored debug-kit material as a carried stack', () => {
+    const start = makeStart({
+      kit: [
+        {
+          id: 'stock',
+          item: 'fixture_start_stock',
+          count: 10,
+          destination: { kind: 'pocket', parent: 'debug_start_kit', pocket: 0 },
+        },
+      ],
+    });
+    const context = setup(start);
+    expect(startIssues(context.registry)).toEqual([]);
+    applyStartState(context.inventory, start, { ...context, debugStartKit: true });
+    const bag = context.inventory.worn.fixture_start_carry!;
     const stack = context.registry.items.get('fixture_start_stock')!.stack!;
-    expect(
-      context.inventory.add(context.inventory.create('fixture_start_stock', stack * 2), {
-        kind: 'pocket',
-        owner: bag,
-        pocket: 0,
-      }),
-    ).toBe(true);
     const stocked = bag.pockets![0]![0]!.item;
     expect(context.inventory.move(stocked, { kind: 'hand', side: 'right' }).ok).toBe(true);
     expect(context.inventory.hands.right!.count).toBeLessThanOrEqual(stack);
@@ -818,13 +1059,6 @@ describe('new-game application', () => {
     expect(() => applyStartState(refused.inventory, start, refused)).toThrow('kit entry "battery"');
   });
 
-  it('stops startup with source and entry attribution when ordinary pocket placement refuses', () => {
-    const start = makeStart();
-    start.kit[1]!.item = 'fixture_start_large';
-    const context = setup(start);
-    expect(() => applyStartState(context.inventory, start, context)).toThrow(PLACEMENT_REFUSAL);
-  });
-
   it('ignores authored state during restoration, including the item allocator', () => {
     const start = makeStart();
     const context = setup(start);
@@ -856,3 +1090,34 @@ describe('new-game application', () => {
     expect(loaded.snapshotState()).toEqual(saved);
   });
 });
+
+function fixtureLookKit(startMod: string, startId: string) {
+  const available = readAvailablePacks('.');
+  const packs = selectFolderClosure(
+    [startMod],
+    available,
+    available.filter(({ manifest }) => !manifest.optIn),
+  );
+  const registry = baseRegistryWith(
+    packs.flatMap((pack) =>
+      pack.manifest.files
+        .filter(({ kind }) => kind === 'content')
+        .map(({ path }) => pack.files.find(({ source }) => source === path)!),
+    ),
+  );
+  const start = registry.starts.get(startId);
+  if (!start) {
+    throw new Error(`Missing authored look start "${startId}"`);
+  }
+  const character = new Character(registry);
+  const inventory = new Inventory(registry, undefined, undefined, character);
+  applyStartState(inventory, start, {
+    fresh: true,
+    character,
+    body: new Body(claimed(registry.body, 'player')!),
+    damageCell: () => {
+      throw new Error('Unexpected start cell damage');
+    },
+  });
+  return { inventory, registry };
+}

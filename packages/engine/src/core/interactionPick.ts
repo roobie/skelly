@@ -2,6 +2,7 @@ import type { ModelBox } from '@skelly/thing-core/schema';
 import type { BlockEntity } from './blockEntities.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityId } from './entities.ts';
+import { type FacePosition, mountedAxes } from './faceAnchor.ts';
 import { type FurniturePart, type FurniturePickOptions, pickFurnitureAndObstruction } from './furniturePick.ts';
 import type { Inventory, Pile } from './inventory.ts';
 import { PILE_GRID } from './inventoryScale.ts';
@@ -59,7 +60,7 @@ interface RayBox {
 
 interface InteractionPickOptions extends FurniturePickOptions {
   readonly isOpaque: SolidAt;
-  readonly inventory: Pick<Inventory, 'registry' | 'piles'>;
+  readonly inventory: Pick<Inventory, 'registry' | 'piles' | 'mounted' | 'resolveFace'>;
   readonly worldSeed: number;
   readonly hasModel: (id: string) => boolean;
   /** The floor piles rest on, as they are drawn. */
@@ -218,8 +219,55 @@ const hitPile = (options: {
   return nearest;
 };
 
+/**
+ * A mounted item's box in blocks: its model's drawn bounds placed as drawing places them, so every visible edge picks;
+ * a cube of its footprint when the model has no drawn bounds.
+ */
+const mountedBox = (
+  registry: Inventory['registry'],
+  item: Item,
+  support: FacePosition,
+  blockSize: number,
+): { low: Vec3; high: Vec3 } => {
+  const definition = registry.items.get(item.type)!;
+  const model = definition.model === undefined ? undefined : registry.models.get(definition.model);
+  const bounds = model?.drawnBounds;
+  const backing = model?.anchors?.support;
+  if (!(bounds && backing)) {
+    const [w, h] = footprint(definition, false);
+    const radius = Math.max(0.15, w / PILE_GRID.w, h / PILE_GRID.h) / 2;
+    const center = support.point.map((value, axis) => value + support.normal[axis]! * radius) as Vec3;
+    return { low: center.map((value) => value - radius) as Vec3, high: center.map((value) => value + radius) as Vec3 };
+  }
+  const axes = mountedAxes(support.normal);
+  const low = [...support.point] as Vec3;
+  const high = [...support.point] as Vec3;
+  for (const [index, axis] of axes.entries()) {
+    const from = (bounds.min[index]! - backing[index]!) / blockSize;
+    const to = (bounds.max[index]! - backing[index]!) / blockSize;
+    for (let world = 0; world < 3; world++) {
+      low[world] = low[world]! + Math.min(from * axis[world]!, to * axis[world]!);
+      high[world] = high[world]! + Math.max(from * axis[world]!, to * axis[world]!);
+    }
+  }
+  return { low, high };
+};
+
 const nearestGroundItem = (options: InteractionPickOptions, direction: Vec3): ItemHit | undefined => {
   let nearest: ItemHit | undefined;
+  for (const { item, anchor } of options.inventory.mounted) {
+    const support = options.inventory.resolveFace(anchor);
+    if (!support) {
+      continue;
+    }
+    const distanceBlocks = rayBoxDistance({
+      origin: options.origin,
+      direction,
+      ...mountedBox(options.inventory.registry, item, support, options.blockSize),
+      maxDistance: options.maxDistance,
+    });
+    nearest = nearerItem(nearest, distanceBlocks === undefined ? undefined : { item, distanceBlocks });
+  }
   for (const pile of options.inventory.piles.values()) {
     nearest = nearerItem(
       nearest,

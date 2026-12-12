@@ -36,6 +36,7 @@ const fixtureRegistry = (cascadeCellsPerTick?: number, breathes = false) => {
   registry.items.set(STOCK, {
     id: STOCK,
     name: 'Fixture stock',
+    stack: 2,
     category: 'material',
     size: [1, 1],
     weight: 1,

@@ -45,7 +45,7 @@ const setup = (recipes = ids) => {
         data: {
           items: [
             { id: 'catalogue_fibre', name: 'Fibre', category: 'material', size: [1, 1], weight: 1 },
-            { id: 'catalogue_wood', name: 'Wood', category: 'material', size: [1, 1], weight: 1 },
+            { id: 'catalogue_wood', name: 'Wood', category: 'material', size: [1, 1], weight: 1, stack: 4 },
             { id: 'catalogue_blade', name: 'Blade', category: 'material', size: [1, 1], weight: 1 },
           ],
           recipeCategories: [

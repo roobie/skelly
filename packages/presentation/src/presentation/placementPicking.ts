@@ -1,13 +1,18 @@
-import type { Refusal } from '@skelly/engine/text';
 import { type Facing, turnFacing } from '@skelly/engine/world';
 
-interface Pick {
-  readonly recipeId: string;
+export type PlacementSubject =
+  | { readonly kind: 'recipe'; readonly recipeId: string; readonly chosenUid?: number }
+  | { readonly kind: 'item'; readonly itemUid: number };
+
+interface Admission {
+  refusal: { reason: string } | undefined;
+}
+
+type Pick = PlacementSubject & {
   readonly turns: number;
-  readonly chosenUid?: number;
   /** Fixed at the first turn, so looking around never rotates a chosen orientation underneath it. */
   readonly facing?: Facing;
-}
+};
 
 /** The placement recipe whose spot the crosshair picks, with its ghost's turn steps. */
 export class PlacementPicking {
@@ -26,17 +31,17 @@ export class PlacementPicking {
     return this.pick;
   }
 
-  enter(recipeId: string, admission: { refusal: Refusal | undefined }, chosenUid?: number): boolean {
+  enter(subject: PlacementSubject, admission: Admission): boolean {
     if (!this.admit(admission)) {
       return false;
     }
     this.canTurn = false;
-    this.pick = { recipeId, turns: 0, ...(chosenUid === undefined ? {} : { chosenUid }) };
+    this.pick = { ...subject, turns: 0 };
     return true;
   }
 
   /** Entry and live revalidation share the denial path, so a refused action never owns input. */
-  admit({ refusal }: { refusal: Refusal | undefined }): boolean {
+  admit({ refusal }: Admission): boolean {
     if (refusal !== undefined) {
       this.end();
       this.showRefusal(refusal.reason);
