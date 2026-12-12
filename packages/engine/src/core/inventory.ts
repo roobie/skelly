@@ -4217,9 +4217,6 @@ const validateActorWornState = (registry: Registry, actor: ActorState): void => 
     throw new Error('Missing actor worn ownership');
   }
   validateWornState(registry, actor.worn);
-  if (Object.values(actor.worn).some(Boolean) && registry.actors.get(actor.type)?.model !== 'humanoid') {
-    throw new Error('Only humanoid actors may own worn items');
-  }
 };
 
 const validateMountedItems = (registry: Registry, state: InventoryState): void => {

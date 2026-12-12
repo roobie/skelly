@@ -439,7 +439,8 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.80000000000000004
       },
-      "stepLength": 0.80000000000000004
+      "stepLength": 0.80000000000000004,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
     }
   ],
   "furniture": [

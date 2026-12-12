@@ -295,6 +295,10 @@ export const ActorSchema = strictObject({
   attributes: AttributeValues,
   skills: optional(record(capabilitySelection('skills'), SkillLevel)),
   model: BODY_PLAN,
+  wearSlots: pipe(
+    array(Id),
+    check((slots) => new Set(slots).size === slots.length, 'wear slots must be distinct'),
+  ),
   /** Bone-space capsule radii; endpoints follow the rig's head and tail through its drawn pose. */
   shadowCapsules: optional(array(strictObject({ bone: pipe(string(), nonEmpty()), radius: Positive })), []),
   breathes: optional(vBoolean(), true),

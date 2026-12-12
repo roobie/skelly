@@ -24,17 +24,28 @@ const empty = 'fixture_outfit_empty';
 const mix = 'fixture_mix';
 const unknownSlot = 'fixture_unknown_slot';
 const { slot } = base.items.get('jacket')!.wearable!;
+const trouserSlot = base.items.get('jeans')!.wearable!.slot;
+const nonHumanoid = [...base.actors.values()].find((actor) => actor.model === 'leaper')!;
 const outfitStreams = /^actor-(outfit|kit):/;
 const definitions = {
   actorOutfits: [
     {
       id: outfit,
-      worn: { [slot]: { item: 'jacket', condition: 0.63 } },
+      worn: { [slot]: { item: 'jacket', condition: 0.63 }, [trouserSlot]: { item: 'jeans' } },
       carried: { kind: 'fixed' as const, items: [{ item: 'bandage', condition: 0.41 }] },
     },
     { id: empty },
   ],
   outfitMixes: [{ id: mix, entries: [{ outfit, weight: 1 }] }],
+  templates: [
+    {
+      id: 'fixture_non_humanoid',
+      lootContext: { usage: ['Residential'], tier: 'Tier1' },
+      size: [1, 1, 1],
+      palette: { a: { spawn: nonHumanoid.id, outfitMix: mix } },
+      layers: [['a']],
+    },
+  ],
 };
 const admitted = buildRegistry([...baseContentSources(), { source: 'fixture-outfits', data: definitions }]);
 if (admitted.issues.length > 0) {
@@ -312,14 +323,24 @@ describe('one actor outfit draw', () => {
     expect(world.inventory.carriedTools().some((item) => item.uid === stock.uid)).toBe(false);
     expect(new HandlingQueue(world.inventory).enqueue(stock, { kind: 'hand', side: 'left' }).ok).toBe(false);
   });
-  it('a place mix that dresses humanoids passes over a non-humanoid instead of failing its spawn', () => {
+  it('dresses a non-humanoid in the items its slots admit', () => {
     const world = runtime();
-    const actor = world.zombies.store.get(
-      world.zombies.add({ ...type, model: 'leaper' }, [100, 3, 100], undefined, mix),
-    )!;
-    expect(actor.outfit).toBeUndefined();
-    expect(actor.worn).toEqual({});
-    expect(actor.carry).toEqual([]);
+    const marker = compileTemplate(registry, registry.templates.get('fixture_non_humanoid')!).spawns[0]!;
+    const id = world.zombies.add(registry.actors.get(marker.actor)!, [100, 3, 100], undefined, marker.outfitMix);
+    const actor = world.zombies.store.get(id)!;
+    expect(actor.outfit).toBe(outfit);
+    expect(actor.worn[slot]?.type).toBe('jacket');
+    expect(world.inventory.locate(actor.worn[slot]!)).toEqual({ kind: 'actorWorn', actorId: id, slot });
+  });
+  it('allocates no item for a missing slot and keeps the rest of the kit', () => {
+    const world = runtime();
+    const { next } = world.inventory.factory;
+    const id = world.zombies.add({ ...type, wearSlots: [slot] }, [100, 3, 100], undefined, mix);
+    const actor = world.zombies.store.get(id)!;
+    expect(actor.worn[trouserSlot]).toBeUndefined();
+    expect(actor.worn[slot]?.type).toBe('jacket');
+    expect(actor.carry.map((item) => item.type)).toEqual(['bandage']);
+    expect(world.inventory.factory.next - next).toBe(Object.keys(actor.worn).length + actor.carry.length);
   });
   it('a draw stays in the mix support, including a deliberately empty outfit', () => {
     const content = {
@@ -373,12 +394,18 @@ describe('one actor outfit draw', () => {
     expect(bare.carry).toEqual([]);
     expect(bare.outfit).toBeUndefined();
   });
-  it('restores the drawn outfit and exact items after its mix and recipes change without rerolling', async () => {
+  it('keeps saved items on actors and bodies after their slots and outfit recipes change', async () => {
     const world = runtime();
-    const id = world.zombies.add(type, [100, 3, 100], undefined, mix);
+    const id = world.zombies.add(nonHumanoid, [100, 3, 100], undefined, mix);
+    const other = world.zombies.add(nonHumanoid, [103, 3, 100], undefined, mix);
+    const jacket = world.zombies.store.get(id)!.worn[slot]!;
+    const otherJacket = world.zombies.store.get(other)!.worn[slot]!;
+    world.zombies.injureVitals(other, Number.MAX_SAFE_INTEGER);
+    const body = [...world.inventory.deadBodies.values()].find((record) => record.sourceActorId === other)!;
     const saved = capture(world);
     const changed = {
       ...registry,
+      actors: new Map(registry.actors).set(nonHumanoid.id, { ...nonHumanoid, wearSlots: [] }),
       outfitMixes: new Map([[mix, { id: mix, entries: [{ outfit: empty, weight: 1 }] }]]),
       actorOutfits: new Map(registry.actorOutfits).set(outfit, { id: outfit }),
     };
@@ -391,6 +418,8 @@ describe('one actor outfit draw', () => {
       const restored = createRuntime(decoded.snapshot, false, undefined, { registry: changed });
       const actor = restored.zombies.store.get(id)!;
       expect(actor.outfit).toBe(outfit);
+      expect(actor.worn[slot]?.uid).toBe(jacket.uid);
+      expect(restored.inventory.deadBodies.get(body.id)!.worn[slot]?.uid).toBe(otherJacket.uid);
       expect(actor.carry.map((item) => snapshotItem(item))).toEqual(
         saved.world.actors.actors.find((entry) => entry.id === id)!.actor.carry,
       );

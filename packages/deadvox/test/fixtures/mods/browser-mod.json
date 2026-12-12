@@ -438,7 +438,8 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.59999999999999998,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
     }
   ],
   "dependencies": ["skelly.deadvox.actors"],
