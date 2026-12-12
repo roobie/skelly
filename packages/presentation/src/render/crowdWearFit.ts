@@ -2,9 +2,11 @@ import type { ActorBody } from '@skelly/engine/content';
 import { actorWearFrame, type CrowdFit, type FigureModelEntry } from '@skelly/engine/pose';
 import { Euler, Matrix4, Vector3 } from 'three';
 
+export type FitBody = Pick<ActorBody, 'bones' | 'bodyPlan' | 'voxelSize' | 'scale'>;
+
 // Keep the authored model in its attachment frame. The pose texture will turn this
 // rest-space fit (including the carrier's rest offset) about the actual joint.
-export const crowdWearFit = (body: Parameters<typeof actorWearFrame>[0], fit: CrowdFit, entry: FigureModelEntry) => {
+const crowdWearFit = (body: FitBody, fit: CrowdFit, entry: FigureModelEntry) => {
   const target = actorWearFrame(body, fit);
   if (!target) {
     return;
@@ -56,8 +58,8 @@ export const crowdWearFit = (body: Parameters<typeof actorWearFrame>[0], fit: Cr
 };
 
 export type FittedPart = NonNullable<ReturnType<typeof crowdWearFit>>;
-const fits = new WeakMap<ActorBody, Map<CrowdFit, Map<string, FittedPart | undefined>>>();
-export const cachedWearFit = (body: ActorBody, fit: CrowdFit, entry: FigureModelEntry) => {
+const fits = new WeakMap<FitBody, Map<CrowdFit, Map<string, FittedPart | undefined>>>();
+export const cachedWearFit = (body: FitBody, fit: CrowdFit, entry: FigureModelEntry) => {
   let byFit = fits.get(body);
   if (!byFit) {
     byFit = new Map();

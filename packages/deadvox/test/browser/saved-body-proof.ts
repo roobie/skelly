@@ -100,7 +100,7 @@ export const savedBodyProof = async (play: PlayTestHandle) => {
           throw new Error('Fixture blows did not down the actor alive');
         }
         const { center } = posedHumanoidRegionBoxes(
-          actorPoseInputFor(actor, id, { blockSize, actorFigureFiles: figures }),
+          actorPoseInputFor(actor, id, { blockSize, actorFigureFiles: figures, registry: engine.registry }),
         ).torso[0]!;
         session.actors.swing([center[0], center[1], center[2] + 1], [0, 0, -1], fists);
       }

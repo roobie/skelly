@@ -1,4 +1,3 @@
-import type { ActorBody } from '@skelly/engine/content';
 import type { Inventory, Item } from '@skelly/engine/inventory';
 import { wornFigureFit } from '@skelly/engine/pose';
 import {
@@ -15,7 +14,7 @@ import {
   Sphere,
 } from 'three';
 import { CROWD_VERTEX_DECLARATIONS } from './crowd.ts';
-import { cachedWearFit, type FittedPart } from './crowdWearFit.ts';
+import { cachedWearFit, type FitBody, type FittedPart } from './crowdWearFit.ts';
 import { patchHeightFog } from './heightFog.ts';
 import { disposeItemStateMaterials } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
@@ -60,7 +59,8 @@ interface Batch {
 const declarations = /* glsl */ `
 ${CROWD_VERTEX_DECLARATIONS}
 attribute mat4 wearFit;
-mat4 wearBone() { return crowdBoneMatrix(wearFit[0].w, wearFit[1].w); }
+#define crowdSlot wearFit[0].w
+mat4 wearBone() { return crowdBoneMatrix(crowdSlot, wearFit[1].w); }
 `;
 const begin = /* glsl */ `
 vec3 transformed = (wearBone() * vec4(mat3(wearFit) * position + wearFit[3].xyz, 1.0)).xyz;
@@ -201,7 +201,7 @@ export class CrowdWorn {
     return batch;
   }
 
-  sync(row: number, body: ActorBody, worn: Worn): void {
+  sync(row: number, body: FitBody, worn: Worn): void {
     const { inventory, models } = this.wardrobe;
     const previous = this.wearers.get(row);
     if (previous?.worn === worn && previous.version === inventory.version) {
