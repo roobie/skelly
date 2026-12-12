@@ -2089,7 +2089,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.tutorial/tutorial.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/layouts.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/layouts.json"
     },
     {
@@ -2101,7 +2101,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/starts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/templates.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/templates.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/templates.json"
     },
     {
