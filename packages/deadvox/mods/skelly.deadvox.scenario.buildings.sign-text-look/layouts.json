@@ -5,7 +5,7 @@
       "authoredMarkers": false,
       "bounds": {
         "x0": -12,
-        "x1": 129,
+        "x1": 135,
         "z0": -20,
         "z1": 40
       },
@@ -39,6 +39,11 @@
           "position": [93, 21, 0],
           "rotation": 0,
           "template": "laboratory_research_block"
+        },
+        {
+          "position": [117, 21, 0],
+          "rotation": 0,
+          "template": "sign_text_look_notices"
         }
       ],
       "demo": true,
@@ -55,7 +60,7 @@
       "terrain": [],
       "tracks": [
         {
-          "points": [[-8, -6], [125, -6]],
+          "points": [[-8, -6], [131, -6]],
           "surface": "asphalt",
           "width": 6
         }

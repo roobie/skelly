@@ -1,10 +1,11 @@
 // One street of signed work sites, standing empty: the shortest titles nearest the start and the longest at the far
-// end, so the near signs and the street-distance ones are in view at once.
+// end, so the near signs and the street-distance ones are in view at once. A wall of maps and notices closes the street.
 import * as industry from '../skelly.deadvox.work-sites/industry.ts';
 import * as laboratory from '../skelly.deadvox.work-sites/laboratory.ts';
 import * as medical from '../skelly.deadvox.work-sites/medical.ts';
 import * as military from '../skelly.deadvox.work-sites/military.ts';
 import type { Site } from '../skelly.deadvox.work-sites/site-kit.ts';
+import { noticeWall, width } from './templates.content.ts';
 
 type Size = [number, number, number];
 
@@ -35,6 +36,9 @@ const buildings = street.map((site) => {
   x += metres((site.assembly.size as Size)[0]) + gap;
   return building;
 });
+// The wall of maps and notices closes the street, its face in line with the fronts.
+buildings.push({ template: noticeWall.id, position: [x, ground, 0], rotation: 0 });
+x += metres(width);
 
 export default {
   layouts: [

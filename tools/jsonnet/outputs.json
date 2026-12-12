@@ -449,6 +449,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.sign-text-look/templates.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/layouts.json"
     },

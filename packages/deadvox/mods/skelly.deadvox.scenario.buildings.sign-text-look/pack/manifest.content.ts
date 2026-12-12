@@ -5,6 +5,11 @@ export default packManifest({
   id: 'skelly.deadvox.scenario.buildings.sign-text-look',
   tier: 'scenario',
   optIn: true,
-  content: ['layouts', 'starts'],
-  dependencies: dependencies(['skelly.deadvox.work-sites']),
+  content: ['layouts', 'starts', 'templates'],
+  dependencies: dependencies([
+    'skelly.deadvox.buildings',
+    'skelly.deadvox.rural-sites',
+    'skelly.deadvox.work-sites',
+    'skelly.manufactured-blocks',
+  ]),
 });
