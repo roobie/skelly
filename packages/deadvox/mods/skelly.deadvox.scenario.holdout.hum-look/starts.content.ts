@@ -3,6 +3,7 @@ import plant from '../../../mods/skelly.electric-power/thermal-plant.json' with 
 import perception from '../../../mods/skelly.senses/senses.json' with { type: 'json' };
 import enemies from '../skelly.deadvox.actors/enemies.json' with { type: 'json' };
 import site from '../skelly.deadvox.scenario.holdout/holdout.json' with { type: 'json' };
+import restoration from '../skelly.deadvox.scenario.holdout.restoration/restoration.json' with { type: 'json' };
 
 // Holdout's landforms are sized to its land, so a look that shrinks its bounds hides the relief.
 const { relief: _relief, ...holdout } = site.scenarios[0]!;
@@ -20,7 +21,7 @@ const reach = Math.min(...reaches);
 const half = Math.floor(reach / Math.SQRT2) / 2;
 // Holdout keeps its side anchors apart with a margin wider than this square, so the look uses an unsided anchor.
 const { side: _side, ...anchor } = holdout.anchors.find((row) => row.id === 'north_side')!;
-const powerPlant = site.mapAssemblies.find((row) => row.id === 'holdout_power_plant')!;
+const powerPlant = restoration.scenarios[0]!.asks.find((ask) => ask.id === 'power_plant')!;
 const siteId = 'holdout_hum';
 
 export default {
@@ -29,11 +30,12 @@ export default {
       ...holdout,
       id: siteId,
       bounds: { x0: -half, z0: -half, x1: half, z1: half },
-      start: { ask: 'power_plant' },
-      asks: [{ kind: 'place', id: 'power_plant', template: powerPlant.id }],
+      start: { ask: powerPlant.id },
+      asks: [{ kind: 'place', id: powerPlant.id, template: powerPlant.template }],
       guarantee: {},
       population: { ...holdout.population, roaming: [] },
-      // Half a side from the door always resolves and leaves room for the wave to walk in.
+      // Half the square's side from the door: always resolvable, since a square's farthest corner from any point in it
+      // is farther, and far enough that the wave walks in rather than appearing at the door.
       anchors: [{ ...anchor, id: 'within_hum', minDistance: half, spawnMarginMetres: 2 }],
       // Spend the whole threat so the group is big enough for its path to be the readout.
       waves: {
