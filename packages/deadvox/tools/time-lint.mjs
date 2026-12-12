@@ -410,7 +410,11 @@ export const compareRuntimeTemporalCounts = (observed, baseline) => {
 
 const runtimeSourceFiles = () =>
   SOURCES.flatMap((dir) => walkFiles(dir, (path) => CODE_EXTENSIONS.has(extname(path)))).filter(
-    (path) => path !== join(ENGINE, 'core', 'schema.ts') && path !== join(ENGINE, 'core', 'temporalFields.ts'),
+    // Content modules under src/config run at compile time, not on the game's clocks.
+    (path) =>
+      !path.endsWith('.content.ts') &&
+      path !== join(ENGINE, 'core', 'schema.ts') &&
+      path !== join(ENGINE, 'core', 'temporalFields.ts'),
   );
 
 const runtimeTemporalFindings = () => {

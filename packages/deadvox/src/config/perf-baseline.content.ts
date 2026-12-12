@@ -1,19 +1,24 @@
-local start(starts, id, time) = starts.starts[0] + {
-  id: id,
-  startTimeGameTimeOfDay: time,
-  defaultForSite:: null,
-};
-local playtest = import '../../mods/skelly.deadvox.scenario.playtest/starts.jsonnet';
-local gauntlet = import '../../mods/skelly.deadvox.scenario.gauntlet.start/starts.jsonnet';
-local stairs = import '../../mods/skelly.deadvox.scenario.stairs/starts.jsonnet';
-{
+import { day, notSiteDefault } from '../../../../tools/content/lib/start-kit.ts';
+import gauntlet from '../../mods/skelly.deadvox.scenario.gauntlet.start/starts.json' with { type: 'json' };
+import playtest from '../../mods/skelly.deadvox.scenario.playtest/starts.content.ts';
+import stairs from '../../mods/skelly.deadvox.scenario.stairs/starts.content.ts';
+
+function start(source: typeof playtest | typeof gauntlet | typeof stairs, id: string, startTimeGameTimeOfDay: string) {
+  const [row] = source.starts;
+  if (!row) {
+    throw new Error(`No scenario start for ${id}`);
+  }
+  return { ...notSiteDefault(row), id, startTimeGameTimeOfDay };
+}
+
+export default {
   viewport: { width: 1672, height: 832 },
   deviceScaleFactor: 1.5,
   repeats: 3,
   warmFrames: 300,
   sampleFrames: 240,
-  timeoutMs: 240000,
-  queryDrainMs: 30000,
+  timeoutMs: 240_000,
+  queryDrainMs: 30_000,
   modes: ['whole', 'passes'],
   traceCategories: [
     '-*',
@@ -51,7 +56,7 @@ local stairs = import '../../mods/skelly.deadvox.scenario.stairs/starts.jsonnet'
     },
     {
       id: 'gauntlet-horde',
-      start: start(gauntlet, 'perf_baseline_gauntlet_noon_start', '12:00'),
+      start: start(gauntlet, 'perf_baseline_gauntlet_noon_start', day.noonGameTimeOfDay),
       hash: { debug: true, seed: 73, radius: 96 },
       driver: 'orbit',
       spawnCount: 40,
@@ -62,11 +67,11 @@ local stairs = import '../../mods/skelly.deadvox.scenario.stairs/starts.jsonnet'
     },
     {
       id: 'interior',
-      start: start(stairs, 'perf_baseline_interior_start', '12:00'),
+      start: start(stairs, 'perf_baseline_interior_start', day.noonGameTimeOfDay),
       hash: { debug: true, seed: 1, radius: 32, cam: [56, 21.5, 57.5, -90, 0, 0] },
       driver: 'orbit',
       yawAmplitudeDegrees: 35,
       yawCycles: 1,
     },
   ],
-}
+};

@@ -60,10 +60,13 @@
         // The golden recorder runs only in a checkout of the reader the golden was recorded from.
         "test/record-motion-golden.{mjs,config.mjs}",
         // The content compile loads each TypeScript content module by path; see `tools/jsonnet/compile.mjs`, `contentSources`.
-        "mods/**/*.content.ts"
+        "mods/**/*.content.ts",
+        "src/config/**/*.content.ts"
       ],
       "project": [
         "src/**/*.{js,mjs,ts,tsx}!",
+        // The game reads compiled JSON, not the content modules that write it.
+        "!src/config/**/*.content.ts!",
         // The content validator CLI runs in CI and deploy checks, never in the game.
         "!src/cli/**!",
         // Node CPU benches and their world run from npm scripts, never in the game.
