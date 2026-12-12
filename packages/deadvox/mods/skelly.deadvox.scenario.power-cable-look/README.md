@@ -2,7 +2,7 @@
 read_if:
   - you're checking how a moved powered piece joins the grid it is set down in
   - you review laying, connecting or taking up a power cable
-  - you're checking how a floodlight built in play joins the grid
+  - you stage or check how a floodlight built in play joins the grid
 ---
 
 # Power cable look
@@ -10,7 +10,7 @@ read_if:
 Start with `/?start-mod=skelly.deadvox.scenario.power-cable-look#{debug:true}`.
 
 At night the pad runs a plant module and two lamps; a shed a few metres east has a lamp and no source, and a far
-shed lies beyond the cable's reach from both; see `starts.jsonnet`. The player holds a power cable, and inputs for two
+shed lies beyond the cable's reach from both; see `starts.content.ts`. The player holds a power cable, and inputs for two
 floodlights and a wrench lie on the pad's open floor, with a filler pile at its east end. The rules are in
 `docs/electricity.md`, "Wiring", and `docs/electricity.md`, "Cable".
 

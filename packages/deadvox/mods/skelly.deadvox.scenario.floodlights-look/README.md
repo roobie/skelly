@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you're checking by eye how a floodlight looks and lights its ground at night
+  - you stage or check by eye how a floodlight looks and lights its ground at night
   - you're checking that a lit floodlight draws a group from far and an unpowered one draws none
 ---
 
@@ -10,7 +10,7 @@ Start with `/?start-mod=skelly.deadvox.scenario.floodlights-look#{debug:true}`.
 
 At night, two floodlights face a calm group to the south, at the same distance from both. The western one shares a
 grid with a running generator, so it is lit; the eastern one has no source on its grid. The generator's shed stands
-north, beyond where the group hears its hum, so only the light draws the group. See `starts.jsonnet`.
+north, beyond where the group hears its hum, so only the light draws the group. See `starts.content.ts`.
 
 1. **Look.** The lit floodlight reads as a work light on a stand, its lens toward the group, and lights the ground
    around it. The dark one is the same piece, unlit.
