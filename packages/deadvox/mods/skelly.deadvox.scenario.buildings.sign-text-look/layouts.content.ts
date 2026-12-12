@@ -5,7 +5,7 @@ import * as laboratory from '../skelly.deadvox.work-sites/laboratory.ts';
 import * as medical from '../skelly.deadvox.work-sites/medical.ts';
 import * as military from '../skelly.deadvox.work-sites/military.ts';
 import type { Site } from '../skelly.deadvox.work-sites/site-kit.ts';
-import { noticeWall, width } from './templates.content.ts';
+import { noticeWall } from './templates.content.ts';
 
 type Size = [number, number, number];
 
@@ -38,7 +38,7 @@ const buildings = street.map((site) => {
 });
 // The wall of maps and notices closes the street, its face in line with the fronts.
 buildings.push({ template: noticeWall.id, position: [x, ground, 0], rotation: 0 });
-x += metres(width);
+x += metres((noticeWall.size as Size)[0]);
 
 export default {
   layouts: [

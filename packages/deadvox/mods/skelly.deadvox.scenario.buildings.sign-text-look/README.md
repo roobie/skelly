@@ -8,12 +8,10 @@ read_if:
 
 Open `/?start-mod=skelly.deadvox.scenario.buildings.sign-text-look#{debug:true}`.
 
-One street of signed work sites at noon, empty. The start is on the road a few metres out
-from the first front, looking along the fronts: the nearest signs carry short titles, and the
-far end of the street the longest ones, which wrap. Past them a bare wall closes the street, with the
-other wall-mounted readables that letter their titles hung at eye height on its street face: the
-workshop wall map, the sampling station notice and the duty notice. See `layouts.content.ts` and
-`templates.content.ts`.
+One street of signed work sites at noon, empty, with short titles near the start and long ones
+at the far end; see `layouts.content.ts`. A wall at the street's end carries the other
+wall-mounted readables that letter their titles, so maps and notices are judged beside the signs;
+see `templates.content.ts`, `noticeWall`.
 
 Judge, from the start and then walking the road:
 
