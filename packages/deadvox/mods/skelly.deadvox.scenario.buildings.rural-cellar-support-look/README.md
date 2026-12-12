@@ -1,13 +1,14 @@
 ---
 read_if:
   - you inspect the rural cellar support frame or its walking clearance
+  - you change the rural cellar support look's start or lighting
 ---
 
 # Rural cellar support look
 
 This fixture makes the cellar frame inspectable without travelling to a house or
-finding a light. See `layouts.jsonnet`, `ruralCellarSupportLook`, and `starts.jsonnet`,
-`ruralcellarsupportlook`.
+finding a light. See `layouts.jsonnet`, `ruralCellarSupportLook`, and `starts.content.ts`,
+`buildingLookStarts`.
 
 ## Check by eye and by play
 
