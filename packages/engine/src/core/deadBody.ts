@@ -75,9 +75,6 @@ export const restoreDeadBody = (registry: Registry, state: DeadBodyState): DeadB
     ) {
       throw new Error('Invalid dead body appearance');
     }
-    if (Object.keys(state.worn).length > 0 && type.model !== 'humanoid') {
-      throw new Error('Invalid dead body wear');
-    }
   } else if (
     !registry.figures.has(state.look.figure) ||
     registry.furniture.get(state.look.type)?.corpse?.figure !== state.look.figure

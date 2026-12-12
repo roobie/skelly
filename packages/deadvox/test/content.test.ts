@@ -197,6 +197,14 @@ describe('content-owned item and world policies', () => {
     expect(safeParse(ContentFileSchema, { siteGeneration: [world] }).success).toBe(false);
   });
 
+  it('requires an explicit set of actor wear slots, even for a body with none', () => {
+    const { wearSlots: _slots, ...actor } = [...baseRegistry.actors.values()][0]!;
+    expect(safeParse(ContentFileSchema, { actors: [{ ...actor, wearSlots: [] }] }).success).toBe(true);
+    expect(safeParse(ContentFileSchema, { actors: [actor] }).success).toBe(false);
+    const repeated = { ...actor, wearSlots: ['fixture_slot', 'fixture_slot'] };
+    expect(safeParse(ContentFileSchema, { actors: [repeated] }).success).toBe(false);
+  });
+
   it('requires a positive finite takeoff speed on each zombie type', () => {
     const actor = [...baseRegistry.actors.values()][0]!;
     expect(safeParse(ContentFileSchema, { actors: [actor] }).success).toBe(true);
@@ -2922,6 +2930,7 @@ describe('content references', () => {
     };
     const actor = structuredClone(baseRegistry.actors.get('shambler')!);
     actor.id = 'fixture_military_looter';
+    actor.wearSlots = [];
     actor.footstepSound = undefined;
     actor.capability = undefined;
     actor.severedItems = {};
@@ -3027,6 +3036,7 @@ describe('content references', () => {
             name: 'Clerk',
             cause: 'a clerk',
             model: 'humanoid',
+            wearSlots: ['fixture_missing_slot'],
             figureSeeds: [1],
             spawnWeight: 1,
             canJumpObstacles: true,
@@ -3158,6 +3168,7 @@ describe('content references', () => {
     expect(paths(buildRegistry([referenceDependencies, mod]).issues).sort(compareCodeUnits)).toEqual([
       'actors[0].downed.dismember.quality',
       'actors[0].loot',
+      'actors[0].wearSlots[0]',
       'furniture[1].door.methods.pry.strikeSound',
       'furniture[1].material',
       'items[0].consumableSlot.accepts[0]',
@@ -3175,6 +3186,7 @@ const templateShambler = {
       ),
     ).filter(([key]) => !['loot', 'severedItems', 'footstepSound', 'capability'].includes(key)),
   ),
+  wearSlots: [],
 };
 const templateShamblerSoundIds = new Set(
   Object.values((templateShambler as { sounds?: Record<string, string> }).sounds ?? {}),
