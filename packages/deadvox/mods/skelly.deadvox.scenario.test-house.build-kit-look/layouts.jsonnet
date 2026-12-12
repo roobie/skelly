@@ -1,4 +1,5 @@
 local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet').layouts[0];
+// Every piece stands already built, so a reviewer looks at, opens, refuses and takes it apart without building it.
 local air = '..........';
 local wall = {
   low: 'p...DDpppp',

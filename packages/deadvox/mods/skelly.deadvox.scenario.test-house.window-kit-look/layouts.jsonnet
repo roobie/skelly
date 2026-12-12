@@ -1,5 +1,6 @@
 local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet').layouts[0];
-// The curtain hangs behind the glass, so reviewers need a way into the room to open it.
+// At night the lamp shows through the bare glass and through the curtain once it is opened, while boards and panel
+// stay dark. The curtain hangs behind its glass, so it is aimed at and worked from the room, entered by its south door.
 local air = '.................';
 local wall = 'ppppppppppppppppp';
 local windows = 'pGGGpWWWpPPPpTTTp';
