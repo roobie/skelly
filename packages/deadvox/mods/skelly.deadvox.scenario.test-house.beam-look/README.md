@@ -4,7 +4,7 @@ read_if:
   - you're comparing beam placement at the showroom's lower and upper gaps
   - you're checking a long beam over a void or placing furniture from one reachable corner
   - you're reviewing steel clear-span collapse or its automatic fixture trigger
-  - you change the beam look's stock or start-kit landing
+  - you change the beam look's start, its stock or its start-kit landing
 ---
 
 # Beam placement look
@@ -13,7 +13,7 @@ Open `/?start-mod=skelly.deadvox.scenario.test-house.beam-look#{debug:true}`.
 The look avoids stock-gathering setup so the review can concentrate on placement. Reachable
 stockpile bags hold the supplies without overflowing loose piles or using bay cells needed for
 refusal checks. Nearby container contents remain crafting sources without first gathering them.
-See `starts.jsonnet`, `starts`, and `packages/engine/src/core/reach.ts`, `reach`.
+See `starts.content.ts`, `starts`, and `packages/engine/src/core/reach.ts`, `reach`.
 
 ## Showroom comparison
 
@@ -54,7 +54,7 @@ End walls and ledges can remain because they have their own support. Stay outsid
 falling area. Cutting an intact member checks the ordinary support-loss cascade; reloading
 repeats the comparison without asking the tester to prepare a cut or wait for a burn.
 
-`starts.jsonnet`, `supportLoss`, queues the support owner below the oversized member without
+`starts.content.ts`, `supportLoss`, queues the support owner below the oversized member without
 removing a bearing. `layouts.jsonnet`, `templates`, owns the comparison geometry. The
 material assumptions belong in
 `packages/mods/skelly.natural-world/beam-calibration.libsonnet`; never tune a material limit

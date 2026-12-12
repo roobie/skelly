@@ -1,13 +1,13 @@
 ---
 read_if:
-  - you review content-defined wear-slot inventory layout or self-view masking
+  - you stage or review content-defined wear-slot inventory layout or self-view masking
 ---
 
 # Wear-slot look
 
 Open `/?start-mod=skelly.deadvox.scenario.test-house.wear-slots-look#{debug:true}`.
 The fixture equips its own slots at the test house in daylight, so no inventory
-setup or waiting is needed. See `starts.jsonnet`, `starts`, and
+setup or waiting is needed. See `starts.content.ts`, `starts`, and
 `wear-slots.jsonnet`, `wearSlots` and `items`.
 
 At a narrow window, open inventory and click each fixture garment and the item

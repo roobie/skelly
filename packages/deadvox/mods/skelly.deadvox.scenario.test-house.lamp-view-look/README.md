@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you review item-lamp view culling, doorway spill, glass visibility or a returning lamp's shadow
+  - you stage or review item-lamp view culling, doorway spill, glass visibility or a returning lamp's shadow
 ---
 
 # Lamp view look
@@ -17,6 +17,6 @@ A selected closed-room lamp must contribute to culled lamps, not drawn maps; a v
 a settled dropped map need not draw again until a caster changes. Turning back must refresh it before
 showing its shadow. Walk around the closed room: its exterior must not glow from the lamp inside.
 
-The authored scene lives in `templates.jsonnet`, `room` and `spill`, and the lit sources in `starts.jsonnet`, `kit`.
+The authored scene lives in `templates.jsonnet`, `room` and `spill`, and the lit sources in `starts.content.ts`, `kit`.
 The counters come from `packages/presentation/src/render/shadows.ts`, `Shadows.itemStats`;
 `drawn` counts maps refreshed in that frame, not lamps whose cached maps are still in use.

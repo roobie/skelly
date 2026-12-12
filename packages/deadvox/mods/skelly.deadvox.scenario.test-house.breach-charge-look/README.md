@@ -1,14 +1,14 @@
 ---
 read_if:
   - you review breach-charge placement, support motion, recovery, release or blast behaviour
-  - you change the breach-charge look fixture or its timed checks
+  - you change the breach-charge look start or its timed checks
 ---
 
 # Breach charge look
 
 Open the [fixture](/?start-mod=skelly.deadvox.scenario.test-house.breach-charge-look#{debug:true}) and start a new world. The fixture exists to make the check immediate: a charge is held, spares and the destruction tool are in the worn bag, skills are at their top level, and the bays have a clear walking approach. There is no console setup.
 
-The fixture's short-fuse variant is for blast checks without waiting. Its save-check variant leaves time to save and restore a running fuse. Neither changes the production item's timer. See `items.jsonnet` and `starts.jsonnet`.
+The fixture's short-fuse variant is for blast checks without waiting. Its save-check variant leaves time to save and restore a running fuse. Neither changes the production item's timer. See `items.jsonnet` and `starts.content.ts`.
 
 ## Reset and route
 

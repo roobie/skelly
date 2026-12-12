@@ -1,7 +1,7 @@
 ---
 read_if:
   - you review terrain repair or rubble clearing by eye and by play
-  - you change the cell-work fixture
+  - you change the cell-work fixture or its inherited start
 ---
 
 # Cell-work look
@@ -9,7 +9,7 @@ read_if:
 Enable this start mod and choose its start, or open
 `/?start-mod=skelly.deadvox.scenario.test-house.rubble-look#{debug:true}`.
 The start beside the cracked brick and rubble carries the repair kit and supplies,
-knows the repair recipes and has maximum skills; see `starts.jsonnet` and
+knows the repair recipes and has maximum skills; see `starts.content.ts` and
 `layouts.jsonnet`.
 
 ## By-eye checks
