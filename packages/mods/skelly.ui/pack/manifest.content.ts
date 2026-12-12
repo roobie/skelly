@@ -1,5 +1,5 @@
 import { packManifest } from '../../../../tools/content/lib/pack-manifest.ts';
-import assets from '../assets/manifest.json' with { type: 'json' };
+import assets from '../assets/manifest.content.ts';
 
 export default packManifest({
   id: 'skelly.ui',

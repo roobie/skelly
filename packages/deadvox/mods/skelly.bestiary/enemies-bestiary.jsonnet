@@ -16,6 +16,7 @@ local rake = {
   ],
   actors: [shambler + {
     id: 'leaper', name: 'Leaper', cause: 'a leaper', model: 'leaper', figureSeeds: [body.seed],
+    wearSlots: [slot for slot in super.wearSlots if slot != 'hands' && slot != 'legs' && slot != 'feet'],
     authoredOnly: true, bashStrike: 'leaper_bash', attributes: { strength: 75 },
     capability:: null, loot:: null, stagger:: null,
     severedItems: null,

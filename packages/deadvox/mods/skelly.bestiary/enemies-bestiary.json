@@ -366,7 +366,8 @@
         "crawlMetresPerSimSecond": 0.59999999999999998,
         "wanderMetresPerSimSecond": 0.57999999999999996
       },
-      "stepLength": 0.94999999999999996
+      "stepLength": 0.94999999999999996,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "back", "waist"]
     }
   ],
   "meleeClasses": [

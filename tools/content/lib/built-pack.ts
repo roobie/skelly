@@ -1,5 +1,5 @@
-// The TypeScript copy of `tools/jsonnet/lib/built-pack.libsonnet`, `consumed`, paired with it while Jsonnet asset
-// manifests still import that library; see `test/content-library-pairs.test.mjs`, `PAIRS`. Why a pack declares only
+// The TypeScript copy of `tools/jsonnet/lib/built-pack.libsonnet`, `consumed`, paired with it while Jsonnet figure
+// and motion sources import that library; see `test/content-library-pairs.test.mjs`, `PAIRS`. Why a pack declares only
 // the released files its content consumes: `docs/jsonnet.md`, "Source boundaries".
 import built from '../../../packages/skelly-assets/built/manifest.json' with { type: 'json' };
 import { sorted, sortedSet } from './order.ts';

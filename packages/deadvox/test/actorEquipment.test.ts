@@ -26,7 +26,6 @@ const wornRefusals = {
   item: /unknown worn item/,
   slot: /unknown wear slot/,
   occupancy: /wrong wear slot/,
-  owner: /Only humanoid actors/,
   allocator: /Next item id/,
 };
 const slot = 'fixture_actor_torso';
@@ -42,6 +41,7 @@ const stock = { ...base.items.get('screwdriver')!, id: 'fixture_actor_tool', siz
 const type = {
   ...base.actors.get('shambler')!,
   id: 'fixture_equipment_actor',
+  wearSlots: [slot],
   regions: { ...base.actors.get('shambler')!.regions, torso: FISTS_MELEE.damage },
   dismember: { chance: 0, headOnKillChance: 0 },
 };
@@ -206,7 +206,7 @@ describe('live actor equipment ownership', () => {
     await expect(encodeFixture(invalid)).rejects.toThrow('Duplicate item id');
   });
 
-  it('rejects missing ownership, unknown item/slot, incompatible slot, invalid kind and an exhausted allocator on load', () => {
+  it('rejects missing ownership, unknown item/slot, incompatible slot and an exhausted allocator on load', () => {
     const { snapshot, id } = fixture();
     const cases: [(s: typeof snapshot) => void, RegExp][] = [
       [
@@ -237,12 +237,6 @@ describe('live actor equipment ownership', () => {
       ],
       [
         (s) => {
-          s.world.actors.actors.find((entry) => entry.id === id)!.actor.type = 'fixture_invalid_kind';
-        },
-        wornRefusals.owner,
-      ],
-      [
-        (s) => {
           s.character.inventory.nextItemUid = s.world.actors.actors
             .find((entry) => entry.id === id)!
             .actor.worn[slot]!.pockets![0]!.find(({ item }) => item.type === food.id)!.item.uid;
@@ -250,13 +244,11 @@ describe('live actor equipment ownership', () => {
         wornRefusals.allocator,
       ],
     ];
-    const invalidKind = { ...type, id: 'fixture_invalid_kind', model: 'fused-mass' as const };
-    const content = { ...registry, actors: new Map(registry.actors).set(invalidKind.id, invalidKind) };
     for (const [change, issue] of cases) {
       const invalid = structuredClone(snapshot);
       change(invalid);
       expect(() =>
-        Inventory.restoreState(content, invalid.character.inventory, undefined, {
+        Inventory.restoreState(registry, invalid.character.inventory, undefined, {
           vehicles: invalid.world.vehicles,
           actors: invalid.world.actors.actors,
         }),

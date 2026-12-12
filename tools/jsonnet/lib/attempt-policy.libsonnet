@@ -1,13 +1,7 @@
-local accounting = {
-  countPaused: false,
-  countHidden: false,
-  compressionThreshold: 1,
-  persistIntervalRealMs: 5000,
-  persistOnInterruption: true,
-  limits: { history: 512, pockets: 128, marks: 128 },
-};
+// The persistent policy is shared with TypeScript layouts, which cannot import a Jsonnet library.
+local persistent = import '../../content/lib/persistent-attempt-policy.json';
 {
-  persistent: accounting + { resumeStored: true, persist: true, exportFormat: 'metrics' },
-  practice: accounting + { resumeStored: true, persist: false, exportFormat: 'metrics' },
-  run: accounting + { resumeStored: false, persist: false, exportFormat: 'attempt' },
+  persistent: persistent,
+  practice: persistent + { persist: false },
+  run: persistent + { resumeStored: false, persist: false, exportFormat: 'attempt' },
 }

@@ -36,7 +36,7 @@ read_if:
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
   - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
-  - you change actor outfits, explicit outfit sources, saved item roots or conserved death ownership
+  - you change actor wear slots, outfit sources, saved item roots or conserved death ownership
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -3612,18 +3612,18 @@ without the heavy-hit response and player knockback, which belong together under
 ### Equipment ownership
 
 An outfit is who the person was, independently of body and behaviour; occupations must
-not multiply body kinds. It is drawn once so a save and a search agree, not rerolled from
-changed recipes at restore. At creation, an explicit spawn mix takes precedence over a
-placed site or lot mix, then an enclosing population area, then the scenario or site default.
-Areas include vertical bounds and may not overlap at their shared priority. Only humanoids
-wear, so admission refuses an explicit mix that could dress a non-humanoid; a place's mix
-passes over a non-humanoid that appears there, which spawns without an outfit, because a
-place cannot know every kind that will appear in it. A horde resolves
-that mix at its creation site, equips all of its members there, and keeps no source after that:
-all members already exist, so a saved source would have no reader. See
-`packages/engine/src/core/populationOutfits.ts`, `populationOutfitMix`,
-`packages/engine/src/core/actorOutfits.ts`, `drawActorOutfit` and `checkActorOutfits`, and
-`packages/engine/src/core/schema/actorOutfits.ts`, `ActorOutfitSchema` and `OutfitMixSchema`.
+not multiply body kinds. A place need not know which bodies will appear there. Each actor
+type limits what it can wear, so one missing slot costs only that item, not the rest of
+its outfit. The limit applies at creation, not restore: changing a body or recipe must
+not take away items already owned. See `packages/engine/src/core/schema/actors.ts`,
+`ActorSchema`, `packages/engine/src/core/wearSlotContent.ts`, `checkWearSlots`, and
+`packages/engine/src/core/actorOutfits.ts`, `drawActorOutfit`.
+
+A more specific outfit source takes priority over its surroundings. Areas must not
+overlap at the same priority because list order should not decide an occupation.
+A horde needs no saved source: its members already own the kit drawn where it formed.
+See `packages/engine/src/core/populationOutfits.ts`, `populationOutfitMix`, and
+`packages/engine/src/core/actorOutfits.ts`, `checkActorOutfits`.
 
 Worn items, their contents and loose carried stock belong to the same item forest as
 player and furniture items. A second outfit inventory or allocator would permit duplicate

@@ -73,6 +73,7 @@ local bite = {
 };
 local shambler = {
   id: 'shambler', name: 'Shambler', cause: 'a shambler', model: 'humanoid', breathes: false,
+  wearSlots: [slot.id for slot in (import 'packages/mods/skelly.body/wear-slots.jsonnet').wearSlots],
   shadowCapsules: capsules.humanoid,
   figureSeeds: figureSeeds, attributes: { strength: 125 }, bashStrike: 'shambler_clobber', canJumpObstacles: true, spawnWeight: 1,
   footstepSound: 'shambler',
@@ -124,6 +125,7 @@ local actors = [
   },
   shambler + {
     id: 'crawler', name: 'Crawler', cause: 'a crawler', figure: 'legless-humanoid', figureSeeds: crawlerFigureSeeds,
+    wearSlots: [slot for slot in super.wearSlots if slot != 'legs' && slot != 'feet'],
     shadowCapsules: capsules.crawler,
     attributes: { strength: 75 }, bashStrike: 'crawler_bash', spawnWeight: 0.08, footstepSound:: null, stagger:: null,
     sounds: { idle: 'crawler_idle', alert: 'crawler_alert', attack: 'crawler_attack', hurt: 'crawler_hurt' },

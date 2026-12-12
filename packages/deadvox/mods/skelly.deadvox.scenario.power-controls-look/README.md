@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you're checking individual appliance switches independently of a grid breaker
+  - you stage or check individual appliance switches independently of a grid breaker
   - you review the plant panel's load gauge or how a consumer shows its supply
 ---
 
@@ -9,7 +9,7 @@ read_if:
 Start with `/?start-mod=skelly.deadvox.scenario.power-controls-look#{debug:true}`.
 
 The pad stands a running plant module, a breaker and its consumers together at night, without threats or a
-restoration; see `starts.jsonnet`. Three load banks together ask more than the module produces, so the look starts
+restoration; see `starts.content.ts`. Three load banks together ask more than the module produces, so the look starts
 overloaded; see `load-bank.jsonnet`.
 
 1. Gauge: the needle on the module's LOAD plate rests on the red overload mark. One load bank is shed: its hint

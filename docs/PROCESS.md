@@ -5,7 +5,7 @@ read_if:
   - you record a maintainer's decision and need to know where it goes
   - you plan refactoring, a maintainability survey or a slice retrospective
   - you apply the standing rules for visual work, playtest discoveries, review causes, test budgets or hosted-CI outages
-  - you prepare a feature for a maintainer look and need its fixture-start and look-link rules
+  - you prepare a feature for a maintainer look or change its TypeScript fixture template or start kit
 ---
 
 # How work gets done in skelly
@@ -116,19 +116,15 @@ Whoever merges ticks by hand what the workflow cannot. Slice 3's checklist is #2
   `packages/deadvox/docs/url-mods.md`, "Start mod". Reason: a look spends the tester's time
   on the check, not on setup or waiting. Anything that saves needs HTTPS (a secure context).
 - **deadvox fixture start mods are built from the start kit.** A new look copies
-  `packages/deadvox/mods/skelly.deadvox.scenario.look-template/starts.jsonnet` and its manifest,
-  building its row on `tools/jsonnet/lib/start-kit.libsonnet`, `fixture`, or on a scenario's own
-  row with `look`, and its dependencies with `dependencies`. Reason: the kit owns what every look
-  would otherwise re-derive (the base gear and the packs that own it, the top skills, staying off
-  another start's site default), so a look states only its site, time and the gear its check
-  needs, and a kit change reaches every fixture. `tools/jsonnet/lib/start-kit.libsonnet`,
-  `withoutInheritedBeans`, keeps inherited canned beans out of fixture kits and test starts;
-  `testStartsFromLayouts` applies it to scenario starts. A start whose check needs beans authors them
-  itself. Reason: a test start carries only what its check uses, and inherited cans fill a pocket that
-  a start's own gear needs.
+  `packages/deadvox/mods/skelly.deadvox.scenario.look-template/starts.content.ts` and its manifest.
+  Use `tools/content/lib/start-kit.ts`, `fixture`, or `look` for a scenario's own row, and
+  `dependencies` for the manifest. The kit keeps base gear and its owners in step across fixtures
+  and lets a look leave the site's default start alone. A test start carries beans only when its
+  check needs them: inherited cans fill a pocket the start's own gear may need. See
+  `tools/content/lib/start-kit.ts`, `withoutInheritedBeans` and `testStartsFromLayouts`.
 - **deadvox debug, review and test starts give every skill its top level.** Each builds on
   the start kit's fixture row, which sets every content skill there; see
-  `tools/jsonnet/lib/start-kit.libsonnet`, `fixture`, and `packages/engine/src/core/startState.ts`,
+  `tools/content/lib/start-kit.ts`, `fixture`, and `packages/engine/src/core/startState.ts`,
   `startSkills`. Reason: low skill adds spread and failure, which hides what the look is
   checking. A start that tests skills opts out in its own row with `allSkills: null`.
 - **A kit row sets how full its item starts with `fill`, on the row of the item that holds the

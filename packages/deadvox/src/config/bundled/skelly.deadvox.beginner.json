@@ -367,7 +367,8 @@
         "crawlMetresPerSimSecond": 0.59999999999999998,
         "wanderMetresPerSimSecond": 0.28999999999999998
       },
-      "stepLength": 0.94999999999999996
+      "stepLength": 0.94999999999999996,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "back", "waist"]
     },
     {
       "abilities": [],
@@ -808,7 +809,8 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.59999999999999998,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
     },
     {
       "abilities": [],
@@ -1249,7 +1251,8 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.59999999999999998,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
     },
     {
       "abilities": [],
@@ -1690,7 +1693,8 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.59999999999999998,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
     },
     {
       "abilities": [],
@@ -2131,7 +2135,8 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.59999999999999998,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
     },
     {
       "abilities": [],
@@ -2572,7 +2577,8 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.59999999999999998,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
     },
     {
       "abilities": [],
@@ -3010,7 +3016,8 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.40000000000000002
       },
-      "stepLength": 0.80000000000000004
+      "stepLength": 0.80000000000000004,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
     },
     {
       "abilities": [],
@@ -3446,7 +3453,8 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.40000000000000002
       },
-      "stepLength": 0.80000000000000004
+      "stepLength": 0.80000000000000004,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
     },
     {
       "abilities": [],
@@ -3842,7 +3850,8 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.17499999999999999
       },
-      "stepLength": 0.45000000000000001
+      "stepLength": 0.45000000000000001,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "back", "waist"]
     },
     {
       "abilities": [],
@@ -4168,7 +4177,8 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.125
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.59999999999999998,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
     },
     {
       "abilities": ["acidSpit"],
@@ -4737,7 +4747,8 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998
+      "stepLength": 0.59999999999999998,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
     }
   ],
   "dependencies": ["skelly.bestiary", "skelly.deadvox.actors"],
