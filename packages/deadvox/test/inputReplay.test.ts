@@ -774,6 +774,7 @@ describe('input replay', () => {
       'cable.pay-out': { kind: 'cable.pay-out', entityUid: 1, itemUid: 2 },
       'cable.connect': { kind: 'cable.connect', entityUid: 1 },
       'cable.take-up': { kind: 'cable.take-up', entityUid: 1, itemUid: 2 },
+      'cable.set': { kind: 'cable.set', entityUid: 1, itemUid: 2, farUid: 3, enabled: true },
       'furniture.turn': { kind: 'furniture.turn' },
       'furniture.tip': { kind: 'furniture.tip' },
       'actor.downed': { kind: 'actor.downed', actorId: 1, way: 'finish-off' },

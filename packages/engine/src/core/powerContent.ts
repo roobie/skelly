@@ -48,7 +48,7 @@ const Efficiency = pipe(Positive, maxValue(1), exact(POWER_UNITS.efficiency));
 const Identity = pipe(string(), nonEmpty());
 const common = { id: Identity, priority: pipe(number(), finite()) };
 /**
- * What a source sounds like while it produces, and how far an actor of hearing 1 hears it; without one it is silent.
+ * What a running device sounds like and how far an actor of hearing 1 hears it; without one it is silent.
  * Its output never scales it (`packages/deadvox/docs/holdout.md`, "Waves and attention").
  */
 const hum = optional(strictObject({ sound: Id, radiusMetres: Positive }));
@@ -83,7 +83,13 @@ export const PowerDeviceSchema = variant('kind', [
     outputWatts: Watts,
     hum,
   }),
-  strictObject({ ...common, kind: literal('consumer'), demandWatts: Watts }),
+  strictObject({
+    ...common,
+    kind: literal('consumer'),
+    demandWatts: Watts,
+    hum,
+    cableControl: optional(literal(true)),
+  }),
   strictObject({ ...common, kind: literal('switch') }),
 ]);
 

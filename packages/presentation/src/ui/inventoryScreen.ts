@@ -594,7 +594,13 @@ const cableTemplate = (
   panel: CablePanel,
   dispatch: (payload: ReplayActionPayload) => void,
 ): TemplateResult => html`<div class="inv-cable" data-cable=${uid}>
-  ${panel.lines.map((line) => html`<div data-cable-line>${line.label} ${cableActionTemplate(line.takeUp, dispatch)}</div>`)}
+  ${panel.lines.map(
+    (line) => html`<div data-cable-line>
+    ${line.label}
+    ${line.remote ? html`${line.remote.status} ${cableActionTemplate(line.remote, dispatch)}` : nothing}
+    ${cableActionTemplate(line.takeUp, dispatch)}
+  </div>`,
+  )}
   ${panel.actions.map((action) => cableActionTemplate(action, dispatch))}
 </div>`;
 
@@ -1377,13 +1383,7 @@ export class InventoryScreen {
   ): string {
     const panel = this.hooks.powerControl?.(entity);
     const cable = cablePanel?.(entity);
-    const cables = cable
-      ? [
-          ...cable.lines.map(({ label, takeUp }) => `${label}:${takeUp.reason ?? ''}`),
-          ...cable.actions.map(({ label, reason }) => `${label}:${reason ?? ''}`),
-        ]
-      : [];
-    return `${panel ? `${panel.label}|${panel.status ?? ''}` : ''}|${cables.join('|')}`;
+    return `${panel ? `${panel.label}|${panel.status ?? ''}` : ''}|${cable ? JSON.stringify(cable) : ''}`;
   }
 
   private cellTargetLost(): boolean {

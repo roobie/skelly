@@ -5,7 +5,7 @@ read_if:
   - you're checking the reasons for electricity priorities, storage losses or restart behaviour
   - you're designing better solar panels and panel damage
   - you're wiring authored building devices into session power or changing player power controls
-  - you're changing how a moved or built powered piece joins a grid, or power cable
+  - you're changing how a moved or built powered piece joins a grid, power cable or remote switching
   - you're changing consumer switches, what a consumer shows of its supply, or the plant load gauge
   - you're deciding which buildings share a power grid, or giving layout buildings a grid key
   - you're gating a source on its housing parts or service job
@@ -227,6 +227,13 @@ The take-up's refusals, a gone cable, one that no longer reaches and no room, sh
 cable action's does. A piece holding a cable cannot be taken apart, and a ruined one drops it whole. See `packages/engine/src/core/blockEntities.ts`,
 `LaidCable`, `packages/engine/src/core/sitePower.ts`, `SitePower.laidCables` and `SitePower.takeUpCable`, and
 `packages/engine/src/core/furnitureMove.ts`, `planRuin`.
+
+The siren is a decoy, so the player must be able to start and stop it without standing where the noise draws
+attention. A consumer that offers cable control can be switched at the opposite end of its direct cable, whichever
+way it was laid. This makes the cable the control line, not a licence to operate every appliance on a shared grid.
+An intact line carries switch intent even in a blackout. Only a supplied consumer sounds, so audio and horde
+hearing stop together on shedding or a power cut and resume if the switch was left on. See
+`packages/engine/src/core/sitePower.ts`, `SitePower.remoteControl` and `SitePower.sounds`.
 
 Cable is worked on the piece's entry on the inventory screen, because the furniture action ring is full, so a
 powered piece in reach is listed there whenever it has cable to show or the player has cable to work on it. See
