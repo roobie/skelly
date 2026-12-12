@@ -19,7 +19,7 @@ declare const radiusOverride: { viewRadiusM?: 32 };
 const unionLook = look(unionRow, radiusOverride);
 const nonDefault = notSiteDefault(fixture(unionRow));
 
-// @ts-expect-error Every fixture shares the base kit, so a port copies it rather than pushing onto it.
+// @ts-expect-error A fixture without its own kit shares the base kit's array, so a port copies it rather than pushing.
 fixture({ id: 'test', site: 'example' }).kit.push({
   id: 'hammer',
   item: 'hammer',
