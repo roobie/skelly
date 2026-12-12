@@ -2089,6 +2089,22 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.tutorial/tutorial.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/templates.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.voice-size/layouts-voice-size.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.voice-size/layouts-voice-size.json"
     },

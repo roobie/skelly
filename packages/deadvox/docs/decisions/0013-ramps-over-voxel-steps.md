@@ -2,6 +2,7 @@
 read_if:
   - you decide what surface a vehicle drives on, or a body walks on, over voxel terrain
   - you author a block type's ramp length or a block that must keep a hard edge
+  - you choose whether a road's grass verge spills its slope onto the paving
   - you add a way to break or place terrain and must say whether it is the player's own work
   - you change how terrain is drawn, collided with, ray cast or picked where it slopes
   - you ask why a car climbs a one-block rise or stops at a plinth
@@ -31,14 +32,24 @@ rock and built edges stand square; which blocks ease is content, see
 `packages/mods/skelly.natural-world/natural-blocks.jsonnet`, `rampLengths`.
 
 - **Which ground a slope lies on.** A slope forms only where the raised block and the
-  ground it covers both have N above 0, and it runs over the smaller N. Otherwise a
-  grass verge one block above a road would lay a grass slope across the asphalt.
+  ground it covers both have N above 0, and the ground takes that raised block's
+  slopes; it runs over the smaller N. Otherwise a grass verge one block above a road
+  would lay a grass slope across the asphalt. A block with an N states whose slopes it
+  takes: any raised block's, or only its own.
 - **A routed road's paving eases along its length.** A routed road climbs the land's
   own rises, so its surface is a paving block with an N, which a car drives up without
-  a stair of hard risers; asphalt in yards, on pads and in templates keeps N 0 and stays
-  square. The cost, by the rule above: a grass verge one block above such paving spills
-  its slope onto the road's edge, as it would not onto square asphalt. See
-  `packages/mods/skelly.manufactured-blocks/manufactured-blocks.jsonnet`, `laidAsphalt`.
+  a stair of hard risers; a kerb, and asphalt in yards, on pads and in templates, keeps
+  N 0 and stands square. Whether a grass verge one block above the paving spills its
+  slope onto the road's edge is the road's look, chosen by the paving its profile lays:
+  laid asphalt takes any slope, so the verge creeps over the road as over a neglected
+  one, and tidy asphalt takes only its own, so its verge edge stands square. Spill is
+  the default paving, and a profile goes tidy by naming tidy asphalt as its surface: the
+  setting is a block because slopes read only blocks, and the road profile is where a
+  road's blocks are chosen. See
+  `packages/mods/skelly.manufactured-blocks/manufactured-blocks.jsonnet`, `laidAsphalt`
+  and `tidyLaidAsphalt`, and
+  `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-roads.libsonnet`,
+  `profiles`.
 - **One height per corner.** Cells of differing N share one height at a shared corner,
   and a corner that touches hard flat ground stays on it, so slopes meet with no crack.
   Where a rise and a drop meet at a corner, no one height fits the three levels, so a
