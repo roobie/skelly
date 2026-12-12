@@ -2366,7 +2366,7 @@ const wearFrameIssues = (
   slots: Registry['wearSlots'] | undefined,
 ): [string, string][] => {
   const issues: [string, string][] = [];
-  if (!slots || body.bodyPlan === 'fused-mass') {
+  if (!slots) {
     return issues;
   }
   for (const slot of type.wearSlots) {

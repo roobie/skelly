@@ -285,6 +285,8 @@ const SeveredItemSchema = strictObject({
   item: Id,
 });
 
+const OutfitBagCount = pipe(Count, minValue(1), maxValue(5));
+
 export const ActorSchema = strictObject({
   id: Id,
   capability: capabilityClaimsField('actors'),
@@ -298,6 +300,12 @@ export const ActorSchema = strictObject({
   wearSlots: pipe(
     array(Id),
     check((slots) => new Set(slots).size === slots.length, 'wear slots must be distinct'),
+  ),
+  outfitBag: optional(
+    pipe(
+      strictObject({ min: OutfitBagCount, max: OutfitBagCount }),
+      check(({ min, max }) => min <= max, 'minimum outfit count must not exceed maximum'),
+    ),
   ),
   /** Bone-space capsule radii; endpoints follow the rig's head and tail through its drawn pose. */
   shadowCapsules: optional(array(strictObject({ bone: pipe(string(), nonEmpty()), radius: Positive })), []),

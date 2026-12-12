@@ -74,6 +74,16 @@ describe('actor outfit admission', () => {
       }),
     ).not.toEqual([]);
   });
+  it('admits only ordered whole outfit bag counts from one to five on slotless types', () => {
+    const issues = (min: number, max: number, wearSlots: string[] = []) =>
+      validateContent({ source: 'fixture', data: { actors: [{ ...type, wearSlots, outfitBag: { min, max } }] } });
+    expect(issues(1, 5)).toEqual([]);
+    expect(issues(0, 1)).not.toEqual([]);
+    expect(issues(1, 6)).not.toEqual([]);
+    expect(issues(2, 1)).not.toEqual([]);
+    expect(issues(1, 2.5)).not.toEqual([]);
+    expect(issues(1, 5, [slot])).not.toEqual([]);
+  });
   it('refuses empty mixes and repeated outfit entries but admits an empty outfit', () => {
     expect(validateContent({ source: 'fixture', data: { actorOutfits: [{ id: empty }] } })).toEqual([]);
     for (const entries of [
@@ -336,10 +346,31 @@ describe('one actor outfit draw', () => {
     expect(actor.worn[trouserSlot]?.type).toBe('jeans');
     expect(world.inventory.locate(actor.worn[slot]!)).toEqual({ kind: 'actorWorn', actorId: id, slot });
   });
-  it('allocates no item for a missing slot and keeps the rest of the kit', () => {
+  it('gives an amalgam complete copies of the local outfit as distinct loose items and wears none', () => {
+    const world = runtime();
+    const id = world.zombies.add(registry.actors.get('amalgam')!, [100, 3, 100], undefined, mix);
+    const actor = world.zombies.store.get(id)!;
+    expect(actor.outfit).toBe(outfit);
+    expect(actor.worn).toEqual({});
+    const copies = actor.carry.filter((item) => item.type === 'jacket').length;
+    expect(copies).toBeGreaterThanOrEqual(1);
+    expect(copies).toBeLessThanOrEqual(5);
+    expect(actor.carry.map((item) => item.type).sort()).toEqual(
+      Array.from({ length: copies }, () => ['jacket', 'jeans', 'bandage'])
+        .flat()
+        .sort(),
+    );
+    const stock = actor.carry.map((item) => item.uid);
+    expect(new Set(stock).size).toBe(stock.length);
+    world.zombies.injureVitals(id, Number.MAX_SAFE_INTEGER);
+    const body = [...world.inventory.deadBodies.values()].find((record) => record.sourceActorId === id)!;
+    expect(body.carry.map((item) => item.uid)).toEqual(stock);
+    expect(actor.carry).toEqual([]);
+  });
+  it.each(['crawler', 'leaper'])('allocates no item for a missing %s slot and keeps the rest of the kit', (kind) => {
     const world = runtime();
     const { next } = world.inventory.factory;
-    const id = world.zombies.add({ ...nonHumanoid, wearSlots: [slot] }, [100, 3, 100], undefined, mix);
+    const id = world.zombies.add(registry.actors.get(kind)!, [100, 3, 100], undefined, mix);
     const actor = world.zombies.store.get(id)!;
     expect(actor.worn[trouserSlot]).toBeUndefined();
     expect(actor.worn[slot]?.type).toBe('jacket');

@@ -179,6 +179,21 @@ describe('actor figure file checks', () => {
     ]);
   });
 
+  it('rejects a headwear frame bound to a missing bone on a fused mass', () => {
+    const registry = baseRegistry();
+    const { outfitBag: _bag, ...mass } = registry.actors.get('amalgam')!;
+    const key = actorFigureKey(mass.id, FUSED_MASS_FIGURE_SEED);
+    const { body, clips } = actorFigure(stackActorFigureFiles(registry), mass, FUSED_MASS_FIGURE_SEED);
+    const slot = registry.wearSlots.get('head')!;
+    const frame = slot.attachmentFrames[0]!;
+    const fit = { ...slot.crowdFit![frame]!, bones: ['fixture_absent'], byPlan: undefined };
+    const wearSlots = new Map(registry.wearSlots).set(slot.id, { ...slot, crowdFit: { [frame]: fit } });
+    const actors = new Map(registry.actors).set(mass.id, { ...mass, wearSlots: [slot.id] });
+    expect(actorFigureFileIssues({ ...registry, actors, wearSlots }, key, body, clips)).toContainEqual(
+      expect.objectContaining({ path: '.body.bones', message: expect.stringContaining(`${slot.id}/${frame}`) }),
+    );
+  });
+
   it("reports a fused mass whose content spawn envelope is not its body's collision box", () => {
     const registry = baseRegistry();
     const amalgam = [...registry.actors.values()].find((actor) => actor.model === 'fused-mass')!;

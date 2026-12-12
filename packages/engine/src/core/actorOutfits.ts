@@ -62,21 +62,32 @@ export const drawActorOutfit = (
   }
   const rng = Rng.stream(seed, `actor-kit:${id}`);
   const point = { ...corpseLootPoint('', id, [0, 0, 0]), required: true };
-  const worn = Object.fromEntries(
-    Object.entries(outfit.worn ?? {})
-      .filter(([slot]) => type.wearSlots.includes(slot))
-      .map(([slot, recipe]) => {
-        const rolled = rollLoot(registry, { ...point, supply: { kind: 'fixed', items: [recipe] } }, rng);
-        if (rolled.length !== 1) {
-          throw new Error(`Outfit ${outfit.id} must materialize one worn item in ${slot}`);
-        }
-        return [slot, inventory.createRolled(rolled[0]!)];
-      }),
-  );
+  const rollGarment = (slot: string, recipe: FixedLootItemDef) => {
+    const rolled = rollLoot(registry, { ...point, supply: { kind: 'fixed', items: [recipe] } }, rng);
+    if (rolled.length !== 1) {
+      throw new Error(`Outfit ${outfit.id} must materialize one worn item in ${slot}`);
+    }
+    return inventory.createRolled(rolled[0]!);
+  };
+  const bag = type.outfitBag;
+  const copies = bag ? rng.int(bag.min, bag.max) : 1;
+  const garments = Object.entries(outfit.worn ?? {}).filter(([slot]) => bag || type.wearSlots.includes(slot));
+  const worn: Actor['worn'] = {};
+  const carry: Actor['carry'] = [];
+  for (let copy = 0; copy < copies; copy++) {
+    for (const [slot, recipe] of garments) {
+      const item = rollGarment(slot, recipe);
+      if (bag) {
+        carry.push(item);
+      } else {
+        worn[slot] = item;
+      }
+    }
+    for (const rolled of rollLoot(registry, { ...point, supply: outfit.carried ?? { kind: 'empty' } }, rng)) {
+      carry.push(inventory.createRolled(rolled));
+    }
+  }
   validateWornState(registry, worn);
-  const carry = rollLoot(registry, { ...point, supply: outfit.carried ?? { kind: 'empty' } }, rng).map((rolled) =>
-    inventory.createRolled(rolled),
-  );
   return { outfit: outfit.id, worn, carry };
 };
 
