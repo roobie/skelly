@@ -5,7 +5,7 @@ read_if:
   - you're changing Holdout's wave pacing, its wave roster or where waves arrive
   - you're changing group-level light sensing or source habituation
   - you're changing whether a found generator starts running, or which authored generator runs from arrival
-  - you're changing the floodlight, how far it draws waves or where the home compound mounts it
+  - you're changing how the siren or floodlight draws waves, or where the home compound mounts a light
   - you're authoring Holdout PoIs, balancing small discoveries against compounds or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
   - you're changing the start's parked 4x4, its fuel or its wear
@@ -355,9 +355,10 @@ worthwhile.
 **PROVISIONAL (#2279).** Six powered consumers serve the home, in this order: floodlights,
 a siren decoy, an electric fence, powered workshop machines, a fridge and turrets. Each is
 one the player can obtain in play and run from the plant, so restoring the plant changes
-how the player defends and lives. Floodlights and fridges already are: the compound has a
-floodlight, and a found fridge moved into the compound runs on its grid; see `holdout.md`,
-"Home compound". The other four are to build.
+how the player defends and lives. The compound has a floodlight, the player can build a
+siren, and a found fridge moved into the compound runs on its grid; see `holdout.md`,
+"Home compound", and `packages/mods/skelly.electric-power/siren.content.ts`, `build_siren`.
+The fence, workshop machines and turrets remain to build.
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.
@@ -596,6 +597,11 @@ another; authoring it on the module is the honest model with one value. A runnin
 generator hums the same way, so power away from the plant costs noise too; see
 `docs/electricity.md`, "Wiring", and
 `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
+
+The siren draws attention away from home by sounding where it stands. It sounds continuously while switched on
+and supplied, so the player chooses when to draw a group and when to let it lose interest. It uses ordinary
+hearing, not a command to abandon a chase or forget a destination. Brief interruptions do not make a familiar
+sound fresh again. A cable lets the player time the lure from home; see `docs/electricity.md`, "Cable".
 
 A found generator starts off. Restoring power costs noise, so the noise is always the player's choice: a generator
 running from arrival would draw attention and burn fuel before the player chose either. A fixture that needs one

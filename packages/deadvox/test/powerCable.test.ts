@@ -3,6 +3,7 @@ import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { exactUnits, POWER_UNITS } from '@skelly/engine/internal/core/powerContent.ts';
 import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
+import { applyReplayActionPayload, type ReplayCommandOwners } from '@skelly/engine/internal/game/replayCommands.ts';
 import { claimed } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
@@ -28,6 +29,7 @@ const builtType = (recipe: string) => {
   return result.entity;
 };
 const FLOODLIGHT = 'build_floodlight';
+const SIREN = 'build_siren';
 /** The first admitted powered furniture type whose definition passes `test`. */
 const poweredType = (test: (id: string, power: NonNullable<FurnitureDef['power']>) => boolean) =>
   [...base.furniture.values()].find(({ id, power }) => power && test(id, power))!.id;
@@ -93,11 +95,11 @@ const registry = {
 };
 
 /**
- * A builder's start: the given recipes, the skill the floodlight's asks, and inputs for as many of its builds and every
+ * A builder's start: the given recipes, the skill the first asks, and inputs for as many of its builds and every
  * quality's tool at the feet, so a build runs the way a player starts it.
  */
 const builderOf = (recipes: readonly string[], builds: number) => {
-  const recipe = base.recipes.get(FLOODLIGHT)!;
+  const recipe = base.recipes.get(recipes[0]!)!;
   const feet: Vec3 = [5, 1, 5];
   const tools = Object.keys(recipe.qualities).map(
     (quality) => [...base.items.values()].find((def) => (def.tool?.qualities[quality] ?? 0) > 0)!.id,
@@ -167,6 +169,7 @@ const fixture = (
     supplySourcesIn: () => [[0, 0] as const],
     actorsIn: () => [],
   };
+  let walkingHome = false;
   const session = createSession({
     registry: { ...registry, dayCycle: BASE_DAY_CYCLE },
     actorFigureFiles: stackActorFigureFiles(registry),
@@ -184,7 +187,7 @@ const fixture = (
     powerDevices: placements,
     controls: {
       active: () => true,
-      intent: () => IDLE,
+      intent: () => (walkingHome ? { ...IDLE, right: -1, walk: true } : IDLE),
       yaw: () => 0,
       pitch: () => 0,
       walking: () => true,
@@ -241,6 +244,13 @@ const fixture = (
   return {
     session,
     power: power!,
+    walkHome: (away: BlockEntity) => {
+      walkingHome = true;
+      for (let frame = 0; frame < 120 && session.inventory.canReachEntity(away); frame++) {
+        session.frame(1 / 60);
+      }
+      walkingHome = false;
+    },
     piece,
     supply,
     move,
@@ -293,6 +303,70 @@ describe('placed consumers and cable', () => {
     ).toBeUndefined();
     expect(f.session.inventory.carriedByUid(cable.uid)).toBe(cable);
     expect(f.supply(shedLamp)).toBe('noSupply');
+  });
+
+  it('works a built siren from home through its cable and preserves switch intent across a blackout and save', async () => {
+    const f = fixture(undefined, builderOf([SIREN], 1));
+    const siren = f.build([7, 1, 4], SIREN);
+    const home = f.piece(generator);
+    const key = f.power.control(siren)!.id;
+    const cable = f.holdCable();
+    arrange(f.session.cableControl({ operation: 'payOut', entityUid: home.uid, itemUid: cable.uid }), 'pay out');
+    arrange(f.session.cableControl({ operation: 'connect', entityUid: siren.uid }), 'connect');
+    f.walkHome(siren);
+    expect(f.session.inventory.canReachEntity(siren)).toBe(false);
+    expect(f.session.powerControl(siren.uid, true)).toBeDefined();
+    expect(f.power.control(siren)?.supply).toBe('off');
+    const panel = () => cablePanels(f.power, f.session.inventory)(home)!.lines[0]!.remote!;
+    const set = panel().payload;
+    const dispatch = (payload: typeof set) =>
+      applyReplayActionPayload(payload, { cable: f.session.cableControl } as ReplayCommandOwners);
+    expect(set).toMatchObject({ kind: 'cable.set', farUid: siren.uid, enabled: true });
+    arrange(f.session.powerControl(home.uid, false), 'stop generator');
+    arrange(dispatch(set), 'set siren during blackout');
+    expect(f.power.control(siren)?.supply).toBe('noSupply');
+    expect(f.power.sounds()).toEqual([]);
+    const supply = claimed(base.ui, 'interface')!.screenText.consumerSupply;
+    expect(panel().status).toBe(supply.noSupply);
+    arrange(f.session.powerControl(home.uid, true), 'restart generator');
+    expect(panel().status).toBe(supply.powered);
+    const sound = f.power.sounds().find((source) => source.key === key);
+    expect(sound).toBeDefined();
+    const decoded = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
+    const restored = fixture(decoded.snapshot);
+    expect(restored.power.sounds()).toContainEqual(sound);
+    arrange(dispatch(panel().payload), 'stop siren');
+    expect(f.supply(plantLamp)).toBe('powered');
+    expect(f.power.sounds()).not.toContainEqual(sound);
+    arrange(f.session.cableControl({ operation: 'takeUp', entityUid: home.uid, itemUid: cable.uid }), 'take up');
+    expect(dispatch(set)).toBeDefined();
+    expect(f.power.control(siren)?.enabled).toBe(false);
+  });
+
+  it('checks both ends and span when switching back along a cable paid out at the siren', () => {
+    const siren = device(builtType(SIREN), shedLamp.pos, 'shed', shed);
+    const f = fixture(
+      undefined,
+      undefined,
+      devices.map((placed) => (placed === shedLamp ? siren : placed)),
+    );
+    f.move(generator, [5, 1, 6]);
+    const { cable, refusal } = f.lay(siren, generator, SHORT_CABLE);
+    arrange(refusal, 'connect short cable');
+    const set = {
+      operation: 'set' as const,
+      itemUid: cable.uid,
+      entityUid: f.piece(generator).uid,
+      farUid: f.piece(siren).uid,
+      enabled: true,
+    };
+    expect(f.session.cableControl({ ...set, farUid: f.piece(plantLamp).uid })).toBeDefined();
+    expect(f.session.cableControl({ ...set, entityUid: f.piece(plantLamp).uid })).toBeDefined();
+    arrange(f.session.cableControl(set), 'switch on from receiving end');
+    expect(f.supply(siren)).toBe('powered');
+    f.move(generator, [4, 1, 6]);
+    expect(f.session.cableControl({ ...set, enabled: false })).toBeDefined();
+    expect(f.supply(siren)).toBe('noSupply');
   });
 
   it('refuses to connect a cable that would not span the gap, leaving it paid out', () => {
@@ -432,17 +506,23 @@ describe('placed consumers and cable', () => {
   });
 
   it("keeps a consumer's wait for full stores through a save", async () => {
-    const placements = [...devices, shedBattery];
+    const siren = device(builtType(SIREN), [6, 1, 4], 'shed', shed);
+    const placements = [...devices, shedBattery, siren];
     const f = fixture(undefined, builder, placements);
     // Built on the sourceless shed grid, the floodlight is shed at once and must wait for full stores to restart.
     const floodlight = f.build([7, 1, 4]);
     arrange(f.session.powerControl(floodlight.uid, false), 'switch the floodlight off');
+    arrange(f.session.powerControl(f.piece(siren).uid, true), 'request the siren without power');
+    arrange(f.session.powerControl(f.piece(siren).uid, false), 'switch the siren off');
     arrange(f.session.powerControl(f.piece(shedLamp).uid, false), 'switch the shed lamp off');
     f.lay(generator, shedLamp);
     f.session.sim.scheduler.advance(5);
     arrange(f.session.powerControl(f.piece(generator).uid, false), 'switch the generator off');
     arrange(f.session.powerControl(floodlight.uid, true), 'switch the floodlight on');
-    // The shed's store holds some energy but is not full, so the floodlight still waits.
+    arrange(f.session.powerControl(f.piece(siren).uid, true), 'switch the siren on');
+    // The shed's store holds some energy but is not full, so both consumers still wait.
+    expect(f.supply(siren)).toBe('overloaded');
+    expect(f.power.sounds()).toEqual([]);
     expect(f.power.control(floodlight)?.supply).toBe('overloaded');
     const decoded = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
     const restored = fixture(decoded.snapshot, undefined, placements);

@@ -27,6 +27,10 @@
     },
     {
       "kind": "content",
+      "path": "siren.json"
+    },
+    {
+      "kind": "content",
       "path": "thermal-plant.json"
     },
     {

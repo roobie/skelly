@@ -9,6 +9,7 @@ export default packManifest({
     'electric-power-furniture',
     'electric-power-sounds',
     'power',
+    'siren',
     'thermal-plant',
     'models-electric-power',
   ],
