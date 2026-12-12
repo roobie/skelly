@@ -3976,8 +3976,9 @@ export const createSession = (options: SessionOptions) => {
       return magazines;
     },
     facePlacement: createFacePlacement(inventory, () => sim.body.actionRefusal),
+    /** Pulls a placed charge's pin where it sits, lighting its fuse at once. */
     placedPin: createPlacedPin({ inventory, fuses, actionRefusal: () => sim.body.actionRefusal, lit: fuseLit }),
-    /** Explosives' pins and burning fuses; a pin is pulled here, and the fuse lights once the item leaves the hand. */
+    /** Explosives' pins and burning fuses: a pin pulled in hand lights its fuse once the item leaves the hand. */
     fuses,
     get aim() {
       return aim;
