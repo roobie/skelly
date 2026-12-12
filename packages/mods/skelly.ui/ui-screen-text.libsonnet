@@ -143,7 +143,7 @@
     boardUp: 'Board up',
     cut: 'Cut',
   },
-  actionMenu: { treat: 'Treat', back: 'Back' },
+  actionMenu: { treat: 'Treat', back: 'Back', wield: 'Wield', pullPin: 'Pull pin' },
   emote: { gun: 'Gun', 'press-check': 'Press-check', 'shut-cover': 'Shut cover' },
   crafting: {
     heading: 'Crafting',

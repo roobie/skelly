@@ -60,7 +60,8 @@ const aimAtPoint = async (page, point) => {
 };
 
 /**
- * Extends the interaction flow with real held-menu placement, destination refusal, ordinary recovery and a live fuse.
+ * Extends the interaction flow with real held-menu placement, destination refusal, ordinary recovery and a fuse lit
+ * by pulling the pin where the charge sits.
  * @param {Browser} browser
  * @param {number} port
  * @param {BrowserStageMode | undefined} renderOverride
@@ -188,33 +189,34 @@ export const verifyBreachCharge = async (browser, port, renderOverride) => {
       throw new Error('The crate placement did not record its supporting face');
     }
     assert.equal(planted.anchor.uid, fixture.crateUid);
-    await aimAtPoint(page, planted.point);
-    await page.waitForFunction((uid) => {
-      const target = globalThis.primaryActionTest.interactionTargetAt();
-      return target?.kind === 'item' && target.item.uid === uid;
-    }, fixture.uid);
-    const release = await holdAction(page, 'world.interact');
-    try {
+    /** Aims at the placed charge until the interaction pick reaches it. */
+    const aimAtPlaced = async () => {
+      await aimAtPoint(page, /** @type {Vec3} */ (planted.point));
       await page.waitForFunction((uid) => {
-        const { inventory } = globalThis.primaryActionTest;
-        const item = inventory.itemByUid(uid);
-        return item && inventory.locate(item)?.kind === 'hand';
+        const target = globalThis.primaryActionTest.interactionTargetAt();
+        return target?.kind === 'item' && target.item.uid === uid;
       }, fixture.uid);
-    } finally {
-      await release();
-    }
-    await page.waitForFunction(() => !globalThis.primaryActionTest.queue.busy);
-    // The item's ordinary use pulls its pin; releasing it through Place lights the existing fuse owner.
-    await page.mouse.click(640, 450);
+    };
+    await aimAtPlaced();
+    // An inert placed charge's hold offers Wield beside Pull pin.
+    await chooseHeldAction(page, 'wield', 'world.interact');
     await page.waitForFunction((uid) => {
-      const r = globalThis.primaryActionTest;
-      const item = r.inventory.itemByUid(uid);
-      return item && r.session.fuses.state(item) === 'pulled';
+      const { inventory } = globalThis.primaryActionTest;
+      const item = inventory.itemByUid(uid);
+      return item && inventory.locate(item)?.kind === 'hand';
     }, fixture.uid);
+    await page.waitForFunction(() => !globalThis.primaryActionTest.queue.busy);
     await chooseHeldAction(page, 'place');
     await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'picking');
     await aimAtPoint(page, /** @type {Vec3} */ (fixture.point));
     await tapAction(page, 'world.interact');
+    await page.waitForFunction(
+      (uid) => globalThis.primaryActionTest.inventory.mounted.some(({ item }) => item.uid === uid),
+      fixture.uid,
+    );
+    // Pulling the pin where the charge sits lights its fuse there.
+    await aimAtPlaced();
+    await chooseHeldAction(page, 'pull-pin', 'world.interact');
     await page.waitForFunction((uid) => {
       const r = globalThis.primaryActionTest;
       const mount = r.inventory.mounted.find(({ item }) => item.uid === uid);
@@ -225,12 +227,20 @@ export const verifyBreachCharge = async (browser, port, renderOverride) => {
       if (!recorder) {
         throw new Error('The placement flow is not recording input');
       }
-      return recorder
-        .copyInputs()
-        .actions.flatMap(({ payload }) => (payload?.kind === 'item.place' && payload.itemUid === uid ? [payload] : []));
+      const payloads = recorder.copyInputs().actions.flatMap(({ payload }) => (payload ? [payload] : []));
+      return {
+        places: payloads.filter((payload) => payload.kind === 'item.place' && payload.itemUid === uid),
+        pins: payloads.filter((payload) => payload.kind === 'item.pin' && payload.itemUid === uid).length,
+      };
     }, fixture.uid);
-    assert.equal(recorded.length, 2, 'only the two admitted placements record item.place');
-    assert(recorded.every(({ anchor }) => anchor.kind === 'piece' && anchor.uid === fixture.crateUid));
+    assert.equal(recorded.places.length, 2, 'only the two admitted placements record item.place');
+    assert(
+      recorded.places.every(
+        (payload) =>
+          payload.kind === 'item.place' && payload.anchor.kind === 'piece' && payload.anchor.uid === fixture.crateUid,
+      ),
+    );
+    assert.equal(recorded.pins, 1, 'the pin pulled in place records item.pin');
     await waitForSimulation(
       page,
       ({ uid }) => {

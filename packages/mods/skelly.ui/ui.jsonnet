@@ -42,6 +42,7 @@ local core = import 'ui-core-text.libsonnet';
         cell: { cut: 45, repair: 90, take_apart: 270 },
         body: { 'finish-off': 90, dismember: 270 },
         vehicle: { get_in: 0 },
+        item: { wield: 0, 'pull-pin': 180 },
         held: { own: 0, sharpen: 45, 'open-can': 90, 'magazine:strip': 135, 'consumable:unload': 180, 'continue-work': 225, treat: 270, place: 315 },
         emote: { gun: 0 },
         gun: { 'press-check': 0, 'shut-cover': 90 },

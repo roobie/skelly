@@ -26,6 +26,7 @@ export type ReplayActionPayload =
   | { kind: 'inventory.activate'; itemUid: number }
   | { kind: 'hand.action'; itemUid: number; actionId: string }
   | { kind: 'item.place'; itemUid: number; anchor: FaceAnchor }
+  | { kind: 'item.pin'; itemUid: number }
   | { kind: 'inventory.wield-or-pocket'; itemUid: number; feet: [number, number, number] }
   | { kind: 'item.pickup'; itemUid: number; mode: 'pocket' | 'wield'; feet: [number, number, number] }
   | { kind: 'furniture.interact'; entityUid: number; alternatives?: true; part?: 'curtain' }
@@ -120,6 +121,7 @@ const PAYLOAD_KINDS = [
   'inventory.activate',
   'hand.action',
   'item.place',
+  'item.pin',
   'inventory.wield-or-pocket',
   'item.pickup',
   'furniture.interact',
@@ -500,6 +502,7 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
       return isUid(payload.itemUid) && isTriple(payload.feet);
     case 'inventory.activate':
     case 'inventory.inspect':
+    case 'item.pin':
       return isUid(payload.itemUid);
     case 'item.place':
       return isFacePlacementPayload(payload);
@@ -607,6 +610,8 @@ export interface ReplayCommandOwners {
   /** Runs the held item's action `actionId` once, as the action menu or a tap chose it. */
   handAction?: (itemUid: number, actionId: string) => string | undefined;
   placeFace?: (itemUid: number, anchor: FaceAnchor) => string | undefined;
+  /** Pulls the pin of a charge where it sits on its support. */
+  pullPlacedPin?: (itemUid: number) => string | undefined;
   wieldOrPocket?: (itemUid: number, feet: [number, number, number]) => string | undefined;
   charger?: (entityUid: number, operation: 'start' | 'stop') => string | undefined;
   power?: (entityUid: number, enabled: boolean) => string | undefined;
@@ -741,6 +746,8 @@ export const applyReplayActionPayload = (
       return owners.handAction?.(payload.itemUid, payload.actionId);
     case 'item.place':
       return owners.placeFace?.(payload.itemUid, payload.anchor);
+    case 'item.pin':
+      return owners.pullPlacedPin?.(payload.itemUid);
     case 'inventory.inspect':
       owners.inspect?.(payload.itemUid);
       return undefined;
