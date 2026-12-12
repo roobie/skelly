@@ -15,10 +15,6 @@ local wall = {
 };
 local player = { position: [2, 21, 12], bearing: 90 };
 {
-  dependencies: kit.dependencies([
-    'skelly.deadvox.actors', 'skelly.deadvox.scenario.test-house', 'skelly.deadvox.scenario.with-magic',
-    'skelly.manufactured-blocks',
-  ]),
   ranged: [
     { type: 'brute_shambler', position: [12, 21, 9], chance: 1 },
     { type: 'brute_shambler', position: [12, 21, 12], chance: 1 },

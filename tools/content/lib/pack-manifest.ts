@@ -1,5 +1,3 @@
-// The TypeScript copy of `tools/jsonnet/lib/pack-manifest.libsonnet`, paired with it while Jsonnet pack manifests still
-// import that library; see `test/content-library-pairs.test.mjs`, `PAIRS`.
 import type { Source } from './built-pack.ts';
 import { sortedSet } from './order.ts';
 

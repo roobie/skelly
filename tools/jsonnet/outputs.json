@@ -65,7 +65,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.buildings/aftermath-tags.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.buildings/assets/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.buildings/assets/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.buildings/assets/manifest.json"
     },
     {
@@ -857,7 +857,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/content.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/pack/manifest.json"
     },
     {
@@ -1469,7 +1469,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-look/content.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-look/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-look/pack/manifest.json"
     },
     {
@@ -1477,7 +1477,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-worn-look/content.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-worn-look/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-worn-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-worn-look/pack/manifest.json"
     },
     {
@@ -1789,7 +1789,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.outfit-look/outfits.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.outfit-look/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.outfit-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.outfit-look/pack/manifest.json"
     },
     {
@@ -1985,7 +1985,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.strut-look/starts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.support-buried-look/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.support-buried-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.support-buried-look/pack/manifest.json"
     },
     {
@@ -2193,7 +2193,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.with-magic.missile-high/missile-look.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.with-magic.missile-high/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.with-magic.missile-high/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.with-magic.missile-high/pack/manifest.json"
     },
     {
@@ -2201,7 +2201,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.with-magic.missile-low/missile-look.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.with-magic.missile-low/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.with-magic.missile-low/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.with-magic.missile-low/pack/manifest.json"
     },
     {
@@ -2209,7 +2209,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.with-magic.missile-point-blank/missile-look.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.with-magic.missile-point-blank/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.with-magic.missile-point-blank/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.with-magic.missile-point-blank/pack/manifest.json"
     },
     {
@@ -2285,7 +2285,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox/pack/manifest.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox/pack/manifest.json"
     },
     {
@@ -2877,7 +2877,7 @@
       "output": "packages/mods/skelly.medicine/pack/manifest.json"
     },
     {
-      "source": "packages/mods/skelly.melee-classes/assets/manifest.jsonnet",
+      "source": "packages/mods/skelly.melee-classes/assets/manifest.content.ts",
       "output": "packages/mods/skelly.melee-classes/assets/manifest.json"
     },
     {
@@ -2913,7 +2913,7 @@
       "output": "packages/mods/skelly.melee/pack/manifest.json"
     },
     {
-      "source": "packages/mods/skelly.natural-world/assets/manifest.jsonnet",
+      "source": "packages/mods/skelly.natural-world/assets/manifest.content.ts",
       "output": "packages/mods/skelly.natural-world/assets/manifest.json"
     },
     {
@@ -3053,7 +3053,7 @@
       "output": "packages/mods/skelly.traps/traps-items.json"
     },
     {
-      "source": "packages/mods/skelly.ui/assets/manifest.jsonnet",
+      "source": "packages/mods/skelly.ui/assets/manifest.content.ts",
       "output": "packages/mods/skelly.ui/assets/manifest.json"
     },
     {

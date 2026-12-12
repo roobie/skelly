@@ -48,7 +48,7 @@ const escapesProject = (file: string, specifier: string): boolean => {
   return fromProject === '..' || fromProject.startsWith(`..${sep}`);
 };
 
-/** Whether a relative specifier names shared root tooling (`SHARED_ROOT_TOOLS`). */
+/** Whether a relative specifier names shared root tooling available to this file. */
 const sharedRootTool = (file: string, specifier: string): boolean => {
   if (!specifier.startsWith('.')) {
     return false;
@@ -56,6 +56,13 @@ const sharedRootTool = (file: string, specifier: string): boolean => {
   const fromRepository = relative(REPOSITORY_ROOT, normalize(join(file, '..', specifier)))
     .split(sep)
     .join('/');
+  // Reader fixtures build manifests with the same helpers as authored packs. The game reads only compiled JSON.
+  if (
+    file.startsWith(`test${sep}`) &&
+    (fromRepository === 'tools/content/lib/pack-manifest.ts' || fromRepository === 'tools/content/lib/built-pack.ts')
+  ) {
+    return true;
+  }
   return SHARED_ROOT_TOOLS.some((tool) =>
     tool.endsWith('/') ? fromRepository.startsWith(tool) : fromRepository === tool,
   );
@@ -69,7 +76,7 @@ describe('deadvox stays independent of its sibling projects', () => {
     expect(files).toContain('test/importBoundary.test.ts');
   });
 
-  it('imports no sibling source, allowing only shared root tooling (the Jsonnet compiler and the Lit check)', () => {
+  it('imports no sibling source, allowing only shared root tooling', () => {
     const offenders = files.flatMap((file) =>
       [...readFileSync(file, 'utf8').matchAll(SPECIFIER)]
         .map((match) => match[2] ?? '')
@@ -94,6 +101,8 @@ describe('deadvox stays independent of its sibling projects', () => {
 
   it('recognises shared root tooling and nothing else under the root tools', () => {
     expect(sharedRootTool('test/a.ts', '../../../tools/jsonnet/index.mjs')).toBe(true);
+    expect(sharedRootTool(join('test', 'a.ts'), '../../../tools/content/lib/pack-manifest.ts')).toBe(true);
+    expect(sharedRootTool(join('src', 'a.ts'), '../../../tools/content/lib/pack-manifest.ts')).toBe(false);
     expect(sharedRootTool('test/fixtures/a.ts', '../../../../tools/lit-check/inputGuard.ts')).toBe(true);
     expect(sharedRootTool('test/a.ts', '../../../tools/jsonnet/compile.mjs')).toBe(false);
     expect(sharedRootTool('test/a.ts', '../../../tools/lit-checker/x.ts')).toBe(false);
