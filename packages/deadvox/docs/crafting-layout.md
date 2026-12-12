@@ -3,7 +3,7 @@ read_if:
   - 'you decide or implement the crafting and world-work layout for #1469'
   - you implement placement picking, its ghost or its hold-ring entries
   - you implement the shared requirements rows, target review or world-work entry
-  - you prepare a crafting or construction UI look fixture
+  - you prepare or change a crafting or construction UI look fixture
   - you change recipe catalogue scale, search, category or tag filtering
   - you change crafting keyboard navigation or recipe placement order
 ---
@@ -339,7 +339,7 @@ Each needs a testHouse fixture start under `docs/PROCESS.md`, "Reviews by eye an
 
 Crafting and world work share the delivered layout so their reviews do not become
 separate surfaces to replace or let drift. The look fixtures are
-`packages/deadvox/mods/skelly.deadvox.scenario.test-house.crafting-look/starts.jsonnet`, `starts`, and
+`packages/deadvox/mods/skelly.deadvox.scenario.test-house.crafting-look/starts.content.ts`, `starts`, and
 `packages/deadvox/mods/skelly.deadvox.scenario.test-house.housing-slots-look/README.md`, "Housing-slot look".
 World work starts through `packages/presentation/src/ui/inventoryScreen.ts`,
 `InventoryScreen.openWorldWork`, and `packages/presentation/src/ui/craftController.ts`,

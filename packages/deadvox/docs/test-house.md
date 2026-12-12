@@ -1,7 +1,7 @@
 ---
 read_if:
   - you change the test house, its garage, its fixture stock, its debug scenario mod or its review links
-  - you change the prepared action-menu review start or its scenario dependencies
+  - you change a test-house review start or its scenario dependencies
   - you change parking bays or where the test house places vehicles
   - you change the haven's rooms, landscape, lake or south-facing view
   - you add a feature demonstration near the test-house spawn
@@ -131,16 +131,16 @@ be a privileged head start in ordinary play. Keep it separate from other starts 
 its mod selects one evaluation state without changing the site's default; see
 `docs/url-mods.md`, "Start mod". Use the ordinary, passive showroom for this review:
 hostile actors would interrupt held-item work and prevent comparisons beside the
-furniture staging. See `mods/skelly.deadvox.scenario.test-house.action-menu/starts.jsonnet`, `starts`,
+furniture staging. See `mods/skelly.deadvox.scenario.test-house.action-menu/starts.content.ts`, `starts`,
 and `mods/skelly.deadvox.scenario.test-house.action-menu/pack/manifest.content.ts`, `packManifest`.
 
-The battery-slot look start is evaluation staging of the same kind: a flashlight and a spare battery in the pockets, so the item card's consumable slot is judged by loading and unloading it. See `mods/skelly.deadvox.scenario.test-house.battery-slot-look/starts.jsonnet`.
+The battery-slot look start is evaluation staging of the same kind: a flashlight and a spare battery in the pockets, so the item card's consumable slot is judged by loading and unloading it. See `mods/skelly.deadvox.scenario.test-house.battery-slot-look/starts.content.ts`.
 
-The cell-repair look prepares a damaged wall within reach so the reviewer judges its crack and the ordinary interaction-to-review repair flow without setup. Damage and supplies belong to start content so tuning cannot leave a runtime fixture behind. See `mods/skelly.deadvox.scenario.test-house.cell-repair-look/layouts.jsonnet`, `test_house_repair_alcove`, and `mods/skelly.deadvox.scenario.test-house.cell-repair-look/starts.jsonnet`, `blockDamage`.
+The cell-repair look prepares a damaged wall within reach so the reviewer judges its crack and the ordinary interaction-to-review repair flow without setup. Damage and supplies belong to start content so tuning cannot leave a runtime fixture behind. See `mods/skelly.deadvox.scenario.test-house.cell-repair-look/layouts.jsonnet`, `test_house_repair_alcove`, and `mods/skelly.deadvox.scenario.test-house.cell-repair-look/starts.content.ts`, `blockDamage`.
 
-The build-kit look start stages the construction kit already placed, because placing by play waits for spot picking (#1332), and a debug placement path would be thrown away when that lands. Its door boarding is template content carried to the live piece, so the staging is checked as a property in `test/debugScenarioMod.test.ts`, not by eye. See `mods/skelly.deadvox.scenario.test-house.build-kit-look/layouts.jsonnet`, `test_house_build_kit`, and `mods/skelly.deadvox.scenario.test-house.build-kit-look/starts.jsonnet`, `buildkitlook`.
+The build-kit look start stages the construction kit already placed, because placing by play waits for spot picking (#1332), and a debug placement path would be thrown away when that lands. Its door boarding is template content carried to the live piece, so the staging is checked as a property in `test/debugScenarioMod.test.ts`, not by eye. See `mods/skelly.deadvox.scenario.test-house.build-kit-look/layouts.jsonnet`, `test_house_build_kit`, and `mods/skelly.deadvox.scenario.test-house.build-kit-look/starts.content.ts`, `buildkitlook`.
 
-The window-kit look stages the three window covers already fitted, beside bare glass, in one wall of a closed room with a lamp lit inside, for the same spot-picking reason. Night and the spawn outside let one visit judge each cover's readability and which openings show the lamp; the room's door lets the reviewer open the curtain from its own face, behind the glass, to compare it against bare glass. Its covers are checked as a property in `test/debugScenarioMod.test.ts` like the build-kit look's boarding. See `mods/skelly.deadvox.scenario.test-house.window-kit-look/layouts.jsonnet`, `test_house_window_kit`, and `mods/skelly.deadvox.scenario.test-house.window-kit-look/starts.jsonnet`, `windowkitlook`.
+The window-kit look stages the three window covers already fitted, beside bare glass, in one wall of a closed room with a lamp lit inside, for the same spot-picking reason. Night and the spawn outside let one visit judge each cover's readability and which openings show the lamp; the room's door lets the reviewer open the curtain from its own face, behind the glass, to compare it against bare glass. Its covers are checked as a property in `test/debugScenarioMod.test.ts` like the build-kit look's boarding. See `mods/skelly.deadvox.scenario.test-house.window-kit-look/layouts.jsonnet`, `test_house_window_kit`, and `mods/skelly.deadvox.scenario.test-house.window-kit-look/starts.content.ts`, `windowkitlook`.
 
 The rubble look combines rubble and a cracked wall so one visit compares both cell-work entries through the same review. Its authored heap keeps a supported rubble cell within clear sight and admitted reach; the property check in `test/debugScenarioMod.test.ts` allows the heap to move or change material without losing that guarantee. See `mods/skelly.deadvox.scenario.test-house.rubble-look/README.md` for the by-eye checks and `mods/skelly.deadvox.scenario.test-house.rubble-look/layouts.jsonnet`, `test_house_rubble_heap`, for the staging owner.
 
@@ -201,8 +201,8 @@ rise. A press during a switch must still be remembered, independently of clearan
 refusal. The looks inherit baseline timings so clearance checks do not disguise
 ordinary stance speed. See
 `mods/skelly.deadvox.scenario.test-house.stance-look/layouts.jsonnet`, `layouts`;
-`mods/skelly.deadvox.scenario.test-house.stance-look/starts.jsonnet`, `starts`; and
-`mods/skelly.deadvox.scenario.test-house.stance-fast-look/starts.jsonnet`, `starts`.
+`mods/skelly.deadvox.scenario.test-house.stance-look/starts.content.ts`, `starts`; and
+`mods/skelly.deadvox.scenario.test-house.stance-fast-look/starts.content.ts`, `starts`.
 
 ## Movement comparison look
 
@@ -214,7 +214,7 @@ rather than changing the observer, so faster player gear cannot explain a faster
 zombie. Keep the staged actors separated from the player's runway so they cannot
 turn an obstacle check into combat setup. See
 `mods/skelly.deadvox.scenario.test-house.movement-look/layouts.jsonnet`, `layouts`, and
-`mods/skelly.deadvox.scenario.test-house.movement-look/starts.jsonnet`, `starts`.
+`mods/skelly.deadvox.scenario.test-house.movement-look/starts.content.ts`, `starts`.
 
 ## Showroom
 
@@ -276,7 +276,7 @@ does not crowd the garage. Its opt-in start mod gives the site a start of its ow
 a start mod must hold exactly one start row, which the amalgam look's mod already uses; open it with
 `?start-mod=skelly.deadvox.scenario.test-house.finishes#{debug:true}`, since the start is a
 debug-only fixture. See
-`mods/skelly.deadvox.scenario.test-house.finishes/starts.jsonnet`, `starts`.
+`mods/skelly.deadvox.scenario.test-house.finishes/starts.content.ts`, `starts`.
 
 The tracked fighting vehicle has its own fixture for the same reason, and stands in the open lot because it
 is too long for a bay. Open it with

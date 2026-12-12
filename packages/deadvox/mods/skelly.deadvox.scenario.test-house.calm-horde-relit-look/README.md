@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you're checking by eye that a spent lamp seen dark draws a calm horde again
+  - you stage or check the look where a spent lamp seen dark draws a calm horde again
   - you're checking by eye that a calm horde does not go back and forth between two lit lamps
   - you change `packages/engine/src/core/lightMemory.ts` or `packages/engine/src/core/agentPerception.ts`, `seesSpotDark`
 ---
@@ -30,4 +30,4 @@ load. Members look around, so give them the time named; each reacts when it next
    spare lamp on the same plinth and light it. Members that looked at the empty spot attend it as a new lamp.
 
 The rule is in `packages/deadvox/DESIGN.md`, "Senses and AI". Review-only patience comes from the lamps look's
-`actors.jsonnet`; placement belongs to `layouts.jsonnet` and `starts.jsonnet`.
+`actors.jsonnet`; placement belongs to `layouts.jsonnet` and `starts.content.ts`.

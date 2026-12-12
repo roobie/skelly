@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you're checking calm horde lamp investigation, completion, blocked-lamp bashing or give-up by eye
+  - you stage or check calm horde lamp investigation, completion, blocked-lamp bashing or give-up by eye
   - you're checking lamp selection beside a remembered nearer lamp
   - you're checking group-level non-carried light attraction and habituation
 ---
@@ -27,5 +27,5 @@ group does not see, behind a wall, in sunlight or carried by the player, is prov
 Switching, removal and two lamps in turn are checked in
 `packages/deadvox/mods/skelly.deadvox.scenario.test-house.calm-horde-relit-look/README.md`, "Calm horde, relit lamps".
 Review-only patience is shorter so completion and fence departure fit one check; the sight cone and
-look-around remain shared. See `actors.jsonnet`; placement belongs to `layouts.jsonnet` and `starts.jsonnet`.
+look-around remain shared. See `actors.jsonnet`; placement belongs to `layouts.jsonnet` and `starts.content.ts`.
 If the motion churns, press **Export** in **Actor pose trace** and send the capture.

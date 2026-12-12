@@ -137,7 +137,7 @@
               "facing": "s",
               "position": [-9, 21.5, 0]
             },
-            "wear": 0.80000000000000004
+            "wear": 0.8
           },
           {
             "furniture": "crate",
@@ -145,7 +145,7 @@
               "facing": "s",
               "position": [-7, 21.5, -0.5]
             },
-            "wear": 0.59999999999999998
+            "wear": 0.6
           },
           {
             "furniture": "craft_look_housing",
@@ -264,8 +264,8 @@
           "placementKey": "testHouse.crafting-look-hatchback",
           "position": [-10.1, 21.5, -0.5],
           "wear": {
-            "front_door_far": 0.69999999999999996,
-            "front_door_near": 0.69999999999999996
+            "front_door_far": 0.7,
+            "front_door_near": 0.7
           }
         }
       ],
@@ -293,7 +293,7 @@
       "id": "craftinglook",
       "kit": [
         {
-          "condition": 0.69999999999999996,
+          "condition": 0.7,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -302,7 +302,7 @@
           "item": "jeans"
         },
         {
-          "condition": 0.80000000000000004,
+          "condition": 0.8,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -311,7 +311,7 @@
           "item": "sneakers"
         },
         {
-          "condition": 0.80000000000000004,
+          "condition": 0.8,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -3456,7 +3456,7 @@
         "id": "debug_reentry",
         "kit": [
           {
-            "condition": 0.69999999999999996,
+            "condition": 0.7,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -3465,7 +3465,7 @@
             "item": "jeans"
           },
           {
-            "condition": 0.80000000000000004,
+            "condition": 0.8,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -3474,7 +3474,7 @@
             "item": "sneakers"
           },
           {
-            "condition": 0.80000000000000004,
+            "condition": 0.8,
             "count": 1,
             "destination": {
               "kind": "worn"

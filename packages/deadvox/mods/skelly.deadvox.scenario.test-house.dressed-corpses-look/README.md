@@ -1,13 +1,13 @@
 ---
 read_if:
-  - you review authored corpse wardrobes, pocket loot or carried-body presentation
+  - you stage or review authored corpse wardrobes, pocket loot or carried-body presentation
 ---
 
 # Dressed corpses look
 
 Open `/?start-mod=skelly.deadvox.scenario.test-house.dressed-corpses-look#{debug:true,save:true}`.
 The fixture grants maximum skills and starts beside the bodies; no setup or waiting is required.
-See `bodies.jsonnet` for the production rows and `layouts.jsonnet` and `starts.jsonnet` for staging.
+See `bodies.jsonnet` for the production rows and `layouts.jsonnet` and `starts.content.ts` for staging.
 
 1. Search the officer. Loot a visible garment through the ordinary inventory move;
    it must disappear from the body without changing the other garments.

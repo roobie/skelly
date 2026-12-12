@@ -4,7 +4,7 @@ read_if:
   - you add a point that rides the body ahead of its collision box, or a pose that moves one
   - you add something that starts in the world from the body, such as a shot, a throw or a cast
   - you change the ADS camera wall check, the lean wall check or their margins
-  - you change timed stance poses or the collision body's relationship to its anatomical points
+  - you change timed stance poses, body-point clearance looks or the collision body's relationship to its anatomical points
   - you're choosing a free-space query for the voxel world, or wondering why the engine has no shape cast
 ---
 
@@ -220,15 +220,14 @@ back room is dark only because a one-cell partition walls off the daylit front r
 `mods/skelly.deadvox.scenario.test-house.carried-lamp/templates.jsonnet`,
 `test_house_carried_lamp_room`. A thin wall between dark and daylight makes either fault
 unmistakable: a clipped eye shows the bright room, and a swallowed lamp turns the dark
-room black. Each is a start mod built on `tools/jsonnet/lib/start-kit.libsonnet`,
+room black. Each is a start mod built on `tools/content/lib/start-kit.ts`,
 `fixture`, with its own site row that stands the tester an arm's length from the
 partition, facing it, by the pattern in
 `mods/skelly.deadvox.scenario.test-house.carried-lamp/layouts.jsonnet`, `site`
 (`docs/PROCESS.md`, "Reviews by eye and by play").
 
-- **Crouch look,** `mods/skelly.deadvox.scenario.test-house.crouch-wall-look/starts.jsonnet`,
-  `crouchwalllook`. A long gun in hand with its ammunition pocketed, since a start cannot
-  hand over a loaded weapon until #1570. The tester crouches and walks into the
+- **Crouch look,** `mods/skelly.deadvox.scenario.test-house.crouch-wall-look/starts.content.ts`,
+  `crouchwalllook`. The tester crouches and walks into the
   partition, looks up and down, turns against it and backs into the corner, then does the
   same prone, then aims down sights at the partition head-on and along it in each stance.
   The wall must stay shut at every angle, and the view must not show the inside of the
@@ -236,10 +235,9 @@ partition, facing it, by the pattern in
   barrel must stop short of the partition rather than sink into it, and firing with the
   muzzle pressed to the partition must mark the near face. A start row has no stance field
   and one is not worth adding for a single key press.
-- **Lamp look,** `mods/skelly.deadvox.scenario.test-house.wall-lamp-look/starts.jsonnet`,
-  `walllamplook`. A lit oil lamp in hand and the same lamp lit on the floor for comparison,
-  from `mods/skelly.deadvox.scenario.test-house.carried-lamp/carried-lamp.libsonnet`,
-  `start`, at the crouch look's spot. The tester walks the lamp into the partition and
+- **Lamp look,** `mods/skelly.deadvox.scenario.test-house.wall-lamp-look/starts.content.ts`,
+  `walllamplook`. At the crouch look's spot, compare the hand lamp with the floor lamp
+  from `tools/content/lib/test-house.ts`, `carriedLampStart`. Walk into the partition and
   along it. The room must stay lit, the lamp must stay visible in the hand, and the arm
   must fold without breaking.
 
