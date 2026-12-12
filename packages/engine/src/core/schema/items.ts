@@ -1182,8 +1182,8 @@ export const ItemSchema = strictObject({
         combat: vBoolean(),
       }),
       /**
-       * How a part whose model moves (its `motion`) is opened and shut by hand, so a bonnet can sound and read unlike
-       * a door; every moving part carries one, and only a moving part may.
+       * How a part whose model opens (its `motion` has an `open` stop) is opened and shut by hand, so a bonnet can
+       * sound and read unlike a door; every such part carries one, and only such a part may.
        */
       opening: optional(
         strictObject({

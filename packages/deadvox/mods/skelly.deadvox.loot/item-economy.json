@@ -2035,12 +2035,6 @@
       "usage": []
     },
     {
-      "id": "gearbox_inline_4wd",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
       "id": "gearbox_transaxle",
       "notLoot": false,
       "tiers": [],
@@ -2611,6 +2605,12 @@
       "usage": []
     },
     {
+      "id": "classic_4x4_chassis",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "classic_4x4_shell",
       "notLoot": false,
       "tiers": [],
@@ -2623,13 +2623,25 @@
       "usage": []
     },
     {
-      "id": "classic_4x4_tailgate",
+      "id": "classic_4x4_tailgate_upper",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_tailgate_lower",
       "notLoot": false,
       "tiers": [],
       "usage": []
     },
     {
       "id": "classic_4x4_bonnet",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_grille",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -2653,7 +2665,37 @@
       "usage": []
     },
     {
+      "id": "classic_4x4_instruments",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_steering_wheel",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "transfer_levers",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hand_brake_pull_up",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "classic_4x4_front_wing",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_front_lamp",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -2671,7 +2713,31 @@
       "usage": []
     },
     {
-      "id": "engine_v8_petrol_core",
+      "id": "classic_4x4_front_seat",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_front_seat_back",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_rear_bench",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_rear_squab",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_engine",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -2707,13 +2773,133 @@
       "usage": []
     },
     {
-      "id": "fuel_tank_van",
+      "id": "classic_4x4_gearbox",
       "notLoot": false,
       "tiers": [],
       "usage": []
     },
     {
-      "id": "spare_wheel_carrier_265_75r16",
+      "id": "classic_4x4_transfer_case",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_front_shaft",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_rear_shaft",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_front_axle",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_rear_axle",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_front_spring",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_rear_spring",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_radius_arm",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_trailing_link",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_a_frame",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_levelling_unit",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_steering",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_panhard_rod",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_brakes",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_heater",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_wipers",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_wiring",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_radiator",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_fuel_tank",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_exhaust",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "spare_wheel_wall_carrier_205r16",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -2725,13 +2911,13 @@
       "usage": []
     },
     {
-      "id": "wheel_265_75r16",
+      "id": "wheel_205r16",
       "notLoot": false,
       "tiers": [],
       "usage": []
     },
     {
-      "id": "headlamp_round",
+      "id": "headlamp_sealed_beam",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -3361,6 +3547,42 @@
       "usage": []
     },
     {
+      "id": "military_truck_spare_wheel",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_instruments",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_steering_wheel",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_levers",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_driver_seat",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_bench",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "military_truck_wheel",
       "notLoot": false,
       "tiers": [],
@@ -3380,6 +3602,12 @@
     },
     {
       "id": "military_truck_rear_mudguard",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_mudflap",
       "notLoot": false,
       "tiers": [],
       "usage": []

@@ -17,7 +17,7 @@ export const boundsOf = (points: readonly Vec3[]): ModelBox => ({
 });
 
 /**
- * A rigid move: `rotation` (row-major 3×3) then `translation`. Every motion stage is a hinge or a slide, so any pose of
+ * A rigid move: `rotation` (row-major 3×3) then `translation`. Every motion stage turns or slides, so any pose of
  * a part, and a pose carried on another's, is one of these; renderers and later collision apply it as a whole.
  */
 export interface RigidPose {
@@ -169,7 +169,10 @@ export const carriedWith = (
   return carried;
 };
 
-/** How far one stage carries a point from rest to its stop: a slide its travel, a hinge the arc about its axis. */
+/**
+ * How far one stage carries a point from rest to its stop: a slide its travel, a hinge the arc about its axis, and a
+ * turn the arc out to its first lock and back past rest to the second, three locks in all.
+ */
 const stageTravel = (stage: MotionStage, [x, y, z]: Vec3): number => {
   if (stage.kind === 'slide') {
     return stage.travel;
@@ -183,7 +186,8 @@ const stageTravel = (stage: MotionStage, [x, y, z]: Vec3): number => {
     axis[0]! * offset[1]! - axis[1]! * offset[0]!,
   ];
   const radius = Math.hypot(...across) / Math.hypot(...axis);
-  return (Math.abs(stage.angle) * Math.PI * radius) / 180;
+  const degrees = stage.kind === 'hinge' ? Math.abs(stage.angle) : 3 * Math.abs(stage.lock);
+  return (degrees * Math.PI * radius) / 180;
 };
 
 /**

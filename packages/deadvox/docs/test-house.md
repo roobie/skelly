@@ -288,8 +288,9 @@ the hung tools are in view at spawn. Open it with
 `?start-mod=skelly.deadvox.scenario.test-house.fire-engine-kit-look#{debug:true}`. See
 `mods/skelly.deadvox.scenario.test-house.fire-engine-kit-look/layouts.jsonnet`, `layouts`.
 
-The classic 4×4's spare wheel, stowed in the carrier on its tailgate, has one as well: the 4×4 stands in the same lot
-and the tester spawns behind it, facing the spare, which comes out by hand and goes back. Open it with
+The classic 4×4's spare wheel, stowed in the carrier on its load space's wall, has one as well: the 4×4 stands in the
+same lot and the tester spawns behind it, facing the tailgate the spare is reached through, and the spare comes out by
+hand and goes back. Open it with
 `?start-mod=skelly.deadvox.scenario.test-house.classic-4x4-spare-look#{debug:true}`. See
 `mods/skelly.deadvox.scenario.test-house.classic-4x4-spare-look/layouts.jsonnet`, `layouts`.
 

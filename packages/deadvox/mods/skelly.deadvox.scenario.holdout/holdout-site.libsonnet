@@ -14,7 +14,7 @@ local worn4x4 = {
   facing: 'e',
   wear: {
     engine: 0.85, gearbox: 0.8, radiator: 0.8, fuel_pump: 0.75, drive_belt: 0.8, battery: 0.7,
-    front_axle: 0.7, rear_axle: 0.7, front_strut_near: 0.75, front_strut_far: 0.75,
+    front_axle: 0.7, rear_axle: 0.7,
     front_wheel_near: 0.7, front_wheel_far: 0.65, rear_wheel_near: 0.7, rear_wheel_far: 0.8,
   },
   liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 4000000 } },

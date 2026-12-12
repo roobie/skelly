@@ -69,7 +69,11 @@ off before a sprocket, idler or road wheel under it does, and it goes on only on
 
 Structure is marked explicitly so code can tell a supporting part from one whose capabilities were forgotten, and an
 empty list can later be refused as an authoring mistake. Getting in and moving are separate: a bonnet moves without
-being a way in, and an open cart is a way in without moving.
+being a way in, and an open cart is a way in without moving. So a seat is got into only by a way in that opens, never
+by a seat that tips forward beside it. A part opens by hand only when its exported motion has a stop to open to; one that
+only turns both ways from rest, as a steering wheel does, is turned by what drives it, not opened. See
+`packages/engine/src/core/vehicleSeat.ts`, `seatDoorOf`, and `packages/engine/src/core/vehicleBlueprint.ts`,
+`openingIssue`.
 
 Spin belongs to the fitting rather than the part, because a spare wheel stowed on a rack does not roll, and it is no
 exported motion, because it has no stop to open to. A track band does not spin, because its links scroll around the
@@ -96,7 +100,7 @@ in-game name stays generic, because a manufacturer or model name in content woul
 reference publishes no dimension, the vehicle takes the nearest published one and says it is an estimate. The
 references:
 
-- the 4×4: a Range Rover Classic four-door;
+- the 4×4: a 1970–79 Range Rover Classic two-door;
 - the pickup: a Toyota Hilux N80 regular-cab long-bed 4WD;
 - the saloon: the mid-size class of the Ford Mondeo Mk3;
 - the hatchback: a Volkswagen Golf Mk4 five-door;

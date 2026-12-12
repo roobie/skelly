@@ -103,12 +103,14 @@
           "rear_bumper",
           "front_door_near",
           "front_door_far",
-          "tailgate",
+          "tailgate_upper",
+          "tailgate_lower",
           "spare_wheel",
           "front_wheel_near",
           "front_wheel_far",
           "rear_wheel_near",
-          "rear_wheel_far"
+          "rear_wheel_far",
+          "tow_hitch"
         ],
         "solidFill": 0.40000000000000002
       }
