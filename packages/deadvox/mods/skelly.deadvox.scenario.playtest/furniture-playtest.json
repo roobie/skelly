@@ -17,7 +17,7 @@
       "name": "Clinic direction sign",
       "readable": {
         "text": "Clinic set up south — they took the sick there",
-        "title": "Hand-painted sign"
+        "title": "CLINIC SOUTH"
       },
       "shape": [
         {
@@ -45,7 +45,7 @@
       "name": "Hand-painted direction sign",
       "readable": {
         "text": "Dad's cabin is up the ridge, key under the step",
-        "title": "Hand-painted sign"
+        "title": "UP THE RIDGE"
       },
       "shape": [
         {

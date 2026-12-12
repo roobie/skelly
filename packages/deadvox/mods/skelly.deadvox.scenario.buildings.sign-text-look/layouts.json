@@ -1,0 +1,66 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "authoredMarkers": false,
+      "bounds": {
+        "x0": -12,
+        "x1": 129,
+        "z0": -20,
+        "z1": 40
+      },
+      "buildings": [
+        {
+          "position": [0, 21, 0],
+          "rotation": 0,
+          "template": "medical_clinic"
+        },
+        {
+          "position": [18, 21, 0],
+          "rotation": 0,
+          "template": "industry_fuel_store"
+        },
+        {
+          "position": [30, 21, 0],
+          "rotation": 0,
+          "template": "military_armoury"
+        },
+        {
+          "position": [53, 21, 0],
+          "rotation": 0,
+          "template": "laboratory_field_station"
+        },
+        {
+          "position": [67, 21, 0],
+          "rotation": 0,
+          "template": "industry_freight_warehouse"
+        },
+        {
+          "position": [93, 21, 0],
+          "rotation": 0,
+          "template": "laboratory_research_block"
+        }
+      ],
+      "demo": true,
+      "ground": 21,
+      "id": "signTextLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 120,
+        "position": [2, 21.5, -7]
+      },
+      "terrain": [],
+      "tracks": [
+        {
+          "points": [[-8, -6], [125, -6]],
+          "surface": "asphalt",
+          "width": 6
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}
