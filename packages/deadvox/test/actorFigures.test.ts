@@ -103,6 +103,24 @@ describe('actor figure file checks', () => {
     };
   };
 
+  it('rejects a crowd fit whose target chain has no direction', () => {
+    const { registry, key, body, clips } = shamblerRow();
+    const child = body.bones.find((bone) => {
+      const parent = body.bones.find((candidate) => candidate.id === bone.parent);
+      return parent && bone.head.every((v, i) => v === parent.tail[i]);
+    })!;
+    const slot = registry.wearSlots.get('head')!;
+    const frame = slot.attachmentFrames[0]!;
+    const fit = slot.crowdFit![frame]!;
+    const wearSlots = new Map(registry.wearSlots).set(slot.id, {
+      ...slot,
+      crowdFit: { [frame]: { ...fit, bones: [child.id, child.parent!], byPlan: undefined } },
+    });
+    expect(actorFigureFileIssues({ ...registry, wearSlots }, key, body, clips)).toContainEqual(
+      expect.objectContaining({ path: '.body.bones', message: expect.stringContaining(`${slot.id}/${frame}`) }),
+    );
+  });
+
   it('reports an actor type that crawls after leg loss whose figure has no crawling set', () => {
     const { registry, key, body, clips } = shamblerRow();
     const { crawling: _, ...standingOnly } = clips;

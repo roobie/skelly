@@ -6,10 +6,10 @@ import { knownItemSlot, slotsReason } from './magazine.ts';
 
 type Report = (section: 'wearSlots' | 'items' | 'body' | 'actors', id: string, path: string, message: string) => void;
 
-const checkSlotFrames = (registry: Registry, report: Report): void => {
+const checkSlotFrames = (registry: Registry, drawn: ReadonlyMap<string, Set<string>>, report: Report): void => {
   for (const slot of registry.wearSlots.values()) {
     slot.attachmentFrames.forEach((frame, index) => {
-      if (slot.crowdFit && !Object.hasOwn(slot.crowdFit, frame)) {
+      if (drawn.get(slot.id)?.has(frame) && !Object.hasOwn(slot.crowdFit ?? {}, frame)) {
         report('wearSlots', slot.id, '.crowdFit', `no fit for frame "${frame}"`);
       }
       for (const figure of registry.figures.values()) {
@@ -61,13 +61,14 @@ const checkWearableSlot = (registry: Registry, item: ItemDef, report: Report): v
 
 const checkAllowedModels = (
   registry: Registry,
-  { host, slotId }: { host: ItemDef; slotId: string },
+  { host, slotId, drawn }: { host: ItemDef; slotId: string; drawn: Set<string> | undefined },
   fittedModels: readonly ItemDef[],
   report: Report,
 ): void => {
   const slot = registry.wearSlots.get(slotId)!;
   const checkEntries = (owner: ItemDef): void => {
     owner.figureModels?.forEach((entry, index) => {
+      drawn?.add(entry.frame);
       if (!slot.attachmentFrames.includes(entry.frame)) {
         report(
           'items',
@@ -91,10 +92,11 @@ const checkAllowedModels = (
 };
 
 export const checkWearSlots = (registry: Registry, report: Report): void => {
-  checkSlotFrames(registry, report);
+  const drawn = new Map<string, Set<string>>();
   checkBodySlots(registry, report);
   for (const actor of registry.actors.values()) {
     actor.wearSlots.forEach((slot, index) => {
+      drawn.set(slot, new Set());
       if (!registry.wearSlots.has(slot)) {
         report('actors', actor.id, `.wearSlots[${index}]`, `no wear slot "${slot}"`);
       }
@@ -106,7 +108,8 @@ export const checkWearSlots = (registry: Registry, report: Report): void => {
     checkWearableSlot(registry, item, report);
     const slot = isLongGun(item) ? slung : item.wearable && registry.wearSlots.get(item.wearable.slot);
     if (slot) {
-      checkAllowedModels(registry, { host: item, slotId: slot.id }, fittedModels, report);
+      checkAllowedModels(registry, { host: item, slotId: slot.id, drawn: drawn.get(slot.id) }, fittedModels, report);
     }
   }
+  checkSlotFrames(registry, drawn, report);
 };
