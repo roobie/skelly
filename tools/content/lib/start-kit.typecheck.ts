@@ -19,6 +19,13 @@ declare const radiusOverride: { viewRadiusM?: 32 };
 const unionLook = look(unionRow, radiusOverride);
 const nonDefault = notSiteDefault(fixture(unionRow));
 
+// @ts-expect-error Every fixture shares the base kit, so a port copies it rather than pushing onto it.
+fixture({ id: 'test', site: 'example' }).kit.push({
+  id: 'hammer',
+  item: 'hammer',
+  destination: { kind: 'hand', role: 'dominant' },
+});
+
 declare const maybeOverrides: typeof overrides | undefined;
 // @ts-expect-error An absent override cannot guarantee the repair skill.
 look(row, maybeOverrides);

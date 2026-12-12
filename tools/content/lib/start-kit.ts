@@ -123,7 +123,9 @@ interface StartRow {
 }
 
 // Omit on a whole union would discard fields unique to one start and separate each kit from its row.
-type FilteredStart<T extends StartRow> = T extends unknown ? Omit<T, 'kit'> & { kit: T['kit'][number][] } : never;
+type FilteredStart<T extends StartRow> = T extends unknown
+  ? Omit<T, 'kit'> & { readonly kit: readonly T['kit'][number][] }
+  : never;
 type WithoutSiteDefault<T> = T extends unknown ? Omit<T, 'defaultForSite'> : never;
 
 /** Drops inherited canned beans from `row.kit`, matching Jsonnet's `row + kit.withoutInheritedBeans`. */
