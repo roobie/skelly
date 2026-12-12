@@ -1,9 +1,9 @@
 import { WEATHERING_STRENGTH_MAX } from '@skelly/engine/internal/core/weather.ts';
 import {
-  applyWeatheringConfig,
   defaultViewRadiusM,
   makeConfig as makeContentConfig,
   configFromUrl as readConfig,
+  restoredWorldConfig,
   savingEnabledFromUrl,
   startForSite,
   VIEW_RADIUS_BOUNDS_M,
@@ -115,16 +115,35 @@ it('passes the voice-pitch knobs on only in a debug run of the voice-size site',
   expect(configOnSite('gauntlet', { debug: true, ...knobs }).debugVoicePitch).toBeUndefined();
 });
 
+const world = {
+  seed: 1,
+  blockSize: 0.5,
+  site: 'fixture-site',
+  storeys: 1,
+  density: null,
+  clock: { start: 0, ratio: 1 },
+};
+
+it('keeps the debug-only crowd comparison when rebuilding a saved or replayed world', () => {
+  for (const debug of [true, false]) {
+    const startup = configFromUrl('', { debug, crowdWear: false });
+    const rebuilt = restoredWorldConfig(startup, world, {});
+    expect(rebuilt.hideCrowdWear).toBe(debug);
+  }
+});
+
 it('copies site-selected weathering into replay and resumed configurations', () => {
   const profiles = BUNDLED_CONTENT.registry.weathering;
   const defaultProfile = profiles.get(defaultWeatheringId)!;
   const siteProfile = [...profiles.values()].find(({ id }) => id !== defaultProfile.id)!;
-  const config = makeConfig(1, 96);
-  config.site = 'fixture-site';
   const layouts = new Map(BUNDLED_CONTENT.registry.layouts);
   const baseLayout = [...layouts.values()][0]!;
-  layouts.set(config.site, { ...baseLayout, id: config.site, weatheringProfile: siteProfile.id });
-  applyWeatheringConfig(config, {}, { layouts, weathering: profiles });
+  layouts.set(world.site, { ...baseLayout, id: world.site, weatheringProfile: siteProfile.id });
+  const startup = makeContentConfig(1, 96, {
+    ...BUNDLED_CONTENT,
+    registry: { ...BUNDLED_CONTENT.registry, layouts },
+  });
+  const config = restoredWorldConfig(startup, world, {});
   expect(config.weatheringProfileId).toBe(siteProfile.id);
   expect(config.weathering).toEqual(siteProfile);
   expect(config.weathering).not.toBe(siteProfile);

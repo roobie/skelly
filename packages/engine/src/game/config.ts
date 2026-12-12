@@ -2,6 +2,7 @@ import { claimed, claimedId } from '../core/capabilities.ts';
 import { type Registry, requireDayCycle } from '../core/content.ts';
 import { CHUNK } from '../core/coords.ts';
 import { GENERATED_SITES } from '../core/generatedSites.ts';
+import type { SaveWorldIdentity } from '../core/saveFormat.ts';
 import { BLOCK_SIZE, chunksFor, makeScale, type Scale } from '../core/scale.ts';
 import { VIEW_RADIUS_BOUNDS_M } from '../core/schema/graphics.ts';
 import type { StartDef } from '../core/schema/starts.ts';
@@ -236,16 +237,31 @@ export const isReviewSite = (
 export const randomSeed = (): number => crypto.getRandomValues(new Int32Array(1))[0]!;
 
 /** The site's authored weathering profile, or the default, with the debug tuning the hash carries. */
-export const applyWeatheringConfig = (
-  config: GameConfig,
-  hash: WeatheringTuning,
-  registry: Pick<Registry, 'layouts' | 'weathering'> = config.content.registry,
-): void => {
+const applyWeatheringConfig = (config: GameConfig, hash: WeatheringTuning): void => {
+  const { registry } = config.content;
   const siteProfileId =
     registry.layouts.get(config.site)?.weatheringProfile ?? claimedId(registry.weathering, 'defaultWeathering');
   const weathering = resolveWeatheringUrl(hash, registry.weathering, siteProfileId, config.debug);
   config.weatheringProfileId = weathering?.profileId ?? siteProfileId;
   config.weathering = weathering?.settings;
+};
+
+/** Saves and replays supply world identity, not the viewer's drawing choices. */
+export const restoredWorldConfig = (
+  startup: GameConfig,
+  world: SaveWorldIdentity,
+  hash: WeatheringTuning,
+): GameConfig => {
+  const config = makeConfig(world.seed, startup.radiusM, startup.content, world.blockSize);
+  config.start = world.clock.start;
+  config.debug = startup.debug;
+  config.actors = startup.actors;
+  config.hideCrowdWear = startup.hideCrowdWear === true;
+  config.site = world.site;
+  config.storeys = world.storeys;
+  config.density = world.density;
+  applyWeatheringConfig(config, hash);
+  return config;
 };
 
 const validHashRadius = ({ radius }: DeveloperState): number | undefined =>

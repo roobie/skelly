@@ -3,7 +3,6 @@ export { createCommandRouter } from './game/commandRouter.ts';
 export {
   type ActorRenderMode,
   actorRendererFromUrl,
-  applyWeatheringConfig,
   configFromUrl,
   type DebugStart,
   type DeveloperState,
@@ -12,6 +11,7 @@ export {
   isReviewSite,
   makeConfig,
   randomSeed,
+  restoredWorldConfig,
   type SiteName,
   savingEnabledFromUrl,
   startConfigFromUrl,

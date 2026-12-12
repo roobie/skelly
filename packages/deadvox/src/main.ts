@@ -12,10 +12,9 @@ import {
 } from '@skelly/engine/packs';
 import type { SaveBackendPreference } from '@skelly/engine/save';
 import {
-  applyWeatheringConfig,
   defaultViewRadiusM,
   isPracticeStart,
-  makeConfig,
+  restoredWorldConfig,
   type StartRefusal,
   savingEnabledFromUrl,
   startConfigFromUrl,
@@ -303,15 +302,7 @@ if (bench === 'report') {
   if (pendingReplay) {
     try {
       const preliminary = await decodeInputReplay(pendingReplay, { contentLookup: () => true });
-      const identity = preliminary.worldOptions;
-      const replayConfig = makeConfig(identity.seed, config.radiusM, content, identity.blockSize);
-      replayConfig.start = identity.clock.start;
-      replayConfig.debug = true;
-      replayConfig.actors = config.actors;
-      replayConfig.site = identity.site;
-      replayConfig.storeys = identity.storeys;
-      replayConfig.density = identity.density;
-      applyWeatheringConfig(replayConfig, hash);
+      const replayConfig = restoredWorldConfig(config, preliminary.worldOptions, hash);
       const engineBuildStart = loadTiming.mark('engine setup start');
       const engine = createEngine(replayConfig, view, undefined, engineOptions);
       loadTiming.measure('engine setup', engineBuildStart, loadTiming.mark('engine setup end'));
@@ -405,15 +396,7 @@ if (bench === 'report') {
     const savedWorld = await saveController.prepare();
     loadTiming.measure('save discovery', saveDiscoveryStart, loadTiming.mark('save discovery end'));
     if (savedWorld) {
-      const resumed = makeConfig(savedWorld.seed, config.radiusM, content, savedWorld.blockSize);
-      resumed.start = savedWorld.clock.start;
-      resumed.debug = config.debug;
-      resumed.actors = config.actors;
-      resumed.site = savedWorld.site;
-      resumed.storeys = savedWorld.storeys;
-      resumed.density = savedWorld.density;
-      applyWeatheringConfig(resumed, hash);
-      config = resumed;
+      config = restoredWorldConfig(config, savedWorld, hash);
     }
     const feedback = document.getElementById('playtest-feedback') as HTMLAnchorElement;
     feedback.href = feedbackUrl(feedback.href, {
