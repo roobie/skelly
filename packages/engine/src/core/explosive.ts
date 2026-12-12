@@ -73,6 +73,22 @@ export class Fuses {
     return state;
   }
 
+  /**
+   * Pulls the pin of an explosive no hand holds and lights its fuse at once, so a recovery or save that follows
+   * finds it burning rather than waiting to leave a hand. Returns the state after.
+   */
+  pullInPlace(item: Item): PinState | undefined {
+    const state = this.state(item);
+    if (state !== 'in') {
+      return state;
+    }
+    item.pinPulled = true;
+    item.fuseRemainingSimSeconds = this.registry.items.get(item.type)!.explosive!.fuseSimSeconds;
+    this.burning.add(item.uid);
+    this.pinMoved();
+    return 'burning';
+  }
+
   private discover(): void {
     // World owners finish restoring after session construction, before the first scheduler step.
     for (const item of this.initialItems?.() ?? []) {

@@ -239,7 +239,7 @@ import {
   queueDownedSearch,
   registerDownedBodyAction,
 } from './downedBody.ts';
-import { createFacePlacement } from './facePlacement.ts';
+import { createFacePlacement, createPlacedPin } from './facePlacement.ts';
 import { FirearmAttachmentHandling, isAttachmentWorkAction } from './firearmAttachmentHandling.ts';
 import {
   FirearmMechanics,
@@ -2663,15 +2663,15 @@ export const createSession = (options: SessionOptions) => {
     // The blast is the player's doing, so it is heard as their noise, from where it went off.
     admitSound(spec.sound, at, sim.time, { player: true, sourceLabel: 'grenade' });
   };
+  const fuseLit = (item: Item): void => {
+    inventory.version += 1; // The item now draws without its lever.
+    options.onFuseLit?.(item);
+  };
   sim.scheduler.register({
     id: 'actors',
     rate: ACTIVE_ACTOR_RATE,
     tick: (dt, time) => {
-      const lit = (item: Item): void => {
-        inventory.version += 1; // The item now draws without its lever.
-        options.onFuseLit?.(item);
-      };
-      for (const item of fuses.advance(dt, (live) => inventory.locate(live)?.kind === 'hand', lit)) {
+      for (const item of fuses.advance(dt, (live) => inventory.locate(live)?.kind === 'hand', fuseLit)) {
         const current = inventory.itemByUid(item.uid);
         if (current) {
           detonate(current);
@@ -3976,6 +3976,7 @@ export const createSession = (options: SessionOptions) => {
       return magazines;
     },
     facePlacement: createFacePlacement(inventory, () => sim.body.actionRefusal),
+    placedPin: createPlacedPin({ inventory, fuses, actionRefusal: () => sim.body.actionRefusal, lit: fuseLit }),
     /** Explosives' pins and burning fuses; a pin is pulled here, and the fuse lights once the item leaves the hand. */
     fuses,
     get aim() {

@@ -59,6 +59,7 @@
     setDown: '{key}: set down {name}',
     buildHere: '{key}: build {name} here',
     groundItem: '{key}: pocket {item} · {key} (hold): wield',
+    groundItemActions: '{key}: pocket {item} · {key} (hold): actions',
   },
   attachments: {
     gone: "The attachment isn't there any more",

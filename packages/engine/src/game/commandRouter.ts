@@ -1423,6 +1423,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
         return item ? handUse.activateHeld(item) : lines.common.gone;
       },
       placeFace: (uid, anchor) => session.facePlacement.place(uid, anchor),
+      pullPlacedPin: (uid) => session.placedPin.pull(uid),
       handAction: (uid, actionId) => {
         const item = inventory.itemByUid(uid);
         const hand = item && survival.handOf(item);

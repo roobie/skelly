@@ -6,7 +6,7 @@ import { HUMANOID_REGION_NAMES } from '@skelly/engine/internal/core/humanoidRegi
 import { SAVE_SCHEMA_VERSION } from '@skelly/engine/internal/core/saveFormat.ts';
 import { severedItem } from '@skelly/engine/internal/core/severedItem.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
-import { type Item, SLING_SLOT } from '@skelly/engine/inventory';
+import { type Item, pocketGroundItem, SLING_SLOT } from '@skelly/engine/inventory';
 import { Rng } from '@skelly/engine/math';
 import { bodySkeleton } from '@skelly/engine/pose';
 import {
@@ -563,6 +563,116 @@ describe('supported detonation', () => {
     );
     expect(noise).toHaveLength(1);
     expect(Math.hypot(...noise[0]!.position.map((value, axis) => value - position[axis]!))).toBeLessThan(1e-5);
+  });
+});
+
+describe('pin pulled on a placed charge', () => {
+  const id = 'fixture_placed_pin';
+  const content = faceChargeContent(id);
+  const PlacedFuse = content.items.get(id)!.explosive!.fuseSimSeconds;
+  const anchor = {
+    kind: 'cell' as const,
+    cell: [0, 1, 0] as Vec3,
+    point: [0.5, 0.5, 0] as Vec3,
+    normal: [0, 0, -1] as Vec3,
+  };
+
+  /** A session with a plank wall block at [0, 1, 0] and an inert charge placed on its north face, the player beside it. */
+  const placedInert = (
+    onDetonation?: (position: Vec3, radiusMetres: number) => void,
+  ): { session: Runtime; charge: Item } => {
+    const world = new World();
+    fill(world, [-3, 0, -3], [3, 0, 3], FLOOR);
+    world.setBlock(0, 1, 0, PLANK_WALL);
+    const session = destructible(world, undefined, content, onDetonation ? { onDetonation } : {});
+    session.body.pos = [0.5, 1, -1];
+    const charge = session.inventory.create(id);
+    if (!session.inventory.add(charge, { kind: 'hand', side: 'right' })) {
+      throw new Error('Cannot hold fixture charge');
+    }
+    const refusal = session.facePlacement.place(charge.uid, anchor);
+    if (refusal) {
+      throw new Error(refusal);
+    }
+    return { session, charge };
+  };
+
+  it('arms an inert placed charge where it sits, with its full fuse burning', () => {
+    const { session, charge } = placedInert();
+    expect(session.placedPin.offered(charge)).toBe(true);
+    expect(session.placedPin.pull(charge.uid)).toBeUndefined();
+    expect(session.inventory.locate(charge)?.kind).toBe('face');
+    expect(session.fuses.state(charge)).toBe('burning');
+    expect(charge.fuseRemainingSimSeconds).toBe(PlacedFuse);
+  });
+
+  it('goes off at its support face once the fuse pulled in place runs out', () => {
+    const detonations: Vec3[] = [];
+    const { session, charge } = placedInert((position) => detonations.push(position));
+    const face = session.inventory.resolveFace(anchor)!.point;
+    expect(session.placedPin.pull(charge.uid)).toBeUndefined();
+    session.body.pos = [-3, 1, -3];
+    session.sim.scheduler.advance(PlacedFuse - 0.5);
+    expect(detonations).toEqual([]);
+    session.sim.scheduler.advance(1);
+    expect(session.inventory.itemByUid(charge.uid)).toBeUndefined();
+    expect(detonations).toHaveLength(1);
+    expect(Math.hypot(...detonations[0]!.map((value, axis) => value / BLOCK - face[axis]!))).toBeLessThan(1e-5);
+  });
+
+  it('keeps the fuse pulled in place burning when the charge is recovered before any step', () => {
+    const { session, charge } = placedInert();
+    expect(session.placedPin.pull(charge.uid)).toBeUndefined();
+    expect(session.inventory.move(charge, { kind: 'hand', side: 'right' }).ok).toBe(true);
+    session.sim.scheduler.advance(0.5);
+    expect(charge.fuseRemainingSimSeconds).toBeLessThan(PlacedFuse);
+    session.sim.scheduler.advance(PlacedFuse);
+    expect(session.inventory.itemByUid(charge.uid)).toBeUndefined();
+  });
+
+  it('keeps the remaining fuse pulled in place through a save', async () => {
+    const { session, charge } = placedInert();
+    expect(session.placedPin.pull(charge.uid)).toBeUndefined();
+    session.sim.scheduler.advance(1);
+    const remaining = charge.fuseRemainingSimSeconds!;
+    expect(remaining).toBeLessThan(PlacedFuse);
+    const bytes = await encodeSave(session.snapshot({ worldId: 'world', characterId: 'character' }), {
+      generation: 1,
+      version,
+      worldOptions: { blockSize: BLOCK, site: 'testHouse', storeys: 1, density: 0.75 },
+    });
+    const saved = (
+      await decodeSave(bytes, {
+        version,
+        contentLookup: (...query) => (query[0] === 'item' ? content.items.has(query[1]) : contentLookup(...query)),
+      })
+    ).snapshot;
+    const resumed = destructible(new World(), saved, content);
+    resumed.sim.paused = false;
+    const restored = resumed.inventory.itemByUid(charge.uid)!;
+    expect(resumed.inventory.locate(restored)?.kind).toBe('face');
+    expect(restored.fuseRemainingSimSeconds).toBe(remaining);
+    resumed.sim.scheduler.advance(remaining + 0.5);
+    expect(resumed.inventory.itemByUid(charge.uid)).toBeUndefined();
+  });
+
+  it('offers no pin pull on a placed charge whose fuse already burns', () => {
+    const { session, charge } = placedInert();
+    expect(session.placedPin.pull(charge.uid)).toBeUndefined();
+    session.sim.scheduler.advance(0.5);
+    const remaining = charge.fuseRemainingSimSeconds;
+    expect(session.placedPin.offered(charge)).toBe(false);
+    expect(session.placedPin.pull(charge.uid)).toBeDefined();
+    expect(charge.fuseRemainingSimSeconds).toBe(remaining);
+  });
+
+  it('is pocketed by the ordinary tap where it sits', () => {
+    const { session, charge } = placedInert();
+    expect(session.inventory.add(session.inventory.create('hiking_backpack'), { kind: 'worn' })).toBe(true);
+    expect(pocketGroundItem(session.inventory, session.queue, charge)).toBeUndefined();
+    session.sim.scheduler.advance(session.queue.remaining + 0.5);
+    expect(session.inventory.mounted).toEqual([]);
+    expect(session.inventory.carriedByUid(charge.uid)).toBe(charge);
   });
 });
 

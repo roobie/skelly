@@ -759,6 +759,7 @@ describe('input replay', () => {
         itemUid: 1,
         anchor: { kind: 'cell', cell: [0, 0, 0], point: [0.5, 0.5, 0], normal: [0, 0, -1] },
       },
+      'item.pin': { kind: 'item.pin', itemUid: 1 },
       'inventory.wield-or-pocket': { kind: 'inventory.wield-or-pocket', itemUid: 1, feet: [0, 0, 0] },
       'item.pickup': { kind: 'item.pickup', itemUid: 1, mode: 'pocket', feet: [0, 0, 0] },
       'furniture.interact': { kind: 'furniture.interact', entityUid: 1, alternatives: true },
