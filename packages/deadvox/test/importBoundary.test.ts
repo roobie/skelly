@@ -12,14 +12,12 @@ const SIBLING = /(^|[\\/])(gun-authoring-tool|thing-authoring-tool|vehicle-autho
 // the Lit check's whole install, which lives at the root so every package's UI can use it, and the
 // Pages analytics injector, which Vite builds and playtest publication must share so the script and
 // badge stay one definition, and the pinned download seed, which every job that sets up a second checkout shares,
-// the main first-mesh reference among them, and the TypeScript content libraries, which content modules share as
-// Jsonnet sources share `tools/jsonnet/lib`.
+// the main first-mesh reference among them.
 const SHARED_ROOT_TOOLS = [
   'tools/jsonnet/index.mjs',
   'tools/lit-check/',
   'tools/pages-analytics/index.ts',
   'tools/pinned-download-cache.mjs',
-  'tools/content/lib/',
 ];
 const REPOSITORY_ROOT = join('..', '..');
 // Static `from '…'`, side-effect `import '…'`, dynamic `import('…')` and `require('…')`.
@@ -65,6 +63,11 @@ const sharedRootTool = (file: string, specifier: string): boolean => {
   ) {
     return true;
   }
+  // A content module runs only in the content compile, which writes the JSON the game reads, so it shares the content
+  // libraries as Jsonnet sources share `tools/jsonnet/lib`.
+  if (file.endsWith('.content.ts') && fromRepository.startsWith('tools/content/lib/')) {
+    return true;
+  }
   return SHARED_ROOT_TOOLS.some((tool) =>
     tool.endsWith('/') ? fromRepository.startsWith(tool) : fromRepository === tool,
   );
@@ -105,6 +108,9 @@ describe('deadvox stays independent of its sibling projects', () => {
     expect(sharedRootTool('test/a.ts', '../../../tools/jsonnet/index.mjs')).toBe(true);
     expect(sharedRootTool(join('test', 'a.ts'), '../../../tools/content/lib/pack-manifest.ts')).toBe(true);
     expect(sharedRootTool(join('src', 'a.ts'), '../../../tools/content/lib/pack-manifest.ts')).toBe(false);
+    expect(sharedRootTool(join('src', 'config', 'a.content.ts'), '../../../../tools/content/lib/start-kit.ts')).toBe(
+      true,
+    );
     expect(sharedRootTool('test/fixtures/a.ts', '../../../../tools/lit-check/inputGuard.ts')).toBe(true);
     expect(sharedRootTool('test/a.ts', '../../../tools/jsonnet/compile.mjs')).toBe(false);
     expect(sharedRootTool('test/a.ts', '../../../tools/lit-checker/x.ts')).toBe(false);
