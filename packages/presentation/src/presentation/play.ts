@@ -1075,12 +1075,26 @@ const startPlayWith = (
       : [];
   /** The part whose held actions the open vehicle menu offers. */
   let vehicleMenuPart: Extract<InteractionTarget, { kind: 'vehicle' }> | undefined;
+  /**
+   * A world item's held actions when it has more than wielding: a placed charge with its pin in offers pulling it.
+   * Without that, the hold wields at once and no ring opens.
+   */
+  const itemMenuEntries = (item: Item): RadialAction[] =>
+    session.placedPin.offered(item)
+      ? radialEntries(
+          [
+            { id: 'wield', label: screenText.actionMenu.wield },
+            { id: 'pull-pin', label: screenText.actionMenu.pullPin },
+          ],
+          actionMenuTuning.directions.item,
+        )
+      : [];
   const emotePress = new EmotePress({
     menu: actionMenu,
     entries: emoteMenuEntries,
     perform: (emote) => router.emotes.perform(emote),
   });
-  const openTarget = (source: 'furniture' | 'held' | 'body' | 'vehicle'): number | undefined => {
+  const openTarget = (source: 'furniture' | 'held' | 'body' | 'vehicle' | 'item'): number | undefined => {
     const { opened } = actionMenu;
     return opened?.source === source ? opened.uid : undefined;
   };
@@ -1103,6 +1117,11 @@ const startPlayWith = (
     }
     if (openTarget('vehicle') !== undefined) {
       return vehicleMenuPart && vehicleMenuEntries(vehicleMenuPart);
+    }
+    const itemUid = openTarget('item');
+    if (itemUid !== undefined) {
+      const placed = inventory.itemByUid(itemUid);
+      return placed && itemMenuEntries(placed);
     }
     const uid = openTarget('furniture');
     const entity = uid === undefined ? undefined : entities.byUid(uid);
@@ -1243,15 +1262,17 @@ const startPlayWith = (
           actionMenu.sync('furniture', undefined);
           actionMenu.sync('body', undefined);
           actionMenu.sync('vehicle', undefined);
+          actionMenu.sync('item', undefined);
           interactionPressTarget = interactionTargetAt();
           interactInput.keyDown(action, at);
         },
         keyUp: (action, at) => {
-          // The press that held a furniture, body or vehicle menu open confirms what it points at on release.
+          // The press that held a furniture, body, vehicle or item menu open confirms what it points at on release.
           const confirming =
             openTarget('furniture') !== undefined ||
             openTarget('body') !== undefined ||
-            openTarget('vehicle') !== undefined;
+            openTarget('vehicle') !== undefined ||
+            openTarget('item') !== undefined;
           interactInput.keyUp(action, at);
           if (confirming) {
             interactionPressTarget = interactionTargetAt();
@@ -2800,9 +2821,32 @@ const startPlayWith = (
     return direct && isDownedBodyWay(direct.id) ? { kind: 'actor.downed', actorId: id, way: direct.id } : undefined;
   };
 
+  /** What a choice from a world item's held actions does. */
+  const itemChoicePayload = (item: Item, chosen: RadialAction | undefined): ReplayActionPayload | undefined => {
+    if (chosen?.id === 'wield') {
+      return { kind: 'item.pickup', itemUid: item.uid, mode: 'wield', feet: feet() };
+    }
+    return chosen?.id === 'pull-pin' ? { kind: 'item.pin', itemUid: item.uid } : undefined;
+  };
+
   /**
-   * A tap pockets an item or searches a downed body; a hold wields the item or opens the body's or the movable
-   * piece's action list.
+   * A tap pockets an item; a hold wields it, or offers its held actions when it has more, as a placed charge with its
+   * pin in does, and the release confirms the choice.
+   */
+  const itemPayload = (item: Item, mode: 'pocket' | 'wield'): ReplayActionPayload | undefined => {
+    if (actionMenu.isOpen('item', item.uid)) {
+      return itemChoicePayload(item, actionMenu.confirm(itemMenuEntries(item)));
+    }
+    const held = mode === 'wield' ? itemMenuEntries(item) : [];
+    if (held.length === 0) {
+      return { kind: 'item.pickup', itemUid: item.uid, mode, feet: feet() };
+    }
+    return itemChoicePayload(item, actionMenu.open('item', item, held));
+  };
+
+  /**
+   * A tap pockets an item or searches a downed body; a hold wields the item or opens the item's, the body's or the
+   * movable piece's action list.
    */
   function interactionPayload(
     target: Exclude<InteractionTarget, { kind: 'vehicle' }>,
@@ -2810,7 +2854,7 @@ const startPlayWith = (
   ): ReplayActionPayload | undefined {
     switch (target.kind) {
       case 'item':
-        return { kind: 'item.pickup', itemUid: target.item.uid, mode, feet: feet() };
+        return itemPayload(target.item, mode);
       case 'cell': {
         if (mode !== 'wield') {
           return undefined;
@@ -3466,6 +3510,11 @@ const startPlayWith = (
       name: record.searched ? name : fillText(lines.play.search, { furniture: name }),
     });
   };
+  const groundItemHint = (item: Item, key: ReturnType<typeof keyCap>): HintText =>
+    fillHint(itemMenuEntries(item).length > 0 ? lines.hints.groundItemActions : lines.hints.groundItem, {
+      key,
+      item: inventory.name(item),
+    });
   const interactionHintFor = (
     target: InteractionTarget | undefined,
     carry: ReturnType<typeof carryPreview>,
@@ -3486,7 +3535,7 @@ const startPlayWith = (
     }
     switch (target?.kind) {
       case 'item':
-        return fillHint(lines.hints.groundItem, { key, item: inventory.name(target.item) });
+        return groundItemHint(target.item, key);
       case 'furniture':
         return powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
       case 'deadBody':
@@ -3530,6 +3579,8 @@ const startPlayWith = (
     );
     const choosingVehicle = pick === undefined && target?.kind === 'vehicle' && !carry && pressing;
     actionMenu.sync('vehicle', choosingVehicle ? target.vehicleId : undefined, sim.paused);
+    const choosingItem = pick === undefined && target?.kind === 'item' && !carry && pressing;
+    actionMenu.sync('item', choosingItem ? target.item.uid : undefined, sim.paused);
     syncHeldActionMenu(sim.paused);
     const interactionHint = interactionHintFor(target, carry, pick);
     drawActionMenu(visible.interaction && input.locked && !debugTools?.buildOn);

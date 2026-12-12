@@ -194,8 +194,11 @@ const UiScreenTextSchema = strictObject({
     boardUp: [],
     cut: [],
   }),
-  /** The radial menu entry that gathers a held item's treatments, and the centre label of its child ring, which returns to the parent ring. */
-  actionMenu: slottedTable({ treat: [], back: [] }),
+  /**
+   * The radial menu entry that gathers a held item's treatments, the centre label of its child ring, which returns to
+   * the parent ring, and a world item's held entries.
+   */
+  actionMenu: slottedTable({ treat: [], back: [], wield: [], pullPin: [] }),
   /** Each emote mode's and emote's label on the emote menu. */
   emote: slottedTable(
     Object.fromEntries([...ACTION_MENU_ACTIONS.emote, ...EMOTES].map((id) => [id, []])) as Record<

@@ -40,6 +40,10 @@
             "sharpen": 45,
             "treat": 270
           },
+          "item": {
+            "pull-pin": 180,
+            "wield": 0
+          },
           "treat": {
             "head": 0,
             "leftArm": 300,
@@ -158,6 +162,7 @@
           "buildHere": "{key}: build {name} here",
           "cancel": "Cancel ({key})",
           "groundItem": "{key}: pocket {item} · {key} (hold): wield",
+          "groundItemActions": "{key}: pocket {item} · {key} (hold): actions",
           "setDown": "{key}: set down {name}"
         },
         "infection": {
@@ -583,7 +588,9 @@
       "screenText": {
         "actionMenu": {
           "back": "Back",
-          "treat": "Treat"
+          "pullPin": "Pull pin",
+          "treat": "Treat",
+          "wield": "Wield"
         },
         "attachmentSlot": {
           "light-mount": "Light mount",

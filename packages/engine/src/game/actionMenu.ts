@@ -31,6 +31,7 @@ const LONE_ENTRY_ACTS: Readonly<Record<ActionMenuSource, boolean>> = {
   cell: true,
   body: true,
   vehicle: true,
+  item: true,
   held: true,
   emote: false,
 };

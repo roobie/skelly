@@ -107,6 +107,8 @@ export const ActionTextSchema = strictObject({
     setDown: Template('key', 'name'),
     buildHere: Template('key', 'name'),
     groundItem: Template('key', 'item'),
+    /** An item whose hold offers more than wielding, as a placed charge's pin pull does. */
+    groundItemActions: Template('key', 'item'),
   }),
   attachments: strictObject({
     gone: Line,

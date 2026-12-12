@@ -141,12 +141,11 @@ const searchDowned = async (page, { id }, front) => {
   return await page.evaluate((actorId) => globalThis.savedBodies.finishedBody(actorId), id);
 };
 /**
- * @param {Browser} browser
- * @param {number} port
- * @param {string} root
- * @param {typeof openStagePage} createPage
+ * Boots the saved-body fixture with its proof installed, runs `check` on it, and keeps a failure screenshot.
+ * @param {{ browser: Browser, port: number, root: string, createPage: typeof openStagePage }} stage
+ * @param {(page: Page, pageErrors: string[], artifacts: string) => Promise<void>} check
  */
-export const savedBodyFlow = async (browser, port, root, createPage) => {
+const onFixture = async ({ browser, port, root, createPage }, check) => {
   // World picking and drawn-voxel witnesses need no review-sized software-rendered canvas.
   const { page, pageErrors } = await createPage(browser, { width: 320, height: 240 });
   const artifacts = resolve(root, 'test-results/saved-bodies');
@@ -206,12 +205,62 @@ export const savedBodyFlow = async (browser, port, root, createPage) => {
       }),
     );
     await install(page);
-    const subjects = await page.evaluate(() => globalThis.savedBodies.subjects());
-    const floor = Math.min(...subjects.map((subject) => subject.position[1]));
-    const raised = subjects
-      .filter((subject) => subject.position[1] > floor)
-      .sort((a, b) => a.position[0] - b.position[0]);
-    assert.ok(raised.length > 0, 'the fixture has raised subjects');
+    await check(page, pageErrors, artifacts);
+  } catch (error) {
+    record(JSON.stringify({ errors: pageErrors, screen: await page.locator('#errors').textContent() }));
+    await page.screenshot({ path: resolve(artifacts, 'failure.png') });
+    throw error;
+  } finally {
+    await page.close();
+  }
+};
+/**
+ * The fixture's subjects split by support: `raised` stand on the arena's pieces, `floor` on the ground.
+ * @param {Page} page
+ */
+const fixtureSubjects = async (page) => {
+  const subjects = await page.evaluate(() => globalThis.savedBodies.subjects());
+  const ground = Math.min(...subjects.map((subject) => subject.position[1]));
+  const isRaised = (/** @type {{ position: [number,number,number] }} */ { position }) => position[1] > ground;
+  const raised = subjects.filter(isRaised).sort((a, b) => a.position[0] - b.position[0]);
+  assert.ok(raised.length > 0, 'the fixture has raised subjects');
+  // The walks cross the room on a clear line in front of the raised pieces.
+  const front = Math.min(...raised.map((subject) => subject.position[2])) - 2;
+  return { raised, floor: subjects.filter((subject) => !isRaised(subject)), front };
+};
+/**
+ * Searching a downed actor and finishing it off is its own step: it joined this fixture's flow and pushed the
+ * saved-body step past its bound on a slow runner (#2575). The nearest floor subject keeps the walk short.
+ * @param {Browser} browser
+ * @param {number} port
+ * @param {string} root
+ * @param {typeof openStagePage} createPage
+ */
+export const downedActorFlow = (browser, port, root, createPage) =>
+  onFixture({ browser, port, root, createPage }, async (page, pageErrors) => {
+    const { floor, front } = await fixtureSubjects(page);
+    const here = await page.evaluate(() => {
+      const p = globalThis.skellyPlayTest;
+      return /** @type {[number,number,number]} */ (p.session.body.pos.map((v) => v * p.engine.config.scale.blockSize));
+    });
+    const away = (/** @type {{ position: [number,number,number] }} */ { position }) =>
+      Math.hypot(position[0] - here[0], position[2] - here[2]);
+    const [downed] = floor.sort((a, b) => away(a) - away(b));
+    assert.ok(downed !== undefined, 'the fixture keeps a living subject to down');
+    const finished = await searchDowned(page, downed, front);
+    assert.equal(finished?.searched, true, 'finishing a searched downed actor leaves a searched body');
+    assert.deepEqual(pageErrors, []);
+    record(JSON.stringify({ downed: downed.id, finished, errors: pageErrors }));
+  });
+/**
+ * @param {Browser} browser
+ * @param {number} port
+ * @param {string} root
+ * @param {typeof openStagePage} createPage
+ */
+export const savedBodyFlow = (browser, port, root, createPage) =>
+  onFixture({ browser, port, root, createPage }, async (page, pageErrors, artifacts) => {
+    const { raised, front } = await fixtureSubjects(page);
     const ids = await page.evaluate((actors) => actors.map(({ id }) => globalThis.savedBodies.kill(id)), raised);
     // Picking needs supported, drawn outer torso voxels, not the full presentation tumble budget.
     await waitForSimulation(
@@ -233,7 +282,6 @@ export const savedBodyFlow = async (browser, port, root, createPage) => {
       ids,
       { seconds: 10, label: 'engine-supported drawn bodies', record },
     );
-    const front = Math.min(...raised.map((subject) => subject.position[2])) - 2;
     for (const [index, id] of ids.entries()) {
       const at = await page.evaluate((bodyId) => globalThis.savedBodies.position(bodyId), id);
       const here = await page.evaluate(() => {
@@ -327,10 +375,6 @@ export const savedBodyFlow = async (browser, port, root, createPage) => {
         .map(({ item }) => item.uid);
     }, evicted);
     assert.ok(lost.length > 0, 'the eviction witness still owns kit');
-    const [downed] = await page.evaluate(() => globalThis.savedBodies.subjects());
-    assert.ok(downed !== undefined, 'the fixture keeps a living subject to down');
-    const finished = await searchDowned(page, downed, front);
-    assert.equal(finished?.searched, true, 'finishing a searched downed actor leaves a searched body');
     const reserves = await page.evaluate(() => globalThis.savedBodies.subjects());
     await page.evaluate((actors) => {
       for (const actor of actors) {
@@ -367,11 +411,4 @@ export const savedBodyFlow = async (browser, port, root, createPage) => {
     );
     assert.deepEqual(pageErrors, []);
     record(JSON.stringify({ reloaded: ids, carried, eviction, errors: pageErrors }));
-  } catch (error) {
-    record(JSON.stringify({ errors: pageErrors, screen: await page.locator('#errors').textContent() }));
-    await page.screenshot({ path: resolve(artifacts, 'failure.png') });
-    throw error;
-  } finally {
-    await page.close();
-  }
-};
+  });

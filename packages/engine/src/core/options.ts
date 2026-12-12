@@ -230,9 +230,10 @@ export const bestPocket = (
   item: Item,
 ): MoveOption | undefined => quickestPockets(inv, item)[0];
 
-/** Queues an ordinary ground pickup into the quickest player pocket that can carry it. */
+/** Queues an ordinary pickup of a loose or placed item into the quickest player pocket that can carry it. */
 export const pocketGroundItem = (inv: Inventory, queue: HandlingQueue, item: Item): string | undefined => {
-  if (inv.locate(item)?.kind !== 'pile') {
+  const from = inv.locate(item)?.kind;
+  if (from !== 'pile' && from !== 'face') {
     return coreMessage(inv.registry, 'gone');
   }
   const carrySlot = claimed(inv.registry.wearSlots, 'preferredCarry')?.id;
