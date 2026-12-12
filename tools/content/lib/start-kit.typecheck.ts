@@ -9,10 +9,19 @@ const reset = look(row);
 const overrides: { skills: { repair: number }; allSkills?: null } = { skills: { repair: 1 } };
 const overridden = look(row, overrides);
 const cleared = fixture({ id: 'test', site: 'example', allSkills: null });
+declare const fixtureOverrides:
+  | { id: string; site: string; allSkills: null }
+  | { id: string; site: string; startTimeGameTimeOfDay: string };
+const variant = fixture(fixtureOverrides);
+
+declare const maybeOverrides: typeof overrides | undefined;
+// @ts-expect-error An absent override cannot guarantee the repair skill.
+look(row, maybeOverrides);
 
 export type StartKitChecks = [
   Expect<Equal<typeof reset.skills, Readonly<Record<string, number>>>>,
   Expect<Equal<typeof overridden.skills, { repair: number }>>,
   Expect<Equal<typeof overridden.allSkills, number | null>>,
   Expect<Equal<typeof cleared.allSkills, null>>,
+  Expect<Equal<typeof variant.allSkills, number | null>>,
 ];

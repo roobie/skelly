@@ -65,7 +65,9 @@ interface StartOverrides {
 }
 
 // Generic spreads infer intersections, but an optional override leaves the inherited value intact when absent.
-type Spread<A, B> = {
+type Spread<A, B> = A extends unknown ? (B extends unknown ? SpreadPair<A, B> : never) : never;
+
+type SpreadPair<A, B> = {
   [K in keyof A as B extends Record<K, unknown> ? never : K]: K extends keyof B
     ? Required<A>[K] | Required<B>[K]
     : A[K];
@@ -116,10 +118,12 @@ export const common: CommonStart = {
   defaultForSite: true,
 };
 
+interface StartRow {
+  readonly kit: readonly { readonly id: string }[];
+}
+
 /** Drops inherited canned beans from `row.kit`, matching Jsonnet's `row + kit.withoutInheritedBeans`. */
-export const withoutInheritedBeans = <T extends { readonly kit: readonly { readonly id: string }[] }>(
-  row: T,
-): Omit<T, 'kit'> & { kit: T['kit'][number][] } => ({
+export const withoutInheritedBeans = <T extends StartRow>(row: T): Omit<T, 'kit'> & { kit: T['kit'][number][] } => ({
   ...row,
   kit: row.kit.filter((entry) => entry.id !== 'beans'),
 });
@@ -130,26 +134,21 @@ const debugReentry: Reentry = {
   allSkills: 10,
 };
 
+type LookRow<T extends StartRow> = Spread<
+  ReturnType<typeof withoutInheritedBeans<T>>,
+  { debugOnly: true; allSkills: number; skills: Readonly<Record<string, number>>; reentry: Reentry }
+>;
+
 /**
  * Turns a scenario's own start row into a debug fixture so the look keeps its placement: debug-only, every skill at
  * the top level and without inherited beans for the first character and every new one; see `docs/PROCESS.md`,
  * "Reviews by eye and by play". A start's own skills override `allSkills`, so this drops `row`'s skills before
  * applying any `overrides`.
  */
-export function look<
-  T extends { readonly kit: readonly { readonly id: string }[] },
-  O extends StartOverrides = Record<never, never>,
->(
-  row: T,
-  overrides?: O,
-): Spread<
-  Spread<
-    ReturnType<typeof withoutInheritedBeans<T>>,
-    { debugOnly: true; allSkills: number; skills: Readonly<Record<string, number>>; reentry: Reentry }
-  >,
-  O
-> {
-  const result: object = {
+export function look<T extends StartRow>(row: T): LookRow<T>;
+export function look<T extends StartRow, O extends StartOverrides>(row: T, overrides: O): Spread<LookRow<T>, O>;
+export function look(row: StartRow, overrides?: StartOverrides): object {
+  return {
     ...withoutInheritedBeans(row),
     debugOnly: true,
     allSkills: 10,
@@ -157,7 +156,6 @@ export function look<
     reentry: debugReentry,
     ...(overrides ?? {}),
   };
-  return result as ReturnType<typeof look<T, O>>;
 }
 
 /**
