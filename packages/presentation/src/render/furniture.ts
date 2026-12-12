@@ -658,7 +658,7 @@ export class FurnitureMeshes {
     return group;
   }
 
-  /** The atlas-mapped material lettering in `ink` is drawn with, one per ink, so every sign of an ink batches together. */
+  /** The atlas-mapped material lettering in `ink` is drawn with, one per ink, so signs share materials and shader programs. */
   private inkMaterial(ink: string): MeshLambertMaterial {
     const key = `ink:${ink}`;
     let material = this.materials.get(key);

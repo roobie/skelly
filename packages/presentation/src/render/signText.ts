@@ -41,21 +41,49 @@ const lineOf = (words: readonly string[], metrics: LetterMetrics): FittedLine =>
 };
 
 /**
- * The words split into `count` lines, in order, with the widest line as narrow as it can be. Titles are a few words, so
- * trying every split costs nothing and finds the balanced one a greedy fill misses.
+ * For every line count, the words split into that many lines, in order, with the widest line as narrow as it can be:
+ * the balanced split a greedy fill misses. `narrowest[k][i]` is the widest line of the best split of the words from
+ * `i` on into `k + 1` lines, and `breakAt[k][i]` where its first line ends.
  */
-const balancedLines = (words: readonly string[], count: number, metrics: LetterMetrics): FittedLine[] => {
-  if (count === 1) {
-    return [lineOf(words, metrics)];
+const balancedLines = (words: readonly string[], metrics: LetterMetrics): FittedLine[][] => {
+  const n = words.length;
+  const space = metrics.advance(' ');
+  const starts = [0];
+  for (const word of words) {
+    starts.push(starts.at(-1)! + [...word].reduce((width, char) => width + metrics.advance(char), 0) + space);
   }
-  let best: FittedLine[] = [];
-  for (let first = 1; first <= words.length - count + 1; first++) {
-    const lines = [lineOf(words.slice(0, first), metrics), ...balancedLines(words.slice(first), count - 1, metrics)];
-    if (best.length === 0 || most(lines.map(({ width }) => width)) < most(best.map(({ width }) => width))) {
-      best = lines;
+  const span = (from: number, to: number): number => starts[to]! - starts[from]! - space;
+  const narrowest = [Array.from({ length: n }, (_, i) => span(i, n))];
+  const breakAt = [Array.from({ length: n }, () => n)];
+  for (let k = 1; k < n; k++) {
+    const widths: number[] = [];
+    const breaks: number[] = [];
+    for (let i = 0; i < n - k; i++) {
+      let best = Number.POSITIVE_INFINITY;
+      let end = i + 1;
+      for (let j = i + 1; j <= n - k; j++) {
+        const widest = Math.max(span(i, j), narrowest[k - 1]![j]!);
+        if (widest < best) {
+          best = widest;
+          end = j;
+        }
+      }
+      widths[i] = best;
+      breaks[i] = end;
     }
+    narrowest.push(widths);
+    breakAt.push(breaks);
   }
-  return best;
+  return breakAt.map((_, count) => {
+    const lines: FittedLine[] = [];
+    let from = 0;
+    for (let k = count; k >= 0; k--) {
+      const to = breakAt[k]![from]!;
+      lines.push(lineOf(words.slice(from, to), metrics));
+      from = to;
+    }
+    return lines;
+  });
 };
 
 const heightOf = (lines: readonly FittedLine[], metrics: LetterMetrics): number =>
@@ -68,8 +96,7 @@ const heightOf = (lines: readonly FittedLine[], metrics: LetterMetrics): number 
 export const fitText = (text: string, width: number, height: number, metrics: LetterMetrics): FittedText => {
   const words = text.trim().split(SPACES);
   let best: FittedText | undefined;
-  for (let count = 1; count <= words.length; count++) {
-    const lines = balancedLines(words, count, metrics);
+  for (const lines of balancedLines(words, metrics)) {
     const tall = heightOf(lines, metrics);
     const scale = Math.min(width / most(lines.map((line) => line.width)), height / tall);
     if (best === undefined || scale > best.scale) {
