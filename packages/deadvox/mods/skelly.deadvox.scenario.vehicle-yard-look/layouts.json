@@ -1,0 +1,75 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "authoredMarkers": false,
+      "bounds": {
+        "x0": -12,
+        "x1": 58,
+        "z0": -16,
+        "z1": 40
+      },
+      "buildings": [
+        {
+          "position": [20, 21, -8],
+          "rotation": 0,
+          "template": "military_supply_depot"
+        },
+        {
+          "position": [20, 21, 11],
+          "rotation": 0,
+          "template": "military_vehicle_shed"
+        }
+      ],
+      "demo": true,
+      "ground": 21,
+      "id": "vehicleYardLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 90,
+        "position": [-6, 21.5, 0.5]
+      },
+      "terrain": [],
+      "tracks": [
+        {
+          "points": [[-4, 0.5], [18, 0.5]],
+          "surface": "asphalt",
+          "width": 14
+        }
+      ],
+      "vehicles": [
+        {
+          "blueprint": "classic_4x4",
+          "facing": "n",
+          "placementKey": "vehicleYardLook.classic4x4",
+          "position": [6, 21, 0]
+        },
+        {
+          "blueprint": "classic_4x4",
+          "facing": "n",
+          "open": [
+            "front_door_near",
+            "front_door_far",
+            "front_seat_near",
+            "front_seat_back_far",
+            "rear_squab",
+            "tailgate_upper",
+            "tailgate_lower"
+          ],
+          "placementKey": "vehicleYardLook.classic4x4Open",
+          "position": [6, 21, -4]
+        },
+        {
+          "blueprint": "military_cargo_truck",
+          "facing": "n",
+          "placementKey": "vehicleYardLook.militaryCargoTruck",
+          "position": [6, 21, 4.5]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}
