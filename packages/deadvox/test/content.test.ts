@@ -3505,6 +3505,34 @@ describe('templates', () => {
     ).toContainEqual(expect.objectContaining({ path: 'furniture[0].mount' }));
   });
 
+  it('requires a solid host behind every cell of a wide wall mount, not only its anchor', () => {
+    const boards = {
+      source: 'wide-wall-mount-fixture.json',
+      data: {
+        furniture: [
+          {
+            id: 'fixture_board',
+            name: 'Fixture board',
+            size: [3, 1, 1],
+            color: '#2f3d33',
+            mount: 'wall',
+            solid: false,
+            shape: [{ position: [0, 0, 0.875], size: [3, 1, 0.125] }],
+          },
+        ],
+      },
+    };
+    const backed = (wall: string) =>
+      template([['BBB', wall]], { '.': 'air', '#': 'brick', B: { furniture: 'fixture_board', facing: 'n' } }, [3, 1, 2]);
+    expect(buildRegistry([...templateBase, boards, backed('###')]).issues).toEqual([]);
+    const gap = backed('##.');
+    expect(buildRegistry([...templateBase, boards, gap]).issues).toContainEqual({
+      source: gap.source,
+      path: 'templates[0].palette["B"].furniture',
+      message: 'wall mount at [2, 0, 0] needs a solid block behind its back face',
+    });
+  });
+
   it('requires a solid host above every ceiling mount', () => {
     const lamps = {
       source: 'ceiling-mount-fixture.json',
