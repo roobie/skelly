@@ -420,7 +420,8 @@ describe('a driver who takes the wheel and drives off', () => {
     f.session.seat.sit(f.id);
     f.run();
     const seatId = f.session.seat.occupied!.fittingId;
-    const seatAt = (): Readonly<Vec3> => f.parts.partsOf(f.id).find(({ fittingId }) => fittingId === seatId)!.boxes[0]!.min;
+    const seatAt = (): Readonly<Vec3> =>
+      f.parts.partsOf(f.id).find(({ fittingId }) => fittingId === seatId)!.boxes[0]!.min;
     const [seatBefore, bodyBefore] = [seatAt(), [...f.session.body.pos] as Vec3];
     f.session.inventory.vehicles.setOpen(registry, f.id, seatId, true);
     f.run();
