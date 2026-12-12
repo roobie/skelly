@@ -279,6 +279,11 @@ jobs:
         # A small start of its own, so the loot check waits on no other flow's world work.
         timeout-minutes: 3
         run: node test/browser/inventory-scroll.mjs chromium locker
+      - name: Downed-actor search contract
+        # Split from the saved-body step, which it pushed past its bound, and kept off the input shard's critical path.
+        if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
+        timeout-minutes: 2
+        run: node test/browser/primary-action-pixel.mjs downed-actor
       - name: Reading consumer browser contract
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 3
