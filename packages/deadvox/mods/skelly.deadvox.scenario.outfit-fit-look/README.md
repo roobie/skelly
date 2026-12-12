@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you judge crowd garment fit or decide whether the torso needs separate pieces in #2568
+  - you judge crowd garment fit or decide whether the torso needs separate pieces
   - you compare crowd drawing with and without equipment
 ---
 
