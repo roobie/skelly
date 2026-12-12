@@ -60,14 +60,4 @@ local normal = {
       within: { fromGameHours: 0.05, toGameHours: 0.1 },
     }],
   },
-  // Every kind from the start, a mixed wave every couple of minutes; see the waves look's README.
-  look: normal + {
-    horizonGameHours: 1.5, slotGameHours: 0.25,
-    threat: [{ atGameHours: 0, threat: 40 }],
-    beats: [{
-      id: 'look', firstSlot: 0, gaps: [{ slots: 1, weight: 1 }], share: [0.8, 1],
-      within: { fromGameHours: 0.05, toGameHours: 0.1 },
-    }],
-    roster: [row + { unlockGameHours: 0 } for row in roster],
-  },
 }

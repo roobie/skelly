@@ -1,17 +1,15 @@
 ---
 read_if:
   - you're judging how Holdout's mixed waves arrive and move without waiting through Holdout days
-  - you change Holdout's wave roster, mixed releases or the side-held arrival anchors
+  - you change Holdout's wave roster, mixed releases or how this fixture selects arrival anchors
 ---
 
 # Waves look
 
 Open `/?start-mod=skelly.deadvox.scenario.holdout.waves-look#{debug:true}`.
 
-The player stands at noon on a small bare pad, with a shotgun and shells. Holdout's director runs with its own roster
-and prices, but every kind is open from the start, there is no wait for night, and a wave comes every couple of
-minutes, so a few minutes show several mixed waves; see `starts.jsonnet` and
-`../skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `look`.
+The look uses Holdout's roster and prices but opens every kind from the start and skips the wait for night,
+so a few minutes show several mixed waves. See `starts.content.ts`, `waves` and `anchors`.
 
 1. Mixed release: the first wave appears at one side of the pad within a minute. Each kind in it moves as its own
    group from the same spot towards the same target, so runners pull ahead and slower kinds, such as crawlers and

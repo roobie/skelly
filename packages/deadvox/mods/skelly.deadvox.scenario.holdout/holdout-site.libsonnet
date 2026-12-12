@@ -43,7 +43,6 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
 {
   waves: waves.normal,
   debugWaves: waves.debug,
-  lookWaves: waves.look,
   shelter: house,
   home: home,
   plant: plant,

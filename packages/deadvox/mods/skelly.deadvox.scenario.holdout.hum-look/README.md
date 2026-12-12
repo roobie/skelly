@@ -1,7 +1,7 @@
 ---
 read_if:
   - you review by ear and by eye how a running plant module's hum draws a Holdout wave
-  - you change how hordes hear world sounds, or a module's hum, and need a check that stages both
+  - you change the hum look's release distance, how hordes hear world sounds or a module's hum
 ---
 
 # Holdout hum look
@@ -13,7 +13,7 @@ restoration; see `running-plant.jsonnet`. Its one wave comes from Holdout's wave
 Holdout fields from the start and at Holdout's prices, with a beat of the look's own: the wave is due within a minute
 and spends its whole threat, so the group is big enough for its path to read. Its release point stays inside the
 reach at which each of those kinds hears the hum through a wall, so wherever the wave appears, the hum is what it
-follows; see `starts.jsonnet`, `reach`, and `packages/deadvox/test/holdoutHumLook.test.ts`. The site authors one
+follows; see `starts.content.ts`, `reach`, and `packages/deadvox/test/holdoutHumLook.test.ts`. The site authors one
 module, so the look shows one source.
 
 No debug overlay draws a horde's target, so the wave's path is the readout. Open Diagnostics → Live readouts in the

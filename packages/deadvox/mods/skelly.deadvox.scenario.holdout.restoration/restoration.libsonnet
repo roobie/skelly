@@ -1,5 +1,4 @@
 local site = import '../skelly.deadvox.scenario.holdout/holdout-site.libsonnet';
-local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 // Holdout's own plant and stores with nothing else: the player starts in the plant and the stores stand a short walk
 // away, so a check spends its time on the restoration, not on the trip or the waves.
 {
@@ -20,11 +19,5 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
     population+: { roaming: [] },
     // Hidden, so the look has no arrival points.
     anchors:: [],
-  },
-  start(id, carried):: kit.fixture + kit.notSiteDefault + {
-    id: id,
-    site: 'holdout_restoration',
-    startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
-    kit+: carried,
   },
 }
