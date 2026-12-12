@@ -1,7 +1,7 @@
 ---
 read_if:
   - you change the test house, its garage, its fixture stock, its debug scenario mod or its review links
-  - you change a test-house review start or its scenario dependencies
+  - you change a test-house review start, its staging or its scenario dependencies
   - you change parking bays or where the test house places vehicles
   - you change the haven's rooms, landscape, lake or south-facing view
   - you add a feature demonstration near the test-house spawn
@@ -138,9 +138,17 @@ The battery-slot look start is evaluation staging of the same kind: a flashlight
 
 The cell-repair look prepares a damaged wall within reach so the reviewer judges its crack and the ordinary interaction-to-review repair flow without setup. Damage and supplies belong to start content so tuning cannot leave a runtime fixture behind. See `mods/skelly.deadvox.scenario.test-house.cell-repair-look/layouts.jsonnet`, `test_house_repair_alcove`, and `mods/skelly.deadvox.scenario.test-house.cell-repair-look/starts.content.ts`, `blockDamage`.
 
-The build-kit look start stages the construction kit already placed, because placing by play waits for spot picking (#1332), and a debug placement path would be thrown away when that lands. Its door boarding is template content carried to the live piece, so the staging is checked as a property in `test/debugScenarioMod.test.ts`, not by eye. See `mods/skelly.deadvox.scenario.test-house.build-kit-look/layouts.jsonnet`, `test_house_build_kit`, and `mods/skelly.deadvox.scenario.test-house.build-kit-look/starts.content.ts`, `buildkitlook`.
+Pre-place the construction kit in the build-kit look so reviewers can inspect and dismantle
+finished pieces without first building them. See
+`mods/skelly.deadvox.scenario.test-house.build-kit-look/layouts.jsonnet`, `test_house_build_kit`, and
+`mods/skelly.deadvox.scenario.test-house.build-kit-look/starts.content.ts`, `starts`.
 
-The window-kit look stages the three window covers already fitted, beside bare glass, in one wall of a closed room with a lamp lit inside, for the same spot-picking reason. Night and the spawn outside let one visit judge each cover's readability and which openings show the lamp; the room's door lets the reviewer open the curtain from its own face, behind the glass, to compare it against bare glass. Its covers are checked as a property in `test/debugScenarioMod.test.ts` like the build-kit look's boarding. See `mods/skelly.deadvox.scenario.test-house.window-kit-look/layouts.jsonnet`, `test_house_window_kit`, and `mods/skelly.deadvox.scenario.test-house.window-kit-look/starts.content.ts`, `windowkitlook`.
+Fit the window-kit covers in advance so reviewers can compare them with bare glass at a
+glance. The view from outside at night makes it easier to judge whether the covers look
+distinct and which let lamplight through. Keep the room accessible so reviewers can
+compare the curtain open and closed. See
+`mods/skelly.deadvox.scenario.test-house.window-kit-look/layouts.jsonnet`, `test_house_window_kit`, and
+`mods/skelly.deadvox.scenario.test-house.window-kit-look/starts.content.ts`, `starts`.
 
 The rubble look combines rubble and a cracked wall so one visit compares both cell-work entries through the same review. Its authored heap keeps a supported rubble cell within clear sight and admitted reach; the property check in `test/debugScenarioMod.test.ts` allows the heap to move or change material without losing that guarantee. See `mods/skelly.deadvox.scenario.test-house.rubble-look/README.md` for the by-eye checks and `mods/skelly.deadvox.scenario.test-house.rubble-look/layouts.jsonnet`, `test_house_rubble_heap`, for the staging owner.
 
@@ -166,11 +174,11 @@ piece and silent absence until listed. Focus follows admitted props in either pr
 because it only chooses a fresh session's start; scenario identity must not choose its
 reach. See `packages/engine/src/core/authoredSite.ts`, `AuthoredSite`.
 
-The light look needs its own opt-in mod rather than a showroom slot, because judging interior
-brightness takes a windowless room with powered fixtures, and the showroom stays unlit. Its room
-stands beside the lot's open ground at noon, so one visit compares fixture light with daylight;
-its one start row lets a link name the mod as its start. See
-`mods/skelly.deadvox.scenario.test-house.light-look/layouts.jsonnet`, `test_house_light_look`.
+The light look needs its own opt-in mod because the showroom must stay unlit. Keep skylight
+out of the room so reviewers can judge the fixtures' brightness alone and compare it with
+natural light just outside. See
+`mods/skelly.deadvox.scenario.test-house.light-look/layouts.jsonnet`, `test_house_light_look`, and
+`mods/skelly.deadvox.scenario.test-house.light-look/starts.content.ts`, `starts`.
 
 The destruction slot stays in normal mode because its tool, stock and breakable deck
 exercise ordinary combat and furniture floor loss without privileged setup. See

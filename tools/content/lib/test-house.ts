@@ -1,7 +1,8 @@
 import { day, fixture, fixtureBase } from './start-kit.ts';
 
-// Found generators start off. Looks that need the house lit switch on the shed generator at its world-block
-// origin; see `packages/deadvox/mods/skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet`, `test_house_shed`.
+// Found generators start off, so looks that need the house lit at night switch the generator on.
+// A literal world-block origin is safe: start admission refuses the row if the shed moves. See
+// `packages/deadvox/mods/skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet`, `test_house_shed`.
 export const shedGenerator = { furniture: 'fuel_generator', at: [-9, 42, -13] } as const;
 
 // Matching lamps let the look compare the hand scene's light with the world's.

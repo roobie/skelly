@@ -1,8 +1,4 @@
 local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet').layouts[0];
-// The build kit staged as already built, on the lot's open ground: a plank floor, a plank wall with a walk-through gap,
-// an improvised door boarded on the room side, a bare window-frame opening (sill, gap, lintel) waiting for a cover,
-// and a shelf, with the tools and stock beside the spawn. Placing by play waits for the spot-picking work, so every
-// piece stands here ready to look at, open, refuse and take apart.
 local air = '..........';
 local wall = {
   low: 'p...DDpppp',

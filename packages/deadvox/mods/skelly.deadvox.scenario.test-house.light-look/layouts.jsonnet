@@ -1,5 +1,5 @@
 local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet').layouts[0];
-// The zigzag keeps the sky out of the room, so what lights it is its fixtures; through the zigzag is open noon.
+// The zigzag keeps skylight out of the room so only the fixtures light it.
 local zigzag = [
   'bbbbbbbbb..bbb',
   'b............b',
