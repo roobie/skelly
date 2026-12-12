@@ -412,7 +412,7 @@ const runtimeSourceFiles = () =>
   SOURCES.flatMap((dir) => walkFiles(dir, (path) => CODE_EXTENSIONS.has(extname(path)))).filter(
     // Content modules under src/config run at compile time, not on the game's clocks.
     (path) =>
-      !path.endsWith('.content.ts') &&
+      !(path.startsWith(join(SOURCE, 'config')) && path.endsWith('.content.ts')) &&
       path !== join(ENGINE, 'core', 'schema.ts') &&
       path !== join(ENGINE, 'core', 'temporalFields.ts'),
   );
