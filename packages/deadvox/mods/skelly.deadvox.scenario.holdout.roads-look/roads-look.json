@@ -114,8 +114,6 @@
                 "drive_belt": 0.80000000000000004,
                 "engine": 0.84999999999999998,
                 "front_axle": 0.69999999999999996,
-                "front_strut_far": 0.75,
-                "front_strut_near": 0.75,
                 "front_wheel_far": 0.65000000000000002,
                 "front_wheel_near": 0.69999999999999996,
                 "fuel_pump": 0.75,

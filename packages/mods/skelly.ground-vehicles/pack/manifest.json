@@ -222,11 +222,35 @@
     },
     {
       "kind": "json",
+      "path": "things/classic_4x4_a_frame.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/classic_4x4_bonnet.model.json"
     },
     {
       "kind": "json",
+      "path": "things/classic_4x4_brakes.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_chassis.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/classic_4x4_dashboard.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_engine.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_exhaust.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_front_axle.model.json"
     },
     {
       "kind": "json",
@@ -238,7 +262,71 @@
     },
     {
       "kind": "json",
+      "path": "things/classic_4x4_front_lamp.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_front_seat.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_front_seat_back.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_front_shaft.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_front_spring.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/classic_4x4_front_wing.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_fuel_tank.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_gearbox.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_grille.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_heater.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_instruments.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_levelling_unit.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_panhard_rod.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_radiator.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_radius_arm.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_rear_axle.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_rear_bench.model.json"
     },
     {
       "kind": "json",
@@ -246,7 +334,27 @@
     },
     {
       "kind": "json",
+      "path": "things/classic_4x4_rear_shaft.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_rear_spring.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_rear_squab.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/classic_4x4_shell.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_steering.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_steering_wheel.model.json"
     },
     {
       "kind": "json",
@@ -254,11 +362,31 @@
     },
     {
       "kind": "json",
-      "path": "things/classic_4x4_tailgate.model.json"
+      "path": "things/classic_4x4_tailgate_lower.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_tailgate_upper.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_trailing_link.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_transfer_case.model.json"
     },
     {
       "kind": "json",
       "path": "things/classic_4x4_windscreen.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_wipers.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_wiring.model.json"
     },
     {
       "kind": "json",
@@ -379,10 +507,6 @@
     {
       "kind": "json",
       "path": "things/engine_v8_petrol.model.json"
-    },
-    {
-      "kind": "json",
-      "path": "things/engine_v8_petrol_core.model.json"
     },
     {
       "kind": "json",
@@ -570,10 +694,6 @@
     },
     {
       "kind": "json",
-      "path": "things/fuel_tank_van.model.json"
-    },
-    {
-      "kind": "json",
       "path": "things/galix_launcher_76mm.model.json"
     },
     {
@@ -595,6 +715,10 @@
     {
       "kind": "json",
       "path": "things/gearbox_truck.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/hand_brake_pull_up.model.json"
     },
     {
       "kind": "json",
@@ -678,7 +802,7 @@
     },
     {
       "kind": "json",
-      "path": "things/headlamp_round.model.json"
+      "path": "things/headlamp_sealed_beam.model.json"
     },
     {
       "kind": "json",
@@ -950,6 +1074,10 @@
     },
     {
       "kind": "json",
+      "path": "things/military_truck_bench.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/military_truck_bonnet.model.json"
     },
     {
@@ -967,6 +1095,10 @@
     {
       "kind": "json",
       "path": "things/military_truck_door.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_driver_seat.model.json"
     },
     {
       "kind": "json",
@@ -990,11 +1122,31 @@
     },
     {
       "kind": "json",
+      "path": "things/military_truck_instruments.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_levers.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_mudflap.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/military_truck_rear_bumper.model.json"
     },
     {
       "kind": "json",
       "path": "things/military_truck_rear_mudguard.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_spare_wheel.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_steering_wheel.model.json"
     },
     {
       "kind": "json",
@@ -1186,7 +1338,7 @@
     },
     {
       "kind": "json",
-      "path": "things/spare_wheel_carrier_265_75r16.model.json"
+      "path": "things/spare_wheel_wall_carrier_205r16.model.json"
     },
     {
       "kind": "json",
@@ -1242,6 +1394,10 @@
     },
     {
       "kind": "json",
+      "path": "things/transfer_levers.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/truck_battery_tray.model.json"
     },
     {
@@ -1262,11 +1418,11 @@
     },
     {
       "kind": "json",
-      "path": "things/wheel_235_75r15.model.json"
+      "path": "things/wheel_205r16.model.json"
     },
     {
       "kind": "json",
-      "path": "things/wheel_265_75r16.model.json"
+      "path": "things/wheel_235_75r15.model.json"
     },
     {
       "kind": "json",
@@ -1482,11 +1638,35 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/classic_4x4_a_frame.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/classic_4x4_bonnet.glb"
     },
     {
       "kind": "asset",
+      "path": "assets/models/classic_4x4_brakes.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_chassis.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/classic_4x4_dashboard.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_engine.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_exhaust.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_front_axle.glb"
     },
     {
       "kind": "asset",
@@ -1498,7 +1678,71 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/classic_4x4_front_lamp.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_front_seat.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_front_seat_back.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_front_shaft.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_front_spring.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/classic_4x4_front_wing.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_fuel_tank.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_gearbox.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_grille.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_heater.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_instruments.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_levelling_unit.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_panhard_rod.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_radiator.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_radius_arm.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_rear_axle.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_rear_bench.glb"
     },
     {
       "kind": "asset",
@@ -1506,7 +1750,27 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/classic_4x4_rear_shaft.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_rear_spring.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_rear_squab.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/classic_4x4_shell.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_steering.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_steering_wheel.glb"
     },
     {
       "kind": "asset",
@@ -1514,11 +1778,31 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/classic_4x4_tailgate.glb"
+      "path": "assets/models/classic_4x4_tailgate_lower.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_tailgate_upper.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_trailing_link.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_transfer_case.glb"
     },
     {
       "kind": "asset",
       "path": "assets/models/classic_4x4_windscreen.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_wipers.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_wiring.glb"
     },
     {
       "kind": "asset",
@@ -1639,10 +1923,6 @@
     {
       "kind": "asset",
       "path": "assets/models/engine_v8_petrol.glb"
-    },
-    {
-      "kind": "asset",
-      "path": "assets/models/engine_v8_petrol_core.glb"
     },
     {
       "kind": "asset",
@@ -1830,10 +2110,6 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/fuel_tank_van.glb"
-    },
-    {
-      "kind": "asset",
       "path": "assets/models/galix_launcher_76mm.glb"
     },
     {
@@ -1855,6 +2131,10 @@
     {
       "kind": "asset",
       "path": "assets/models/gearbox_truck.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/hand_brake_pull_up.glb"
     },
     {
       "kind": "asset",
@@ -1938,7 +2218,7 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/headlamp_round.glb"
+      "path": "assets/models/headlamp_sealed_beam.glb"
     },
     {
       "kind": "asset",
@@ -2210,6 +2490,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/military_truck_bench.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/military_truck_bonnet.glb"
     },
     {
@@ -2227,6 +2511,10 @@
     {
       "kind": "asset",
       "path": "assets/models/military_truck_door.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_driver_seat.glb"
     },
     {
       "kind": "asset",
@@ -2250,11 +2538,31 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/military_truck_instruments.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_levers.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_mudflap.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/military_truck_rear_bumper.glb"
     },
     {
       "kind": "asset",
       "path": "assets/models/military_truck_rear_mudguard.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_spare_wheel.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_steering_wheel.glb"
     },
     {
       "kind": "asset",
@@ -2446,7 +2754,7 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/spare_wheel_carrier_265_75r16.glb"
+      "path": "assets/models/spare_wheel_wall_carrier_205r16.glb"
     },
     {
       "kind": "asset",
@@ -2502,6 +2810,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/transfer_levers.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/truck_battery_tray.glb"
     },
     {
@@ -2522,11 +2834,11 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/wheel_235_75r15.glb"
+      "path": "assets/models/wheel_205r16.glb"
     },
     {
       "kind": "asset",
-      "path": "assets/models/wheel_265_75r16.glb"
+      "path": "assets/models/wheel_235_75r15.glb"
     },
     {
       "kind": "asset",

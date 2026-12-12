@@ -57,14 +57,18 @@ const partModelIssue = (registry: Registry, itemId: string): string | undefined 
   return bare.length === 0 ? undefined : `model "${item.model}" has no baked collision for ${bare.join(', ')}`;
 };
 
-/** A part the player can open says how, and a part that cannot open says nothing of opening. */
+/**
+ * A part the player can open says how, and a part that cannot open says nothing of opening. A part opens when its
+ * model's motion has an `open` stop; one that only turns, as a steering wheel does, is steered rather than opened.
+ */
 const openingIssue = (registry: Registry, itemId: string): string | undefined => {
   const item = registry.items.get(itemId)!;
-  const moves = partMoves(registry, itemId);
-  if (moves && !item.vehicle?.opening) {
-    return 'a part whose model moves needs an opening';
+  const model = item.model === undefined ? undefined : registry.models.get(item.model);
+  const opens = model?.motion?.stops.some(({ name }) => name === 'open') ?? false;
+  if (opens && !item.vehicle?.opening) {
+    return 'a part whose model opens needs an opening';
   }
-  return !moves && item.vehicle?.opening ? 'only a part whose model moves has an opening' : undefined;
+  return !opens && item.vehicle?.opening ? 'only a part whose model opens has an opening' : undefined;
 };
 
 const ratingIssue = ({
@@ -484,7 +488,7 @@ export const partMoves = (registry: Registry, part: string): boolean => {
 };
 
 /**
- * Parts without exported physics, a lift rating or, when they move, an opening; blueprints with broken references, supports or bracing;
+ * Parts without exported physics, a lift rating or, when they open, an opening; blueprints with broken references, supports or bracing;
  * spinning fittings that cannot roll, cargo spaces off their free floor, and parts inside a cargo space.
  */
 export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {

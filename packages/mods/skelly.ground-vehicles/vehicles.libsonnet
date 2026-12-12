@@ -60,6 +60,12 @@ local siteName(id) =
       closeSound: 'vehicle_lid_close',
       verbs: { open: 'Raise', close: 'Lower' },
     },
+    // A seat that slides on its runners, or a seat back, bench or squab that tips forward, clears the way past it; it
+    // has no latch to sound.
+    seat: {
+      handlingSimSeconds: 0.6,
+      verbs: { open: 'Tip forward', close: 'Set back' },
+    },
   },
   // How the engines and tyres of a family sound; a part names its family, so every engine of a class sounds alike and one
   // change retunes them all, and a part unlike its family authors its own. A part with none is silent; see
@@ -214,7 +220,7 @@ local siteName(id) =
     for fitting in fittings
   ],
   // A vehicle part: an item whose exported model carries its physics. Hidden like the shade, for the same reason. A
-  // part whose model moves names how it opens (`opens`); content validation refuses one that moves without it.
+  // part whose model opens names how (`opens`); content validation refuses one that opens without it.
   part(id, name, size, capabilities, description=null, opening=null, engineVoice=null, tyreVoice=null):: {
     id: id,
     name: name,
@@ -250,7 +256,7 @@ local siteName(id) =
       bar: 'Bar clip',
       machine: 'Machine bay',
       cone: 'Cone bay',
-      'wheel-265-75r16': 'Wheel mount',
+      'wheel-205r16': 'Wheel mount',
     },
   },
   stowageContainer(model):: {

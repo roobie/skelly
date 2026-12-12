@@ -2142,66 +2142,269 @@
     },
     "materials": ["glass-clear"]
   },
+  "assets/models/classic_4x4_a_frame.glb": {
+    "bounds": {
+      "min": [-0.3437500000000003, 0.46875, -1.25],
+      "max": [0.3437499999999998, 0.53125, -0.8749999999999999]
+    },
+    "materials": ["steel-spall-black"]
+  },
   "assets/models/classic_4x4_bonnet.glb": {
-    "bounds": { "min": [-0.8437499999999999, 1.15625, 0.6562499999999998], "max": [0.8437500000000004, 1.25, 2.03125] },
-    "materials": ["paint-cream"]
+    "bounds": { "min": [-0.9062499999999999, 1, 0.6562499999999998], "max": [0.9062500000000004, 1.25, 2.0625] },
+    "materials": ["paint-cream", "plastic-black", "paint-cream"]
+  },
+  "assets/models/classic_4x4_brakes.glb": {
+    "bounds": {
+      "min": [-0.6562499999999997, 0.3125, -0.7500000000000001],
+      "max": [0.6562500000000003, 0.96875, 1.5312500000000002]
+    },
+    "materials": ["steel-spall-black", "plastic-black"]
+  },
+  "assets/models/classic_4x4_chassis.glb": {
+    "bounds": {
+      "min": [-0.8437500000000006, 0.34375, -2.28125],
+      "max": [0.8437500000000004, 0.6875, 1.9687500000000002]
+    },
+    "materials": ["steel-spall-black", "rubber-black"]
+  },
+  "assets/models/classic_4x4_coolant.glb": {
+    "bounds": { "min": [-0.4062499999999996, 0.53125, 0.96875], "max": [0.4062500000000004, 1.03125, 1.8125] },
+    "materials": ["plastic-black", "paint-charcoal", "steel-grey"]
   },
   "assets/models/classic_4x4_dashboard.glb": {
     "bounds": {
-      "min": [-0.78125, 0.65625, -1.734723475976807e-16],
-      "max": [0.7812500000000001, 1.1875, 0.5937500000000002]
+      "min": [-0.7812499999999999, 0.53125, 0.2499999999999999],
+      "max": [0.7812500000000001, 1.375, 0.5937500000000002]
     },
-    "materials": ["plastic-black"]
+    "materials": ["plastic-black", "vinyl-black", "steel-spall-black", "rubber-black"]
+  },
+  "assets/models/classic_4x4_engine.glb": {
+    "bounds": { "min": [-0.43750000000000006, -0.03125, -0.40625], "max": [0.43750000000000006, 0.6875, 0.40625] },
+    "materials": ["steel-grey", "paint-charcoal", "steel-heat-tint", "steel-spall-black", "plastic-black"]
+  },
+  "assets/models/classic_4x4_engine_oil.glb": {
+    "bounds": { "min": [-0.18749999999999978, 0.53125, 0.96875], "max": [0.18750000000000033, 0.59375, 1.53125] },
+    "materials": ["steel-grey"]
+  },
+  "assets/models/classic_4x4_exhaust.glb": {
+    "bounds": { "min": [-0.15625000000000006, 0, -0.46875], "max": [0.15625000000000006, 0.15625, 2.1875] },
+    "materials": ["steel-spall-black", "steel-stainless"]
+  },
+  "assets/models/classic_4x4_front_axle.glb": {
+    "bounds": { "min": [-0.78125, 0.1875, -0.15625000000000017], "max": [0.78125, 0.53125, 0.18750000000000017] },
+    "materials": ["steel-grey", "steel-spall-black"]
+  },
+  "assets/models/classic_4x4_front_axle_oil.glb": {
+    "bounds": { "min": [-0.4062499999999997, 0.21875, 1.21875], "max": [-0.24999999999999967, 0.28125, 1.4375] },
+    "materials": ["steel-grey"]
   },
   "assets/models/classic_4x4_front_bumper.glb": {
-    "bounds": { "min": [-0.8749999999999996, 0.53125, 1.9687499999999998], "max": [0.8750000000000004, 1.1875, 2.125] },
-    "materials": ["steel-bright", "plastic-black", "paint-cream"]
+    "bounds": { "min": [-0.9062499999999996, 0.59375, 1.9687499999999998], "max": [0.9062500000000004, 0.75, 2.09375] },
+    "materials": ["steel-bright"]
   },
   "assets/models/classic_4x4_front_door.glb": {
     "bounds": {
       "min": [-0.9375000000000001, 0.53125, -0.5312499999999998],
-      "max": [-0.7187499999999999, 1.78125, 0.6250000000000002]
+      "max": [-0.7187499999999999, 1.71875, 0.6250000000000002]
     },
     "materials": ["paint-cream", "plastic-black", "glass-clear"]
+  },
+  "assets/models/classic_4x4_front_lamp.glb": {
+    "bounds": { "min": [-0.9062499999999996, 0.78125, 2], "max": [-0.7499999999999996, 1, 2.0625] },
+    "materials": ["plastic-frosted", "plastic-amber"]
+  },
+  "assets/models/classic_4x4_front_seat.glb": {
+    "bounds": {
+      "min": [-0.25000000000000006, 0, -0.31250000000000006],
+      "max": [0.25000000000000006, 0.21875, 0.25000000000000006]
+    },
+    "materials": ["paint-charcoal", "vinyl-black"]
+  },
+  "assets/models/classic_4x4_front_seat_back.glb": {
+    "bounds": {
+      "min": [-0.2500000000000001, 0.125, -0.37500000000000006],
+      "max": [0.24999999999999997, 0.84375, -0.15624999999999994]
+    },
+    "materials": ["vinyl-black", "paint-charcoal"]
+  },
+  "assets/models/classic_4x4_front_shaft.glb": {
+    "bounds": {
+      "min": [-0.3749999999999999, 0.25, 0.5000000000000001],
+      "max": [-0.3124999999999997, 0.34375, 1.21875]
+    },
+    "materials": ["steel-grey"]
+  },
+  "assets/models/classic_4x4_front_spring.glb": {
+    "bounds": {
+      "min": [-0.5312499999999997, 0.40625, 1.21875],
+      "max": [-0.40624999999999967, 0.78125, 1.4062500000000002]
+    },
+    "materials": ["paint-charcoal", "steel-grey"]
   },
   "assets/models/classic_4x4_front_wing.glb": {
-    "bounds": {
-      "min": [-0.9062499999999999, 0.40625, 0.6875000000000002],
-      "max": [-0.8437499999999996, 1.21875, 2.03125]
-    },
+    "bounds": { "min": [-0.9062499999999999, 0.40625, 0.6875000000000002], "max": [-0.8124999999999996, 1.21875, 2] },
     "materials": ["paint-cream"]
   },
-  "assets/models/classic_4x4_rear_bumper.glb": {
+  "assets/models/classic_4x4_fuel.glb": {
+    "bounds": { "min": [-0.15625000000000047, 0.34375, -2.15625], "max": [0.4999999999999996, 0.53125, -1.6875] },
+    "materials": ["steel-spall-black"]
+  },
+  "assets/models/classic_4x4_fuel_tank.glb": {
     "bounds": {
-      "min": [-0.8750000000000004, 0.53125, -2.125],
-      "max": [0.8749999999999996, 0.78125, -1.9999999999999998]
+      "min": [-0.5625, -0.03125, -0.2500000000000001],
+      "max": [0.40625000000000006, 0.25, 0.2500000000000001]
     },
-    "materials": ["steel-bright"]
+    "materials": ["steel-spall-black", "plastic-black"]
+  },
+  "assets/models/classic_4x4_gear_oil.glb": {
+    "bounds": {
+      "min": [-0.12499999999999992, 0.34375, 0.12499999999999997],
+      "max": [0.1250000000000002, 0.5625, 0.84375]
+    },
+    "materials": ["steel-grey"]
+  },
+  "assets/models/classic_4x4_gearbox.glb": {
+    "bounds": {
+      "min": [-0.18750000000000006, -0.03125, -0.31250000000000006],
+      "max": [0.18750000000000006, 0.375, 0.31250000000000006]
+    },
+    "materials": ["steel-grey"]
+  },
+  "assets/models/classic_4x4_grille.glb": {
+    "bounds": { "min": [-0.7499999999999996, 0.75, 1.9999999999999998], "max": [0.7500000000000004, 1, 2.0625] },
+    "materials": ["plastic-black", "plastic-charcoal"]
+  },
+  "assets/models/classic_4x4_heater.glb": {
+    "bounds": { "min": [-0.15624999999999983, 0.90625, 0.6875], "max": [0.1562500000000002, 1.125, 0.84375] },
+    "materials": ["steel-spall-black", "steel-bright"]
+  },
+  "assets/models/classic_4x4_instruments.glb": {
+    "bounds": {
+      "min": [-0.19200000166892994, 0.9319999814033508, 0.4760000109672545],
+      "max": [0.5120000243186952, 1.3600000143051147, 0.5]
+    },
+    "materials": [
+      "steel-spall-black",
+      "steel-bright",
+      "plastic-black",
+      "plastic-white",
+      "plastic-red",
+      "plastic-amber",
+      "plastic-green",
+      "plastic-blue"
+    ]
+  },
+  "assets/models/classic_4x4_levelling_unit.glb": {
+    "bounds": { "min": [-0.031250000000000236, 0.40625, -1.0625], "max": [0.03124999999999982, 0.46875, -0.8125] },
+    "materials": ["steel-grey", "steel-spall-black"]
+  },
+  "assets/models/classic_4x4_panhard_rod.glb": {
+    "bounds": { "min": [-0.37499999999999967, 0.3125, 1.40625], "max": [0.40625000000000033, 0.53125, 1.59375] },
+    "materials": ["steel-spall-black"]
+  },
+  "assets/models/classic_4x4_radiator.glb": {
+    "bounds": { "min": [-0.4062500000000001, 0, -0.3750000000000001], "max": [0.40625, 0.5625, 0.03125000000000009] },
+    "materials": ["paint-charcoal", "plastic-black", "rubber-black"]
+  },
+  "assets/models/classic_4x4_radius_arm.glb": {
+    "bounds": {
+      "min": [-0.4999999999999999, 0.34375, 0.6250000000000001],
+      "max": [-0.4374999999999997, 0.40625, 1.28125]
+    },
+    "materials": ["steel-spall-black"]
+  },
+  "assets/models/classic_4x4_rear_axle.glb": {
+    "bounds": { "min": [-0.71875, 0.1875, -0.15625000000000017], "max": [0.71875, 0.53125, 0.15625000000000017] },
+    "materials": ["steel-grey"]
+  },
+  "assets/models/classic_4x4_rear_axle_oil.glb": {
+    "bounds": { "min": [-0.09375000000000029, 0.21875, -1.3125], "max": [0.09374999999999975, 0.28125, -1.09375] },
+    "materials": ["steel-grey"]
+  },
+  "assets/models/classic_4x4_rear_bench.glb": {
+    "bounds": {
+      "min": [-0.5625000000000001, -0.03125, -0.4062500000000001],
+      "max": [0.5625, 0.09375, 0.031250000000000125]
+    },
+    "materials": ["paint-charcoal", "vinyl-black"]
+  },
+  "assets/models/classic_4x4_rear_bumper.glb": {
+    "bounds": { "min": [-0.9062500000000006, 0.65625, -2.34375], "max": [0.9062499999999996, 0.8125, -2.25] },
+    "materials": ["paint-charcoal"]
+  },
+  "assets/models/classic_4x4_rear_shaft.glb": {
+    "bounds": { "min": [-0.03125000000000024, 0.25, -1.09375], "max": [0.03125000000000002, 0.40625, 0.09375] },
+    "materials": ["steel-grey"]
+  },
+  "assets/models/classic_4x4_rear_spring.glb": {
+    "bounds": { "min": [-0.5312500000000003, 0.40625, -1.28125], "max": [-0.4062500000000002, 0.5625, -1.09375] },
+    "materials": ["paint-charcoal", "steel-grey"]
+  },
+  "assets/models/classic_4x4_rear_squab.glb": {
+    "bounds": {
+      "min": [-0.5625000000000001, 0.03125, -0.5937500000000001],
+      "max": [0.5624999999999999, 0.5625, -0.3749999999999999]
+    },
+    "materials": ["vinyl-black", "paint-charcoal"]
   },
   "assets/models/classic_4x4_shell.glb": {
-    "bounds": { "min": [-0.9062500000000004, 0.40625, -2.09375], "max": [0.9062500000000004, 1.875, 2.03125] },
+    "bounds": { "min": [-0.9062500000000006, 0.40625, -2.3125], "max": [0.9062500000000004, 1.8125, 2] },
     "materials": ["paint-charcoal", "plastic-black", "paint-cream", "cloth-rag", "glass-clear"]
   },
-  "assets/models/classic_4x4_tail_lamp.glb": {
+  "assets/models/classic_4x4_steering.glb": {
+    "bounds": { "min": [-0.5624999999999998, 0.21875, 0.6874999999999999], "max": [0.5625000000000004, 1.125, 1.8125] },
+    "materials": ["steel-spall-black", "steel-grey"]
+  },
+  "assets/models/classic_4x4_steering_wheel.glb": {
     "bounds": {
-      "min": [-0.8750000000000004, 0.84375, -2.09375],
-      "max": [-0.6562500000000004, 1.15625, -1.9999999999999998]
+      "min": [0.15625000000000003, 1.15625, 0.12499999999999988],
+      "max": [0.5625000000000001, 1.5625, 0.28124999999999994]
     },
+    "materials": ["plastic-black", "polymer-black"]
+  },
+  "assets/models/classic_4x4_tail_lamp.glb": {
+    "bounds": { "min": [-0.8750000000000006, 0.84375, -2.3125], "max": [-0.6562500000000004, 1.0625, -2.25] },
     "materials": ["plastic-red"]
   },
-  "assets/models/classic_4x4_tailgate.glb": {
+  "assets/models/classic_4x4_tailgate_lower.glb": {
+    "bounds": { "min": [-0.6562500000000006, 0.78125, -2.3125], "max": [0.6562499999999996, 1.15625, -2.21875] },
+    "materials": ["paint-cream", "plastic-black"]
+  },
+  "assets/models/classic_4x4_tailgate_upper.glb": {
+    "bounds": { "min": [-0.6562500000000004, 1.15625, -2.25], "max": [0.6562499999999996, 1.84375, -2.15625] },
+    "materials": ["glass-clear", "paint-cream"]
+  },
+  "assets/models/classic_4x4_trailing_link.glb": {
     "bounds": {
-      "min": [-0.6562500000000004, 0.84375, -2.09375],
-      "max": [0.6562499999999996, 1.90625, -1.9374999999999998]
+      "min": [-0.5312500000000002, 0.34375, -1.125],
+      "max": [-0.5000000000000001, 0.40625, -0.4374999999999999]
     },
-    "materials": ["paint-cream", "plastic-black", "glass-clear"]
+    "materials": ["steel-spall-black"]
+  },
+  "assets/models/classic_4x4_transfer_case.glb": {
+    "bounds": { "min": [-0.40625, 0.25, 0.09374999999999997], "max": [0.1250000000000001, 0.4375, 0.5000000000000001] },
+    "materials": ["steel-grey"]
   },
   "assets/models/classic_4x4_windscreen.glb": {
     "bounds": {
-      "min": [-0.7187499999999999, 1.25, 0.40624999999999983],
-      "max": [0.7187500000000001, 1.8125, 0.6875000000000001]
+      "min": [-0.7499999999999999, 1.15625, 0.40624999999999983],
+      "max": [0.7500000000000001, 1.75, 0.6875000000000002]
     },
     "materials": ["glass-clear"]
+  },
+  "assets/models/classic_4x4_wipers.glb": {
+    "bounds": {
+      "min": [-0.43749999999999983, 0.96875, 0.6874999999999999],
+      "max": [0.5625000000000002, 1.15625, 0.8125000000000001]
+    },
+    "materials": ["steel-spall-black"]
+  },
+  "assets/models/classic_4x4_wiring.glb": {
+    "bounds": {
+      "min": [-0.5312500000000002, 0.3125, -0.7500000000000001],
+      "max": [0.3750000000000004, 0.84375, 1.8125000000000002]
+    },
+    "materials": ["plastic-black"]
   },
   "assets/models/classic_small_car_bonnet.glb": {
     "bounds": { "min": [-0.4999999999999998, 0.3125, 0.9062499999999999], "max": [0.5000000000000004, 1, 1.75] },
@@ -3059,6 +3262,10 @@
   "assets/models/double_decker_windscreen.glb": {
     "bounds": { "min": [-1.187499999999999, 0.9375, 5.0625], "max": [1.187500000000001, 3.875, 5.1875] },
     "materials": ["glass-clear"]
+  },
+  "assets/models/drive_axle_light.glb": {
+    "bounds": { "min": [-0.75, 0.1875, -0.15625000000000017], "max": [0.75, 0.53125, 0.15625000000000017] },
+    "materials": ["steel-grey"]
   },
   "assets/models/drive_axle_wide.glb": {
     "bounds": { "min": [-1.25, 0.3125, -0.21875000000000028], "max": [1.25, 0.78125, 0.21875000000000028] },
@@ -4441,6 +4648,10 @@
     },
     "materials": ["paint-olive", "steel-parkerized"]
   },
+  "assets/models/hand_brake_pull_up.glb": {
+    "bounds": { "min": [-0.031250000000000076, 0, -0.34375], "max": [0.031250000000000014, 0.15625, 0.0625] },
+    "materials": ["steel-spall-black", "steel-grey", "plastic-black"]
+  },
   "assets/models/hatchback_bonnet.glb": {
     "bounds": { "min": [-0.7499999999999998, 0.78125, 0.7812499999999998], "max": [0.7500000000000004, 0.9375, 2] },
     "materials": ["paint-oxblood"]
@@ -4552,6 +4763,10 @@
   "assets/models/headlamp_round.glb": {
     "bounds": { "min": [-0.12500000000000003, 0, -0.09375000000000003], "max": [0.125, 0.28125, 0.09375000000000003] },
     "materials": ["steel-stainless", "plastic-black", "plastic-frosted"]
+  },
+  "assets/models/headlamp_sealed_beam.glb": {
+    "bounds": { "min": [-0.09375, -0.09375, -2.0816681711721685e-17], "max": [0.09375, 0.09375, 0.03125000000000002] },
+    "materials": ["plastic-frosted"]
   },
   "assets/models/hearse_bonnet.glb": {
     "bounds": { "min": [-0.8749999999999998, 0.75, 0.9062499999999998], "max": [0.8750000000000006, 1, 2.53125] },
@@ -5748,139 +5963,167 @@
   },
   "assets/models/military_ambulance_box.glb": {
     "bounds": {
-      "min": [-1.2500000000000004, 1.375, -3.4062500000000004],
-      "max": [1.2499999999999998, 3.125, 0.2812500000000003]
+      "min": [-1.2500000000000004, 1.4375, -4.0625],
+      "max": [1.2499999999999996, 3.1875, -0.03124999999999973]
     },
     "materials": ["paint-olive", "paint-charcoal", "paint-white", "paint-green", "steel-parkerized", "plastic-frosted"]
   },
   "assets/models/military_ambulance_box_floor.glb": {
     "bounds": {
-      "min": [-1.1562500000000007, 1.40625, -3.3125000000000004],
-      "max": [1.15625, 1.46875, 0.2500000000000003]
+      "min": [-1.1562500000000009, 1.46875, -3.9687500000000004],
+      "max": [1.15625, 1.53125, -0.06249999999999974]
     },
     "materials": ["steel-grey"]
   },
   "assets/models/military_ambulance_rear_door.glb": {
-    "bounds": { "min": [-1.0312500000000007, 1.5, -3.4375], "max": [-7.424616477180734e-16, 2.875, -3.34375] },
+    "bounds": { "min": [-1.0312500000000009, 1.5625, -4.09375], "max": [-8.81239525796218e-16, 2.9375, -3.96875] },
     "materials": ["paint-olive", "steel-spall-black"]
   },
   "assets/models/military_ambulance_rear_step.glb": {
     "bounds": {
-      "min": [-1.2187500000000007, 0.71875, -3.78125],
-      "max": [1.2187499999999993, 2.5625, -3.3749999999999996]
+      "min": [-1.2187500000000009, 0.78125, -4.4375],
+      "max": [1.2187499999999991, 2.625, -3.9999999999999996]
     },
     "materials": ["steel-parkerized", "steel-spall-black"]
   },
   "assets/models/military_ambulance_stretcher_rack.glb": {
-    "bounds": { "min": [-1.1562500000000007, 1.46875, -3.03125], "max": [-0.4687500000000002, 3, -0.9687499999999998] },
+    "bounds": {
+      "min": [-1.1562500000000009, 1.53125, -3.6875],
+      "max": [-0.46875000000000033, 3.0625, -1.5937499999999998]
+    },
     "materials": ["canvas-grey", "steel-parkerized"]
   },
   "assets/models/military_cargo_truck_bed.glb": {
-    "bounds": {
-      "min": [-1.2187500000000007, 1.375, -3.3750000000000004],
-      "max": [1.21875, 1.96875, 0.2500000000000003]
-    },
+    "bounds": { "min": [-1.2187500000000009, 1.4375, -4], "max": [1.21875, 2.15625, -0.06249999999999973] },
     "materials": ["paint-olive", "steel-parkerized"]
   },
   "assets/models/military_cargo_truck_bed_floor.glb": {
-    "bounds": {
-      "min": [-1.1875000000000007, 1.40625, -3.3750000000000004],
-      "max": [1.1875, 1.46875, 0.2500000000000003]
-    },
+    "bounds": { "min": [-1.2187500000000009, 1.46875, -4], "max": [1.21875, 1.53125, -0.06249999999999973] },
     "materials": ["wood-oak"]
   },
   "assets/models/military_cargo_truck_tailgate.glb": {
-    "bounds": {
-      "min": [-1.1562500000000007, 1.375, -3.4687500000000004],
-      "max": [1.1562499999999993, 1.9375, -3.3749999999999996]
-    },
+    "bounds": { "min": [-1.1562500000000009, 1.4375, -4.125], "max": [1.1562499999999991, 2.125, -3.9999999999999996] },
     "materials": ["paint-olive", "steel-parkerized"]
   },
   "assets/models/military_cargo_truck_tilt.glb": {
-    "bounds": {
-      "min": [-1.2500000000000007, 1.84375, -3.4062500000000004],
-      "max": [1.25, 3.03125, 0.2500000000000003]
-    },
+    "bounds": { "min": [-1.2812500000000009, 2.03125, -4.0625], "max": [1.25, 3, -0.06249999999999972] },
     "materials": ["cloth-olive-drab", "cord-olive", "webbing-olive-dark"]
   },
   "assets/models/military_truck_axle.glb": {
-    "bounds": { "min": [-0.9375, 0.3125, -0.21875000000000022], "max": [0.9375, 0.71875, 0.21875000000000022] },
+    "bounds": { "min": [-0.96875, 0.3125, -0.21875000000000022], "max": [0.96875, 0.71875, 0.21875000000000022] },
     "materials": ["steel-grey"]
+  },
+  "assets/models/military_truck_bench.glb": {
+    "bounds": {
+      "min": [-0.4375000000000001, 0, -0.3750000000000001],
+      "max": [0.43750000000000006, 1, 0.2500000000000001]
+    },
+    "materials": ["paint-olive", "vinyl-black"]
   },
   "assets/models/military_truck_bonnet.glb": {
     "bounds": {
-      "min": [-0.5624999999999997, 1.09375, 1.6249999999999998],
-      "max": [0.5625000000000007, 2.03125, 3.1875]
+      "min": [-0.5624999999999997, 1.15625, 1.6249999999999998],
+      "max": [0.5625000000000007, 2.09375, 3.09375]
     },
     "materials": ["paint-olive", "paint-charcoal"]
   },
   "assets/models/military_truck_cab.glb": {
     "bounds": {
-      "min": [-1.03125, 1.09375, 0.3437499999999998],
-      "max": [1.0312500000000004, 2.6875, 1.6875000000000002]
+      "min": [-1.03125, 1.15625, 0.3437499999999998],
+      "max": [1.0312500000000004, 2.8125, 1.6875000000000002]
     },
-    "materials": ["paint-olive", "paint-charcoal", "cloth-olive-drab"]
+    "materials": ["paint-olive", "paint-charcoal", "cloth-olive-drab", "plastic-frosted"]
   },
   "assets/models/military_truck_chassis.glb": {
-    "bounds": {
-      "min": [-1.1562500000000007, 0.53125, -3.3750000000000004],
-      "max": [1.1562500000000007, 1.40625, 3.2500000000000004]
-    },
+    "bounds": { "min": [-1.1875000000000009, 0.53125, -4], "max": [1.1875000000000007, 2.625, 3.1562500000000004] },
     "materials": ["steel-parkerized", "steel-spall-black", "steel-grey", "paint-olive", "paint-charcoal"]
   },
   "assets/models/military_truck_dashboard.glb": {
     "bounds": {
-      "min": [-0.9687499999999997, 1.625, 1.3124999999999998],
-      "max": [0.9687500000000003, 2.09375, 1.5625000000000002]
+      "min": [-0.9687499999999997, 1.28125, 1.2499999999999998],
+      "max": [0.9687500000000003, 2.0625, 1.5937500000000002]
     },
-    "materials": ["paint-charcoal"]
+    "materials": ["paint-olive", "steel-spall-black", "rubber-black"]
   },
   "assets/models/military_truck_door.glb": {
     "bounds": {
-      "min": [-1.09375, 1.21875, 0.4375000000000002],
-      "max": [-0.9687499999999997, 2.53125, 1.4375000000000002]
+      "min": [-1.09375, 1.28125, 0.4375000000000002],
+      "max": [-0.8749999999999998, 2.625, 1.4375000000000002]
     },
-    "materials": ["paint-olive", "glass-clear", "paint-charcoal"]
+    "materials": ["paint-olive", "glass-clear", "paint-charcoal", "steel-spall-black"]
+  },
+  "assets/models/military_truck_driver_seat.glb": {
+    "bounds": {
+      "min": [-0.2500000000000001, 0, -0.37500000000000006],
+      "max": [0.25000000000000006, 1, 0.25000000000000006]
+    },
+    "materials": ["paint-olive", "vinyl-black"]
   },
   "assets/models/military_truck_front_axle.glb": {
-    "bounds": { "min": [-0.9375, 0.3125, -0.21875000000000022], "max": [0.9375, 0.71875, 0.21875000000000022] },
+    "bounds": { "min": [-0.96875, 0.3125, -0.21875000000000022], "max": [0.96875, 0.71875, 0.21875000000000022] },
     "materials": ["steel-grey"]
   },
   "assets/models/military_truck_front_bumper.glb": {
-    "bounds": {
-      "min": [-1.1562499999999993, 0.96875, 3.2499999999999996],
-      "max": [1.1562500000000007, 1.1875, 3.46875]
-    },
+    "bounds": { "min": [-1.1874999999999993, 1.03125, 3.1249999999999996], "max": [1.1875000000000007, 1.25, 3.375] },
     "materials": ["paint-olive", "steel-spall-black"]
   },
   "assets/models/military_truck_front_shaft.glb": {
-    "bounds": { "min": [-0.03125000000000019, -0.03125, -0.84375], "max": [0.03125000000000019, 0.03125, 0.84375] },
+    "bounds": { "min": [-0.03125000000000018, -0.03125, -0.8125], "max": [0.03125000000000018, 0.03125, 0.8125] },
     "materials": ["steel-grey"]
   },
   "assets/models/military_truck_fuel_tank.glb": {
-    "bounds": {
-      "min": [-0.2500000000000001, 0, -0.43750000000000006],
-      "max": [0.2500000000000001, 0.5625, 0.43750000000000006]
-    },
+    "bounds": { "min": [-0.2500000000000001, 0, -0.5], "max": [0.2500000000000001, 0.625, 0.5] },
     "materials": ["paint-olive", "steel-spall-black"]
   },
   "assets/models/military_truck_grille.glb": {
-    "bounds": { "min": [-0.5937499999999993, 1.03125, 3.15625], "max": [0.5937500000000008, 1.96875, 3.28125] },
+    "bounds": { "min": [-0.5937499999999993, 1.09375, 3.0625], "max": [0.5937500000000007, 2.03125, 3.1875] },
     "materials": ["steel-spall-black", "paint-olive"]
+  },
+  "assets/models/military_truck_instruments.glb": {
+    "bounds": {
+      "min": [-0.03999999910593, 1.7640000581741333, 1.4600000381469724],
+      "max": [0.8000000119209293, 1.9359999895095825, 1.5]
+    },
+    "materials": [
+      "steel-spall-black",
+      "steel-grey",
+      "plastic-black",
+      "plastic-white",
+      "plastic-red",
+      "plastic-amber",
+      "plastic-green",
+      "plastic-blue"
+    ]
+  },
+  "assets/models/military_truck_levers.glb": {
+    "bounds": { "min": [-0.06249999999999982, 1.5625, 0.8125], "max": [0.21875000000000028, 2.125, 1.21875] },
+    "materials": ["steel-spall-black", "plastic-black", "rubber-black"]
+  },
+  "assets/models/military_truck_mudflap.glb": {
+    "bounds": {
+      "min": [-1.1875000000000009, 0.375, -3.625],
+      "max": [-0.8437500000000008, 1.03125, -3.5624999999999996]
+    },
+    "materials": ["steel-spall-black"]
   },
   "assets/models/military_truck_rear_bumper.glb": {
     "bounds": {
-      "min": [-1.0937500000000007, 0.6875, -3.4062500000000004],
-      "max": [1.0937499999999993, 0.96875, -3.3124999999999996]
+      "min": [-1.0937500000000009, 0.75, -4.0625],
+      "max": [1.0937499999999991, 1.03125, -3.9374999999999996]
     },
     "materials": ["steel-parkerized"]
   },
   "assets/models/military_truck_rear_mudguard.glb": {
-    "bounds": {
-      "min": [-1.1562500000000007, 0.3125, -3.3125],
-      "max": [-0.5937500000000001, 1.40625, -0.6562499999999998]
-    },
-    "materials": ["paint-olive", "steel-parkerized", "steel-spall-black"]
+    "bounds": { "min": [-1.1875000000000009, 1, -3.625], "max": [-0.5937500000000001, 1.3125, -0.6562499999999998] },
+    "materials": ["paint-olive", "steel-parkerized"]
+  },
+  "assets/models/military_truck_spare_wheel.glb": {
+    "bounds": { "min": [-0.5625, -0.5625, -0.1875000000000001], "max": [0.5625, 0.5625, 0.1875000000000001] },
+    "materials": ["rubber-black", "steel-parkerized", "paint-charcoal"]
+  },
+  "assets/models/military_truck_steering_wheel.glb": {
+    "bounds": { "min": [0.2500000000000002, 1.90625, 1.0312499999999998], "max": [0.7812500000000003, 2.25, 1.46875] },
+    "materials": ["plastic-black", "polymer-black"]
   },
   "assets/models/military_truck_transfer_case.glb": {
     "bounds": {
@@ -5890,24 +6133,27 @@
     "materials": ["steel-grey"]
   },
   "assets/models/military_truck_wheel.glb": {
-    "bounds": { "min": [-0.1562500000000001, -0.53125, -0.53125], "max": [0.1562500000000001, 0.53125, 0.53125] },
+    "bounds": { "min": [-0.1875000000000001, -0.5625, -0.5625], "max": [0.1875000000000001, 0.5625, 0.5625] },
     "materials": ["rubber-black", "steel-parkerized", "paint-charcoal"]
   },
   "assets/models/military_truck_winch.glb": {
-    "bounds": { "min": [-0.37499999999999933, 0.53125, 2.8125], "max": [0.3750000000000007, 0.9375, 3.375] },
+    "bounds": {
+      "min": [-0.3750000000000003, 0.96875, -1.28125],
+      "max": [0.3749999999999998, 1.3125, -0.7499999999999999]
+    },
     "materials": ["steel-grey", "steel-parkerized"]
   },
   "assets/models/military_truck_windscreen.glb": {
     "bounds": {
-      "min": [-0.9687499999999999, 1.90625, 0.3749999999999998],
-      "max": [0.9687500000000003, 2.59375, 1.6250000000000002]
+      "min": [-0.9687499999999999, 1.96875, 0.3749999999999998],
+      "max": [0.9687500000000003, 2.6875, 1.6250000000000002]
     },
     "materials": ["glass-clear"]
   },
   "assets/models/military_truck_wing.glb": {
     "bounds": {
-      "min": [-1.1875, 0.65625, 0.3750000000000002],
-      "max": [-0.43749999999999983, 1.53125, 3.2500000000000004]
+      "min": [-1.1875, 0.71875, 0.3750000000000002],
+      "max": [-0.43749999999999983, 1.71875, 3.0937500000000004]
     },
     "materials": ["paint-olive", "paint-charcoal", "steel-parkerized"]
   },
@@ -7908,12 +8154,23 @@
     },
     "materials": ["paint-charcoal", "steel-grey", "steel-bright"]
   },
+  "assets/models/spare_wheel_carrier_205r16.glb": {
+    "bounds": { "min": [-0.125, -0.125, -0.03125000000000003], "max": [0.125, 0.125, 2.7755575615628914e-17] },
+    "materials": ["steel-grey"]
+  },
   "assets/models/spare_wheel_carrier_265_75r16.glb": {
     "bounds": { "min": [-0.125, -0.125, -0.03125000000000003], "max": [0.125, 0.125, 2.7755575615628914e-17] },
     "materials": ["steel-grey"]
   },
   "assets/models/spare_wheel_carrier_military_16.glb": {
     "bounds": { "min": [-0.125, -0.125, -0.03125000000000003], "max": [0.125, 0.125, 2.7755575615628914e-17] },
+    "materials": ["steel-grey"]
+  },
+  "assets/models/spare_wheel_wall_carrier_205r16.glb": {
+    "bounds": {
+      "min": [-2.7755575615628914e-17, -0.125, -0.12500000000000006],
+      "max": [0.18750000000000003, 0.125, 0.125]
+    },
     "materials": ["steel-grey"]
   },
   "assets/models/sports_car_bonnet.glb": {
@@ -9264,6 +9521,10 @@
     },
     "materials": ["paint-charcoal", "steel-galvanised"]
   },
+  "assets/models/transfer_levers.glb": {
+    "bounds": { "min": [-0.15625, 0, -0.1875], "max": [0.06250000000000001, 0.34375, 0.09375000000000003] },
+    "materials": ["rubber-black", "steel-spall-black", "plastic-black", "plastic-amber"]
+  },
   "assets/models/trencher_backfill_blade.glb": {
     "bounds": {
       "min": [-0.8437499999999997, 0, 1.5624999999999998],
@@ -9563,6 +9824,10 @@
   "assets/models/wheel_205_55r16.glb": {
     "bounds": { "min": [-0.09375000000000007, -0.3125, -0.3125], "max": [0.09375000000000007, 0.3125, 0.3125] },
     "materials": ["rubber-black", "paint-silver", "paint-charcoal"]
+  },
+  "assets/models/wheel_205r16.glb": {
+    "bounds": { "min": [-0.09375000000000008, -0.375, -0.375], "max": [0.09375000000000008, 0.375, 0.375] },
+    "materials": ["rubber-black", "steel-grey"]
   },
   "assets/models/wheel_225_60r17.glb": {
     "bounds": { "min": [-0.12500000000000008, -0.34375, -0.34375], "max": [0.12500000000000008, 0.34375, 0.34375] },

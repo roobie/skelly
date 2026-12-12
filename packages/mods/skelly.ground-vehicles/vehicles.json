@@ -6294,40 +6294,6 @@
     },
     {
       "category": "misc",
-      "id": "gearbox_inline_4wd",
-      "model": "gearbox_inline",
-      "name": "Inline gearbox with transfer case",
-      "size": [4, 3],
-      "vehicle": {
-        "capabilities": ["transmission"],
-        "coupled": true,
-        "drops": {
-          "brass_case": "brass_case_9mm_on_metal",
-          "default": "item_drop_wood"
-        },
-        "gearbox": {
-          "ratios": [2.8999999999999999, 1.8999999999999999, 1.3999999999999999, 1, 0.80000000000000004],
-          "reverseRatio": 2.6000000000000001,
-          "shift": "manual",
-          "shiftSimSeconds": 0.25,
-          "slipSimSeconds": 1.5
-        },
-        "lowRange": 2.721311475409836,
-        "obstruction": {
-          "combat": true,
-          "light": 0.34999999999999998,
-          "sight": true,
-          "sound": true
-        },
-        "split": {
-          "front": 0.5,
-          "rear": 0.5
-        }
-      },
-      "workInProgress": false
-    },
-    {
-      "category": "misc",
       "id": "gearbox_transaxle",
       "model": "gearbox_transaxle",
       "name": "Transaxle gearbox",
@@ -8889,6 +8855,27 @@
     },
     {
       "category": "misc",
+      "id": "classic_4x4_chassis",
+      "model": "classic_4x4_chassis",
+      "name": "4×4 chassis",
+      "size": [12, 6],
+      "vehicle": {
+        "capabilities": ["structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
       "id": "classic_4x4_shell",
       "model": "classic_4x4_shell",
       "name": "4×4 body shell",
@@ -8931,9 +8918,9 @@
     },
     {
       "category": "misc",
-      "id": "classic_4x4_tailgate",
-      "model": "classic_4x4_tailgate",
-      "name": "4×4 tailgate",
+      "id": "classic_4x4_tailgate_upper",
+      "model": "classic_4x4_tailgate_upper",
+      "name": "4×4 upper tailgate",
       "size": [12, 6],
       "vehicle": {
         "capabilities": ["entry", "glazing"],
@@ -8954,6 +8941,36 @@
           "verbs": {
             "close": "Drop",
             "open": "Lift"
+          }
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_tailgate_lower",
+      "model": "classic_4x4_tailgate_lower",
+      "name": "4×4 lower tailgate",
+      "size": [12, 6],
+      "vehicle": {
+        "capabilities": ["entry", "protection"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "opening": {
+          "closeSound": "vehicle_lid_close",
+          "handlingSimSeconds": 0.80000000000000004,
+          "openSound": "vehicle_lid_open",
+          "verbs": {
+            "close": "Raise",
+            "open": "Lower"
           }
         }
       },
@@ -8985,6 +9002,27 @@
             "close": "Drop",
             "open": "Lift"
           }
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_grille",
+      "model": "classic_4x4_grille",
+      "name": "4×4 grille",
+      "size": [12, 6],
+      "vehicle": {
+        "capabilities": ["structure", "protection"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
         }
       },
       "workInProgress": false
@@ -9054,12 +9092,117 @@
     },
     {
       "category": "misc",
+      "id": "classic_4x4_instruments",
+      "model": "classic_4x4_instruments",
+      "name": "4×4 instruments",
+      "size": [4, 2],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_steering_wheel",
+      "model": "classic_4x4_steering_wheel",
+      "name": "4×4 steering wheel",
+      "size": [4, 4],
+      "vehicle": {
+        "capabilities": ["steering_control"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "transfer_levers",
+      "model": "transfer_levers",
+      "name": "Gear and transfer levers",
+      "size": [2, 3],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "hand_brake_pull_up",
+      "model": "hand_brake_pull_up",
+      "name": "Handbrake lever",
+      "size": [1, 3],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
       "id": "classic_4x4_front_wing",
       "model": "classic_4x4_front_wing",
       "name": "4×4 front wing",
       "size": [12, 6],
       "vehicle": {
         "capabilities": ["protection"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_front_lamp",
+      "model": "classic_4x4_front_lamp",
+      "name": "4×4 front lamp",
+      "size": [2, 2],
+      "vehicle": {
+        "capabilities": ["light"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -9126,9 +9269,121 @@
     },
     {
       "category": "misc",
-      "id": "engine_v8_petrol_core",
-      "model": "engine_v8_petrol_core",
-      "name": "V8 petrol engine block",
+      "id": "classic_4x4_front_seat",
+      "model": "classic_4x4_front_seat",
+      "name": "4×4 front seat",
+      "size": [5, 10],
+      "vehicle": {
+        "capabilities": ["seat"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "opening": {
+          "handlingSimSeconds": 0.59999999999999998,
+          "verbs": {
+            "close": "Slide back",
+            "open": "Slide forward"
+          }
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_front_seat_back",
+      "model": "classic_4x4_front_seat_back",
+      "name": "4×4 front seat back",
+      "size": [5, 10],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "opening": {
+          "handlingSimSeconds": 0.59999999999999998,
+          "verbs": {
+            "close": "Set back",
+            "open": "Tip forward"
+          }
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_rear_bench",
+      "model": "classic_4x4_rear_bench",
+      "name": "4×4 rear bench",
+      "size": [12, 6],
+      "vehicle": {
+        "capabilities": ["seat"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "opening": {
+          "handlingSimSeconds": 0.59999999999999998,
+          "verbs": {
+            "close": "Set back",
+            "open": "Tip forward"
+          }
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_rear_squab",
+      "model": "classic_4x4_rear_squab",
+      "name": "4×4 rear seat back",
+      "size": [12, 6],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "opening": {
+          "handlingSimSeconds": 0.59999999999999998,
+          "verbs": {
+            "close": "Set back",
+            "open": "Tip forward"
+          }
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_engine",
+      "model": "classic_4x4_engine",
+      "name": "4×4 V8 petrol engine",
       "size": [8, 6],
       "vehicle": {
         "capabilities": ["power"],
@@ -9359,9 +9614,448 @@
     },
     {
       "category": "misc",
-      "id": "fuel_tank_van",
-      "model": "fuel_tank_van",
-      "name": "Van fuel tank",
+      "id": "classic_4x4_gearbox",
+      "model": "classic_4x4_gearbox",
+      "name": "4×4 gearbox",
+      "size": [4, 3],
+      "vehicle": {
+        "capabilities": ["transmission"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [2.8999999999999999, 1.8999999999999999, 1.3999999999999999, 1, 0.80000000000000004],
+          "reverseRatio": 2.6000000000000001,
+          "shift": "manual",
+          "shiftSimSeconds": 0.25,
+          "slipSimSeconds": 1.5
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_transfer_case",
+      "model": "classic_4x4_transfer_case",
+      "name": "4×4 transfer case",
+      "size": [4, 3],
+      "vehicle": {
+        "capabilities": ["transmission", "structure"],
+        "coupled": true,
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "lowRange": 2.721311475409836,
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "split": {
+          "front": 0.5,
+          "rear": 0.5
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_front_shaft",
+      "model": "classic_4x4_front_shaft",
+      "name": "4×4 front prop shaft",
+      "size": [8, 1],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_rear_shaft",
+      "model": "classic_4x4_rear_shaft",
+      "name": "4×4 rear prop shaft",
+      "size": [8, 1],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_front_axle",
+      "model": "classic_4x4_front_axle",
+      "name": "4×4 front axle",
+      "size": [12, 3],
+      "vehicle": {
+        "antiRoll": {
+          "dampingNewtonSimSecondsPerMetre": 1000,
+          "stiffnessNewtonsPerMetre": 20000
+        },
+        "brake": {
+          "torqueNewtonMetres": 1800
+        },
+        "capabilities": ["steered", "structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "finalDrive": 3.5,
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "suspension": {
+          "articulationMetres": 0.40000000000000002,
+          "kind": "solid",
+          "springTrackMetres": 1
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_rear_axle",
+      "model": "classic_4x4_rear_axle",
+      "name": "4×4 rear axle",
+      "size": [12, 3],
+      "vehicle": {
+        "antiRoll": {
+          "dampingNewtonSimSecondsPerMetre": 1000,
+          "stiffnessNewtonsPerMetre": 20000
+        },
+        "brake": {
+          "handbrakeNewtonMetres": 3400,
+          "torqueNewtonMetres": 1700
+        },
+        "capabilities": ["structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "finalDrive": 3.5,
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "suspension": {
+          "articulationMetres": 0.40000000000000002,
+          "kind": "solid",
+          "springTrackMetres": 1
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_front_spring",
+      "model": "classic_4x4_front_spring",
+      "name": "4×4 front spring",
+      "size": [2, 4],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_rear_spring",
+      "model": "classic_4x4_rear_spring",
+      "name": "4×4 rear spring",
+      "size": [2, 4],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_radius_arm",
+      "model": "classic_4x4_radius_arm",
+      "name": "4×4 radius arm",
+      "size": [10, 2],
+      "vehicle": {
+        "capabilities": ["structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_trailing_link",
+      "model": "classic_4x4_trailing_link",
+      "name": "4×4 trailing link",
+      "size": [8, 2],
+      "vehicle": {
+        "capabilities": ["structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_a_frame",
+      "model": "classic_4x4_a_frame",
+      "name": "4×4 A-frame",
+      "size": [6, 4],
+      "vehicle": {
+        "capabilities": ["structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_levelling_unit",
+      "model": "classic_4x4_levelling_unit",
+      "name": "4×4 levelling unit",
+      "size": [2, 4],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_steering",
+      "model": "classic_4x4_steering",
+      "name": "4×4 steering gear",
+      "size": [8, 4],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_panhard_rod",
+      "model": "classic_4x4_panhard_rod",
+      "name": "4×4 panhard rod",
+      "size": [10, 1],
+      "vehicle": {
+        "capabilities": ["structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_brakes",
+      "model": "classic_4x4_brakes",
+      "name": "4×4 brake gear",
+      "size": [6, 4],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_heater",
+      "model": "classic_4x4_heater",
+      "name": "4×4 heater",
+      "size": [4, 3],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_wipers",
+      "model": "classic_4x4_wipers",
+      "name": "4×4 wipers",
+      "size": [6, 2],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_wiring",
+      "model": "classic_4x4_wiring",
+      "name": "4×4 wiring loom",
+      "size": [6, 4],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_radiator",
+      "model": "classic_4x4_radiator",
+      "name": "4×4 radiator",
+      "size": [8, 4],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "classic_4x4_fuel_tank",
+      "model": "classic_4x4_fuel_tank",
+      "name": "4×4 fuel tank",
       "size": [8, 4],
       "vehicle": {
         "capabilities": ["fuel"],
@@ -9387,6 +10081,27 @@
     },
     {
       "category": "misc",
+      "id": "classic_4x4_exhaust",
+      "model": "classic_4x4_exhaust",
+      "name": "4×4 exhaust",
+      "size": [10, 2],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
       "container": {
         "maxCount": 1,
         "pockets": [
@@ -9398,8 +10113,8 @@
           }
         ]
       },
-      "id": "spare_wheel_carrier_265_75r16",
-      "model": "spare_wheel_carrier_265_75r16",
+      "id": "spare_wheel_wall_carrier_205r16",
+      "model": "spare_wheel_wall_carrier_205r16",
       "name": "Spare wheel carrier",
       "size": [3, 3],
       "vehicle": {
@@ -9440,9 +10155,9 @@
     },
     {
       "category": "misc",
-      "id": "wheel_265_75r16",
-      "model": "wheel_265_75r16",
-      "name": "Wheel 265/75 R16",
+      "id": "wheel_205r16",
+      "model": "wheel_205r16",
+      "name": "Wheel 205 R16",
       "size": [6, 6],
       "vehicle": {
         "capabilities": ["wheel"],
@@ -9527,9 +10242,9 @@
     },
     {
       "category": "misc",
-      "id": "headlamp_round",
-      "model": "headlamp_round",
-      "name": "Round headlamp",
+      "id": "headlamp_sealed_beam",
+      "model": "headlamp_sealed_beam",
+      "name": "Sealed beam headlamp",
       "size": [2, 2],
       "vehicle": {
         "capabilities": ["light", "glazing"],
@@ -23265,8 +23980,206 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.90625000000000044, 1.875, 2.03125],
-        "min": [-0.90625000000000044, 0.40625, -2.09375]
+        "max": [0.84375000000000044, 0.6875, 1.9687500000000002],
+        "min": [-0.84375000000000056, 0.34375, -2.28125]
+      },
+      "file": "assets/models/classic_4x4_chassis.glb",
+      "id": "classic_4x4_chassis",
+      "itemPresentation": {
+        "materials": ["metal", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-1.9238165562965538e-17, 0.48456518496425721, -0.23276602887868816],
+          "collision": [
+            {
+              "max": [-0.375, 0.65625, 1.96875],
+              "min": [-0.40625, 0.53125, 0.875]
+            },
+            {
+              "max": [-0.3125, 0.625, 0.875],
+              "min": [-0.40625, 0.34375, 0.6875]
+            },
+            {
+              "max": [-0.3125, 0.5, 0.6875],
+              "min": [-0.40625, 0.34375, -0.75]
+            },
+            {
+              "max": [-0.3125, 0.5625, -0.71875],
+              "min": [-0.40625, 0.34375, -0.9375]
+            },
+            {
+              "max": [-0.3125, 0.5625, -0.9375],
+              "min": [-0.40625, 0.5, -2.28125]
+            },
+            {
+              "max": [-0.40625, 0.40625, 0.625],
+              "min": [-0.5, 0.34375, 0.5625]
+            },
+            {
+              "max": [-0.40625, 0.40625, -0.375],
+              "min": [-0.53125, 0.34375, -0.4375]
+            },
+            {
+              "max": [-0.21875, 0.6875, 1.28125],
+              "min": [-0.3125, 0.59375, 1.21875]
+            },
+            {
+              "max": [-0.3125, 0.6875, 1.28125],
+              "min": [-0.34375, 0.59375, 1.21875]
+            },
+            {
+              "max": [-0.34375, 0.6875, 1.28125],
+              "min": [-0.375, 0.59375, 1.21875]
+            },
+            {
+              "max": [-0.40625, 0.40625, 0.53125],
+              "min": [-0.8125, 0.375, 0.4375]
+            },
+            {
+              "max": [-0.625, 0.46875, 0.53125],
+              "min": [-0.6875, 0.40625, 0.4375]
+            },
+            {
+              "max": [-0.625, 0.5, 0.53125],
+              "min": [-0.6875, 0.46875, 0.4375]
+            },
+            {
+              "max": [-0.40625, 0.40625, -0.125],
+              "min": [-0.8125, 0.375, -0.1875]
+            },
+            {
+              "max": [-0.625, 0.46875, -0.125],
+              "min": [-0.6875, 0.40625, -0.1875]
+            },
+            {
+              "max": [-0.625, 0.5, -0.125],
+              "min": [-0.6875, 0.46875, -0.1875]
+            },
+            {
+              "max": [-0.40625, 0.5, -2.1875],
+              "min": [-0.84375, 0.4375, -2.28125]
+            },
+            {
+              "max": [-0.46875, 0.53125, -2.1875],
+              "min": [-0.53125, 0.5, -2.28125]
+            },
+            {
+              "max": [-0.46875, 0.5625, -2.1875],
+              "min": [-0.53125, 0.53125, -2.28125]
+            },
+            {
+              "max": [0.40625, 0.65625, 1.96875],
+              "min": [0.375, 0.53125, 0.875]
+            },
+            {
+              "max": [0.40625, 0.625, 0.875],
+              "min": [0.3125, 0.34375, 0.6875]
+            },
+            {
+              "max": [0.40625, 0.5, 0.6875],
+              "min": [0.3125, 0.34375, -0.75]
+            },
+            {
+              "max": [0.40625, 0.5625, -0.71875],
+              "min": [0.3125, 0.34375, -0.9375]
+            },
+            {
+              "max": [0.40625, 0.5625, -0.9375],
+              "min": [0.3125, 0.5, -2.28125]
+            },
+            {
+              "max": [0.5, 0.40625, 0.625],
+              "min": [0.40625, 0.34375, 0.5625]
+            },
+            {
+              "max": [0.53125, 0.40625, -0.375],
+              "min": [0.40625, 0.34375, -0.4375]
+            },
+            {
+              "max": [0.3125, 0.6875, 1.28125],
+              "min": [0.21875, 0.59375, 1.21875]
+            },
+            {
+              "max": [0.34375, 0.6875, 1.28125],
+              "min": [0.3125, 0.59375, 1.21875]
+            },
+            {
+              "max": [0.375, 0.6875, 1.28125],
+              "min": [0.34375, 0.59375, 1.21875]
+            },
+            {
+              "max": [0.8125, 0.40625, 0.53125],
+              "min": [0.40625, 0.375, 0.4375]
+            },
+            {
+              "max": [0.6875, 0.46875, 0.53125],
+              "min": [0.625, 0.40625, 0.4375]
+            },
+            {
+              "max": [0.6875, 0.5, 0.53125],
+              "min": [0.625, 0.46875, 0.4375]
+            },
+            {
+              "max": [0.8125, 0.40625, -0.125],
+              "min": [0.40625, 0.375, -0.1875]
+            },
+            {
+              "max": [0.6875, 0.46875, -0.125],
+              "min": [0.625, 0.40625, -0.1875]
+            },
+            {
+              "max": [0.6875, 0.5, -0.125],
+              "min": [0.625, 0.46875, -0.1875]
+            },
+            {
+              "max": [0.84375, 0.5, -2.1875],
+              "min": [0.40625, 0.4375, -2.28125]
+            },
+            {
+              "max": [0.53125, 0.53125, -2.1875],
+              "min": [0.46875, 0.5, -2.28125]
+            },
+            {
+              "max": [0.53125, 0.5625, -2.1875],
+              "min": [0.46875, 0.53125, -2.28125]
+            },
+            {
+              "max": [0.375, 0.59375, 1.96875],
+              "min": [-0.375, 0.53125, 1.875]
+            },
+            {
+              "max": [0.3125, 0.5, 0.09375],
+              "min": [-0.3125, 0.40625, 0.03125]
+            },
+            {
+              "max": [0.3125, 0.5625, -0.8125],
+              "min": [-0.3125, 0.46875, -0.875]
+            },
+            {
+              "max": [0.3125, 0.5625, -1.5625],
+              "min": [-0.3125, 0.5, -1.625]
+            },
+            {
+              "max": [0.3125, 0.5625, -2.1875],
+              "min": [-0.3125, 0.5, -2.28125]
+            }
+          ],
+          "massKg": 84.400000000000006,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000044, 1.8125, 2],
+        "min": [-0.90625000000000056, 0.40625, -2.3125]
       },
       "file": "assets/models/classic_4x4_shell.glb",
       "id": "classic_4x4_shell",
@@ -23280,11 +24193,11 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [0, 1.0166893403071287, -0.43523483727810647],
+          "centreOfMass": [-3.0355240928372099e-16, 1.0474806698696242, -0.4501919540006239],
           "collision": [
             {
               "max": [0.84375, 0.53125, -0.375],
-              "min": [-0.84375, 0.40625, -0.75]
+              "min": [-0.84375, 0.5, -0.75]
             },
             {
               "max": [0.78125, 0.53125, -0.40625],
@@ -23295,12 +24208,12 @@
               "min": [-0.125, 0.625, -0.40625]
             },
             {
-              "max": [0.125, 1.1875, 0.6875],
+              "max": [0.125, 1.125, 0.6875],
               "min": [-0.125, 0.625, 0.59375]
             },
             {
               "max": [-0.09375, 0.53125, 0.59375],
-              "min": [-0.84375, 0.40625, -0.40625]
+              "min": [-0.84375, 0.5, -0.40625]
             },
             {
               "max": [-0.125, 0.53125, 0.59375],
@@ -23311,12 +24224,12 @@
               "min": [-0.125, 0.53125, -0.40625]
             },
             {
-              "max": [-0.125, 1.1875, 0.6875],
+              "max": [-0.125, 1.125, 0.6875],
               "min": [-0.8125, 0.53125, 0.59375]
             },
             {
               "max": [0.84375, 0.53125, 0.59375],
-              "min": [0.09375, 0.40625, -0.40625]
+              "min": [0.09375, 0.5, -0.40625]
             },
             {
               "max": [0.78125, 0.53125, 0.59375],
@@ -23327,152 +24240,316 @@
               "min": [0.09375, 0.53125, -0.40625]
             },
             {
-              "max": [0.8125, 1.1875, 0.6875],
+              "max": [0.8125, 1.125, 0.6875],
               "min": [0.125, 0.53125, 0.59375]
             },
             {
-              "max": [0.5625, 0.6875, -0.75],
-              "min": [-0.5625, 0.59375, -2]
+              "max": [0.5625, 0.65625, -0.75],
+              "min": [-0.5625, 0.5625, -2.21875]
             },
             {
-              "max": [-0.5625, 0.6875, -1.65625],
-              "min": [-0.84375, 0.59375, -2]
+              "max": [-0.5625, 0.65625, -1.65625],
+              "min": [-0.84375, 0.5625, -2.21875]
             },
             {
-              "max": [0.84375, 0.6875, -1.65625],
-              "min": [0.5625, 0.59375, -2]
+              "max": [0.84375, 0.65625, -1.65625],
+              "min": [0.5625, 0.5625, -2.21875]
             },
             {
-              "max": [0.84375, 1.03125, 2.03125],
+              "max": [0.5625, 0.875, -1.4375],
+              "min": [-0.5625, 0.65625, -2.21875]
+            },
+            {
+              "max": [-0.5625, 0.875, -1.65625],
+              "min": [-0.71875, 0.65625, -2.21875]
+            },
+            {
+              "max": [0.71875, 0.875, -1.65625],
+              "min": [0.5625, 0.65625, -2.21875]
+            },
+            {
+              "max": [0.84375, 1.03125, 2],
               "min": [-0.84375, 0.5625, 1.96875]
             },
             {
-              "max": [0.84375, 1.1875, 2.03125],
+              "max": [0.84375, 1.0625, 2],
               "min": [-0.84375, 1.03125, 1.96875]
             },
             {
-              "max": [0.84375, 0.84375, -2],
-              "min": [-0.84375, 0.65625, -2.09375]
+              "max": [0.84375, 0.8125, -2.21875],
+              "min": [-0.84375, 0.65625, -2.3125]
             },
             {
-              "max": [0.71875, 1.875, 0.5],
-              "min": [-0.71875, 1.8125, -1.96875]
+              "max": [0.71875, 1.8125, 0.5],
+              "min": [-0.71875, 1.75, -2.1875]
             },
             {
-              "max": [0.6875, 1.84375, 0.40625],
-              "min": [-0.6875, 1.8125, -1.875]
+              "max": [0.6875, 1.78125, 0.40625],
+              "min": [-0.6875, 1.75, -2.09375]
             },
             {
               "max": [-0.8125, 0.53125, 0.6875],
-              "min": [-0.90625, 0.40625, -0.75]
+              "min": [-0.875, 0.40625, -0.75]
             },
             {
-              "max": [-0.5625, 0.65625, 2.03125],
-              "min": [-0.625, 0.53125, 0.6875]
+              "max": [-0.375, 0.84375, 1.78125],
+              "min": [-0.40625, 0.625, 0.75]
             },
             {
-              "max": [-0.5625, 1.125, 1.78125],
-              "min": [-0.59375, 0.625, 0.75]
+              "max": [-0.8125, 0.71875, 0.6875],
+              "min": [-0.875, 0.53125, 0.59375]
             },
             {
-              "max": [-0.8125, 1.25, 0.6875],
-              "min": [-0.90625, 0.53125, 0.59375]
+              "max": [-0.8125, 1, 0.6875],
+              "min": [-0.90625, 0.71875, 0.59375]
             },
             {
-              "max": [-0.8125, 1.25, -0.53125],
-              "min": [-0.875, 0.53125, -0.625]
+              "max": [-0.8125, 1.15625, 0.6875],
+              "min": [-0.875, 1, 0.59375]
             },
             {
-              "max": [-0.71875, 1.53125, 0.6875],
-              "min": [-0.84375, 1.25, 0.375]
+              "max": [-0.8125, 1.15625, -0.53125],
+              "min": [-0.90625, 0.53125, -0.625]
             },
             {
-              "max": [-0.6875, 1.84375, 0.59375],
-              "min": [-0.8125, 1.53125, 0.25]
+              "max": [-0.6875, 1.78125, 0.6875],
+              "min": [-0.875, 1.15625, 0.25]
             },
             {
-              "max": [-0.78125, 1.53125, -0.53125],
-              "min": [-0.84375, 1.25, -0.625]
+              "max": [-0.75, 1.75, -0.53125],
+              "min": [-0.875, 1.15625, -0.625]
             },
             {
-              "max": [-0.75, 1.8125, -0.53125],
-              "min": [-0.8125, 1.53125, -0.625]
+              "max": [-0.71875, 1.78125, 0.5],
+              "min": [-0.8125, 1.71875, -2.1875]
             },
             {
-              "max": [-0.6875, 1.84375, 0.5],
-              "min": [-0.8125, 1.78125, -1.96875]
+              "max": [-0.84375, 0.71875, -1.65625],
+              "min": [-0.875, 0.53125, -2.25]
             },
             {
-              "max": [-0.84375, 1.25, -1.65625],
-              "min": [-0.90625, 0.46875, -2.03125]
+              "max": [-0.84375, 1, -1.65625],
+              "min": [-0.90625, 0.71875, -2.25]
             },
             {
-              "max": [-0.65625, 1.25, -2],
-              "min": [-0.90625, 1.15625, -2.09375]
+              "max": [-0.84375, 1.15625, -1.65625],
+              "min": [-0.875, 1, -2.25]
             },
             {
-              "max": [-0.875, 1.15625, -2.03125],
-              "min": [-0.90625, 0.84375, -2.09375]
+              "max": [-0.65625, 1.15625, -2.21875],
+              "min": [-0.875, 1.0625, -2.3125]
             },
             {
-              "max": [-0.65625, 0.84375, -2.03125],
-              "min": [-0.90625, 0.78125, -2.09375]
+              "max": [-0.875, 1, -2.25],
+              "min": [-0.90625, 0.84375, -2.3125]
             },
             {
-              "max": [-0.84375, 1.25, -0.75],
+              "max": [-0.65625, 0.84375, -2.25],
+              "min": [-0.90625, 0.8125, -2.3125]
+            },
+            {
+              "max": [-0.84375, 1, -0.75],
               "min": [-0.90625, 0.875, -1.65625]
             },
             {
+              "max": [-0.84375, 1.15625, -0.75],
+              "min": [-0.875, 1, -1.65625]
+            },
+            {
+              "max": [-0.84375, 0.71875, -1.65625],
+              "min": [-0.875, 0.65625, -1.6875]
+            },
+            {
+              "max": [-0.84375, 0.875, -1.65625],
+              "min": [-0.90625, 0.71875, -1.6875]
+            },
+            {
+              "max": [-0.8125, 0.75, -1.625],
+              "min": [-0.875, 0.6875, -1.65625]
+            },
+            {
+              "max": [-0.84375, 0.875, -1.625],
+              "min": [-0.90625, 0.71875, -1.6875]
+            },
+            {
+              "max": [-0.84375, 0.875, -1.59375],
+              "min": [-0.90625, 0.78125, -1.65625]
+            },
+            {
+              "max": [-0.84375, 0.875, -1.5625],
+              "min": [-0.90625, 0.8125, -1.65625]
+            },
+            {
+              "max": [-0.84375, 0.90625, -1.5],
+              "min": [-0.90625, 0.84375, -1.65625]
+            },
+            {
               "max": [-0.84375, 0.90625, -1.4375],
-              "min": [-0.90625, 0.65625, -1.6875]
+              "min": [-0.90625, 0.875, -1.65625]
             },
             {
-              "max": [-0.71875, 1.25, -1.65625],
-              "min": [-0.84375, 0.6875, -2]
+              "max": [-0.71875, 1.15625, -1.65625],
+              "min": [-0.84375, 0.65625, -2.21875]
             },
             {
-              "max": [-0.71875, 1.25, -0.75],
+              "max": [-0.71875, 1.15625, -0.75],
               "min": [-0.84375, 0.9375, -1.65625]
             },
             {
-              "max": [-0.84375, 0.90625, -0.71875],
-              "min": [-0.90625, 0.65625, -0.96875]
+              "max": [-0.84375, 0.71875, -0.71875],
+              "min": [-0.875, 0.65625, -0.75]
+            },
+            {
+              "max": [-0.84375, 0.875, -0.71875],
+              "min": [-0.90625, 0.71875, -0.75]
+            },
+            {
+              "max": [-0.8125, 0.75, -0.71875],
+              "min": [-0.875, 0.6875, -0.75]
+            },
+            {
+              "max": [-0.84375, 0.875, -0.71875],
+              "min": [-0.90625, 0.71875, -0.78125]
+            },
+            {
+              "max": [-0.84375, 0.875, -0.75],
+              "min": [-0.90625, 0.78125, -0.8125]
+            },
+            {
+              "max": [-0.84375, 0.875, -0.75],
+              "min": [-0.90625, 0.8125, -0.84375]
+            },
+            {
+              "max": [-0.84375, 0.90625, -0.75],
+              "min": [-0.90625, 0.84375, -0.90625]
+            },
+            {
+              "max": [-0.84375, 0.90625, -0.75],
+              "min": [-0.90625, 0.875, -0.96875]
             },
             {
               "max": [-0.5625, 0.9375, 1.59375],
               "min": [-0.84375, 0.875, 1.09375]
             },
             {
-              "max": [-0.5625, 0.9375, 1.09375],
+              "max": [-0.5625, 0.78125, 0.90625],
               "min": [-0.84375, 0.65625, 0.84375]
             },
             {
-              "max": [-0.5625, 0.9375, 1.8125],
-              "min": [-0.84375, 0.65625, 1.5625]
+              "max": [-0.5625, 0.84375, 0.9375],
+              "min": [-0.84375, 0.71875, 0.875]
             },
             {
-              "max": [-0.5625, 0.9375, 1.8125],
-              "min": [-0.625, 0.40625, 0.875]
+              "max": [-0.5625, 0.875, 0.96875],
+              "min": [-0.84375, 0.78125, 0.90625]
             },
             {
-              "max": [-0.5625, 0.71875, 1.84375],
+              "max": [-0.5625, 0.90625, 1],
+              "min": [-0.84375, 0.8125, 0.9375]
+            },
+            {
+              "max": [-0.5625, 0.9375, 1.03125],
+              "min": [-0.84375, 0.84375, 0.96875]
+            },
+            {
+              "max": [-0.5625, 0.9375, 1.09375],
+              "min": [-0.84375, 0.875, 1.03125]
+            },
+            {
+              "max": [-0.5625, 0.78125, 1.84375],
+              "min": [-0.84375, 0.65625, 1.78125]
+            },
+            {
+              "max": [-0.5625, 0.84375, 1.8125],
+              "min": [-0.84375, 0.71875, 1.75]
+            },
+            {
+              "max": [-0.5625, 0.875, 1.78125],
+              "min": [-0.84375, 0.78125, 1.71875]
+            },
+            {
+              "max": [-0.5625, 0.90625, 1.75],
+              "min": [-0.84375, 0.8125, 1.6875]
+            },
+            {
+              "max": [-0.5625, 0.9375, 1.6875],
+              "min": [-0.84375, 0.84375, 1.625]
+            },
+            {
+              "max": [-0.5625, 0.9375, 1.625],
+              "min": [-0.84375, 0.875, 1.59375]
+            },
+            {
+              "max": [-0.40625, 0.71875, 1.84375],
               "min": [-0.84375, 0.40625, 1.8125]
             },
             {
-              "max": [-0.5625, 0.71875, 0.875],
+              "max": [-0.40625, 0.71875, 0.875],
               "min": [-0.84375, 0.40625, 0.84375]
+            },
+            {
+              "max": [-0.375, 0.8125, 1.8125],
+              "min": [-0.40625, 0.40625, 0.875]
+            },
+            {
+              "max": [-0.40625, 0.8125, 1.8125],
+              "min": [-0.5625, 0.78125, 0.875]
+            },
+            {
+              "max": [-0.5625, 0.9375, 1.8125],
+              "min": [-0.625, 0.78125, 0.875]
             },
             {
               "max": [-0.5625, 0.9375, -0.96875],
               "min": [-0.84375, 0.875, -1.4375]
             },
             {
-              "max": [-0.5625, 0.9375, -1.4375],
+              "max": [-0.5625, 0.78125, -1.625],
               "min": [-0.84375, 0.65625, -1.6875]
             },
             {
-              "max": [-0.5625, 0.9375, -0.71875],
-              "min": [-0.84375, 0.65625, -0.96875]
+              "max": [-0.5625, 0.84375, -1.59375],
+              "min": [-0.84375, 0.71875, -1.65625]
+            },
+            {
+              "max": [-0.5625, 0.875, -1.59375],
+              "min": [-0.84375, 0.78125, -1.65625]
+            },
+            {
+              "max": [-0.5625, 0.90625, -1.5625],
+              "min": [-0.84375, 0.8125, -1.625]
+            },
+            {
+              "max": [-0.5625, 0.9375, -1.5],
+              "min": [-0.84375, 0.84375, -1.5625]
+            },
+            {
+              "max": [-0.5625, 0.9375, -1.4375],
+              "min": [-0.84375, 0.875, -1.5]
+            },
+            {
+              "max": [-0.5625, 0.78125, -0.71875],
+              "min": [-0.84375, 0.65625, -0.78125]
+            },
+            {
+              "max": [-0.5625, 0.84375, -0.75],
+              "min": [-0.84375, 0.71875, -0.8125]
+            },
+            {
+              "max": [-0.5625, 0.875, -0.75],
+              "min": [-0.84375, 0.78125, -0.8125]
+            },
+            {
+              "max": [-0.5625, 0.90625, -0.78125],
+              "min": [-0.84375, 0.8125, -0.84375]
+            },
+            {
+              "max": [-0.5625, 0.9375, -0.84375],
+              "min": [-0.84375, 0.84375, -0.90625]
+            },
+            {
+              "max": [-0.5625, 0.9375, -0.90625],
+              "min": [-0.84375, 0.875, -0.96875]
             },
             {
               "max": [-0.5625, 0.9375, -0.75],
@@ -23487,152 +24564,304 @@
               "min": [-0.84375, 0.40625, -1.6875]
             },
             {
-              "max": [-0.84375, 1.25, -0.625],
-              "min": [-0.90625, 0.53125, -0.75]
+              "max": [-0.84375, 0.71875, -0.625],
+              "min": [-0.875, 0.53125, -0.75]
             },
             {
-              "max": [-0.75, 1.53125, -0.625],
-              "min": [-0.8125, 1.25, -1.3125]
+              "max": [-0.84375, 1, -0.625],
+              "min": [-0.90625, 0.71875, -0.75]
             },
             {
-              "max": [-0.71875, 1.78125, -0.625],
-              "min": [-0.78125, 1.53125, -1.28125]
+              "max": [-0.84375, 1.15625, -0.625],
+              "min": [-0.875, 1, -0.75]
             },
             {
-              "max": [-0.75, 1.53125, -1.28125],
-              "min": [-0.84375, 1.25, -1.4375]
+              "max": [-0.71875, 1.71875, -1.1875],
+              "min": [-0.84375, 1.15625, -1.875]
             },
             {
-              "max": [-0.71875, 1.8125, -1.28125],
-              "min": [-0.8125, 1.53125, -1.4375]
+              "max": [-0.71875, 1.71875, -1.15625],
+              "min": [-0.84375, 1.15625, -1.1875]
             },
             {
-              "max": [-0.78125, 1.53125, -1.4375],
-              "min": [-0.84375, 1.25, -1.90625]
+              "max": [-0.71875, 1.71875, -0.625],
+              "min": [-0.84375, 1.15625, -1.15625]
             },
             {
-              "max": [-0.75, 1.8125, -1.4375],
-              "min": [-0.8125, 1.53125, -1.90625]
+              "max": [-0.71875, 1.75, -1.625],
+              "min": [-0.875, 1.15625, -2.15625]
             },
             {
-              "max": [-0.625, 1.53125, -1.90625],
-              "min": [-0.84375, 1.25, -2]
+              "max": [-0.84375, 1.3125, -1.90625],
+              "min": [-0.90625, 1.21875, -2.125]
             },
             {
-              "max": [-0.59375, 1.8125, -1.90625],
-              "min": [-0.8125, 1.53125, -2]
+              "max": [-0.59375, 1.75, -2.125],
+              "min": [-0.875, 1.15625, -2.21875]
             },
             {
-              "max": [0.90625, 0.53125, 0.6875],
+              "max": [0.875, 0.53125, 0.6875],
               "min": [0.8125, 0.40625, -0.75]
             },
             {
-              "max": [0.625, 0.65625, 2.03125],
-              "min": [0.5625, 0.53125, 0.6875]
+              "max": [0.40625, 0.84375, 1.78125],
+              "min": [0.375, 0.625, 0.75]
             },
             {
-              "max": [0.59375, 1.125, 1.78125],
-              "min": [0.5625, 0.625, 0.75]
-            },
-            {
-              "max": [0.90625, 1.25, 0.6875],
+              "max": [0.875, 0.71875, 0.6875],
               "min": [0.8125, 0.53125, 0.59375]
             },
             {
-              "max": [0.875, 1.25, -0.53125],
+              "max": [0.90625, 1, 0.6875],
+              "min": [0.8125, 0.71875, 0.59375]
+            },
+            {
+              "max": [0.875, 1.15625, 0.6875],
+              "min": [0.8125, 1, 0.59375]
+            },
+            {
+              "max": [0.90625, 1.15625, -0.53125],
               "min": [0.8125, 0.53125, -0.625]
             },
             {
-              "max": [0.84375, 1.53125, 0.6875],
-              "min": [0.71875, 1.25, 0.375]
+              "max": [0.875, 1.78125, 0.6875],
+              "min": [0.6875, 1.15625, 0.25]
             },
             {
-              "max": [0.8125, 1.84375, 0.59375],
-              "min": [0.6875, 1.53125, 0.25]
+              "max": [0.875, 1.75, -0.53125],
+              "min": [0.75, 1.15625, -0.625]
             },
             {
-              "max": [0.84375, 1.53125, -0.53125],
-              "min": [0.78125, 1.25, -0.625]
+              "max": [0.8125, 1.78125, 0.5],
+              "min": [0.71875, 1.71875, -2.1875]
             },
             {
-              "max": [0.8125, 1.8125, -0.53125],
-              "min": [0.75, 1.53125, -0.625]
+              "max": [0.875, 0.71875, -1.65625],
+              "min": [0.84375, 0.53125, -2.25]
             },
             {
-              "max": [0.8125, 1.84375, 0.5],
-              "min": [0.6875, 1.78125, -1.96875]
+              "max": [0.90625, 1, -1.65625],
+              "min": [0.84375, 0.71875, -2.25]
             },
             {
-              "max": [0.90625, 1.25, -1.65625],
-              "min": [0.84375, 0.46875, -2.03125]
+              "max": [0.875, 1.15625, -1.65625],
+              "min": [0.84375, 1, -2.25]
             },
             {
-              "max": [0.90625, 1.25, -2],
-              "min": [0.65625, 1.15625, -2.09375]
+              "max": [0.875, 1.15625, -2.21875],
+              "min": [0.65625, 1.0625, -2.3125]
             },
             {
-              "max": [0.90625, 1.15625, -2.03125],
-              "min": [0.875, 0.84375, -2.09375]
+              "max": [0.90625, 1, -2.25],
+              "min": [0.875, 0.84375, -2.3125]
             },
             {
-              "max": [0.90625, 0.84375, -2.03125],
-              "min": [0.65625, 0.78125, -2.09375]
+              "max": [0.90625, 0.84375, -2.25],
+              "min": [0.65625, 0.8125, -2.3125]
             },
             {
-              "max": [0.90625, 1.25, -0.75],
+              "max": [0.90625, 1, -0.75],
               "min": [0.84375, 0.875, -1.65625]
             },
             {
-              "max": [0.90625, 0.90625, -1.4375],
+              "max": [0.875, 1.15625, -0.75],
+              "min": [0.84375, 1, -1.65625]
+            },
+            {
+              "max": [0.875, 0.71875, -1.65625],
               "min": [0.84375, 0.65625, -1.6875]
             },
             {
-              "max": [0.84375, 1.25, -1.65625],
-              "min": [0.71875, 0.6875, -2]
+              "max": [0.90625, 0.875, -1.65625],
+              "min": [0.84375, 0.71875, -1.6875]
             },
             {
-              "max": [0.84375, 1.25, -0.75],
+              "max": [0.875, 0.75, -1.625],
+              "min": [0.8125, 0.6875, -1.65625]
+            },
+            {
+              "max": [0.90625, 0.875, -1.625],
+              "min": [0.84375, 0.71875, -1.6875]
+            },
+            {
+              "max": [0.90625, 0.875, -1.59375],
+              "min": [0.84375, 0.78125, -1.65625]
+            },
+            {
+              "max": [0.90625, 0.875, -1.5625],
+              "min": [0.84375, 0.8125, -1.65625]
+            },
+            {
+              "max": [0.90625, 0.90625, -1.5],
+              "min": [0.84375, 0.84375, -1.65625]
+            },
+            {
+              "max": [0.90625, 0.90625, -1.4375],
+              "min": [0.84375, 0.875, -1.65625]
+            },
+            {
+              "max": [0.84375, 1.15625, -1.65625],
+              "min": [0.71875, 0.65625, -2.21875]
+            },
+            {
+              "max": [0.84375, 1.15625, -0.75],
               "min": [0.71875, 0.9375, -1.65625]
             },
             {
-              "max": [0.90625, 0.90625, -0.71875],
-              "min": [0.84375, 0.65625, -0.96875]
+              "max": [0.875, 0.71875, -0.71875],
+              "min": [0.84375, 0.65625, -0.75]
+            },
+            {
+              "max": [0.90625, 0.875, -0.71875],
+              "min": [0.84375, 0.71875, -0.75]
+            },
+            {
+              "max": [0.875, 0.75, -0.71875],
+              "min": [0.8125, 0.6875, -0.75]
+            },
+            {
+              "max": [0.90625, 0.875, -0.71875],
+              "min": [0.84375, 0.71875, -0.78125]
+            },
+            {
+              "max": [0.90625, 0.875, -0.75],
+              "min": [0.84375, 0.78125, -0.8125]
+            },
+            {
+              "max": [0.90625, 0.875, -0.75],
+              "min": [0.84375, 0.8125, -0.84375]
+            },
+            {
+              "max": [0.90625, 0.90625, -0.75],
+              "min": [0.84375, 0.84375, -0.90625]
+            },
+            {
+              "max": [0.90625, 0.90625, -0.75],
+              "min": [0.84375, 0.875, -0.96875]
             },
             {
               "max": [0.84375, 0.9375, 1.59375],
               "min": [0.5625, 0.875, 1.09375]
             },
             {
-              "max": [0.84375, 0.9375, 1.09375],
+              "max": [0.84375, 0.78125, 0.90625],
               "min": [0.5625, 0.65625, 0.84375]
             },
             {
-              "max": [0.84375, 0.9375, 1.8125],
-              "min": [0.5625, 0.65625, 1.5625]
+              "max": [0.84375, 0.84375, 0.9375],
+              "min": [0.5625, 0.71875, 0.875]
             },
             {
-              "max": [0.625, 0.9375, 1.8125],
-              "min": [0.5625, 0.40625, 0.875]
+              "max": [0.84375, 0.875, 0.96875],
+              "min": [0.5625, 0.78125, 0.90625]
+            },
+            {
+              "max": [0.84375, 0.90625, 1],
+              "min": [0.5625, 0.8125, 0.9375]
+            },
+            {
+              "max": [0.84375, 0.9375, 1.03125],
+              "min": [0.5625, 0.84375, 0.96875]
+            },
+            {
+              "max": [0.84375, 0.9375, 1.09375],
+              "min": [0.5625, 0.875, 1.03125]
+            },
+            {
+              "max": [0.84375, 0.78125, 1.84375],
+              "min": [0.5625, 0.65625, 1.78125]
+            },
+            {
+              "max": [0.84375, 0.84375, 1.8125],
+              "min": [0.5625, 0.71875, 1.75]
+            },
+            {
+              "max": [0.84375, 0.875, 1.78125],
+              "min": [0.5625, 0.78125, 1.71875]
+            },
+            {
+              "max": [0.84375, 0.90625, 1.75],
+              "min": [0.5625, 0.8125, 1.6875]
+            },
+            {
+              "max": [0.84375, 0.9375, 1.6875],
+              "min": [0.5625, 0.84375, 1.625]
+            },
+            {
+              "max": [0.84375, 0.9375, 1.625],
+              "min": [0.5625, 0.875, 1.59375]
             },
             {
               "max": [0.84375, 0.71875, 1.84375],
-              "min": [0.5625, 0.40625, 1.8125]
+              "min": [0.40625, 0.40625, 1.8125]
             },
             {
               "max": [0.84375, 0.71875, 0.875],
-              "min": [0.5625, 0.40625, 0.84375]
+              "min": [0.40625, 0.40625, 0.84375]
+            },
+            {
+              "max": [0.40625, 0.8125, 1.8125],
+              "min": [0.375, 0.40625, 0.875]
+            },
+            {
+              "max": [0.5625, 0.8125, 1.8125],
+              "min": [0.40625, 0.78125, 0.875]
+            },
+            {
+              "max": [0.625, 0.9375, 1.8125],
+              "min": [0.5625, 0.78125, 0.875]
             },
             {
               "max": [0.84375, 0.9375, -0.96875],
               "min": [0.5625, 0.875, -1.4375]
             },
             {
-              "max": [0.84375, 0.9375, -1.4375],
+              "max": [0.84375, 0.78125, -1.625],
               "min": [0.5625, 0.65625, -1.6875]
             },
             {
-              "max": [0.84375, 0.9375, -0.71875],
-              "min": [0.5625, 0.65625, -0.96875]
+              "max": [0.84375, 0.84375, -1.59375],
+              "min": [0.5625, 0.71875, -1.65625]
+            },
+            {
+              "max": [0.84375, 0.875, -1.59375],
+              "min": [0.5625, 0.78125, -1.65625]
+            },
+            {
+              "max": [0.84375, 0.90625, -1.5625],
+              "min": [0.5625, 0.8125, -1.625]
+            },
+            {
+              "max": [0.84375, 0.9375, -1.5],
+              "min": [0.5625, 0.84375, -1.5625]
+            },
+            {
+              "max": [0.84375, 0.9375, -1.4375],
+              "min": [0.5625, 0.875, -1.5]
+            },
+            {
+              "max": [0.84375, 0.78125, -0.71875],
+              "min": [0.5625, 0.65625, -0.78125]
+            },
+            {
+              "max": [0.84375, 0.84375, -0.75],
+              "min": [0.5625, 0.71875, -0.8125]
+            },
+            {
+              "max": [0.84375, 0.875, -0.75],
+              "min": [0.5625, 0.78125, -0.8125]
+            },
+            {
+              "max": [0.84375, 0.90625, -0.78125],
+              "min": [0.5625, 0.8125, -0.84375]
+            },
+            {
+              "max": [0.84375, 0.9375, -0.84375],
+              "min": [0.5625, 0.84375, -0.90625]
+            },
+            {
+              "max": [0.84375, 0.9375, -0.90625],
+              "min": [0.5625, 0.875, -0.96875]
             },
             {
               "max": [0.625, 0.9375, -0.75],
@@ -23647,43 +24876,63 @@
               "min": [0.5625, 0.40625, -1.6875]
             },
             {
-              "max": [0.90625, 1.25, -0.625],
+              "max": [0.875, 0.71875, -0.625],
               "min": [0.84375, 0.53125, -0.75]
             },
             {
-              "max": [0.8125, 1.53125, -0.625],
-              "min": [0.75, 1.25, -1.3125]
+              "max": [0.90625, 1, -0.625],
+              "min": [0.84375, 0.71875, -0.75]
             },
             {
-              "max": [0.78125, 1.78125, -0.625],
-              "min": [0.71875, 1.53125, -1.28125]
+              "max": [0.875, 1.15625, -0.625],
+              "min": [0.84375, 1, -0.75]
             },
             {
-              "max": [0.84375, 1.53125, -1.28125],
-              "min": [0.75, 1.25, -1.4375]
+              "max": [0.84375, 1.71875, -1.1875],
+              "min": [0.71875, 1.15625, -1.875]
             },
             {
-              "max": [0.8125, 1.8125, -1.28125],
-              "min": [0.71875, 1.53125, -1.4375]
+              "max": [0.84375, 1.71875, -1.15625],
+              "min": [0.71875, 1.15625, -1.1875]
             },
             {
-              "max": [0.84375, 1.53125, -1.4375],
-              "min": [0.78125, 1.25, -1.90625]
+              "max": [0.84375, 1.71875, -0.625],
+              "min": [0.71875, 1.15625, -1.15625]
             },
             {
-              "max": [0.8125, 1.8125, -1.4375],
-              "min": [0.75, 1.53125, -1.90625]
+              "max": [0.875, 1.75, -1.625],
+              "min": [0.71875, 1.15625, -2.15625]
             },
             {
-              "max": [0.84375, 1.53125, -1.90625],
-              "min": [0.625, 1.25, -2]
+              "max": [0.90625, 1.3125, -1.90625],
+              "min": [0.84375, 1.21875, -2.125]
             },
             {
-              "max": [0.8125, 1.8125, -1.90625],
-              "min": [0.59375, 1.53125, -2]
+              "max": [0.875, 1.75, -2.125],
+              "min": [0.59375, 1.15625, -2.21875]
+            },
+            {
+              "max": [0.71875, 1.78125, 0.5],
+              "min": [-0.71875, 1.75, 0.4375]
+            },
+            {
+              "max": [0.71875, 1.78125, -2.15625],
+              "min": [-0.71875, 1.75, -2.1875]
+            },
+            {
+              "max": [0.71875, 1.78125, -1.46875],
+              "min": [-0.71875, 1.75, -1.53125]
+            },
+            {
+              "max": [0.71875, 1.78125, -0.8125],
+              "min": [-0.71875, 1.75, -0.875]
+            },
+            {
+              "max": [0.71875, 1.78125, -0.15625],
+              "min": [-0.71875, 1.75, -0.21875]
             }
           ],
-          "massKg": 830,
+          "massKg": 250.90000000000001,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -23692,8 +24941,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.71875000000000011, 1.8125, 0.68750000000000011],
-        "min": [-0.71874999999999989, 1.25, 0.40624999999999983]
+        "max": [0.75000000000000011, 1.75, 0.68750000000000022],
+        "min": [-0.74999999999999989, 1.15625, 0.40624999999999983]
       },
       "file": "assets/models/classic_4x4_windscreen.glb",
       "id": "classic_4x4_windscreen",
@@ -23706,18 +24955,14 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 1.5351266571969697, 0.53932883522727271],
+          "centreOfMass": [0, 1.4503058510638298, 0.54291223404255318],
           "collision": [
             {
-              "max": [0.71875, 1.53125, 0.6875],
-              "min": [-0.71875, 1.25, 0.5]
-            },
-            {
-              "max": [0.6875, 1.8125, 0.59375],
-              "min": [-0.6875, 1.5, 0.40625]
+              "max": [0.75, 1.75, 0.6875],
+              "min": [-0.75, 1.15625, 0.40625]
             }
           ],
-          "massKg": 12,
+          "massKg": 12.699999999999999,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -23726,13 +24971,13 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.65624999999999956, 1.90625, -1.9374999999999998],
-        "min": [-0.65625000000000044, 0.84375, -2.09375]
+        "max": [0.65624999999999956, 1.84375, -2.15625],
+        "min": [-0.65625000000000044, 1.15625, -2.25]
       },
-      "file": "assets/models/classic_4x4_tailgate.glb",
-      "id": "classic_4x4_tailgate",
+      "file": "assets/models/classic_4x4_tailgate_upper.glb",
+      "id": "classic_4x4_tailgate_upper",
       "itemPresentation": {
-        "materials": ["metal", "polymer", "glass"],
+        "materials": ["glass", "metal"],
         "supply": {
           "kind": "none"
         },
@@ -23743,8 +24988,8 @@
           {
             "angle": 85,
             "axis": {
-              "from": [-0.46199999999999997, 1.8600000000000001, -1.9699999999999998],
-              "to": [0.46199999999999997, 1.8600000000000001, -1.9699999999999998]
+              "from": [-0.45937499999999998, 1.8, -2.1950000000000003],
+              "to": [0.45937499999999998, 1.8, -2.1950000000000003]
             },
             "kind": "hinge",
             "share": 1
@@ -23764,34 +25009,22 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [0, 1.2837347560975609, -2.0053810975609756],
+          "centreOfMass": [0, 1.4756261429038484, -2.1994916127986861],
           "collision": [
             {
-              "max": [0.65625, 1.25, -2],
-              "min": [-0.65625, 0.84375, -2.0625]
+              "max": [0.65625, 1.75, -2.15625],
+              "min": [-0.65625, 1.15625, -2.25]
             },
             {
-              "max": [0.125, 1.03125, -2.0625],
-              "min": [-0.125, 0.96875, -2.09375]
+              "max": [-0.4375, 1.84375, -2.15625],
+              "min": [-0.5, 1.78125, -2.21875]
             },
             {
-              "max": [0.625, 1.53125, -1.96875],
-              "min": [-0.625, 1.25, -2]
-            },
-            {
-              "max": [0.59375, 1.8125, -1.9375],
-              "min": [-0.59375, 1.53125, -2]
-            },
-            {
-              "max": [-0.4375, 1.90625, -1.9375],
-              "min": [-0.5, 1.84375, -2]
-            },
-            {
-              "max": [0.5, 1.90625, -1.9375],
-              "min": [0.4375, 1.84375, -2]
+              "max": [0.5, 1.84375, -2.15625],
+              "min": [0.4375, 1.78125, -2.21875]
             }
           ],
-          "massKg": 18,
+          "massKg": 10.699999999999999,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -23800,13 +25033,167 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.84375000000000044, 1.25, 2.03125],
-        "min": [-0.84374999999999989, 1.15625, 0.65624999999999978]
+        "max": [0.65624999999999956, 1.15625, -2.21875],
+        "min": [-0.65625000000000056, 0.78125, -2.3125]
+      },
+      "file": "assets/models/classic_4x4_tailgate_lower.glb",
+      "id": "classic_4x4_tailgate_lower",
+      "itemPresentation": {
+        "materials": ["metal", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "motion": {
+        "stages": [
+          {
+            "angle": -90,
+            "axis": {
+              "from": [-0.45937499999999998, 0.8125, -2.2875000000000001],
+              "to": [0.45937499999999998, 0.8125, -2.2875000000000001]
+            },
+            "kind": "hinge",
+            "share": 1
+          }
+        ],
+        "stops": [
+          {
+            "clock": 0,
+            "name": "rest"
+          },
+          {
+            "clock": 1,
+            "name": "open"
+          }
+        ]
+      },
+      "paintable": ["paint"],
+      "parts": {
+        "body": {
+          "centreOfMass": [0, 0.98240109414787569, -2.2495842248756457],
+          "collision": [
+            {
+              "max": [0.65625, 1.15625, -2.21875],
+              "min": [-0.65625, 0.8125, -2.25]
+            },
+            {
+              "max": [0.65625, 1.03125, -2.25],
+              "min": [-0.65625, 0.8125, -2.28125]
+            },
+            {
+              "max": [0.65625, 1.15625, -2.25],
+              "min": [-0.65625, 1.0625, -2.28125]
+            },
+            {
+              "max": [0.65625, 1.0625, -2.25],
+              "min": [0.46875, 1.03125, -2.28125]
+            },
+            {
+              "max": [0.40625, 1.0625, -2.25],
+              "min": [0.375, 1.03125, -2.28125]
+            },
+            {
+              "max": [0.3125, 1.0625, -2.25],
+              "min": [0.28125, 1.03125, -2.28125]
+            },
+            {
+              "max": [0.21875, 1.0625, -2.25],
+              "min": [0.1875, 1.03125, -2.28125]
+            },
+            {
+              "max": [0.125, 1.0625, -2.25],
+              "min": [0.09375, 1.03125, -2.28125]
+            },
+            {
+              "max": [0.03125, 1.0625, -2.25],
+              "min": [-0.03125, 1.03125, -2.28125]
+            },
+            {
+              "max": [-0.09375, 1.0625, -2.25],
+              "min": [-0.125, 1.03125, -2.28125]
+            },
+            {
+              "max": [-0.1875, 1.0625, -2.25],
+              "min": [-0.21875, 1.03125, -2.28125]
+            },
+            {
+              "max": [-0.28125, 1.0625, -2.25],
+              "min": [-0.3125, 1.03125, -2.28125]
+            },
+            {
+              "max": [-0.375, 1.0625, -2.25],
+              "min": [-0.40625, 1.03125, -2.28125]
+            },
+            {
+              "max": [-0.46875, 1.0625, -2.25],
+              "min": [-0.65625, 1.03125, -2.28125]
+            },
+            {
+              "max": [-0.03125, 1.0625, -2.25],
+              "min": [-0.09375, 1.03125, -2.28125]
+            },
+            {
+              "max": [0.09375, 1.0625, -2.25],
+              "min": [0.03125, 1.03125, -2.28125]
+            },
+            {
+              "max": [-0.125, 1.0625, -2.25],
+              "min": [-0.1875, 1.03125, -2.28125]
+            },
+            {
+              "max": [0.1875, 1.0625, -2.25],
+              "min": [0.125, 1.03125, -2.28125]
+            },
+            {
+              "max": [-0.21875, 1.0625, -2.25],
+              "min": [-0.28125, 1.03125, -2.28125]
+            },
+            {
+              "max": [0.28125, 1.0625, -2.25],
+              "min": [0.21875, 1.03125, -2.28125]
+            },
+            {
+              "max": [-0.3125, 1.0625, -2.25],
+              "min": [-0.375, 1.03125, -2.28125]
+            },
+            {
+              "max": [0.375, 1.0625, -2.25],
+              "min": [0.3125, 1.03125, -2.28125]
+            },
+            {
+              "max": [-0.40625, 1.0625, -2.25],
+              "min": [-0.46875, 1.03125, -2.28125]
+            },
+            {
+              "max": [0.46875, 1.0625, -2.25],
+              "min": [0.40625, 1.03125, -2.28125]
+            },
+            {
+              "max": [-0.4375, 0.84375, -2.25],
+              "min": [-0.5, 0.78125, -2.3125]
+            },
+            {
+              "max": [0.5, 0.84375, -2.25],
+              "min": [0.4375, 0.78125, -2.3125]
+            }
+          ],
+          "massKg": 8.8000000000000007,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000044, 1.25, 2.0625],
+        "min": [-0.90624999999999989, 1, 0.65624999999999978]
       },
       "file": "assets/models/classic_4x4_bonnet.glb",
       "id": "classic_4x4_bonnet",
       "itemPresentation": {
-        "materials": ["metal"],
+        "materials": ["metal", "polymer", "metal"],
         "supply": {
           "kind": "none"
         },
@@ -23838,11 +25225,171 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [0, 1.1875939647766323, 1.3576567869415808],
+          "centreOfMass": [7.116814260417671e-18, 1.1481090070308666, 1.4055143716958527],
           "collision": [
             {
-              "max": [0.84375, 1.21875, 2.03125],
+              "max": [0.84375, 1.21875, 0.75],
               "min": [-0.84375, 1.15625, 0.6875]
+            },
+            {
+              "max": [0.84375, 1.21875, 0.84375],
+              "min": [0.34375, 1.15625, 0.75]
+            },
+            {
+              "max": [0.125, 1.21875, 0.84375],
+              "min": [0.09375, 1.15625, 0.75]
+            },
+            {
+              "max": [-0.09375, 1.21875, 0.84375],
+              "min": [-0.125, 1.15625, 0.75]
+            },
+            {
+              "max": [-0.34375, 1.21875, 0.84375],
+              "min": [-0.84375, 1.15625, 0.75]
+            },
+            {
+              "max": [0.84375, 1.21875, 0.96875],
+              "min": [-0.84375, 1.15625, 0.84375]
+            },
+            {
+              "max": [0.34375, 1.21875, 0.84375],
+              "min": [0.125, 1.15625, 0.75]
+            },
+            {
+              "max": [0.09375, 1.21875, 0.84375],
+              "min": [-0.09375, 1.15625, 0.75]
+            },
+            {
+              "max": [-0.125, 1.21875, 0.84375],
+              "min": [-0.34375, 1.15625, 0.75]
+            },
+            {
+              "max": [0.90625, 1.21875, 1.59375],
+              "min": [-0.90625, 1.15625, 0.96875]
+            },
+            {
+              "max": [0.90625, 1.21875, 2.03125],
+              "min": [-0.90625, 1.03125, 1.59375]
+            },
+            {
+              "max": [0.90625, 1.03125, 2.0625],
+              "min": [-0.90625, 1, 2.03125]
+            },
+            {
+              "max": [0.90625, 1.0625, 2.0625],
+              "min": [0.46875, 1.03125, 2.03125]
+            },
+            {
+              "max": [0.40625, 1.0625, 2.0625],
+              "min": [0.375, 1.03125, 2.03125]
+            },
+            {
+              "max": [0.3125, 1.0625, 2.0625],
+              "min": [0.28125, 1.03125, 2.03125]
+            },
+            {
+              "max": [0.21875, 1.0625, 2.0625],
+              "min": [0.1875, 1.03125, 2.03125]
+            },
+            {
+              "max": [0.125, 1.0625, 2.0625],
+              "min": [0.09375, 1.03125, 2.03125]
+            },
+            {
+              "max": [0.03125, 1.0625, 2.0625],
+              "min": [-0.03125, 1.03125, 2.03125]
+            },
+            {
+              "max": [-0.09375, 1.0625, 2.0625],
+              "min": [-0.125, 1.03125, 2.03125]
+            },
+            {
+              "max": [-0.1875, 1.0625, 2.0625],
+              "min": [-0.21875, 1.03125, 2.03125]
+            },
+            {
+              "max": [-0.28125, 1.0625, 2.0625],
+              "min": [-0.3125, 1.03125, 2.03125]
+            },
+            {
+              "max": [-0.375, 1.0625, 2.0625],
+              "min": [-0.40625, 1.03125, 2.03125]
+            },
+            {
+              "max": [-0.46875, 1.0625, 2.0625],
+              "min": [-0.90625, 1.03125, 2.03125]
+            },
+            {
+              "max": [-0.03125, 1.0625, 2.0625],
+              "min": [-0.09375, 1.03125, 2.03125]
+            },
+            {
+              "max": [0.09375, 1.0625, 2.0625],
+              "min": [0.03125, 1.03125, 2.03125]
+            },
+            {
+              "max": [-0.125, 1.0625, 2.0625],
+              "min": [-0.1875, 1.03125, 2.03125]
+            },
+            {
+              "max": [0.1875, 1.0625, 2.0625],
+              "min": [0.125, 1.03125, 2.03125]
+            },
+            {
+              "max": [-0.21875, 1.0625, 2.0625],
+              "min": [-0.28125, 1.03125, 2.03125]
+            },
+            {
+              "max": [0.28125, 1.0625, 2.0625],
+              "min": [0.21875, 1.03125, 2.03125]
+            },
+            {
+              "max": [-0.3125, 1.0625, 2.0625],
+              "min": [-0.375, 1.03125, 2.03125]
+            },
+            {
+              "max": [0.375, 1.0625, 2.0625],
+              "min": [0.3125, 1.03125, 2.03125]
+            },
+            {
+              "max": [-0.40625, 1.0625, 2.0625],
+              "min": [-0.46875, 1.03125, 2.03125]
+            },
+            {
+              "max": [0.46875, 1.0625, 2.0625],
+              "min": [0.40625, 1.03125, 2.03125]
+            },
+            {
+              "max": [-0.84375, 1.15625, 1.59375],
+              "min": [-0.875, 1, 0.96875]
+            },
+            {
+              "max": [-0.84375, 1.15625, 2.03125],
+              "min": [-0.875, 1, 1.59375]
+            },
+            {
+              "max": [-0.75, 1.21875, 2.0625],
+              "min": [-0.875, 1, 1.75]
+            },
+            {
+              "max": [-0.75, 1.15625, 1.59375],
+              "min": [-0.84375, 1.125, 0.96875]
+            },
+            {
+              "max": [0.875, 1.15625, 1.59375],
+              "min": [0.84375, 1, 0.96875]
+            },
+            {
+              "max": [0.875, 1.15625, 2.03125],
+              "min": [0.84375, 1, 1.59375]
+            },
+            {
+              "max": [0.875, 1.21875, 2.0625],
+              "min": [0.75, 1, 1.75]
+            },
+            {
+              "max": [0.84375, 1.15625, 1.59375],
+              "min": [0.75, 1.125, 0.96875]
             },
             {
               "max": [-0.5, 1.25, 0.71875],
@@ -23853,7 +25400,7 @@
               "min": [0.5, 1.1875, 0.65625]
             }
           ],
-          "massKg": 13,
+          "massKg": 31.199999999999999,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -23862,73 +25409,108 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.87500000000000044, 1.1875, 2.125],
-        "min": [-0.87499999999999956, 0.53125, 1.9687499999999998]
+        "max": [0.75000000000000044, 1, 2.0625],
+        "min": [-0.74999999999999956, 0.75, 1.9999999999999998]
       },
-      "file": "assets/models/classic_4x4_front_bumper.glb",
-      "id": "classic_4x4_front_bumper",
+      "file": "assets/models/classic_4x4_grille.glb",
+      "id": "classic_4x4_grille",
       "itemPresentation": {
-        "materials": ["metal", "polymer", "metal"],
+        "materials": ["polymer", "polymer"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
-      "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [-0.0013217522658610272, 0.7567503776435045, 2.0370562688821754],
+          "centreOfMass": [3.3042351923367745e-18, 0.87500000000000078, 2.0264668367346954],
           "collision": [
             {
-              "max": [0.875, 0.78125, 2.09375],
-              "min": [-0.875, 0.53125, 1.96875]
+              "max": [0.75, 1, 2.03125],
+              "min": [-0.75, 0.75, 2]
             },
             {
-              "max": [0.375, 1.1875, 2.0625],
-              "min": [-0.375, 0.8125, 2]
+              "max": [0.75, 1, 2.0625],
+              "min": [-0.75, 0.96875, 2.03125]
             },
             {
-              "max": [0.375, 1.1875, 2.09375],
-              "min": [-0.375, 1.125, 2.0625]
+              "max": [0.75, 0.78125, 2.0625],
+              "min": [-0.75, 0.75, 2.03125]
             },
             {
-              "max": [0.375, 0.875, 2.09375],
-              "min": [-0.375, 0.8125, 2.0625]
+              "max": [-0.46875, 0.96875, 2.0625],
+              "min": [-0.5, 0.78125, 2.03125]
             },
             {
-              "max": [0.375, 1.125, 2.09375],
-              "min": [0.3125, 0.875, 2.0625]
+              "max": [-0.71875, 0.96875, 2.0625],
+              "min": [-0.75, 0.78125, 2.03125]
             },
             {
-              "max": [0.25, 1.125, 2.09375],
-              "min": [0.1875, 0.875, 2.0625]
+              "max": [-0.03125, 0.96875, 2.0625],
+              "min": [-0.0625, 0.78125, 2.03125]
             },
             {
-              "max": [0.125, 1.125, 2.09375],
-              "min": [0.0625, 0.875, 2.0625]
+              "max": [-0.09375, 0.96875, 2.0625],
+              "min": [-0.125, 0.78125, 2.03125]
             },
             {
-              "max": [0, 1.125, 2.09375],
-              "min": [-0.0625, 0.875, 2.0625]
+              "max": [-0.15625, 0.96875, 2.0625],
+              "min": [-0.1875, 0.78125, 2.03125]
             },
             {
-              "max": [-0.125, 1.125, 2.09375],
-              "min": [-0.1875, 0.875, 2.0625]
+              "max": [-0.21875, 0.96875, 2.0625],
+              "min": [-0.25, 0.78125, 2.03125]
             },
             {
-              "max": [-0.25, 1.125, 2.09375],
-              "min": [-0.3125, 0.875, 2.0625]
+              "max": [-0.28125, 0.96875, 2.0625],
+              "min": [-0.3125, 0.78125, 2.03125]
             },
             {
-              "max": [-0.375, 1.125, 2.09375],
-              "min": [-0.4375, 0.875, 2.0625]
+              "max": [-0.34375, 0.96875, 2.0625],
+              "min": [-0.375, 0.78125, 2.03125]
             },
             {
-              "max": [0.375, 0.65625, 2.125],
-              "min": [-0.375, 0.5625, 2.09375]
+              "max": [-0.40625, 0.96875, 2.0625],
+              "min": [-0.4375, 0.78125, 2.03125]
+            },
+            {
+              "max": [0.5, 0.96875, 2.0625],
+              "min": [0.46875, 0.78125, 2.03125]
+            },
+            {
+              "max": [0.75, 0.96875, 2.0625],
+              "min": [0.71875, 0.78125, 2.03125]
+            },
+            {
+              "max": [0.0625, 0.96875, 2.0625],
+              "min": [0.03125, 0.78125, 2.03125]
+            },
+            {
+              "max": [0.125, 0.96875, 2.0625],
+              "min": [0.09375, 0.78125, 2.03125]
+            },
+            {
+              "max": [0.1875, 0.96875, 2.0625],
+              "min": [0.15625, 0.78125, 2.03125]
+            },
+            {
+              "max": [0.25, 0.96875, 2.0625],
+              "min": [0.21875, 0.78125, 2.03125]
+            },
+            {
+              "max": [0.3125, 0.96875, 2.0625],
+              "min": [0.28125, 0.78125, 2.03125]
+            },
+            {
+              "max": [0.375, 0.96875, 2.0625],
+              "min": [0.34375, 0.78125, 2.03125]
+            },
+            {
+              "max": [0.4375, 0.96875, 2.0625],
+              "min": [0.40625, 0.78125, 2.03125]
             }
           ],
-          "massKg": 7,
+          "massKg": 2.1000000000000001,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -23937,8 +25519,46 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.87499999999999956, 0.78125, -1.9999999999999998],
-        "min": [-0.87500000000000044, 0.53125, -2.125]
+        "max": [0.90625000000000044, 0.75, 2.09375],
+        "min": [-0.90624999999999956, 0.59375, 1.9687499999999998]
+      },
+      "file": "assets/models/classic_4x4_front_bumper.glb",
+      "id": "classic_4x4_front_bumper",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0, 0.671875, 2.0317555080510932],
+          "collision": [
+            {
+              "max": [0.875, 0.75, 2.09375],
+              "min": [-0.875, 0.59375, 1.96875]
+            },
+            {
+              "max": [-0.84375, 0.75, 2.09375],
+              "min": [-0.90625, 0.59375, 2]
+            },
+            {
+              "max": [0.90625, 0.75, 2.09375],
+              "min": [0.84375, 0.59375, 2]
+            }
+          ],
+          "massKg": 17.600000000000001,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.90624999999999956, 0.8125, -2.25],
+        "min": [-0.90625000000000056, 0.65625, -2.34375]
       },
       "file": "assets/models/classic_4x4_rear_bumper.glb",
       "id": "classic_4x4_rear_bumper",
@@ -23951,14 +25571,22 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 0.65625, -2.0625],
+          "centreOfMass": [0, 0.734375, -2.296875],
           "collision": [
             {
-              "max": [0.875, 0.78125, -2],
-              "min": [-0.875, 0.53125, -2.125]
+              "max": [0.875, 0.8125, -2.25],
+              "min": [-0.875, 0.65625, -2.34375]
+            },
+            {
+              "max": [-0.84375, 0.8125, -2.25],
+              "min": [-0.90625, 0.65625, -2.34375]
+            },
+            {
+              "max": [0.90625, 0.8125, -2.25],
+              "min": [0.84375, 0.65625, -2.34375]
             }
           ],
-          "massKg": 6,
+          "massKg": 13.800000000000001,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -23967,13 +25595,13 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.78125000000000011, 1.1875, 0.59375000000000022],
-        "min": [-0.78125, 0.65625, -1.7347234759768071e-16]
+        "max": [0.78125000000000011, 1.375, 0.59375000000000022],
+        "min": [-0.78124999999999989, 0.53125, 0.24999999999999989]
       },
       "file": "assets/models/classic_4x4_dashboard.glb",
       "id": "classic_4x4_dashboard",
       "itemPresentation": {
-        "materials": ["polymer"],
+        "materials": ["polymer", "polymer", "metal", "polymer"],
         "supply": {
           "kind": "none"
         },
@@ -23981,26 +25609,58 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0.002798507462686567, 0.94677283226723519, 0.46873889481165598],
+          "centreOfMass": [0.1569764848180647, 1.0030458068621069, 0.52161244604775647],
           "collision": [
             {
-              "max": [0.78125, 1.0625, 0.59375],
-              "min": [-0.78125, 0.65625, 0.4375]
+              "max": [0.78125, 1.09375, 0.59375],
+              "min": [-0.78125, 0.875, 0.5]
             },
             {
-              "max": [0.78125, 1.1875, 0.59375],
-              "min": [-0.78125, 1.0625, 0.28125]
+              "max": [0.78125, 1.09375, 0.5],
+              "min": [-0.78125, 1.03125, 0.46875]
             },
             {
-              "max": [0.09375, 0.78125, 0.4375],
-              "min": [-0.09375, 0.65625, 0]
+              "max": [0.15625, 0.875, 0.59375],
+              "min": [-0.15625, 0.65625, 0.5]
             },
             {
-              "max": [0.40625, 1.09375, 0.4375],
-              "min": [0.34375, 1, 0.21875]
+              "max": [0.53125, 1.375, 0.59375],
+              "min": [0.21875, 1.09375, 0.5]
+            },
+            {
+              "max": [0.53125, 1.375, 0.5],
+              "min": [0.21875, 1.34375, 0.46875]
+            },
+            {
+              "max": [0.40625, 1.375, 0.59375],
+              "min": [0.34375, 1.1875, 0.25]
+            },
+            {
+              "max": [0.5, 0.65625, 0.5625],
+              "min": [0.40625, 0.59375, 0.4375]
+            },
+            {
+              "max": [0.46875, 0.875, 0.59375],
+              "min": [0.4375, 0.65625, 0.53125]
+            },
+            {
+              "max": [0.3125, 0.65625, 0.5625],
+              "min": [0.25, 0.59375, 0.4375]
+            },
+            {
+              "max": [0.3125, 0.875, 0.59375],
+              "min": [0.25, 0.65625, 0.53125]
+            },
+            {
+              "max": [0.5, 0.875, 0.59375],
+              "min": [0.21875, 0.84375, 0.5625]
+            },
+            {
+              "max": [0.21875, 0.65625, 0.53125],
+              "min": [0.15625, 0.53125, 0.34375]
             }
           ],
-          "massKg": 15,
+          "massKg": 8.8000000000000007,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -24009,7 +25669,474 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-0.84374999999999956, 1.21875, 2.03125],
+        "max": [0.51200002431869518, 1.3600000143051147, 0.5],
+        "min": [-0.19200000166892994, 0.93199998140335083, 0.47600001096725453]
+      },
+      "file": "assets/models/classic_4x4_instruments.glb",
+      "id": "classic_4x4_instruments",
+      "itemPresentation": {
+        "materials": ["metal", "metal", "polymer", "polymer", "polymer", "polymer", "polymer", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0.1977483505802006, 1.1509467705716079, 0.48694550050478108],
+          "collision": [
+            {
+              "max": [0.51200000000000001, 1.3600000000000001, 0.5],
+              "min": [0.22, 1.268, 0.48399999999999999]
+            },
+            {
+              "max": [0.192, 1.032, 0.5],
+              "min": [-0.192, 0.93200000000000005, 0.48399999999999999]
+            },
+            {
+              "max": [0.496, 1.3600000000000001, 0.48399999999999999],
+              "min": [0.40400000000000003, 1.268, 0.47600000000000003]
+            },
+            {
+              "max": [0.48799999999999999, 1.3520000000000001, 0.48399999999999999],
+              "min": [0.41200000000000003, 1.276, 0.47999999999999998]
+            },
+            {
+              "max": [0.45200000000000001, 1.3400000000000001, 0.47999999999999998],
+              "min": [0.42799999999999999, 1.3120000000000001, 0.47600000000000003]
+            },
+            {
+              "max": [0.33600000000000002, 1.3600000000000001, 0.48399999999999999],
+              "min": [0.24399999999999999, 1.268, 0.47600000000000003]
+            },
+            {
+              "max": [0.32800000000000001, 1.3520000000000001, 0.48399999999999999],
+              "min": [0.252, 1.276, 0.47999999999999998]
+            },
+            {
+              "max": [0.29199999999999998, 1.3200000000000001, 0.47999999999999998],
+              "min": [0.26000000000000001, 1.3, 0.47600000000000003]
+            },
+            {
+              "max": [0.32000000000000001, 1.3200000000000001, 0.47999999999999998],
+              "min": [0.28800000000000003, 1.3, 0.47600000000000003]
+            },
+            {
+              "max": [0.376, 1.3520000000000001, 0.48399999999999999],
+              "min": [0.36399999999999999, 1.3400000000000001, 0.47999999999999998]
+            },
+            {
+              "max": [0.376, 1.3360000000000001, 0.48399999999999999],
+              "min": [0.36399999999999999, 1.3240000000000001, 0.47999999999999998]
+            },
+            {
+              "max": [0.376, 1.3200000000000001, 0.48399999999999999],
+              "min": [0.36399999999999999, 1.3080000000000001, 0.47999999999999998]
+            },
+            {
+              "max": [0.376, 1.304, 0.48399999999999999],
+              "min": [0.36399999999999999, 1.292, 0.47999999999999998]
+            },
+            {
+              "max": [0.376, 1.288, 0.48399999999999999],
+              "min": [0.36399999999999999, 1.276, 0.47999999999999998]
+            },
+            {
+              "max": [0.376, 1.272, 0.48399999999999999],
+              "min": [0.36399999999999999, 1.26, 0.47999999999999998]
+            },
+            {
+              "max": [0.17200000000000001, 1.016, 0.48399999999999999],
+              "min": [0.10000000000000001, 0.94400000000000006, 0.47600000000000003]
+            },
+            {
+              "max": [0.16400000000000001, 1.008, 0.48399999999999999],
+              "min": [0.108, 0.95200000000000007, 0.47999999999999998]
+            },
+            {
+              "max": [0.13600000000000001, 0.98399999999999999, 0.47999999999999998],
+              "min": [0.112, 0.96399999999999997, 0.47600000000000003]
+            },
+            {
+              "max": [0.14000000000000001, 1.004, 0.47999999999999998],
+              "min": [0.124, 0.97999999999999998, 0.47600000000000003]
+            },
+            {
+              "max": [0.080000000000000002, 1.016, 0.48399999999999999],
+              "min": [0.012, 0.94400000000000006, 0.47999999999999998]
+            },
+            {
+              "max": [-0.012, 1.016, 0.48399999999999999],
+              "min": [-0.080000000000000002, 0.94400000000000006, 0.47999999999999998]
+            },
+            {
+              "max": [-0.10000000000000001, 1.016, 0.48399999999999999],
+              "min": [-0.17200000000000001, 0.94400000000000006, 0.47999999999999998]
+            }
+          ],
+          "massKg": 0.90000000000000002,
+          "node": "body:compound",
+          "voxelGrain": 0.0040000000000000001
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.56250000000000011, 1.5625, 0.28124999999999994],
+        "min": [0.15625000000000003, 1.15625, 0.12499999999999988]
+      },
+      "file": "assets/models/classic_4x4_steering_wheel.glb",
+      "id": "classic_4x4_steering_wheel",
+      "itemPresentation": {
+        "materials": ["polymer", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "motion": {
+        "stages": [
+          {
+            "axis": {
+              "from": [0.37, 1.3485194970290475, 0.22771638597533861],
+              "to": [0.37, 1.3714805029709527, 0.17228361402466141]
+            },
+            "kind": "turn",
+            "lock": 684,
+            "share": 1
+          }
+        ],
+        "stops": [
+          {
+            "clock": 0,
+            "name": "rest"
+          },
+          {
+            "clock": 0.33333333333333331,
+            "name": "first_lock"
+          },
+          {
+            "clock": 1,
+            "name": "second_lock"
+          }
+        ]
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0.36714144853629305, 1.3571602905265183, 0.20104663129342257],
+          "collision": [
+            {
+              "max": [0.375, 1.375, 0.25],
+              "min": [0.34375, 1.34375, 0.21875]
+            },
+            {
+              "max": [0.375, 1.375, 0.1875],
+              "min": [0.34375, 1.34375, 0.15625]
+            },
+            {
+              "max": [0.40625, 1.5625, 0.28125],
+              "min": [0.34375, 1.5, 0.25]
+            },
+            {
+              "max": [0.34375, 1.5625, 0.28125],
+              "min": [0.3125, 1.5, 0.25]
+            },
+            {
+              "max": [0.34375, 1.53125, 0.28125],
+              "min": [0.28125, 1.5, 0.25]
+            },
+            {
+              "max": [0.3125, 1.53125, 0.28125],
+              "min": [0.25, 1.5, 0.25]
+            },
+            {
+              "max": [0.28125, 1.5, 0.28125],
+              "min": [0.21875, 1.46875, 0.21875]
+            },
+            {
+              "max": [0.25, 1.5, 0.28125],
+              "min": [0.21875, 1.4375, 0.21875]
+            },
+            {
+              "max": [0.21875, 1.46875, 0.25],
+              "min": [0.1875, 1.4375, 0.21875]
+            },
+            {
+              "max": [0.21875, 1.4375, 0.25],
+              "min": [0.1875, 1.40625, 0.21875]
+            },
+            {
+              "max": [0.21875, 1.40625, 0.21875],
+              "min": [0.15625, 1.375, 0.1875]
+            },
+            {
+              "max": [0.21875, 1.375, 0.21875],
+              "min": [0.15625, 1.34375, 0.1875]
+            },
+            {
+              "max": [0.21875, 1.34375, 0.21875],
+              "min": [0.15625, 1.3125, 0.15625]
+            },
+            {
+              "max": [0.21875, 1.3125, 0.1875],
+              "min": [0.1875, 1.28125, 0.15625]
+            },
+            {
+              "max": [0.21875, 1.28125, 0.1875],
+              "min": [0.1875, 1.25, 0.15625]
+            },
+            {
+              "max": [0.25, 1.28125, 0.1875],
+              "min": [0.21875, 1.21875, 0.125]
+            },
+            {
+              "max": [0.28125, 1.25, 0.15625],
+              "min": [0.21875, 1.21875, 0.125]
+            },
+            {
+              "max": [0.3125, 1.21875, 0.15625],
+              "min": [0.25, 1.1875, 0.125]
+            },
+            {
+              "max": [0.34375, 1.21875, 0.15625],
+              "min": [0.28125, 1.1875, 0.125]
+            },
+            {
+              "max": [0.34375, 1.21875, 0.15625],
+              "min": [0.3125, 1.1875, 0.125]
+            },
+            {
+              "max": [0.40625, 1.21875, 0.15625],
+              "min": [0.34375, 1.15625, 0.125]
+            },
+            {
+              "max": [0.4375, 1.21875, 0.15625],
+              "min": [0.375, 1.1875, 0.125]
+            },
+            {
+              "max": [0.46875, 1.21875, 0.15625],
+              "min": [0.40625, 1.1875, 0.125]
+            },
+            {
+              "max": [0.46875, 1.21875, 0.15625],
+              "min": [0.4375, 1.1875, 0.125]
+            },
+            {
+              "max": [0.5, 1.25, 0.15625],
+              "min": [0.46875, 1.21875, 0.125]
+            },
+            {
+              "max": [0.53125, 1.28125, 0.1875],
+              "min": [0.5, 1.21875, 0.125]
+            },
+            {
+              "max": [0.5625, 1.28125, 0.1875],
+              "min": [0.5, 1.25, 0.15625]
+            },
+            {
+              "max": [0.5625, 1.3125, 0.1875],
+              "min": [0.53125, 1.28125, 0.15625]
+            },
+            {
+              "max": [0.5625, 1.34375, 0.21875],
+              "min": [0.53125, 1.3125, 0.15625]
+            },
+            {
+              "max": [0.5625, 1.375, 0.21875],
+              "min": [0.53125, 1.34375, 0.1875]
+            },
+            {
+              "max": [0.5625, 1.40625, 0.21875],
+              "min": [0.53125, 1.375, 0.1875]
+            },
+            {
+              "max": [0.5625, 1.4375, 0.25],
+              "min": [0.53125, 1.40625, 0.21875]
+            },
+            {
+              "max": [0.5625, 1.46875, 0.25],
+              "min": [0.5, 1.4375, 0.21875]
+            },
+            {
+              "max": [0.53125, 1.5, 0.28125],
+              "min": [0.5, 1.4375, 0.21875]
+            },
+            {
+              "max": [0.5, 1.5, 0.28125],
+              "min": [0.46875, 1.46875, 0.21875]
+            },
+            {
+              "max": [0.46875, 1.53125, 0.28125],
+              "min": [0.4375, 1.5, 0.25]
+            },
+            {
+              "max": [0.46875, 1.53125, 0.28125],
+              "min": [0.40625, 1.5, 0.25]
+            },
+            {
+              "max": [0.4375, 1.5625, 0.28125],
+              "min": [0.375, 1.5, 0.25]
+            },
+            {
+              "max": [0.40625, 1.40625, 0.25],
+              "min": [0.3125, 1.3125, 0.15625]
+            },
+            {
+              "max": [0.4375, 1.375, 0.21875],
+              "min": [0.40625, 1.34375, 0.1875]
+            },
+            {
+              "max": [0.46875, 1.34375, 0.21875],
+              "min": [0.4375, 1.3125, 0.1875]
+            },
+            {
+              "max": [0.5, 1.34375, 0.21875],
+              "min": [0.46875, 1.3125, 0.1875]
+            },
+            {
+              "max": [0.5, 1.34375, 0.21875],
+              "min": [0.46875, 1.3125, 0.15625]
+            },
+            {
+              "max": [0.53125, 1.34375, 0.1875],
+              "min": [0.5, 1.3125, 0.15625]
+            },
+            {
+              "max": [0.34375, 1.375, 0.21875],
+              "min": [0.3125, 1.34375, 0.1875]
+            },
+            {
+              "max": [0.3125, 1.34375, 0.21875],
+              "min": [0.28125, 1.3125, 0.1875]
+            },
+            {
+              "max": [0.28125, 1.34375, 0.21875],
+              "min": [0.25, 1.3125, 0.1875]
+            },
+            {
+              "max": [0.25, 1.34375, 0.21875],
+              "min": [0.21875, 1.3125, 0.15625]
+            },
+            {
+              "max": [0.25, 1.34375, 0.1875],
+              "min": [0.1875, 1.3125, 0.15625]
+            }
+          ],
+          "massKg": 3.6000000000000001,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.062500000000000014, 0.34375, 0.093750000000000028],
+        "min": [-0.15625, 0, -0.1875]
+      },
+      "file": "assets/models/transfer_levers.glb",
+      "id": "transfer_levers",
+      "itemPresentation": {
+        "materials": ["polymer", "metal", "polymer", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.0322265625, 0.12060546875, -0.044921875],
+          "collision": [
+            {
+              "max": [0.0625, 0.03125, 0.0625],
+              "min": [-0.0625, 0, -0.0625]
+            },
+            {
+              "max": [0.03125, 0.3125, 0],
+              "min": [-0.03125, 0.03125, -0.15625]
+            },
+            {
+              "max": [0.03125, 0.34375, -0.125],
+              "min": [-0.03125, 0.28125, -0.1875]
+            },
+            {
+              "max": [-0.09375, 0.03125, 0.03125],
+              "min": [-0.15625, 0, -0.0625]
+            },
+            {
+              "max": [-0.09375, 0.15625, 0],
+              "min": [-0.125, 0.03125, -0.0625]
+            },
+            {
+              "max": [-0.09375, 0.1875, -0.03125],
+              "min": [-0.125, 0.125, -0.09375]
+            },
+            {
+              "max": [-0.0625, 0.0625, 0.09375],
+              "min": [-0.09375, 0, 0.0625]
+            },
+            {
+              "max": [-0.03125, 0.09375, 0.09375],
+              "min": [-0.09375, 0.0625, 0.03125]
+            },
+            {
+              "max": [-0.0625, 0.09375, 0.09375],
+              "min": [-0.09375, 0.0625, 0.0625]
+            }
+          ],
+          "massKg": 3,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.031250000000000014, 0.15625, 0.0625],
+        "min": [-0.031250000000000076, 0, -0.34375]
+      },
+      "file": "assets/models/hand_brake_pull_up.glb",
+      "id": "hand_brake_pull_up",
+      "itemPresentation": {
+        "materials": ["metal", "metal", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0, 0.071022727272727279, -0.11647727272727273],
+          "collision": [
+            {
+              "max": [0.03125, 0.0625, 0.0625],
+              "min": [-0.03125, 0, -0.03125]
+            },
+            {
+              "max": [0.03125, 0.125, 0.03125],
+              "min": [-0.03125, 0.03125, -0.21875]
+            },
+            {
+              "max": [0.03125, 0.15625, -0.1875],
+              "min": [-0.03125, 0.0625, -0.3125]
+            },
+            {
+              "max": [0.03125, 0.125, -0.3125],
+              "min": [-0.03125, 0.09375, -0.34375]
+            }
+          ],
+          "massKg": 2,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [-0.81249999999999956, 1.21875, 2],
         "min": [-0.90624999999999989, 0.40625, 0.68750000000000022]
       },
       "file": "assets/models/classic_4x4_front_wing.glb",
@@ -24024,30 +26151,98 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [-0.875, 0.93976449275362317, 1.3390398550724638],
+          "centreOfMass": [-0.87019780395803981, 0.85314067650748338, 1.2587414584511167],
           "collision": [
             {
-              "max": [-0.84375, 1.21875, 0.875],
-              "min": [-0.90625, 0.40625, 0.6875]
+              "max": [-0.84375, 0.71875, 0.875],
+              "min": [-0.875, 0.40625, 0.6875]
             },
             {
-              "max": [-0.84375, 1.21875, 1.8125],
+              "max": [-0.84375, 1, 0.875],
+              "min": [-0.90625, 0.71875, 0.6875]
+            },
+            {
+              "max": [-0.84375, 1.21875, 0.96875],
+              "min": [-0.875, 1, 0.6875]
+            },
+            {
+              "max": [-0.84375, 1, 1.8125],
               "min": [-0.90625, 0.875, 0.875]
             },
             {
-              "max": [-0.84375, 1.21875, 2.03125],
-              "min": [-0.90625, 0.5625, 1.8125]
+              "max": [-0.84375, 0.71875, 2],
+              "min": [-0.875, 0.5625, 1.8125]
             },
             {
-              "max": [-0.84375, 0.875, 1.09375],
-              "min": [-0.90625, 0.65625, 0.84375]
+              "max": [-0.84375, 1, 2],
+              "min": [-0.90625, 0.71875, 1.8125]
+            },
+            {
+              "max": [-0.84375, 0.71875, 0.875],
+              "min": [-0.875, 0.65625, 0.84375]
+            },
+            {
+              "max": [-0.84375, 0.875, 0.90625],
+              "min": [-0.90625, 0.71875, 0.875]
+            },
+            {
+              "max": [-0.8125, 0.75, 0.90625],
+              "min": [-0.875, 0.6875, 0.875]
+            },
+            {
+              "max": [-0.84375, 0.875, 0.90625],
+              "min": [-0.90625, 0.71875, 0.875]
+            },
+            {
+              "max": [-0.84375, 0.875, 0.9375],
+              "min": [-0.90625, 0.78125, 0.875]
+            },
+            {
+              "max": [-0.84375, 0.875, 1],
+              "min": [-0.90625, 0.8125, 0.875]
+            },
+            {
+              "max": [-0.84375, 0.90625, 1.03125],
+              "min": [-0.90625, 0.84375, 0.875]
+            },
+            {
+              "max": [-0.84375, 0.90625, 1.09375],
+              "min": [-0.90625, 0.875, 0.875]
+            },
+            {
+              "max": [-0.84375, 0.71875, 1.84375],
+              "min": [-0.875, 0.65625, 1.78125]
             },
             {
               "max": [-0.84375, 0.875, 1.8125],
-              "min": [-0.90625, 0.65625, 1.59375]
+              "min": [-0.90625, 0.71875, 1.78125]
+            },
+            {
+              "max": [-0.8125, 0.75, 1.8125],
+              "min": [-0.875, 0.6875, 1.78125]
+            },
+            {
+              "max": [-0.84375, 0.875, 1.8125],
+              "min": [-0.90625, 0.71875, 1.78125]
+            },
+            {
+              "max": [-0.84375, 0.875, 1.8125],
+              "min": [-0.90625, 0.78125, 1.75]
+            },
+            {
+              "max": [-0.84375, 0.90625, 1.8125],
+              "min": [-0.90625, 0.8125, 1.6875]
+            },
+            {
+              "max": [-0.84375, 0.90625, 1.8125],
+              "min": [-0.90625, 0.84375, 1.625]
+            },
+            {
+              "max": [-0.84375, 0.90625, 1.8125],
+              "min": [-0.90625, 0.875, 1.59375]
             }
           ],
-          "massKg": 4,
+          "massKg": 1.7,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -24056,7 +26251,41 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-0.71874999999999989, 1.78125, 0.62500000000000022],
+        "max": [-0.74999999999999956, 1, 2.0625],
+        "min": [-0.90624999999999956, 0.78125, 2]
+      },
+      "file": "assets/models/classic_4x4_front_lamp.glb",
+      "id": "classic_4x4_front_lamp",
+      "itemPresentation": {
+        "materials": ["polymer", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.828125, 0.89062499999999989, 2.03125],
+          "collision": [
+            {
+              "max": [-0.75, 0.875, 2.0625],
+              "min": [-0.90625, 0.78125, 2]
+            },
+            {
+              "max": [-0.75, 1, 2.0625],
+              "min": [-0.90625, 0.875, 2]
+            }
+          ],
+          "massKg": 0.10000000000000001,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [-0.71874999999999989, 1.71875, 0.62500000000000022],
         "min": [-0.93750000000000011, 0.53125, -0.53124999999999978]
       },
       "file": "assets/models/classic_4x4_front_door.glb",
@@ -24073,8 +26302,8 @@
           {
             "angle": 65,
             "axis": {
-              "from": [-0.90000000000000002, 0.66400000000000003, 0.59999999999999998],
-              "to": [-0.90000000000000002, 1.0960000000000001, 0.59999999999999998]
+              "from": [-0.90000000000000002, 0.64724999999999999, 0.59999999999999998],
+              "to": [-0.90000000000000002, 1.0289999999999999, 0.59999999999999998]
             },
             "kind": "hinge",
             "share": 1
@@ -24094,38 +26323,74 @@
       "paintable": ["paint"],
       "parts": {
         "body": {
-          "centreOfMass": [-0.83168255649717515, 1.0779396186440677, 0.028425141242937855],
+          "centreOfMass": [-0.82798587706765991, 1.0549548810249714, 0.015889152681575338],
           "collision": [
             {
-              "max": [-0.84375, 1.25, 0.59375],
-              "min": [-0.90625, 0.53125, -0.53125]
+              "max": [-0.84375, 0.71875, 0.59375],
+              "min": [-0.875, 0.53125, -0.53125]
             },
             {
-              "max": [-0.8125, 1.21875, 0.59375],
+              "max": [-0.84375, 1, 0.59375],
+              "min": [-0.90625, 0.71875, -0.53125]
+            },
+            {
+              "max": [-0.84375, 1.15625, 0.59375],
+              "min": [-0.875, 1, -0.53125]
+            },
+            {
+              "max": [-0.8125, 1.125, 0.59375],
               "min": [-0.84375, 0.53125, -0.5]
             },
             {
-              "max": [-0.75, 1.53125, 0.59375],
-              "min": [-0.8125, 1.25, -0.5]
+              "max": [-0.71875, 1.71875, 0.46875],
+              "min": [-0.84375, 1.15625, -0.5]
             },
             {
-              "max": [-0.71875, 1.78125, 0.5],
-              "min": [-0.78125, 1.53125, -0.5]
-            },
-            {
-              "max": [-0.875, 1.15625, -0.3125],
-              "min": [-0.90625, 1.125, -0.4375]
+              "max": [-0.84375, 1.0625, -0.3125],
+              "min": [-0.875, 1.03125, -0.4375]
             },
             {
               "max": [-0.875, 0.6875, 0.625],
               "min": [-0.9375, 0.625, 0.5625]
             },
             {
-              "max": [-0.875, 1.125, 0.625],
-              "min": [-0.9375, 1.0625, 0.5625]
+              "max": [-0.875, 1.0625, 0.625],
+              "min": [-0.9375, 1, 0.5625]
+            },
+            {
+              "max": [-0.8125, 1.125, 0.46875],
+              "min": [-0.84375, 0.625, 0.4375]
+            },
+            {
+              "max": [-0.8125, 1.125, -0.46875],
+              "min": [-0.84375, 0.625, -0.5]
+            },
+            {
+              "max": [-0.8125, 1.125, 0.4375],
+              "min": [-0.84375, 1.09375, -0.46875]
+            },
+            {
+              "max": [-0.8125, 0.84375, 0.09375],
+              "min": [-0.84375, 0.625, -0.125]
+            },
+            {
+              "max": [-0.8125, 1.09375, 0],
+              "min": [-0.84375, 0.84375, -0.03125]
+            },
+            {
+              "max": [-0.8125, 1.0625, -0.40625],
+              "min": [-0.84375, 0.96875, -0.46875]
+            },
+            {
+              "max": [-0.8125, 0.6875, 0.59375],
+              "min": [-0.84375, 0.59375, 0.53125]
+            },
+            {
+              "max": [-0.8125, 1.0625, 0.59375],
+              "min": [-0.84375, 1, 0.53125]
             }
           ],
-          "massKg": 34,
+          "massKg": 23.800000000000001,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -24134,8 +26399,8 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [-0.65625000000000044, 1.15625, -1.9999999999999998],
-        "min": [-0.87500000000000044, 0.84375, -2.09375]
+        "max": [-0.65625000000000044, 1.0625, -2.25],
+        "min": [-0.87500000000000056, 0.84375, -2.3125]
       },
       "file": "assets/models/classic_4x4_tail_lamp.glb",
       "id": "classic_4x4_tail_lamp",
@@ -24148,14 +26413,126 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [-0.76562500000000011, 1, -2.046875],
+          "centreOfMass": [-0.76562499999999989, 0.953125, -2.28125],
           "collision": [
             {
-              "max": [-0.65625, 1.15625, -2],
-              "min": [-0.875, 0.84375, -2.09375]
+              "max": [-0.65625, 1.0625, -2.25],
+              "min": [-0.875, 0.84375, -2.3125]
             }
           ],
-          "massKg": 1,
+          "massKg": 0.20000000000000001,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {
+        "hips": [0, 0.21875, -0.012499999999999983]
+      },
+      "drawnBounds": {
+        "max": [0.25000000000000006, 0.21875, 0.25000000000000006],
+        "min": [-0.25000000000000006, 0, -0.31250000000000006]
+      },
+      "file": "assets/models/classic_4x4_front_seat.glb",
+      "id": "classic_4x4_front_seat",
+      "itemPresentation": {
+        "materials": ["metal", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "motion": {
+        "stages": [
+          {
+            "direction": [0, 0, 1],
+            "kind": "slide",
+            "share": 1,
+            "travel": 0.10000000000000001
+          }
+        ],
+        "stops": [
+          {
+            "clock": 0,
+            "name": "rest"
+          },
+          {
+            "clock": 1,
+            "name": "open"
+          }
+        ]
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [2.0542778004988519e-18, 0.094259773681353728, -0.082617317708806995],
+          "collision": [
+            {
+              "max": [-0.1875, 0.125, 0.21875],
+              "min": [-0.21875, 0.03125, -0.3125]
+            },
+            {
+              "max": [-0.1875, 0.03125, 0.21875],
+              "min": [-0.21875, 0, -0.3125]
+            },
+            {
+              "max": [-0.15625, 0.125, -0.25],
+              "min": [-0.1875, 0.03125, -0.3125]
+            },
+            {
+              "max": [-0.15625, 0.125, -0.21875],
+              "min": [-0.1875, 0.0625, -0.3125]
+            },
+            {
+              "max": [0.21875, 0.125, 0.21875],
+              "min": [0.1875, 0.03125, -0.3125]
+            },
+            {
+              "max": [0.21875, 0.03125, 0.21875],
+              "min": [0.1875, 0, -0.3125]
+            },
+            {
+              "max": [0.1875, 0.125, -0.25],
+              "min": [0.15625, 0.03125, -0.3125]
+            },
+            {
+              "max": [0.1875, 0.125, -0.21875],
+              "min": [0.15625, 0.0625, -0.3125]
+            },
+            {
+              "max": [0.1875, 0.125, 0.21875],
+              "min": [-0.1875, 0.09375, 0.1875]
+            },
+            {
+              "max": [0.1875, 0.125, -0.28125],
+              "min": [-0.1875, 0.09375, -0.3125]
+            },
+            {
+              "max": [0.15625, 0.125, 0.1875],
+              "min": [0.125, 0.09375, -0.28125]
+            },
+            {
+              "max": [0.09375, 0.125, 0.1875],
+              "min": [0.0625, 0.09375, -0.28125]
+            },
+            {
+              "max": [0.03125, 0.125, 0.1875],
+              "min": [-0.03125, 0.09375, -0.28125]
+            },
+            {
+              "max": [-0.0625, 0.125, 0.1875],
+              "min": [-0.09375, 0.09375, -0.28125]
+            },
+            {
+              "max": [-0.125, 0.125, 0.1875],
+              "min": [-0.15625, 0.09375, -0.28125]
+            },
+            {
+              "max": [0.25, 0.21875, 0.25],
+              "min": [-0.25, 0.125, -0.1875]
+            }
+          ],
+          "massKg": 7.5999999999999996,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -24164,13 +26541,264 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.43750000000000006, 0.6875, 0.34375],
-        "min": [-0.43750000000000006, 0, -0.31250000000000011]
+        "max": [0.24999999999999997, 0.84375, -0.15624999999999994],
+        "min": [-0.25000000000000011, 0.125, -0.37500000000000006]
       },
-      "file": "assets/models/engine_v8_petrol_core.glb",
-      "id": "engine_v8_petrol_core",
+      "file": "assets/models/classic_4x4_front_seat_back.glb",
+      "id": "classic_4x4_front_seat_back",
       "itemPresentation": {
-        "materials": ["metal", "metal", "metal", "metal"],
+        "materials": ["polymer", "metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "motion": {
+        "stages": [
+          {
+            "angle": 34,
+            "axis": {
+              "from": [-0.21875, 0.20999999999999999, -0.17999999999999999],
+              "to": [0.21875, 0.20999999999999999, -0.17999999999999999]
+            },
+            "kind": "hinge",
+            "share": 1
+          }
+        ],
+        "stops": [
+          {
+            "clock": 0,
+            "name": "rest"
+          },
+          {
+            "clock": 1,
+            "name": "open"
+          }
+        ]
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [2.8912057932946793e-19, 0.49177557452482112, -0.28218557357273438],
+          "collision": [
+            {
+              "max": [0.25, 0.84375, -0.1875],
+              "min": [-0.25, 0.125, -0.375]
+            },
+            {
+              "max": [-0.1875, 0.8125, -0.21875],
+              "min": [-0.21875, 0.125, -0.34375]
+            },
+            {
+              "max": [0.21875, 0.8125, -0.21875],
+              "min": [0.1875, 0.125, -0.34375]
+            },
+            {
+              "max": [0.1875, 0.8125, -0.3125],
+              "min": [-0.1875, 0.78125, -0.34375]
+            },
+            {
+              "max": [0.125, 0.8125, -0.21875],
+              "min": [0.09375, 0.125, -0.34375]
+            },
+            {
+              "max": [0.0625, 0.8125, -0.21875],
+              "min": [0.03125, 0.125, -0.34375]
+            },
+            {
+              "max": [-0.03125, 0.8125, -0.21875],
+              "min": [-0.0625, 0.125, -0.34375]
+            },
+            {
+              "max": [-0.09375, 0.8125, -0.21875],
+              "min": [-0.125, 0.125, -0.34375]
+            },
+            {
+              "max": [-0.1875, 0.25, -0.15625],
+              "min": [-0.25, 0.1875, -0.21875]
+            },
+            {
+              "max": [0.25, 0.25, -0.15625],
+              "min": [0.1875, 0.1875, -0.21875]
+            }
+          ],
+          "massKg": 6,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.5625, 0.09375, 0.031250000000000125],
+        "min": [-0.56250000000000011, -0.03125, -0.40625000000000011]
+      },
+      "file": "assets/models/classic_4x4_rear_bench.glb",
+      "id": "classic_4x4_rear_bench",
+      "itemPresentation": {
+        "materials": ["metal", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "motion": {
+        "stages": [
+          {
+            "angle": 90,
+            "axis": {
+              "from": [-0.53125, 0, 0],
+              "to": [0.53125, 0, 0]
+            },
+            "kind": "hinge",
+            "share": 1
+          }
+        ],
+        "stops": [
+          {
+            "clock": 0,
+            "name": "rest"
+          },
+          {
+            "clock": 1,
+            "name": "open"
+          }
+        ]
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0, 0.027024057203571462, -0.20116263951261276],
+          "collision": [
+            {
+              "max": [0.5625, 0.03125, 0],
+              "min": [-0.5625, 0, -0.40625]
+            },
+            {
+              "max": [0.5625, 0.09375, 0],
+              "min": [-0.5625, 0.03125, -0.40625]
+            },
+            {
+              "max": [-0.5, 0.03125, 0.03125],
+              "min": [-0.5625, -0.03125, -0.03125]
+            },
+            {
+              "max": [0.5625, 0.03125, 0.03125],
+              "min": [0.5, -0.03125, -0.03125]
+            }
+          ],
+          "massKg": 10,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.56249999999999989, 0.5625, -0.37499999999999989],
+        "min": [-0.56250000000000011, 0.03125, -0.59375000000000011]
+      },
+      "file": "assets/models/classic_4x4_rear_squab.glb",
+      "id": "classic_4x4_rear_squab",
+      "itemPresentation": {
+        "materials": ["polymer", "metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "motion": {
+        "stages": [
+          {
+            "angle": 96,
+            "axis": {
+              "from": [-0.53125, 0.081250000000000003, -0.41999999999999998],
+              "to": [0.53125, 0.081250000000000003, -0.41999999999999998]
+            },
+            "kind": "hinge",
+            "share": 1
+          }
+        ],
+        "stops": [
+          {
+            "clock": 0,
+            "name": "rest"
+          },
+          {
+            "clock": 1,
+            "name": "open"
+          }
+        ]
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0, 0.31373290824726985, -0.50506615040904634],
+          "collision": [
+            {
+              "max": [0.5625, 0.5625, -0.40625],
+              "min": [-0.5625, 0.03125, -0.59375]
+            },
+            {
+              "max": [-0.5, 0.53125, -0.46875],
+              "min": [-0.53125, 0.03125, -0.53125]
+            },
+            {
+              "max": [0.53125, 0.53125, -0.46875],
+              "min": [0.5, 0.03125, -0.53125]
+            },
+            {
+              "max": [0.5, 0.53125, -0.5],
+              "min": [-0.5, 0.5, -0.53125]
+            },
+            {
+              "max": [0.375, 0.53125, -0.46875],
+              "min": [0.34375, 0.03125, -0.53125]
+            },
+            {
+              "max": [0.25, 0.53125, -0.46875],
+              "min": [0.21875, 0.03125, -0.53125]
+            },
+            {
+              "max": [0.09375, 0.53125, -0.46875],
+              "min": [0.0625, 0.03125, -0.53125]
+            },
+            {
+              "max": [-0.0625, 0.53125, -0.46875],
+              "min": [-0.09375, 0.03125, -0.53125]
+            },
+            {
+              "max": [-0.21875, 0.53125, -0.46875],
+              "min": [-0.25, 0.03125, -0.53125]
+            },
+            {
+              "max": [-0.34375, 0.53125, -0.46875],
+              "min": [-0.375, 0.03125, -0.53125]
+            },
+            {
+              "max": [-0.5, 0.125, -0.375],
+              "min": [-0.5625, 0.0625, -0.4375]
+            },
+            {
+              "max": [0.5625, 0.125, -0.375],
+              "min": [0.5, 0.0625, -0.4375]
+            }
+          ],
+          "massKg": 8.8000000000000007,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.43750000000000006, 0.6875, 0.40625],
+        "min": [-0.43750000000000006, -0.03125, -0.40625]
+      },
+      "file": "assets/models/classic_4x4_engine.glb",
+      "id": "classic_4x4_engine",
+      "itemPresentation": {
+        "materials": ["metal", "metal", "metal", "metal", "polymer"],
         "supply": {
           "kind": "none"
         },
@@ -24178,7 +26806,7 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [-9.7914635844589896e-5, 0.35607201295084251, 0.0012859455507589473],
+          "centreOfMass": [-0.00029865722017966944, 0.33689400195896396, -0.019734182114783484],
           "collision": [
             {
               "max": [0.21875, 0.125, 0.3125],
@@ -24217,19 +26845,43 @@
               "min": [0.375, 0.375, -0.25]
             },
             {
-              "max": [0.0625, 0.21875, 0.34375],
-              "min": [-0.0625, 0.0625, 0.3125]
+              "max": [0.0625, 0.21875, 0.40625],
+              "min": [-0.0625, 0.0625, 0.375]
             },
             {
-              "max": [0.0625, 0.375, 0.34375],
-              "min": [-0.0625, 0.28125, 0.3125]
+              "max": [0.0625, 0.375, 0.40625],
+              "min": [-0.0625, 0.28125, 0.375]
             },
             {
-              "max": [-0.21875, 0.15625, 0.28125],
-              "min": [-0.25, 0.125, 0.1875]
+              "max": [-0.21875, 0.15625, 0.34375],
+              "min": [-0.25, 0.125, 0.25]
+            },
+            {
+              "max": [0.125, 0.40625, 0.34375],
+              "min": [-0.125, 0.0625, 0.3125]
+            },
+            {
+              "max": [0.0625, 0.40625, 0.375],
+              "min": [-0.0625, 0.28125, 0.34375]
+            },
+            {
+              "max": [0.03125, 0.1875, 0.375],
+              "min": [-0.03125, 0.09375, 0.34375]
+            },
+            {
+              "max": [0.15625, 0.3125, -0.28125],
+              "min": [-0.15625, -0.03125, -0.34375]
+            },
+            {
+              "max": [0.125, 0.28125, -0.34375],
+              "min": [-0.125, 0, -0.40625]
+            },
+            {
+              "max": [0.03125, 0.5625, 0.34375],
+              "min": [-0.03125, 0.40625, 0.28125]
             }
           ],
-          "massKg": 246.69999999999999,
+          "massKg": 153.90000000000001,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -24476,13 +27128,13 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.40625000000000006, 0.25, 0.25000000000000011],
-        "min": [-0.5625, -0.03125, -0.25000000000000011]
+        "max": [0.18750000000000006, 0.375, 0.31250000000000006],
+        "min": [-0.18750000000000006, -0.03125, -0.31250000000000006]
       },
-      "file": "assets/models/fuel_tank_van.glb",
-      "id": "fuel_tank_van",
+      "file": "assets/models/classic_4x4_gearbox.glb",
+      "id": "classic_4x4_gearbox",
       "itemPresentation": {
-        "materials": ["polymer", "metal", "polymer"],
+        "materials": ["metal"],
         "supply": {
           "kind": "none"
         },
@@ -24490,7 +27142,843 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [-0.0048320659062103923, 0.12397021546261092, 0],
+          "centreOfMass": [0, 0.15605979971086911, -0.027854971086910242],
+          "collision": [
+            {
+              "max": [0.15625, 0.3125, 0.21875],
+              "min": [-0.15625, 0, -0.3125]
+            },
+            {
+              "max": [0.1875, 0.375, 0.3125],
+              "min": [-0.1875, -0.03125, 0.21875]
+            }
+          ],
+          "massKg": 64.900000000000006,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.12500000000000011, 0.4375, 0.50000000000000011],
+        "min": [-0.40625, 0.25, 0.093749999999999972]
+      },
+      "file": "assets/models/classic_4x4_transfer_case.glb",
+      "id": "classic_4x4_transfer_case",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.065036108944676499, 0.35587173266333044, 0.32365457427133743],
+          "collision": [
+            {
+              "max": [0.125, 0.4375, 0.5],
+              "min": [-0.125, 0.3125, 0.09375]
+            },
+            {
+              "max": [-0.125, 0.34375, 0.5],
+              "min": [-0.40625, 0.25, 0.3125]
+            }
+          ],
+          "massKg": 47.799999999999997,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [-0.31249999999999972, 0.34375, 1.21875],
+        "min": [-0.37499999999999989, 0.25, 0.50000000000000011]
+      },
+      "file": "assets/models/classic_4x4_front_shaft.glb",
+      "id": "classic_4x4_front_shaft",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.34375, 0.296875, 0.859375],
+          "collision": [
+            {
+              "max": [-0.3125, 0.34375, 1.21875],
+              "min": [-0.375, 0.25, 0.5]
+            }
+          ],
+          "massKg": 7.5,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.031250000000000021, 0.40625, 0.09375],
+        "min": [-0.031250000000000243, 0.25, -1.09375]
+      },
+      "file": "assets/models/classic_4x4_rear_shaft.glb",
+      "id": "classic_4x4_rear_shaft",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0, 0.33737244897959184, -0.50733418367346939],
+          "collision": [
+            {
+              "max": [0.03125, 0.40625, 0.09375],
+              "min": [-0.03125, 0.25, -1.09375]
+            }
+          ],
+          "massKg": 9.3000000000000007,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.78125, 0.53125, 0.18750000000000017],
+        "min": [-0.78125, 0.1875, -0.15625000000000017]
+      },
+      "file": "assets/models/classic_4x4_front_axle.glb",
+      "id": "classic_4x4_front_axle",
+      "itemPresentation": {
+        "materials": ["metal", "metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "ballast": {
+            "decision": "D-3GWOZFJJJO4ZJNNQ",
+            "kg": 169.09999999999999,
+            "weighedKg": 103.59999999999999
+          },
+          "centreOfMass": [-0.10370127164471765, 0.35820015579254305, 0.011540444717660287],
+          "collision": [
+            {
+              "max": [-0.21875, 0.46875, 0.15625],
+              "min": [-0.4375, 0.1875, -0.15625]
+            },
+            {
+              "max": [-0.4375, 0.4375, 0.0625],
+              "min": [-0.53125, 0.3125, -0.0625]
+            },
+            {
+              "max": [0.53125, 0.4375, 0.0625],
+              "min": [-0.21875, 0.3125, -0.0625]
+            },
+            {
+              "max": [-0.375, 0.46875, 0.09375],
+              "min": [-0.53125, 0.4375, -0.09375]
+            },
+            {
+              "max": [-0.5, 0.46875, 0.09375],
+              "min": [-0.6875, 0.28125, -0.09375]
+            },
+            {
+              "max": [-0.6875, 0.4375, 0.09375],
+              "min": [-0.78125, 0.28125, -0.09375]
+            },
+            {
+              "max": [-0.6875, 0.53125, 0.15625],
+              "min": [-0.71875, 0.21875, -0.15625]
+            },
+            {
+              "max": [-0.65625, 0.4375, 0.1875],
+              "min": [-0.75, 0.3125, 0.09375]
+            },
+            {
+              "max": [0.53125, 0.46875, 0.09375],
+              "min": [0.375, 0.4375, -0.09375]
+            },
+            {
+              "max": [0.6875, 0.46875, 0.09375],
+              "min": [0.5, 0.28125, -0.09375]
+            },
+            {
+              "max": [0.78125, 0.4375, 0.09375],
+              "min": [0.6875, 0.28125, -0.09375]
+            },
+            {
+              "max": [0.71875, 0.53125, 0.15625],
+              "min": [0.6875, 0.21875, -0.15625]
+            },
+            {
+              "max": [0.75, 0.4375, 0.1875],
+              "min": [0.65625, 0.3125, 0.09375]
+            }
+          ],
+          "massKg": 272.69999999999999,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.71875, 0.53125, 0.15625000000000017],
+        "min": [-0.71875, 0.1875, -0.15625000000000017]
+      },
+      "file": "assets/models/classic_4x4_rear_axle.glb",
+      "id": "classic_4x4_rear_axle",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "ballast": {
+            "decision": "D-3GWOZFJJJO4ZJNNQ",
+            "kg": 169.09999999999999,
+            "weighedKg": 101.09999999999999
+          },
+          "centreOfMass": [0, 0.35738815547881436, 0],
+          "collision": [
+            {
+              "max": [0.125, 0.46875, 0.15625],
+              "min": [-0.125, 0.1875, -0.15625]
+            },
+            {
+              "max": [-0.125, 0.4375, 0.0625],
+              "min": [-0.59375, 0.3125, -0.0625]
+            },
+            {
+              "max": [0.59375, 0.4375, 0.0625],
+              "min": [0.125, 0.3125, -0.0625]
+            },
+            {
+              "max": [-0.375, 0.46875, 0.09375],
+              "min": [-0.53125, 0.4375, -0.09375]
+            },
+            {
+              "max": [-0.59375, 0.53125, 0.15625],
+              "min": [-0.71875, 0.21875, -0.15625]
+            },
+            {
+              "max": [0.53125, 0.46875, 0.09375],
+              "min": [0.375, 0.4375, -0.09375]
+            },
+            {
+              "max": [0.71875, 0.53125, 0.15625],
+              "min": [0.59375, 0.21875, -0.15625]
+            }
+          ],
+          "massKg": 270.19999999999999,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [-0.40624999999999967, 0.78125, 1.4062500000000002],
+        "min": [-0.53124999999999967, 0.40625, 1.21875]
+      },
+      "file": "assets/models/classic_4x4_front_spring.glb",
+      "id": "classic_4x4_front_spring",
+      "itemPresentation": {
+        "materials": ["metal", "metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.46641946641537435, 0.61394795773342259, 1.308263339615642],
+          "collision": [
+            {
+              "max": [-0.40625, 0.78125, 1.40625],
+              "min": [-0.53125, 0.46875, 1.28125]
+            },
+            {
+              "max": [-0.4375, 0.78125, 1.28125],
+              "min": [-0.5, 0.40625, 1.21875]
+            }
+          ],
+          "massKg": 4.5999999999999996,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [-0.40625000000000022, 0.5625, -1.09375],
+        "min": [-0.53125000000000033, 0.40625, -1.28125]
+      },
+      "file": "assets/models/classic_4x4_rear_spring.glb",
+      "id": "classic_4x4_rear_spring",
+      "itemPresentation": {
+        "materials": ["metal", "metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.46874999999999989, 0.51072514121856372, -1.188425423655691],
+          "collision": [
+            {
+              "max": [-0.40625, 0.5625, -1.125],
+              "min": [-0.53125, 0.46875, -1.28125]
+            },
+            {
+              "max": [-0.4375, 0.5625, -1.09375],
+              "min": [-0.5, 0.40625, -1.125]
+            }
+          ],
+          "massKg": 4.2999999999999998,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [-0.43749999999999972, 0.40625, 1.28125],
+        "min": [-0.49999999999999989, 0.34375, 0.62500000000000011]
+      },
+      "file": "assets/models/classic_4x4_radius_arm.glb",
+      "id": "classic_4x4_radius_arm",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.46875, 0.375, 0.953125],
+          "collision": [
+            {
+              "max": [-0.4375, 0.40625, 1.28125],
+              "min": [-0.5, 0.34375, 0.625]
+            }
+          ],
+          "massKg": 4.0999999999999996,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [-0.50000000000000011, 0.40625, -0.43749999999999989],
+        "min": [-0.53125000000000022, 0.34375, -1.125]
+      },
+      "file": "assets/models/classic_4x4_trailing_link.glb",
+      "id": "classic_4x4_trailing_link",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.515625, 0.375, -0.78125],
+          "collision": [
+            {
+              "max": [-0.5, 0.40625, -0.4375],
+              "min": [-0.53125, 0.34375, -1.125]
+            }
+          ],
+          "massKg": 4.5,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.34374999999999978, 0.53125, -0.87499999999999989],
+        "min": [-0.34375000000000028, 0.46875, -1.25]
+      },
+      "file": "assets/models/classic_4x4_a_frame.glb",
+      "id": "classic_4x4_a_frame",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0, 0.5, -1.0433063721243108],
+          "collision": [
+            {
+              "max": [0.03125, 0.53125, -1.15625],
+              "min": [-0.03125, 0.46875, -1.25]
+            },
+            {
+              "max": [0.03125, 0.53125, -0.875],
+              "min": [-0.34375, 0.46875, -1.1875]
+            },
+            {
+              "max": [0.34375, 0.53125, -0.875],
+              "min": [-0.03125, 0.46875, -1.1875]
+            }
+          ],
+          "massKg": 5.2999999999999998,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.03124999999999982, 0.46875, -0.8125],
+        "min": [-0.031250000000000236, 0.40625, -1.0625]
+      },
+      "file": "assets/models/classic_4x4_levelling_unit.glb",
+      "id": "classic_4x4_levelling_unit",
+      "itemPresentation": {
+        "materials": ["metal", "metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0, 0.43750000000000006, -0.92066146225516965],
+          "collision": [
+            {
+              "max": [0.03125, 0.46875, -0.875],
+              "min": [-0.03125, 0.40625, -1.0625]
+            },
+            {
+              "max": [0.03125, 0.46875, -0.8125],
+              "min": [-0.03125, 0.40625, -0.875]
+            }
+          ],
+          "massKg": 1.7,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.56250000000000044, 1.125, 1.8125],
+        "min": [-0.56249999999999978, 0.21875, 0.68749999999999989]
+      },
+      "file": "assets/models/classic_4x4_steering.glb",
+      "id": "classic_4x4_steering",
+      "itemPresentation": {
+        "materials": ["metal", "metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0.27827836345699947, 0.5066545375630418, 1.4341296252424394],
+          "collision": [
+            {
+              "max": [0.53125, 0.75, 1.8125],
+              "min": [0.40625, 0.59375, 1.71875]
+            },
+            {
+              "max": [0.4375, 0.59375, 1.78125],
+              "min": [0.40625, 0.375, 1.75]
+            },
+            {
+              "max": [0.53125, 0.40625, 1.75],
+              "min": [0.40625, 0.375, 1.46875]
+            },
+            {
+              "max": [0.5625, 0.40625, 1.5],
+              "min": [0.5, 0.375, 1.4375]
+            },
+            {
+              "max": [0.53125, 0.25, 1.1875],
+              "min": [-0.53125, 0.21875, 1.15625]
+            },
+            {
+              "max": [-0.5, 0.28125, 1.28125],
+              "min": [-0.5625, 0.21875, 1.1875]
+            },
+            {
+              "max": [0.5625, 0.28125, 1.28125],
+              "min": [0.5, 0.21875, 1.1875]
+            },
+            {
+              "max": [0.375, 1.125, 0.875],
+              "min": [0.34375, 1.09375, 0.6875]
+            },
+            {
+              "max": [0.46875, 1.125, 0.96875],
+              "min": [0.375, 1.09375, 0.875]
+            },
+            {
+              "max": [0.5, 1.09375, 1.75],
+              "min": [0.46875, 0.84375, 0.96875]
+            },
+            {
+              "max": [0.5, 0.875, 1.78125],
+              "min": [0.4375, 0.71875, 1.71875]
+            }
+          ],
+          "massKg": 15.800000000000001,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.40625000000000033, 0.53125, 1.59375],
+        "min": [-0.37499999999999967, 0.3125, 1.40625]
+      },
+      "file": "assets/models/classic_4x4_panhard_rod.glb",
+      "id": "classic_4x4_panhard_rod",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0.089941881544999186, 0.40113838433606203, 1.5564629021412837],
+          "collision": [
+            {
+              "max": [0.40625, 0.375, 1.59375],
+              "min": [0.34375, 0.3125, 1.40625]
+            },
+            {
+              "max": [-0.3125, 0.53125, 1.59375],
+              "min": [-0.375, 0.46875, 1.5625]
+            },
+            {
+              "max": [0.375, 0.5, 1.59375],
+              "min": [-0.34375, 0.3125, 1.5625]
+            }
+          ],
+          "massKg": 3.8999999999999999,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.65625000000000033, 0.96875, 1.5312500000000002],
+        "min": [-0.65624999999999967, 0.3125, -0.75000000000000011]
+      },
+      "file": "assets/models/classic_4x4_brakes.glb",
+      "id": "classic_4x4_brakes",
+      "itemPresentation": {
+        "materials": ["metal", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0.33850726088973565, 0.82592401159161077, 0.83121277676349659],
+          "collision": [
+            {
+              "max": [0.53125, 0.96875, 0.75],
+              "min": [0.1875, 0.71875, 0.6875]
+            },
+            {
+              "max": [0.375, 0.9375, 0.90625],
+              "min": [0.1875, 0.75, 0.75]
+            },
+            {
+              "max": [0.3125, 0.84375, 1.09375],
+              "min": [0.25, 0.8125, 0.90625]
+            },
+            {
+              "max": [0.46875, 0.875, 0.9375],
+              "min": [0.4375, 0.8125, 0.75]
+            },
+            {
+              "max": [0.34375, 0.34375, 0.6875],
+              "min": [0.3125, 0.3125, -0.75]
+            },
+            {
+              "max": [0.34375, 0.84375, 1.125],
+              "min": [0.28125, 0.8125, 1.09375]
+            },
+            {
+              "max": [0.375, 0.84375, 1.125],
+              "min": [0.34375, 0.46875, 1.09375]
+            },
+            {
+              "max": [0.375, 0.5, 1.5],
+              "min": [0.34375, 0.46875, 1.125]
+            },
+            {
+              "max": [0.375, 0.5, 1.53125],
+              "min": [-0.375, 0.46875, 1.5]
+            },
+            {
+              "max": [-0.375, 0.5, 1.53125],
+              "min": [-0.65625, 0.46875, 1.5]
+            },
+            {
+              "max": [0.65625, 0.5, 1.53125],
+              "min": [0.375, 0.46875, 1.5]
+            }
+          ],
+          "massKg": 8.4000000000000004,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.15625000000000019, 1.125, 0.84375],
+        "min": [-0.15624999999999983, 0.90625, 0.6875]
+      },
+      "file": "assets/models/classic_4x4_heater.glb",
+      "id": "classic_4x4_heater",
+      "itemPresentation": {
+        "materials": ["metal", "metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.034020959048068948, 1.0057394800293009, 0.76529450808606958],
+          "collision": [
+            {
+              "max": [0.15625, 1.125, 0.84375],
+              "min": [-0.15625, 0.90625, 0.6875]
+            },
+            {
+              "max": [0.125, 1.09375, 0.75],
+              "min": [-0.125, 0.90625, 0.71875]
+            },
+            {
+              "max": [-0.0625, 1.03125, 0.84375],
+              "min": [-0.15625, 0.96875, 0.75]
+            }
+          ],
+          "massKg": 5.0999999999999996,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.56250000000000022, 1.15625, 0.81250000000000011],
+        "min": [-0.43749999999999983, 0.96875, 0.68749999999999989]
+      },
+      "file": "assets/models/classic_4x4_wipers.glb",
+      "id": "classic_4x4_wipers",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.33388568557946319, 1.0211152563767636, 0.75501663552375498],
+          "collision": [
+            {
+              "max": [-0.3125, 1.03125, 0.8125],
+              "min": [-0.4375, 0.96875, 0.71875]
+            },
+            {
+              "max": [-0.375, 1.125, 0.75],
+              "min": [-0.40625, 1.03125, 0.6875]
+            },
+            {
+              "max": [0.5625, 1.15625, 0.71875],
+              "min": [-0.40625, 1.125, 0.6875]
+            }
+          ],
+          "massKg": 5.0999999999999996,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.37500000000000039, 0.84375, 1.8125000000000002],
+        "min": [-0.53125000000000022, 0.3125, -0.75000000000000011]
+      },
+      "file": "assets/models/classic_4x4_wiring.glb",
+      "id": "classic_4x4_wiring",
+      "itemPresentation": {
+        "materials": ["polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.12345841571008444, 0.60402980897719116, 0.7274882246872757],
+          "collision": [
+            {
+              "max": [-0.5, 0.84375, 1.8125],
+              "min": [-0.53125, 0.8125, 0.875]
+            },
+            {
+              "max": [0.375, 0.34375, 0.6875],
+              "min": [0.34375, 0.3125, -0.75]
+            }
+          ],
+          "massKg": 3.1000000000000001,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.40625, 0.5625, 0.03125000000000009],
+        "min": [-0.40625000000000011, 0, -0.37500000000000011]
+      },
+      "file": "assets/models/classic_4x4_radiator.glb",
+      "id": "classic_4x4_radiator",
+      "itemPresentation": {
+        "materials": ["metal", "polymer", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.010972315367031452, 0.28096243975133967, -0.010785966883097492],
+          "collision": [
+            {
+              "max": [0.375, 0.5625, 0.03125],
+              "min": [-0.375, 0, -0.03125]
+            },
+            {
+              "max": [-0.375, 0.5625, 0.03125],
+              "min": [-0.40625, 0, -0.03125]
+            },
+            {
+              "max": [0.40625, 0.5625, 0.03125],
+              "min": [0.375, 0, -0.03125]
+            },
+            {
+              "max": [0.25, 0.5, -0.03125],
+              "min": [-0.25, 0.03125, -0.09375]
+            },
+            {
+              "max": [0.0625, 0.34375, -0.03125],
+              "min": [-0.0625, 0.21875, -0.09375]
+            },
+            {
+              "max": [0, 0.46875, -0.0625],
+              "min": [-0.15625, 0.3125, -0.09375]
+            },
+            {
+              "max": [-0.03125, 0.34375, -0.0625],
+              "min": [-0.1875, 0.21875, -0.09375]
+            },
+            {
+              "max": [0, 0.25, -0.0625],
+              "min": [-0.15625, 0.0625, -0.09375]
+            },
+            {
+              "max": [0.15625, 0.25, -0.0625],
+              "min": [0, 0.0625, -0.09375]
+            },
+            {
+              "max": [0.1875, 0.34375, -0.0625],
+              "min": [0.03125, 0.21875, -0.09375]
+            },
+            {
+              "max": [0.15625, 0.46875, -0.0625],
+              "min": [0, 0.3125, -0.09375]
+            },
+            {
+              "max": [-0.375, 0.53125, -0.03125],
+              "min": [-0.40625, 0.46875, -0.375]
+            },
+            {
+              "max": [0.40625, 0.09375, -0.03125],
+              "min": [0.375, 0.03125, -0.375]
+            }
+          ],
+          "massKg": 17.600000000000001,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.40625000000000006, 0.25, 0.25000000000000011],
+        "min": [-0.5625, -0.03125, -0.25000000000000011]
+      },
+      "file": "assets/models/classic_4x4_fuel_tank.glb",
+      "id": "classic_4x4_fuel_tank",
+      "itemPresentation": {
+        "materials": ["metal", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.015043262636387111, 0.11259993141235351, -9.5053341149414082e-19],
           "collision": [
             {
               "max": [0.375, 0.25, 0.25],
@@ -24533,7 +28021,7 @@
               "min": [0.375, 0, -0.1875]
             }
           ],
-          "massKg": 14,
+          "massKg": 14.6,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -24542,11 +28030,61 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.125, 0.125, 2.7755575615628914e-17],
-        "min": [-0.125, -0.125, -0.031250000000000028]
+        "max": [0.15625000000000006, 0.15625, 2.1875],
+        "min": [-0.15625000000000006, 0, -0.46875]
       },
-      "file": "assets/models/spare_wheel_carrier_265_75r16.glb",
-      "id": "spare_wheel_carrier_265_75r16",
+      "file": "assets/models/classic_4x4_exhaust.glb",
+      "id": "classic_4x4_exhaust",
+      "itemPresentation": {
+        "materials": ["metal", "metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.00027105333391508698, 0.064989639850121433, 0.53947295948599305],
+          "collision": [
+            {
+              "max": [0.03125, 0.09375, 2.1875],
+              "min": [-0.03125, 0.03125, 1.46875]
+            },
+            {
+              "max": [0.03125, 0.09375, 1.125],
+              "min": [-0.03125, 0.03125, 0.21875]
+            },
+            {
+              "max": [0.03125, 0.09375, -0.21875],
+              "min": [-0.03125, 0.03125, -0.40625]
+            },
+            {
+              "max": [0.03125, 0.125, -0.40625],
+              "min": [-0.03125, 0.03125, -0.46875]
+            },
+            {
+              "max": [0.15625, 0.15625, 0.21875],
+              "min": [-0.15625, 0, -0.21875]
+            },
+            {
+              "max": [0.03125, 0.09375, 1.46875],
+              "min": [-0.03125, 0.03125, 1.125]
+            }
+          ],
+          "massKg": 9.1999999999999993,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.18750000000000003, 0.125, 0.125],
+        "min": [-2.7755575615628914e-17, -0.125, -0.12500000000000006]
+      },
+      "file": "assets/models/spare_wheel_wall_carrier_205r16.glb",
+      "id": "spare_wheel_wall_carrier_205r16",
       "itemPresentation": {
         "materials": ["metal"],
         "supply": {
@@ -24556,14 +28094,18 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 0, -0.015625],
+          "centreOfMass": [0.037946428571428568, 0, 0],
           "collision": [
             {
-              "max": [0.125, 0.125, 0],
-              "min": [-0.125, -0.125, -0.03125]
+              "max": [0.03125, 0.125, 0.125],
+              "min": [0, -0.125, -0.125]
+            },
+            {
+              "max": [0.1875, 0.03125, 0.03125],
+              "min": [0.03125, -0.03125, -0.03125]
             }
           ],
-          "massKg": 10,
+          "massKg": 4,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -24571,14 +28113,14 @@
       "stowage": {
         "slots": [
           {
-            "accepts": ["wheel-265-75r16"],
+            "accepts": ["wheel-205r16"],
             "envelope": {
-              "max": [0.125, 0.40625, 0.40625],
-              "min": [-0.125, -0.40625, -0.40625]
+              "max": [0.09375, 0.375, 0.375],
+              "min": [-0.09375, -0.375, -0.375]
             },
             "frame": {
-              "normal": [0, 0, -1],
-              "position": [0, 0, -0.15625],
+              "normal": [1, 0, 0],
+              "position": [0.28125, 0, 0],
               "up": [0, 1, 0]
             },
             "id": "wheel"
@@ -24629,11 +28171,11 @@
         "hub": [0, 0, 0]
       },
       "drawnBounds": {
-        "max": [0.12500000000000008, 0.40625, 0.40625],
-        "min": [-0.12500000000000008, -0.40625, -0.40625]
+        "max": [0.093750000000000083, 0.375, 0.375],
+        "min": [-0.093750000000000083, -0.375, -0.375]
       },
-      "file": "assets/models/wheel_265_75r16.glb",
-      "id": "wheel_265_75r16",
+      "file": "assets/models/wheel_205r16.glb",
+      "id": "wheel_205r16",
       "itemPresentation": {
         "materials": ["polymer", "metal"],
         "supply": {
@@ -24646,15 +28188,15 @@
           "centreOfMass": [0, 0, 0],
           "collision": [
             {
-              "max": [0.125, 0.40625, 0.40625],
-              "min": [-0.125, -0.40625, -0.40625]
+              "max": [0.09375, 0.375, 0.375],
+              "min": [-0.09375, -0.375, -0.375]
             },
             {
-              "max": [0.09375, 0.21875, 0.21875],
-              "min": [-0.09375, -0.21875, -0.21875]
+              "max": [0.0625, 0.21875, 0.21875],
+              "min": [-0.0625, -0.21875, -0.21875]
             }
           ],
-          "massKg": 32,
+          "massKg": 26.600000000000001,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -24667,7 +28209,7 @@
               "position": [0, 0, 0],
               "up": [0, 1, 0]
             },
-            "standard": "wheel-265-75r16"
+            "standard": "wheel-205r16"
           }
         ]
       }
@@ -24675,13 +28217,13 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.125, 0.28125, 0.093750000000000028],
-        "min": [-0.12500000000000003, 0, -0.093750000000000028]
+        "max": [0.09375, 0.09375, 0.031250000000000021],
+        "min": [-0.09375, -0.09375, -2.0816681711721685e-17]
       },
-      "file": "assets/models/headlamp_round.glb",
-      "id": "headlamp_round",
+      "file": "assets/models/headlamp_sealed_beam.glb",
+      "id": "headlamp_sealed_beam",
       "itemPresentation": {
-        "materials": ["metal", "polymer", "polymer"],
+        "materials": ["polymer"],
         "supply": {
           "kind": "none"
         },
@@ -24689,26 +28231,14 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 0.15910127737226276, -0.0087819343065693427],
+          "centreOfMass": [0, 0, 0.015625],
           "collision": [
             {
-              "max": [0.03125, 0.0625, 0.03125],
-              "min": [-0.03125, 0, -0.03125]
-            },
-            {
-              "max": [0.125, 0.28125, 0.03125],
-              "min": [-0.125, 0.03125, -0.09375]
-            },
-            {
-              "max": [0.125, 0.28125, 0.0625],
-              "min": [-0.125, 0.0625, 0.03125]
-            },
-            {
-              "max": [0.09375, 0.25, 0.09375],
-              "min": [-0.09375, 0.09375, 0.0625]
+              "max": [0.09375, 0.09375, 0.03125],
+              "min": [-0.09375, -0.09375, 0]
             }
           ],
-          "massKg": 2,
+          "massKg": 1,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -30823,7 +34353,7 @@
           "finish": "paint-sand",
           "id": "shell",
           "part": "classic_4x4_shell",
-          "supportedBy": []
+          "supportedBy": ["chassis"]
         },
         {
           "at": [0, 0, 0],
@@ -30835,8 +34365,15 @@
         {
           "at": [0, 0, 0],
           "finish": "paint-sand",
-          "id": "tailgate",
-          "part": "classic_4x4_tailgate",
+          "id": "tailgate_upper",
+          "part": "classic_4x4_tailgate_upper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "tailgate_lower",
+          "part": "classic_4x4_tailgate_lower",
           "supportedBy": ["shell"]
         },
         {
@@ -30851,6 +34388,13 @@
           "finish": "paint-sand",
           "id": "front_bumper",
           "part": "classic_4x4_front_bumper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "grille",
+          "part": "classic_4x4_grille",
           "supportedBy": ["shell"]
         },
         {
@@ -30871,11 +34415,11 @@
           "at": [0, 0.48999999999999999, 1.25],
           "finish": "paint-sand",
           "id": "engine",
-          "part": "engine_v8_petrol_core",
-          "supportedBy": ["shell"]
+          "part": "classic_4x4_engine",
+          "supportedBy": ["chassis"]
         },
         {
-          "at": [-0.32000000000000001, 0.626, 1.4849999999999999],
+          "at": [-0.32000000000000001, 0.626, 1.5549999999999999],
           "finish": "paint-sand",
           "id": "alternator",
           "part": "alternator_light",
@@ -30903,7 +34447,7 @@
           "supportedBy": ["engine"]
         },
         {
-          "at": [0, 0.626, 1.5600000000000001],
+          "at": [0, 0.626, 1.6300000000000001],
           "finish": "paint-sand",
           "id": "drive_belt",
           "part": "drive_belt_light",
@@ -30916,109 +34460,263 @@
           },
           "finish": "paint-sand",
           "id": "gearbox",
-          "part": "gearbox_inline_4wd",
+          "part": "classic_4x4_gearbox",
           "supportedBy": ["engine"]
         },
         {
-          "at": [0, 0.032000000000000028, 1.3400000000000001],
+          "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
+          "finish": "paint-sand",
+          "id": "transfer_case",
+          "part": "classic_4x4_transfer_case",
+          "supportedBy": ["gearbox"]
+        },
+        {
+          "at": [0, -0.0020000000000000018, 1.3400000000000001],
           "drive": {
             "from": "front_prop_shaft"
           },
           "finish": "paint-sand",
           "id": "front_axle",
-          "part": "beam_axle_light",
-          "supportedBy": ["shell"]
+          "part": "classic_4x4_front_axle",
+          "supportedBy": ["chassis"]
         },
         {
-          "at": [0, 0.032000000000000028, -1.2],
+          "at": [0, -0.0020000000000000018, -1.2],
           "drive": {
             "from": "prop_shaft"
           },
           "finish": "paint-sand",
           "id": "rear_axle",
-          "part": "beam_axle_light",
+          "part": "classic_4x4_rear_axle",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "chassis",
+          "part": "classic_4x4_chassis",
+          "supportedBy": []
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "a_frame",
+          "part": "classic_4x4_a_frame",
+          "supportedBy": ["rear_axle", "chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "levelling_unit",
+          "part": "classic_4x4_levelling_unit",
+          "supportedBy": ["a_frame", "chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "steering",
+          "part": "classic_4x4_steering",
+          "supportedBy": ["front_axle", "chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "panhard_rod",
+          "part": "classic_4x4_panhard_rod",
+          "supportedBy": ["front_axle", "chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "brakes",
+          "part": "classic_4x4_brakes",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0, 0.33000000000000002, -0.5],
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "heater",
+          "part": "classic_4x4_heater",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "wipers",
+          "part": "classic_4x4_wipers",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "wiring",
+          "part": "classic_4x4_wiring",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox",
+            "from": "transfer_case",
             "output": "rear"
           },
           "finish": "paint-sand",
           "id": "prop_shaft",
-          "part": "prop_shaft_short",
-          "supportedBy": ["gearbox", "rear_axle"]
+          "part": "classic_4x4_rear_shaft",
+          "supportedBy": ["transfer_case", "rear_axle"]
         },
         {
-          "at": [0, 0.33000000000000002, 0.73999999999999999],
+          "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox",
+            "from": "transfer_case",
             "output": "front"
           },
           "finish": "paint-sand",
           "id": "front_prop_shaft",
-          "part": "prop_shaft_short",
-          "supportedBy": ["gearbox", "front_axle"]
+          "part": "classic_4x4_front_shaft",
+          "supportedBy": ["transfer_case", "front_axle"]
         },
         {
-          "at": [0, 0.5, 1.8],
+          "at": [0, 0.5, 1.78],
           "finish": "paint-sand",
           "id": "radiator",
-          "part": "radiator_van",
+          "part": "classic_4x4_radiator",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0.16, 0.35999999999999999, -1.7000000000000002],
+          "at": [0.16, 0.31250000000000006, -1.9250000000000003],
           "finish": "paint-sand",
           "id": "fuel_tank",
-          "part": "fuel_tank_van",
+          "part": "classic_4x4_fuel_tank",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.41999999999999998, 0.27000000000000002, -1.7000000000000002],
+          "at": [-0.41999999999999998, 0.23599999999999999, -1.9250000000000003],
           "finish": "paint-sand",
           "id": "exhaust",
-          "part": "exhaust_car",
+          "part": "classic_4x4_exhaust",
           "supportedBy": ["engine", "shell"]
         },
         {
-          "at": [0.37, 1.04, 0.19999999999999996],
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "instruments",
+          "part": "classic_4x4_instruments",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
           "finish": "paint-sand",
           "id": "steering_wheel",
-          "part": "steering_wheel",
+          "part": "classic_4x4_steering_wheel",
           "supportedBy": ["dashboard"]
         },
         {
-          "at": [0, 0.77000000000000002, 0.19999999999999996],
+          "at": [0, 0.75, 0.38],
           "finish": "paint-sand",
-          "id": "gear_lever",
-          "part": "gear_lever",
-          "supportedBy": ["dashboard"]
-        },
-        {
-          "at": [0, 0.69999999999999996, -1],
-          "finish": "paint-sand",
-          "id": "rear_bench",
-          "part": "bench_seat_2",
+          "id": "levers",
+          "part": "transfer_levers",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0, 1.2, -2.0700000000000003],
+          "at": [0.089999999999999997, 0.67000000000000004, 0.25],
           "finish": "paint-sand",
-          "id": "spare_wheel",
-          "part": "spare_wheel_carrier_265_75r16",
-          "stowed": {
-            "wheel": "wheel_265_75r16"
-          },
-          "supportedBy": ["tailgate"]
+          "id": "hand_brake",
+          "part": "hand_brake_pull_up",
+          "supportedBy": ["shell"]
         },
         {
-          "at": [0, 0.37, -2.1000000000000001],
+          "at": [0, 0.67000000000000004, -0.73999999999999999],
+          "finish": "paint-sand",
+          "id": "rear_bench",
+          "part": "classic_4x4_rear_bench",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.67000000000000004, -0.73999999999999999],
+          "finish": "paint-sand",
+          "id": "rear_squab",
+          "part": "classic_4x4_rear_squab",
+          "supportedBy": ["rear_bench"]
+        },
+        {
+          "at": [-0.72999999999999998, 1.25, -1.7362499999999998],
+          "finish": "paint-sand",
+          "id": "spare_wheel",
+          "part": "spare_wheel_wall_carrier_205r16",
+          "stowed": {
+            "wheel": "wheel_205r16"
+          },
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.37, -2.3250000000000002],
           "finish": "paint-sand",
           "id": "tow_hitch",
           "part": "tow_hitch",
           "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_spring_near",
+          "part": "classic_4x4_front_spring",
+          "supportedBy": ["front_axle"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_spring_far",
+          "mirror": true,
+          "part": "classic_4x4_front_spring",
+          "supportedBy": ["front_axle"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "rear_spring_near",
+          "part": "classic_4x4_rear_spring",
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "rear_spring_far",
+          "mirror": true,
+          "part": "classic_4x4_rear_spring",
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "radius_arm_near",
+          "part": "classic_4x4_radius_arm",
+          "supportedBy": ["front_axle", "chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "radius_arm_far",
+          "mirror": true,
+          "part": "classic_4x4_radius_arm",
+          "supportedBy": ["front_axle", "chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "trailing_link_near",
+          "part": "classic_4x4_trailing_link",
+          "supportedBy": ["rear_axle", "chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "trailing_link_far",
+          "mirror": true,
+          "part": "classic_4x4_trailing_link",
+          "supportedBy": ["rear_axle", "chassis"]
         },
         {
           "at": [0, 0, 0],
@@ -31066,51 +34764,36 @@
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
-          "finish": "paint-sand",
-          "id": "front_strut_near",
-          "part": "front_strut",
-          "supportedBy": ["front_axle"]
-        },
-        {
-          "at": [0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
-          "finish": "paint-sand",
-          "id": "front_strut_far",
-          "mirror": true,
-          "part": "front_strut",
-          "supportedBy": ["front_axle"]
-        },
-        {
-          "at": [-0.755, 0.40200000000000002, 1.3400000000000001],
+          "at": [-0.74299999999999999, 0.36799999999999999, 1.3400000000000001],
           "finish": "paint-sand",
           "id": "front_wheel_near",
-          "part": "wheel_265_75r16",
+          "part": "wheel_205r16",
           "spin": true,
-          "supportedBy": ["front_strut_near"]
+          "supportedBy": ["front_axle"]
         },
         {
-          "at": [0.755, 0.40200000000000002, 1.3400000000000001],
+          "at": [0.74299999999999999, 0.36799999999999999, 1.3400000000000001],
           "finish": "paint-sand",
           "id": "front_wheel_far",
           "mirror": true,
-          "part": "wheel_265_75r16",
+          "part": "wheel_205r16",
           "spin": true,
-          "supportedBy": ["front_strut_far"]
+          "supportedBy": ["front_axle"]
         },
         {
-          "at": [-0.755, 0.40200000000000002, -1.2],
+          "at": [-0.74299999999999999, 0.36799999999999999, -1.2],
           "finish": "paint-sand",
           "id": "rear_wheel_near",
-          "part": "wheel_265_75r16",
+          "part": "wheel_205r16",
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
         {
-          "at": [0.755, 0.40200000000000002, -1.2],
+          "at": [0.74299999999999999, 0.36799999999999999, -1.2],
           "finish": "paint-sand",
           "id": "rear_wheel_far",
           "mirror": true,
-          "part": "wheel_265_75r16",
+          "part": "wheel_205r16",
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -31118,7 +34801,7 @@
           "at": [-0.37, 0.52000000000000002, -0.050000000000000003],
           "finish": "paint-sand",
           "id": "front_seat_near",
-          "part": "front_seat",
+          "part": "classic_4x4_front_seat",
           "supportedBy": ["shell"]
         },
         {
@@ -31126,38 +34809,68 @@
           "finish": "paint-sand",
           "id": "front_seat_far",
           "mirror": true,
-          "part": "front_seat",
+          "part": "classic_4x4_front_seat",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.87, 1.24, 0.55999999999999994],
+          "at": [-0.37, 0.52000000000000002, -0.050000000000000003],
+          "finish": "paint-sand",
+          "id": "front_seat_back_near",
+          "part": "classic_4x4_front_seat_back",
+          "supportedBy": ["front_seat_near"]
+        },
+        {
+          "at": [0.37, 0.52000000000000002, -0.050000000000000003],
+          "finish": "paint-sand",
+          "id": "front_seat_back_far",
+          "mirror": true,
+          "part": "classic_4x4_front_seat_back",
+          "supportedBy": ["front_seat_far"]
+        },
+        {
+          "at": [-0.86875000000000002, 1.125, 0.375],
           "finish": "paint-sand",
           "id": "door_mirror_near",
           "part": "door_mirror",
-          "supportedBy": ["shell"]
+          "supportedBy": ["front_door_near"]
         },
         {
-          "at": [0.87, 1.24, 0.55999999999999994],
+          "at": [0.86875000000000002, 1.125, 0.375],
           "finish": "paint-sand",
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
-          "supportedBy": ["shell"]
+          "supportedBy": ["front_door_far"]
         },
         {
-          "at": [-0.59999999999999998, 0.76000000000000001, 2.0649999999999999],
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_lamp_near",
+          "part": "classic_4x4_front_lamp",
+          "supportedBy": ["front_wing_near"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_lamp_far",
+          "mirror": true,
+          "part": "classic_4x4_front_lamp",
+          "supportedBy": ["front_wing_far"]
+        },
+        {
+          "at": [-0.59375, 0.875, 2.0362499999999999],
           "finish": "paint-sand",
           "id": "headlamp_near",
-          "part": "headlamp_round",
-          "supportedBy": ["shell"]
+          "part": "headlamp_sealed_beam",
+          "supportedBy": ["grille"]
         },
         {
-          "at": [0.59999999999999998, 0.76000000000000001, 2.0649999999999999],
+          "at": [0.59375, 0.875, 2.0362499999999999],
           "finish": "paint-sand",
           "id": "headlamp_far",
           "mirror": true,
-          "part": "headlamp_round",
-          "supportedBy": ["shell"]
+          "part": "headlamp_sealed_beam",
+          "supportedBy": ["grille"]
         },
         {
           "at": [0.44, 0.71999999999999997, 0.94999999999999996],

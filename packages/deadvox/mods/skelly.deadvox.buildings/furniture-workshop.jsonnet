@@ -22,7 +22,7 @@ breach.breaking(shape.colliding({
       name: 'Stripped car',
       size: [4, 4, 9],
       color: '#5b605c',
-      // A 4×4 up on the lift with its wheels and front and rear body panels off.
+      // A 4×4 up on the lift with its wheels, tow hitch and front and rear body panels off.
       vehicle: vehicles {
         blueprint: 'classic_4x4',
         removed: [
@@ -35,12 +35,14 @@ breach.breaking(shape.colliding({
           'rear_bumper',
           'front_door_near',
           'front_door_far',
-          'tailgate',
+          'tailgate_upper',
+          'tailgate_lower',
           'spare_wheel',
           'front_wheel_near',
           'front_wheel_far',
           'rear_wheel_near',
           'rear_wheel_far',
+          'tow_hitch',
         ],
       },
     },

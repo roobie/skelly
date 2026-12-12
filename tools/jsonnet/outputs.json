@@ -2089,6 +2089,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.tutorial/tutorial.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.verge-spill-look/layouts.json"
     },

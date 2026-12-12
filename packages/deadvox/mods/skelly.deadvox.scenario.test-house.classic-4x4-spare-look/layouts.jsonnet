@@ -1,6 +1,7 @@
 local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet').layouts[0];
 // The look's whole scene: the classic 4×4 in the open south of the garden wall, its spare wheel stowed in the carrier
-// on its tailgate. Facing north puts its nose along world +x, so the tester stands behind it, facing the spare.
+// on the load space's wall. Facing north puts its nose along world +x, so the tester stands behind it, facing the
+// tailgate the spare is reached through.
 local at = [-8, 21, 17];
 {
   layouts: [layout + {

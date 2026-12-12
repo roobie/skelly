@@ -387,15 +387,16 @@ breach.breaking(shape.colliding({
     // No pickup or van wreck: those blueprints are a bed and a cargo box with no cab, chassis or wheels (#2310).
     hulk('site_hulk_tactical', 'Light tactical vehicle', [5, 4, 10], '#4e5d3f', 'light_tactical_vehicle',
          ['bonnet'] + doors(['front_door', 'rear_door']) + ['side_lamp_near', 'side_lamp_far']),
-    hulk('site_hulk_cargo_truck', 'Cargo truck', [6, 6, 14], '#4e5d3f', 'military_cargo_truck',
+    hulk('site_hulk_cargo_truck', 'Cargo truck', [6, 6, 15], '#4e5d3f', 'military_cargo_truck',
          ['bonnet'] + doors(['door', 'wing']) + ['side_lamp_near', 'side_lamp_far']),
     hulk('site_hulk_saloon', 'Saloon', [4, 3, 10], '#7a8590', 'saloon',
          ['bonnet'] + doors(['front_door', 'rear_door', 'front_wing'])),
     hulk('site_hulk_hatchback', 'Hatchback', [4, 3, 9], '#8c3b32', 'hatchback',
          ['bonnet'] + doors(['front_door', 'rear_door', 'front_wing'])),
     // A 4×4 with its wheels on, unlike the workshop's on the lift, stands in for the breaker's pickup (#2310).
+    // Its tow hitch is gone too, which keeps it within its piece.
     hulk('site_hulk_4x4', '4×4', [4, 4, 9], '#5d6b4a', 'classic_4x4',
-         ['bonnet', 'door_mirror_near', 'door_mirror_far'] + doors(['front_door', 'front_wing'])),
+         ['bonnet', 'door_mirror_near', 'door_mirror_far', 'tow_hitch'] + doors(['front_door', 'front_wing'])),
     // A crane truck stands in for the contractor's pickup (#2310); its cab has no bonnet to take.
     hulk('site_hulk_crane_truck', 'Crane truck', [4, 4, 12], '#c8a03a', 'hoist', doors(['door'])),
   ],

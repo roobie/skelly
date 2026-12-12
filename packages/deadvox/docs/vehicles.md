@@ -96,7 +96,7 @@ in-game name stays generic, because a manufacturer or model name in content woul
 reference publishes no dimension, the vehicle takes the nearest published one and says it is an estimate. The
 references:
 
-- the 4×4: a Range Rover Classic four-door;
+- the 4×4: a 1970–79 Range Rover Classic two-door;
 - the pickup: a Toyota Hilux N80 regular-cab long-bed 4WD;
 - the saloon: the mid-size class of the Ford Mondeo Mk3;
 - the hatchback: a Volkswagen Golf Mk4 five-door;
@@ -343,8 +343,10 @@ is the obstacle where it sits: actors pass through it, and a build, a door or a 
 a build that stopped with its driver aboard would never stand. Nor are its feet on the ground, so a trap under
 the build does not catch it, and it sits upright whatever stance it got in from, so its hit box and reach are the
 seated figure's. A body gets in and out by the door by its seat, the
-part that opens nearest it, so both are refused while that door is shut, as a body passes a building's door only
-once it is open; a seat with no part that opens is reached without one. Getting in needs the seat itself in reach,
+way in (an `entry` part) that opens nearest it, so both are refused while that door is shut, as a body passes a
+building's door only once it is open; a seat with no way in that opens is reached without one. A seat that tips or
+slides opens too, but it is never taken for the door beside it, and one slid forward carries whoever sits on it
+(`packages/engine/src/core/vehicleSeat.ts`, `seatDoorOf` and `seatPlaceOf`). Getting in needs the seat itself in reach,
 not some nearer part of the build, or a long build would seat a player standing at its far end. A wall or a slope the door cannot swing
 against therefore keeps the driver in. Getting out stands the body on free floor beside the build, on the seat's side
 first, and is refused when no such floor can be seen from the seat, so a body never gets out into a wall. A standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or
@@ -365,11 +367,13 @@ placed.
 
 ### Opening parts
 
-A part that moves says in content how it opens: its handling time, its sounds and the verbs its label uses
-(`packages/engine/src/core/schema/items.ts`, `opening`). A family of parts shares one
+A part whose exported motion has a stop to open to says in content how it opens: its handling time, its sounds and the
+verbs its label uses (`packages/engine/src/core/schema/items.ts`, `opening`). A family of parts shares one
 (`packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `opens`), because a car door, a bonnet and an armoured
-hatch differ in feel while every car door feels alike; validation pairs it with motion both ways, so a part that moves
-can always be worked and a still one never offers to.
+hatch differ in feel while every car door feels alike; validation pairs it with that stop both ways, so a part that
+opens can always be worked and any other never offers to. A part that only turns both ways from rest, as a steering
+wheel or a mudflap does, is moved by what drives it, not opened by hand
+(`packages/engine/src/core/vehicleBlueprint.ts`, `openingIssue`).
 
 Whether a part stands open is kept on its fitting, through the same rebuild as any fitted change, so the vehicle's
 revision moves and every derived projection follows (`VehicleInstances.setOpen`). A tap of the use key opens or shuts
