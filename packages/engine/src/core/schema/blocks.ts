@@ -200,6 +200,12 @@ export const BlockSchema = strictObject({
    * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
    */
   rampLength: optional(Count),
+  /**
+   * Whose slopes may lie on this block, stated exactly when it has a ramp length: any raised block that eases, or only
+   * its own block, so a verge above tidy paving keeps a square edge while the paving still eases its own rises. See
+   * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
+   */
+  slopesFrom: optional(picklist(['any', 'own'], 'slopesFrom must be any or own')),
   meleePass: optional(
     strictObject({
       motions: array(picklist(MELEE_MOTIONS)),

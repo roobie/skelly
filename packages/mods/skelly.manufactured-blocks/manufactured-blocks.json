@@ -46,6 +46,25 @@
       "name": "Laid asphalt road",
       "pattern": "noise",
       "rampLength": 8,
+      "slopesFrom": "any",
+      "solid": true,
+      "weatherable": true
+    },
+    {
+      "color": "#3b3d40",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_concrete",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "tidy_laid_asphalt",
+      "material": "masonry",
+      "name": "Tidy asphalt road",
+      "pattern": "noise",
+      "rampLength": 8,
+      "slopesFrom": "own",
       "solid": true,
       "weatherable": true
     },

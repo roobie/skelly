@@ -21,14 +21,18 @@ local asphalt = block('asphalt', 'Asphalt', '#3b3d40', 'stone', { pattern: 'nois
 local paintedAsphalt = asphalt + { id: 'painted_asphalt', name: 'Painted asphalt', color: '#b9bcba' };
 // A routed road's paving: laid over the land's own rises, so it eases each one-block rise along the road as the land
 // beneath it does, where asphalt in a yard or a pad keeps its built edges square. The ramp runs the mesh border's
-// length, the gentlest slope a block can take.
-local laidAsphalt = asphalt + { id: 'laid_asphalt', name: 'Laid asphalt road', rampLength: 8 };
+// length, the gentlest slope a block can take. A verge above it spills its slope onto the road's edge, which reads as
+// natural ground creeping over a neglected road; the tidy paving takes only its own slopes, so its verge edge stays
+// square. A road profile chooses between them by its surface.
+local laidAsphalt = asphalt + { id: 'laid_asphalt', name: 'Laid asphalt road', rampLength: 8, slopesFrom: 'any' };
+local tidyLaidAsphalt = laidAsphalt + { id: 'tidy_laid_asphalt', name: 'Tidy asphalt road', slopesFrom: 'own' };
 
 {
   blocks: [
     asphalt,
     paintedAsphalt,
     laidAsphalt,
+    tidyLaidAsphalt,
     block('concrete', 'Concrete', '#b5b3ad', 'stone', { pattern: 'noise', weatherable: true }),
     block('siding_red', 'Painted siding (faded red)', '#8f4b4b', 'stone', { pattern: 'siding', weatherable: true }),
     block('siding_blue', 'Painted siding (faded blue-grey)', '#7a8d94', 'stone', { pattern: 'siding', weatherable: true }),

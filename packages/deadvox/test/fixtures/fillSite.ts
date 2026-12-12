@@ -80,7 +80,7 @@ export const load = (
   data.roadProfiles = [...(data.roadProfiles ?? []), ...roadProfiles];
   // A road's paving eases its rises along its length, as a routed road's surface must.
   const solid = data.blocks!.find(({ id }) => id === 'fixture_solid')!;
-  data.blocks!.push({ ...solid, id: PAVING, name: 'Fixture paving', rampLength: 8 });
+  data.blocks!.push({ ...solid, id: PAVING, name: 'Fixture paving', rampLength: 8, slopesFrom: 'any' });
   data.scenarios = [scenario];
   data.starts = [fixtureStartRow(null, { site: scenario.id })];
   data.templates!.push(hall(HUT, [3, 4]), hall(BARN, [6, 8]), ...templates);
