@@ -199,6 +199,9 @@ describe('rendered and hit shambler poses', () => {
     expect(input.position[1]).toBeGreaterThan(bare.actor.body.pos[1]);
     const box = posedHumanoidRegionBoxes(input).head.find(({ bone }) => bone === 'head')!;
     const [x, y, z] = box.center;
+    const { pos, height, halfWidth, halfDepth } = bare.actor.body;
+    const bareRadius = Math.max(1, Math.hypot(halfWidth, halfDepth ?? halfWidth) * BLOCK_SIZE);
+    expect((y - pos[1] - height / 2) * BLOCK_SIZE).toBeGreaterThan(bareRadius);
     const renderer = rendererFor(actor, inventory);
     try {
       renderer.sync(system.store, 0, 1);

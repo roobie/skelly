@@ -24,10 +24,10 @@ import { drawActorOutfit } from './actorOutfits.ts';
 import {
   type ActorPoseScene,
   actorCrawls,
+  actorFittedLiftMetres,
   actorHitFlinchDuration,
   actorHobbled,
   actorPoseInputFor,
-  actorRootLiftMetres,
   advanceStanceWeight,
   gaitPhaseGain,
   posedMouth,
@@ -485,7 +485,7 @@ const posedRegionsForActor = ({
 };
 const rayMayHitActor = (actor: Actor, origin: Vec3, direction: Vec3, scene: ActorPoseScene): boolean => {
   const { blockSize } = scene;
-  const centerY = actor.body.pos[1] + actor.body.height * 0.5 + actorRootLiftMetres(actor, scene) / blockSize;
+  const centerY = actor.body.pos[1] + actor.body.height * 0.5;
   const nearestT = Math.max(
     0,
     (actor.body.pos[0] - origin[0]) * direction[0] +
@@ -498,10 +498,12 @@ const rayMayHitActor = (actor: Actor, origin: Vec3, direction: Vec3, scene: Acto
       origin[1] + direction[1] * nearestT - centerY,
       origin[2] + direction[2] * nearestT - actor.body.pos[2],
     ) * blockSize;
-  return (
-    perpendicular <=
-    Math.max(1, Math.hypot(actor.body.halfWidth, actor.body.halfDepth ?? actor.body.halfWidth) * blockSize)
+  // Step smoothing only changes the pose. Expand the locomotion bound for soles without losing bare-body queries.
+  const radius = Math.max(
+    1,
+    Math.hypot(actor.body.halfWidth, actor.body.halfDepth ?? actor.body.halfWidth) * blockSize,
   );
+  return perpendicular <= radius + actorFittedLiftMetres(actor, scene);
 };
 const isActiveHitRegion = (actor: Actor, region: ActorHitRegion): boolean => {
   const memberPart = actor.type.model === 'fused-mass' ? FUSED_MASS_MEMBER_REGION.exec(region)?.[1] : undefined;

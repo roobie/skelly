@@ -1557,6 +1557,29 @@ describe('shambler scenarios', () => {
     expect(actor.stepOffset).toBe(0);
   });
 
+  it('keeps the bare preliminary bound on the locomotion body while a step lowers the posed feet', () => {
+    const stair: SolidAt = (_x, level, row) => level === 0 || (row >= 3 && level === 1);
+    const system = new ActorSystem(senses(() => player([0, 2, 10], [0, 0, -1]), stair));
+    const id = system.add(SHAMBLER, [0, 1, 2.2], [0, 0, 1]);
+    const actor = system.store.get(id)!;
+    for (let tick = 0; tick < 120 && !actor.stepOffset; tick++) {
+      system.tick(1 / 60);
+    }
+    expect(actor.stepOffset).toBeLessThan(0);
+    expect(actor.worn).toEqual({});
+    const { leftLeg, rightLeg } = posedHumanoidRegionBoxes(actorPoseInputFor(actor, id, POSE_SCENE));
+    const foot = [...leftLeg, ...rightLeg].reduce((a, b) => (a.center[1] < b.center[1] ? a : b));
+    const [x, y, z] = foot.center;
+    const origin: Vec3 = [x, y, z - 2];
+    const direction: Vec3 = [0, 0, 1];
+    const { pos, height, halfWidth, halfDepth } = actor.body;
+    const radius = Math.max(1, Math.hypot(halfWidth, halfDepth ?? halfWidth) * BLOCK_SIZE);
+    expect((pos[1] + height / 2 - y) * BLOCK_SIZE).toBeGreaterThan(radius);
+    expect(posedRegionHitDistance([foot], origin, direction, BLOCK_SIZE)).toBeDefined();
+    expect(stair(Math.floor(x), Math.floor(y), Math.floor(z))).toBe(false);
+    expect(system.aimAt(origin, direction, FISTS_MELEE)).toBeUndefined();
+  });
+
   it('does not separate a player standing two metres above a shambler footprint', () => {
     const platform: SolidAt = (x, y, z) => FLOOR(x, y, z) || (x === 0 && y === 4 && z === 0);
     const playerBody = createPlayerBody(SCALE, 0.5, 5, 0.5);

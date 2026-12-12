@@ -137,18 +137,20 @@ export interface ActorPoseScene {
   readonly ground?: LieGround | undefined;
 }
 
-export const actorRootLiftMetres = (actor: Actor, scene: ActorPoseScene): number => {
-  const step = actor.stepOffset ?? 0;
+export const actorFittedLiftMetres = (actor: Actor, scene: ActorPoseScene): number => {
   if (!scene.registry || actor.incapacitated || Object.keys(actor.worn).length === 0) {
-    return step;
+    return 0;
   }
   const figure = actorFigure(scene.actorFigureFiles, actor.type, actor.figureSeed);
   if (actorLiesAlongGround(actor, figure)) {
-    return step;
+    return 0;
   }
   const hidden = actor.severed.length > 0 ? severedBoneSet(figure.body.bones, actor.severed) : undefined;
-  return step + fittedSoleLift(figure.body, scene.registry, actor.worn, hidden);
+  return fittedSoleLift(figure.body, scene.registry, actor.worn, hidden);
 };
+
+export const actorRootLiftMetres = (actor: Actor, scene: ActorPoseScene): number =>
+  (actor.stepOffset ?? 0) + actorFittedLiftMetres(actor, scene);
 
 export const actorPoseInputFor = (
   actor: Actor,
