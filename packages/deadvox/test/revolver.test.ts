@@ -503,7 +503,7 @@ const codecInventory = async (f: ReturnType<typeof fixture>): Promise<Inventory>
   const bytes = await encodeSave(saved, {
     version,
     generation: 1,
-    worldOptions: { blockSize: 0.5, site: 'fixture', storeys: 1, density: null },
+    worldOptions: { blockSize: 0.5, startId: 'fixture_start', site: 'fixture', storeys: 1, density: null },
   });
   const decoded = await decodeSave(bytes, { version, contentLookup: () => true });
   return Inventory.restoreState(f.registry, decoded.snapshot.character.inventory);

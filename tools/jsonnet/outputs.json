@@ -9,7 +9,7 @@
       "output": "packages/deadvox/mods/skelly.bestiary/enemies-bestiary.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.bestiary/figures-bestiary.jsonnet",
+      "source": "packages/deadvox/mods/skelly.bestiary/figures-bestiary.content.ts",
       "output": "packages/deadvox/mods/skelly.bestiary/figures-bestiary.json"
     },
     {
@@ -41,7 +41,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.actors/enemy-strikes.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.actors/figures-actors.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.actors/figures-actors.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.actors/figures-actors.json"
     },
     {
@@ -881,6 +881,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/pack/manifest.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/wood-lot.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/wood-lot.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.hunting-cabins/hunting-cabins.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.hunting-cabins/hunting-cabins.json"
     },
@@ -1421,7 +1425,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.controls-look/starts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.crafting-look/catalogue.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.crafting-look/catalogue.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.crafting-look/catalogue.json"
     },
     {
@@ -2409,7 +2413,7 @@
       "output": "packages/mods/skelly.arcana/assets/manifest.json"
     },
     {
-      "source": "packages/mods/skelly.arcana/models-arcana.jsonnet",
+      "source": "packages/mods/skelly.arcana/models-arcana.content.ts",
       "output": "packages/mods/skelly.arcana/models-arcana.json"
     },
     {
@@ -2445,7 +2449,7 @@
       "output": "packages/mods/skelly.basic-foods/basic-foods-items.json"
     },
     {
-      "source": "packages/mods/skelly.basic-foods/models-basic-foods.jsonnet",
+      "source": "packages/mods/skelly.basic-foods/models-basic-foods.content.ts",
       "output": "packages/mods/skelly.basic-foods/models-basic-foods.json"
     },
     {
@@ -2485,7 +2489,7 @@
       "output": "packages/mods/skelly.body/body.json"
     },
     {
-      "source": "packages/mods/skelly.body/figures-body.jsonnet",
+      "source": "packages/mods/skelly.body/figures-body.content.ts",
       "output": "packages/mods/skelly.body/figures-body.json"
     },
     {
@@ -2493,7 +2497,7 @@
       "output": "packages/mods/skelly.body/figures-player.json"
     },
     {
-      "source": "packages/mods/skelly.body/models-body.jsonnet",
+      "source": "packages/mods/skelly.body/models-body.content.ts",
       "output": "packages/mods/skelly.body/models-body.json"
     },
     {
@@ -2509,7 +2513,7 @@
       "output": "packages/mods/skelly.body/wear-slots.json"
     },
     {
-      "source": "packages/mods/skelly.body/wield-motions.jsonnet",
+      "source": "packages/mods/skelly.body/wield-motions.content.ts",
       "output": "packages/mods/skelly.body/wield-motions.json"
     },
     {
@@ -2537,7 +2541,7 @@
       "output": "packages/mods/skelly.containers/containers-items.json"
     },
     {
-      "source": "packages/mods/skelly.containers/models-containers.jsonnet",
+      "source": "packages/mods/skelly.containers/models-containers.content.ts",
       "output": "packages/mods/skelly.containers/models-containers.json"
     },
     {
@@ -2597,7 +2601,7 @@
       "output": "packages/mods/skelly.electric-power/electric-power-sounds.json"
     },
     {
-      "source": "packages/mods/skelly.electric-power/models-electric-power.jsonnet",
+      "source": "packages/mods/skelly.electric-power/models-electric-power.content.ts",
       "output": "packages/mods/skelly.electric-power/models-electric-power.json"
     },
     {
@@ -2621,7 +2625,7 @@
       "output": "packages/mods/skelly.electronics/electronics-items.json"
     },
     {
-      "source": "packages/mods/skelly.electronics/models-electronics.jsonnet",
+      "source": "packages/mods/skelly.electronics/models-electronics.content.ts",
       "output": "packages/mods/skelly.electronics/models-electronics.json"
     },
     {
@@ -2641,7 +2645,7 @@
       "output": "packages/mods/skelly.explosives/explosives-sounds.json"
     },
     {
-      "source": "packages/mods/skelly.explosives/models-explosives.jsonnet",
+      "source": "packages/mods/skelly.explosives/models-explosives.content.ts",
       "output": "packages/mods/skelly.explosives/models-explosives.json"
     },
     {
@@ -2797,7 +2801,7 @@
       "output": "packages/mods/skelly.hand-tools/hand-tools-items.json"
     },
     {
-      "source": "packages/mods/skelly.hand-tools/models-hand-tools.jsonnet",
+      "source": "packages/mods/skelly.hand-tools/models-hand-tools.content.ts",
       "output": "packages/mods/skelly.hand-tools/models-hand-tools.json"
     },
     {
@@ -2817,7 +2821,7 @@
       "output": "packages/mods/skelly.household/assets/manifest.json"
     },
     {
-      "source": "packages/mods/skelly.household/models-household.jsonnet",
+      "source": "packages/mods/skelly.household/models-household.content.ts",
       "output": "packages/mods/skelly.household/models-household.json"
     },
     {
@@ -2853,7 +2857,7 @@
       "output": "packages/mods/skelly.light-sources/light-sources-items.json"
     },
     {
-      "source": "packages/mods/skelly.light-sources/models-light-sources.jsonnet",
+      "source": "packages/mods/skelly.light-sources/models-light-sources.content.ts",
       "output": "packages/mods/skelly.light-sources/models-light-sources.json"
     },
     {
@@ -2901,7 +2905,7 @@
       "output": "packages/mods/skelly.materials/materials-items.json"
     },
     {
-      "source": "packages/mods/skelly.materials/models-materials.jsonnet",
+      "source": "packages/mods/skelly.materials/models-materials.content.ts",
       "output": "packages/mods/skelly.materials/models-materials.json"
     },
     {
@@ -2917,7 +2921,7 @@
       "output": "packages/mods/skelly.medicine/medicine-items.json"
     },
     {
-      "source": "packages/mods/skelly.medicine/models-medicine.jsonnet",
+      "source": "packages/mods/skelly.medicine/models-medicine.content.ts",
       "output": "packages/mods/skelly.medicine/models-medicine.json"
     },
     {
@@ -2953,7 +2957,7 @@
       "output": "packages/mods/skelly.melee/melee-items.json"
     },
     {
-      "source": "packages/mods/skelly.melee/models-melee.jsonnet",
+      "source": "packages/mods/skelly.melee/models-melee.content.ts",
       "output": "packages/mods/skelly.melee/models-melee.json"
     },
     {
@@ -3017,7 +3021,7 @@
       "output": "packages/mods/skelly.readables/assets/manifest.json"
     },
     {
-      "source": "packages/mods/skelly.readables/models-readables.jsonnet",
+      "source": "packages/mods/skelly.readables/models-readables.content.ts",
       "output": "packages/mods/skelly.readables/models-readables.json"
     },
     {
@@ -3057,7 +3061,7 @@
       "output": "packages/mods/skelly.structures/assets/manifest.json"
     },
     {
-      "source": "packages/mods/skelly.structures/models-structures.jsonnet",
+      "source": "packages/mods/skelly.structures/models-structures.content.ts",
       "output": "packages/mods/skelly.structures/models-structures.json"
     },
     {
@@ -3089,7 +3093,7 @@
       "output": "packages/mods/skelly.traps/assets/manifest.json"
     },
     {
-      "source": "packages/mods/skelly.traps/models-traps.jsonnet",
+      "source": "packages/mods/skelly.traps/models-traps.content.ts",
       "output": "packages/mods/skelly.traps/models-traps.json"
     },
     {
@@ -3125,7 +3129,7 @@
       "output": "packages/mods/skelly.wearables/assets/manifest.json"
     },
     {
-      "source": "packages/mods/skelly.wearables/models-wearables.jsonnet",
+      "source": "packages/mods/skelly.wearables/models-wearables.content.ts",
       "output": "packages/mods/skelly.wearables/models-wearables.json"
     },
     {

@@ -362,9 +362,8 @@ export class AgentHorde {
   }
 
   /**
-   * A horde has arrived at a source once it is within its arrival radius and can get no closer: it reached the source,
-   * or it gained no ground for the stall time. A source noticed inside the radius still draws the horde in, and an
-   * unreachable one still ends the commitment. A member bashing its way through counts as progress, since the pause
+   * A blocked group can stall at any distance, but an unloaded group has no chance to move.
+   * A member bashing its way through counts as progress, since the pause
    * between its blows is no sign the way is shut. Blows that do no harm count only for a capped time, so a horde at
    * something it cannot break gives up instead of bashing forever; a harmful blow or real ground gained renews it.
    */
@@ -382,6 +381,9 @@ export class AgentHorde {
     const approach = horde.approach!;
     const metres = horizontalDistance(center, horde.target) * this.options.blockSize;
     const bash = this.bash(horde);
+    if (bash === 'unloaded') {
+      return false;
+    }
     const progressed = metres < approach.closestMetres - agent.hordeArrivalProgressMetres;
     if (progressed) {
       approach.closestMetres = metres;
@@ -398,15 +400,20 @@ export class AgentHorde {
     approach.stalledSimSeconds = progressed || held ? 0 : approach.stalledSimSeconds + dt;
     return (
       !held &&
-      metres <= agent.hordeArrivalRadiusMetres &&
-      (metres <= HORDE_ARRIVAL_METRES || approach.stalledSimSeconds >= agent.hordeArrivalStallSimSeconds)
+      ((metres <= agent.hordeArrivalRadiusMetres && metres <= HORDE_ARRIVAL_METRES) ||
+        approach.stalledSimSeconds >= agent.hordeArrivalStallSimSeconds)
     );
   }
 
   /** The pause between intermittent noise blows must not look like abandonment of the piece in the way. */
-  private bash(horde: Omit<HordeState, 'rng'>): 'harmful' | 'resisted' | undefined {
+  private bash(horde: Omit<HordeState, 'rng'>): 'harmful' | 'resisted' | 'unloaded' | undefined {
+    let loaded = false;
     let bash: 'resisted' | undefined;
     for (const [, actor] of this.members(horde.id)) {
+      if (actor.tier === 'unloaded') {
+        continue;
+      }
+      loaded = true;
       if (actor.attackWait > 0 || actor.agent!.obstacleBashWait > 0) {
         if (!actor.agent!.bashResisted) {
           return 'harmful';
@@ -414,7 +421,7 @@ export class AgentHorde {
         bash = 'resisted';
       }
     }
-    return bash;
+    return loaded ? bash : 'unloaded';
   }
 
   /**

@@ -13,15 +13,16 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { fixtureActorFigures } from './fixtures/actorFigures.ts';
 import { fixtureScenario, fixtureScenarioSources } from './fixtures/scenario.ts';
-import { formatVersion } from './snapshotTestSupport.ts';
+import { fixtureWorldOptions, formatVersion } from './snapshotTestSupport.ts';
 
-const { registry } = startupContent();
+const content = startupContent();
+const { registry } = content;
 const profile = [...registry.scenarios.values()][0]!;
 const actor = [...registry.actors.values()][0]!;
 /** A fused mass beside a humanoid, so the larger body takes the spread first though it is listed second. */
 const mass = [...registry.actors.values()].find((type) => type.agent && type.model === 'fused-mass')!;
 const humanoid = [...registry.actors.values()].find((type) => type.agent && type.model !== 'fused-mass')!;
-const worldOptions = { blockSize: 0.5, site: profile.id, storeys: 1, density: null };
+const worldOptions = fixtureWorldOptions(content, profile.id);
 const AFTER = gameHours(2);
 /** Inside the one loaded chunk, beside the player. */
 const NEAR: Vec3 = [4, 1, 4];

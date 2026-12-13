@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { censusArgs } from '../tools/lootCensus.ts';
-import { type CensusPoint, renderCensus, tierDifferences } from '../tools/lootCensusReport.ts';
+import { type CensusPoint, renderCensus, renderFocusedCensus, tierDifferences } from '../tools/lootCensusReport.ts';
 
 const point = (fields: Partial<CensusPoint> & Pick<CensusPoint, 'seed' | 'building'>): CensusPoint => ({
+  placement: 0,
+  distance: 0,
   destinationClass: 'fixture_pool',
   channel: 'container',
   at: [0, 0, 0],
@@ -33,7 +35,42 @@ describe('loot census report', () => {
   });
 });
 
+describe('focused loot census', () => {
+  const run = { start: 'fixture', site: 'fixture', seeds: [1, 2, 3] };
+  const base = point({ seed: 1, building: 'fixture_shop', placedTier: 'Tier2', distance: 100 });
+  const roll = base.rolls[0]!;
+  const points = [
+    { ...base, supply: 'fixed', rolls: [roll, { ...roll, count: 3 }, { ...roll, item: 'other' }] },
+    { ...base, placement: 1, distance: 101 },
+    { ...base, seed: 2, rolls: [] },
+    { ...base, seed: 2, placement: 1, distance: 99.9 },
+  ];
+
+  it('sums stacks but counts hits once per point and seed, including dry points only in denominators', () => {
+    const report = renderFocusedCensus({ ...run, points }, ['fixture_item', 'missing']);
+    expect(report).toContain('| fixture_item | Tier1 | 6 | 3/4 | 2/3 |');
+    expect(report).toContain('| fixture_item | fixture_pool | fixture_shop | Tier2 | 100–200 | 5 | 2/3 | 1/3 | 2/3 |');
+    expect(report).toContain('| fixture_item | fixture_pool | fixture_shop | Tier2 | 0–100 | 1 | 1/1 | 1/3 | 1/3 |');
+    expect(report).toContain('| missing | — | 0 | 0/4 | 0/3 |');
+    expect(report).toContain('| fixture_item | 3 | miss |');
+    expect(renderCensus({ ...run, points })).toContain('| fixture_item | Tier1 | misc | 6 |');
+  });
+
+  it('chooses the nearest matching placement, breaking ties by index regardless of point order', () => {
+    const rows = [...points, { ...base, placement: 2 }, { ...base, placement: 3, distance: 90, rolls: [] }];
+    const report = renderFocusedCensus({ ...run, points: rows }, ['fixture_item']);
+    expect(report).toContain('| fixture_item | 1 | fixture_pool | fixture_shop | 0 | 100.0 |');
+    expect(renderFocusedCensus({ ...run, points: rows.reverse() }, ['fixture_item'])).toBe(report);
+  });
+});
+
 describe('loot census arguments', () => {
+  it('keeps distinct requested items in order', () => {
+    expect(
+      censusArgs(['--start', 'fixture', '--seed', '1', '--item', 'b', '--item', 'a', '--item', 'b'])?.items,
+    ).toEqual(['b', 'a']);
+  });
+
   it('refuses a seed given twice, which would count one site twice', () => {
     expect(censusArgs(['--start', 'fixture', '--seed', '1', '--seed', '2'])?.seeds).toEqual([1, 2]);
     expect(censusArgs(['--start', 'fixture', '--seed', '1', '--seed', '1'])).toBeUndefined();

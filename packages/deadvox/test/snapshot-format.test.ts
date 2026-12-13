@@ -822,7 +822,7 @@ describe('canonical save format', () => {
     const bytes = await encodeSave(snapshot, {
       generation: 1,
       version: formatVersion,
-      worldOptions: { ...formatWorldOptions, site: 'lone_house' },
+      worldOptions: { ...formatWorldOptions, startId: 'lone_house', site: 'lone_house' },
     });
     const decoded = await decodeSave(bytes, { version: formatVersion, contentLookup });
     expect(decoded.worldOptions.site).toBe('lone_house');
@@ -1185,6 +1185,9 @@ describe('canonical save format', () => {
     getObject(getObject(invalidInventory.hands).right).uid = 0;
     malformed.push({ name: 'invalid item ID range', bytes: sealEnvelope(invalidRange), message: 'Invalid number' });
 
+    const unknownStart = parseEnvelope(valid);
+    getObject(getObject(getObject(unknownStart.payload).world).options).startId = 'missing_fixture_start';
+    malformed.push({ name: 'unknown start', bytes: sealEnvelope(unknownStart), message: 'Unknown start content id' });
     const unknownId = parseEnvelope(valid);
     const unknownIdPayload = getObject(unknownId.payload);
     const unknownIdCharacter = getObject(unknownIdPayload.character);

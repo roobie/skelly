@@ -2303,8 +2303,10 @@ describe('shambler scenarios', () => {
     const hearingRadiusMetres = hordeHearingRadiusMetres;
     const home: Vec3 = [0, 1, 0];
     let soundSources: readonly ContinuousSound[] = [];
+    let loaded = true;
     const system = new ActorSystem({
       ...senses(() => ({ ...player([1000, 1, 1000]), soundSources }), isSolid),
+      isLoaded: () => loaded,
       isSoundBlocking: FLOOR,
     });
     system.addHorde('sound-fixture', type, home, 3);
@@ -2318,6 +2320,10 @@ describe('shambler scenarios', () => {
     };
     return {
       system,
+      setLoaded: (value: boolean) => {
+        loaded = value;
+        system.tick(1 / 60, nowSimSeconds, undefined, 'active');
+      },
       nearMetres: hearingRadiusMetres / 2,
       farMetres: (hearingRadiusMetres * (1 + hearingModel.farMultiplier)) / 2,
       soundAt: (key: string, [x, z]: readonly [number, number]): ContinuousSound => ({
@@ -2453,31 +2459,62 @@ describe('shambler scenarios', () => {
 
   it('draws a horde that hears a hum from inside its arrival radius all the way in before it gets used to it', () => {
     // The hum starts inside the arrival radius, so only the can-get-no-closer half of arrival holds the horde to it.
-    const f = hordeSoundFixture({ type: nearArrivalShambler });
+    const hordeArrivalStallSimSeconds = 4;
+    const f = hordeSoundFixture({
+      type: { ...nearArrivalShambler, agent: { ...nearArrivalShambler.agent!, hordeArrivalStallSimSeconds } },
+    });
     const hum = f.soundAt('fixture-plant', [f.nearMetres, 0]);
     f.hear([hum]);
     expect(f.walkUntil(f.nearMetres, () => f.horde().habituated.length > 0)).toBe(true);
+    expect(f.nowSimSeconds()).toBeGreaterThan(hordeArrivalStallSimSeconds);
     expect(metres(f.center(), hum.pos)).toBeLessThanOrEqual(HORDE_ARRIVAL_METRES);
   });
 
-  it('ends the commitment to a hum the horde cannot reach once it gains no ground for the stall time', () => {
-    const { hordeArrivalStallSimSeconds } = nearArrivalShambler.agent!;
+  const blockedHum = () => {
+    const hordeArrivalRadiusMetres = 2;
+    const hordeArrivalStallSimSeconds = 6;
     // A wall halfway to the hum, across every path to it, holds the horde out of reach of the source.
     const wallX = Math.round(hordeHearingRadiusMetres / 4 / BLOCK_SIZE);
     const f = hordeSoundFixture({
       isSolid: (x, y, z) => FLOOR(x, y, z) || (x === wallX && y >= 1 && y <= 4),
-      type: nearArrivalShambler,
+      type: { ...SHAMBLER, agent: { ...SHAMBLER.agent!, hordeArrivalRadiusMetres, hordeArrivalStallSimSeconds } },
     });
     const hum = f.soundAt('fixture-plant', [f.nearMetres, 0]);
+    const start = metres(f.center(), hum.pos);
     f.hear([hum]);
     f.tick();
-    expect(f.horde().mode).toBe('noise');
-    const stallSteps = Math.ceil(hordeArrivalStallSimSeconds / 0.5);
-    for (let step = 0; step < 4 * stallSteps + 200 && f.horde().mode === 'noise'; step++) {
+    const acquired = f.horde();
+    const late = () => (f.horde().approach?.stalledSimSeconds ?? 0) >= hordeArrivalStallSimSeconds - 0.5;
+    const stalled = f.walkUntil(f.nearMetres, late);
+    return { f, hum, start, acquired, stalled, hordeArrivalRadiusMetres, hordeArrivalStallSimSeconds };
+  };
+
+  it('pauses a stall while unloaded, then gives up a continuing hum beyond the arrival radius', () => {
+    const { f, hum, start, acquired, stalled, hordeArrivalRadiusMetres, hordeArrivalStallSimSeconds } = blockedHum();
+    expect(acquired).toMatchObject({ mode: 'noise', followed: { tier: 'near', source: hum.key } });
+    expect(stalled).toBe(true);
+    expect(metres(f.center(), hum.pos)).toBeLessThan(start);
+    const { approach } = f.horde();
+    f.setLoaded(false);
+    for (let step = 0; step <= hordeArrivalStallSimSeconds / 0.5; step++) {
       f.tick();
     }
+    expect(f.horde().approach).toEqual(approach);
+    f.setLoaded(true);
+    f.tick();
     expect(f.horde()).toMatchObject({ mode: 'stray', habituated: [{ source: hum.key }] });
-    expect(metres(f.center(), hum.pos)).toBeGreaterThan(HORDE_ARRIVAL_METRES);
+    expect(metres(f.center(), hum.pos)).toBeGreaterThan(hordeArrivalRadiusMetres);
+    f.tick();
+    expect(f.horde().mode).toBe('stray');
+  });
+
+  it('starts a fresh approach when the same hum moves just before the group would give up', () => {
+    const { f, hum, stalled } = blockedHum();
+    expect(stalled).toBe(true);
+    const moved = f.soundAt(hum.key, [f.nearMetres + 1, 0]);
+    f.hear([moved]);
+    f.tick();
+    expect(f.horde()).toMatchObject({ mode: 'noise', target: moved.pos, habituated: [] });
   });
 
   it('forgets a hum it got used to once the hum has been silent for the cool-off, and is drawn by it again', () => {

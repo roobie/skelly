@@ -2,6 +2,7 @@
 read_if:
   - you want to know where a start's loot is, at which tiers, and what it rolls
   - you change loot tables, loot tiers, a site's loot context or which buildings a scenario places, and want a before and after
+  - you want to compare where specific items roll and how far their nearest sources are from spawn
   - you suspect a placed building rolls at a tier other than the one its template declares
   - you change how a placement takes its loot context, or what the census reads from a site
 tags: [deadvox, loot, tools, review]
@@ -39,13 +40,30 @@ The census reads the site through `buildingLoot` on `packages/engine/src/core/au
 `packages/engine/src/core/columnSupply.ts` does. It leaves out what no placement holds: a corpse's or an actor's
 carried loot.
 
+## Focusing on items
+
+Repeat `--item` with item ids to compare sources instead of printing the whole census. Use the same seeds on both
+sides of a change so that a different layout doesn't masquerade as a loot change. See `tools/lootCensusReport.ts`,
+`renderFocusedCensus`.
+
+A hit means a point rolled the item, including authored stock. Multiple stacks add units but only one hit. The
+point denominator includes empty and ineligible points, so this measures how common a find is, not a table's
+success rate. Only groups with hits are listed. Compare hit seeds with seeds that have points in the group:
+a seed without such points says nothing about whether the building was placed. Both fractions use all requested
+seeds. An item with no hits still shows its misses; the dash means no observed roll to classify.
+
+Nearest uses the placed building's index within that seed and horizontal distance from spawn to the centre of its
+turned footprint, as on the review map (see `src/siteMapInspect.ts`, `destinations`). Bands use unrounded metres.
+Distance doesn't account for routes, access or carrying capacity. Separate item hits don't imply a complete kit,
+and the census doesn't convert containers into contents or include salvage and crafting.
+
 ## Reading it
 
 Counts are what the points roll, before furnishing puts them in their furniture; a roll that fits no pocket is left
 out there, so the game can hold less than the census counts.
 
-An item's first tier is the lowest tier its economy lists: the first tier at which some point can roll it, not a
-promise that every point of that tier or above admits it. Whether a point admits an item is
+An item's first tier is the lowest tier its economy lists, not a promise that every point of that tier or above
+admits it or a restriction on authored stock. What a table can roll depends on
 `packages/engine/src/core/loot.ts`, `economyEligible`: the usage must match, and the tier must be listed, or lie
 below the point's own when the point also takes lower tiers. A point counts under its own tier either way.
 
