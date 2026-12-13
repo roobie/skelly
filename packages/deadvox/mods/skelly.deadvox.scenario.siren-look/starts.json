@@ -438,7 +438,8 @@
         "durationSimSeconds": 0.8,
         "impulseThreshold": 12
       },
-      "stepLength": 0.6
+      "stepLength": 0.6,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
     }
   ],
   "layouts": [
