@@ -645,7 +645,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/gauntlet.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/item-economy.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/item-economy.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/item-economy.json"
     },
     {
