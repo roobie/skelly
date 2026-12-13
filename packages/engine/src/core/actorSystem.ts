@@ -2033,7 +2033,24 @@ export class ActorSystem {
   private separateActorBodies(entries: readonly (readonly [EntityId, Actor])[], dt: number, player: PlayerSense): void {
     const { blockSize, isSolid } = this.tickScratch;
     const { shapeOf } = this;
+    const observers = new Map<Body, (() => void) | undefined>();
+    if (this.options.onGroundEntry) {
+      for (const [id, actor] of entries) {
+        observers.set(
+          actor.body,
+          observeGroundEntries(actor.body, isSolid, { ...this.options.physics, onGroundEntry: this.collectEntry(id) }),
+        );
+      }
+      if (player.body && !player.seated) {
+        observers.set(
+          player.body,
+          observeGroundEntries(player.body, isSolid, { ...this.options.physics, onGroundEntry: this.collectEntry() }),
+        );
+      }
+    }
+    const afterPush = (body: Body) => observers.get(body)?.();
     separateBodies({
+      afterPush,
       bodies: entries.filter(([, actor]) => !actor.incapacitated).map(([, actor]) => actor.body),
       dt,
       isSolid,
@@ -2049,6 +2066,7 @@ export class ActorSystem {
     for (const [, actor] of entries) {
       if (!actor.incapacitated) {
         separateBodyPair({
+          afterPush,
           first: playerBody,
           second: actor.body,
           dt,
@@ -2199,20 +2217,7 @@ export class ActorSystem {
       this.resolveActorAttack();
       this.finishActorTick();
     }
-    const observers = this.options.onGroundEntry
-      ? entries.map(([id, actor]) =>
-          observeGroundEntries(actor.body, isSolid, { ...this.options.physics, onGroundEntry: this.collectEntry(id) }),
-        )
-      : [];
-    if (player.body && !player.seated && this.options.onGroundEntry) {
-      observers.push(
-        observeGroundEntries(player.body, isSolid, { ...this.options.physics, onGroundEntry: this.collectEntry() }),
-      );
-    }
     this.separateActorBodies(entries, dt, player);
-    for (const observe of observers) {
-      observe?.();
-    }
     this.emitFootsteps(entries, groundedAtTickStart, player, blockSize);
     this.resolveGroundEntries();
   }
