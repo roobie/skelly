@@ -11,7 +11,7 @@ read_if:
   - you're changing stockpile pockets, capacity or their inventory presentation
   - you're changing where Holdout players find building tools or fasteners
   - you're changing collapse displacement, burial, suffocation, continuous-damage audio or buried-player presentation
-  - you're changing window clearance, condition feedback, panes, latches, glass impacts, loose shard contact or crowd hearing
+  - you're changing window clearance, condition feedback, panes, latches, glass impacts, loose shard contact, footwear or crowd hearing
   - you're integrating terrain repair or rubble clearing with the shared world-work review
   - you're changing structure support, beam clear-span calibration, bent reach, cascade landing or buried contents
   - you're changing strut geometry, material admission or ray passage
@@ -287,9 +287,11 @@ mixed bundle or a model in flight cannot hide active glass. See
 `packages/engine/src/core/sharpGround.ts`, `sharpGroundAt`, and
 `packages/presentation/src/render/piles.ts`, `PileMeshes.drawSharpEdges`.
 
-A grounded crossing can cut even a silent creature. Footwear changes the risk, not
-the alarm; trousers are no substitute for soles. Creature resistance applies without
-inventing invisible equipment before #2568. See `packages/engine/src/core/physics.ts`,
+Players and zombies both crunch on loose shards and risk a cut, even if their normal
+footsteps are silent. This makes the same crossing a warning to the player and an
+alarm for nearby zombies. Footwear reduces cut risk without muting the warning;
+trousers are no substitute for soles. Creature resistance applies independently.
+Zombie footwear must protect and wear only when it is visible under #2568. See `packages/engine/src/core/physics.ts`,
 `observeGroundEntries`, and `packages/engine/src/core/wear.ts`, `wornItemMet`.
 
 The #2593 trial lets a crowd recruit fresh listeners without calling the same
