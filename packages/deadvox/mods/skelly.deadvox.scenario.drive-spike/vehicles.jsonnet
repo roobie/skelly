@@ -11,12 +11,8 @@
 //
 // The independent twin of the classic 4x4 has the same wheels in the same places, but no wheel rests on a beam: each
 // rests on a strut of its own. The beams stay as crossmembers that carry the struts and keep the axle's anti-roll bar,
-// so the twin's mass, silhouette and bars are the 4x4's, plus the two rear struts' own weight, and the pair differs only
-// in what couples an axle's wheels.
-//
-// The bogie twin of the cargo truck hangs its two rear axles from a tandem bogie, whose walking beams share the load
-// between them about a trunnion midway between the axles, where the truck's own axles each hang on their own springs.
-// The bogie is a prop shaft's model laid along the truck between the axles, so the twin weighs one shaft more.
+// so the twin's mass, silhouette and bars are the 4x4's, plus the four struts' own weight, and the pair differs only in
+// what couples an axle's wheels.
 local groundVehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.jsonnet';
 local militaryTruck = import 'packages/mods/skelly.ground-vehicles/military-truck.jsonnet';
 local cabOver = import 'packages/skelly-assets/models/vehicles/cab_over_field_car.spec.libsonnet';
@@ -59,71 +55,55 @@ local loaded(blueprint, load) = blueprint + {
   ],
 };
 
-// A 4x4 on independent supports. The front struts carry both steering and drive as they did on the beam; the rear
-// wheels gain the struts the front has, without its steering. Each strut takes its drive from the shaft its beam took,
-// geared as the beam was, so the twin's drive reaches the road as the 4x4's does.
-local beam = itemOf('beam_axle_light');
-local crossmember = beam + {
-  id: 'crossmember_light',
-  name: 'Crossmember',
-  vehicle+: { capabilities: ['structure'], suspension:: null, finalDrive:: null },
-};
-local twinFrontStrut = itemOf('front_strut') + {
-  id: 'twin_front_strut',
-  name: 'Front strut, beam gearing',
-  vehicle+: { finalDrive: beam.vehicle.finalDrive },
-};
-local rearStrut = twinFrontStrut + {
-  id: 'rear_strut',
-  name: 'Rear strut',
-  vehicle+: { capabilities: [capability for capability in twinFrontStrut.vehicle.capabilities if capability != 'steered'] },
-};
+// A 4x4 on independent supports. Each wheel gains a strut of its own, standing just inboard of it on the beam it rested
+// on; a front strut carries the steering its beam had. Each strut takes its drive from the shaft its beam took, geared
+// as the beam was, so the twin's drive reaches the road as the 4x4's does. Each beam's brake moves to its two struts,
+// half each, so the twin stops and holds as the 4x4 does.
 local fittingOf(id) = [fitting for fitting in classic4x4.fittings if fitting.id == id][0];
-local rearStrutFor(side) = fittingOf('front_strut_' + side) + {
-  id: 'rear_strut_' + side,
-  part: 'rear_strut',
-  at: [fittingOf('front_strut_' + side).at[0], fittingOf('front_strut_' + side).at[1], fittingOf('rear_wheel_' + side).at[2]],
-  supportedBy: ['rear_axle'],
-  drive: { from: 'prop_shaft' },
-};
+local crossmemberOf(axle) =
+  local beam = itemOf(fittingOf(axle).part);
+  beam + {
+    id: beam.id + '_crossmember',
+    name: beam.name + ' crossmember',
+    vehicle+: { capabilities: ['structure'], suspension:: null, finalDrive:: null, brake:: null },
+  };
+local strutFor(axle, id, name) =
+  local beam = itemOf(fittingOf(axle).part);
+  itemOf('front_strut') + {
+    id: id,
+    name: name,
+    vehicle+: {
+      capabilities: [capability for capability in beam.vehicle.capabilities if capability == 'steered'] + ['structure'],
+      finalDrive: beam.vehicle.finalDrive,
+      brake: { [key]: beam.vehicle.brake[key] / 2 for key in std.objectFields(beam.vehicle.brake) },
+    },
+  };
+local struts = [strutFor('front_axle', 'twin_front_strut', 'Front strut, beam gearing'), strutFor('rear_axle', 'rear_strut', 'Rear strut')];
+local strutBeside(wheel) =
+  local at = fittingOf(wheel).at;
+  local end = std.split(wheel, '_')[0];
+  {
+    id: end + '_strut_' + std.split(wheel, '_')[2],
+    part: struts[if end == 'front' then 0 else 1].id,
+    at: [at[0] - std.sign(at[0]) * 0.05, at[1], at[2]],
+    supportedBy: [end + '_axle'],
+    finish: fittingOf(wheel).finish,
+    drive: { from: fittingOf(end + '_axle').drive.from },
+  } + (if std.objectHas(fittingOf(wheel), 'mirror') then { mirror: true } else {});
+local wheels = ['front_wheel_near', 'front_wheel_far', 'rear_wheel_near', 'rear_wheel_far'];
 local independent = classic4x4 + {
   id: 'classic_4x4_independent',
   name: '4×4, independent suspension',
   fittings: [
-    if fitting.id == 'front_axle' || fitting.id == 'rear_axle' then std.objectRemoveKey(fitting, 'drive') + { part: 'crossmember_light' }
-    else if std.startsWith(fitting.id, 'front_strut_') then fitting + { part: twinFrontStrut.id, drive: { from: 'front_prop_shaft' } }
-    else if std.startsWith(fitting.id, 'rear_wheel_') then fitting + { supportedBy: ['rear_strut_' + std.split(fitting.id, '_')[2]] }
+    if fitting.id == 'front_axle' || fitting.id == 'rear_axle' then std.objectRemoveKey(fitting, 'drive') + { part: crossmemberOf(fitting.id).id }
+    else if std.member(wheels, fitting.id) then fitting + { supportedBy: [strutBeside(fitting.id).id] }
     else fitting
     for fitting in classic4x4.fittings
-  ] + [rearStrutFor('near'), rearStrutFor('far')],
+  ] + [strutBeside(wheel) for wheel in wheels],
 };
 
-// A cargo truck whose rear axles rest on a tandem bogie instead of the chassis.
-local bogie = itemOf('prop_shaft_short') + {
-  id: 'tandem_bogie',
-  name: 'Tandem bogie',
-  vehicle+: {
-    capabilities: ['structure'],
-    suspension: { kind: 'bogie', articulationMetres: 0.5, pivot: [0, 0, 0] },
-  },
-};
 local cargoTruck = blueprintOf('military_cargo_truck');
-local truckFittingOf(id) = [fitting for fitting in cargoTruck.fittings if fitting.id == id][0];
-local tandem = ['rear_axle_0', 'rear_axle_1'];
-local bogieTruck = cargoTruck + {
-  id: 'military_cargo_truck_bogie',
-  name: 'Military cargo truck, tandem bogie',
-  fittings: [
-    if std.member(tandem, fitting.id) then fitting + { supportedBy: ['bogie'] } else fitting
-    for fitting in cargoTruck.fittings
-  ] + [{
-    id: 'bogie',
-    part: 'tandem_bogie',
-    // The trunnion stands at the wheels' hub height, midway between the two axles.
-    at: [0, truckFittingOf('middle_wheel_near').at[1], (truckFittingOf(tandem[0]).at[2] + truckFittingOf(tandem[1]).at[2]) / 2],
-    supportedBy: ['chassis'],
-  }],
-};
+local bogieTruck = blueprintOf('military_cargo_truck_bogie');
 
 local ballastFront = carrying('hatchback_ballast_front', 'Hatchback, ballast forward', [0, 0.3, 1]);
 local ballastAft = carrying('hatchback_ballast_aft', 'Hatchback, ballast aft', [0, 0.5, -1.5]);
@@ -139,12 +119,11 @@ local bedLoad = { at: [0, 1.5, -0.2], columns: 4, rows: 4, on: 'bed_floor' };
 local hullLoad = { at: [0, 1.05, -0.7], columns: 3, rows: 3, on: 'belly' };
 local rearLoad = { at: [0, cabOver.rearFloor, cabOver.coverBack - weightAlong / 2], columns: 1, rows: 2, on: 'hull' };
 (import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
-  items: [ballast, crossmember, twinFrontStrut, rearStrut, bogie],
+  items: [ballast, crossmemberOf('front_axle'), crossmemberOf('rear_axle')] + struts,
   vehicleBlueprints: [
     ballastFront,
     ballastAft,
     independent,
-    bogieTruck,
     loaded(ballastFront, hatchbackRoofLoad),
     loaded(ballastAft, hatchbackRoofLoad),
     loaded(classic4x4, roofLoad),

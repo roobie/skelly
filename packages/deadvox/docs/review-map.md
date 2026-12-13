@@ -1,25 +1,203 @@
 ---
 read_if:
-  - you're reviewing an authored layout or current-world terrain
+  - you're reviewing an authored layout, an assembled city or current-world terrain
   - you're changing the top-down review map, its baseline woodland tone or opening it in a debug session
   - you're deciding whether a layout property belongs in a test or in an authoring check
+  - you're iterating on a site's layout or seeds, or change how the map picks its content, site or seed
+  - you change how the map follows content edits or its game link
+  - you change how the map labels or colours a composed site's destinations
+  - you change how the map draws a compound's outline, perimeter or gates
+  - you change the map's destination list, hover card or what the card says about loot and occupants
+  - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
+  - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
+  - you change the seed sweep, its summary, its outlier rules or how it runs off the main thread
 ---
 
 # Review map
 
-The map page is a development review tool, not player knowledge. In a debug game it opens without pausing simulation, uses the active seed/site and supports inspection of the player's facing and coordinates. The standalone page reviews authored layouts and can open a debug game at a selected location. Keep these views separate from the in-game paper map, which belongs to the player-facing design. See `src/siteMapPage.ts`, `generateMap`, and `packages/presentation/src/presentation/play.ts`, `toggleReviewMap`.
+The map page is a development review tool, not player knowledge. In a debug game it opens without pausing simulation, uses the active seed/site and supports inspection of the player's facing and coordinates. The standalone page reviews authored layouts and can open a debug game at a selected location. Keep these views separate from the in-game paper map, which belongs to the player-facing design. See `src/siteMapRender.ts`, `renderMap`, and `packages/presentation/src/presentation/play.ts`, `toggleReviewMap`.
 
-The map cuts by voxel height because a top-down view hides the lab's levels and cellars, and there is no authored level catalogue to read instead. The map page owns its slice keys so no game action is lost. See `src/siteMapPage.ts`, `showSlice` and `sliceKey`, and `packages/presentation/src/render/siteMap.ts`, `topSolidAtOrBelow`.
+The map cuts by voxel height because a top-down view hides the lab's levels and cellars, and there is no authored level catalogue to read instead. The map page owns its slice keys so no game action is lost. See `src/siteMapPage.ts`, `showSlice` and `pageKey`, and `packages/presentation/src/render/siteMap.ts`, `topSolidAtOrBelow`.
 
 The map shows where a building stands; how it looks from the street, its faces and its storeys is the building contact sheet's job, see `docs/building-sheet.md`, "Building contact sheet".
 
-Authored footprints and tracks appear only when the selected site has a layout; other
-sites show sampled terrain without invented footprints. The surface topographic tone
+Footprints and tracks are those of the site the game builds for the shown seed and
+start: the map builds the site through the game's own path and reads the built site, so
+it cannot draw a layout the game would not build. An authored or composed site's
+footprints are its layout's buildings; a city's are its plan's placements but those
+below ground, which lie beneath the others and show in the height slice. Roads and
+tracks are those the site publishes, so a city's streets and a layout's tracks draw from
+one record. Sites with neither, such as the forest, show sampled terrain without invented
+footprints. See `src/siteMapModel.ts`, `drawnSite`, and
+`packages/engine/src/game/worldSetup.ts`, `buildRunSite`. The surface topographic tone
 area-samples the same baseline cover as the paper-terrain sampler, not satellite tree
 pixels, so scattered young trees do not become map symbols. This preview is development
 evidence, not carried-paper completion (#1483). See
 `packages/presentation/src/render/paperMapRender.ts`, `createGroundCoverSampler`, and
-`packages/presentation/src/render/siteMap.ts`, `siteMapPixels`.
+`packages/presentation/src/render/siteMap.ts`, `siteMapPixels`. The topographic view shows standing water in its block
+colour over the height tint, so a site's ponds read where its relief holds them.
+
+## Destinations
+
+A composed site's footprints are labelled and coloured from the composer's own record of
+the seed: what placed each building, and what became of every fill cell. The map derives
+none of it again, so a label cannot disagree with what the game composed, and the record
+is plain data so a seed sweep can read the same outcomes. See
+`packages/engine/src/core/composeLayout.ts`, `SiteComposition`, and
+`src/siteMapModel.ts`, `drawnSite`.
+
+A value class is the pool its fill row draws from, since content already names value
+through pools and a second label would have to be kept in step with them. Colours follow
+the order in which the fill rows name their pools, so content can add or rename a class
+without a code change. See `src/siteMapInspect.ts`, `valueClasses`, and
+`src/siteMapOverlay.ts`, `destinationLegend`.
+
+The destination list and the hover card are how a review walks a seed: each building but
+a road's transitions and a compound's perimeter, grouped by the ask that placed it and, within a fill, by value class
+under the legend's swatch and order, with its distance and compass point from the
+player's start. An authored layout or a city has no composition record, so its buildings
+go by their index in the site. Bearings follow the game's compass, north at −z, so a card
+reads the same as the player's heading. See `src/siteMapInspect.ts`, `destinations` and
+`bearingBetween`.
+
+A compound's perimeter is drawn, not listed: its outline dashed, its fence pieces in the outline's
+colour and its gates as white bars across their openings, because a review of a large site needs to
+see where its fence lets the player in, and a list of fence panels would bury its buildings. See
+`src/siteMapOverlay.ts`, `drawCompounds`.
+
+The card's loot context and points come from the built site through the accessors its
+own constructor stocks the game with, and its marker spawns from the actors the site
+starts with, so the card cannot drift from what a run holds. A city's plan keeps
+no per-building loot accessor or marker spawns, only its composition's loot sources, so a
+city's card names no loot or markers. Its labels by what placed each building, a list
+that leaves out the perimeter, gates and street props it now shows as buildings, and its
+occupant and roaming layers wait on #2341. See
+`packages/engine/src/core/authoredSite.ts`, `buildingLoot` and `actorSpawns`, and
+`src/siteMapInspect.ts`, `cardLines`.
+
+## Layers
+
+Fill cells, distance rings, anchors, roaming groups and occupants are layers a review
+switches on, all off until it does, so the plain map stays readable and a review adds
+only what its question needs. The switched layers live in the URL, and the picked
+destination does not, so a link reproduces what a review looked at without fixing
+where it ended up. See `src/siteMapUrl.ts`, `MAP_LAYERS`.
+
+Each layer draws what the built site already holds: the fill cells' outcomes from the
+composition record, the roaming groups from the layout, the occupants from the actors
+the site starts with, and the releases from the event rules the session runs, wave
+director's included. A release names its anchor only by cell, and anchors never share
+a cell because each reserves its ground (see
+`packages/engine/src/core/composeLayout.ts`, `anchorCleared`), so the cell finds its
+anchor. See
+`src/siteMapInspect.ts`, `releasesByAnchor` and `mapAnchors`, and
+`src/siteMapOverlay.ts`, `LAYER_LEGEND`.
+
+## Not placed
+
+What the seed asked for and did not get is always drawn and listed last under "Not
+placed", so a review never mistakes it for empty ground. A crowded cell is outlined
+with the footprint it last tried, and a short cell is outlined too. A row that placed
+fewer buildings than it asked for shows its counts and splits what it misses into cells it
+never claimed, claimed cells its pool drew no building for, and drawn buildings that found
+no room, then zooms to its empty cells. The unclaimed part is a count, not cells, so a row
+missing only that has nowhere to zoom. The map and the sweep read that split from one
+projection of the row's counts, so they cannot disagree; see `src/siteMapInspect.ts`,
+`rowShortfall`. These are warnings, because the game builds the site
+without them. A refused place ask is listed apart: the game refuses the site, so the map
+shows the reason in its error panel and draws what was composed before it, the ask's
+rectangle and its last candidate. The reasons are in
+`docs/decisions/0010-composed-sites.md`, "Refused asks". See
+`src/siteMapInspect.ts`, `notPlaced`, and `src/siteMapOverlay.ts`, `drawFailures`.
+
+A fill follows every place ask, so no one site both refuses and crowds. The not-placed
+look's two starts show one each on every seed; open the map with `start=refusedlook`
+or `start=crowdedlook` and `mods=skelly.deadvox.scenario.not-placed-look`. See
+`mods/skelly.deadvox.scenario.not-placed-look/not-placed-look.jsonnet`, `refused_look`
+and `crowded_look`.
+
+## Summary across seeds
+
+One seed cannot say whether a site's design holds, so a sweep composes a range of seeds
+and sums, per place ask and per fill class, how often each was placed, how far its
+destinations stand from the start and in which directions, and which seeds failed or stood
+apart. Each seed is read through the functions the map draws with, so a summary never
+counts a seed differently from the map of that seed. See `src/siteMapSweep.ts`, `sweepSeed`
+and `sweepSummary`.
+
+Directions are the eight compass points the card names, measured from the player's start,
+so a summary column and a card cannot disagree. Four sectors would hide a missing
+diagonal, and sixteen would leave an ordinary class so few destinations per sector that
+its gaps would be chance. Coverage is the share of seeds with a destination in a sector,
+because a direction a player can never travel is what a review is looking for, not how
+many buildings stand there. The tool reports coverage and flags seeds; how much coverage
+a site needs is a design ruling for the scenario, not the tool's.
+
+A seed is flagged where the key failed (refused, crowded or short), where it errored, where
+its nearest destination of the key lies outside Tukey's fences of the sweep's nearest
+distances, or where it lacks a key in a sector at least half the seeds fill. The nearest
+destination is the trip a player takes. The fences are robust to the skew distances have,
+and an outlier cannot widen its own fence as it widens a standard deviation. Quartiles of
+fewer than four seeds that have the key mean nothing, so no seed is flagged near or far
+below that; nor does a share of fewer than four built seeds say what most seeds have, so no
+seed is flagged for a gap below that. A short seed has a row that missed buildings for want
+of a cell or a draw, and its flag names how many of each; a crowded building is flagged
+apart, since it had both and found no room. Both sides count, because a valuable class leans away
+from home and so a prize near the start is the outlier. The half rule scales by itself: a
+rare prize seldom fills half the seeds in any sector, so it flags no gaps, while an
+ordinary class flags every seed with a hole. The row of every destination also flags a
+seed whose relief left out a form or body of water, naming the rows short, because a left
+out form is no failure of any ask but changes the land a review is judging. A seed whose
+roads left a named ask, or the through road, unjoined is counted disconnected beside the
+refused and errored seeds, naming the road, the target and why: the site promises the home
+and every large site a road, so one left off the network is a failure, though the site
+still stands. A fill cell a track did not reach is only flagged, since tracks reach some
+small destinations, not every one. Each flagged seed links to its map, keeping the sweep,
+so Back returns to the summary.
+
+The heading gives the median and slowest build of the swept seeds, composition included,
+so a change that slows composing a site shows in the sweep that reviews it.
+
+A place ask's Placed column shows a dash: a place ask that misses refuses its seed, so it
+is placed on every built seed and only its Refused count varies. The row of every
+destination shows a dash for crowded, short and refused, which belong to one ask's rows.
+
+The sweep runs on a few workers, so the page stays responsive. Each worker selects the
+content through the page's own selection and builds each seed through the site build the
+map uses, without terrain or a raster, which a summary does not need; see
+`src/siteMapModel.ts`, `siteMapSite`. A seed composes in one synchronous call, so no
+message could interrupt it, and a stop terminates the workers instead. A range names the
+sweep in the link and runs on load, so a link reproduces the summary and a content
+recompile refreshes it; a range longer than `src/siteMapUrl.ts`, `SWEEP_MOST_SEEDS` is
+refused so a typo does not keep the machine busy for an hour. See
+`src/siteMapSweepRun.ts`, `runSweep`.
+
+## Iterating on a site
+
+A composed site differs by seed, so the standalone page steps, draws or takes a typed
+seed and picks any site the loaded content defines. Each change is a history entry, so
+Back returns to the last seed and its view. Another seed keeps the view on the same
+ground, so seeds compare place by place; another site is fitted whole. A held seed key
+steps once, since every step builds a world. A start mod fixes its site, so the picker
+is shown but not offered while one is named. See `src/siteMapPage.ts`, `navigate`.
+
+The overlay of a debug game names the run's start, so the map uses its storeys and
+density, as the game does, unless the map's own link overrides them. See
+`src/siteMapModel.ts`, `siteMapModel`.
+
+Recompiled content restarts the dev server, which reloads the map; the reload keeps the
+seed, site, view and viewport, so an author sees a Jsonnet edit on the same ground. A
+compile failure, or content that cannot build the shown site, leaves the last good map
+on screen with the error; each clears only when its own cause does. The recompile itself
+is in `docs/jsonnet.md`, "Dev server recompile". See `src/siteMapPage.ts`, `show`.
+
+A new seed or site aborts the renders of the one it replaces, and each render writes
+fresh buffers, so a late result never lands on the wrong map. The game's chunk columns
+are generated in the game's own terrain workers, nearest the view first, because a
+kilometre-wide site has thousands of them. See `src/siteMapRender.ts`, `mapColumns`.
+
+The game link keeps the map's `mods` and a named `start-mod`, so the linked game builds
+the world the map drew. See `src/siteMapGameLink.ts`, `debugGameHref`.
 
 ## Authoring checks, not test gates
 

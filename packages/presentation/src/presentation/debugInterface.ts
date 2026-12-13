@@ -101,6 +101,8 @@ export interface DebugHooks {
     teleport: () => 'moved' | 'blocked' | undefined;
   };
   readonly thirdPerson: { enabled: () => boolean; toggle: () => void };
+  /** The seat the player's body rides in; the drive spike seats it in the build it takes and gets it out again. */
+  readonly seat: Session['seat'];
   /** The parked builds as drawn, which the drive spike carries to its car's physics pose. */
   readonly vehicleMeshes: Pick<VehicleMeshes, 'carry'>;
   /** The voices of the vehicles the debug tools drive, set each frame; the game's audio sounds them as it does its own. */
@@ -211,6 +213,8 @@ export interface DebugRuntime {
   readonly spawnOpen: boolean;
   readonly revealActors: boolean;
   handleAction: (action: string) => boolean;
+  /** Takes a key's release for a tool that acts on it; false for any other action. */
+  handleRelease: (action: string) => boolean;
   closeMenus: () => void;
   target: (eye: Vec3, dir: Vec3, active: boolean) => string;
   click: (button: number, eye: Vec3, dir: Vec3) => void;

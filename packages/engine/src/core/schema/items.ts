@@ -4,6 +4,7 @@ import {
   array,
   check,
   finite,
+  gtValue,
   type InferOutput,
   integer,
   literal,
@@ -25,6 +26,7 @@ import {
   variant,
   boolean as vBoolean,
 } from 'valibot';
+import { BLAST_MATERIAL_TARGETS } from '../blastSelection.ts';
 import { BODY_REGIONS } from '../body.ts';
 import { MELEE_MOTIONS } from '../meleeMotion.ts';
 import { MELEE_PROFILES } from '../meleePose.ts';
@@ -49,6 +51,7 @@ import {
   PositiveRealSeconds,
   PositiveSimSeconds,
   QualityLevel,
+  range,
   SimSeconds,
   SkillLevel,
 } from './primitives.ts';
@@ -601,6 +604,8 @@ const ExplosiveSchema = strictObject({
     damageKind: Id,
     radiusMetres: Positive,
     damage: Positive,
+    materialTargets: picklist(Object.keys(BLAST_MATERIAL_TARGETS) as (keyof typeof BLAST_MATERIAL_TARGETS)[]),
+    materialKind: Id,
     /** Strength applied to cells and pieces; body damage stays independent. */
     materialStrength: Positive,
     /** Most terrain and piece blow sounds (and their noise events) one detonation emits. */
@@ -613,7 +618,7 @@ const ExplosiveSchema = strictObject({
    */
   fragments: strictObject({
     damageKind: Id,
-    count: pipe(Count, minValue(1, 'must be at least 1'), maxValue(1000, 'must be at most 1000')),
+    count: pipe(Count, maxValue(1000, 'must be at most 1000')),
     damage: Positive,
     rangeMetres: Positive,
     /** Push in N·s on the struck body. */
@@ -853,7 +858,19 @@ const VehicleAntiRollSchema = strictObject({
 
 export type VehicleAntiRoll = InferOutput<typeof VehicleAntiRollSchema>;
 
-/** How one direction of a tyre grips: the friction it peaks at, and the slip at which it does. */
+/**
+ * The brakes of the wheels that rest on the part, or of the track that runs round it: the most torque they hold those
+ * wheels back with together, with the pedal fully down and, where the part has a handbrake, with that on. A torque,
+ * not a deceleration, so the same brakes stop a laden build later.
+ */
+const VehicleBrakeSchema = strictObject({
+  torqueNewtonMetres: Positive,
+  handbrakeNewtonMetres: optional(Positive),
+});
+
+export type VehicleBrake = InferOutput<typeof VehicleBrakeSchema>;
+
+/** How one direction of a tyre grips: the friction it peaks at, the slip at which it does, and how far its tread yields. */
 const TyreAxisSchema = strictObject({
   /** The largest force in this direction, as a multiple of the load pressing the tyre down. */
   friction: Positive,
@@ -862,6 +879,12 @@ const TyreAxisSchema = strictObject({
    * than the ground; across it, the tangent of the angle between where it points and where it travels.
    */
   peakSlip: Positive,
+  /**
+   * How far the tyre rolls or is pushed in this direction, in metres, before its force builds to most of what its slip
+   * asks: the tread yields that far before the contact slides. A standing tyre holds a slope by it
+   * (`src/core/vehicleTyres.ts`, `tyreCreep`).
+   */
+  relaxationMetres: Positive,
 });
 
 /**
@@ -900,6 +923,8 @@ const VehicleEngineSchema = pipe(
     brakingNm: NonNegative,
     /** How long the starter must be held to start a stalled engine, in simulation seconds. */
     startSimSeconds: PositiveSimSeconds,
+    /** The liquid the engine burns, which every fuel tank of a vehicle it powers must take. */
+    fuel: Id,
   }),
   check(({ idleRevs, redlineRevs }) => idleRevs < redlineRevs, 'idle must be below the redline'),
   check(
@@ -1118,6 +1143,11 @@ export const ItemSchema = strictObject({
       look: strictObject({ color: Color, thickness: Positive }),
     }),
   ),
+  /**
+   * A power cable: paid out from one powered piece and connected at another whose straight-line gap it spans
+   * (`packages/deadvox/docs/electricity.md`, "Cable").
+   */
+  cable: optional(strictObject({ lengthMetres: Positive })),
   /** Its model (the `models` section); without one it's a bundle in a pile and a box in the hand. */
   model: optional(Id),
   /** A vehicle part: blueprints may fit it, and its model must export parts with baked collision. */
@@ -1152,8 +1182,8 @@ export const ItemSchema = strictObject({
         combat: vBoolean(),
       }),
       /**
-       * How a part whose model moves (its `motion`) is opened and shut by hand, so a bonnet can sound and read unlike
-       * a door; every moving part carries one, and only a moving part may.
+       * How a part whose model opens (its `motion` has an `open` stop) is opened and shut by hand, so a bonnet can
+       * sound and read unlike a door; every such part carries one, and only such a part may.
        */
       opening: optional(
         strictObject({
@@ -1177,6 +1207,8 @@ export const ItemSchema = strictObject({
       suspension: optional(VehicleSuspensionSchema),
       /** How the part resists the two wheels resting on it rolling against each other (`src/core/vehicleSuspension.ts`, `suspensionOf`). */
       antiRoll: optional(VehicleAntiRollSchema),
+      /** How the part brakes what turns on it (`src/core/vehicleBrakes.ts`, `brakesOf`); a wheel on no such part is unbraked. */
+      brake: optional(VehicleBrakeSchema),
       /** How a wheel or a track grips the ground; a `wheel` or `track` part has one, and no other part. */
       tyre: optional(VehicleTyreSchema),
       /** An engine's torque and speed range; only a `power` part has one (`src/core/vehicleDriveline.ts`, `drivePlanOf`). */
@@ -1192,6 +1224,11 @@ export const ItemSchema = strictObject({
        * instead of letting each turn at its own speed (`src/core/vehicleDriveline.ts`, `DriveCoupling`).
        */
       coupled: optional(vBoolean()),
+      /**
+       * The ratio a `transmission` part gears the drive behind it down by in its low range, which its driver puts in
+       * and out; a part without one has the one range (`src/core/vehicleDriveline.ts`, `Powertrain`).
+       */
+      lowRange: optional(pipe(number(), finite(), gtValue(1, 'must gear the drive down, so be above 1'))),
       /**
        * A cargo space: a block whose footprint is its one pocket (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**).
        * Its block is a fitting's `cargo` cells, whatever voxels its model is drawn in.
@@ -1235,6 +1272,11 @@ const VehicleFittingSchema = strictObject({
   site: optional(VehicleSiteRefSchema),
   /** The factory load-out: an item made into each of the part's stowage slot pockets, by slot id, when it spawns. */
   stowed: optional(record(Id, Id)),
+  /**
+   * How full each stowed vessel that leaves its factory holding liquid comes, by slot id, as shares of its capacity,
+   * inclusive; drawn per world and vehicle (`src/core/inventory.ts`, `Inventory.registerVehicle`).
+   */
+  stowedFill: optional(record(Id, range(Fraction))),
   /** The fitting with an opening that closes this part away: its contents are out of reach while that is shut. */
   behind: optional(Id),
 });

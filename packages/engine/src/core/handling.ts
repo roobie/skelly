@@ -4,7 +4,7 @@
 
 import { canonicalJson } from './canonicalJson.ts';
 import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal } from './coreText.ts';
-import { describeTarget, type Inventory, type Location, type Target, type TargetState } from './inventory.ts';
+import { bodyKit, describeTarget, type Inventory, type Location, type Target, type TargetState } from './inventory.ts';
 import { defOf, type Item } from './items.ts';
 
 export type JobValue = null | boolean | number | string | JobValue[] | { [key: string]: JobValue };
@@ -77,6 +77,17 @@ export interface MoveStart {
   readonly from: Location;
   readonly target: Target;
 }
+
+/** Why an item can't be moved from where it is held: in a job, fitted, or plugged in as a laid cable. */
+const heldMessage = ({ kind }: Location): 'inWork' | 'fitted' | 'cablePluggedIn' | undefined => {
+  if (kind === 'work' || kind === 'pieceWork') {
+    return 'inWork';
+  }
+  if (kind === 'slot' || kind === 'vehicle' || kind === 'housing') {
+    return 'fitted';
+  }
+  return kind === 'cable' ? 'cablePluggedIn' : undefined;
+};
 
 export class HandlingQueue {
   readonly jobs: Job[] = [];
@@ -261,16 +272,11 @@ export class HandlingQueue {
       return plan.reason;
     }
     const from = this.inventory.locate(item)!;
-    if (from.kind === 'work' || from.kind === 'pieceWork') {
-      return coreMessage(registry, 'inWork');
+    const held = heldMessage(from);
+    if (held) {
+      return coreMessage(registry, held);
     }
-    if (from.kind === 'slot' || from.kind === 'vehicle' || from.kind === 'housing') {
-      return coreMessage(registry, 'fitted');
-    }
-    let current =
-      from.kind === 'bodyWorn' || from.kind === 'bodyCarry'
-        ? undefined
-        : this.inventory.targetState(this.inventory.targetForLocation(from));
+    let current = bodyKit(from) ? undefined : this.inventory.targetState(this.inventory.targetForLocation(from));
     // An automatic grid target means this container/pile; an explicit spot still permits rearranging it.
     if (current && 'at' in current && !('at' in job.target && job.target.at)) {
       const { at: _spot, ...owner } = current;

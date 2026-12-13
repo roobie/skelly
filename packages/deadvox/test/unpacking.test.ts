@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 const registry = baseRegistry();
 const BOX_UNPACK_SECONDS = simSeconds(4);
@@ -119,7 +120,13 @@ describe('sealed ammunition package activation', () => {
     const f = fixture();
     const choices = options(
       f.box,
-      reach({ inventory: f.inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK }),
+      reach({
+        chestHeightMetres: FIXTURE_CHEST_METRES,
+        inventory: f.inventory,
+        position: [0, 0, 0],
+        blockSize: 0.5,
+        clock: BASE_CLOCK,
+      }),
     );
     expect(choices.filter((choice) => choice.kind === 'use' && choice.plan.ok)).toEqual([]);
   });

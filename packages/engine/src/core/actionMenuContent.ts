@@ -9,7 +9,13 @@ import { Positive } from './schema/primitives.ts';
 export const ACTION_MENU_ACTIONS = {
   furniture: ['push', 'drag', 'lift', 'lift_bar', 'repair', 'continue', 'take_apart', 'board_up'],
   cell: ['cut', 'repair', 'take_apart'],
-  held: ['own', 'sharpen', 'open-can', 'magazine:strip', 'consumable:unload', 'continue-work', 'treat'],
+  /** What a hold offers on an actor that cannot resist; a tap searches it. */
+  body: ['finish-off', 'dismember'],
+  /** A vehicle part's held actions, besides the tap's: a seat's is getting in. */
+  vehicle: ['get_in'],
+  /** What a hold offers on an item in the world with more than wielding to it, such as pulling a placed charge's pin; a tap pockets it. */
+  item: ['wield', 'pull-pin'],
+  held: ['own', 'sharpen', 'open-can', 'magazine:strip', 'consumable:unload', 'continue-work', 'treat', 'place'],
   /** The emote ring's modes, each opening a child ring of the emotes content places under it. */
   emote: ['gun'],
 } as const;
@@ -43,6 +49,9 @@ export const ActionMenuTuningSchema = strictObject({
   directions: strictObject({
     furniture: directionsFor(ACTION_MENU_ACTIONS.furniture),
     cell: directionsFor(ACTION_MENU_ACTIONS.cell),
+    body: directionsFor(ACTION_MENU_ACTIONS.body),
+    vehicle: directionsFor(ACTION_MENU_ACTIONS.vehicle),
+    item: directionsFor(ACTION_MENU_ACTIONS.item),
     held: directionsFor(ACTION_MENU_ACTIONS.held),
     /** The emote ring's modes: one left out is never offered. */
     emote: partial(directionsFor(ACTION_MENU_ACTIONS.emote)),

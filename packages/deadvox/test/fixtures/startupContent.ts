@@ -3,7 +3,7 @@ import {
   makeConfig as buildConfig,
   type DeveloperState,
   configFromUrl as readConfig,
-  siteFromUrl as readSite,
+  isReviewSite as reviewSite,
   startForSite,
 } from '@skelly/engine/session';
 import { ragdollSweepViewer } from '../../src/product/ragdoll.ts';
@@ -26,9 +26,8 @@ export const configOnSite = (site: string, hash: DeveloperState = {}, query = ''
   readConfig(new URLSearchParams(query), hash, startedOn(content, site, hash.debug === true), ragdollSweepViewer);
 export const makeConfig = (seed: number, radiusM: number, blockSize?: number) =>
   buildConfig(seed, radiusM, content, blockSize);
-export const siteFromUrl = (
-  params: URLSearchParams,
-  fallback: string,
-  registry: Parameters<typeof readSite>[2] = content.registry,
+export const isReviewSite = (
+  site: string,
+  registry: Parameters<typeof reviewSite>[1] = content.registry,
   debug = false,
-) => readSite(params, fallback, registry, debug);
+) => reviewSite(site, registry, debug);

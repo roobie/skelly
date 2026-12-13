@@ -1,4 +1,10 @@
-import { authoringIssues, buildRegistry, type ContentIssue } from '@skelly/engine/content';
+import {
+  authoringIssues,
+  buildingFits,
+  buildRegistry,
+  type ContentIssue,
+  type ContentSource,
+} from '@skelly/engine/content';
 import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
@@ -192,14 +198,14 @@ const brief = (overrides: Partial<Brief> = {}): Brief => ({
   ...overrides,
 });
 
-const contentIssues = (
+const fitContent = (
   assembly: Assembly,
   answered: Brief,
   data: Partial<ContentFile> = {},
   setting: Partial<Setting> = {},
-): ContentIssue[] => {
+): ContentFile => {
   const kits = structuredClone(KITS);
-  const content: ContentFile = {
+  return {
     ...kits,
     ...data,
     mapAssemblies: [...kits.mapAssemblies!, assembly],
@@ -216,7 +222,10 @@ const contentIssues = (
     ],
     buildingBriefs: [answered],
   };
-  const { registry, issues } = buildRegistry([{ source: 'fit-fixture.json', data: content }]);
+};
+
+const contentIssues = (...args: Parameters<typeof fitContent>): ContentIssue[] => {
+  const { registry, issues } = buildRegistry([{ source: 'fit-fixture.json', data: fitContent(...args) }]);
   return [...issues, ...authoringIssues(registry)];
 };
 
@@ -264,6 +273,34 @@ describe('building fit check', () => {
     });
     expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.slots`, rule: 'styles' }]);
     expect(issues[0]!.message).toContain('style "fixture_third"');
+  });
+
+  it('reports a style a pool asks of a wrapper whose one slot sets its own', () => {
+    // The work sites' wrapper: one slot builds the whole route in a style of its own, so the pool's style reaches
+    // nothing and the place that asked for it would get the slot's.
+    const wrapper = answer({
+      slots: [
+        {
+          id: 'build',
+          at: [0, 0, 0],
+          size: route.size,
+          turn: 0,
+          choices: [{ ref: { kind: 'assembly', id: 'fixture_route', style: 'fixture_style' }, weight: 1 }],
+        },
+      ],
+      joins: [],
+      ports: route.ports.map(({ id }) => ({ id, port: id, slot: 'build' })),
+    });
+    const issues = fitIssues(wrapper, brief(), {
+      mapPools: [
+        {
+          id: 'fixture_pool',
+          choices: [{ ref: { kind: 'assembly', id: 'fixture_answer', style: 'fixture_other' }, weight: 1 }],
+        },
+      ],
+    });
+    expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.slots`, rule: 'styles' }]);
+    expect(issues[0]!.message).toContain('builds no piece in it');
   });
 
   it('reports an entrance that reaches no opening on the front edge it defaults to', () => {
@@ -574,6 +611,28 @@ describe('building doorway contract', () => {
     expect(issues.map(({ path }) => path)).toEqual([`${ANSWER}.slots`]);
     expect(issues[0]!.message).toContain(`door=piece:${blocked}`);
     expect(issues[0]!.message).toContain(reason);
+  });
+});
+
+describe('building fits across selections', () => {
+  it('walks an assembly again in a selection whose opt-in overrides a piece the assembly places', () => {
+    const fits = buildingFits();
+    // Parsed again for each registry, as validate parses every file again for each selection.
+    const defaults = () => ({
+      source: 'fit-fixture.json',
+      data: fitContent(
+        servicedAnswer(['fitted_room', 'fitted_other_room']),
+        brief({ program: SERVICED_PROGRAM }),
+        serviceContent(),
+      ),
+    });
+    const fitOf = (sources: ContentSource[]) => {
+      const { registry } = buildRegistry(sources);
+      return authoringIssues(registry, { fits }).filter(({ message }) => message.includes('brief "fixture_brief"'));
+    };
+    expect(fitOf([defaults()])).toEqual([]);
+    const bare = { source: 'opt-in.json', data: { mapPieces: [serviceRoom('fitted_room', false)] } };
+    expect(rulesOf(fitOf([defaults(), bare]))).toEqual([{ path: `${ANSWER}.slots`, rule: 'services' }]);
   });
 });
 

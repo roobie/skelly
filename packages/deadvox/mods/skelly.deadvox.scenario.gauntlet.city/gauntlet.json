@@ -28150,6 +28150,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -28866,6 +28867,7 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -28918,6 +28920,7 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -28970,6 +28973,7 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29022,6 +29026,7 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29075,6 +29080,7 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29127,6 +29133,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29179,6 +29186,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29235,6 +29243,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29291,6 +29300,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29343,6 +29353,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29395,6 +29406,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29447,6 +29459,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29499,6 +29512,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29551,6 +29565,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29603,6 +29618,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29659,6 +29675,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29711,6 +29728,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -29763,6 +29781,7 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -30495,7 +30514,8 @@
         ]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31273,7 +31293,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31325,7 +31346,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31377,7 +31399,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31430,7 +31453,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31482,7 +31506,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31534,7 +31559,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31586,7 +31612,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31638,7 +31665,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31690,7 +31718,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31742,7 +31771,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31795,7 +31825,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31853,7 +31884,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31906,7 +31938,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -31959,7 +31992,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32012,7 +32046,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32064,7 +32099,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32117,7 +32153,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32170,7 +32207,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32228,7 +32266,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32280,7 +32319,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32332,7 +32372,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32384,7 +32425,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32437,7 +32479,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32490,7 +32533,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32548,7 +32592,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32606,7 +32651,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32664,7 +32710,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32722,7 +32769,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32780,7 +32828,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -32836,7 +32885,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier2",
         "usage": ["Industrial"]
       },
       "ownership": {
@@ -33700,7 +33750,8 @@
         ]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -34478,7 +34529,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -34534,7 +34586,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -34586,7 +34639,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -34639,7 +34693,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -34697,7 +34752,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -34750,7 +34806,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -34808,7 +34865,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -34861,7 +34919,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -34914,7 +34973,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -34967,7 +35027,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35020,7 +35081,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35074,7 +35136,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35127,7 +35190,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35180,7 +35244,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35238,7 +35303,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35291,7 +35357,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35344,7 +35411,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35397,7 +35465,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35450,7 +35519,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35508,7 +35578,8 @@
         ["LL..", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35561,7 +35632,8 @@
         ["....", "....", "....", "...."]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35619,7 +35691,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35675,7 +35748,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35731,7 +35805,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35789,7 +35864,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -35845,7 +35921,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -36637,7 +36714,8 @@
         ]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -37311,7 +37389,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -37364,7 +37443,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -37417,7 +37497,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -37470,7 +37551,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -37523,7 +37605,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -37576,7 +37659,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -37629,7 +37713,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -37681,7 +37766,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -37737,7 +37823,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -37789,7 +37876,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -37842,7 +37930,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -37900,7 +37989,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -37952,7 +38042,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {
@@ -38004,7 +38095,8 @@
         ["====", "====", "====", "===="]
       ],
       "lootContext": {
-        "tier": "Tier1",
+        "lowerTiers": true,
+        "tier": "Tier4",
         "usage": ["Industrial", "Medical"]
       },
       "ownership": {

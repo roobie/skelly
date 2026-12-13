@@ -15,8 +15,10 @@ export const markInteractionTarget = (
     readonly definition: (entity: BlockEntity) => FurnitureDef;
     readonly body: (id: number) => Pick<Body, 'pos' | 'halfWidth' | 'height'> | undefined;
     readonly deadBody?: (id: number) => Pick<Body, 'pos' | 'halfWidth' | 'height'> | undefined;
-    /** A fitted part's pick boxes in world metres, the same boxes the pick used. */
-    readonly vehiclePart?: (vehicleId: number, fittingId: string) => readonly ModelBox[] | undefined;
+    /**
+     * A fitted part's pick boxes in world metres, or the kit's in its `slot`: the same boxes the pick used.
+     */
+    readonly vehiclePart?: (vehicleId: number, fittingId: string, slot?: string) => readonly ModelBox[] | undefined;
     readonly blockSize: number;
   },
 ): void => {
@@ -52,9 +54,11 @@ export const markInteractionTarget = (
     furniture.markBounds(`body:${id}`, [x * s, (y + body.height / 2) * s, z * s], [width, body.height * s, width]);
     return;
   }
-  const boxes = target?.kind === 'vehicle' ? services.vehiclePart?.(target.vehicleId, target.fittingId) : undefined;
+  const boxes =
+    target?.kind === 'vehicle' ? services.vehiclePart?.(target.vehicleId, target.fittingId, target.slot) : undefined;
   if (target?.kind === 'vehicle' && boxes?.length) {
-    markBoxes(furniture, `vehicle:${target.vehicleId}:${target.fittingId}`, boxes, 1);
+    const kit = target.slot === undefined ? '' : `:${target.slot}`;
+    markBoxes(furniture, `vehicle:${target.vehicleId}:${target.fittingId}${kit}`, boxes, 1);
     return;
   }
   furniture.mark(undefined);

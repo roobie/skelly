@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  beltHeld,
-  beltRate,
-  groundedTrackMates,
-  type WheelGround,
-  type WheelSpin,
-  wheelStep,
-} from '../src/core/vehicleWheel.ts';
+import { bandStep, beltHeld, type WheelGround, type WheelSpin, wheelStep } from '../src/core/vehicleWheel.ts';
 
 const DT = 1 / 60;
 const CAR_KG = 300;
@@ -42,11 +35,6 @@ describe('wheelStep', () => {
     }
   });
 
-  it('runs a lifted wheel of a track at the mean rim speed of its grounded wheels, and has none to follow with none grounded', () => {
-    expect(beltRate(0.5, [2, 4])).toBeCloseTo(6);
-    expect(beltRate(0.5, [])).toBeUndefined();
-  });
-
   it('holds a lifted wheel on the belt of its track while a track-mate is grounded, and not once the whole track is lifted', () => {
     const sides = [-1, -1, 1, 1, undefined];
     const onlyFirst = (index: number) => index === 0;
@@ -54,7 +42,6 @@ describe('wheelStep', () => {
     expect(beltHeld(sides, 1, onlyFirst), 'a lifted wheel with a grounded track-mate').toBe(true);
     expect(beltHeld(sides, 2, onlyFirst), 'a lifted wheel of a wholly lifted track').toBe(false);
     expect(beltHeld(sides, 4, onlyFirst), 'a lifted wheel of no track').toBe(false);
-    expect(groundedTrackMates(sides, 1, onlyFirst)).toEqual([0]);
   });
 
   it('never adds energy to the wheel and the car beyond what the drive puts in', () => {
@@ -97,9 +84,45 @@ describe('wheelStep', () => {
     expect(impulse).toBeCloseTo(100 * DT, 9);
   });
 
+  it('pushes against the slide from a locked wheel that a drive its brake holds turns the other way', () => {
+    // A coupling turns the locked wheel back, the way the car slides and faster than it, with less than the brake holds.
+    const slide = -0.5;
+    const { impulse, rate } = wheelStep(WHEEL, { drive: -150, held: 400 }, DT, onGround(slide));
+    expect(impulse, 'the tyre pushes the car against its slide').toBeGreaterThan(0);
+    expect(rate, 'and the wheel never turns faster than the ground runs under it').toBeGreaterThanOrEqual(
+      (slide + impulse / CAR_KG) / WHEEL.radiusMetres - 1e-9,
+    );
+  });
+
   it('brings a car creeping over a locked wheel to rest in one step', () => {
     const { impulse, rate } = wheelStep(WHEEL, { drive: 0, held: 1e6 }, DT, onGround(0.5));
     expect(0.5 + impulse / CAR_KG).toBeCloseTo(0, 9);
     expect(rate).toBe(0);
+  });
+});
+
+// A band rolling at the car's speed over two contacts, one loaded and one that braking has all but lifted: a tyre
+// pushes by its slip, up to the grip its load gives it.
+const BAND = { speed: 10, massKg: 10 };
+const contactOf = (gripNewtons: number): WheelGround =>
+  onGround(BAND.speed, (rimSpeed) => Math.max(-gripNewtons, Math.min(gripNewtons, (rimSpeed - BAND.speed) * 1e5)));
+const LOADED = contactOf(10_000);
+const LIFTED = contactOf(100);
+
+describe('bandStep', () => {
+  it('passes what holds a band to the ground through every contact at one speed, a light one pushing all its grip and a loaded one the rest', () => {
+    const held = 5000;
+    const { impulses, speed } = bandStep(BAND, { drive: 0, held }, DT, [LIFTED, LOADED]);
+    expect(impulses[0], 'the light contact pushes all its grip').toBeCloseTo(-100 * DT);
+    // What the brakes take is what the contacts push and the band's own slowing gives up.
+    const pushed = impulses.reduce((sum, impulse) => sum + impulse, 0);
+    expect(pushed - BAND.massKg * (BAND.speed - speed)).toBeCloseTo(-held * DT);
+    expect(speed, 'the band still turns').toBeGreaterThan(0);
+  });
+
+  it('passes no more than its contacts grip with, each its whole grip, when its brakes hold more', () => {
+    const { impulses } = bandStep(BAND, { drive: 0, held: 1e6 }, DT, [LIFTED, LOADED]);
+    expect(impulses[0]).toBeCloseTo(-100 * DT);
+    expect(impulses[1]).toBeCloseTo(-10_000 * DT);
   });
 });

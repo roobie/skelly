@@ -8,7 +8,7 @@
       "id": "beamlook",
       "kit": [
         {
-          "condition": 0.69999999999999996,
+          "condition": 0.7,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -17,7 +17,7 @@
           "item": "jeans"
         },
         {
-          "condition": 0.80000000000000004,
+          "condition": 0.8,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -26,7 +26,7 @@
           "item": "sneakers"
         },
         {
-          "condition": 0.80000000000000004,
+          "condition": 0.8,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -54,10 +54,19 @@
           "item": "bandage"
         },
         {
-          "count": 64,
           "destination": {
             "kind": "pile",
             "pos": [-13, 43, 1]
+          },
+          "id": "beam_stock_start",
+          "item": "bag_of_holding"
+        },
+        {
+          "count": 64,
+          "destination": {
+            "kind": "pocket",
+            "parent": "beam_stock_start",
+            "pocket": 0
           },
           "id": "beam_planks_start",
           "item": "wooden_plank"
@@ -65,33 +74,45 @@
         {
           "count": 128,
           "destination": {
-            "kind": "pile",
-            "pos": [-13, 43, 1]
+            "kind": "pocket",
+            "parent": "beam_stock_start",
+            "pocket": 0
           },
           "id": "beam_nails_start",
           "item": "nails"
         },
         {
           "destination": {
-            "kind": "pile",
-            "pos": [-13, 43, 1]
+            "kind": "pocket",
+            "parent": "beam_stock_start",
+            "pocket": 0
           },
           "id": "beam_hammer_start",
           "item": "hammer"
         },
         {
           "destination": {
-            "kind": "pile",
-            "pos": [-13, 43, 1]
+            "kind": "pocket",
+            "parent": "beam_stock_start",
+            "pocket": 0
           },
           "id": "beam_saw_start",
           "item": "hand_saw"
         },
         {
-          "count": 64,
           "destination": {
             "kind": "pile",
             "pos": [-25, 43, 15]
+          },
+          "id": "beam_stock_north_bank",
+          "item": "bag_of_holding"
+        },
+        {
+          "count": 64,
+          "destination": {
+            "kind": "pocket",
+            "parent": "beam_stock_north_bank",
+            "pocket": 0
           },
           "id": "beam_planks_north_bank",
           "item": "wooden_plank"
@@ -99,33 +120,45 @@
         {
           "count": 128,
           "destination": {
-            "kind": "pile",
-            "pos": [-25, 43, 15]
+            "kind": "pocket",
+            "parent": "beam_stock_north_bank",
+            "pocket": 0
           },
           "id": "beam_nails_north_bank",
           "item": "nails"
         },
         {
           "destination": {
-            "kind": "pile",
-            "pos": [-25, 43, 15]
+            "kind": "pocket",
+            "parent": "beam_stock_north_bank",
+            "pocket": 0
           },
           "id": "beam_hammer_north_bank",
           "item": "hammer"
         },
         {
           "destination": {
-            "kind": "pile",
-            "pos": [-25, 43, 15]
+            "kind": "pocket",
+            "parent": "beam_stock_north_bank",
+            "pocket": 0
           },
           "id": "beam_saw_north_bank",
           "item": "hand_saw"
         },
         {
-          "count": 64,
           "destination": {
             "kind": "pile",
             "pos": [-25, 43, 23]
+          },
+          "id": "beam_stock_south_bank",
+          "item": "bag_of_holding"
+        },
+        {
+          "count": 64,
+          "destination": {
+            "kind": "pocket",
+            "parent": "beam_stock_south_bank",
+            "pocket": 0
           },
           "id": "beam_planks_south_bank",
           "item": "wooden_plank"
@@ -133,33 +166,45 @@
         {
           "count": 128,
           "destination": {
-            "kind": "pile",
-            "pos": [-25, 43, 23]
+            "kind": "pocket",
+            "parent": "beam_stock_south_bank",
+            "pocket": 0
           },
           "id": "beam_nails_south_bank",
           "item": "nails"
         },
         {
           "destination": {
-            "kind": "pile",
-            "pos": [-25, 43, 23]
+            "kind": "pocket",
+            "parent": "beam_stock_south_bank",
+            "pocket": 0
           },
           "id": "beam_hammer_south_bank",
           "item": "hammer"
         },
         {
           "destination": {
-            "kind": "pile",
-            "pos": [-25, 43, 23]
+            "kind": "pocket",
+            "parent": "beam_stock_south_bank",
+            "pocket": 0
           },
           "id": "beam_saw_south_bank",
           "item": "hand_saw"
         },
         {
-          "count": 64,
           "destination": {
             "kind": "pile",
             "pos": [-2, 42, 66]
+          },
+          "id": "beam_stock_steel",
+          "item": "bag_of_holding"
+        },
+        {
+          "count": 64,
+          "destination": {
+            "kind": "pocket",
+            "parent": "beam_stock_steel",
+            "pocket": 0
           },
           "id": "beam_planks_steel",
           "item": "wooden_plank"
@@ -167,24 +212,27 @@
         {
           "count": 128,
           "destination": {
-            "kind": "pile",
-            "pos": [-2, 42, 66]
+            "kind": "pocket",
+            "parent": "beam_stock_steel",
+            "pocket": 0
           },
           "id": "beam_nails_steel",
           "item": "nails"
         },
         {
           "destination": {
-            "kind": "pile",
-            "pos": [-2, 42, 66]
+            "kind": "pocket",
+            "parent": "beam_stock_steel",
+            "pocket": 0
           },
           "id": "beam_hammer_steel",
           "item": "hammer"
         },
         {
           "destination": {
-            "kind": "pile",
-            "pos": [-2, 42, 66]
+            "kind": "pocket",
+            "parent": "beam_stock_steel",
+            "pocket": 0
           },
           "id": "beam_saw_steel",
           "item": "hand_saw"
@@ -234,7 +282,7 @@
         "id": "debug_reentry",
         "kit": [
           {
-            "condition": 0.69999999999999996,
+            "condition": 0.7,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -243,7 +291,7 @@
             "item": "jeans"
           },
           {
-            "condition": 0.80000000000000004,
+            "condition": 0.8,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -252,7 +300,7 @@
             "item": "sneakers"
           },
           {
-            "condition": 0.80000000000000004,
+            "condition": 0.8,
             "count": 1,
             "destination": {
               "kind": "worn"

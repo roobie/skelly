@@ -72,7 +72,7 @@ must not end practice while optional modules are still available. See
 The launcher offers practice only as a play destination, so a benchmark cannot carry
 an unsaved teaching place. Its URL contract stays independent of simulation and
 workspace packages because launcher checks run without a game installation. See
-`site/launcher.js`, `siteOffered`.
+`site/deadvoxLink.js`, `siteOffered`.
 
 Five minutes is a nominal teaching target, not a timer or test assertion. Slower
 reading is allowed. Teachability, threat intensity and readability require a newcomer

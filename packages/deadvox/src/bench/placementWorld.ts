@@ -1,3 +1,4 @@
+import type { Site } from '@skelly/engine/sim';
 import type { BlockEntities, TerrainRead } from '@skelly/engine/world';
 import { layoutVehicleQueries } from '@skelly/engine/world';
 import type { PlacementQueries, ShamblerPlacementWorld } from './shamblerPlacement.ts';
@@ -13,7 +14,7 @@ export const withLayoutVehicles = (
   engine: Omit<ShamblerPlacementWorld, keyof PlacementQueries> & {
     simulationWorld: TerrainRead;
     entities: BlockEntities;
-    config: { site: string };
+    site: Pick<Site, 'vehicles'> | undefined;
   },
 ): ShamblerPlacementWorld =>
   placementWorldOf(
@@ -22,7 +23,7 @@ export const withLayoutVehicles = (
       world: engine.simulationWorld,
       registry: engine.registry,
       entities: engine.entities,
-      site: engine.config.site,
+      vehicles: engine.site?.vehicles ?? [],
       blockSize: engine.config.scale.blockSize,
     }),
   );

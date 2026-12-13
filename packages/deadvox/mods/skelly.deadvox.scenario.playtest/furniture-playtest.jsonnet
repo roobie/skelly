@@ -13,11 +13,11 @@ local plaque(id, name, color, readable) = {
 breach.breaking(shape.colliding({
   furniture: [
     plaque('clinic_sign', 'Clinic direction sign', '#99794c', {
-      title: 'Hand-painted sign',
+      title: 'CLINIC SOUTH',
       text: 'Clinic set up south — they took the sick there',
     }),
     plaque('gas_directions_sign', 'Hand-painted direction sign', '#99794c', {
-      title: 'Hand-painted sign',
+      title: 'UP THE RIDGE',
       text: "Dad's cabin is up the ridge, key under the step",
     }),
   ],

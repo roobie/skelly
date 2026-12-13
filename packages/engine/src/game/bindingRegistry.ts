@@ -70,6 +70,7 @@ const otherCodes = new Set([
   'Semicolon',
   'Quote',
   'Backquote',
+  'IntlBackslash',
   'Comma',
   'Period',
   'Slash',
@@ -266,6 +267,8 @@ const punctuation: Readonly<Record<string, string>> = {
   Quote: "'",
   Slash: '/',
   Backslash: '\\',
+  // Without a layout map the ISO key beside left Shift shows its usual European glyph.
+  IntlBackslash: '<',
   BracketLeft: '[',
   BracketRight: ']',
   Semicolon: ';',

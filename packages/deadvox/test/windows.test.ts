@@ -7,7 +7,7 @@ import { litEnoughToRead, reaches } from '@skelly/engine/internal/core/illuminat
 import { LampReachCache } from '@skelly/engine/internal/core/lampReach.ts';
 import { rotatedSize, rotationOf } from '@skelly/engine/internal/core/orientation.ts';
 import { stepBodyHorizontal } from '@skelly/engine/internal/core/physics.js';
-import { furnitureOf } from '@skelly/engine/internal/core/site.ts';
+import { furnitureSpawns, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { furnitureBounds } from '@skelly/engine/internal/core/skySnapshot.ts';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
 import { blowLandsOnPane, strikeWindowPane } from '@skelly/engine/internal/core/windowImpact.ts';
@@ -165,7 +165,11 @@ describe('fitted windows', () => {
         palette: { W: { furniture: 'window_test_low_back', fixed: true } },
         layers: Array.from({ length: 5 }, () => ['WWWW']),
       });
-      const [spawn] = furnitureOf({ seed: 7, registry }, { template, origin: [0, 0, 0], turn: 0 }, [0, 0], []);
+      const [spawn] = furnitureSpawns(
+        { seed: 7, registry },
+        placedFurniture({ template, origin: [0, 0, 0], turn: 0 }),
+        [],
+      );
       expect(spawn).toBeDefined();
       const entities = new BlockEntities(registry);
       const frame = entities.add(spawn!.spec)!;

@@ -19,8 +19,10 @@ export interface LyingTrap {
 }
 
 export interface TrapContacts {
-  /** The player's feet, in blocks. */
+  /** The player's feet, in blocks: where traps spring at all. */
   player: Readonly<Vec3>;
+  /** Whether those feet are on the ground, so a trap can catch them; a seated player's are not. */
+  playerOnFoot: boolean;
   /** Actors' feet, in blocks, in the store's order. */
   actors: Iterable<readonly [EntityId, Readonly<Vec3>]>;
   blockSize: number;
@@ -39,7 +41,12 @@ export interface Sprung {
 /** The cell a body's feet stand in, as the player's drop cell is found. */
 const cellOf = (pos: Readonly<Vec3>): Vec3 => [Math.floor(pos[0]), Math.floor(pos[1] + 0.01), Math.floor(pos[2])];
 
-const sameCell = (a: Readonly<Vec3>, b: Readonly<Vec3>): boolean => a.every((value, axis) => value === b[axis]);
+const sameCell = (a: Readonly<Vec3> | undefined, b: Readonly<Vec3>): boolean =>
+  a?.every((value, axis) => value === b[axis]) ?? false;
+
+/** The cell the player's feet stand in, or none while they are off the ground. */
+const playerFeetCell = ({ player, playerOnFoot }: TrapContacts): Vec3 | undefined =>
+  playerOnFoot ? cellOf(player) : undefined;
 
 export class BearTraps {
   private readonly inventory: Pick<Inventory, 'piles' | 'registry'>;
@@ -95,7 +102,7 @@ export class BearTraps {
         item.trap = undefined;
       }
     }
-    const player = cellOf(contacts.player);
+    const player = playerFeetCell(contacts);
     const actors = [...contacts.actors].map(([id, pos]) => [id, cellOf(pos)] as const);
     const sprung: Sprung[] = [];
     for (const { item, pos, def } of traps) {

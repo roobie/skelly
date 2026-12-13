@@ -7,6 +7,7 @@ import { ACTIVE_ACTOR_RATE, dayPhaseAt, type PlayerSense } from '@skelly/engine/
 import { makeScale, type SolidAt } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -21,6 +22,7 @@ const sense = (): PlayerSense => ({
   lit: false,
   lightSeenFrom: 40,
   eyeHeightMetres: 1.3,
+  chestHeightMetres: FIXTURE_CHEST_METRES,
   stance: 'standing',
 });
 
@@ -290,6 +292,7 @@ const finishedLightFixture = (group: 'lone' | 'calm' | 'riled', seed = 1, blocke
   let ticks = 0;
   const tick = () => {
     ticks += 1;
+    system.tickBackground(1 / ACTIVE_ACTOR_RATE, ticks / ACTIVE_ACTOR_RATE);
     system.tick(1 / ACTIVE_ACTOR_RATE, ticks / ACTIVE_ACTOR_RATE);
     const { mode } = member().agent!;
     if (mode !== previousMode) {

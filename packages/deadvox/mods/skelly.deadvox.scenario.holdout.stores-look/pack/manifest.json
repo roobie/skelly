@@ -1,6 +1,7 @@
 {
   "dependencies": [
     "skelly.basic-recipes",
+    "skelly.bestiary",
     "skelly.body",
     "skelly.building-blocks",
     "skelly.deadvox.actors",
@@ -8,9 +9,13 @@
     "skelly.deadvox.loot",
     "skelly.deadvox.scenario.holdout",
     "skelly.deadvox.site-generation",
+    "skelly.deadvox.small-finds",
+    "skelly.deadvox.work-sites",
     "skelly.electric-power",
     "skelly.electronics",
     "skelly.flame-tools",
+    "skelly.fuel",
+    "skelly.ground-vehicles",
     "skelly.hand-tools",
     "skelly.household-electrical",
     "skelly.light-sources",

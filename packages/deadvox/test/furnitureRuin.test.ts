@@ -27,6 +27,7 @@ const PART = 'ruin_fixture_part';
 const SOURCE = 'ruin_fixture_source';
 const LOAD = 'ruin_fixture_load';
 const LAMP = 'ruin_fixture_lamp';
+const STOCK = 'ruin_fixture_stock';
 const INSTANT = { timeGameMinutes: 0 };
 const box = (id: string, size: Vec3) => ({
   id,
@@ -54,6 +55,11 @@ const { registry, issues } = buildFixtureRegistry([
         box('ruin_fixture_box', [1, 1, 1]),
         box('ruin_fixture_plank', [2, 1, 1]),
         { id: 'ruin_fixture_door', ...DOOR_LEAF },
+        {
+          ...box('ruin_fixture_stockpile', [1, 1, 1]),
+          container: { stockpile: true, maxCount: 20, pockets: [{ layout: 'pile', handlingSimSeconds: 0.5 }] },
+          ruin: { debris: [] },
+        },
         {
           ...box('ruin_fixture_crate', [4, 4, 4]),
           container: {
@@ -117,6 +123,15 @@ const { registry, issues } = buildFixtureRegistry([
         { id: PART, name: 'Fixture part', category: 'material', size: [1, 1], weight: 1 },
         { id: 'ruin_fixture_item', name: 'Fixture item', category: 'material', size: [1, 1], weight: 1 },
         { id: DEBRIS.item, name: 'Fixture debris', category: 'material', size: [1, 1], weight: 1, stack: 2 },
+        {
+          id: STOCK,
+          name: 'Fixture stock',
+          category: 'material',
+          size: [1, 1],
+          weight: 1,
+          stack: 2,
+          stockpileStack: 7,
+        },
         { id: 'ruin_fixture_bulk', name: 'Bulk', category: 'material', size: [PILE_GRID.w, PILE_GRID.h], weight: 1 },
       ],
     },
@@ -263,6 +278,22 @@ it("drops every item a ruined container held, and its content's debris, as piles
   expect(buried(inventory)).toEqual([]);
 });
 
+it("lays a ruined stockpile's stacks at their carried size, conserving the count and keeping the source's identity", () => {
+  const inventory = new Inventory(registry);
+  const target = piece(inventory, 'ruin_fixture_stockpile', [0, FLOOR, 0]);
+  const stock = inventory.factory.create(registry, STOCK, 7, { stockpile: true });
+  expect(inventory.add(stock, { kind: 'furniture', entity: target, pocket: 0 })).toBe(true);
+  expect(ruinBlows(inventory, target).at(-1)).toBe('ruined');
+
+  expect(ruinFurniture(mover(inventory), target)).toEqual([target]);
+
+  const stacks = piled(inventory).filter(({ item }) => item.type === STOCK);
+  expect(stacks.reduce((sum, { item }) => sum + item.count, 0)).toBe(7);
+  expect(stacks.every(({ item }) => item.count <= 2)).toBe(true);
+  expect(stacks.map(({ item }) => item.uid)).toContain(stock.uid);
+  expect(() => Inventory.restoreState(registry, structuredClone(inventory.snapshotState()))).not.toThrow();
+});
+
 it('lets what rested on a ruined piece fall, destroys what cannot come down clear, and leaves nothing floating', () => {
   const inventory = new Inventory(registry);
   const struck = piece(inventory, 'ruin_fixture_box', [0, FLOOR, 0], 1);
@@ -403,9 +434,10 @@ it('keeps a ruined housing whose drops have no room standing and failed, its slo
   const housing: PlacedPowerDevice = {
     type: HOUSING,
     pos,
+    grid: 'fixture',
     entitySpec: { type: HOUSING, pos, size: [1, 1, 1], facing: 'n' },
   };
-  const load: PlacedPowerDevice = { type: LOAD, pos: [2, FLOOR, 2] };
+  const load: PlacedPowerDevice = { type: LOAD, pos: [2, FLOOR, 2], grid: 'fixture' };
   const runtime = createRuntime(undefined, false, undefined, {
     registry,
     spawn: [0, FLOOR, 0],

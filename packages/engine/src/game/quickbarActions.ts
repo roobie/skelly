@@ -11,6 +11,7 @@ interface Dependencies {
   queue: HandlingQueue;
   feet: () => Vec3;
   survival: Survival;
+  activateHeld: (item: Item) => string | undefined;
   notice: (text: string) => void;
 }
 
@@ -39,7 +40,8 @@ export class QuickbarActions {
       notice(actionText(inventory.registry).common.busy);
       return;
     }
-    const reason = survival.useFromQuickbar(item);
+    const reason =
+      inventory.locate(item)?.kind === 'hand' ? this.dependencies.activateHeld(item) : survival.useFromQuickbar(item);
     if (reason) {
       notice(reason);
     }

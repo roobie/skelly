@@ -1,4 +1,4 @@
-import { type Motion, type MotionStage, posePoint } from '@skelly/motion/motion';
+import { type Motion, type MotionStage, posePoint, sweptDegrees } from '@skelly/motion/motion';
 import type { ModelBox } from '@skelly/thing-core/schema';
 
 /** A point in metres, read-only as thing-core poses it. */
@@ -17,7 +17,7 @@ export const boundsOf = (points: readonly Vec3[]): ModelBox => ({
 });
 
 /**
- * A rigid move: `rotation` (row-major 3×3) then `translation`. Every motion stage is a hinge or a slide, so any pose of
+ * A rigid move: `rotation` (row-major 3×3) then `translation`. Every motion stage turns or slides, so any pose of
  * a part, and a pose carried on another's, is one of these; renderers and later collision apply it as a whole.
  */
 export interface RigidPose {
@@ -169,7 +169,10 @@ export const carriedWith = (
   return carried;
 };
 
-/** How far one stage carries a point from rest to its stop: a slide its travel, a hinge the arc about its axis. */
+/**
+ * How far one stage carries a point from rest to its stop: a slide its travel, a hinge or a turn the arc it sweeps
+ * about its axis.
+ */
 const stageTravel = (stage: MotionStage, [x, y, z]: Vec3): number => {
   if (stage.kind === 'slide') {
     return stage.travel;
@@ -183,7 +186,7 @@ const stageTravel = (stage: MotionStage, [x, y, z]: Vec3): number => {
     axis[0]! * offset[1]! - axis[1]! * offset[0]!,
   ];
   const radius = Math.hypot(...across) / Math.hypot(...axis);
-  return (Math.abs(stage.angle) * Math.PI * radius) / 180;
+  return (sweptDegrees(stage) * Math.PI * radius) / 180;
 };
 
 /**

@@ -5,6 +5,7 @@ import { bindReach, Survival } from '@skelly/engine/sim';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
 const registry = baseRegistry();
@@ -13,7 +14,13 @@ const setup = () => {
   const sim = new Simulation({ seed: 1 });
   const inventory = new Inventory(registry);
   const queue = new HandlingQueue(inventory);
-  const player = { inventory, position: [0, 0, 0] as [number, number, number], blockSize: 1, clock: BASE_CLOCK };
+  const player = {
+    inventory,
+    position: [0, 0, 0] as [number, number, number],
+    blockSize: 1,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    clock: BASE_CLOCK,
+  };
   const survival = new Survival(sim, inventory, queue, {
     reach: bindReach(player),
     feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),

@@ -148,6 +148,16 @@ export const playerPockets = (
     })),
   );
 
+/** Where an item taken back onto the player goes: the first pocket with room, else a hand, dominant first. */
+export const takeBackTarget = (
+  inv: Pick<Inventory, 'carried' | 'registry' | 'name' | 'planAdd' | 'character'>,
+  item: Item,
+) =>
+  [
+    ...playerPockets(inv).map(({ owner, pocket }): Target => ({ kind: 'pocket', owner, pocket })),
+    ...[dominantSide(inv.character), offSide(inv.character)].map((side): Target => ({ kind: 'hand', side })),
+  ].find((target) => inv.planAdd(item, target).ok);
+
 type DropInventory = Pick<Inventory, 'locate' | 'planAdd' | 'plan' | 'landing' | 'registry'>;
 
 /** The first spot with room on the ground below it, else the first with ground; undefined with no ground at all. */
@@ -220,9 +230,10 @@ export const bestPocket = (
   item: Item,
 ): MoveOption | undefined => quickestPockets(inv, item)[0];
 
-/** Queues an ordinary ground pickup into the quickest player pocket that can carry it. */
+/** Queues an ordinary pickup of a loose or placed item into the quickest player pocket that can carry it. */
 export const pocketGroundItem = (inv: Inventory, queue: HandlingQueue, item: Item): string | undefined => {
-  if (inv.locate(item)?.kind !== 'pile') {
+  const from = inv.locate(item)?.kind;
+  if (from !== 'pile' && from !== 'face') {
     return coreMessage(inv.registry, 'gone');
   }
   const carrySlot = claimed(inv.registry.wearSlots, 'preferredCarry')?.id;
@@ -515,7 +526,7 @@ const vesselOrLightOption = (item: Item, view: ReachSnapshot): UseOption => {
   }
   return def.vessel?.pour
     ? otherHandPour(item, view)
-    : refuseUse(inv, coreMessage(inv.registry, 'cantUse', { item: def.name.toLowerCase() }));
+    : refuseUse(inv, coreMessage(inv.registry, 'noActivation', { item: def.name.toLowerCase() }));
 };
 
 /** Eligibility only: effects remain in the domain command owner. */

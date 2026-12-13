@@ -1,6 +1,6 @@
 import { buildRegistry } from '@skelly/engine/content';
 import type { TemplateDef } from '@skelly/engine/internal/core/content.ts';
-import { furnitureOf } from '@skelly/engine/internal/core/site.ts';
+import { furnitureSpawns, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
 import { BlockEntities, rotationOf } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
@@ -40,10 +40,9 @@ describe('posed furniture', () => {
     expect(issues).toEqual([]);
 
     const compiled = compileTemplate(fixtureRegistry, template);
-    const [spawn] = furnitureOf(
+    const [spawn] = furnitureSpawns(
       { registry: fixtureRegistry, seed: 13 },
-      { template: compiled, origin: [0, 0, 0], turn: 1 },
-      [0, 0],
+      placedFurniture({ template: compiled, origin: [0, 0, 0], turn: 1 }),
       [],
     );
     const entity = new BlockEntities(fixtureRegistry).add(spawn!.spec)!;

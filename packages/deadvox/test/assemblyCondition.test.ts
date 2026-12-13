@@ -4,7 +4,7 @@ import { BlockEntities } from '@skelly/engine/internal/core/blockEntities.ts';
 import { conditionAt, templateCondition } from '@skelly/engine/internal/core/conditionDistribution.ts';
 import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
 import { SimulationTerrain } from '@skelly/engine/internal/core/simulationTerrain.ts';
-import { furnitureOf } from '@skelly/engine/internal/core/site.ts';
+import { furnitureSpawns, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { templateDamageSource } from '@skelly/engine/internal/core/templateDamage.ts';
 import { cellsOf, compileAssembly, placedCell, type Turn } from '@skelly/engine/internal/core/templates.ts';
 import { terrainPlacements } from '@skelly/engine/internal/core/terrainPlan.ts';
@@ -227,7 +227,7 @@ describe('assembly condition', () => {
       expect(policy).toBeDefined();
       for (const turn of [0, 1, 2, 3] as const) {
         const placement = { template, origin: [3, 2, 3] as Vec3, turn };
-        const spawns = furnitureOf({ seed: 17, registry }, placement, [0, 0], []);
+        const spawns = furnitureSpawns({ seed: 17, registry }, placedFurniture(placement), []);
         expect(spawns.length).toBeGreaterThan(0);
         const entities = new BlockEntities(registry);
         for (const spawn of spawns) {

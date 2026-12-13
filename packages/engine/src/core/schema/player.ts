@@ -18,7 +18,6 @@ export const LoweredStanceSchema = strictObject({
 
 const PlayerStanceTuningSchema = strictObject({
   speedMetresPerSimSecond: SimRate,
-  eyeDropMetres: Positive,
   bodyHeightMetres: Positive,
 });
 
@@ -32,6 +31,11 @@ export const PlayerSchema = strictObject({
   /** What the player weighs before anything carried; a piece that bears a limited load bears this and the carried weight. */
   bodyMassKg: Positive,
   eye: Positive,
+  /**
+   * The chest as a fraction of the eye the figure holds settled in a stance: a fraction keeps the chest under the eye
+   * whatever the pose, and taking it from the settled pose keeps look, lean and sights from moving it.
+   */
+  chestEyeFraction: Fraction,
   walk: SimRate,
   jog: SimRate,
   sprint: SimRate,
@@ -52,7 +56,10 @@ export const PlayerSchema = strictObject({
     ...effectFeeds('movement.speed'),
   }),
   jumpEffects: optional(
-    strictObject({ ...effectFeeds('movement.jumpSpeed'), maximumMetresPerSimSecond: optional(NonNegativeSimRate) }),
+    strictObject({
+      ...effectFeeds('movement.jumpSpeed'),
+      maximumMetresPerSimSecond: optional(NonNegativeSimRate),
+    }),
   ),
   lean: strictObject({
     offsetMetres: NonNegative,
@@ -71,7 +78,12 @@ export const PlayerSchema = strictObject({
   crouch: PlayerStanceTuningSchema,
   prone: PlayerStanceTuningSchema,
   load: pipe(
-    strictObject({ light: NonNegative, heavy: Positive, slowest: Fraction, handlingScale: Fraction }),
+    strictObject({
+      light: NonNegative,
+      heavy: Positive,
+      slowest: Fraction,
+      handlingScale: Fraction,
+    }),
     check(({ light, heavy }) => heavy > light, 'heavy load must exceed light load'),
   ),
   aim: strictObject({

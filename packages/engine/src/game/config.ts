@@ -218,24 +218,20 @@ const debugStartOf = ({ debug, at }: DeveloperState): DebugStart | undefined => 
 export const savingEnabledFromUrl = (hash: DeveloperState): boolean => hash.debug !== true || hash.save === true;
 
 /**
- * The site map page's `site` parameter, which the game page does not read. Authored scene names require admitted
- * rows; only generated-site selectors bypass that lookup.
+ * Whether the review map may show `site`: an admitted layout or scenario, or a generated site, the weathering test
+ * only in a debug run. Authored names need admitted rows, so a refused pack's site is unknown.
  */
-export const siteFromUrl = (
-  params: URLSearchParams,
-  fallback: SiteName,
+export const isReviewSite = (
+  site: SiteName,
   registry: Pick<Registry, 'layouts' | 'scenarios'>,
   debug = false,
-): Pick<GameConfig, 'site'> => {
-  const requested = params.get('site');
-  return {
-    site:
-      (requested !== null && GENERATED_SITES.has(requested) && (debug || requested !== 'weatheringTest')) ||
-      (requested !== null && (registry.layouts.has(requested) || registry.scenarios.has(requested)))
-        ? requested
-        : fallback,
-  };
-};
+): boolean =>
+  (GENERATED_SITES.has(site) && (debug || site !== 'weatheringTest')) ||
+  registry.layouts.has(site) ||
+  registry.scenarios.has(site);
+
+/** A fresh run's seed when neither the link nor the start names one. */
+export const randomSeed = (): number => crypto.getRandomValues(new Int32Array(1))[0]!;
 
 /** The site's authored weathering profile, or the default, with the debug tuning the hash carries. */
 export const applyWeatheringConfig = (
@@ -276,8 +272,7 @@ export const startConfigFromUrl = (
     return selectedStart;
   }
   const config = configForStart({
-    seed:
-      hash.seed === undefined ? (selectedStart.seed ?? crypto.getRandomValues(new Int32Array(1))[0]!) : hash.seed | 0,
+    seed: hash.seed === undefined ? (selectedStart.seed ?? randomSeed()) : hash.seed | 0,
     radiusM: validHashRadius(hash) ?? selectedStart.viewRadiusM ?? defaultViewRadiusM(content),
     content,
     selectedStart,

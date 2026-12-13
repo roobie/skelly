@@ -210,7 +210,7 @@ import { visibleGridName } from '/@stage/@skelly/engine/internal/core/inventoryG
 import { productContent } from '/src/product/content.ts';
 const BUNDLED_CONTENT = productContent.buildBundledContent();
 import { requireDayCycle } from '/@stage/@skelly/engine/internal/core/content.ts';
-import { bindReach } from '/@stage/@skelly/engine/internal/core/reach.ts';
+import { bindReach, standingChestMetres } from '/@stage/@skelly/engine/internal/core/reach.ts';
 import { InventoryScreen } from '/@stage/@skelly/presentation/internal/ui/inventoryScreen.ts';
 import { inputBindings } from '/src/product/input.ts';
 import { mountMenuPointer } from '/@stage/@skelly/presentation/internal/ui/menuPointer.ts';
@@ -238,7 +238,6 @@ const body = new Body({
   knockoutSimSeconds: 1,
   resources: { exertion: 'fixture_exertion' },
   exertion: { sprintPerSimSecond: 5, windedBelow: 10 },
-  proneEyeHeightMetres: 0.2,
   shockPerDamage: { blunt: 2, cut: 0, pierce: 0, acid: 0 },
   outerWearMultiplier: { blunt: 1, cut: 1, pierce: 1, acid: 1 },
   treatmentSimSeconds: 1,
@@ -301,7 +300,7 @@ let capToken;
 const queue = new HandlingQueue(inventory);
 const screen = new InventoryScreen(document.querySelector('#inventory'), inventory, () => queue, {
   bindings: inputBindings,
-  reach: bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: { ratio: requireDayCycle(BUNDLED_CONTENT.registry).clockRatio, start: 0 } }),
+  reach: bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, chestHeightMetres: standingChestMetres(BUNDLED_CONTENT.registry), clock: { ratio: requireDayCycle(BUNDLED_CONTENT.registry).clockRatio, start: 0 } }),
   feet: () => [0, 0, 0], nearby: () => [...inventory.piles.values()], distance: () => 0,
   containers: () => [...inventory.entities.all], entityDistance: () => 0, vehicleDistance: () => 0, dispatch: (payload) => { dispatches.push(payload); }, searching: () => false,
   notice: () => {}, describe: () => Array.from({ length: 40 }, (_, i) => 'Detail line ' + i), workOptions: () => [],
@@ -2784,6 +2783,18 @@ try {
     await page.evaluate(() => globalThis.chargerFlow.advance(3));
     assert.equal(await page.evaluate(() => globalThis.chargerFlow.inspect().jobs), 0);
     await chargerButton('charger.start').click();
+    const applianceSwitch = page.locator('[data-power-control] button');
+    await applianceSwitch.click();
+    const switchedOff = await page.evaluate(() => globalThis.chargerFlow.inspect());
+    assert.equal(switchedOff.enabled, false, 'the opened appliance offers its own switch');
+    assert.equal(switchedOff.supply, 'off', 'switching off removes supply');
+    assert.equal(switchedOff.active, true, 'switching off preserves the charging job');
+    await applianceSwitch.click();
+    assert.equal(
+      await page.evaluate(() => globalThis.chargerFlow.inspect().enabled),
+      true,
+      'the switch refreshes without advancing simulation time',
+    );
     const started = await page.evaluate(() => {
       const flow = globalThis.chargerFlow;
       flow.advance(0.5);

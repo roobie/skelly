@@ -26,6 +26,7 @@ import { BlockEntities, createTerrainEvaluator, type TerrainPlan, type Vec3, Wor
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { fixtureTier, Simulation } from './simulationFixture.ts';
 import {
   blockId,
@@ -678,7 +679,13 @@ const craftFixture = (recipeId: string, content: Registry = registry) => {
   const inventory = new Inventory(content, undefined, undefined, character);
   const sim = new Simulation({ seed: 1 });
   const position: Vec3 = [0, 0, 0];
-  const reach = bindReach({ inventory, position, blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position,
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   sim.actions.craft = craftActionHooks(inventory, character, reach, {
     feet: () => position,
     calendar: () => sim.calendar,

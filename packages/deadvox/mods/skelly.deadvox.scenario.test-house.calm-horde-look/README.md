@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you're reviewing calm horde movement, vocals, or unwanted obstacle bashing by eye
+  - you stage or review calm horde movement, vocals, or unwanted obstacle bashing by eye
   - you're reviewing a wave's arrival hold at the player's wall
 ---
 
@@ -12,7 +12,7 @@ The link starts the rolling capture so no manual recording setup is needed.
 The fixture exists so the observer can watch individual movement beside a wall
 without riling the horde. Its sensory override is review-only; see `actors.jsonnet`.
 The start uses the shared fixture kit so skill setup cannot distract from the check;
-see `tools/jsonnet/lib/start-kit.libsonnet`, `fixture`.
+see `tools/content/lib/start-kit.ts`, `fixture`.
 
 Watch for independent strolls, pauses and look-arounds, rather than a formation
 sliding together or flickering between walking and rest. Calm members touching

@@ -14,6 +14,7 @@ import { stackActorFigureFiles, withFixtureFigures } from './baseContentFiles.ts
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry as buildRegistry, FIXTURE_BLOW_SOUND, fixtureSounds } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -32,6 +33,7 @@ const sense = (pos: Vec3, facing: Vec3): PlayerSense => ({
   lit: true,
   lightSeenFrom: 40,
   eyeHeightMetres: 1.3,
+  chestHeightMetres: FIXTURE_CHEST_METRES,
 });
 
 const makeWorld = (player: PlayerSense, isSolid = FLOOR) => {

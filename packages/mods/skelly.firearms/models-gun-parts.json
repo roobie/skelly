@@ -761,7 +761,7 @@
       },
       "parts": {
         "handguard_pipe": {
-          "centreOfMass": [0.00015466015466015471, -0.027807081807081795, -0.012109890109890107],
+          "centreOfMass": [0.00015695993391160682, -0.027714993804213123, -0.010237918215613383],
           "item": "handguard_pipe",
           "massKg": 0.40000000000000002,
           "node": "handguard_pipe:handguard"
@@ -785,7 +785,7 @@
       },
       "parts": {
         "handguard_sporter": {
-          "centreOfMass": [-0.00014230769230769172, -0.025650769230769224, 0.0019046153846153811],
+          "centreOfMass": [-0.00014447481452557534, -0.025548613822725486, 0.0040351425224521677],
           "item": "handguard_sporter",
           "massKg": 0.34999999999999998,
           "node": "handguard_sporter:handguard"
@@ -857,7 +857,7 @@
       },
       "parts": {
         "ar15_lower": {
-          "centreOfMass": [1.0264661199512325e-20, -0.039615402356761358, -0.12780650782204847],
+          "centreOfMass": [1.0271606136989698e-20, -0.039625870881444043, -0.12792361978872649],
           "item": "ar15_lower",
           "massKg": 0.35599999999999998,
           "node": "ar15_lower:lower"
@@ -905,7 +905,7 @@
       },
       "parts": {
         "lower_pipe": {
-          "centreOfMass": [0, 0.0012139737991266372, -0.10554585152838433],
+          "centreOfMass": [0, 0.0012711111111111109, -0.10496888888888893],
           "item": "lower_pipe",
           "massKg": 0.12,
           "node": "lower_pipe:lower"
@@ -953,7 +953,7 @@
       },
       "parts": {
         "lower_sporter": {
-          "centreOfMass": [0, 0.0012139737991266372, -0.10554585152838433],
+          "centreOfMass": [0, 0.0012711111111111109, -0.10496888888888893],
           "item": "lower_sporter",
           "massKg": 0.17999999999999999,
           "node": "lower_sporter:lower"
@@ -1121,7 +1121,7 @@
       },
       "parts": {
         "receiver_pump": {
-          "centreOfMass": [0.00054398563734290792, -0.012795332136445237, -0.077140035906642701],
+          "centreOfMass": [0.00054594594594594543, -0.012841441441441434, -0.076920720720720689],
           "item": "receiver_pump",
           "massKg": 0.90000000000000002,
           "node": "receiver_pump:receiver"

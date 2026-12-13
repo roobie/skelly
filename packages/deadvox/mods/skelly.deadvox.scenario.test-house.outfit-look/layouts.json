@@ -5,17 +5,19 @@
         {
           "outfitMix": "fixture_outfit_empty",
           "position": [-11, 21, 15],
-          "type": "shambler"
+          "type": "outfit_look_shambler"
         },
         {
-          "outfitMix": "fixture_outfit_medical",
-          "position": [-8, 21, 15],
-          "type": "shambler"
+          "position": [-14, 21, 15],
+          "type": "outfit_look_shambler"
         },
         {
-          "outfitMix": "fixture_outfit_tools",
           "position": [-5, 21, 15],
-          "type": "shambler"
+          "type": "outfit_look_shambler"
+        },
+        {
+          "position": [-2, 21, 15],
+          "type": "outfit_look_shambler"
         }
       ],
       "attemptPolicy": {
@@ -51,16 +53,19 @@
       },
       "buildings": [
         {
+          "grid": "test_house",
           "position": [4, 20.5, -4.5],
           "rotation": 0,
           "template": "test_house_home"
         },
         {
+          "grid": "test_house",
           "position": [-5, 20.5, -7],
           "rotation": 0,
           "template": "test_house_shed"
         },
         {
+          "grid": "test_house",
           "position": [-22, 20.5, -12],
           "rotation": 0,
           "template": "test_house_garage"
@@ -101,6 +106,7 @@
           "template": "test_house_loose_wardrobe"
         },
         {
+          "grid": "test_house",
           "position": [-12.5, 20.5, -3],
           "rotation": 0,
           "template": "test_house_showroom"
@@ -109,10 +115,23 @@
           "position": [0, 20.5, -11.5],
           "rotation": 0,
           "template": "test_house_reading_booth"
+        },
+        {
+          "outfitMix": "fixture_outfit_tools",
+          "position": [-17, 20.5, 15],
+          "rotation": 0,
+          "template": "test_house_path"
         }
       ],
       "demo": true,
       "ground": 20.5,
+      "hordes": [
+        {
+          "id": "outfit",
+          "members": [3, 3],
+          "position": [2, 21, 15]
+        }
+      ],
       "id": "testHouseOutfitLook",
       "lootContext": {
         "tier": "Tier1",
@@ -120,12 +139,29 @@
       },
       "player": {
         "bearing": 180,
-        "position": [-8, 21, 11]
+        "position": [-6, 21, 6]
+      },
+      "population": {
+        "areas": [
+          {
+            "bottom": 20,
+            "bounds": {
+              "x0": -6,
+              "x1": -4,
+              "z0": 14,
+              "z1": 16
+            },
+            "outfitMix": "fixture_outfit_area",
+            "top": 22
+          }
+        ],
+        "defaultOutfitMix": "fixture_outfit_medical"
       },
       "showroom": {
         "capacity": 3,
         "facing": "s",
         "focusDistance": 1,
+        "grid": "test_house",
         "row": [-12, 21.5, -1],
         "slots": [],
         "spacing": 1
@@ -186,6 +222,12 @@
           "facing": "e",
           "placementKey": "testHouse.parked-hatchback",
           "position": [-19, 21, -7]
+        },
+        {
+          "blueprint": "military_cargo_truck_bogie",
+          "facing": "n",
+          "placementKey": "testHouse.bogie-truck",
+          "position": [-30, 21, 5]
         }
       ],
       "water": [

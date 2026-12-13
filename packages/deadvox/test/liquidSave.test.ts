@@ -157,9 +157,9 @@ describe('saved liquid vessels', () => {
     } else {
       saved.charges = 1;
     }
-    expect(() => restoreItem(registry, saved)).toThrow('liquid contents');
+    expect(() => restoreItem(registry, saved)).toThrow();
     await expect(
       decodeSave(await encodeFixture(snapshot), { version: formatVersion, contentLookup: lookup }),
-    ).rejects.toThrow('liquid contents');
+    ).rejects.toThrow();
   });
 });

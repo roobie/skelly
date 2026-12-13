@@ -12,6 +12,7 @@ import { baseRegistry as loadBaseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { FIXTURE_MATERIAL, fixtureBreach } from './economyFixtures.ts';
 import { firearmCertifying } from './firearmAttachmentFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 type Pair = NonNullable<GunModelDef['compatibilityPairs']>[number];
 type Choice = Pair[number];
@@ -104,6 +105,7 @@ const makeCandidateFixture = (attachmentCount: number, includeOutOfReach = false
   }
   let playerPosition: [number, number, number] = [0, 0, 0];
   bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     inventory: fixture.inventory,
     get position() {
       return playerPosition;

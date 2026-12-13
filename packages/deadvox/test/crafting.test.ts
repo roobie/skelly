@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 const registry = baseRegistry();
 // biome-ignore lint/style/noProcessEnv: timings print only under the bench script.
@@ -116,7 +117,13 @@ const stock = (
     }
     return item;
   });
-  const live = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK })();
+  const live = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0, 0, 0],
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  })();
   const snapshot: ReachSnapshot = {
     ...live,
     entries: live.entries.map((entry) => ({
@@ -134,6 +141,7 @@ describe('pure craft planner', () => {
     const near = stock([{ type: 'rag' }], definitions);
     near.inventory.entities.add({ type: 'fixture_bench', pos: [3, 0, 0], size: [1, 3, 1], facing: 'n' });
     const nearReach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
       inventory: near.inventory,
       position: [0, 0, 0],
       blockSize: 0.5,
@@ -143,7 +151,13 @@ describe('pure craft planner', () => {
 
     const far = stock([{ type: 'rag' }], definitions);
     far.inventory.entities.add({ type: 'fixture_bench', pos: [5, 0, 0], size: [1, 3, 1], facing: 'n' });
-    const farReach = bindReach({ inventory: far.inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK })();
+    const farReach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory: far.inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
     expect(planCraft(recipeWithStation, farReach, character)).toMatchObject({
       missing: { workstation: 'fixture_station' },
     });
@@ -157,7 +171,13 @@ describe('pure craft planner', () => {
     };
     const staged = stock([{ type: 'rag' }], definitions);
     staged.inventory.entities.add({ type: 'fixture_bench', pos: [3, 0, 0], size: [1, 3, 1], facing: 'n' });
-    const reach = bindReach({ inventory: staged.inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK })();
+    const reach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory: staged.inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
     const result = planCraft(recipeWithStation, reach, character);
     expect(result).toMatchObject({ plan: { tools: [] } });
   });
@@ -167,7 +187,13 @@ describe('pure craft planner', () => {
     const recipeWithStation = { ...recipe([[{ item: 'rag', count: 1 }]]), workstation: 'fixture_station' };
     const staged = stock([{ type: 'rag' }], definitions);
     staged.inventory.entities.add({ type: 'fixture_bench', pos: [3, 0, 0], size: [1, 3, 1], facing: 'n' });
-    const reach = bindReach({ inventory: staged.inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK })();
+    const reach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory: staged.inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
     const result = planCraft(recipeWithStation, reach, character);
     expect('plan' in result && result.plan.work).toBe(recipeWithStation.timeGameMinutes * (1 - workFactorBonus));
   });
@@ -291,7 +317,13 @@ describe('pure craft planner', () => {
         }),
       ).toBe(true);
     }
-    const snapshot = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK })();
+    const snapshot = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
     const before = inventory.snapshotState();
     const counted = (qualities: RecipeDef['qualities'], classes = 1) => {
       let reads = 0;
@@ -445,7 +477,13 @@ describe('pure craft planner', () => {
     const bag = inventory.create('school_backpack');
     expect(inventory.add(bag, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
     expect(inventory.add(inventory.create('rag'), { kind: 'pocket', owner: bag, pocket: 0 })).toBe(true);
-    const snapshot = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK })();
+    const snapshot = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
     expect(planCraft(recipe([[{ item: 'school_backpack', count: 1 }]]), snapshot, character)).toMatchObject({
       missing: { components: [{ alternatives: [{ item: 'school_backpack', needed: 1, available: 0 }] }] },
     });
@@ -514,7 +552,13 @@ describe('pure craft planner', () => {
         inventory.entities.add({ type: station.id, pos: [0, 0, stationZ], size: station.size, facing: 'n' }),
       ).toBeDefined();
     }
-    const snapshot = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK })();
+    const snapshot = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
     expect(snapshot.entries).toHaveLength(entries.length + 1);
     const actor = new Character(benchmarkRegistry);
     actor.learnRecipes([...benchmarkRegistry.recipes.keys()]); // Isolate planning cost from reachable knowledge admission.

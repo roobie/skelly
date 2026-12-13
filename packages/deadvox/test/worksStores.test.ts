@@ -21,7 +21,9 @@ if (restoration.kind !== 'composedSite') {
 }
 // The one briefed assembly the restoration fixture places is the stores answer.
 const stores = restoration.asks
-  .map(({ template }) => (template === undefined ? undefined : registry.mapAssemblies.get(template)))
+  .map((ask) =>
+    ask.kind === 'place' && ask.template !== undefined ? registry.mapAssemblies.get(ask.template) : undefined,
+  )
   .find((assembly) => assembly?.brief !== undefined)!;
 const unreachableStorage = /breaks the services rule .*no piece serving "storage" stands beside a walk/;
 

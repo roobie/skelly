@@ -9,6 +9,7 @@ import { productModIntake } from '../src/product/mods.ts';
 import { startupContent } from './baseRegistry.ts';
 import { reuseBundledBuilds, withReusedBuilds } from './bundledContentReuse.ts';
 import { fixturePack, folderChain } from './fixtures/folderPacks.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { capture, contentLookup, createRuntime, formatWorldOptions } from './snapshotTestSupport.ts';
 
 const base = productContent.buildBundledContent().registry;
@@ -157,6 +158,7 @@ describe('beginner mode light spotting', () => {
           lit: true,
           lightSeenFrom: 40,
           eyeHeightMetres: 1.3,
+          chestHeightMetres: FIXTURE_CHEST_METRES,
           sunlit: false,
         },
         dayPhase: 'night',

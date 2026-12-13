@@ -1,0 +1,52 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "authoredMarkers": false,
+      "bounds": {
+        "x0": -16,
+        "x1": 56,
+        "z0": -16,
+        "z1": 24
+      },
+      "buildings": [
+        {
+          "position": [-5, 21, 0],
+          "rotation": 0,
+          "style": "village_shop_render",
+          "template": "village_shop"
+        },
+        {
+          "position": [10, 21, 0],
+          "rotation": 0,
+          "template": "construction_building_site"
+        },
+        {
+          "position": [31, 21, 0],
+          "rotation": 0,
+          "template": "industry_scrap_yard"
+        }
+      ],
+      "demo": true,
+      "ground": 21,
+      "id": "entranceSignsLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 180,
+        "position": [0, 21.5, -5]
+      },
+      "terrain": [],
+      "tracks": [
+        {
+          "points": [[-12, -5], [52, -5]],
+          "surface": "asphalt",
+          "width": 6
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}

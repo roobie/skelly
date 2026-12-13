@@ -156,9 +156,13 @@ export const rampReadFrom = (neighbourhood: Neighbourhood, blocks: RampRead['blo
   };
 };
 
-/** Each block's solidity and ramp length by runtime id, for `rampReadFrom`. */
+/** Each block's solidity, ramp length and whose slopes it takes, by runtime id, for `rampReadFrom`. */
 export const blockRamps = (registry: Registry): RampRead['blocks'] =>
-  registry.blocks.map(({ solid, rampLength }) => ({ solid, ...(rampLength === undefined ? {} : { rampLength }) }));
+  registry.blocks.map(({ solid, rampLength, slopesFrom }) => ({
+    solid,
+    ...(rampLength === undefined ? {} : { rampLength }),
+    ...(slopesFrom === undefined ? {} : { slopesFrom }),
+  }));
 
 /** `paddedFrom` read straight from the world. */
 export const extractPadded = (world: World, coords: Vec3, bottomCy = Number.NEGATIVE_INFINITY): Uint16Array =>

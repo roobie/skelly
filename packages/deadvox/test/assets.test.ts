@@ -92,12 +92,13 @@ describe('asset manifest', () => {
 describe('asset files', () => {
   const { manifest } = check(source());
 
-  it('requires credits for runtime assets but not the manifest or Jsonnet authoring inputs', () => {
+  it('requires credits for runtime assets but not the manifest or its Jsonnet and TypeScript authoring inputs', () => {
     expect(
       assetFileIssues('m', manifest, [
         'assets/manifest.json',
         'assets/manifest.jsonnet',
         'assets/manifest.libsonnet',
+        'assets/manifest.content.ts',
         'assets/models/flashlight.glb',
       ]),
     ).toEqual([]);

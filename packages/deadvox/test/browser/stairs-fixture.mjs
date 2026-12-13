@@ -1,7 +1,7 @@
 // The stairs scene fixtures. The camo and lighting stages share theirs with the main first-mesh reference, so every
-// run that compares their evidence lands on the same authored geometry. The main reference boots main's code
-// over branch content, so its fixture reaches the branch-owned site stamper and scenario templates, not any
-// overlay; see `test/browser/sky-main-arrival.mjs`, `measureMainFirstMesh`.
+// run that compares their evidence lands on the same authored geometry. The main reference runs the base revision
+// whole, so its rewrites apply to the base's own site stamper and scenario templates, and an anchor the base lacks
+// fails it; see `test/browser/sky-main-arrival.mjs`, `measureMainFirstMesh`.
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: imperative browser contract assertions.
 import assert from 'node:assert/strict';
 

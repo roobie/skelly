@@ -30,8 +30,37 @@
       button[aria-pressed="true"] { border-color: #76613b; color: #46371d; background: #eadcb9; }
       #point { min-height: 76px; padding: 9px; background: #e2e5dc; border-left: 3px solid #7a825f; font-size: 12px; line-height: 1.5; }
       #point a { color: #285844; font-weight: 650; }
+      #legend { margin: 6px 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.6; }
+      #legend .swatch { display: inline-block; width: 12px; height: 12px; margin-right: 7px; vertical-align: -1px; border: 1px solid #252d2b; }
+      #destinations h3 { margin: 10px 0 3px; font-size: 12px; }
+      #destinations h4 { margin: 6px 0 2px; color: #586358; font-size: 11px; font-weight: 600; }
+      #destinations .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 1px solid #252d2b; }
+      #destinations .destination { display: block; width: 100%; margin: 2px 0; padding: 4px 7px; text-align: left; }
+      #destinations .not-placed { border-left: 3px solid #c62828; }
+      #destinations .not-placed.refused { color: #8e1c1c; font-weight: 600; }
+      #layers label { display: block; margin-top: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+      #layers .layer-legend { margin: 2px 0 0 22px; padding: 0; list-style: none; font-size: 11px; line-height: 1.5; color: #4b564d; }
+      #layers .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 1px solid #252d2b; }
+      #card { position: absolute; z-index: 2; max-width: 300px; padding: 7px 9px; color: #f7f3e9; background: #17201de8; border-radius: 3px; font-size: 12px; line-height: 1.45; pointer-events: none; }
       #error { position: fixed; z-index: 3; left: 12px; bottom: 12px; max-width: 80%; color: #8b1720; background: #fff5ee; padding: 8px 10px; font-weight: 700; }
       #close { display: none; }
+      #sweep-form input { width: 6em; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; }
+      #sweep-drawer { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; max-height: 45%; display: flex; flex-direction: column; background: #f4f1e7f2; border-top: 1px solid #87948b; font-size: 12px; }
+      #sweep-drawer[hidden] { display: none; }
+      #sweep-drawer summary { padding: 6px 10px; font-weight: 700; cursor: pointer; }
+      #sweep-drawer .sweep-scroll { overflow: auto; padding: 0 10px 8px; }
+      #sweep-table { border-collapse: collapse; white-space: nowrap; }
+      #sweep-table th, #sweep-table td { padding: 2px 7px; text-align: right; border-bottom: 1px solid #d4d8ce; }
+      #sweep-table tr > th:first-child { text-align: left; }
+      #sweep-table td.empty { color: #a0302c; font-weight: 650; }
+      #sweep-table tr.outliers td { text-align: left; white-space: normal; background: #ebe7da; }
+      #sweep-table a { margin-right: 4px; color: #285844; }
+      #sweep-table a.shown { font-weight: 800; text-decoration: none; outline: 1px solid #285844; }
+      #sweep-table .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 1px solid #252d2b; }
+      #sweep-table button { padding: 1px 6px; }
+      #seed-form input { width: 9em; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; }
+      #site { width: 100%; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; background: #fbfbf6; }
+      body.map-overlay #world { display: none; }
       body.map-overlay { overflow: hidden; }
       body.map-overlay header { display: none; }
       body.map-overlay #workspace { height: 100%; grid-template-columns: minmax(0, 1fr) minmax(220px, 270px); }
@@ -55,7 +84,12 @@
         <canvas id="map"></canvas>
         <div id="map-label">PLAYTEST SITE · TOP VIEW</div>
         <div id="map-status" role="status">Loading authored world…</div>
-        <div id="hint">Drag to pan · wheel to zoom · click for ground coordinates and a game link</div>
+        <div id="card" hidden></div>
+        <details id="sweep-drawer" open hidden>
+          <summary id="sweep-heading"></summary>
+          <div class="sweep-scroll"><table id="sweep-table"></table></div>
+        </details>
+        <div id="hint">Drag to pan · wheel to zoom · hover a footprint for its card · click to pin it, with ground coordinates and a game link</div>
       </section>
       <aside id="controls">
         <div class="row" style="justify-content: space-between; align-items: center">
@@ -63,6 +97,27 @@
           <button type="button" id="close">Close (Esc)</button>
         </div>
         <p class="quiet">Seed <span id="seed"></span> · north is up · contours follow the generated ground</p>
+        <div id="world">
+          <h2>World</h2>
+          <select id="site" aria-label="Site"></select>
+          <p id="site-fixed" class="quiet" hidden>The start mod fixes the site.</p>
+          <form id="seed-form" class="row" style="margin-top: 6px">
+            <button type="button" id="seed-previous">Previous</button>
+            <button type="button" id="seed-next">Next</button>
+            <button type="button" id="seed-random">Random</button>
+            <input id="seed-input" inputmode="numeric" autocomplete="off" aria-label="Seed" />
+          </form>
+          <p id="seed-keys" class="quiet"></p>
+          <h2>Seed sweep</h2>
+          <form id="sweep-form" class="row">
+            <input id="sweep-from" inputmode="numeric" autocomplete="off" aria-label="First seed" placeholder="From" />
+            <input id="sweep-to" inputmode="numeric" autocomplete="off" aria-label="Last seed" placeholder="To" />
+            <button type="submit" id="sweep-run">Run</button>
+            <button type="button" id="sweep-stop" disabled>Stop</button>
+            <button type="button" id="sweep-clear">Clear</button>
+          </form>
+          <p id="sweep-progress" class="quiet" role="status"></p>
+        </div>
         <h2>View</h2>
         <div class="row">
           <button type="button" data-view="topographic" aria-pressed="true">Topographic</button>
@@ -77,10 +132,18 @@
         </div>
         <p id="slice" class="quiet">Surface view</p>
         <p id="slice-keys" class="quiet"></p>
+        <div id="legend-panel" hidden>
+          <h2>Destinations</h2>
+          <ul id="legend"></ul>
+          <p class="quiet">Zoom in to read each footprint's ask, what stands there and its value class. Rows stand under their ask and, in a fill, under each value class with its colour; each gives the distance and compass point from the start. Click one to zoom there and pin its card.</p>
+          <div id="destinations"></div>
+        </div>
+        <h2>Layers</h2>
+        <div id="layers"></div>
         <h2>Selected ground</h2>
         <div id="point">Click a point on the map.</div>
         <h2>Map layers</h2>
-        <p>Contours and hillshade show the sampled ground. Woodland shading samples baseline cover. The block-colour view uses the generated top solid block. Footprints and track lines come from the authored layout.</p>
+        <p>Contours and hillshade show the sampled ground. Woodland shading samples baseline cover. The block-colour view uses the generated top solid block. Footprints and track lines come from the layout the game builds for this seed; a composed site's footprints take the colour of the pool their fill row drew them from.</p>
         <p class="quiet">The outside margin shows the site terrain blending into the seeded world.</p>
       </aside>
     </main>

@@ -70,7 +70,7 @@ export const drawnAhead = (
 
 /**
  * The terrain the render world has generated, so the car drives wherever the ground is drawn, past the ring the
- * simulation publishes around the parked avatar. An ungenerated chunk reads as a solid block of its own that raises no
+ * simulation publishes around the player's body. An ungenerated chunk reads as a solid block of its own that raises no
  * ramp, so the car never falls through. An edit re-adds its touched column to the render world, which is what
  * announces it here.
  */

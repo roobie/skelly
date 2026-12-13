@@ -220,7 +220,10 @@ const breakCell = (context: TerrainStrike, cell: Vec3, { origin, yields, damage 
       const above: Vec3 = [cell[0], cell[1] + 1, cell[2]];
       const roots = [...floorLossRoots(projected, above), ...hostLossRoots(projected, [cell[0], cell[1] - 1, cell[2]])];
       const pile = projected.inventory.pileAt(above);
-      const plan = planRuin(projected, roots, pile ? [pile] : [], [{ pos: cell, yields: loose }]);
+      const plan = planRuin(projected, roots, pile ? [pile] : [], {
+        drops: [{ pos: cell, yields: loose }],
+        supportLosses: [{ kind: 'cell', cell }],
+      });
       if (!plan) {
         if (damage !== undefined) {
           world.blockDamage.record(terrain, registry, cell, damage);
@@ -347,8 +350,9 @@ const fallBlock = (
         },
         cell,
       );
-      const plan = roots.length > 0 ? planRuin(landed, roots, [], []) : undefined;
-      if (roots.length > 0 && !plan) {
+      const needsRuin = roots.length > 0 || clearing.inventory.mountsOn({ kind: 'cell', cell }).length > 0;
+      const plan = needsRuin ? planRuin(landed, roots, [], { supportLosses: [{ kind: 'cell', cell }] }) : undefined;
+      if (needsRuin && !plan) {
         return stopped;
       }
       let destroyed: BlockEntity[] = [];

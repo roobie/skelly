@@ -5,8 +5,13 @@ read_if:
   - you're checking the reasons for electricity priorities, storage losses or restart behaviour
   - you're designing better solar panels and panel damage
   - you're wiring authored building devices into session power or changing player power controls
+  - you're changing how a moved or built powered piece joins a grid, or power cable
+  - you're changing consumer switches, what a consumer shows of its supply, or the plant load gauge
+  - you're deciding which buildings share a power grid, or giving layout buildings a grid key
   - you're gating a source on its housing parts or service job
   - you're changing charger endpoint binding or powered furniture arrival
+  - you're changing whether a found generator starts running
+  - you're changing whether a running generator makes noise, or how far it is heard
 ---
 
 # Electricity
@@ -86,20 +91,91 @@ Each storage rate rounds once per balance, always in the same direction, so
 splitting a span at a tick cannot change the result. See `packages/engine/src/core/power.ts`,
 `storageTransfer`.
 
-## Authored building wiring
+## Wiring
 
-An authored facility is one electrical grid because its floors belong to one place,
-not separate power puzzles. Build from finished placements rather than streamed
-entities so a remote floor draws power before the player visits it. See
-`packages/engine/src/core/sitePower.ts`, `placedPowerDevices` and `SitePower`, and
-`packages/engine/src/game/worldSetup.ts`, `createWorldSetup`.
+Each placement is its own electrical grid, so a source powers only the facility it
+stands in: a plant cannot feed fridges in shops far across the map, and a breaker
+cuts only its own building. A facility's floors belong to one place, not separate
+power puzzles, so a placement is one grid however many storeys it has. A facility
+built from several placements, such as a house whose sources stand in a shed, joins
+them by giving each layout building, and the showroom's slots, the same grid key. A
+composed site's ask places one building, so a facility it composes is one assembly
+rather than asks sharing a key: an assembly is already the unit that places several
+buildings as one, and a second way to join them would be a second owner of the same
+rule. See `packages/engine/src/core/schema/layouts.ts`, `LayoutBuilding` and `ShowroomSchema`; the home compound is
+one such assembly (`docs/holdout.md`, "Home compound").
+
+A powered piece joins the network by the piece that stands, not by its authored placement. A piece standing where
+and as it was placed, or not streamed in yet, keeps its placement's grid, so a remote floor draws power before the
+player visits it. A piece set down elsewhere joins the grid of the placement box it stands in; where boxes nest, the
+smallest holds it, so a lamp set down in a building on a larger site joins the building. A piece outside every box,
+carried or gone is wired into no grid. A building with no source is still wired, so a cable into any of its pieces
+feeds the rest. See `packages/engine/src/core/sitePower.ts`, `placedPowerDevices`, `SitePower.gridOf` and
+`buildingWires`.
+
+Site power exists on every site whose content has powered furniture, not only on sites with authored devices,
+because the player can build a powered piece anywhere. A powered piece the player builds joins the network the moment
+its work finishes, by the same rule: it is wired into the building it is set down in, or takes a cable. It is known
+by its piece, so it keeps its switch through a save, and ruin or take-apart drops it from the network. Every piece,
+found or built, starts with its type's content fuel, so a piece a column furnishes outside the authored placements is
+fuelled as content describes it. A type a recipe builds carries no fuel, so building never makes fuel. See
+`packages/engine/src/core/sitePower.ts`, `SitePower.idOf`, `SitePower.rejoin` and `SitePower.initialState`,
+`packages/engine/src/core/blockEntities.ts`, `BlockEntities.add`, `packages/engine/src/core/content.ts`,
+`checkRecipeResult`, and `packages/engine/src/game/session.ts`, `createSessionPower`.
+
+A piece of the same type built at an authored placement's origin takes over that placement's device, so a destroyed
+authored piece rebuilt where it stood resumes its role with the device's switch, fuel and stored energy: the device is
+the placement's, and the piece is only what stands for it. A piece of another type built there never does, so a
+shelf on a ruined breaker's cell leaves the breaker open. A rebuild facing another way does not stand as placed,
+so it joins whichever building it stands in, like any moved piece. See `packages/engine/src/core/sitePower.ts`,
+`SitePower.entityOf` and `SitePower.standsAsPlaced`.
+
+A placement's own switch that is not standing in that placement's building, or is ruined there, reads open for its
+building, so lifting or ruining a breaker cuts what it fed rather than bypassing it, and its switch keeps the player's
+setting. See `packages/engine/src/core/sitePower.ts`, `buildingWires` and `SitePower.relink`.
+
+The links follow from where the pieces stand and which cables join them, so they are rebuilt after every change to
+a powered piece and never saved: a moved generator or breaker supplies only the grid it stands in and cannot be
+switched back on to feed its old wiring, and every load derives the links and balances at once, so service is right
+before the first tick. Every change settles the earlier interval under the old links first, so a move cannot carry
+supply across its timestamp. A lamp shines, and a module hums, from where its piece stands. See
+`packages/engine/src/core/sitePower.ts`, `SitePower.relink` and `SitePower.aroundChange`.
 
 Generator control and a main breaker serve different purposes: stopping a generator
 saves fuel without disabling independent solar and storage; opening the breaker
-isolates consumers even while those sources remain available. Keep storage on the
+isolates its grid's consumers even while those sources remain available. Keep storage on the
 supply side so disconnecting the house does not prevent charging. Switches interrupt
 connectivity rather than disabling consumers, preserving each appliance's own state.
-See `packages/engine/src/core/power.ts`, `PowerNetwork.setEnabled`, and `packages/engine/src/core/sitePower.ts`, `SitePower`.
+See `packages/engine/src/core/power.ts`, `PowerNetwork.setEnabled`, and
+`packages/engine/src/core/sitePower.ts`, `SitePower`.
+
+Generators, modules, switches and consumers have an on/off control at their piece, so what runs against the grid's
+capacity is the player's choice. Solar panels and batteries have none. A found generator starts off, whether placed
+or furnished by a column, so the noise and fuel a running one spends are always the player's choice too; see
+`docs/holdout.md`, "Waves and attention". A start that needs one running switches it on through that same control;
+see `docs/url-mods.md`, "Start state in mods", and `packages/mods/skelly.electric-power/electric-power-furniture.jsonnet`,
+`fuel_generator`. A switch is the player's intent: a breaker opening, a shed load, a save or moving the piece leaves
+it as set, so restoring supply does not undo a deliberate choice. Containers keep their ordinary open/search use;
+their switch belongs on the opened inventory surface so power control cannot make their contents inaccessible. A
+switched-on consumer that draws nothing says why, as its hint or on that surface, because a shed or disconnected
+appliance must not look switched off; one that stands where no wiring or live cable reaches it reads not wired in.
+The reason comes from the same request the balance admits by, so an appliance on but asking for nothing, such as a
+charger without a job, reads idle rather than shed. A charger's own panel already owns its status, so its surface
+shows the switch alone and reads one status. See `packages/engine/src/core/sitePower.ts`, `SitePower.control` and
+`ConsumerSupply`, and `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`.
+
+A running fuel generator hums and hordes hear it, so restoring power costs noise as well as fuel: a silent generator
+would give power without the attention the plant's modules draw for theirs. See
+`docs/holdout.md`, "Waves and attention", `packages/mods/skelly.electric-power/power.jsonnet`, `fuel_generator`,
+and `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
+
+The plant panel's load gauge shows what the grid's switched-on consumers ask against what its sources produce now.
+It counts shed consumers too, so a load beyond production reads as overload, and shedding does not look like a fault.
+Storage is left out of the scale because it runs down: a load it carries still reads as overload. A grid with no
+production and no stored energy reads no load, because nothing is drawn; its consumers read no power, and gauge and
+consumers state one answer. See
+`packages/engine/src/core/power.ts`, `PowerNetwork.load`, and `packages/engine/src/core/sitePower.ts`,
+`SitePower.gridLoad`.
 
 Player controls use ordinary reach and use-admission checks, not debug privileges,
 because cutting supply is an ordinary appliance interaction. Explicit enabled-state
@@ -107,35 +183,59 @@ commands preserve replay intent instead of toggling whatever state a replay find
 See `packages/engine/src/game/session.ts`, `powerControl`, and `packages/engine/src/game/replayCommands.ts`,
 `applyReplayActionPayload`.
 
-A moved piece must not carry fixed wiring with it, and a ruined source must not
-keep supplying power. Removal must settle old service before changing availability.
-See `packages/engine/src/core/sitePower.ts`, `SitePower.beforeRemove` and `SitePower.aroundChange`.
+A carried, gone or ruined piece neither produces, stores, draws nor conducts, even while it still stands because its
+drops have no room: one rule decides it, read by the wiring and by every source, battery and consumer, so no part of
+the network can disagree. A moved charger stays a consumer and draws wherever it stands; its job stops when it moves.
+See `packages/engine/src/core/sitePower.ts`, `SitePower.intact`, `SitePower.available` and `SitePower.beforeRemove`.
 
 Electrical wiring must not pre-empt furnishing: a bare piece would suppress its
 authored wear and loot when its column arrives. Chargers share the furnishing owner
-with module housings; deferring their UID binding keeps pocket-battery ownership
-without a second arrival path or replacement entity. See `packages/engine/src/core/sitePower.ts`,
+with module housings; a charger's endpoint is whichever piece claims its origin, so pocket-battery ownership needs
+no second arrival path or replacement entity. See `packages/engine/src/core/sitePower.ts`,
 `SitePower.bindCharger`, `packages/engine/src/core/batteryChargers.ts`, `ChargerEndpoint`,
 and `packages/engine/src/core/inventory.ts`, `Inventory.furnishSpawn`.
 
-A source with required housing parts produces only while its switch is on and its
-parts allow it. Availability is derived from the parts and the piece's job on every
+A source with required housing parts produces only while its switch is on, its housing stands where and as it was
+placed, and its parts allow it. Availability is derived from the parts and the piece's job on every
 balance, never saved, so a save cannot disagree with the parts it holds and an
 enabled broken module keeps the player's intent. A part or job change settles power
 at its timestamp before it applies, so a fit cannot supply an earlier interval and a
 service window cannot produce. See `packages/engine/src/core/sitePower.ts`,
 `SitePower.aroundChange`, and `packages/engine/src/core/housing.ts`, `partFailure`.
 
-Authored fixed wiring uses stable local link identities, not player inventory cables;
-routing and refuelling remain separate interactions to design. Session time drives
-fuel and blackouts, and the world snapshot keeps the network so Continue cannot
-replenish it. See `packages/engine/src/core/saveState.ts`, `snapshotSession`.
+Session time drives fuel and blackouts, and the world snapshot keeps the devices' state so Continue cannot
+replenish it. See `packages/engine/src/core/sitePower.ts`, `SitePower.snapshot` and `SavedSitePower`, and
+`packages/engine/src/core/saveState.ts`, `snapshotSession`.
+
+## Cable
+
+A cable carries power between pieces no building wires together. The player pays it out from one standing powered
+piece, walks the route, and connects it at another; each step needs the player to reach the piece it works at, so
+connecting needs both. The straight-line gap between the two pieces' boxes, at their closest points, uses up the
+cable's length: detours don't count and no route is stored, because a stored route would ask for routing gameplay
+the game does not have. One cable is paid out at a time. See `packages/engine/src/core/sitePower.ts`,
+`SitePower.connectRefusal`, and `packages/engine/src/core/schema/items.ts`, `cable`.
+
+A laid cable is held by the piece it was paid out from, which names the far piece by its identity rather than where
+it stands, so a moved far piece keeps the link, a later piece at a gone piece's origin does not inherit it, and a
+save keeps the link with the pieces and nothing else needs saving. The link carries power only while both pieces
+stand within the cable's length, so lifting either end breaks it without losing the cable, and setting it down within
+the length restores it. Taking a cable up gives back the same item, at the piece holding it or at the far piece while
+the cable still reaches between them, so a cable never jumps back across a gap longer than itself. It goes onto the
+player, and with no room there the take-up is refused; see `packages/engine/src/core/options.ts`, `takeBackTarget`.
+The take-up's refusals, a gone cable, one that no longer reaches and no room, show before the player tries, as every
+cable action's does. A piece holding a cable cannot be taken apart, and a ruined one drops it whole. See `packages/engine/src/core/blockEntities.ts`,
+`LaidCable`, `packages/engine/src/core/sitePower.ts`, `SitePower.laidCables` and `SitePower.takeUpCable`, and
+`packages/engine/src/core/furnitureMove.ts`, `planRuin`.
+
+Cable is worked on the piece's entry on the inventory screen, because the furniture action ring is full, so a
+powered piece in reach is listed there whenever it has cable to show or the player has cable to work on it. See
+`packages/presentation/src/ui/cablePanel.ts`, `cablePanels`.
 
 ## Links and state
 
-Logical links keep placement and routing gameplay separate from balance. A link
-retains the creating item's identity so a later cable interaction can return to
-its owner without guessing from endpoints. Unlimited, lossless links avoid a
+Logical links keep placement and routing gameplay separate from balance. A link is wiring only: what made it, a
+building or a cable, is the pieces' state. Unlimited, lossless links avoid a
 network-flow solver; spatial damage, routing economics, capacity, resistance and
 circuit protection remain open. See `packages/engine/src/core/power.ts`, `PowerLink`.
 
@@ -144,3 +244,12 @@ through a blackout. Topology membership is derived rather than saved, preventing
 stale networks after restoration. Snapshots are detached from their owner so a
 caller cannot edit live energy through saved data. See `packages/engine/src/core/power.ts`,
 `PowerNetwork.snapshot`, and `packages/engine/src/core/powerGraph.ts`, `PowerGraph`.
+
+A piece without an authored device is saved only once its state differs from what loading derives for it, as
+untouched housing parts are (`docs/decisions/0011-lazy-part-state.md`, "Scope"). Every powered piece a column
+furnishes joins the network, so saving each would grow the save with every explored building rather than with what
+the player changed, against the explored-area save budget (`DESIGN.md`, "Edits persist"). Loading derives a piece's
+starting state and the block the balance puts on a consumer it cannot serve, but only where no store on its grid holds
+energy: there, a consumer waiting for full stores keeps its record, or loading would restart it from a part-charged
+store and lose the wait `docs/electricity.md`, "Dispatch and storage", sets. An authored device is always saved: the site's placements fix how many there are, so
+they do not grow with exploration. See `packages/engine/src/core/sitePower.ts`, `SitePower.snapshot`.

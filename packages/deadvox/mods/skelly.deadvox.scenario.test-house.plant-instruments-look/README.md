@@ -3,6 +3,7 @@ read_if:
   - you review the plant instruments' mounting, readability, light or fault labels
   - you change the instrument look or its daylight and dark-room fixtures
   - you author a retained ruined housing in a showroom
+  - you review the thermal plant spare parts' models
 ---
 
 # Plant-instrument look
@@ -13,7 +14,8 @@ Open the [gallery](/?start-mod=skelly.deadvox.scenario.test-house.plant-instrume
 Use the HUD toggle for an unobstructed view. These starts isolate instrument readability from the restoration loop.
 The gallery starts within reach of its
 faulted housing so opening inventory exposes the fault label without arranging a repair. Its detail must also be
-reachable by keyboard focus. The separate booth removes daylight as a substitute for the RUN lens's own emission.
+reachable by keyboard focus. The gallery also lays each serviceable spare on the floor beside the start, so its
+model is judged at the scale of the housing it serves. The separate booth removes daylight as a substitute for the RUN lens's own emission.
 The browser projection check is `packages/deadvox/test/browser/plant-instruments.ts`, `plantInstrumentFixtureProof`.
 
 Mounting is a proposal for BR's visual judgement, not an approved housing shape. Geometry and calibration belong in

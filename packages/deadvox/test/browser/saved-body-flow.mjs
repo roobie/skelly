@@ -10,7 +10,9 @@ import lookBodies from '../../mods/skelly.deadvox.scenario.test-house.saved-body
 import lookStarts from '../../mods/skelly.deadvox.scenario.test-house.saved-body-look/starts.json' with {
   type: 'json',
 };
+import { chooseHeldAction } from './action-menu.mjs';
 import { gameUrl, minimumViewRadiusM, stageLookBaseline } from './gameUrl.mjs';
+import { tapAction } from './input-actions.mjs';
 import { lookTo } from './lookInput.mjs';
 import { enterLoadedWorld, loadStartScreen, openStagePage } from './primaryActionPage.mjs';
 import { waitForSimulation } from './simulation-wait.mjs';
@@ -28,24 +30,24 @@ const install = (page) =>
 /**
  * @param {Page} page
  * @param {[number,number,number]} point
- * @param {number} [bodyId]
+ * @param {{ id: number, probe: 'reachable' | 'downedReachable' }} [goal] walks until that body is in reach
  */
-const walk = async (page, point, bodyId) => {
+const walk = async (page, point, goal) => {
   const from = await page.evaluate(() => {
     const p = globalThis.skellyPlayTest;
     return /** @type {[number,number,number]} */ (p.session.body.pos.map((v) => v * p.engine.config.scale.blockSize));
   });
   if (
-    bodyId === undefined
+    goal === undefined
       ? Math.hypot(point[0] - from[0], point[2] - from[2]) < 0.25
-      : await page.evaluate((id) => globalThis.savedBodies.reachable(id), bodyId)
+      : await page.evaluate(({ id, probe }) => globalThis.savedBodies[probe](id), goal)
   ) {
     return;
   }
   await lookTo(page, { yaw: Math.atan2(from[0] - point[0], from[2] - point[2]), pitch: 0 });
   await waitForSimulation(
     page,
-    ({ destination, id, origin }) => {
+    ({ destination, goal: target, origin }) => {
       const { session, engine } = globalThis.skellyPlayTest;
       const pos = /** @type {[number,number,number]} */ (
         session.body.pos.map((v) => v * engine.config.scale.blockSize)
@@ -55,17 +57,17 @@ const walk = async (page, point, bodyId) => {
         time: session.sim.time,
         paused: session.sim.paused,
         reached:
-          id === undefined
+          target === undefined
             ? distance < 0.25 ||
               (pos[0] - origin[0]) * (destination[0] - origin[0]) +
                 (pos[2] - origin[2]) * (destination[2] - origin[2]) >=
                 (destination[0] - origin[0]) ** 2 + (destination[2] - origin[2]) ** 2
-            : globalThis.savedBodies.reachable(id),
+            : globalThis.savedBodies[target.probe](target.id),
         position: pos,
         distance,
       };
     },
-    { destination: point, id: bodyId, origin: from },
+    { destination: point, goal, origin: from },
     { seconds: 12, label: 'walk to saved body', record, hold: 'movement.forward' },
   );
 };
@@ -86,12 +88,64 @@ const outerCheck = async (page, id, path) => {
   );
 };
 /**
- * @param {Browser} browser
- * @param {number} port
- * @param {string} root
- * @param {typeof openStagePage} createPage
+ * Downs a living subject, then plays the player's path on it: a tap searches it, its kit comes into reach, and the
+ * hold ring's finish-off leaves a body that keeps the search.
+ * @param {Page} page
+ * @param {{ id: number, position: [number,number,number] }} subject
+ * @param {number} front the clear line the walk crosses the room on
  */
-export const savedBodyFlow = async (browser, port, root, createPage) => {
+const searchDowned = async (page, { id }, front) => {
+  await page.evaluate((actorId) => globalThis.savedBodies.down(actorId), id);
+  const at = await page.evaluate((actorId) => globalThis.savedBodies.downedPosition(actorId), id);
+  const here = await page.evaluate(() => {
+    const p = globalThis.skellyPlayTest;
+    return /** @type {[number,number,number]} */ (p.session.body.pos.map((v) => v * p.engine.config.scale.blockSize));
+  });
+  await walk(page, [here[0], here[1], front]);
+  await walk(page, [at[0], here[1], front]);
+  await walk(page, at, { id, probe: 'downedReachable' });
+  await lookTo(page, await page.evaluate((actorId) => globalThis.savedBodies.downedLook(actorId), id));
+  const target = await page.evaluate(() => globalThis.skellyPlayTest.interactionTargetAt());
+  record(JSON.stringify({ downed: id, target }));
+  assert.deepEqual(target?.kind === 'body' ? { kind: target.kind, id: target.id } : target, { kind: 'body', id });
+  assert.equal(await page.evaluate((actorId) => globalThis.savedBodies.downedKitInReach(actorId), id), false);
+  await tapAction(page, 'world.interact');
+  await waitForSimulation(
+    page,
+    (actorId) => {
+      const { session } = globalThis.skellyPlayTest;
+      return {
+        time: session.sim.time,
+        paused: session.sim.paused,
+        reached: globalThis.savedBodies.downedSearched(actorId),
+      };
+    },
+    id,
+    { seconds: 10, label: 'downed actor search', record },
+  );
+  assert.equal(await page.evaluate((actorId) => globalThis.savedBodies.downedKitInReach(actorId), id), true);
+  await chooseHeldAction(page, 'finish-off', 'world.interact');
+  await waitForSimulation(
+    page,
+    (actorId) => {
+      const { session } = globalThis.skellyPlayTest;
+      return {
+        time: session.sim.time,
+        paused: session.sim.paused,
+        reached: globalThis.savedBodies.finishedBody(actorId) !== undefined,
+      };
+    },
+    id,
+    { seconds: 10, label: 'finish off the downed actor', record },
+  );
+  return await page.evaluate((actorId) => globalThis.savedBodies.finishedBody(actorId), id);
+};
+/**
+ * Boots the saved-body fixture with its proof installed, runs `check` on it, and keeps a failure screenshot.
+ * @param {{ browser: Browser, port: number, root: string, createPage: typeof openStagePage }} stage
+ * @param {(page: Page, pageErrors: string[], artifacts: string) => Promise<void>} check
+ */
+const onFixture = async ({ browser, port, root, createPage }, check) => {
   // World picking and drawn-voxel witnesses need no review-sized software-rendered canvas.
   const { page, pageErrors } = await createPage(browser, { width: 320, height: 240 });
   const artifacts = resolve(root, 'test-results/saved-bodies');
@@ -151,12 +205,62 @@ export const savedBodyFlow = async (browser, port, root, createPage) => {
       }),
     );
     await install(page);
-    const subjects = await page.evaluate(() => globalThis.savedBodies.subjects());
-    const floor = Math.min(...subjects.map((subject) => subject.position[1]));
-    const raised = subjects
-      .filter((subject) => subject.position[1] > floor)
-      .sort((a, b) => a.position[0] - b.position[0]);
-    assert.ok(raised.length > 0, 'the fixture has raised subjects');
+    await check(page, pageErrors, artifacts);
+  } catch (error) {
+    record(JSON.stringify({ errors: pageErrors, screen: await page.locator('#errors').textContent() }));
+    await page.screenshot({ path: resolve(artifacts, 'failure.png') });
+    throw error;
+  } finally {
+    await page.close();
+  }
+};
+/**
+ * The fixture's subjects split by support: `raised` stand on the arena's pieces, `floor` on the ground.
+ * @param {Page} page
+ */
+const fixtureSubjects = async (page) => {
+  const subjects = await page.evaluate(() => globalThis.savedBodies.subjects());
+  const ground = Math.min(...subjects.map((subject) => subject.position[1]));
+  const isRaised = (/** @type {{ position: [number,number,number] }} */ { position }) => position[1] > ground;
+  const raised = subjects.filter(isRaised).sort((a, b) => a.position[0] - b.position[0]);
+  assert.ok(raised.length > 0, 'the fixture has raised subjects');
+  // The walks cross the room on a clear line in front of the raised pieces.
+  const front = Math.min(...raised.map((subject) => subject.position[2])) - 2;
+  return { raised, floor: subjects.filter((subject) => !isRaised(subject)), front };
+};
+/**
+ * Searching a downed actor and finishing it off is its own step: it joined this fixture's flow and pushed the
+ * saved-body step past its bound on a slow runner (#2575). The nearest floor subject keeps the walk short.
+ * @param {Browser} browser
+ * @param {number} port
+ * @param {string} root
+ * @param {typeof openStagePage} createPage
+ */
+export const downedActorFlow = (browser, port, root, createPage) =>
+  onFixture({ browser, port, root, createPage }, async (page, pageErrors) => {
+    const { floor, front } = await fixtureSubjects(page);
+    const here = await page.evaluate(() => {
+      const p = globalThis.skellyPlayTest;
+      return /** @type {[number,number,number]} */ (p.session.body.pos.map((v) => v * p.engine.config.scale.blockSize));
+    });
+    const away = (/** @type {{ position: [number,number,number] }} */ { position }) =>
+      Math.hypot(position[0] - here[0], position[2] - here[2]);
+    const [downed] = floor.sort((a, b) => away(a) - away(b));
+    assert.ok(downed !== undefined, 'the fixture keeps a living subject to down');
+    const finished = await searchDowned(page, downed, front);
+    assert.equal(finished?.searched, true, 'finishing a searched downed actor leaves a searched body');
+    assert.deepEqual(pageErrors, []);
+    record(JSON.stringify({ downed: downed.id, finished, errors: pageErrors }));
+  });
+/**
+ * @param {Browser} browser
+ * @param {number} port
+ * @param {string} root
+ * @param {typeof openStagePage} createPage
+ */
+export const savedBodyFlow = (browser, port, root, createPage) =>
+  onFixture({ browser, port, root, createPage }, async (page, pageErrors, artifacts) => {
+    const { raised, front } = await fixtureSubjects(page);
     const ids = await page.evaluate((actors) => actors.map(({ id }) => globalThis.savedBodies.kill(id)), raised);
     // Picking needs supported, drawn outer torso voxels, not the full presentation tumble budget.
     await waitForSimulation(
@@ -178,7 +282,6 @@ export const savedBodyFlow = async (browser, port, root, createPage) => {
       ids,
       { seconds: 10, label: 'engine-supported drawn bodies', record },
     );
-    const front = Math.min(...raised.map((subject) => subject.position[2])) - 2;
     for (const [index, id] of ids.entries()) {
       const at = await page.evaluate((bodyId) => globalThis.savedBodies.position(bodyId), id);
       const here = await page.evaluate(() => {
@@ -189,7 +292,7 @@ export const savedBodyFlow = async (browser, port, root, createPage) => {
       });
       await walk(page, [here[0], here[1], front]);
       await walk(page, [at[0], here[1], front]);
-      await walk(page, at, id);
+      await walk(page, at, { id, probe: 'reachable' });
       await outerCheck(page, id, resolve(artifacts, `raised-${index}.png`));
     }
     const kept = ids.at(-1);
@@ -278,29 +381,34 @@ export const savedBodyFlow = async (browser, port, root, createPage) => {
         globalThis.savedBodies.kill(actor.id);
       }
     }, reserves);
-    const purge = await page.evaluate(
-      ({ id, uids, keptUid }) => {
+    await waitForSimulation(
+      page,
+      (id) => {
+        const { session } = globalThis.skellyPlayTest;
+        return { time: session.sim.time, paused: session.sim.paused, reached: !session.inventory.deadBodies.has(id) };
+      },
+      evicted,
+      { seconds: 10, label: 'evicted body rots', record },
+    );
+    const eviction = await page.evaluate(
+      ({ uids, keptUid }) => {
         const { inventory } = globalThis.skellyPlayTest.session;
         return {
-          body: inventory.deadBodies.has(id),
-          kit: uids.some((uid) => inventory.itemByUid(uid) !== undefined),
+          grounded: uids.every((uid) => {
+            const item = inventory.itemByUid(uid);
+            const location = item && inventory.locate(item);
+            return location !== undefined && inventory.placeOf(location)?.kind === 'pile';
+          }),
           taken: inventory.itemByUid(keptUid) !== undefined,
         };
       },
-      { id: evicted, uids: lost, keptUid: coat },
+      { uids: lost, keptUid: coat },
     );
     assert.deepEqual(
-      purge,
-      { body: false, kit: false, taken: true },
-      'budget purge removes one owner and its remaining kit, not taken equipment',
+      eviction,
+      { grounded: true, taken: true },
+      'budget eviction rots one owner and drops its remaining kit on the ground, not taken equipment',
     );
     assert.deepEqual(pageErrors, []);
-    record(JSON.stringify({ reloaded: ids, carried, purge, errors: pageErrors }));
-  } catch (error) {
-    record(JSON.stringify({ errors: pageErrors, screen: await page.locator('#errors').textContent() }));
-    await page.screenshot({ path: resolve(artifacts, 'failure.png') });
-    throw error;
-  } finally {
-    await page.close();
-  }
-};
+    record(JSON.stringify({ reloaded: ids, carried, eviction, errors: pageErrors }));
+  });

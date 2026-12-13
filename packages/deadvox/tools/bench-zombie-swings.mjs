@@ -26,7 +26,7 @@ try {
     await server.ssrLoadModule('@skelly/engine/content')
   );
   const { claimed } = /** @type {typeof Inventory} */ (await server.ssrLoadModule('@skelly/engine/inventory'));
-  const { ActorSystem, dayPhaseAt, parseTimeOfDay, physicsFor, playerTuning, unarmedMeleeWeapon } =
+  const { ActorSystem, dayPhaseAt, parseTimeOfDay, physicsFor, playerTuning, standingChestMetres, unarmedMeleeWeapon } =
     /** @type {typeof Sim} */ (await server.ssrLoadModule('@skelly/engine/sim'));
   const { makeScale, siteGenerationOf } = /** @type {typeof World} */ (
     await server.ssrLoadModule('@skelly/engine/world')
@@ -58,6 +58,7 @@ try {
     lit: false,
     lightSeenFrom: 0,
     eyeHeightMetres: PLAYER.eye,
+    chestHeightMetres: standingChestMetres(registry),
   };
   const zombies = new ActorSystem({
     attributes: registry.attributes,

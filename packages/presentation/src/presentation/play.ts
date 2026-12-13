@@ -84,6 +84,7 @@ import {
   cellActionsFor,
   clearedBore,
   crosshairTarget,
+  DOWNED_BODY_WAYS,
   discoveryForPlan,
   dominantSide,
   EmotePress,
@@ -102,6 +103,7 @@ import {
   heldUsePressTaken,
   type InteractionTarget,
   interactionAffordance,
+  isDownedBodyWay,
   type LongJob,
   nextTimeOfDay,
   offSide,
@@ -138,7 +140,7 @@ import {
   type Refusal,
   refusalText,
 } from '@skelly/engine/text';
-import { fittedOpening, vehicleName } from '@skelly/engine/vehicles';
+import { fittedOpening, projectedPiece, vehicleName } from '@skelly/engine/vehicles';
 import {
   type BlockEntity,
   boardingFits,
@@ -152,6 +154,7 @@ import {
   NOT_LOADED,
   OutwardSearch,
   panelFor,
+  pickFace,
   placementCells,
   playerStartFromWorld,
   raycast,
@@ -179,8 +182,10 @@ import {
   type ViewProbes,
 } from '../render/playView.ts';
 import type { RagdollConfig } from '../render/ragdoll.ts';
+import { SignLettering } from '../render/signLettering.ts';
 import { mountActionRadial } from '../ui/actionRadial.ts';
 import { renderAudioOptions } from '../ui/audioOptions.ts';
+import { cablePanels } from '../ui/cablePanel.ts';
 import { type CharacterCreation, characterCreation } from '../ui/characterCreation.ts';
 import { chargerPanel } from '../ui/chargerPanel.ts';
 import { mountCraftPanel } from '../ui/craftController.ts';
@@ -231,6 +236,7 @@ import {
   renderPlayHud,
 } from '../ui/playHud.ts';
 import { playReadout } from '../ui/playReadout.ts';
+import { powerControlPanel } from '../ui/powerControlPanel.ts';
 import { primaryActionHint } from '../ui/primaryActionHint.ts';
 import { mountReading } from '../ui/reading.ts';
 import { renderRest, type WaitViewAction } from '../ui/rest.ts';
@@ -305,6 +311,9 @@ const scenarioDiscovery = (site: Engine['site']) =>
 
 const scenarioObjective = (site: Engine['site']): Readonly<Vec3> | undefined =>
   site instanceof CitySite ? site.plan.composition?.objective : undefined;
+
+const sessionOutfitSource = (site: Engine['site']) =>
+  site?.outfitMixAt === undefined ? {} : { outfitMixAt: site.outfitMixAt };
 
 interface PlayErrorReportPorts {
   readonly config: Engine['config'];
@@ -742,6 +751,9 @@ export interface PlayPage {
   readonly probes: ViewProbes;
 }
 
+const restoredDeathCheckpoint = (snapshot: Readonly<SaveSnapshot> | undefined): Readonly<SaveSnapshot> | undefined =>
+  snapshot?.character.simulation.dead ? snapshot : undefined;
+
 export interface StartPlayOptions {
   readonly assets: PresentationAssets;
   readonly page: PlayPage;
@@ -870,13 +882,16 @@ export const startPlay = async (engine: Engine, debugModule: DebugModule | undef
   assertPracticeIsolation(options, Boolean(engine.site?.guidance));
   const figureFetchStart = 'deadvox load: figure asset fetch and decode start';
   performance.mark(figureFetchStart);
-  const actorFigureFiles = await fetchActorFigureFiles(engine.registry, options.assets.figures);
+  const [actorFigureFiles, lettering] = await Promise.all([
+    fetchActorFigureFiles(engine.registry, options.assets.figures),
+    SignLettering.forStack(engine.registry, options.assets.fonts),
+  ]);
   const figureFetchEnd = 'deadvox load: figure asset fetch and decode end';
   performance.mark(figureFetchEnd);
   performance.measure('deadvox load: figure asset fetch and decode', figureFetchStart, figureFetchEnd);
   const sessionSetupStart = 'deadvox load: session setup start';
   performance.mark(sessionSetupStart);
-  const started = startPlayWith(engine, debugModule, options, actorFigureFiles);
+  const started = startPlayWith(engine, debugModule, options, { actorFigureFiles, lettering });
   const sessionSetupEnd = 'deadvox load: session setup end';
   performance.mark(sessionSetupEnd);
   performance.measure('deadvox load: session setup', sessionSetupStart, sessionSetupEnd);
@@ -964,7 +979,10 @@ const startPlayWith = (
   engine: Engine,
   debugModule: DebugModule | undefined,
   options: StartPlayOptions,
-  actorFigureFiles: ActorFigureFiles,
+  {
+    actorFigureFiles,
+    lettering,
+  }: { readonly actorFigureFiles: ActorFigureFiles; readonly lettering: SignLettering | undefined },
 ) => {
   const keyboardInput = options.keyboard;
   const inputBindings = keyboardInput.registry;
@@ -1032,12 +1050,51 @@ const startPlayWith = (
     heldRadialEntries(survival.availableItemActions(item), screenText.actionMenu.treat, actionMenuTuning.directions);
   const emoteMenuEntries = (): RadialAction[] =>
     emoteRadialEntries(router.emotes, screenText.emote, actionMenuTuning.directions);
+  /** Each way of clearing a downed body, labelled by its plan; a way it can't take now shows why, unchosen. */
+  const downedBodyMenuEntries = (id: EntityId): RadialAction[] => {
+    const plans = DOWNED_BODY_WAYS.map((way) => session.downedBodyPlan(id, way));
+    return radialEntries(
+      DOWNED_BODY_WAYS.map((way, index) => {
+        const plan = plans[index]!;
+        return { id: way, label: plan.ok ? plan.label : plan.reason };
+      }),
+      actionMenuTuning.directions.body,
+    ).map((entry, index) => (plans[index]!.ok ? entry : { ...entry, unavailable: true }));
+  };
+  /**
+   * A vehicle part's held actions besides its tap's: a driver's seat in reach offers getting in. Only the debug drive
+   * spike drives a seated player or gets them out until #2402, so a page without it offers no seat.
+   */
+  const vehicleMenuEntries = ({
+    vehicleId,
+    fittingId,
+    slot,
+  }: Extract<InteractionTarget, { kind: 'vehicle' }>): RadialAction[] =>
+    debugTools && slot === undefined && session.seat.offered(vehicleId, fittingId)
+      ? radialEntries([{ id: 'get_in', label: screenText.vehicle.getIn }], actionMenuTuning.directions.vehicle)
+      : [];
+  /** The part whose held actions the open vehicle menu offers. */
+  let vehicleMenuPart: Extract<InteractionTarget, { kind: 'vehicle' }> | undefined;
+  /**
+   * A world item's held actions when it has more than wielding: a placed charge with its pin in offers pulling it.
+   * Without that, the hold wields at once and no ring opens.
+   */
+  const itemMenuEntries = (item: Item): RadialAction[] =>
+    session.placedPin.offered(item)
+      ? radialEntries(
+          [
+            { id: 'wield', label: screenText.actionMenu.wield },
+            { id: 'pull-pin', label: screenText.actionMenu.pullPin },
+          ],
+          actionMenuTuning.directions.item,
+        )
+      : [];
   const emotePress = new EmotePress({
     menu: actionMenu,
     entries: emoteMenuEntries,
     perform: (emote) => router.emotes.perform(emote),
   });
-  const openTarget = (source: 'furniture' | 'held'): number | undefined => {
+  const openTarget = (source: 'furniture' | 'held' | 'body' | 'vehicle' | 'item'): number | undefined => {
     const { opened } = actionMenu;
     return opened?.source === source ? opened.uid : undefined;
   };
@@ -1053,6 +1110,18 @@ const startPlayWith = (
     const item = openHeldItem();
     if (item) {
       return heldMenuEntries(item);
+    }
+    const bodyId = openTarget('body');
+    if (bodyId !== undefined) {
+      return downedBodyMenuEntries(bodyId);
+    }
+    if (openTarget('vehicle') !== undefined) {
+      return vehicleMenuPart && vehicleMenuEntries(vehicleMenuPart);
+    }
+    const itemUid = openTarget('item');
+    if (itemUid !== undefined) {
+      const placed = inventory.itemByUid(itemUid);
+      return placed && itemMenuEntries(placed);
     }
     const uid = openTarget('furniture');
     const entity = uid === undefined ? undefined : entities.byUid(uid);
@@ -1133,8 +1202,10 @@ const startPlayWith = (
         screenAction: (command) => screen.onAction(command),
       },
       debugCommand: (action, at) => handleDebugCommand(action, at),
+      debugRelease: (action) => debugTools?.handleRelease(action) ?? false,
       hintCommand: (action, phase, at) => handleHintCommand(action, phase, at),
       pickingCommand: (action) => placementPicking.command(action),
+      pickHeldPlacement: (itemUid) => enterHeldPlacementPicking(itemUid),
     },
     active: () => worldLoading.ready && (Boolean(options.replay) || (input.locked && !input.menuPointer)),
     worldReady: () => worldLoading.ready,
@@ -1189,12 +1260,19 @@ const startPlayWith = (
       interact: {
         keyDown: (action, at) => {
           actionMenu.sync('furniture', undefined);
+          actionMenu.sync('body', undefined);
+          actionMenu.sync('vehicle', undefined);
+          actionMenu.sync('item', undefined);
           interactionPressTarget = interactionTargetAt();
           interactInput.keyDown(action, at);
         },
         keyUp: (action, at) => {
-          // The press that held the furniture menu open confirms what it points at on release.
-          const confirming = openTarget('furniture') !== undefined;
+          // The press that held a furniture, body, vehicle or item menu open confirms what it points at on release.
+          const confirming =
+            openTarget('furniture') !== undefined ||
+            openTarget('body') !== undefined ||
+            openTarget('vehicle') !== undefined ||
+            openTarget('item') !== undefined;
           interactInput.keyUp(action, at);
           if (confirming) {
             interactionPressTarget = interactionTargetAt();
@@ -1234,6 +1312,7 @@ const startPlayWith = (
     powerDevices: engine.powerDevices,
     objective: scenarioObjective(engine.site),
     discovery: scenarioDiscovery(engine.site),
+    ...sessionOutfitSource(engine.site),
     handedness: options.handedness,
     world: engine.simulationWorld,
     terrainDestruction: { terrain: engine.canonicalTerrain, source: engine },
@@ -1250,7 +1329,7 @@ const startPlayWith = (
     entities: engine.entities,
     skyFields: engine.skyFields,
     registerVehicles: (owner) => {
-      registerLayoutVehicles(owner, registry, config.site, s);
+      registerLayoutVehicles(owner, engine.site?.vehicles ?? [], s);
     },
     terrainFloor: (x, z) => engine.groundAt(x * s, z * s) / s,
     ...(options.restore ? { restore: options.restore } : {}),
@@ -1435,11 +1514,8 @@ const startPlayWith = (
     worldId: options.restore?.world.id ?? '',
     characterId: options.restore?.character.id ?? '',
   };
-  /**
-   * The world as its controlled character died. Every later capture returns it, so the save keeps the death record
-   * and never writes a new character, since until #2256 a save does not tell one character from the next.
-   */
-  let deathSnapshot: ReturnType<typeof session.snapshot> | undefined;
+  /** World activity before successor entry must not rewrite the death checkpoint. */
+  let deathSnapshot = restoredDeathCheckpoint(options.restore);
   const captureSnapshot = () => deathSnapshot ?? session.snapshot(snapshotIds);
   const snapshotHistory = createSnapshotHistory();
   if (!(options.saveController || options.restore)) {
@@ -1490,6 +1566,7 @@ const startPlayWith = (
   streamer.warmColumn = session.warmGround;
   const view = createPlayView(engine, inventory, appendError, {
     models: options.assets.models,
+    lettering,
     actorFigureFiles,
     ragdoll: options.ragdoll,
     probes: options.page.probes,
@@ -1625,6 +1702,8 @@ const startPlayWith = (
     bindings: inputBindings,
     activeFind: () => (screen.activeTab === 'crafting' ? craftPanel.find() : undefined),
     charger: (entity) => chargerPanel(entity, session.power, session.reach()),
+    powerControl: (entity) => powerControlPanel(entity, session.power, inventory),
+    cablePanels: () => cablePanels(session.power, inventory),
     housingFaults: (entity) => housingFaults(registry, entity, session.power),
     chargerRevision: () => Math.floor(sim.time),
     openedVehicle,
@@ -1634,7 +1713,18 @@ const startPlayWith = (
     reach: session.reach,
     nearby: () => session.reach().piles,
     distance: (pile: Pile) => pileDistance(pile.pos),
-    containers: () => session.reach().furniture,
+    // A pocketless powered piece earns an entry only for its instruments or while it has cable work.
+    containers: () => {
+      const cablePanel = cablePanels(session.power, inventory);
+      return session
+        .reach()
+        .furniture.filter(
+          (entity) =>
+            entity.pockets !== undefined ||
+            inventory.entities.defOf(entity).power?.instruments !== undefined ||
+            cablePanel(entity) !== undefined,
+        );
+    },
     entityDistance,
     vehicleDistance: session.vehicleDistance,
     dispatch: router.dispatchScreenCommand,
@@ -1876,9 +1966,9 @@ const startPlayWith = (
       debugTools?.closeMenus();
       const mapUrl = new URL(options.page.reviewMapHref);
       mapUrl.searchParams.set('overlay', '1');
-      mapUrl.searchParams.set('debug', '1');
       mapUrl.searchParams.set('seed', String(config.seed));
       mapUrl.searchParams.set('site', config.site);
+      mapUrl.searchParams.set('start', config.startId);
       mapUrl.searchParams.set('storeys', String(config.storeys));
       if (config.density !== null) {
         mapUrl.searchParams.set('density', String(config.density));
@@ -1961,6 +2051,7 @@ const startPlayWith = (
     roll: () => view.cameraRoll,
     actors: () => actorSystem,
     actorRenderer: actorMeshes,
+    seat: session.seat,
     vehicleMeshes: view.vehicles,
     vehicleAudio: {
       feed: (feeds) => {
@@ -2514,9 +2605,6 @@ const startPlayWith = (
     };
   };
 
-  /** Part boxes for picking: the same projection vehicle reach measures to. */
-  const currentVehicleParts = () => session.vehicleParts.all();
-
   /** The view's pick for the affordance, the interact press and the debug ray; hand use picks from the session's eye. */
   const interactionTargetAt = (): InteractionTarget | undefined => router.interactionTargetAt(eye(), lookDir());
 
@@ -2575,27 +2663,30 @@ const startPlayWith = (
     return fillText(doors.pryWithAny, { tools, reason: plan.reason });
   };
 
-  const downedBodyHint = (id: EntityId): HintText => {
-    const finish = session.downedBodyPlan(id, 'finish-off');
-    if (!finish.ok) {
-      return finish.reason;
+  const downedBodyHint = (id: EntityId): HintText | undefined => {
+    const actor = session.actorStore.get(id);
+    if (!actor) {
+      return undefined;
     }
-    const dismember = session.downedBodyPlan(id, 'dismember');
-    const values = { key: keyCap(inputBindings, 'world.interact'), finish: finish.label.toLowerCase() };
-    return dismember.ok
-      ? fillHint(lines.hints.downedBody, values)
-      : fillHint(lines.hints.downedBodyRefused, { ...values, reason: dismember.reason.toLowerCase() });
+    const key = keyCap(inputBindings, 'world.interact');
+    const { name } = actor.type;
+    const tap = fillHint(lines.hints.activate, {
+      key,
+      name: actor.searched ? name : fillText(lines.play.search, { furniture: name }),
+    });
+    return html`${tap} · ${fillHint(screenText.interaction.hold, { key, action: screenText.interaction.actions })}`;
   };
 
   const conditionOf = (entity: BlockEntity) => conditionBand(registry, entities.conditionOf(entity));
   /** The piece's name with its condition, as every hint naming the looked-at piece shows it. */
   const pieceName = (entity: BlockEntity): HintText =>
     conditionedName(screenText.interaction, conditionOf(entity), nameOf(entity));
-  /** A fitted vehicle part's name with its condition, as every hint naming the looked-at part shows it. */
-  const partName = (vehicleId: number, fittingId: string): HintText | undefined => {
-    const item = currentVehicleParts().find(
-      (part) => part.vehicleId === vehicleId && part.fittingId === fittingId,
-    )?.item;
+  /**
+   * A fitted vehicle part's name, or its kit's in `slot`, with its condition, as every hint naming the looked-at part
+   * shows it.
+   */
+  const partName = (vehicleId: number, fittingId: string, slot?: string): HintText | undefined => {
+    const item = projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.item;
     return (
       item &&
       conditionedName(
@@ -2606,27 +2697,33 @@ const startPlayWith = (
     );
   };
 
-  /** A part that opens names its own verb for the tap and leaves inspection to the hold; any other part inspects. */
+  /**
+   * A part that opens names its own verb for the tap and leaves inspection to the hold; a seat the player can get into
+   * inspects on the tap and names getting in for the hold; any other part, and stowed kit, inspects.
+   */
   const vehiclePartHint = (
     key: HintText,
-    { vehicleId, fittingId }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    target: Extract<InteractionTarget, { kind: 'vehicle' }>,
   ): HintText | undefined => {
+    const { vehicleId, fittingId, slot } = target;
     const vehicle = session.vehicles.get(vehicleId);
     const name = vehicle && vehicleName(registry, vehicle);
-    const part = partName(vehicleId, fittingId);
+    const part = partName(vehicleId, fittingId, slot);
     const fitted = fittedOpening(inventory, vehicleId, fittingId);
     if (!(name && part && fitted)) {
       return undefined;
     }
-    const verbs = fitted.opening?.verbs;
-    return verbs
-      ? fillHint(screenText.vehicle.operate, {
-          key,
-          action: (fitted.open ? verbs.close : verbs.open).toLowerCase(),
-          part,
-          vehicle: name,
-        })
-      : fillHint(screenText.vehicle.inspect, { key, part, vehicle: name });
+    const verbs = slot === undefined ? fitted.opening?.verbs : undefined;
+    if (verbs) {
+      return fillHint(screenText.vehicle.operate, {
+        key,
+        action: (fitted.open ? verbs.close : verbs.open).toLowerCase(),
+        part,
+        vehicle: name,
+      });
+    }
+    const seat = vehicleMenuEntries(target).length > 0;
+    return fillHint(seat ? screenText.vehicle.seat : screenText.vehicle.inspect, { key, part, vehicle: name });
   };
 
   type FurniturePart = Extract<InteractionTarget, { kind: 'furniture' }>['part'];
@@ -2709,8 +2806,47 @@ const startPlayWith = (
   };
 
   /**
-   * A tap pockets an item or finishes off a downed body; a hold wields the item, dismembers
-   * the body or opens the movable piece's action list.
+   * A tap searches a downed body, or opens what is in reach once it is searched; a hold opens its choices, which the
+   * release confirms.
+   */
+  const downedBodyPayload = (id: EntityId, mode: 'pocket' | 'wield'): ReplayActionPayload | undefined => {
+    if (actionMenu.isOpen('body', id)) {
+      const way = actionMenu.confirm(downedBodyMenuEntries(id))?.id;
+      return way && isDownedBodyWay(way) ? { kind: 'actor.downed', actorId: id, way } : undefined;
+    }
+    if (mode === 'pocket') {
+      return { kind: 'actor.search', actorId: id };
+    }
+    const direct = actionMenu.open('body', { uid: id }, downedBodyMenuEntries(id));
+    return direct && isDownedBodyWay(direct.id) ? { kind: 'actor.downed', actorId: id, way: direct.id } : undefined;
+  };
+
+  /** What a choice from a world item's held actions does. */
+  const itemChoicePayload = (item: Item, chosen: RadialAction | undefined): ReplayActionPayload | undefined => {
+    if (chosen?.id === 'wield') {
+      return { kind: 'item.pickup', itemUid: item.uid, mode: 'wield', feet: feet() };
+    }
+    return chosen?.id === 'pull-pin' ? { kind: 'item.pin', itemUid: item.uid } : undefined;
+  };
+
+  /**
+   * A tap pockets an item; a hold wields it, or offers its held actions when it has more, as a placed charge with its
+   * pin in does, and the release confirms the choice.
+   */
+  const itemPayload = (item: Item, mode: 'pocket' | 'wield'): ReplayActionPayload | undefined => {
+    if (actionMenu.isOpen('item', item.uid)) {
+      return itemChoicePayload(item, actionMenu.confirm(itemMenuEntries(item)));
+    }
+    const held = mode === 'wield' ? itemMenuEntries(item) : [];
+    if (held.length === 0) {
+      return { kind: 'item.pickup', itemUid: item.uid, mode, feet: feet() };
+    }
+    return itemChoicePayload(item, actionMenu.open('item', item, held));
+  };
+
+  /**
+   * A tap pockets an item or searches a downed body; a hold wields the item or opens the item's, the body's or the
+   * movable piece's action list.
    */
   function interactionPayload(
     target: Exclude<InteractionTarget, { kind: 'vehicle' }>,
@@ -2718,7 +2854,7 @@ const startPlayWith = (
   ): ReplayActionPayload | undefined {
     switch (target.kind) {
       case 'item':
-        return { kind: 'item.pickup', itemUid: target.item.uid, mode, feet: feet() };
+        return itemPayload(target.item, mode);
       case 'cell': {
         if (mode !== 'wield') {
           return undefined;
@@ -2742,7 +2878,7 @@ const startPlayWith = (
       case 'deadBody':
         return { kind: 'body.search', bodyId: target.id };
       case 'body':
-        return { kind: 'actor.downed', actorId: target.id, way: mode === 'pocket' ? 'finish-off' : 'dismember' };
+        return downedBodyPayload(target.id, mode);
       default:
         return furniturePayload(target, mode);
     }
@@ -2758,16 +2894,36 @@ const startPlayWith = (
     openedVehicleId = vehicleId;
   }
 
-  /** A tap opens or shuts a part that opens, as a building's door does; a hold, or a tap on any other part, inspects. */
-  function vehiclePartPayload(
+  /** What a choice from a vehicle part's held actions does. */
+  const vehicleChoicePayload = (
     { vehicleId, fittingId }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    chosen: RadialAction | undefined,
+  ): ReplayActionPayload | undefined =>
+    chosen?.id === 'get_in' ? { kind: 'vehicle.seat', vehicleId, fittingId } : undefined;
+
+  /**
+   * A tap opens or shuts a part that opens, as a building's door does; a hold offers the part's own held actions, such
+   * as getting into a seat, through the action menu. A hold on a part without them, or a tap on any other part or on
+   * stowed kit, inspects, which is where kit is taken out.
+   */
+  function vehiclePartPayload(
+    target: Extract<InteractionTarget, { kind: 'vehicle' }>,
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined {
-    if (mode === 'pocket' && fittedOpening(inventory, vehicleId, fittingId)?.opening) {
+    const { vehicleId, fittingId, slot } = target;
+    if (actionMenu.isOpen('vehicle', vehicleId) && vehicleMenuPart) {
+      return vehicleChoicePayload(vehicleMenuPart, actionMenu.confirm(vehicleMenuEntries(vehicleMenuPart)));
+    }
+    if (mode === 'pocket' && slot === undefined && fittedOpening(inventory, vehicleId, fittingId)?.opening) {
       return { kind: 'vehicle.part', vehicleId, fittingId };
     }
-    openVehicle(vehicleId);
-    return undefined;
+    const held = mode === 'wield' ? vehicleMenuEntries(target) : [];
+    if (held.length === 0) {
+      openVehicle(vehicleId);
+      return undefined;
+    }
+    vehicleMenuPart = target;
+    return vehicleChoicePayload(target, actionMenu.open('vehicle', { uid: vehicleId }, held));
   }
 
   /** The opened vehicle's section; walking out of reach closes it. */
@@ -3018,7 +3174,7 @@ const startPlayWith = (
     | { recipe: RecipeDef; destination: WorldDestination; refusal: Refusal | undefined }
     | undefined => {
     const picking = placementPicking.current;
-    if (!picking) {
+    if (picking?.kind !== 'recipe') {
       return undefined;
     }
     const recipe = registry.recipes.get(picking.recipeId);
@@ -3041,13 +3197,74 @@ const startPlayWith = (
       return;
     }
     const admission = session.crafting.pickingAdmission(recipeId, chosenUid);
-    if (placementPicking.enter(recipeId, admission, chosenUid)) {
+    if (
+      placementPicking.enter({ kind: 'recipe', recipeId, ...(chosenUid === undefined ? {} : { chosenUid }) }, admission)
+    ) {
       closeInventoryScreen();
     }
   };
 
+  const heldPlacementPick = () => {
+    const active = placementPicking.current;
+    if (active?.kind !== 'item') {
+      return;
+    }
+    const item = inventory.itemByUid(active.itemUid);
+    if (!item) {
+      return;
+    }
+    const anchor = pickFace({
+      entities,
+      origin: eye(),
+      direction: lookDir(),
+      maxDistance: reachTuning(registry).useReachMetres / s,
+      blockSize: s,
+      isSolid: session.terrainSurfaceRayCells,
+      blockers: session.rayCells,
+    });
+    return { item, anchor, ...session.facePlacement.preview(item.uid, anchor) };
+  };
+  const enterHeldPlacementPicking = (itemUid: number): void => {
+    if (placementPicking.enter({ kind: 'item', itemUid }, session.facePlacement.admission(itemUid))) {
+      closeInventoryScreen();
+    }
+  };
+
+  const revalidatePlacementPicking = (): boolean => {
+    const active = placementPicking.current;
+    return (
+      active !== undefined &&
+      placementPicking.admit(
+        active.kind === 'recipe'
+          ? session.crafting.pickingAdmission(active.recipeId, active.chosenUid)
+          : session.facePlacement.admission(active.itemUid),
+      )
+    );
+  };
+
+  const confirmHeldPlacement = (held: NonNullable<ReturnType<typeof heldPlacementPick>>): void => {
+    if (held.refusal) {
+      showRefusal(held.refusal.reason, sim.time);
+      return;
+    }
+    const reason = router.dispatchScreenCommand({ kind: 'item.place', itemUid: held.item.uid, anchor: held.anchor! });
+    if (reason) {
+      showRefusal(reason, sim.time);
+      return;
+    }
+    placementPicking.end();
+  };
+
   /** Pins the picked spot and opens its review; a refused spot stays picked, with its reason. */
   const confirmPlacementPicking = (): void => {
+    if (!revalidatePlacementPicking()) {
+      return;
+    }
+    const held = heldPlacementPick();
+    if (held) {
+      confirmHeldPlacement(held);
+      return;
+    }
     const pick = placementPick();
     if (!pick) {
       return;
@@ -3182,14 +3399,11 @@ const startPlayWith = (
     visible: Readonly<HudOptionsState>,
     target: InteractionTarget | undefined,
     carry: ReturnType<typeof carryPreview>,
-  ): ReturnType<typeof placementPick> => {
+  ): ReturnType<typeof placementPick> | ReturnType<typeof heldPlacementPick> => {
     if (screen.isOpen || sim.dead || reading.isOpen) {
       placementPicking.end();
     }
-    const active = placementPicking.current;
-    if (active) {
-      placementPicking.admit(session.crafting.pickingAdmission(active.recipeId, active.chosenUid));
-    }
+    revalidatePlacementPicking();
     const pick = placementPick();
     if (pick) {
       markPlacement(pick, visible.interactionOutline);
@@ -3197,7 +3411,18 @@ const startPlayWith = (
       markOutline(target, carry, visible.interactionOutline);
     }
     drawPlacementGhost(pick);
-    return pick;
+    const held = heldPlacementPick();
+    if (held?.anchor) {
+      const position = inventory.resolveFace(held.anchor);
+      if (position) {
+        const center = position.point.map((value) => value * s) as Vec3;
+        view.placementGhost.update({
+          boxes: [{ center, size: [s / 4, s / 4, s / 4] }],
+          valid: held.refusal === undefined,
+        });
+      }
+    }
+    return held ?? pick;
   };
 
   /** Outlines the crosshair target, or, while carrying, where the piece would be set down. */
@@ -3242,9 +3467,14 @@ const startPlayWith = (
     part,
   }: Extract<InteractionTarget, { kind: 'furniture' }>): HintText | undefined => {
     const control = session.power?.controlAt(entity, part);
-    return control
-      ? html`${keyCap(inputBindings, 'world.interact')}: ${screenText.powerControl[control.enabled ? 'off' : 'on']} ${pieceName(entity)}`
-      : undefined;
+    if (!control) {
+      return undefined;
+    }
+    const use = html`${keyCap(inputBindings, 'world.interact')}: ${screenText.powerControl[control.enabled ? 'off' : 'on']} ${pieceName(entity)}`;
+    // A switched-on consumer that draws nothing says why, so it cannot look switched off.
+    return control.enabled && control.supply && control.supply !== 'powered'
+      ? html`${use} · ${screenText.consumerSupply[control.supply]}`
+      : use;
   };
   /** The solid block in the crosshair within use reach, by its condition and name. */
   const blockHint = (): HintText | undefined => {
@@ -3254,6 +3484,17 @@ const startPlayWith = (
       block &&
       conditionedName(screenText.interaction, conditionBand(registry, block.condition), block.name.toLowerCase(), true)
     );
+  };
+  const placementHint = (
+    pick: NonNullable<ReturnType<typeof placementPick> | ReturnType<typeof heldPlacementPick>>,
+    key: HintText,
+  ): HintText => {
+    if (pick.refusal) {
+      return pick.refusal.reason;
+    }
+    return 'item' in pick
+      ? fillHint(lines.hints.setDown, { key, name: inventory.name(pick.item) })
+      : fillHint(lines.hints.buildHere, { key, name: repairTargetName(registry, pick.recipe) });
   };
   const deadBodyHint = (id: number, key: ReturnType<typeof keyCap>): HintText | undefined => {
     const record = inventory.deadBodies.get(id);
@@ -3269,19 +3510,19 @@ const startPlayWith = (
       name: record.searched ? name : fillText(lines.play.search, { furniture: name }),
     });
   };
+  const groundItemHint = (item: Item, key: ReturnType<typeof keyCap>): HintText =>
+    fillHint(itemMenuEntries(item).length > 0 ? lines.hints.groundItemActions : lines.hints.groundItem, {
+      key,
+      item: inventory.name(item),
+    });
   const interactionHintFor = (
     target: InteractionTarget | undefined,
     carry: ReturnType<typeof carryPreview>,
-    pick: ReturnType<typeof placementPick>,
+    pick: ReturnType<typeof placementPick> | ReturnType<typeof heldPlacementPick>,
   ): HintText | undefined => {
     const key = keyCap(inputBindings, 'world.interact');
     if (pick) {
-      return playPickingText(
-        pick.refusal?.reason ?? fillHint(lines.hints.buildHere, { key, name: repairTargetName(registry, pick.recipe) }),
-        screenText.interaction,
-        inputBindings,
-        placementPicking.canTurn,
-      );
+      return playPickingText(placementHint(pick, key), screenText.interaction, inputBindings, placementPicking.canTurn);
     }
     if (carry) {
       return playCarryText(
@@ -3294,7 +3535,7 @@ const startPlayWith = (
     }
     switch (target?.kind) {
       case 'item':
-        return fillHint(lines.hints.groundItem, { key, item: inventory.name(target.item) });
+        return groundItemHint(target.item, key);
       case 'furniture':
         return powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
       case 'deadBody':
@@ -3322,18 +3563,24 @@ const startPlayWith = (
     seen: {
       target: InteractionTarget | undefined;
       carry: ReturnType<typeof carryPreview>;
-      pick: ReturnType<typeof placementPick>;
+      pick: ReturnType<typeof placementPick> | ReturnType<typeof heldPlacementPick>;
     },
   ) => {
     const { target, carry, pick } = seen;
-    // The furniture menu lasts only as long as the press that opened it; picking owns the use key, so it opens no ring.
+    // A furniture, body or vehicle menu lasts only as long as the press that opened it; picking owns the use key, so it opens no ring.
+    const pressing = replayPlayer !== undefined || keyboardInput.held('world.interact');
     const choosingFurniture =
-      pick === undefined &&
-      target?.kind === 'furniture' &&
-      !target.entity.window &&
-      !carry &&
-      (replayPlayer !== undefined || keyboardInput.held('world.interact'));
+      pick === undefined && target?.kind === 'furniture' && !target.entity.window && !carry && pressing;
     actionMenu.sync('furniture', choosingFurniture ? target.entity.uid : undefined, sim.paused);
+    actionMenu.sync(
+      'body',
+      pick === undefined && target?.kind === 'body' && pressing ? target.id : undefined,
+      sim.paused,
+    );
+    const choosingVehicle = pick === undefined && target?.kind === 'vehicle' && !carry && pressing;
+    actionMenu.sync('vehicle', choosingVehicle ? target.vehicleId : undefined, sim.paused);
+    const choosingItem = pick === undefined && target?.kind === 'item' && !carry && pressing;
+    actionMenu.sync('item', choosingItem ? target.item.uid : undefined, sim.paused);
     syncHeldActionMenu(sim.paused);
     const interactionHint = interactionHintFor(target, carry, pick);
     drawActionMenu(visible.interaction && input.locked && !debugTools?.buildOn);
@@ -3862,8 +4109,8 @@ const startPlayWith = (
       const record = inventory.deadBodies.get(id);
       return record && inventory.deadBodySearchBody(record, s);
     },
-    vehiclePart: (vehicleId: number, fittingId: string) =>
-      currentVehicleParts().find((part) => part.vehicleId === vehicleId && part.fittingId === fittingId)?.boxes,
+    vehiclePart: (vehicleId: number, fittingId: string, slot?: string) =>
+      projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.boxes,
     blockSize: s,
   };
 
@@ -4165,8 +4412,6 @@ const startPlayWith = (
 
   /** The death the card shows, so a death is presented once while the world keeps running behind it. */
   let presentedDeath: (typeof sim)['dead'];
-  /** When the controlled character entered, for how long it survived. */
-  let characterEnteredAt = 0;
   /** The new character on its way in: its start's reentry baseline, spawn search and the hand chosen on the card. */
   let reentry:
     | {
@@ -4226,7 +4471,8 @@ const startPlayWith = (
     input.controls.pitch = 0;
     input.controls.walking = false;
     snapshotIds = { ...snapshotIds, characterId: crypto.randomUUID() };
-    characterEnteredAt = sim.time;
+    deathSnapshot = undefined;
+    options.saveController?.enterCharacter(snapshotIds.characterId);
     presentedDeath = undefined;
     sim.paused = syncMenuState().paused || (debugTools?.frozen ?? false);
   };
@@ -4238,14 +4484,14 @@ const startPlayWith = (
     }
     presentedDeath = dead;
     const { cause, time } = dead;
+    const survived = elapsedGameSeconds(sim.clock, time) - elapsedGameSeconds(sim.clock, sim.enteredAt);
     if (deathSnapshot === undefined) {
       deathSnapshot = session.snapshot(snapshotIds);
       options.saveController?.finishDeath();
+      recording?.metrics.recordDeath(cause, survived);
+      recording?.save();
     }
     input.unlock();
-    const survived = elapsedGameSeconds(sim.clock, time) - elapsedGameSeconds(sim.clock, characterEnteredAt);
-    recording?.metrics.recordDeath(cause, survived);
-    recording?.save();
     mainMenuOpen = false;
     debugTools?.closeMenus();
     reading.close();

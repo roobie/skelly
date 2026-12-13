@@ -13,6 +13,7 @@
     "./siteMap": "./src/siteMap.ts",
     "./tutorialUrl": "./src/tutorialUrl.ts",
     "./ui": "./src/ui.ts",
+    "./workers": "./src/workers.ts",
     "./style.css": "./src/ui/style.css",
     "./sounds.css": "./src/ui/sounds.css",
     "./internal/*": {

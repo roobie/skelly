@@ -37,6 +37,7 @@ import {
   type BashOutcome,
   BlockEntities,
   type BlockEntity,
+  bodyInTheWay,
   boxIntersectsBody,
   searchTime,
 } from '../core/blockEntities.ts';
@@ -71,7 +72,7 @@ import { dayPhaseAt } from '../core/dayPhase.ts';
 import { type EntityId, MapEntityStore } from '../core/entities.ts';
 import { advanceEventRules } from '../core/eventRules.ts';
 import {
-  blastCells,
+  blastMaterialTargets,
   blastShare,
   bodyCentre,
   type ExplosiveSpec,
@@ -80,6 +81,7 @@ import {
   fragmentHitsOnBody,
   inSight,
 } from '../core/explosive.ts';
+import { type FacePosition, solidPiecesInCell } from '../core/faceAnchor.ts';
 import { isLongGun } from '../core/firearmFitting.ts';
 import {
   type FirearmsCombatTuning,
@@ -101,6 +103,7 @@ import {
   liftFurniture,
   placeFurniture,
   placement,
+  releaseFaceSupports,
   releaseFurniture,
   removalRefusal,
   removeFurniture,
@@ -127,13 +130,21 @@ import {
   fixedLightSenseSourceFor,
   inventoryLightSources,
   type LightSenseSource,
+  lightSkyPoint,
   SunExposureCache,
 } from '../core/lights.ts';
 import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
 import { freshDropTarget } from '../core/options.ts';
-import { type Body, bodyOverlapsTerrain, CONTACT_SKIN, type PhysicsParams, stepBody } from '../core/physics.ts';
+import {
+  type Body,
+  bodyOverlapsBlock,
+  bodyOverlapsTerrain,
+  CONTACT_SKIN,
+  type PhysicsParams,
+  stepBody,
+} from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
 import {
@@ -142,9 +153,11 @@ import {
   playerHeading,
   playerHeldSeatFrame,
   playerLookPose,
+  settledEyeMetres,
 } from '../core/playerLookPose.ts';
 import type { PlayerStance, StanceToggle } from '../core/playerStance.ts';
 import type { StanceTransitionState } from '../core/playerState.ts';
+import { playerTuning } from '../core/playerTuning.ts';
 import { pryPlan } from '../core/prying.ts';
 import { RampGround, slopeRays } from '../core/rampGround.ts';
 import { Rng } from '../core/random.ts';
@@ -153,7 +166,9 @@ import {
   bindReach,
   pileDistance as distanceToPile,
   furnitureDistance,
+  reachOrigin,
   reachTuning,
+  stanceChests,
   vehicleDistance,
 } from '../core/reach.ts';
 import type { ReadRequest } from '../core/readable.ts';
@@ -171,7 +186,7 @@ import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
 import type { ColumnSource } from '../core/site.ts';
 import { siteGenerationOf } from '../core/sitePalette.ts';
-import { type PlacedPowerDevice, SitePower } from '../core/sitePower.ts';
+import { type CableOperation, type PlacedPowerDevice, type PowerControl, SitePower } from '../core/sitePower.ts';
 import {
   firearmShotPracticeSkill,
   firearmSteadinessSkill,
@@ -189,10 +204,12 @@ import { applyPersonalStartState, applyStartState } from '../core/startState.ts'
 import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
 import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
 import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
+import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
-import { VehicleOccupancy } from '../core/vehicleProjection.ts';
+import { seatedKitCells } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
+import { driverSeatOf, seatDoorOf } from '../core/vehicleSeat.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
 import { blowLandsOnPane, strikeWindowPane } from '../core/windowImpact.ts';
@@ -215,7 +232,14 @@ import {
 } from './castCommit.ts';
 import type { DebugNoclipStep } from './debugNoclipStep.ts';
 import { registerDoorAction } from './doorAction.ts';
-import { type DownedBodyWay, downedBodyPlan, queueDownedBody, registerDownedBodyAction } from './downedBody.ts';
+import {
+  type DownedBodyWay,
+  downedBodyPlan,
+  queueDownedBody,
+  queueDownedSearch,
+  registerDownedBodyAction,
+} from './downedBody.ts';
+import { createFacePlacement, createPlacedPin } from './facePlacement.ts';
 import { FirearmAttachmentHandling, isAttachmentWorkAction } from './firearmAttachmentHandling.ts';
 import {
   FirearmMechanics,
@@ -237,11 +261,11 @@ import {
   movementPace,
   physicsFor,
   playerSenseTuning,
-  playerTuning,
   restorePlayer,
   snapshotPlayer,
   steer,
 } from './player.ts';
+import { type DoorOutcome, type LeaveOutcome, PlayerSeat, type SitOutcome } from './playerSeat.ts';
 import { selectPrimaryAction } from './primaryAction.ts';
 import { Quickbar } from './quickbar.ts';
 import { RestController } from './rest.ts';
@@ -565,6 +589,8 @@ export interface SessionOptions {
     | undefined;
   objective?: Readonly<Vec3> | undefined;
   discovery?: Readonly<ScenarioDiscovery> | undefined;
+  /** Resolves a released event horde's mix at the point it appears. */
+  outfitMixAt?: ((position: Vec3) => string | undefined) | undefined;
   world: SimulationWorld;
   terrainDestruction?: { terrain: CanonicalTerrain; source: ColumnSource };
   isSolid: SolidAt;
@@ -673,9 +699,6 @@ interface RestoredLook {
   pitch: number;
   walk: boolean;
 }
-
-const resolvePlayerEyeHeight = (unconscious: boolean, proneHeight: number, eye: number): number =>
-  unconscious ? proneHeight : eye;
 
 const movementIntent = (refusal: string | undefined, intent: MoveIntent): MoveIntent => (refusal ? IDLE : intent);
 
@@ -844,6 +867,25 @@ const sessionClock = ({ restore, start }: SessionOptions, ratio: number): ClockS
   return saved ? continueClock(saved.clock, saved.time, ratio) : { ratio, start };
 };
 
+/** A cable operation at a piece the player reaches and may use. */
+const workCable = (
+  power: SitePower,
+  inventory: Inventory,
+  entity: BlockEntity,
+  operation: CableOperation,
+): string | undefined => {
+  const { registry } = inventory;
+  if (operation.operation === 'connect') {
+    return power.connectCable(entity);
+  }
+  if (operation.operation === 'payOut') {
+    // The cable is paid out from what the player carries, never from a pile or another piece.
+    const item = inventory.carriedByUid(operation.itemUid);
+    return item ? power.payOutCable(entity, item) : coreMessage(registry, 'gone');
+  }
+  return power.takeUpCable(entity, operation.itemUid);
+};
+
 const createSessionPower = (
   options: SessionOptions,
   sim: Simulation,
@@ -851,21 +893,23 @@ const createSessionPower = (
   arrived: (origin: Readonly<Vec3>) => boolean,
 ): SitePower | undefined => {
   const saved = options.restore?.world.power;
-  if (!options.powerDevices?.length) {
+  // A site without authored power still has it where its content has powered pieces, since the player can build one.
+  if (![...options.registry.furniture.values()].some((def) => def.power !== undefined)) {
     if (saved) {
-      throw new Error('Saved power has no authored devices');
+      throw new Error('Saved power has no powered pieces');
     }
     return undefined;
   }
   if (options.restore && !saved) {
-    throw new Error('Save is missing authored power state');
+    throw new Error('Save is missing power state');
   }
   const power = new SitePower({
     registry: options.registry,
     inventory,
     arrived,
-    devices: options.powerDevices,
+    devices: options.powerDevices ?? [],
     clock: sim.clock,
+    blockSize: options.scale.blockSize,
     cycle: requireDayCycle(options.registry),
     ...(saved ? { saved } : {}),
   });
@@ -934,6 +978,9 @@ export const createSession = (options: SessionOptions) => {
   const senseTuning = playerSenseTuning(registry);
   let playerStance: PlayerStance = restoredPlayer?.stance ?? 'standing';
   let body: Body = restoredPlayer?.body ?? createPlayerBody(scale, options.spawn, Player);
+  const chests = stanceChests(registry);
+  /** The chest the stance holds, resolved whenever the stance moves so every reach and noise reads it for free. */
+  let playerChestMetres = chests[playerStance];
   const createStanceController = (settled: PlayerStance, restoredTransition: StanceTransitionState | null = null) =>
     new StanceController(
       settled,
@@ -955,8 +1002,9 @@ export const createSession = (options: SessionOptions) => {
           const shape = physics.shapeOf?.(candidate) ?? physics.terrainShapeOf?.(candidate);
           return !(shape?.overlapsTerrain(candidate.pos) ?? bodyOverlapsTerrain(candidate, physicalSolid));
         },
-        apply: (height) => {
+        apply: (height, at) => {
           body.height = height;
+          playerChestMetres = at((stance) => chests[stance]);
         },
         blocked: (to) =>
           (options.refusal ?? options.notice)(to === 'standing' ? text.play.noRoomToStand : text.play.noRoomToCrouch),
@@ -969,10 +1017,26 @@ export const createSession = (options: SessionOptions) => {
     if (sim.body.unconscious) {
       stanceController.collapse();
       playerStance = stanceController.settled;
-    } else if (toggle && !debug?.()?.noclip) {
+    } else if (toggle && !debug?.()?.noclip && !playerSeat.occupied) {
       stanceController.request(toggle, traps.holds(undefined) || ladderHold.on || sim.body.actionRefusal !== undefined);
     }
   };
+  /**
+   * A seat holds the body upright whatever stance it got in from, and the seat follows standing hips, so a crouched or
+   * prone body that sits is stood up at once: otherwise its hit box and chest would sit below the seated figure.
+   */
+  const uprightIfSeated = (outcome: SitOutcome): SitOutcome => {
+    if (outcome === 'seated') {
+      playerStance = 'standing';
+      stanceController = createStanceController(playerStance);
+      body.height = Player.height / s;
+      playerChestMetres = chests.standing;
+    }
+    return outcome;
+  };
+  /** A seat is reached by itself, not by way of a nearer part of its build. */
+  const seatInReach = (vehicleId: number, fittingId: string): boolean =>
+    inventory.canReachVehicle(vehicleId, fittingId);
   const advanceStance = (dt: number): void => {
     stanceController.advance(dt, traps.holds(undefined) || ladderHold.on);
     playerStance = stanceController.settled;
@@ -1009,9 +1073,9 @@ export const createSession = (options: SessionOptions) => {
       })
     : new Inventory(registry, undefined, newGameEntities(options), character);
   options.registerVehicles?.(inventory);
-  const vehicleOccupancy = new VehicleOccupancy(registry, inventory.vehicles, s);
-  const vehicleSight = new VehicleOccupancy(registry, inventory.vehicles, s, 'sight');
-  const vehicleLight = new VehicleOccupancy(registry, inventory.vehicles, s, 'light');
+  const vehicleOccupancy = VehicleOccupancy.of(registry, inventory.vehicles, s);
+  const vehicleSight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'sight');
+  const vehicleLight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'light');
   physicalSolid = (x, y, z) => isSolid(x, y, z) || vehicleOccupancy.isSolid(x, y, z);
   // Everything that touches the ground meets its slopes; grid systems stay on its blocks.
   const ground = new RampGround(world, registry.blocks);
@@ -1033,6 +1097,7 @@ export const createSession = (options: SessionOptions) => {
   };
   const terrainRayCells = groundRays(isSolid);
   const apertureTerrain = terrainSolid(world, registry);
+  inventory.faceEnvironment = { blockSize: s, isTerrain: apertureTerrain };
   const apertureRay = groundRays(apertureTerrain);
   physics.terrainShapeOf = apertureShapes(
     inventory.entities,
@@ -1098,17 +1163,33 @@ export const createSession = (options: SessionOptions) => {
     get clock() {
       return sim.clock;
     },
+    get chestHeightMetres() {
+      return playerChestMetres;
+    },
     obstacles: {
       isSolid: (x: number, y: number, z: number) => physicalSolid(x, y, z),
       isSolidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) =>
         isSolid(x, y, z) || vehicleOccupancy.isSolidExcept(vehicleId, x, y, z),
       get version() {
-        return world.version + inventory.vehicles.version;
+        return world.version + vehicleOccupancy.version;
       },
     },
   };
-  const vehicleParts = new VehicleParts(registry, inventory.vehicles, s);
-  const reach = bindReach(reachPlayer, vehicleParts);
+  const vehicleParts = VehicleParts.of(registry, inventory.vehicles, s);
+  const reach = bindReach(reachPlayer);
+  const playerSeat = new PlayerSeat(
+    {
+      registry,
+      vehicles: inventory.vehicles,
+      blockSize: s,
+      hipHeightMetres: claimed(registry.figures, 'player')!.hipHeightMetres,
+      solid: physicalSolid,
+      solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
+    },
+    restoredPlayer?.seat,
+  );
+  /** The player's body as other bodies and shutting parts meet it: none while it rides a seat inside its build. */
+  const bodyAmongBodies = (): Body | undefined => (playerSeat.occupied ? undefined : body);
   inventory.landing = (pos) => settleCell(pos, s, scale.minCy * CHUNK, physicalSolid);
   inventory.dropFeet = feet;
   inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
@@ -1144,18 +1225,17 @@ export const createSession = (options: SessionOptions) => {
   inventory.rubble = rubbleClearing;
   /** Clears a pinned rubble episode's cell once its yield is planned; a refusal keeps the job paused. */
   const clearRubbleCell = (cell: Readonly<Vec3>): string | undefined => {
-    world.rubble.release(cell);
     const edited = world.setBlock(cell[0], cell[1], cell[2], 0);
+    if (edited.length === 0) {
+      return coreMessage(registry, 'noRoom');
+    }
+    world.rubble.release(cell);
     world.support.lost(registry, [...cell], s);
     options.onTerrainEdited?.(edited, 'rubbleClearing');
     return undefined;
   };
   const pileDistance = (pos: Vec3) => distanceToPile(body.pos, pos, s);
-  const chest = (): Vec3 => [
-    body.pos[0],
-    body.pos[1] + reachTuning(inventory.registry).chestHeightMetres / s,
-    body.pos[2],
-  ];
+  const chest = (): Vec3 => reachOrigin(reachPlayer);
   const entityDistance = (entity: BlockEntity) => furnitureDistance(reachPlayer, entity);
 
   const bodyTuning = playerBodyTuning(registry, options.scenario?.body);
@@ -1347,6 +1427,14 @@ export const createSession = (options: SessionOptions) => {
     );
 
   let queue = makeQueue();
+  /** Starts opening a shut vehicle part or shutting an open one, as handling named by its own verb; returns why not. */
+  const operateVehiclePart = (vehicleId: number, fittingId: string): string | undefined => {
+    const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
+    if (plan.ok) {
+      queue.enqueueAction(VEHICLE_PART_ACTION, plan.label, plan.durationSimSeconds, { vehicleId, fittingId });
+    }
+    return plan.ok ? undefined : plan.reason;
+  };
   // Where bodies stopped the committed shot's pellets: `onShot` resolves them just before `onTrajectory` traces.
   let bodyStops: readonly (number | undefined)[] = [];
   const makeFirearms = (): FirearmMechanics =>
@@ -1536,12 +1624,10 @@ export const createSession = (options: SessionOptions) => {
   };
   const soleLiftMetres = (): number =>
     stanceController.value((stance) => wornSoleLiftMetres(registry, inventory.worn, stance));
+  /** Knockout drops the body prone, so it sees from the settled prone eye whatever the look last held. */
+  const unconsciousEyeMetres = settledEyeMetres(claimed(registry.figures, 'player')!, registry.models, 'prone');
   const playerEyeHeightMetres = (): number =>
-    resolvePlayerEyeHeight(
-      sim.body.unconscious,
-      sim.body.tuning.proneEyeHeightMetres,
-      (playerEye()[1] - body.pos[1]) * s,
-    );
+    sim.body.unconscious ? unconsciousEyeMetres : (playerEye()[1] - body.pos[1]) * s;
   /** Where the player's figure stands: its body's feet raised by the worn soles. */
   const figureFeet = (): Vec3 => [body.pos[0], body.pos[1] + soleLiftMetres() / s, body.pos[2]];
   /** The sampled input's look at the player tick. */
@@ -1770,15 +1856,13 @@ export const createSession = (options: SessionOptions) => {
         const source = fixedLightSenseSourceFor(light);
         return source ? [source] : [];
       }),
-    ].map((source) => ({
-      ...source,
-      sunlit: isSunExposedAt([source.pos[0], source.pos[1] + source.heightMetres / s, source.pos[2]], hour),
-    }));
+    ].map((source) => ({ ...source, sunlit: isSunExposedAt(lightSkyPoint(source, s), hour) }));
     const playerLightHeight: Vec3 = [body.pos[0], body.pos[1] + eyeHeightMetres / s, body.pos[2]];
     const [carriedLight] = lightSources.filter((source) => source.carried).sort((a, b) => b.seenFrom - a.seenFrom);
     return {
       pos: [body.pos[0], body.pos[1], body.pos[2]] as Vec3,
       body: sim.dead || debug?.()?.noclip ? undefined : body,
+      seated: playerSeat.occupied !== undefined,
       facing: [-Math.sin(yaw), 0, -Math.cos(yaw)] as Vec3,
       movement: playerMovement(),
       stance: playerStance,
@@ -1808,6 +1892,7 @@ export const createSession = (options: SessionOptions) => {
       lit: carriedLight !== undefined,
       lightSeenFrom: carriedLight?.seenFrom ?? 40,
       eyeHeightMetres,
+      chestHeightMetres: playerChestMetres,
       sunlit: isSunExposedAt(playerLightHeight, hour),
       lightSources,
       lightPlace: lightPlaceQuery(lightSources),
@@ -2032,6 +2117,13 @@ export const createSession = (options: SessionOptions) => {
       : physicalSolid(x, y, z)) ||
     entities.isSolid(x, y, z) ||
     vehicleOccupancy.isSolid(x, y, z);
+  /**
+   * A crushed body that is neither pushed out nor buried: an actor the blow killed, or the player's body in a seat, which
+   * the build it rides in holds where the seat is.
+   */
+  const staysPut = (victim: Body, actorId: EntityId | undefined): boolean =>
+    (actorId !== undefined && !actorSystem.store.get(actorId)) ||
+    (victim === body && playerSeat.occupied !== undefined);
   const crushBodies = (path: Vec3, pathSize: Vec3, landing: Vec3, size: Vec3): void => {
     const tuning = claimed(registry.supportTuning, 'support');
     if (!tuning) {
@@ -2046,7 +2138,7 @@ export const createSession = (options: SessionOptions) => {
       } else {
         sim.hit(tuning.crushDamage, tuning.crushCause, 'torso', { kind: 'crush' });
       }
-      if (actor && !actorSystem.store.get(actor[0])) {
+      if (staysPut(victim, actor?.[0])) {
         continue;
       }
       const exit =
@@ -2243,10 +2335,7 @@ export const createSession = (options: SessionOptions) => {
       changesSince: (mark) => entities.standingChangesSince(mark),
     },
     watchChunks: (changed) => world.watchChunks(changed),
-    vehicleObstruction: {
-      version: () => inventory.vehicles.version,
-      boxes: () => vehicleOccupancy.boxes(),
-    },
+    vehicleObstruction: vehicleOccupancy,
     blockSize: s,
     physics,
     tuning: senseTuning,
@@ -2348,6 +2437,7 @@ export const createSession = (options: SessionOptions) => {
   });
   inventory.actorItems = () => actorSystem.itemOwners();
   inventory.downedBodyProxy = (actor) => actorSystem.searchBody(actor);
+  inventory.actorById = (id) => actorSystem.store.get(id);
   inventory.deadBodyProxy = (record) => actorSystem.deadBodySearch(record);
   const makePlayerCombat = () =>
     new PlayerCombat(
@@ -2430,59 +2520,103 @@ export const createSession = (options: SessionOptions) => {
       use(ladderHold.refusal(offSide(character)), controls.useOff);
     }
   };
-  /** Where an explosive goes off, in blocks: its pile, its standing furniture, or the player carrying it or its piece. */
+  /**
+   * Where an explosive goes off, in blocks: its support face, its pile, its dead body or waiting kit, its standing
+   * furniture, or the player carrying it or its piece.
+   */
   const detonationPoint = (item: Item): Vec3 | undefined => {
     let location = inventory.locate(item);
     while (location?.kind === 'pocket' || location?.kind === 'slot' || location?.kind === 'work') {
       location = inventory.locate(location.owner);
     }
-    if (location?.kind === 'buried') {
-      return location.cell.map((value) => value + 0.5) as Vec3;
-    }
-    if (location?.kind === 'pile') {
-      const [x, y, z] = location.pile.pos;
-      return [x + 0.5, y + 0.25, z + 0.5];
-    }
-    if (
-      (location?.kind === 'furniture' || location?.kind === 'pieceWork' || location?.kind === 'housing') &&
-      !location.entity.carried
-    ) {
-      const [x, y, z] = location.entity.pos;
-      return [x + 0.5, y + 0.5, z + 0.5];
-    }
-    return location ? bodyCentre(body) : undefined;
+    return location && rootDetonationPoint(location);
   };
-  const explosiveTerrainTargets = (at: Vec3, spec: ExplosiveSpec, directions: readonly Vec3[]) => {
-    const cells = [...blastCells({ origin: at, blast: spec.blast, blockSize: s, isSolid: apertureTerrain })].map(
-      ({ cell, share }) => ({ cell, strength: spec.blast.materialStrength * share, kind: 'blast' as const }),
-    );
+  const rootDetonationPoint = (location: Location): Vec3 | undefined => {
+    switch (location.kind) {
+      case 'face': {
+        const position = inventory.resolveFace(location.mounted.anchor);
+        return position?.point.map((value, axis) => value + position.normal[axis]! * 1e-6) as Vec3 | undefined;
+      }
+      case 'buried':
+      case 'pendingPile':
+        return location.cell.map((value) => value + 0.5) as Vec3;
+      case 'bodyWorn':
+      case 'bodyCarry':
+        return bodyCentre(inventory.deadBodies.get(location.bodyId)!.body);
+      case 'pile': {
+        const [x, y, z] = location.pile.pos;
+        return [x + 0.5, y + 0.25, z + 0.5];
+      }
+      case 'furniture':
+      case 'pieceWork':
+      case 'housing':
+      case 'cable': {
+        const [x, y, z] = location.entity.pos;
+        return location.entity.carried ? bodyCentre(body) : [x + 0.5, y + 0.5, z + 0.5];
+      }
+      default:
+        return bodyCentre(body);
+    }
+  };
+  const explosiveTerrainTargets = (
+    at: Vec3,
+    spec: ExplosiveSpec,
+    directions: readonly Vec3[],
+    support?: FacePosition,
+  ) => {
+    const leaves = new Set<BlockEntity>();
+    if (support?.piece && entities.breachable(support.piece)) {
+      leaves.add(support.piece);
+    }
+    const material = blastMaterialTargets({
+      origin: at,
+      blast: spec.blast,
+      blockSize: s,
+      isTerrain: apertureTerrain,
+      pieces: [...entities.all].map((piece) => ({ piece, centre: boxCentre(piece.pos, piece.size) })),
+      pieceVisible: (piece) =>
+        inSight(at, boxCentre(piece.pos, piece.size), (x, y, z) =>
+          entities.at(x, y, z) === piece ? false : physicalSolid(x, y, z),
+        ),
+      piecesInCell: (cell) => {
+        const pieces = solidPiecesInCell(cell, entities, s);
+        for (const piece of pieces) {
+          if (entities.breachable(piece)) {
+            leaves.add(piece);
+          }
+        }
+        return pieces;
+      },
+      ...(support ? { support } : {}),
+    });
     const fragments = directions.flatMap((direction) => {
       const hit = raycast(at, direction, spec.fragments.rangeMetres / s, apertureRay);
-      return hit ? [{ cell: hit.block, strength: spec.fragments.damage, kind: 'fragment' as const }] : [];
+      return hit ? [{ cell: hit.block, blow: { strength: spec.fragments.damage, kind: 'fragment' } }] : [];
     });
-    const pieces = [...entities.all].flatMap((piece) => {
-      const centre = boxCentre(piece.pos, piece.size);
-      const share = blastShare(spec.blast, Math.hypot(centre[0] - at[0], centre[1] - at[1], centre[2] - at[2]) * s);
-      return share > 0 &&
-        inSight(at, centre, (x, y, z) => (entities.at(x, y, z) === piece ? false : physicalSolid(x, y, z)))
-        ? [{ piece, strength: spec.blast.materialStrength * share }]
-        : [];
-    });
-    return { cells: [...cells, ...fragments], pieces };
+    return { cells: [...material.cells, ...fragments], pieces: material.pieces, leaves };
+  };
+  const strikeExplosivePiece = (
+    { piece, blow }: { piece: BlockEntity; blow: Readonly<Blow> },
+    leaves: ReadonlySet<BlockEntity>,
+    sound: boolean,
+  ): BashOutcome | undefined => {
+    if (entities.byUid(piece.uid) !== piece) {
+      return undefined;
+    }
+    return leaves.has(piece)
+      ? settlePiece(piece, entities.bash(piece, blow, 'leaf'), sound)
+      : bashPiece(piece, blow, undefined, sound);
   };
   const strikeExplosiveTerrain = (targets: ReturnType<typeof explosiveTerrainTargets>, soundLimit: number): void => {
     let sounds = 0;
     const sound = () => sounds < soundLimit;
-    for (const { cell, strength, kind } of targets.cells) {
-      if (strikeTerrainCell(cell, { strength, kind }, 'force', { sound: sound(), refusal: false }) && sound()) {
+    for (const { cell, blow } of targets.cells) {
+      if (strikeTerrainCell(cell, blow, 'force', { sound: sound(), refusal: false }) && sound()) {
         sounds += 1;
       }
     }
-    for (const { piece, strength } of targets.pieces) {
-      if (entities.byUid(piece.uid) !== piece) {
-        continue;
-      }
-      if (bashPiece(piece, { strength, kind: 'blast' }, undefined, sound()) && sound()) {
+    for (const contact of targets.pieces) {
+      if (strikeExplosivePiece(contact, targets.leaves, sound()) && sound()) {
         sounds += 1;
       }
     }
@@ -2494,13 +2628,15 @@ export const createSession = (options: SessionOptions) => {
     if (!(spec && at)) {
       return;
     }
+    const location = inventory.locate(item);
+    const support = location?.kind === 'face' ? inventory.resolveFace(location.mounted.anchor) : undefined;
+    const directions = fragmentDirections(sim.rng(`fragments:${item.uid}`), spec.fragments.count);
+    const { damage, impulse, rangeMetres } = spec.fragments;
+    const terrainTargets = explosiveTerrainTargets(at, spec, directions, support);
     const consumed = inventory.consume(item);
     if (!consumed) {
       return;
     }
-    const directions = fragmentDirections(sim.rng(`fragments:${item.uid}`), spec.fragments.count);
-    const { damage, impulse, rangeMetres } = spec.fragments;
-    const terrainTargets = explosiveTerrainTargets(at, spec, directions);
     actorSystem.detonate({
       blast: spec.blast,
       fragments: { origin: at, directions, damage, impulse, rangeMetres, damageKind: spec.fragments.damageKind },
@@ -2527,15 +2663,15 @@ export const createSession = (options: SessionOptions) => {
     // The blast is the player's doing, so it is heard as their noise, from where it went off.
     admitSound(spec.sound, at, sim.time, { player: true, sourceLabel: 'grenade' });
   };
+  const fuseLit = (item: Item): void => {
+    inventory.version += 1; // The item now draws without its lever.
+    options.onFuseLit?.(item);
+  };
   sim.scheduler.register({
     id: 'actors',
     rate: ACTIVE_ACTOR_RATE,
     tick: (dt, time) => {
-      const lit = (item: Item): void => {
-        inventory.version += 1; // The item now draws without its lever.
-        options.onFuseLit?.(item);
-      };
-      for (const item of fuses.advance(dt, (live) => inventory.locate(live)?.kind === 'hand', lit)) {
+      for (const item of fuses.advance(dt, (live) => inventory.locate(live)?.kind === 'hand', fuseLit)) {
         const current = inventory.itemByUid(item.uid);
         if (current) {
           detonate(current);
@@ -2559,15 +2695,17 @@ export const createSession = (options: SessionOptions) => {
             player: body.pos,
             registry,
             actors: actorSystem,
+            outfitMixAt: options.outfitMixAt,
           });
         }
-        inventory.rotDeadBodies(time, placeActorDrop);
+        inventory.rotDeadBodies(time, (cell) => actorReady(cell[0], cell[2]), placeActorDrop);
         actorSystem.tickActive(dt, time, heldItemUids());
       } finally {
         actorTickPlayerSense = undefined;
       }
       traps.step(dt, {
         player: body.pos,
+        playerOnFoot: playerSeat.occupied === undefined,
         actors: [...actorStore.entries()].map(([id, actor]) => [id, actor.body.pos] as const),
         blockSize: s,
         alive: (id) => actorStore.get(id) !== undefined,
@@ -2594,11 +2732,25 @@ export const createSession = (options: SessionOptions) => {
   const standingActorBodies = (): Body[] =>
     [...actorStore.entries()].filter(([, actor]) => !actor.incapacitated).map(([, actor]) => actor.body);
 
+  inventory.stowingInTheWay = ({ vehicleId, ...seating }) => {
+    // A build that does not stand blocks nothing, so its kit can trap no one.
+    if (!inventory.vehicles.stands(vehicleId)) {
+      return;
+    }
+    const cells = seatedKitCells(registry, inventory.vehicles, s, { vehicleId, ...seating });
+    const blocker = bodyInTheWay(
+      (standing) => cells.some((cell) => bodyOverlapsBlock(standing, cell)),
+      bodyAmongBodies(),
+      standingActorBodies(),
+    );
+    return blocker && actionText(registry).vehicleParts.inTheWay[blocker];
+  };
+
   sim.scheduler.register({
     id: 'vehicle-standing',
     rate: PHYSICS_RATE,
     enabled: () => inventory.vehicles.unsettled,
-    tick: vehicleStanding({ inventory, blockSize: s, player: () => body, others: standingActorBodies }),
+    tick: vehicleStanding({ inventory, blockSize: s, player: bodyAmongBodies, others: standingActorBodies }),
   });
 
   /** A world sound that actors hear when its content gives it a noise. */
@@ -2620,6 +2772,18 @@ export const createSession = (options: SessionOptions) => {
     crush: crushBodies,
     beforeRelocate: (entity) => power?.beforeRemove(simTimestamp(sim.time), entity),
   });
+  inventory.releaseSupports = (loss) => releaseFaceSupports(furnitureMover(), loss);
+  world.beforeReplaceBlock = (cell, id) =>
+    releaseFaceSupports(
+      {
+        ...furnitureMover(),
+        terrainSolid: (x, y, z) =>
+          x === cell[0] && y === cell[1] && z === cell[2]
+            ? registry.blocks[id]!.solid
+            : moveTerrain(x, y, z) || vehicleOccupancy.isSolid(x, y, z),
+      },
+      { kind: 'cell', cell },
+    );
   const liftPiece = (uid: number, floorLocked = false): string | undefined => {
     const entity = entities.byUid(uid);
     if (!entity) {
@@ -3027,7 +3191,7 @@ export const createSession = (options: SessionOptions) => {
         aiming ? aim.frame.pitch : 0,
         loweredPitchRadians,
       ],
-      spaceKey: [...body.pos, world.version, entities.version, inventory.vehicles.version],
+      spaceKey: [...body.pos, world.version, entities.version, vehicleOccupancy.version],
       offset: body.pos,
       amount,
       rollRadians: leanFrame(amount, Player.lean).rollRadians,
@@ -3091,7 +3255,8 @@ export const createSession = (options: SessionOptions) => {
       !sim.body.actionRefusal &&
       !traps.holds(undefined) &&
       !body.buried;
-    const intent = moving ? playerInput.intent : IDLE;
+    // A seated body rides its seat: it neither walks, jumps nor leans.
+    const intent = moving && !playerSeat.occupied ? playerInput.intent : IDLE;
     if (
       trapInterrupts.read().some((event) => event.kind === 'interrupt') ||
       intent.forward !== 0 ||
@@ -3201,11 +3366,27 @@ export const createSession = (options: SessionOptions) => {
       },
       Player,
     );
+    if (!moveBodyOffFoot(dt, pacedIntent)) {
+      advancePlayerBody(dt, time, pacedIntent);
+      leanAmount = limitLean(leanAmount);
+    }
+    advanceFloorLockedDrag();
+    cancelUnreachableDrag();
+  };
+
+  /**
+   * Moves a body that does not walk this step: a seated one stays where its seat put it, and a noclip one flies. Neither
+   * makes footsteps nor has a fall to land. False for a body on foot.
+   */
+  const moveBodyOffFoot = (dt: number, pacedIntent: MoveIntent): boolean => {
     const tools = debug?.();
-    if (tools?.noclip) {
-      footstepClock = advanceFootsteps(footstepClock, 'still', 0, senseTuning.footsteps).clock;
-      airbornePeakY = undefined;
-      tools.stepNoclip({
+    if (!(playerSeat.occupied || tools?.noclip)) {
+      return false;
+    }
+    footstepClock = advanceFootsteps(footstepClock, 'still', 0, senseTuning.footsteps).clock;
+    airbornePeakY = undefined;
+    if (!playerSeat.occupied) {
+      tools?.stepNoclip({
         body,
         scale,
         yaw: sampledInput().yaw,
@@ -3214,14 +3395,8 @@ export const createSession = (options: SessionOptions) => {
         descend: sampledInput().descending,
         dt,
       });
-      advanceFloorLockedDrag();
-      cancelUnreachableDrag();
-      return;
     }
-    advancePlayerBody(dt, time, pacedIntent);
-    leanAmount = limitLean(leanAmount);
-    advanceFloorLockedDrag();
-    cancelUnreachableDrag();
+    return true;
   };
 
   // The player is held still until there is ground under them. Inputs are locked
@@ -3234,6 +3409,7 @@ export const createSession = (options: SessionOptions) => {
     tick: (dt, time) => {
       lastPlayerStep = time;
       const tuning = claimed(registry.supportTuning, 'support');
+      playerSeat.follow(body);
       if (refreshBurial(body, collapseSolid)) {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
@@ -3384,7 +3560,7 @@ export const createSession = (options: SessionOptions) => {
     registerDoorAction({
       queue,
       inventory,
-      player: () => body,
+      player: bodyAmongBodies,
       others: standingActorBodies,
       playWorldSound: playNoisyWorldSound,
       closeBlockedMessages: claimed(registry.ui, 'interface')!.doorCloseBlockedMessages,
@@ -3395,7 +3571,7 @@ export const createSession = (options: SessionOptions) => {
       parts: vehicleParts,
       blockSize: s,
       solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
-      player: () => body,
+      player: bodyAmongBodies,
       others: standingActorBodies,
       playWorldSound: playNoisyWorldSound,
     });
@@ -3495,8 +3671,12 @@ export const createSession = (options: SessionOptions) => {
   };
   bindCutting();
   const power = createSessionPower(options, sim, inventory, columnSupply.arrived);
+  /** Throws a piece's switch now; the player's control and a start's `switchedOn` both switch through it. */
+  const throwSwitch = (site: SitePower, control: PowerControl, enabled: boolean): void => {
+    site.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
+  };
   const lampReach = new LampReachCache(
-    { world, entities, isSightBlocking: isOpaque },
+    { world, entities, occluders: vehicleLight, isSightBlocking: isOpaque },
     isLightBlocking,
     s,
     claimed(registry.senses, 'player')!.light.illumination.reach,
@@ -3525,6 +3705,7 @@ export const createSession = (options: SessionOptions) => {
       }
       return found;
     });
+    inventory.assertMountedSupports((cell) => options.terrainDestruction?.terrain.ensureCell(...cell));
     world.blockDamage.restoreState(restored.world.blockDamage, registry, options.onRestoreIssue);
     world.fire.restoreState(restored.world.fire, registry, options.onRestoreIssue);
     world.rubble.restoreState(restored.world.rubble, registry, options.onRestoreIssue);
@@ -3599,6 +3780,7 @@ export const createSession = (options: SessionOptions) => {
       queue.cancel();
       releaseDeadCharacterHolds(sim.dead);
       retiredCharacters.push({ body, health: sim.body, character });
+      playerSeat.end();
       character = createSessionCharacter(registry, handedness, undefined, () => inventory.itemModifiers());
       inventory.replaceCharacter(character);
       body = createPlayerBody(scale, spawn, Player);
@@ -3671,8 +3853,24 @@ export const createSession = (options: SessionOptions) => {
       if (refusal) {
         return refusal;
       }
-      power.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
+      throwSwitch(power, control, enabled);
       return undefined;
+    },
+    /**
+     * Pays a cable out from a piece, connects the one being paid out at another, or takes one up at either end; each
+     * at a piece the player reaches, so connecting needs both. A cable taken up goes to the first pocket with room,
+     * else a free hand.
+     */
+    cableControl: (operation: CableOperation): string | undefined => {
+      const entity = entities.byUid(operation.entityUid);
+      if (!(entity && power && inventory.canReachEntity(entity))) {
+        return coreMessage(registry, 'tooFar');
+      }
+      const refusal = entities.useRefusal(entity) ?? sim.body.actionRefusal;
+      if (refusal) {
+        return refusal;
+      }
+      return workCable(power, inventory, entity, operation);
     },
     chargerControl: (uid: number, operation: 'start' | 'stop'): string | undefined => {
       const entity = entities.byUid(uid);
@@ -3754,6 +3952,7 @@ export const createSession = (options: SessionOptions) => {
     dispose: () => ground.dispose(),
     rayCells,
     terrainRayCells,
+    terrainSurfaceRayCells: apertureRay,
     isOpaque,
     isSoundBlocking: worldSoundBlocking(world, registry, {
       entities: inventory.entities,
@@ -3776,7 +3975,10 @@ export const createSession = (options: SessionOptions) => {
     get magazines() {
       return magazines;
     },
-    /** Explosives' pins and burning fuses; a pin is pulled here, and the fuse lights once the item leaves the hand. */
+    facePlacement: createFacePlacement(inventory, () => sim.body.actionRefusal),
+    /** Pulls a placed charge's pin where it sits, lighting its fuse at once. */
+    placedPin: createPlacedPin({ inventory, fuses, actionRefusal: () => sim.body.actionRefusal, lit: fuseLit }),
+    /** Explosives' pins and burning fuses: a pin pulled in hand lights its fuse once the item leaves the hand. */
     fuses,
     get aim() {
       return aim;
@@ -3833,6 +4035,8 @@ export const createSession = (options: SessionOptions) => {
     /** Queues finishing off or dismembering a downed body; returns why not. */
     clearDownedBody: (id: EntityId, way: DownedBodyWay) =>
       queueDownedBody({ queue, player: reachPlayer, actors: actorSystem }, id, way),
+    /** Queues searching an actor that cannot resist; returns why not. */
+    searchDownedActor: (id: EntityId) => queueDownedSearch({ queue, player: reachPlayer, actors: actorSystem }, id),
     get crafting() {
       return crafting;
     },
@@ -3886,14 +4090,7 @@ export const createSession = (options: SessionOptions) => {
         })
       );
     },
-    /** Starts opening a shut vehicle part or shutting an open one, as handling named by its own verb; returns why not. */
-    operateVehiclePart: (vehicleId: number, fittingId: string): string | undefined => {
-      const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
-      if (plan.ok) {
-        queue.enqueueAction(VEHICLE_PART_ACTION, plan.label, plan.durationSimSeconds, { vehicleId, fittingId });
-      }
-      return plan.ok ? undefined : plan.reason;
-    },
+    operateVehiclePart,
     /** The player's noise state; saved with the character. */
     playerAudio,
     worldColumns: () => world.snapshotColumns((id) => registry.blocks[id]!.id),
@@ -4011,6 +4208,55 @@ export const createSession = (options: SessionOptions) => {
       refuseCastForLadder();
       return refusal;
     },
+    /**
+     * The vehicle seat the player rides in. While seated the body follows the seat wherever its build is carried, and
+     * stands among no other bodies.
+     */
+    seat: {
+      get occupied() {
+        return playerSeat.occupied;
+      },
+      /** Seats the player in build `vehicleId`'s driver's seat, with no door to pass: the debug take. */
+      sit: (vehicleId: number): SitOutcome => uprightIfSeated(playerSeat.sit(vehicleId, body)),
+      /**
+       * Whether seat `fittingId` of build `vehicleId` is offered to get into from where the player stands: the build's
+       * driver's seat, within the reach `enter` checks, so the offer and the action cannot disagree.
+       */
+      offered: (vehicleId: number, fittingId: string): boolean => {
+        const vehicle = inventory.vehicles.get(vehicleId);
+        return (
+          vehicle !== undefined &&
+          driverSeatOf(registry, vehicle)?.fittingId === fittingId &&
+          seatInReach(vehicleId, fittingId)
+        );
+      },
+      /** Seats the player in seat `fittingId` of build `vehicleId` from where they stand; why not, when refused. */
+      enter: (vehicleId: number, fittingId: string): string | undefined => {
+        if (!seatInReach(vehicleId, fittingId)) {
+          return text.common.tooFar;
+        }
+        const refusals: Record<Exclude<SitOutcome, 'seated'>, string> = {
+          noSeat: text.common.gone,
+          doorShut: text.vehicleParts.doorShut,
+          alreadySeated: text.vehicleParts.seated,
+        };
+        const outcome = uprightIfSeated(playerSeat.enter(vehicleId, fittingId, body));
+        return outcome === 'seated' ? undefined : refusals[outcome];
+      },
+      /** Gets the player out beside the seat's build. */
+      leave: (): LeaveOutcome => playerSeat.leave(body),
+      /** Starts opening or shutting the door by the seat, as a tap on it does. */
+      door: (): DoorOutcome => {
+        const { occupied } = playerSeat;
+        const vehicle = occupied && inventory.vehicles.get(occupied.vehicleId);
+        const door = vehicle && seatDoorOf(registry, vehicle, occupied.fittingId);
+        if (!door) {
+          return 'noDoor';
+        }
+        const refusal = operateVehiclePart(occupied.vehicleId, door);
+        return refusal === undefined ? 'operating' : { refusal };
+      },
+    },
     get playerEyeHeightMetres() {
       return playerEyeHeightMetres();
     },
@@ -4122,7 +4368,7 @@ export const createSession = (options: SessionOptions) => {
       snapshotSession({
         worldId,
         characterId,
-        ...(power ? { power: power.network } : {}),
+        ...(power ? { power } : {}),
         scenarioRun: scenarioRunSnapshot(scenarioRun),
         world,
         blockContentId: (id) => registry.blocks[id]!.id,
@@ -4140,6 +4386,7 @@ export const createSession = (options: SessionOptions) => {
           snipingAdsUid: primaryFirearm()?.uid === snipingAdsUid ? snipingAdsUid : undefined,
           handlingPausedForKnockout,
           ladder: ladderHold.snapshotState(),
+          seat: playerSeat.snapshotState(),
         }),
         aim,
         survival,
@@ -4167,6 +4414,14 @@ export const createSession = (options: SessionOptions) => {
       body: sim.body,
       damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
       igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
+      switchOn: (furniture, at) => {
+        const control = power?.placedControl({ type: furniture, pos: at });
+        if (power && control) {
+          throwSwitch(power, control, true);
+          return;
+        }
+        return `no piece with a switch stands placed as "${furniture}" at ${at.join(',')}`;
+      },
     },
     restored !== undefined,
   );

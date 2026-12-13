@@ -7,6 +7,7 @@ import type { LightBlocking, LightMemo } from './collision.ts';
 import type { Vec3 } from './coords.ts';
 import { CHUNK } from './coords.ts';
 import { reaches } from './illumination.ts';
+import { OccluderBoundsView, type VehicleOccluders } from './occluderBounds.ts';
 import type { SolidAt } from './raycast.ts';
 import type { PoweredLight } from './sitePower.ts';
 import type { ChunkSource } from './terrainRead.ts';
@@ -73,6 +74,7 @@ export class LampReachCache {
   private readonly blockSize: number;
   private readonly entities: BlockEntities;
   private standing: number;
+  private readonly occluders: OccluderBoundsView;
   private readonly unwatch: () => void;
   private sightRevision = 0;
   private raysLeft = 0;
@@ -80,7 +82,7 @@ export class LampReachCache {
   private readonly viewPoint: Vec3 = [0, 0, 0];
 
   constructor(
-    owner: { world: ChunkSource; entities: BlockEntities; isSightBlocking?: SolidAt },
+    owner: { world: ChunkSource; entities: BlockEntities; occluders?: VehicleOccluders; isSightBlocking?: SolidAt },
     isBlocking: LightBlocking,
     blockSize: number,
     tuning: LampReachTuning,
@@ -91,6 +93,7 @@ export class LampReachCache {
     this.tuning = tuning;
     this.entities = owner.entities;
     this.standing = owner.entities.standing;
+    this.occluders = new OccluderBoundsView(owner.occluders);
     this.unwatch = owner.world.watchChunks((cx, cy, cz) => {
       this.sightRevision += 1;
       this.markStale([cx * CHUNK, cy * CHUNK, cz * CHUNK], [(cx + 1) * CHUNK, (cy + 1) * CHUNK, (cz + 1) * CHUNK]);
@@ -111,7 +114,12 @@ export class LampReachCache {
     }
   }
 
-  private catchUpWithPieces(): void {
+  /** Pieces and occluders: every blocker the world's chunks do not hold. */
+  private catchUpWithBlockers(): void {
+    // An occluder owner's revision covers every channel, sight included, even where no light box moved.
+    if (this.occluders.refresh((box) => this.markStale(box.min, box.max))) {
+      this.sightRevision += 1;
+    }
     const changed = this.entities.standingChangesSince(this.standing);
     if (this.standing !== this.entities.standing) {
       this.sightRevision += 1;
@@ -141,7 +149,7 @@ export class LampReachCache {
     cellBlocks = this.tuning.cellBlocks,
     surface = false,
   ): boolean {
-    this.catchUpWithPieces();
+    this.catchUpWithBlockers();
     const entry = this.entries.get(light.reachSource ?? keyOf(light));
     return (
       entry?.reach !== undefined &&
@@ -163,7 +171,7 @@ export class LampReachCache {
     options: { cellBlocks?: number; surface?: boolean; workPerSlice?: number } = {},
   ): LampReach | undefined {
     const { cellBlocks = this.tuning.cellBlocks, surface = false, workPerSlice = Number.POSITIVE_INFINITY } = options;
-    this.catchUpWithPieces();
+    this.catchUpWithBlockers();
     const key = light.reachSource ?? keyOf(light);
     let entry = this.entries.get(key);
     const revision = entry?.revision ?? 0;

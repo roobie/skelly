@@ -1,8 +1,6 @@
-import type { Registry } from '@skelly/engine/content';
-import type { VehicleInstance } from '@skelly/engine/vehicles';
 import { Euler, Matrix4, Quaternion, Spherical, Vector3 } from 'three';
 import { DriveLook } from './driveLook.ts';
-import { driverHipsOf, FACING_FORWARD } from './driverSeat.ts';
+import { FACING_FORWARD } from './driverSeat.ts';
 import { forwardOf, type Placement } from './poseTrail.ts';
 
 type Vec3 = readonly [number, number, number];
@@ -38,11 +36,8 @@ const CHASE_LOWEST_POLAR = Math.PI / 2;
 
 const UP = new Vector3(0, 1, 0);
 
-/** The driver's eye in the vehicle frame, above where the driver's hips rest; undefined for a build with no seat. */
-export const driverEyeOf = (registry: Registry, vehicle: VehicleInstance): Vec3 | undefined => {
-  const hips = driverHipsOf(registry, vehicle);
-  return hips && [hips[0], hips[1] + SEATED_EYE_METRES, hips[2]];
-};
+/** The driver's eye in the vehicle frame, above where the driver's hips rest. */
+export const driverEyeOf = ([x, y, z]: Vec3): Vec3 => [x, y + SEATED_EYE_METRES, z];
 
 /** The look that turns a camera by `rotation`, in the order the game's camera applies it. */
 const lookOf = (rotation: Quaternion): Pick<CameraPose, 'yaw' | 'pitch' | 'roll'> => {
@@ -157,6 +152,15 @@ export class DriveCamera {
   show(mode: DriveCameraMode): void {
     this.at = DRIVE_CAMERA_MODES.indexOf(mode);
     this.views[mode].snap?.();
+  }
+
+  /** Aim the seat view between the steering column pins without adding a view to the camera cycle. */
+  showWheel(eye: Vec3, { from, to }: { from: Vec3; to: Vec3 }): void {
+    this.show('seat');
+    const hub = new Vector3(...from).lerp(new Vector3(...to), 0.5);
+    const { x, y, z } = hub.sub(new Vector3(...eye));
+    this.look.yaw = Math.atan2(x, z);
+    this.look.pitch = Math.atan2(y, Math.hypot(x, z));
   }
 
   /** Puts every view straight in place and the look straight ahead, as when the car is put down somewhere new. */

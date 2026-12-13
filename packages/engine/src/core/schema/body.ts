@@ -179,8 +179,6 @@ export const BodyTuningSchema = pipe(
     resources: strictObject({ exertion: Id }),
     /** Admission and spending stay separate from the pool's capacity and recovery. */
     exertion: strictObject({ sprintPerSimSecond: SimRate, windedBelow: NeedPercent }),
-    /** Player eye height in metres while unconscious and prone. */
-    proneEyeHeightMetres: Positive,
     /** Where on the upright body a grenade fragment strikes, as fractions of its height: above `head` hits the head, above `torso` the torso, else a leg. */
     fragmentRegionHeights: pipe(
       strictObject({ head: Fraction, torso: Fraction }),

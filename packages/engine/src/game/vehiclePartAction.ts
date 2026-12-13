@@ -15,7 +15,7 @@ export const VEHICLE_PART_ACTION = 'vehicle.part';
 export interface VehiclePartActionOptions extends Pick<DoorActionOptions, 'player' | 'others' | 'playWorldSound'> {
   readonly queue: HandlingQueue;
   readonly inventory: Inventory;
-  readonly parts: Pick<VehicleParts, 'all'>;
+  readonly parts: Pick<VehicleParts, 'partsOf'>;
   readonly blockSize: number;
   /** What a swing meets: terrain, walls and furniture, and every vehicle but the one whose part swings. */
   readonly solidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) => boolean;
@@ -65,9 +65,7 @@ export const registerVehiclePartAction = ({
       return plan.reason;
     }
     // Heard where the part stands before it moves.
-    const at = centreOf(
-      parts.all().find((part) => part.vehicleId === vehicleId && part.fittingId === fittingId)!.boxes,
-    );
+    const at = centreOf(parts.partsOf(vehicleId).find((part) => part.fittingId === fittingId)!.boxes);
     const blocker = inTheWay(vehicleId, fittingId, plan.opening);
     if (blocker) {
       return heardSwing(playWorldSound, at, { refusal: actionText(inventory.registry).vehicleParts.inTheWay[blocker] });

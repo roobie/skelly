@@ -14,6 +14,7 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
 import { fitFixtureOptic } from './fixtures/debugStarts.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { createPlayerBody, PLAYER, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
@@ -235,6 +236,7 @@ describe('debug starting equipment', () => {
         lit: false,
         lightSeenFrom: 40,
         eyeHeightMetres: 1.3,
+        chestHeightMetres: FIXTURE_CHEST_METRES,
       }),
       isSolid: FLOOR,
       isOpaque: FLOOR,

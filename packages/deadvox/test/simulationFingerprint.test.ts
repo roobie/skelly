@@ -81,6 +81,13 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
   'engine/core/actorClips.ts': 'Baked clip composer that no runtime module imports; its tests read it over a fixture.',
   'engine/core/vehicleWheel.ts': 'Wheel spin step read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleTyres.ts': 'Tyre force law read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleBrakes.ts': 'Part brakes read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleSteering.ts': 'Steering geometry read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleWeight.ts': 'Wheel load shares read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleTraction.ts':
+    'Drive prediction read only by the traction probes; no simulation module imports it.',
+  'engine/core/vehicleStability.ts':
+    'Rollover stance read only by the rollover and handling probes; no simulation module imports it.',
   'engine/core/buildRevision.ts': 'Test/build-only diagnostic helper; no game runtime imports it.',
   'engine/core/reachability.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
   'engine/core/scenarioCertificate.ts': 'Test-only route proof; no game runtime imports it.',
@@ -118,6 +125,8 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
   'engine/core/schedulerIds.ts':
     'Reached only through the excluded save controller; test/saveSchedulerIds.test.ts keeps it equal to the fingerprinted registrations, so it cannot change without them.',
   'engine/core/temporalFields.ts': 'Authored-field catalogue used by the time linter, not game runtime.',
+  'engine/core/facePicking.ts':
+    'Live-input face selection; replay applies recorded item.place anchors, not the pointing ray.',
   'engine/core/interactionAffordance.ts':
     'Presentation projection of the interaction highlight; replay applies recorded payloads, not the highlight.',
   'engine/core/stageMarks.ts':
@@ -448,7 +457,7 @@ describe('simulation source fingerprint', () => {
     // package-escaping specifiers and owns package escapes, not the seam rule this probe feeds — sees no
     // escaping import in this file, while the fingerprint parser still receives the bypass spelled exactly
     // as a real module would write it. A real import here stays flagged; see
-    // `test/importBoundary.test.ts`, "imports no sibling source, allowing only shared root tooling (the Jsonnet compiler and the Lit check)".
+    // `test/importBoundary.test.ts`, "imports no sibling source, allowing only shared root tooling".
     const bypassSpecifier = '../../vendor/rapier-f64/rapier.js';
     const bypass: FixtureSources = new Map<string, string | Uint8Array>([
       [`${root}/src/core/bypass.ts`, `export * from '${bypassSpecifier}';\n`],

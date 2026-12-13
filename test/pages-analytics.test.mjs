@@ -35,6 +35,8 @@ const PUBLISHED_PAGES = [
 // Pages that scroll like documents show the badge in a footer. The game and the full-viewport map would lose
 // screen to one, so they only load the script.
 const BADGE_PAGES = [
+  'site/benchmarks.html',
+  'site/debug.html',
   'site/index.html',
   'site/deadvox/playtest/round1/index.html',
   'packages/deadvox/playtests/round1/index.html',

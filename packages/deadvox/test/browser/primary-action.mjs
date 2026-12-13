@@ -17,6 +17,7 @@ import {
   stepActionMenuTo,
   waitForActionRing,
 } from './action-menu.mjs';
+import { verifyBreachCharge } from './breach-charge-case.mjs';
 import { launchChromium } from './chromium.mjs';
 import { inlineStartMod } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
@@ -589,7 +590,7 @@ const verifyCleanLookReplay = async (browserInstance, port, renderOverride) => {
           { buildFixtureRegistry },
           { Inventory },
           { Character },
-          { bindReach },
+          { bindReach, standingChestMetres },
           { craftRows, craftingText },
           { renderCrafting },
           { volumeText },
@@ -630,6 +631,7 @@ const verifyCleanLookReplay = async (browserInstance, port, renderOverride) => {
           inventory,
           position: [0, 0, 0],
           blockSize: 0.5,
+          chestHeightMetres: standingChestMetres(registry),
           clock: globalThis.primaryActionTest.session.sim.clock,
         })();
         const root = document.createElement('section');
@@ -2769,15 +2771,17 @@ try {
       const r = globalThis.primaryActionTest;
       return document.body.classList.contains('unconscious') && r.audio.isOutputMuted;
     });
-    const unconsciousPresentation = await page.evaluate(() => {
+    const unconsciousPresentation = await page.evaluate(async (lookPoseModule) => {
+      const { settledEyeMetres } = await import(lookPoseModule);
       const { audio, session } = globalThis.primaryActionTest;
+      const { registry } = session.inventory;
       return {
         black: document.body.classList.contains('unconscious'),
         muted: audio.isOutputMuted,
         eyeHeight: session.playerEyeHeightMetres,
-        proneHeight: session.sim.body.tuning.proneEyeHeightMetres,
+        proneHeight: settledEyeMetres(registry.figures.get('player'), registry.models, 'prone'),
       };
-    });
+    }, '/@stage/@skelly/engine/internal/core/playerLookPose.ts');
     assert.equal(unconsciousPresentation.black, true, 'unconscious presentation blacks out the view');
     assert.equal(unconsciousPresentation.muted, true, 'unconscious presentation mutes player audio');
     assert.equal(
@@ -5011,6 +5015,7 @@ try {
 
     assert.deepEqual(pageErrors, []);
     await page.close();
+    await timePhase('breach-charge-case', () => verifyBreachCharge(stageBrowser, port, renderOverride));
     }
     // biome-ignore format: The retained-cast page is an independent replay edge-case contract.
     if (group === 'flow-replay-edge-cases') {

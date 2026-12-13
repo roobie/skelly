@@ -227,6 +227,7 @@ describe('bear trap horizon', () => {
     const injureActor = vi.fn();
     const contacts = (player: Vec3) => ({
       player,
+      playerOnFoot: true,
       actors: [[7, [farX + 0.5, 1, 0.5]] as const],
       blockSize: scale.blockSize,
       alive: () => true,

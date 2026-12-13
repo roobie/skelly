@@ -14,6 +14,7 @@ import { type SpawnContext, spawnActorType, spawnShamblers } from '../src/debug/
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { createPlayerBody, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -63,6 +64,7 @@ const actorsFor = (body: ReturnType<typeof player>, isSolid: (x: number, y: numb
       lit: false,
       lightSeenFrom: 40,
       eyeHeightMetres: 1.3,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
     }),
     dayPhase: () => dayStateAtHour(12),
     hurtPlayer: () => undefined,

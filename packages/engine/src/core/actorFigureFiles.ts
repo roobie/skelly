@@ -1,7 +1,14 @@
 import { safeParse } from 'valibot';
 import type { Registry } from './content.ts';
 import { type FusedMassFigure, fusedMassFigureOf } from './fusedMassFigure.ts';
-import { type ActorBody, ActorBodySchema, type ActorClips, ActorClipsSchema, actorFigureKey } from './schema/actors.ts';
+import {
+  type ActorBody,
+  ActorBodySchema,
+  type ActorClips,
+  ActorClipsSchema,
+  actorFigureKey,
+  actorFigureOwner,
+} from './schema/actors.ts';
 
 export interface ActorFigureFile {
   readonly body: ActorBody;
@@ -15,9 +22,13 @@ export interface ActorFigureFile {
 /** Decoded figure files keyed by figure row id; built once per session start, before the first tick. */
 export type ActorFigureFiles = ReadonlyMap<string, ActorFigureFile>;
 
-/** The built body and clips of one figure from the loaded map; a missing figure throws. */
-export const actorFigure = (files: ActorFigureFiles, type: { readonly id: string }, seed: number): ActorFigureFile => {
-  const key = actorFigureKey(type.id, seed);
+/** The built body and clips of one figure from the loaded map, the borrowed one for a borrowing type; a missing figure throws. */
+export const actorFigure = (
+  files: ActorFigureFiles,
+  type: { readonly id: string; readonly figureOf?: string | undefined },
+  seed: number,
+): ActorFigureFile => {
+  const key = actorFigureKey(actorFigureOwner(type), seed);
   const figure = files.get(key);
   if (!figure) {
     throw new Error(`Actor figure ${key} was not loaded`);

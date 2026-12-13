@@ -60,6 +60,12 @@ local siteName(id) =
       closeSound: 'vehicle_lid_close',
       verbs: { open: 'Raise', close: 'Lower' },
     },
+    // A seat that slides on its runners, or a seat back, bench or squab that tips forward, clears the way past it; it
+    // has no latch to sound.
+    seat: {
+      handlingSimSeconds: 0.6,
+      verbs: { open: 'Tip forward', close: 'Set back' },
+    },
   },
   // How the engines and tyres of a family sound; a part names its family, so every engine of a class sounds alike and one
   // change retunes them all, and a part unlike its family authors its own. A part with none is silent; see
@@ -161,17 +167,53 @@ local siteName(id) =
     },
   },
   // How a family of tyre grips (`packages/engine/src/core/schema/items.ts`, `VehicleTyreSchema`): the friction each
-  // direction peaks at as a multiple of the load, and the slip it peaks at. A wheel names its family rather than its own
-  // figures, so one change retunes them all; a part unlike its family authors its own.
+  // direction peaks at as a multiple of the load, the slip it peaks at, and its relaxation length. A wheel names its
+  // family rather than its own figures, so one change retunes them all; a part unlike its family authors its own.
+  // A tyre's relaxation length is of the order of its wheel's radius at its nominal load (Pacejka, "Tyre and Vehicle
+  // Dynamics", 2nd ed., SAE 2006, p. 22, ISBN 978-0-7680-1702-1), and measured ones run from about 0.12 to 0.45 m,
+  // longer for heavier loads; so each family takes about its wheels' radius, held within that range.
   tyres:: {
-    road: { longitudinal: { friction: 1.05, peakSlip: 0.12 }, lateral: { friction: 0.95, peakSlip: 0.14 } },
-    allTerrain: { longitudinal: { friction: 0.8, peakSlip: 0.14 }, lateral: { friction: 0.75, peakSlip: 0.18 } },
-    heavy: { longitudinal: { friction: 0.75, peakSlip: 0.12 }, lateral: { friction: 0.7, peakSlip: 0.16 } },
-    // A track grips along its run as well as a tyre, and scrubs across it far more freely, which is how a build turns on it.
-    track: { longitudinal: { friction: 1.0, peakSlip: 0.1 }, lateral: { friction: 0.5, peakSlip: 0.3 } },
+    road: {
+      longitudinal: { friction: 1.05, peakSlip: 0.12, relaxationMetres: 0.3 },
+      lateral: { friction: 0.95, peakSlip: 0.14, relaxationMetres: 0.3 },
+    },
+    allTerrain: {
+      longitudinal: { friction: 0.8, peakSlip: 0.14, relaxationMetres: 0.35 },
+      lateral: { friction: 0.75, peakSlip: 0.18, relaxationMetres: 0.35 },
+    },
+    heavy: {
+      longitudinal: { friction: 0.75, peakSlip: 0.12, relaxationMetres: 0.45 },
+      lateral: { friction: 0.7, peakSlip: 0.16, relaxationMetres: 0.45 },
+    },
+    // A track grips along its run as well as a tyre, and scrubs across it far more freely, which is how a build turns on
+    // it. Its belt has no measured relaxation length; its road wheels carry a heavy build's load, so it takes the heavy
+    // tyre's.
+    track: {
+      longitudinal: { friction: 1.0, peakSlip: 0.1, relaxationMetres: 0.45 },
+      lateral: { friction: 0.5, peakSlip: 0.3, relaxationMetres: 0.45 },
+    },
   },
   // The part a tyre family gives to a wheel or track.
   tyred(tyre):: { vehicle+: { tyre: tyre } },
+  // The brakes a part gives the wheels resting on it, or the track round it (`packages/engine/src/core/schema/items.ts`,
+  // `VehicleBrakeSchema`): what they hold those wheels with together, in newton metres, and what its handbrake does
+  // where it has one. The pedal's are sized to stay just inside the grip of the build's tyres at its own weight on a
+  // dry road, so a full pedal does not lock an empty build and the weight it carries shows in how far it takes to stop.
+  // An axle at the end the weight shifts to gets more than one at the other end, except where one axle part serves both
+  // ends and so holds both alike. A car's handbrake is sized to lock its axle; a heavy build's to hold it loaded on a
+  // slope.
+  braked(torqueNewtonMetres, handbrakeNewtonMetres=null):: {
+    vehicle+: {
+      brake: { torqueNewtonMetres: torqueNewtonMetres } +
+             (if handbrakeNewtonMetres == null then {} else { handbrakeNewtonMetres: handbrakeNewtonMetres }),
+    },
+  },
+  // A fuel tank holds what real vehicles of its class hold, in whole litres; the voxel tank models are smaller than real
+  // tanks, so their volume is not the measure. It takes the one fuel its vehicle's engine burns, and leaves the factory
+  // empty; a placement fills it.
+  fuelTank(litres, fuel):: {
+    vessel: { capacityMicrolitres: litres * 1000000, accepts: [fuel], initialContents: { kind: 'empty' } },
+  },
   // A hand-authored build's drive links: fittings by id, each taking its drive from the fitting (and output) `links`
   // names. A fitting not named takes none.
   linked(fittings, links):: [
@@ -179,7 +221,7 @@ local siteName(id) =
     for fitting in fittings
   ],
   // A vehicle part: an item whose exported model carries its physics. Hidden like the shade, for the same reason. A
-  // part whose model moves names how it opens (`opens`); content validation refuses one that moves without it.
+  // part whose model opens names how (`opens`); content validation refuses one that opens without it.
   part(id, name, size, capabilities, description=null, opening=null, engineVoice=null, tyreVoice=null):: {
     id: id,
     name: name,
@@ -215,6 +257,9 @@ local siteName(id) =
       bar: 'Bar clip',
       machine: 'Machine bay',
       cone: 'Cone bay',
+      'wheel-205r16': 'Wheel mount',
+      'wheel-cab-over-field-car': 'Wheel mount',
+      'jerry-can': 'Can bracket',
     },
   },
   stowageContainer(model):: {

@@ -16,6 +16,7 @@ import { validCastProjectileState, validCastVolleyState } from './castVolleys.ts
 import { assertClockHistory, type ClockSettings, calendarAt, SPAWN_TIME_NAMES } from './clock.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { CHUNK, CHUNK_VOLUME } from './coords.ts';
+import { validFaceAnchor } from './faceAnchor.ts';
 import { assertFirearmState } from './firearmState.ts';
 import { FOOD_EXPOSURE_DENOMINATOR, foodMillisecondsAt } from './food.ts';
 import type { InventoryState } from './inventory.ts';
@@ -133,6 +134,7 @@ interface Region {
   actors: { order: number; id: number; actor: ActorState }[];
   entities: { order: number; entity: BlockEntityState }[];
   piles: { order: number; pile: InventoryState['piles'][number] }[];
+  mounted: { order: number; mounted: InventoryState['mounted'][number] }[];
 }
 
 interface WirePayload {
@@ -171,7 +173,7 @@ interface WirePayload {
     simulation: Omit<SaveSnapshot['character']['simulation'], 'seed' | 'clock'>;
     player: SaveSnapshot['character']['player'];
     aim: AimSnapshotState;
-    inventory: Omit<InventoryState, 'piles' | 'entities'>;
+    inventory: Omit<InventoryState, 'piles' | 'entities' | 'mounted'>;
     progression: SaveSnapshot['character']['progression'];
     longAction: SaveSnapshot['character']['longAction'];
     playerCombat: PlayerCombatState;
@@ -193,7 +195,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 89;
+export const SAVE_SCHEMA_VERSION = 96;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -396,6 +398,7 @@ const clock = obj({
 });
 const simulationFields = {
   time: nonNegative,
+  enteredAt: nonNegative,
   scheduler,
   needs,
   body: bodyState,
@@ -619,8 +622,21 @@ itemSchema = obj({
 });
 placedSchema = obj({ item: lazy(() => itemSchema), x: nonNegativeInt, y: nonNegativeInt, rotated: bool });
 const placedGrid = arr(lazy(() => placedSchema));
+const faceAnchorSchema = union(
+  obj({ kind: enumeration(['cell']), cell: tuple(safeInt, safeInt, safeInt), point: vec3, normal: vec3 }),
+  obj({
+    kind: enumeration(['piece']),
+    uid: positiveInt,
+    part: enumeration(['body', 'leaf']),
+    box: nonNegativeInt,
+    point: vec3,
+    normal: vec3,
+  }),
+);
+const mountedSchema = obj({ item: lazy(() => itemSchema), anchor: faceAnchorSchema });
 const targetStateSchema = obj({
-  kind: enumeration(['hand', 'worn', 'pocket', 'pile', 'furniture']),
+  kind: enumeration(['hand', 'worn', 'pocket', 'pile', 'furniture', 'face']),
+  anchor: opt(faceAnchorSchema),
   side: opt(enumeration(['right', 'left'])),
   ownerUid: opt(positiveInt),
   pocket: opt(nonNegativeInt),
@@ -653,6 +669,7 @@ const inventoryCore = obj({
       carry: arr(lazy(() => itemSchema)),
     }),
   ),
+  pendingPiles: arr(obj({ cell: tuple(safeInt, safeInt, safeInt), items: arr(lazy(() => itemSchema)) })),
   hands: obj({ right: opt(lazy(() => itemSchema)), left: opt(lazy(() => itemSchema)) }),
   worn: record(
     lazy(() => itemSchema),
@@ -692,12 +709,14 @@ const blockEntitySchema = obj({
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
+  cables: opt(arr(obj({ item: lazy(() => itemSchema), to: opt(safeInt) }))),
 });
 const vehiclePlacementFields = {
   id: str({ id: true }),
   at: vec3,
   mirror: opt(enumeration([true])),
   supportedBy: arr(str({ id: true })),
+  behind: opt(str({ id: true })),
   drive: opt(obj({ from: str({ id: true }), output: opt(str({ id: true })) })),
   service: opt(
     obj({
@@ -728,6 +747,7 @@ const entitiesState = obj({ nextUid: positiveInt, seed: opt(safeInt), entities: 
 const inventory = obj({
   ...inventoryCore.fields,
   piles: arr(pileSchema),
+  mounted: arr(mountedSchema),
   entities: entitiesState,
 });
 const longJob = (jobType: Schema, extra: Record<string, Schema> = {}) =>
@@ -810,9 +830,9 @@ const horde = obj({
   mode: enumeration(HORDE_MODES),
   roamTimer: nonNegative,
   riledUntilSimSeconds: opt(nonNegative),
-  heard: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
+  followed: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
   approach: opt(obj({ closestMetres: nonNegative, stalledSimSeconds: nonNegative, resistedSimSeconds: nonNegative })),
-  habituated: arr(obj({ source: str({ nonEmpty: true }), soundedAt: finite })),
+  habituated: arr(obj({ source: str({ nonEmpty: true }), presentAt: finite })),
   lastNoiseId: nonNegativeInt,
   rng: tuple(safeInt, safeInt, safeInt, safeInt),
 });
@@ -863,6 +883,7 @@ const actor = obj({
   type: str({ id: true }),
   figureSeed: safeInt,
   incapacitated: bool,
+  searched: opt(bool),
   body,
   facing: vec3,
   dismemberRng: tuple(safeInt, safeInt, safeInt, safeInt),
@@ -927,6 +948,8 @@ const playerState = obj({
   handlingPausedForKnockout: bool,
   /** `LadderHoldState` (src/core/ladders.ts): on a ladder, or grabbed and not reached yet. */
   ladder: nullable(union(obj({ on: enumeration([true]) }), obj({ on: enumeration([false]), grabbedUid: positiveInt }))),
+  // The build and seat fitting the player sits in; see `src/core/vehicleSeat.ts`, `VehicleSeat`.
+  seat: nullable(obj({ vehicleId: positiveInt, fittingId: str({ id: true }) })),
 });
 const meleeAction = nullable(
   obj({
@@ -1049,7 +1072,6 @@ const powerState = obj({
       restartBlocked: bool,
     }),
   ),
-  links: arr(obj({ from: str({ nonEmpty: true }), to: str({ nonEmpty: true }), itemUid: positiveInt })),
 });
 
 const blockDamageSchema = obj({
@@ -1116,6 +1138,7 @@ const wirePayloadSchema = obj({
         vehicles: arr(obj({ order: nonNegativeInt, id: positiveInt, vehicle: vehicleSchema })),
         entities: arr(obj({ order: nonNegativeInt, entity: blockEntitySchema })),
         piles: arr(obj({ order: nonNegativeInt, pile: pileSchema })),
+        mounted: arr(obj({ order: nonNegativeInt, mounted: mountedSchema })),
       }),
     ),
     actorSystem: obj({
@@ -1521,7 +1544,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
     const key = `${x},${z}`;
     let region = regions.get(key);
     if (!region) {
-      region = { chunks: [], actors: [], entities: [], piles: [], vehicles: [] };
+      region = { chunks: [], actors: [], entities: [], piles: [], vehicles: [], mounted: [] };
       regions.set(key, region);
     }
     return region;
@@ -1560,6 +1583,20 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
     ).piles.push({ order, pile });
   });
   const { inventory: savedInventory } = snapshot.character;
+  savedInventory.mounted.forEach((mounted, order) => {
+    const { anchor } = mounted;
+    const pos =
+      anchor.kind === 'cell'
+        ? anchor.cell
+        : savedInventory.entities.entities.find(({ uid }) => uid === anchor.uid)?.pos;
+    if (!pos) {
+      throw new Error('Missing mounted support');
+    }
+    getRegion(regionIndex(pos[0], worldOptions.blockSize), regionIndex(pos[2], worldOptions.blockSize)).mounted.push({
+      order,
+      mounted,
+    });
+  });
   const wire: WirePayload = {
     savedAtRealMs,
     world: {
@@ -1599,6 +1636,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
       progression: snapshot.character.progression,
       simulation: {
         time: snapshot.character.simulation.time,
+        enteredAt: snapshot.character.simulation.enteredAt,
         scheduler: snapshot.character.simulation.scheduler,
         needs: snapshot.character.simulation.needs,
         body: snapshot.character.simulation.body,
@@ -1616,6 +1654,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
         nextDeadBodyId: savedInventory.nextDeadBodyId,
         deadBodies: savedInventory.deadBodies,
         deadBodyOrigins: savedInventory.deadBodyOrigins,
+        pendingPiles: savedInventory.pendingPiles,
         hands: savedInventory.hands,
         worn: savedInventory.worn,
         looted: savedInventory.looted,
@@ -1684,6 +1723,9 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
       simulation: { ...wire.character.simulation, seed: wire.world.options.seed, clock: wire.world.options.clock },
       inventory: {
         ...wire.character.inventory,
+        mounted: ordered(Object.values(wire.world.regions).flatMap((region) => region.mounted)).map(
+          ({ mounted }) => mounted,
+        ),
         piles: ordered(Object.values(wire.world.regions).flatMap((region) => region.piles)).map(({ pile }) => pile),
         entities: {
           nextUid: wire.world.blockEntitiesNextUid,
@@ -1773,6 +1815,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
   const actorOrders: number[] = [];
   const entityOrders: number[] = [];
   const pileOrders: number[] = [];
+  const mountedOrders: number[] = [];
   const vehicleOrders: number[] = [];
   for (const [regionKey, region] of Object.entries(wire.world.regions)) {
     const [regionX, regionZ] = parseRegionKey(regionKey);
@@ -1785,6 +1828,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
         region.actors.length +
         region.entities.length +
         region.piles.length +
+        region.mounted.length +
         region.vehicles.length ===
       0
     ) {
@@ -1841,6 +1885,29 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
         throw new Error(`Block entity ${entity.uid} is in the wrong region`);
       }
     }
+    for (const { order, mounted } of region.mounted) {
+      mountedOrders.push(order);
+      const { anchor } = mounted;
+      if (!validFaceAnchor(anchor)) {
+        throw new Error('Invalid mounted anchor');
+      }
+      const entity =
+        anchor.kind === 'piece'
+          ? Object.values(wire.world.regions)
+              .flatMap((entry) => entry.entities)
+              .find((entry) => entry.entity.uid === anchor.uid)?.entity
+          : undefined;
+      const pos = anchor.kind === 'cell' ? anchor.cell : entity?.pos;
+      if (!pos || entity?.carried || (anchor.kind === 'piece' && anchor.part === 'leaf' && entity?.broken)) {
+        throw new Error('Missing mounted support');
+      }
+      if (
+        regionIndex(pos[0], worldOptions.blockSize) !== regionX ||
+        regionIndex(pos[2], worldOptions.blockSize) !== regionZ
+      ) {
+        throw new Error('Mounted item is in the wrong region');
+      }
+    }
     for (const { order, pile } of region.piles) {
       pileOrders.push(order);
       if (
@@ -1861,6 +1928,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
   checkOrder(actorOrders, 'actor');
   checkOrder(entityOrders, 'block entity');
   checkOrder(pileOrders, 'pile');
+  checkOrder(mountedOrders, 'mounted item');
   checkOrder(vehicleOrders, 'vehicle');
   if (
     new Set(wire.world.rolledColumns).size !== wire.world.rolledColumns.length ||
@@ -2009,6 +2077,19 @@ function validateSnipingAcquisition(snapshot: SaveSnapshot): void {
   }
 }
 
+/** The seat the player sits in is a fitting of a build the save holds. */
+function validateSeatReference(snapshot: SaveSnapshot): void {
+  const { seat } = snapshot.character.player;
+  if (
+    seat &&
+    !snapshot.world.vehicles.instances.some(
+      ({ id, vehicle }) => id === seat.vehicleId && vehicle.fittings.some((fitting) => fitting.id === seat.fittingId),
+    )
+  ) {
+    throw new Error('Missing occupied seat');
+  }
+}
+
 function validateActionReferences(snapshot: SaveSnapshot): void {
   validateSnipingAcquisition(snapshot);
   const { job } = snapshot.character.longAction;
@@ -2045,6 +2126,7 @@ function validateActionReferences(snapshot: SaveSnapshot): void {
   if (snapshot.character.player.ladder?.on === false && !grabbedLadder(snapshot)) {
     throw new Error('Missing grabbed ladder');
   }
+  validateSeatReference(snapshot);
 }
 
 /** The entity a pending ladder grab names, when the save holds it; its content check makes it a ladder. */

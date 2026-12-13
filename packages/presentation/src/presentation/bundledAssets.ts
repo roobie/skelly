@@ -14,6 +14,8 @@ export interface PresentationAssets {
   readonly cursors: PackAssetFiles;
   /** Actor body and clip files; a session start fetches the ones its stack's figure rows name. */
   readonly figures: PackAssetFiles;
+  /** Font files; a session start loads the one its stack's sign lettering names. */
+  readonly fonts: PackAssetFiles;
 }
 
 const bundledAssetKey = (packId: string, path: string): string => `${packId}/${path}`;

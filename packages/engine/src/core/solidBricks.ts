@@ -5,7 +5,7 @@ import { CHUNK } from './coords.ts';
 import type { SolidAt } from './raycast.ts';
 import { type ChunkRead, NOT_LOADED, type TerrainRead } from './terrainRead.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
-import { vehicleCells } from './vehicleProjection.ts';
+import { VehicleOccupancy } from './vehicleOccupancy.ts';
 
 // Solid blocks grouped into 4×4×4 bricks, so an exact body shape rejects an empty brick, or a wall's slice of
 // one, in a few box tests instead of block by block (#563). A brick is a 64-bit solid mask, as two 32-bit words.
@@ -45,7 +45,8 @@ interface ChunkBricks {
 
 /**
  * Bricks read from the world's chunks, each chunk built once per revision, with furniture laid over them.
- * The furniture layer is rebuilt when the standing pieces change.
+ * The furniture layer is rebuilt when the standing pieces change; the vehicle layer is redone only for the builds
+ * whose cells the physical occupancy says changed.
  */
 interface VehicleBrickOptions {
   readonly vehicles?: VehicleInstances;
@@ -60,6 +61,12 @@ class WorldBricks implements SolidBricks {
   private readonly furniture = new Map<number, [number, number]>();
   private furnitureAt = -1;
   private readonly vehicles: VehicleInstances | undefined;
+  private readonly occupancy: VehicleOccupancy | undefined;
+  /** Each build's own brick masks, so one build's change redoes only the bricks it was or is in. */
+  private readonly vehicleBricks = new Map<number, Map<number, [number, number]>>();
+  /** The builds with cells in each brick. */
+  private readonly brickOwners = new Map<number, Set<number>>();
+  /** The union of every build's masks. */
   private readonly vehicleLayer = new Map<number, [number, number]>();
   private vehicleAt = -1;
   private seenWorld = -1;
@@ -67,7 +74,6 @@ class WorldBricks implements SolidBricks {
   private seenVehicles = -1;
   private changes = 0;
   private readonly world: TerrainRead;
-  private readonly registry: Registry;
   private readonly entities: BlockEntities | undefined;
   private readonly blockSize: number;
 
@@ -78,16 +84,16 @@ class WorldBricks implements SolidBricks {
     options: VehicleBrickOptions = {},
   ) {
     this.world = world;
-    this.registry = registry;
     this.entities = entities;
     this.vehicles = options.vehicles;
     this.blockSize = options.blockSize ?? 1;
+    this.occupancy = this.vehicles && VehicleOccupancy.of(registry, this.vehicles, this.blockSize);
     this.solidById = Uint8Array.from(registry.blocks, (block, id) => (id !== 0 && block?.solid ? 1 : 0));
   }
 
   get version(): number {
     const entities = this.entities?.standing ?? 0;
-    const vehicles = this.vehicles?.version ?? 0;
+    const vehicles = this.occupancy?.version ?? 0;
     if (this.world.version !== this.seenWorld || entities !== this.seenEntities || vehicles !== this.seenVehicles) {
       this.seenWorld = this.world.version;
       this.seenEntities = entities;
@@ -118,7 +124,7 @@ class WorldBricks implements SolidBricks {
     }
     for (const extra of [
       this.entities ? this.furnitureLayer().get(keyOf(bx, by, bz)) : undefined,
-      this.vehicles ? this.vehiclesLayer().get(keyOf(bx, by, bz)) : undefined,
+      this.occupancy ? this.vehiclesLayer().get(keyOf(bx, by, bz)) : undefined,
     ]) {
       if (extra) {
         lo = (lo | extra[0]) >>> 0;
@@ -209,15 +215,68 @@ class WorldBricks implements SolidBricks {
   }
 
   private vehiclesLayer(): ReadonlyMap<number, readonly [number, number]> {
-    if (this.vehicleAt === this.vehicles!.version) {
+    const { occupancy } = this;
+    const { version } = occupancy!;
+    if (this.vehicleAt === version) {
       return this.vehicleLayer;
     }
-    this.vehicleLayer.clear();
-    for (const [x, y, z] of vehicleCells(this.registry, this.vehicles!, this.blockSize)) {
-      this.addBlock(this.vehicleLayer, x, y, z);
+    const changed = occupancy!.changesSince(this.vehicleAt);
+    const touched = new Set<number>();
+    if (!changed) {
+      this.vehicleBricks.clear();
+      this.brickOwners.clear();
+      this.vehicleLayer.clear();
     }
-    this.vehicleAt = this.vehicles!.version;
+    for (const vehicleId of new Set(changed ?? [...this.vehicles!.records].map(([id]) => id))) {
+      this.rebrickVehicle(vehicleId, touched);
+    }
+    for (const key of touched) {
+      this.mergeBrick(key);
+    }
+    this.vehicleAt = version;
     return this.vehicleLayer;
+  }
+
+  private rebrickVehicle(vehicleId: number, touched: Set<number>): void {
+    for (const key of this.vehicleBricks.get(vehicleId)?.keys() ?? []) {
+      this.brickOwners.get(key)!.delete(vehicleId);
+      touched.add(key);
+    }
+    this.vehicleBricks.delete(vehicleId);
+    const cells = this.occupancy!.cellsOf(vehicleId);
+    if (cells.length === 0) {
+      return;
+    }
+    const bricks = new Map<number, [number, number]>();
+    for (const [x, y, z] of cells) {
+      this.addBlock(bricks, x, y, z);
+    }
+    this.vehicleBricks.set(vehicleId, bricks);
+    for (const key of bricks.keys()) {
+      let owners = this.brickOwners.get(key);
+      if (!owners) {
+        owners = new Set();
+        this.brickOwners.set(key, owners);
+      }
+      owners.add(vehicleId);
+      touched.add(key);
+    }
+  }
+
+  private mergeBrick(key: number): void {
+    const owners = this.brickOwners.get(key);
+    if (!owners?.size) {
+      this.brickOwners.delete(key);
+      this.vehicleLayer.delete(key);
+      return;
+    }
+    let [lo, hi] = [0, 0];
+    for (const owner of owners) {
+      const [ownLo, ownHi] = this.vehicleBricks.get(owner)!.get(key)!;
+      lo = (lo | ownLo) >>> 0;
+      hi = (hi | ownHi) >>> 0;
+    }
+    this.vehicleLayer.set(key, [lo, hi]);
   }
 
   private addBlock(layer: Map<number, [number, number]>, x: number, y: number, z: number): void {

@@ -5,6 +5,7 @@ import { makeScale, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -34,6 +35,7 @@ const fixture = (radiusMetres = 4) => {
     lit: false,
     lightSeenFrom: 0,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     vocalNoise: { id: 1, pos: [6, 1, 0], radiusMetres, expiresAt: 0.1 },
   };
   const cries: Actor[] = [];

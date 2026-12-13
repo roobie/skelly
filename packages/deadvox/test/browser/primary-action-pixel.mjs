@@ -15,7 +15,7 @@ import { inventorySelectionChanged } from './inventory-selection.ts';
 import { lookTo } from './lookInput.mjs';
 import { observationPlugin, timePhase } from './primary-action-observation.mjs';
 import { enterLoadedWorld, loadStartScreen, openStagePage, playTestUrl } from './primaryActionPage.mjs';
-import { savedBodyFlow } from './saved-body-flow.mjs';
+import { downedActorFlow, savedBodyFlow } from './saved-body-flow.mjs';
 import { installScopedGun } from './scoped-gun.mjs';
 import { waitForSimulation } from './simulation-wait.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
@@ -34,7 +34,7 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  * @import { centreDepth } from './water-depth.ts'
  */
 
-/** @typedef {'held' | 'saved-bodies' | 'optic-zoom' | 'optic-sights' | 'lake'} PixelGroup */
+/** @typedef {'held' | 'saved-bodies' | 'downed-actor' | 'optic-zoom' | 'optic-sights' | 'lake'} PixelGroup */
 /** @typedef {(chromium: Browser, port: number) => Promise<void>} PixelCheck */
 
 const projectRoot = resolve(process.env.PRIMARY_ACTION_ROOT ?? fileURLToPath(new URL('../..', import.meta.url)));
@@ -105,7 +105,8 @@ const lakeNoonMod = inlineStartMod('fixture.primary-action-pixel.lake', {
  * @param {string} name
  * @returns {name is PixelGroup}
  */
-const isPixelGroup = (name) => ['held', 'saved-bodies', 'optic-zoom', 'optic-sights', 'lake'].includes(name);
+const isPixelGroup = (name) =>
+  ['held', 'saved-bodies', 'downed-actor', 'optic-zoom', 'optic-sights', 'lake'].includes(name);
 const [, , group = ''] = process.argv;
 assert.ok(isPixelGroup(group), 'choose a pixel contract group');
 /**
@@ -1782,6 +1783,8 @@ try {
     held: heldItemChecks,
     'saved-bodies': (chromium, stagePort) =>
       timePhase('saved-bodies', () => savedBodyFlow(chromium, stagePort, projectRoot, newStagePage)),
+    'downed-actor': (chromium, stagePort) =>
+      timePhase('downed-actor', () => downedActorFlow(chromium, stagePort, projectRoot, newStagePage)),
     'optic-zoom': opticZoomCheck,
     'optic-sights': opticZoomCheck,
     lake: lakeChecks,

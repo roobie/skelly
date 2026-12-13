@@ -8,7 +8,6 @@ const base = startupContent().registry;
 
 const senseTuning = {
   id: 'fixture_player',
-  chestEyeFraction: 0.62,
   crouchProneHoldRealSeconds: 0.5,
   standing: { hearingRangeScale: 1, sightRangeScale: 1 },
   crouch: {

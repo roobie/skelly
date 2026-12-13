@@ -1,6 +1,38 @@
 {
   "models": [
     {
+      "anchors": {
+        "support": [0, 0, 0]
+      },
+      "drawnBounds": {
+        "max": [0.092000000178813934, 0.083999998867511749, 0.056000001728534698],
+        "min": [-0.090000003576278687, 0, -0.056000001728534698]
+      },
+      "file": "assets/models/breach_charge.glb",
+      "grip": {
+        "at": [0, 0.024999999999999998, 0],
+        "turn": [90, -90, 0]
+      },
+      "hold": "upright",
+      "id": "breach_charge",
+      "itemPresentation": {
+        "materials": ["polymer", "metal", "metal", "metal", "metal", "cloth"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "paintable": ["body"],
+      "parts": {
+        "breach_charge": {
+          "centreOfMass": [0.00088080541793554828, 0.023434580246352438, 0.00039440934502977122],
+          "massKg": 1,
+          "node": "breach_charge:compound"
+        }
+      },
+      "roll": 0
+    },
+    {
       "drawnBounds": {
         "max": [0.035999998450279236, 0.092000000178813934, 0.039999999105930328],
         "min": [-0.032000001519918442, 0, -0.032000001519918442]

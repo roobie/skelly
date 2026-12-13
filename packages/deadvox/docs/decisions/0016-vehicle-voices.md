@@ -86,10 +86,6 @@ own.
 A squeal grows with the wheel's rolling speed, which the drive spike reads as the car's, so a wheel spun where the
 car stands slips unheard until the car moves.
 
-A braked wheel is heard slipping well inside its grip, and so is a car coasting with every pedal released, until
-#2276 settles it. The raycast model holds a wheel back by the whole step's brake after its tyre has pushed
-(`packages/engine/src/core/vehicleWheel.ts`, `wheelStep`), so the rim a step leaves lags the ground by more than
-the tyre's force answers to; it brakes a rolling car that nobody drives the same way
-(`packages/deadvox/src/debug/driveSpike/raycastModel.ts`, `wheelTorques`); and the squeal rows on the tyre voices
+A squeal starts well inside the grip until #2276 sets its values by ear: the squeal rows on the tyre voices
 (`packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `squeal`) start a squeal below the slip the grip
 peaks at, which suited the slip they were first set against.

@@ -256,6 +256,46 @@ export const lootTypeIssue = (
   fitted: Readonly<Record<string, string>> = {},
 ): string | undefined => typeIssue(registry, { type, fitted }, context, false);
 
+/** Every item a roll of the table can reach, through the nested tables it reaches. */
+const reachableItems = (registry: Registry, tableId: string): Set<string> => {
+  const seen = new Set([tableId]);
+  const pending = [tableId];
+  const items = new Set<string>();
+  while (pending.length > 0) {
+    const table = registry.loot.get(pending.pop()!);
+    for (const entry of table?.entries ?? []) {
+      if (entry.item !== undefined) {
+        items.add(entry.item);
+      } else if (entry.table !== undefined && !seen.has(entry.table)) {
+        seen.add(entry.table);
+        pending.push(entry.table);
+      }
+    }
+  }
+  return items;
+};
+
+// Validation asks the same table and context of every piece that stocks it, and the walk can reach far.
+const refusalVerdicts = new WeakMap<Registry, Map<string, boolean>>();
+
+/**
+ * Whether the table names items, through itself or its nested tables, and the context refuses every one, so stock
+ * meant to roll never does. A table that names no item, such as one of only nothing rows, is empty by design.
+ */
+export const refusesEveryItem = (registry: Registry, tableId: string, context: LootContext): boolean => {
+  const memo = refusalVerdicts.get(registry) ?? new Map<string, boolean>();
+  refusalVerdicts.set(registry, memo);
+  const key = JSON.stringify([tableId, context.usage, context.tier, context.lowerTiers === true]);
+  const known = memo.get(key);
+  if (known !== undefined) {
+    return known;
+  }
+  const items = [...reachableItems(registry, tableId)];
+  const refuses = items.length > 0 && items.every((item) => lootTypeIssue(registry, item, context) !== undefined);
+  memo.set(key, refuses);
+  return refuses;
+};
+
 /** Whether authored content may place the item: loot admission, or an item that never spawns. */
 export const placedTypeIssue = (
   registry: Registry,

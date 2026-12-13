@@ -34,7 +34,7 @@
       "id": "firelook",
       "kit": [
         {
-          "condition": 0.69999999999999996,
+          "condition": 0.7,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -43,7 +43,7 @@
           "item": "jeans"
         },
         {
-          "condition": 0.80000000000000004,
+          "condition": 0.8,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -52,7 +52,7 @@
           "item": "sneakers"
         },
         {
-          "condition": 0.80000000000000004,
+          "condition": 0.8,
           "count": 1,
           "destination": {
             "kind": "worn"
@@ -80,12 +80,30 @@
           "item": "bandage"
         },
         {
-          "count": 18,
+          "count": 6,
           "destination": {
             "kind": "pile",
             "pos": [-8, 42, 34]
           },
-          "id": "fire_planks",
+          "id": "fire_planks_0",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-7, 42, 34]
+          },
+          "id": "fire_planks_1",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-6, 42, 34]
+          },
+          "id": "fire_planks_2",
           "item": "wooden_plank"
         },
         {
@@ -158,7 +176,7 @@
         "id": "debug_reentry",
         "kit": [
           {
-            "condition": 0.69999999999999996,
+            "condition": 0.7,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -167,7 +185,7 @@
             "item": "jeans"
           },
           {
-            "condition": 0.80000000000000004,
+            "condition": 0.8,
             "count": 1,
             "destination": {
               "kind": "worn"
@@ -176,7 +194,7 @@
             "item": "sneakers"
           },
           {
-            "condition": 0.80000000000000004,
+            "condition": 0.8,
             "count": 1,
             "destination": {
               "kind": "worn"

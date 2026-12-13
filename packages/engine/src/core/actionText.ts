@@ -95,6 +95,10 @@ export const ActionTextSchema = strictObject({
     operate: Template('action', 'part'),
     /** Why a part will not open or shut: the player, or something else, stands where it would go. */
     inTheWay: strictObject({ player: Line, other: Line }),
+    /** Why the player will not get into or out of a seat: the door by it is shut. */
+    doorShut: Line,
+    /** Why the player will not get into a seat: they already sit in one. */
+    seated: Line,
   }),
   /** Interaction hints; `{key}` is drawn as the bound key's cap. */
   hints: strictObject({
@@ -103,8 +107,8 @@ export const ActionTextSchema = strictObject({
     setDown: Template('key', 'name'),
     buildHere: Template('key', 'name'),
     groundItem: Template('key', 'item'),
-    downedBody: Template('key', 'finish'),
-    downedBodyRefused: Template('key', 'finish', 'reason'),
+    /** An item whose hold offers more than wielding, as a placed charge's pin pull does. */
+    groundItemActions: Template('key', 'item'),
   }),
   attachments: strictObject({
     gone: Line,
@@ -218,7 +222,7 @@ export const ActionTextSchema = strictObject({
     igniterDetail: Line,
   }),
   /** Labels in the held-item action menu whose wording does not depend on the item or wound. */
-  itemActions: strictObject({ stripRound: Line, swing: Line, use: Line, openCan: Line }),
+  itemActions: strictObject({ stripRound: Line, swing: Line, use: Line, openCan: Line, place: Line }),
   /** What a treatment's action label calls a wound's infection, by stage. */
   infection: strictObject({ none: Line, early: Line, advanced: Line, resolved: Line }),
   melee: strictObject({ tooTired: Line }),

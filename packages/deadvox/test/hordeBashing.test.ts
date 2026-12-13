@@ -7,6 +7,7 @@ import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
 import { bodyStrikeClass, withMeleeClasses } from './fixtures/bodyStrike.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -68,6 +69,7 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
     soundSources: [hum],
   });

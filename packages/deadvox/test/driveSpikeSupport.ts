@@ -1,5 +1,5 @@
 import { buildRegistry, type Registry } from '@skelly/engine/content';
-import type { VehicleInstance } from '@skelly/engine/vehicles';
+import type { DriveRange, VehicleInstance } from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
 import { ColliderDesc, Cylinder, JointData, Ray, RigidBodyDesc, World } from '../src/core/rapier.ts';
 import {
@@ -8,7 +8,8 @@ import {
   type ParkedPlacement,
   parkedPlacementOf,
 } from '../src/debug/driveSpike/carModel.ts';
-import type { DriveInput } from '../src/debug/driveSpike/driveInput.ts';
+import { type DriveInput, IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { type SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { type TerrainSpec, windowRange, windowTiles } from '../src/debug/driveSpike/terrainColliders.ts';
 import {
   type BlockWindow,
@@ -109,6 +110,27 @@ export const parkedCars = (content: Registry = registry): ParkedCar[] => {
       placement: parkedPlacementOf(vehicle, scale.blockSize),
     };
   });
+};
+
+/** The ranges a build drives in: the high one, and the low one where a part of it has one. */
+export const rangesOf = ({ model }: Pick<ParkedCar, 'model'>): readonly DriveRange[] =>
+  model.drive?.lowRange === undefined ? ['high'] : ['high', 'low'];
+
+const LOW_RANGE_SETTLE_SECONDS = 1;
+
+/**
+ * Brings the car just set down to rest on the brake and asks for its low range. A drive takes it only near a
+ * standstill, and a wheel still in the air spins up as the wheels of a car at speed do.
+ */
+export const settleInLow = (spike: SpikeWorld): void => {
+  const braked = { ...IDLE_INPUT, brake: 1 };
+  spike.driveInput = braked;
+  for (let tick = 0; tick < LOW_RANGE_SETTLE_SECONDS / STEP_SECONDS; tick++) {
+    spike.step();
+  }
+  spike.driveInput = { ...braked, changeRange: true };
+  spike.step();
+  spike.driveInput = braked;
 };
 
 /** Parked builds whose driver shifts the gearbox, read from the shipped content by that property rather than by id. */

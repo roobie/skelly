@@ -1087,7 +1087,7 @@ describe('play presentation ownership', () => {
     const parked = new Inventory(registry);
     const [blueprint] = [...registry.vehicleBlueprints.keys()];
     parked.registerVehicle({ placementKey: 'lever.parked', blueprint: blueprint!, origin: [0, 0, 0], facing: 'n' });
-    const body = new VehicleOccupancy(registry, parked.vehicles, 0.5);
+    const body = VehicleOccupancy.of(registry, parked.vehicles, 0.5);
     const { view } = fixture((x, y, z) => y < 0 || body.isSolid(x, y, z));
     const boxes = body.boxes();
     const middle = (axis: 0 | 2) =>

@@ -15,6 +15,7 @@ import { baseContentSources } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { BODY_TUNING_FIXTURE, COMPRESSION_CAPS_FIXTURE, fixtureTier, Simulation } from './simulationFixture.ts';
 
 const baseContent = baseContentSources();
@@ -60,7 +61,13 @@ const make = (
   const inv = saved ? Inventory.restoreState(contentRegistry, saved.inventory) : new Inventory(contentRegistry);
   const sim = new Simulation({ seed: 1 });
   const character = saved ? Character.restoreState(contentRegistry, saved.character) : new Character(contentRegistry);
-  const reach = bindReach({ inventory: inv, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory: inv,
+    position: [0, 0, 0],
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   sim.actions.craft = craftActionHooks(inv, character, reach, { feet: () => [0, 0, 0], calendar: () => sim.calendar });
   const light = { dark: false };
   sim.actions.reading = bookReadingHooks(inv, character, () => (light.dark ? 'fixture darkness' : undefined));

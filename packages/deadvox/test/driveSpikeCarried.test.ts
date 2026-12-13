@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Inventory } from '@skelly/engine/inventory';
 import { pickInteractionTarget, vehicleStanding } from '@skelly/engine/sim';
-import { type VehiclePartProjection, VehicleParts } from '@skelly/engine/vehicles';
+import { VehicleOccupancy, type VehiclePartProjection, VehicleParts } from '@skelly/engine/vehicles';
 import { type Body, raycast, type Vec3, World, worldSolid } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
@@ -43,7 +43,7 @@ const takenBuild = () => {
     inventory.registerVehicle({ placementKey, blueprint: car.blueprint, origin, facing: 'n' });
   const id = register('carried.driven', [0, GROUND_BLOCK + 1, 0]);
   const parked: ParkedPlacement = parkedPlacementOf(vehicles.get(id)!, blockSize);
-  const parts = new VehicleParts(registry, vehicles, blockSize);
+  const parts = VehicleParts.of(registry, vehicles, blockSize);
   const solid = worldSolid(new World(), registry, inventory.entities, { vehicles, blockSize });
   const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
   spike.addCar(car.model, parked, LIFT_METRES, CONTACT_MODELS.raycast);
@@ -99,7 +99,7 @@ const takenBuild = () => {
         isSolid: () => false,
         isOpaque: () => false,
         hasModel: () => false,
-        vehicleParts: parts.all(),
+        vehicleParts: [...vehicles.records].flatMap(([vehicleId]) => parts.partsOf(vehicleId)),
       })?.kind,
     };
   };
@@ -172,11 +172,12 @@ describe('a build the drive spike took', () => {
     const { vehicles, step, spike } = takenBuild();
     spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
     step();
-    const { version } = vehicles;
+    const body = VehicleOccupancy.of(registry, vehicles, blockSize);
+    const { version } = body;
 
     step();
 
-    expect(vehicles.version).toBe(version);
+    expect(body.version).toBe(version);
     spike.dispose();
   });
 

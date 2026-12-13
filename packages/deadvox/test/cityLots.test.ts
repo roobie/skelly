@@ -77,6 +77,22 @@ describe('authored city lots', () => {
     ).toBe(true);
   });
 
+  it("places an authored lot's building exactly once among the plan's placements, beside the row fill", () => {
+    const { registry, scenario } = fixture();
+    scenario.city.lots = [
+      {
+        id: 'held',
+        position: [-20, -20],
+        size: [3, 4],
+        turn: 0,
+        source: { kind: 'template', id: 'fixture_small_house' },
+      },
+    ];
+    const plan = buildCityPlan({ seed: 3, registry, floor: 0, grid: cityGridOf(registry, scenario.city) });
+    expect(plan.placements.some(({ template }) => template.id === 'fixture_house')).toBe(true);
+    expect(plan.placements.filter(({ template }) => template.id === 'fixture_small_house')).toHaveLength(1);
+  });
+
   it('rejects overlapping reservations even when one is intentionally empty', () => {
     const { registry, scenario } = fixture();
     scenario.city.lots = [

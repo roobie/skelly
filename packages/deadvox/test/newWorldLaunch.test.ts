@@ -63,7 +63,9 @@ const requestContinue = (controller: SaveController) => {
     JSON.stringify({ worldId: recordAddress(record), generation: record.generation }),
   );
 };
-const markerKey = (namespace: string) => `skelly.dead-world:${namespace}`;
+const markerKey = (namespace: string, characterId = fixtureSnapshot.character.id) =>
+  `skelly.dead-world:${namespace}:${characterId}`;
+const deathMarker = fixtureSnapshot.character.id;
 const originalEnvironment = {
   secureContext: Object.getOwnPropertyDescriptor(globalThis, 'isSecureContext'),
   crypto: Object.getOwnPropertyDescriptor(globalThis, 'crypto'),
@@ -157,6 +159,251 @@ const stubWorlds = (controller: SaveController, worlds: readonly SaveLoadResult[
     Promise.resolve(worlds.find((record) => recordAddress(record) === address)),
   );
 };
+
+it('continues a durable death checkpoint but refuses an older alive save behind its death marker', async () => {
+  enableSaveEnvironment();
+  const identity = await currentSaveVersionIdentity();
+  const runtime = createRuntime();
+  const alive = snapshotForWorld('death-admission');
+  runtime.sim.hurt(9999, 'death admission fixture');
+  const dead = { ...capture(runtime), world: alive.world };
+  const marker = dead.character.id;
+  localStorage.setItem(markerKey(dead.world.id), marker);
+  const controller = title();
+  const checkpoint = await recordOf(dead, identity);
+  stubLiveRecord(controller, checkpoint);
+  requestContinue(controller);
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  expect(controller.isRestored).toBe(true);
+  expect(controller.restored?.character.simulation.dead).toBeDefined();
+  expect(controller.observation.characterId).toBe(dead.character.id);
+  expect(document.getElementById('continue')!.textContent).toBe(screenText.death.newCharacter);
+
+  const refused = title();
+  stubLiveRecord(refused, await recordOf(alive, identity));
+  requestContinue(refused);
+  await refused.prepare();
+  await refused.validateContent(saveFixtureRegistry);
+  expect(refused.isRestored).toBe(false);
+  expect(refused.restored).toBeUndefined();
+  expect(document.getElementById('continue')!.hidden).toBe(true);
+});
+
+it('saves successive characters and checkpoints each death without admitting a queued predecessor', async () => {
+  enableSaveEnvironment();
+  const identity = await currentSaveVersionIdentity();
+  const controller = title();
+  const first = snapshotForWorld('successive-characters');
+  stubLiveRecord(controller, await recordOf(first, identity));
+  requestContinue(controller);
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  let snapshot = first;
+  controller.bindSession(
+    () => snapshot,
+    () => snapshot.character.simulation.time,
+    { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+    { checkpointSimSeconds: 1 },
+  );
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let stored: SaveLoadResult | undefined;
+  const committed: { readonly character: string; readonly dead: boolean }[] = [];
+  vi.spyOn(controller.storage, 'encodeSnapshot').mockImplementation((captured, generation, options) =>
+    encodeSave(captured, { ...options, generation }),
+  );
+  vi.spyOn(controller.storage, 'save').mockImplementation(async (_address, encode, options) => {
+    await gate;
+    const generation = (options?.expectedGeneration ?? 0) + 1;
+    const payload = await encode(generation);
+    const decoded = await decodeSave(payload, { version: identity.components, contentLookup: () => true });
+    committed.push({
+      character: decoded.snapshot.character.id,
+      dead: decoded.snapshot.character.simulation.dead !== undefined,
+    });
+    stored = { generation, ordinal: generation, slot: 'a', payload, corruptSlots: [] };
+    return { generation, slot: 'a', backend: 'indexeddb' };
+  });
+  controller.beforeSleep();
+  controller.beforeSleep();
+  const deadSnapshot = (id: string) => {
+    const runtime = createRuntime();
+    runtime.sim.hurt(9999, 'successive death fixture');
+    const captured = capture(runtime);
+    return { ...captured, world: first.world, character: { ...captured.character, id } };
+  };
+  snapshot = deadSnapshot(first.character.id);
+  controller.finishDeath();
+  const queuedSuccessor = 'fixture-queued-successor';
+  snapshot = { ...first, character: { ...first.character, id: queuedSuccessor } };
+  controller.enterCharacter(queuedSuccessor);
+  snapshot = deadSnapshot(queuedSuccessor);
+  controller.finishDeath();
+  release!();
+  await vi.waitFor(() => expect(controller.observation.writing).toBe(false));
+  expect(committed).toEqual([
+    { character: first.character.id, dead: true },
+    { character: queuedSuccessor, dead: true },
+  ]);
+  expect(controller.observation.failure).toBe('');
+
+  for (const id of ['fixture-successor', 'fixture-third']) {
+    snapshot = { ...first, character: { ...first.character, id } };
+    controller.enterCharacter(id);
+    controller.beforeSleep();
+    // biome-ignore lint/performance/noAwaitInLoops: each character saves and dies before its successor enters.
+    await vi.waitFor(() => expect(controller.observation.writing).toBe(false));
+    expect(stored).toBeDefined();
+    const continued = title();
+    stubLiveRecord(continued, stored!);
+    requestContinue(continued);
+    await continued.prepare();
+    await continued.validateContent(saveFixtureRegistry);
+    expect(continued.restored?.character.id).toBe(id);
+    expect(continued.restored?.character.simulation.dead).toBeUndefined();
+    snapshot = deadSnapshot(id);
+    controller.finishDeath();
+    await vi.waitFor(() => expect(controller.observation.writing).toBe(false));
+    const decoded = await decodeSave(stored!.payload, { version: identity.components, contentLookup: () => true });
+    expect(decoded.snapshot.character.id).toBe(id);
+    expect(decoded.snapshot.character.simulation.dead).toBeDefined();
+  }
+  for (const id of [first.character.id, queuedSuccessor, 'fixture-successor', 'fixture-third']) {
+    expect(localStorage.getItem(markerKey(first.world.id, id))).toBe(id);
+  }
+});
+
+it('silently supersedes a predecessor held mid-encode when a living successor enters', async () => {
+  enableSaveEnvironment();
+  const identity = await currentSaveVersionIdentity();
+  const controller = title();
+  const first = snapshotForWorld('mid-encode-handoff');
+  stubLiveRecord(controller, await recordOf(first, identity));
+  requestContinue(controller);
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  let snapshot = first;
+  controller.bindSession(
+    () => snapshot,
+    () => snapshot.character.simulation.time,
+    { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+    { checkpointSimSeconds: 1 },
+  );
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let encoding!: () => void;
+  const started = new Promise<void>((resolve) => {
+    encoding = resolve;
+  });
+  vi.spyOn(controller.storage, 'encodeSnapshot').mockImplementation(async (captured, generation, options) => {
+    const payload = await encodeSave(captured, { ...options, generation });
+    if (captured.character.id === first.character.id && !captured.character.simulation.dead) {
+      encoding();
+      await gate;
+    }
+    return payload;
+  });
+  const committed: SaveSnapshot[] = [];
+  vi.spyOn(controller.storage, 'save').mockImplementation(async (_address, encode, options) => {
+    const generation = (options?.expectedGeneration ?? 0) + 1;
+    const decoded = await decodeSave(await encode(generation), {
+      version: identity.components,
+      contentLookup: () => true,
+    });
+    committed.push(decoded.snapshot);
+    return { generation, slot: 'a', backend: 'indexeddb' };
+  });
+  controller.beforeSleep();
+  await started;
+  const runtime = createRuntime();
+  runtime.sim.hurt(9999, 'mid-encode death fixture');
+  snapshot = { ...capture(runtime), world: first.world };
+  controller.finishDeath();
+  const successor = 'fixture-mid-encode-successor';
+  snapshot = { ...first, character: { ...first.character, id: successor } };
+  controller.enterCharacter(successor);
+  release();
+  await vi.waitFor(() => expect(controller.observation.writing).toBe(false));
+  expect(controller.observation.failure).toBe('');
+  expect(controller.canSaveCurrentGame).toBe(true);
+  expect(
+    committed.map((saved) => ({ id: saved.character.id, dead: saved.character.simulation.dead !== undefined })),
+  ).toEqual([
+    { id: first.character.id, dead: true },
+    { id: successor, dead: false },
+  ]);
+  controller.beforeSleep();
+  await vi.waitFor(() => expect(committed).toHaveLength(3));
+  expect(committed.at(-1)?.character.id).toBe(successor);
+  expect(controller.observation.failure).toBe('');
+});
+
+it('drops a queued alive capture after death even when the death marker cannot be stored', async () => {
+  enableSaveEnvironment();
+  const identity = await currentSaveVersionIdentity();
+  const controller = title();
+  const first = snapshotForWorld('blocked-marker-death');
+  stubLiveRecord(controller, await recordOf(first, identity));
+  requestContinue(controller);
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  let snapshot = first;
+  controller.bindSession(
+    () => snapshot,
+    () => snapshot.character.simulation.time,
+    { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+    { checkpointSimSeconds: 1 },
+  );
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(controller.storage, 'encodeSnapshot').mockImplementation((captured, generation, options) =>
+    encodeSave(captured, { ...options, generation }),
+  );
+  const committed: { readonly character: string; readonly dead: boolean }[] = [];
+  vi.spyOn(controller.storage, 'save').mockImplementation(async (_address, encode, options) => {
+    await gate;
+    const generation = (options?.expectedGeneration ?? 0) + 1;
+    const decoded = await decodeSave(await encode(generation), {
+      version: identity.components,
+      contentLookup: () => true,
+    });
+    committed.push({
+      character: decoded.snapshot.character.id,
+      dead: decoded.snapshot.character.simulation.dead !== undefined,
+    });
+    return { generation, slot: 'a', backend: 'indexeddb' };
+  });
+  controller.beforeSleep();
+  controller.beforeSleep();
+  const storage = globalThis.localStorage;
+  const blocked = {
+    getItem: (key: string) => storage.getItem(key),
+    setItem: () => {
+      throw new Error('Blocked browser preferences fixture');
+    },
+  };
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: blocked });
+  const runtime = createRuntime();
+  runtime.sim.hurt(9999, 'blocked marker death fixture');
+  snapshot = { ...capture(runtime), world: first.world };
+  try {
+    controller.finishDeath();
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  }
+  expect(localStorage.getItem(markerKey(first.world.id))).toBeNull();
+  release();
+  await vi.waitFor(() => expect(controller.observation.writing).toBe(false));
+  expect(committed).toEqual([{ character: first.character.id, dead: true }]);
+  expect(controller.observation.failure).toBe('');
+});
 
 it('orders independent equal-mod worlds by successful commit ordinal, and selects either explicitly', async () => {
   enableSaveEnvironment();
@@ -460,7 +707,7 @@ it.each(['alive', 'dead'] as const)(
     const controller = title();
     stubLiveRecord(controller, previous);
     if (state === 'dead') {
-      localStorage.setItem(markerKey(victim), victim);
+      localStorage.setItem(markerKey(victim), deathMarker);
     }
     const bytes = await sealSaveSlot(victim, previous.generation, previous.payload);
     const durable = new Map([[victim, bytes]]);
@@ -510,7 +757,7 @@ it.each(['alive', 'dead'] as const)(
     controller.beforeSleep();
     await vi.waitFor(() => expect(controller.observation.failure).not.toBe(''));
     expect(durable.get(victim)).toEqual(bytes);
-    expect(localStorage.getItem(markerKey(victim))).toBe(state === 'dead' ? victim : null);
+    expect(localStorage.getItem(markerKey(victim))).toBe(state === 'dead' ? deathMarker : null);
     expect(durable.has(controller.worldKey)).toBe(false);
     expect(events).toEqual([]);
     document.getElementById('save-retry')!.click();
@@ -712,7 +959,7 @@ it('refuses a live record marked dead and starts a new world without replacement
   const identity = await currentSaveVersionIdentity();
   const worldId = 'fixture-live-world';
   stubLiveRecord(controller, await recordFor(worldId, identity));
-  localStorage.setItem(markerKey(worldAddress(worldId)), worldAddress(worldId));
+  localStorage.setItem(markerKey(worldAddress(worldId)), deathMarker);
 
   await controller.prepare();
   expect(controller.worldKey).toBe(worldAddress(worldId));
@@ -738,12 +985,12 @@ it('preserves a marker for another world and offers the live record', async () =
   const controller = title();
   const identity = await currentSaveVersionIdentity();
   stubLiveRecord(controller, await recordFor('fixture-live-world', identity));
-  localStorage.setItem(markerKey(worldAddress('different-world')), worldAddress('different-world'));
+  localStorage.setItem(markerKey(worldAddress('different-world')), deathMarker);
 
   await controller.prepare();
   await controller.validateContent(saveFixtureRegistry);
 
-  expect(localStorage.getItem(markerKey(worldAddress('different-world')))).toBe(worldAddress('different-world'));
+  expect(localStorage.getItem(markerKey(worldAddress('different-world')))).toBe(deathMarker);
   expect(document.getElementById('continue')!.hidden).toBe(false);
 });
 
@@ -824,7 +1071,7 @@ it('keeps a dead victim fenced across mod changes when its cleanup conflicts', a
   const deadWorldId = worldAddress('fixture-dead-world');
   stubLiveRecord(controller, await recordFor('fixture-dead-world', identity));
   vi.mocked(controller.storage.retire).mockResolvedValue('conflict');
-  localStorage.setItem(markerKey(deadWorldId), deadWorldId);
+  localStorage.setItem(markerKey(deadWorldId), deathMarker);
   await controller.prepare();
   await controller.validateContent(saveFixtureRegistry);
   vi.spyOn(controller.storage, 'save').mockResolvedValue({ generation: 1, slot: 'a', backend: 'indexeddb' });
@@ -843,7 +1090,7 @@ it('keeps a dead victim fenced across mod changes when its cleanup conflicts', a
   controller.beforeSleep();
   await vi.waitFor(() => expect(controller.observation.savedGeneration).toBe(1));
   expect(controller.storage.retire).toHaveBeenCalledWith(controller.worldKey);
-  expect(localStorage.getItem(markerKey(deadWorldId))).toBe(deadWorldId);
+  expect(localStorage.getItem(markerKey(deadWorldId))).toBe(deathMarker);
   const changedIdentity = await currentSaveVersionIdentity([], browserMods);
   expect(changedIdentity.digest).not.toBe(identity.digest);
   const changedStack = title(browserMods);
@@ -1072,8 +1319,7 @@ it('acknowledges only the won checkpoint and keeps a failed completion visible f
   expect(winRoot.querySelectorAll('button').length).toBeGreaterThan(0);
   document.getElementById('save-retry')!.click();
   acknowledgements[2]!.resolve({ generation: 3, slot: 'a', backend: 'indexeddb' });
-  await acknowledgements[2]!.promise;
-  expect(controller.winCheckpointStatus).toBe('saved');
+  await vi.waitFor(() => expect(controller.winCheckpointStatus).toBe('saved'));
   expect(document.getElementById('save-recovery')!.hidden).toBe(true);
   expect(controller.lastCompletedSaveRealTimestamp).toBeDefined();
 });
@@ -1091,7 +1337,7 @@ it('continues a save made under a different day length', async () => {
   expect(controller.isRestored).toBe(true);
 });
 
-it('continues a won record as terminal but refuses an ordinary dead record', async () => {
+it('continues won and dead records as terminal characters', async () => {
   enableSaveEnvironment();
   const identity = await currentSaveVersionIdentity();
   const calendar =
@@ -1118,9 +1364,8 @@ it('continues a won record as terminal but refuses an ordinary dead record', asy
   stubLiveRecord(deadController, await recordOf(deadSnapshot, identity));
   requestContinue(deadController);
   await deadController.prepare();
-  expect(await deadController.validateContent(saveFixtureRegistry)).toBeUndefined();
-  expect(deadController.isEntered).toBe(false);
-  expect(document.getElementById('continue')!.hidden).toBe(true);
+  expect((await deadController.validateContent(saveFixtureRegistry))?.character.simulation.dead).toEqual(dead.sim.dead);
+  expect(deadController.isEntered).toBe(true);
 });
 
 it('shows a save failure that escapes the write handler and still accepts the next save', async () => {
@@ -1180,12 +1425,18 @@ const freshStartFixture = (controller: SaveController, raw: RawSaveSlots) => {
   }));
   controller.setNewWorldLauncher(() => {
     events.push('launch');
-    controller.bindSession(
-      () => fixtureSnapshot,
+    let captured: SaveSnapshot;
+    const ids = controller.bindSession(
+      () => captured,
       () => 0,
       { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
       { checkpointSimSeconds: 1 },
     );
+    captured = {
+      ...fixtureSnapshot,
+      world: { ...fixtureSnapshot.world, id: ids.worldId },
+      character: { ...fixtureSnapshot.character, id: ids.characterId },
+    };
     return Promise.resolve({ enter: () => undefined });
   });
   return { events, downloads };
@@ -1234,7 +1485,7 @@ it.each([false, true])('preserves refused evidence on fresh saves (marked dead %
   const storedRecord = await sealSaveSlot(recordAddress(record), record.generation, record.payload);
   const { events } = freshStartFixture(controller, { a: storedRecord, b: null });
   if (markedDead) {
-    localStorage.setItem(markerKey(recordAddress(record)), recordAddress(record));
+    localStorage.setItem(markerKey(recordAddress(record)), deathMarker);
   }
   await controller.prepare();
   expect(await controller.validateContent(saveFixtureRegistry)).toBeUndefined();

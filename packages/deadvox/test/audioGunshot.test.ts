@@ -25,7 +25,6 @@ const GUNSHOT_CAP = baseRegistry.sounds.get('gunshot')!.voiceCap!;
 const SHOT_BURST = GUNSHOT_CAP + 1;
 const senseTuning = {
   id: 'fixture_player',
-  chestEyeFraction: 0.62,
   crouchProneHoldRealSeconds: 0.5,
   standing: { hearingRangeScale: 1, sightRangeScale: 1 },
   crouch: {

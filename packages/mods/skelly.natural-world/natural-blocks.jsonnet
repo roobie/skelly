@@ -9,11 +9,12 @@ local footstepEvents = {
   // Wading borrows the mud events until the wading round gives water a sound of its own.
   wade: { player: 'footstep_mud' },
 };
-// Loose ground eases its one-block rises into slopes; rock keeps its edges.
+// Loose ground eases its one-block rises into slopes, and takes the slopes of any raised ground that eases; rock keeps
+// its edges.
 local rampLengths = { soil: 8 };
 local block(id, name, color, material, surface, extra={}) =
   { id: id, material: material, name: name, color: color, solid: true, drops: { default: 'item_drop_wood' } + landings.forBlock(material), footsteps: footstepEvents[surface] }
-  + (if std.objectHas(rampLengths, material) then { rampLength: rampLengths[material] } else {})
+  + (if std.objectHas(rampLengths, material) then { rampLength: rampLengths[material], slopesFrom: 'any' } else {})
   + extra;
 {
   blocks: [

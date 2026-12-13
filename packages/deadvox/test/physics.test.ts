@@ -1,5 +1,13 @@
 import { separateBodies, separateBodyPair } from '@skelly/engine/internal/core/physics.ts';
-import { type Body, bodyOverlapsBlock, bodyOverlapsTerrain, makeScale, raycast, stepBody } from '@skelly/engine/world';
+import {
+  type Body,
+  bodyOverlapsBlock,
+  bodyOverlapsTerrain,
+  CONTACT_SKIN,
+  makeScale,
+  raycast,
+  stepBody,
+} from '@skelly/engine/world';
 import { StepOffset } from '@skelly/presentation/internal/render/stepOffset.ts';
 import { describe, expect, it } from 'vitest';
 import { createPlayerBody, movementPace, PLAYER, physicsFor, steer } from './playerFixture.ts';
@@ -201,6 +209,26 @@ describe('stepBody', () => {
     it('does not climb a 1 m block without jumping', () => {
       const body = walkEast(metre, 1);
       expect(body.pos[0] + body.halfWidth).toBeLessThanOrEqual(3);
+    });
+
+    it('leaves a shaped body exactly where it stood after a ledge too tall to step', () => {
+      // Standing a skin above the ground at 0, where raising by a step and lowering again rounds the height.
+      const isSolid = (x: number, y: number, _z: number) => y < 0 || (x >= 3 && y < 2);
+      const body = createPlayerBody(half, 2, CONTACT_SKIN, 0.5);
+      body.onGround = true;
+      const shape = {
+        overlapsTerrain: (pos: Body['pos']) => bodyOverlapsTerrain({ ...body, pos: [...pos] }, isSolid),
+        overlapsTerrainBelow: (pos: Body['pos'], height: number) =>
+          bodyOverlapsTerrain({ ...body, pos: [...pos], height }, isSolid),
+        overlapsBox: () => false,
+      };
+      run(10, () => {
+        body.vel[0] = 8;
+        stepBody(body, 1 / 60, isSolid, { ...physicsFor(half), terrainShapeOf: () => shape });
+      });
+      expect(body.pos[0] + body.halfWidth).toBeLessThanOrEqual(3);
+      expect(body.pos[0] + body.halfWidth).toBeGreaterThan(2.97);
+      expect(body.pos[1]).toBe(CONTACT_SKIN);
     });
   });
 

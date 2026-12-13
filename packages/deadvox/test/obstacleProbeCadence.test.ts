@@ -1,12 +1,14 @@
 import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
 import type { Blow } from '@skelly/engine/internal/core/blow.ts';
 import { dayPhaseAt, type PlayerSense, simSeconds } from '@skelly/engine/sim';
+import type { VehicleOccluders } from '@skelly/engine/sky';
 import type { BashOutcome, Body } from '@skelly/engine/world';
 import { BlockEntities, makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
 import { bashStrikeFixture } from './fixtures/bodyStrike.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -69,6 +71,7 @@ const chaseHeldUp = (
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   });
   const system = new ActorSystem({
@@ -178,12 +181,26 @@ it('keeps landed blows on the attack cooldown when the probe interval outlasts i
 /** What the seal flips and who it tells: the three owners a closure can arrive through. */
 type ClosureOwner = 'piece' | 'terrain' | 'vehicle';
 
+/** Vehicle occupancy's revision and its solid boxes, moved by hand. */
+interface ParkedVehicles {
+  version: number;
+  boxes: { min: Vec3; max: Vec3; shade: number }[];
+}
+
+/** The vehicles as the physical-channel occluders an actor system reads. */
+const vehicleOccluders = (vehicle: ParkedVehicles): VehicleOccluders => ({
+  get version() {
+    return vehicle.version;
+  },
+  boxes: () => vehicle.boxes,
+});
+
 /** Closes the gap through its owner: a placed piece, a built terrain block, or vehicle obstruction. */
 const sealGap = (
   owner: ClosureOwner,
   entities: BlockEntities,
   seal: { done: boolean; chunk: (cx: number, cy: number, cz: number) => void },
-  vehicle: { version: number; boxes: { min: Vec3; max: Vec3 }[] },
+  vehicle: ParkedVehicles,
 ): void => {
   if (owner === 'piece') {
     // Two cells deep, like the wall, so no notch of gap stays passable behind it.
@@ -195,14 +212,14 @@ const sealGap = (
     seal.chunk(0, 0, 0);
   } else {
     vehicle.version += 1;
-    vehicle.boxes = [{ min: [6, 1, 0], max: [8, 5, 2] }];
+    vehicle.boxes = [{ min: [6, 1, 0], max: [8, 5, 2], shade: 1 }];
   }
 };
 
 const ownerOptions = (
   owner: ClosureOwner,
   seal: { chunk: (cx: number, cy: number, cz: number) => void },
-  vehicle: { version: number; boxes: { min: Vec3; max: Vec3 }[] },
+  vehicle: ParkedVehicles,
 ) => {
   if (owner === 'terrain') {
     return {
@@ -213,7 +230,7 @@ const ownerOptions = (
     };
   }
   if (owner === 'vehicle') {
-    return { vehicleObstruction: { version: () => vehicle.version, boxes: () => vehicle.boxes } };
+    return { vehicleObstruction: vehicleOccluders(vehicle) };
   }
   return {};
 };
@@ -230,7 +247,7 @@ const closingRoute = (interval: number, owner: ClosureOwner) => {
   const entities = new BlockEntities(registry);
   entities.add({ type: 'probe_door', pos: [4, 1, 0], size: [2, 4, 1], facing: 'n' });
   const seal = { done: false, chunk: (_cx: number, _cy: number, _cz: number): void => undefined };
-  const vehicle = { version: 0, boxes: [] as { min: Vec3; max: Vec3 }[] };
+  const vehicle: ParkedVehicles = { version: 0, boxes: [] };
   const solid: SolidAt = (x, y, z) =>
     FLOOR(x, y, z) ||
     (z >= 0 && z <= 1 && y >= 1 && y <= 4 && (!(x >= 6 && x <= 7) || (owner !== 'piece' && seal.done))) ||
@@ -260,6 +277,7 @@ const closingRoute = (interval: number, owner: ClosureOwner) => {
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   });
   const system = new ActorSystem({
@@ -340,6 +358,7 @@ it('keeps a chaser brushing a passable piece on one probe per interval through c
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   });
   const type = {
@@ -410,6 +429,7 @@ it('coalesces chunk changes per chunk while actors are frozen and ends a nearby 
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
   });
   const type = {
@@ -464,4 +484,69 @@ it('coalesces chunk changes per chunk while actors are frozen and ends a nearby 
   system.tick(1 / 60);
   expect(system.pendingChunkChanges()).toBe(0);
   expect(system.wayAroundProbeCount()).toBeGreaterThan(probesAtFreeze);
+});
+
+it('keeps a loaded wait beside a vehicle parked before the load and ends it once the vehicle moves', () => {
+  const interval = SHAMBLER.attack!.cooldownSimSeconds * 3;
+  const { entities, solid } = doorway();
+  // Parked on the chaser's side of the wall, within its way-around reach of the door but off its path.
+  const vehicle: ParkedVehicles = { version: 0, boxes: [{ min: [1, 1, 2], max: [3, 3, 3], shade: 1 }] };
+  const solidWithVehicle: SolidAt = (x, y, z) =>
+    solid(x, y, z) ||
+    vehicle.boxes.some(
+      ({ min, max }) => x >= min[0] && x < max[0] && y >= min[1] && y < max[1] && z >= min[2] && z < max[2],
+    );
+  const type = {
+    ...SHAMBLER,
+    agent: {
+      ...SHAMBLER.agent!,
+      wander: {
+        ...SHAMBLER.agent!.wander,
+        wayAroundProbeIntervalSimSeconds: simSeconds(interval),
+        obstacleWanderChance: 0,
+      },
+    },
+  };
+  const target: Vec3 = [5, 1, -3];
+  const system = () =>
+    new ActorSystem({
+      player: (): PlayerSense => ({
+        pos: target,
+        facing: [0, 0, 1],
+        movement: 'sprinting',
+        lit: false,
+        lightSeenFrom: 40,
+        eyeHeightMetres: 1.3,
+        chestHeightMetres: FIXTURE_CHEST_METRES,
+        stance: 'standing',
+      }),
+      isSolid: solidWithVehicle,
+      isOpaque: solidWithVehicle,
+      dayPhase: () => dayPhaseAt(requireDayCycle(registry), 12 * 3600),
+      blockSize: SCALE.blockSize,
+      physics: physicsFor(SCALE),
+      tuning: TEST_SENSE_TUNING,
+      actorFigureFiles: stackActorFigureFiles(registry),
+      hurtPlayer: () => undefined,
+      bashObstacle: () => undefined,
+      bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
+      vehicleObstruction: vehicleOccluders(vehicle),
+    });
+  const before = system();
+  before.add(type, [5, 1, 6], [0, 0, -1]);
+  // Run until the first probe arms the wait at the door, then save the held-up chaser mid-wait.
+  for (let frame = 0; frame < 600 && before.wayAroundProbeCount() === 0; frame++) {
+    before.tick(1 / 60);
+  }
+  expect(before.wayAroundProbeCount()).toBeGreaterThan(0);
+  const loaded = system();
+  loaded.restoreState(before.snapshotState(), () => type);
+  // The vehicle stood before the load, so the first sync is no change near the chaser: its wait holds.
+  loaded.tick(1 / 60);
+  expect(loaded.wayAroundProbeCount()).toBe(0);
+  // The vehicle pulls forward a cell: that change ends the wait, so the chaser probes again this tick.
+  vehicle.version += 1;
+  vehicle.boxes = [{ min: [1, 1, 3], max: [3, 3, 4], shade: 1 }];
+  loaded.tick(1 / 60);
+  expect(loaded.wayAroundProbeCount()).toBeGreaterThan(0);
 });

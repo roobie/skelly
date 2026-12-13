@@ -63,7 +63,7 @@ export const practiceModId = (intake: ModIntake, registry: StartupContent['regis
  * The page's `start-mod`, told apart by its first character: `{` starts inline mod JSON, anything else is a bundled
  * mod id. Why one parameter takes both: `packages/deadvox/docs/url-mods.md`, "Start mod".
  */
-type StartModRequest =
+export type StartModRequest =
   | { readonly form: 'id'; readonly id: string }
   | { readonly form: 'inline'; readonly text: string };
 

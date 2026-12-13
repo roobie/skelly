@@ -1,0 +1,289 @@
+{
+  "layouts": [
+    {
+      "actors": [
+        {
+          "chance": 1,
+          "position": [-21.25, 21, 18.25],
+          "type": "shambler"
+        }
+      ],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bays": [],
+      "bounds": {
+        "x0": -240,
+        "x1": 270,
+        "z0": -80,
+        "z1": 340
+      },
+      "buildings": [
+        {
+          "position": [-24, 20.5, 14],
+          "rotation": 0,
+          "template": "breach_look_masonry"
+        },
+        {
+          "position": [-18, 20.5, 14],
+          "rotation": 0,
+          "template": "breach_look_mixed"
+        },
+        {
+          "position": [-12, 20.5, 14],
+          "rotation": 0,
+          "template": "breach_look_post"
+        },
+        {
+          "position": [-8, 20.5, 14],
+          "rotation": 0,
+          "template": "breach_look_blocked"
+        },
+        {
+          "position": [-4, 20.5, 14],
+          "rotation": 0,
+          "template": "breach_look_post"
+        },
+        {
+          "position": [0, 20.5, 14],
+          "rotation": 0,
+          "template": "breach_look_door"
+        },
+        {
+          "position": [6, 20.5, 14],
+          "rotation": 0,
+          "template": "breach_look_crate"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "id": "testHouseBreachChargeLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 180,
+        "position": [7.75, 21, 14.5]
+      },
+      "showroom": {
+        "capacity": 3,
+        "facing": "s",
+        "focusDistance": 1,
+        "grid": "test_house",
+        "row": [-12, 21.5, -1],
+        "slots": [],
+        "spacing": 1
+      },
+      "terrain": [],
+      "tracks": [],
+      "vehicles": [],
+      "water": [],
+      "weatheringProfile": "proper",
+      "woodlands": []
+    }
+  ],
+  "templates": [
+    {
+      "id": "breach_look_masonry",
+      "layers": [
+        [
+          "kkkkkkkkkkk",
+          "kkkkkkkkkkk",
+          "kkkkkkkkkkk",
+          "kkkkkkkkkkk",
+          "kkkkkkkkkkk",
+          "kkkkkkkkkkk",
+          "kkkkkkkkkkk",
+          "kkkkkkkkkkk",
+          "kkkkkkkkkkk",
+          "kkkkkkkkkkk",
+          "kkkkkkkkkkk"
+        ],
+        [
+          "...........",
+          "...........",
+          "...........",
+          "...........",
+          "...........",
+          "...bbbbb...",
+          "...bbbbb...",
+          "...b...b...",
+          "...b...b...",
+          "...b...b...",
+          "...bbbbb..."
+        ],
+        [
+          "...........",
+          "...........",
+          "...........",
+          "...........",
+          "...........",
+          "...bbbbb...",
+          "...bbbbb...",
+          "...b...b...",
+          "...b...b...",
+          "...b...b...",
+          "...bbbbb..."
+        ],
+        [
+          "...........",
+          "...........",
+          "...........",
+          "...........",
+          "...........",
+          "...bbbbb...",
+          "...bbbbb...",
+          "...b...b...",
+          "...b...b...",
+          "...b...b...",
+          "...bbbbb..."
+        ],
+        [
+          "...........",
+          "...........",
+          "...........",
+          "...........",
+          "...........",
+          "...bbbbb...",
+          "...bbbbb...",
+          "...b...b...",
+          "...b...b...",
+          "...b...b...",
+          "...bbbbb..."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "b": "brick",
+        "k": "concrete"
+      },
+      "size": [11, 5, 11]
+    },
+    {
+      "id": "breach_look_mixed",
+      "layers": [
+        ["kkkkkkkkkkk", "kkkkkkkkkkk", "kkkkkkkkkkk", "kkkkkkkkkkk", "kkkkkkkkkkk", "kkkkkkkkkkk", "kkkkkkkkkkk"],
+        ["...........", "...........", "...........", "..tt.mm....", "...........", "...........", "..........."],
+        ["...........", "...........", "...........", "..tt.mm....", "...........", "...........", "..........."],
+        ["...........", "...........", "...........", "..tt.mm....", "...........", "...........", "..........."],
+        ["...........", "...........", "...........", "..tt.mm....", "...........", "...........", "..........."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "k": "concrete",
+        "m": "brick",
+        "t": "plank_wall"
+      },
+      "size": [11, 5, 7]
+    },
+    {
+      "id": "breach_look_post",
+      "layers": [
+        ["kkkkkkk", "kkkkkkk", "kkkkkkk", "kkkkkkk", "kkkkkkk", "kkkkkkk", "kkkkkkk"],
+        [".......", ".......", ".......", "...t...", ".......", ".......", "......."],
+        [".......", ".......", ".......", "...t...", ".......", ".......", "......."],
+        [".......", ".......", ".......", ".......", ".......", ".......", "......."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "k": "concrete",
+        "t": "plank_wall"
+      },
+      "size": [7, 4, 7]
+    },
+    {
+      "id": "breach_look_blocked",
+      "layers": [
+        ["kkkkkkk", "kkkkkkk", "kkkkkkk", "kkkkkkk", "kkkkkkk", "kkkkkkk", "kkkkkkk"],
+        [".......", ".......", "..kkk..", "..kkk..", "..kkk..", ".......", "......."],
+        [".......", ".......", "..kkk..", "..k.k..", "..kkk..", ".......", "......."],
+        [".......", ".......", "..kkk..", "..k.k..", "..kkk..", ".......", "......."],
+        [".......", ".......", "..k.k..", "..k.k..", "..kkk..", ".......", "......."],
+        [".......", ".......", "..kkk..", "..ktk..", "..kkk..", ".......", "......."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "k": "concrete",
+        "t": "plank_wall"
+      },
+      "size": [7, 6, 7]
+    },
+    {
+      "id": "breach_look_door",
+      "layers": [
+        ["kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk"],
+        [".........", ".........", ".........", "bbbDDbbbb", ".........", ".........", "........."],
+        [".........", ".........", ".........", "bbbDDbbbb", ".........", ".........", "........."],
+        [".........", ".........", ".........", "bbbDDbbbb", ".........", ".........", "........."],
+        [".........", ".........", ".........", "bbbDDbbbb", ".........", ".........", "........."],
+        [".........", ".........", ".........", "bbbbbbbbb", ".........", ".........", "........."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "D": {
+          "facing": "n",
+          "furniture": "wood_door"
+        },
+        "b": "brick",
+        "k": "concrete"
+      },
+      "size": [9, 6, 7]
+    },
+    {
+      "id": "breach_look_crate",
+      "layers": [
+        ["kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk"],
+        [".........", ".........", "..pppp...", "..pppp...", "..pppp...", "..pppp...", "........."],
+        [".........", ".........", ".........", "...CC....", "...CC....", ".........", "........."],
+        [".........", ".........", ".........", "...CC....", "...CC....", ".........", "........."],
+        [".........", ".........", ".........", ".........", ".........", ".........", "........."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "C": {
+          "furniture": "breach_charge_look_crate"
+        },
+        "k": "concrete",
+        "p": "plank_floor"
+      },
+      "size": [9, 5, 7]
+    }
+  ]
+}

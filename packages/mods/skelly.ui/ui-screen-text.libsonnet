@@ -2,6 +2,14 @@
 // `{name}` marks a value the screen fills in; a key cap slot is drawn as the live binding.
 {
   powerControl: { on: 'Switch on', off: 'Switch off' },
+  consumerSupply: {
+    powered: 'Powered', off: 'Off', unwired: 'Not wired in', idle: 'Idle', overloaded: 'Overloaded',
+    noSupply: 'No power',
+  },
+  cable: {
+    to: 'Cable: {piece}', short: "Cable: {piece}, won't reach", paidOut: 'Cable: paid out', loose: 'Cable: loose end',
+    payOut: 'Pay out {item}', connect: 'Connect cable', takeUp: 'Take up cable',
+  },
   housingFault: {
     absent: 'Missing part',
     incompatible: 'Unsuitable part',
@@ -17,6 +25,8 @@
     assembly: 'Vehicle',
     inspect: '{key}: inspect the {part} ({vehicle})',
     operate: '{key}: {action} the {part} ({vehicle}) · {key} (hold): inspect',
+    seat: '{key}: inspect the {part} ({vehicle}) · {key} (hold): get in',
+    getIn: 'Get in',
     heading: '{vehicle} · {distance} m',
     empty: '{site}: empty',
     remove: 'Remove',
@@ -133,7 +143,7 @@
     boardUp: 'Board up',
     cut: 'Cut',
   },
-  actionMenu: { treat: 'Treat', back: 'Back' },
+  actionMenu: { treat: 'Treat', back: 'Back', wield: 'Wield', pullPin: 'Pull pin' },
   emote: { gun: 'Gun', 'press-check': 'Press-check', 'shut-cover': 'Shut cover' },
   crafting: {
     heading: 'Crafting',

@@ -1,0 +1,33 @@
+{
+  "furniture": [
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#7c868c",
+      "id": "power_controls_load_bank",
+      "massKg": 4,
+      "material": "steel",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Load bank",
+      "power": {
+        "device": "power_controls_load_bank",
+        "enabled": true,
+        "fuelLitres": 0
+      },
+      "size": [1, 2, 1]
+    }
+  ],
+  "powerDevices": [
+    {
+      "demandWatts": 10000,
+      "id": "power_controls_load_bank",
+      "kind": "consumer",
+      "priority": 3
+    }
+  ]
+}

@@ -17,7 +17,7 @@ import type { Vec3 } from './coords.ts';
 import type { DayPhase } from './dayPhase.ts';
 import { reaches } from './illumination.ts';
 import { type LightSpot, lightSpotOf } from './lightMemory.ts';
-import { lightSenseRangeScale } from './lights.ts';
+import { lightSenseRangeScale, lightSkyPoint } from './lights.ts';
 import type { PlayerStance } from './playerStance.ts';
 import type { Rng } from './random.ts';
 import { raycast, type SolidAt } from './raycast.ts';
@@ -271,7 +271,7 @@ const canSeeLight = (
     return undefined;
   }
   const target: Vec3 = [source.pos[0], source.pos[1] + source.heightMetres / blockSize, source.pos[2]];
-  const sunlit = source.sunlit ?? isSunExposedAt?.(target) ?? dayPhase === 'day';
+  const sunlit = source.sunlit ?? isSunExposedAt?.(lightSkyPoint(source, blockSize)) ?? dayPhase === 'day';
   const exposure = source.carried ? 'carried' : 'world';
   if (
     distance <= 0 ||

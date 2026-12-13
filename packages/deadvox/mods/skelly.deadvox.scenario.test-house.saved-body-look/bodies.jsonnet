@@ -1,8 +1,8 @@
 local shambler = [actor for actor in (import '../skelly.deadvox.actors/enemies.jsonnet').actors if actor.id == 'shambler'][0];
 local inventory = (import 'packages/mods/skelly.inventory/inventory.jsonnet').inventory[0];
+local passive = import 'tools/jsonnet/lib/passive-actor.libsonnet';
 {
-  actors: [shambler + {
-    agent:: null,
+  actors: [passive.of(shambler, 'saved_body_shambler') + {
     regions: { [part]: 1 for part in std.objectFields(shambler.regions) },
   }],
   actorOutfits: [{

@@ -39,15 +39,17 @@ type StepRow = readonly [
   steer: number,
   handbrake: 0 | 1,
   shift: number | null,
+  changeRange: 0 | 1,
   starter: 0 | 1,
 ];
 
-const rowOf = ({ throttle, brake, steer, handbrake, shift, starter }: DriveInput): StepRow => [
+const rowOf = ({ throttle, brake, steer, handbrake, shift, changeRange, starter }: DriveInput): StepRow => [
   throttle,
   brake,
   steer,
   handbrake ? 1 : 0,
   shift ?? null,
+  changeRange ? 1 : 0,
   starter ? 1 : 0,
 ];
 
@@ -61,10 +63,10 @@ const isModel = (value: unknown): value is ContactModelName =>
 const isSurface = (value: unknown): value is SurfaceKind => (SURFACE_KINDS as readonly unknown[]).includes(value);
 
 const stepOf = (row: unknown): DriveInput => {
-  if (!(Array.isArray(row) && row.length === 6)) {
-    throw new Error('A lap step is not six values');
+  if (!(Array.isArray(row) && row.length === 7)) {
+    throw new Error('A lap step is not seven values');
   }
-  const [throttle, brake, steer, handbrake, shift, starter] = row as unknown[];
+  const [throttle, brake, steer, handbrake, shift, changeRange, starter] = row as unknown[];
   if (
     !(
       isNumber(throttle) &&
@@ -72,6 +74,7 @@ const stepOf = (row: unknown): DriveInput => {
       isNumber(steer) &&
       isFlag(handbrake) &&
       (shift === null || isNumber(shift)) &&
+      isFlag(changeRange) &&
       isFlag(starter)
     )
   ) {
@@ -83,6 +86,7 @@ const stepOf = (row: unknown): DriveInput => {
     steer,
     handbrake: handbrake === 1,
     ...(shift === null ? {} : { shift }),
+    ...(changeRange === 1 ? { changeRange: true } : {}),
     starter: starter === 1,
   };
 };

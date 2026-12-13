@@ -1,4 +1,5 @@
 import type { FromMesher, MesherPort, MesherSource } from '@skelly/engine/mesh';
+import { workerPoolSize } from './poolSize.ts';
 
 /** A module worker running the mesher, seen as the streamer's port. */
 export const workerMesherPort = (worker: Worker): MesherPort => ({
@@ -12,7 +13,6 @@ export const workerMesherPort = (worker: Worker): MesherPort => ({
 
 /** The browser's world meshers: one module worker each. */
 export const browserMesherSource = (): MesherSource => ({
-  // Leave a physical core for the main thread: hardwareConcurrency counts hyperthreads.
-  count: Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency || 2) / 2) - 1)),
+  count: workerPoolSize(3),
   create: () => workerMesherPort(new Worker(new URL('./mesh.worker.ts', import.meta.url), { type: 'module' })),
 });

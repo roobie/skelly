@@ -47,12 +47,21 @@ export const requireStart = (content: StartupContent, id: string | undefined, de
   return selected;
 };
 
-export const startForSite = (content: StartupContent, site: string, debug = false): StartDef => {
+/** The site's one default start, or none when content authors none for it; several are a content error. */
+export const siteDefaultStart = (content: StartupContent, site: string, debug = false): StartDef | undefined => {
   const starts = [...content.registry.starts.values()].filter(
     (start) => start.defaultForSite && start.site === site && (!start.debugOnly || debug),
   );
-  if (starts.length !== 1) {
+  if (starts.length > 1) {
     throw new Error(`Site "${site}" requires one authored default start`);
   }
-  return starts[0]!;
+  return starts[0];
+};
+
+export const startForSite = (content: StartupContent, site: string, debug = false): StartDef => {
+  const start = siteDefaultStart(content, site, debug);
+  if (!start) {
+    throw new Error(`Site "${site}" requires one authored default start`);
+  }
+  return start;
 };

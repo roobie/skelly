@@ -24,6 +24,7 @@ import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
 import { firearmCertifying, withDefaultMountedLight } from './firearmAttachmentFixture.ts';
 import { playerInventorySource } from './fixtures/playerInventory.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
 import { BODY_TUNING_FIXTURE, fixtureTier, Simulation } from './simulationFixture.ts';
 
@@ -139,7 +140,13 @@ const setup = (
   const inventory = new Inventory(content);
   const queue = new HandlingQueue(inventory);
   const notices: string[] = [];
-  const player = { inventory, position: [0, 0, 0] as [number, number, number], blockSize: 1, clock: BASE_CLOCK };
+  const player = {
+    inventory,
+    position: [0, 0, 0] as [number, number, number],
+    blockSize: 1,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    clock: BASE_CLOCK,
+  };
   const reach = bindReach(player);
   const survival = new Survival(sim, inventory, queue, {
     reach,

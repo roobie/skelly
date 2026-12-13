@@ -31,7 +31,7 @@ const parked = (content: Registry, blueprints: readonly string[]) => {
       facing: 'n',
     }),
   );
-  return { vehicles: inventory.vehicles, ids };
+  return { inventory, vehicles: inventory.vehicles, ids };
 };
 
 /** Every model the builds in `vehicles` draw. */
@@ -49,7 +49,7 @@ const largestBlueprint = (): string =>
   ).id;
 
 it('redraws a parked build when one of its own part models loads, and not when any other model does', async () => {
-  const { vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
   const [id] = ids as [number];
   const own = partModels(registry, vehicles);
   const other = [...registry.vehicleBlueprints.values()]
@@ -58,15 +58,15 @@ it('redraws a parked build when one of its own part models loads, and not when a
   const library = landedModels(registry, [own[0]!, other]);
   try {
     const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
-    rendered.sync(vehicles, 0);
+    rendered.sync(inventory, 0);
     const before = rendered.groupFor(id);
     await library.land(other);
-    rendered.sync(vehicles, 0);
+    rendered.sync(inventory, 0);
 
     expect(rendered.groupFor(id), 'an unrelated model loaded').toBe(before);
 
     await library.land(own[0]!);
-    rendered.sync(vehicles, 0);
+    rendered.sync(inventory, 0);
 
     expect(rendered.groupFor(id), 'its own part model loaded').not.toBe(before);
     rendered.dispose();
@@ -76,19 +76,19 @@ it('redraws a parked build when one of its own part models loads, and not when a
 });
 
 it('neither projects nor redraws a parked build that stands unchanged, and redraws it once its record changes', () => {
-  const { vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
   const [id] = ids as [number];
   const rendered = new VehicleMeshes(
     registry,
     { version: 0, has: () => true, part: () => undefined } as never,
     scale.blockSize,
   );
-  rendered.sync(vehicles, 0);
+  rendered.sync(inventory, 0);
   const before = rendered.groupFor(id);
   // A projected build is signed through `JSON.stringify` to compare it with its drawing; one that stands is not.
   const signed = vi.spyOn(JSON, 'stringify');
   try {
-    rendered.sync(vehicles, 1);
+    rendered.sync(inventory, 1);
 
     expect(signed, 'an unchanged build').not.toHaveBeenCalled();
     expect(rendered.groupFor(id)).toBe(before);
@@ -98,7 +98,7 @@ it('neither projects nor redraws a parked build that stands unchanged, and redra
     const [x, y, z] = build.origin;
     vehicles.replace(registry, id, { ...build, origin: [x + 1, y, z] });
     signed.mockClear();
-    rendered.sync(vehicles, 2);
+    rendered.sync(inventory, 2);
 
     expect(signed, 'a changed build').toHaveBeenCalled();
     expect(rendered.groupFor(id)).not.toBe(before);
@@ -132,15 +132,15 @@ const everyBox = (boxes: readonly SkyBounds[]): Pick<OwnGeometry, 'firstEntry'> 
 });
 
 it("anchors a real build's surfaces exactly as testing every own box on every ray does", async () => {
-  const { vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
   const [id] = ids as [number];
   const library = landedModels(registry, partModels(registry, vehicles));
   try {
     await Promise.all(partModels(registry, vehicles).map((model) => library.land(model)));
     const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
-    rendered.sync(vehicles, 0);
+    rendered.sync(inventory, 0);
     // As the renderer anchors a build: against its own light-blocking cells and boxes.
-    const light = new VehicleOccupancy(registry, vehicles, scale.blockSize, 'light');
+    const light = VehicleOccupancy.of(registry, vehicles, scale.blockSize, 'light');
     const blocked = (x: number, y: number, z: number) => light.isSolidFor(id, x, y, z);
     const own = projectVehicleParts(registry, id, vehicles.get(id)!, scale.blockSize)
       .filter((part) => light.shareOf(part) > 0)
@@ -198,11 +198,11 @@ describe.runIf(benchmarking)('vehicle render cost benchmark', () => {
       await Promise.all(partModels(content, all.vehicles).map((id) => library.land(id)));
       const rebuildMs = Object.fromEntries(
         spike.map((blueprint) => {
-          const { vehicles } = parked(content, [blueprint]);
+          const { inventory } = parked(content, [blueprint]);
           const timings = Array.from({ length: BENCH_RUNS }, () => {
             const rendered = new VehicleMeshes(content, library.models, scale.blockSize);
             const start = performance.now();
-            rendered.sync(vehicles, 0);
+            rendered.sync(inventory, 0);
             const elapsed = performance.now() - start;
             rendered.dispose();
             return elapsed;
@@ -212,10 +212,10 @@ describe.runIf(benchmarking)('vehicle render cost benchmark', () => {
       );
       const fleet = parked(content, Array.from({ length: 5 }, () => spike).flat());
       const rendered = new VehicleMeshes(content, library.models, scale.blockSize);
-      rendered.sync(fleet.vehicles, 0);
+      rendered.sync(fleet.inventory, 0);
       const start = performance.now();
       for (let frame = 1; frame <= SYNC_FRAMES; frame++) {
-        rendered.sync(fleet.vehicles, frame / 60);
+        rendered.sync(fleet.inventory, frame / 60);
       }
       const syncMsPerFrame = (performance.now() - start) / SYNC_FRAMES;
       rendered.dispose();

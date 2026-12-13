@@ -25,6 +25,7 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_DAY_CYCLE, dayStateAtHour } from './dayPhaseFixture.ts';
 import { firearmCertifying, withDefaultMountedLight } from './firearmAttachmentFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
@@ -324,6 +325,7 @@ describe('made-light point pool', () => {
         lit: false,
         lightSeenFrom: 40,
         eyeHeightMetres: 1.3,
+        chestHeightMetres: FIXTURE_CHEST_METRES,
         lightSources: source ? [source] : [],
       }),
       isSolid: floor,

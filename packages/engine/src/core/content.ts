@@ -10,7 +10,7 @@ import { checkActorOutfits } from './actorOutfits.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
-import { buildingBriefIssues } from './buildingBriefs.ts';
+import { type BriefIssue, buildingBriefIssues } from './buildingBriefs.ts';
 import type { BundleAdmission } from './bundleAdmission.ts';
 import { capabilityIssues, claimed } from './capabilities.ts';
 import { cityBenchmarkIssues, excludedPoolChoiceIssues, scenarioFitIssues, scenarioPlanIssues } from './cityPlan.ts';
@@ -18,6 +18,7 @@ import { resolveSpawnTime, type SpawnTimeWindow } from './clock.ts';
 import { composedSiteIssues } from './composeLayout.ts';
 import { checkDamageKinds } from './damageContent.ts';
 import { checkDropSounds } from './dropSounds.ts';
+import { hordeMemberIssues } from './eventRules.ts';
 import { isBoltAction } from './firearmAction.ts';
 import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
@@ -43,9 +44,11 @@ import { magazineWellCalibre } from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
 import { type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
+import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
 import { plantInstrumentIssues } from './plantInstruments.ts';
 import { POWER_UNITS } from './powerContent.ts';
+import { RegistryReadMemo } from './registryReads.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import { scenarioSources } from './scenarioComposition.ts';
 import {
@@ -56,6 +59,7 @@ import {
   actorClipIssues,
   actorFigureKey,
   actorFigureKeyParts,
+  actorFigureOwner,
 } from './schema/actors.ts';
 import { START_ROW_LISTS, type StartRow, type StartRowList, startRowKey } from './schema/starts.ts';
 import {
@@ -99,7 +103,7 @@ import {
   templateSpatialIssues,
   templateSpawnClearanceIssues,
 } from './templateSpatial.ts';
-import { compileTemplate, findPieces, pieceSize, templateLockIds, templateResolves } from './templates.ts';
+import { cellsOf, compileTemplate, findPieces, pieceSize, templateLockIds, templateResolves } from './templates.ts';
 import { vehicleContentIssues } from './vehicleBlueprint.ts';
 import { contentVehicleBlocks } from './vehicleShapeSolid.ts';
 import { checkWearSlots } from './wearSlotContent.ts';
@@ -700,6 +704,16 @@ const checkItemLightModel = (item: ItemDef, registry: Registry, report: Report) 
   }
 };
 
+/** A charge placed on a face is drawn with its model's `support` anchor on the face point. */
+const checkItemFaceMount = (item: ItemDef, registry: Registry, report: Report) => {
+  if (
+    item.explosive?.blast.materialTargets === 'face-neighbours' &&
+    (item.model === undefined || !registry.models.get(item.model)?.anchors?.support)
+  ) {
+    report('items', item.id, '.model', 'a face-mounted charge needs a model with a support anchor');
+  }
+};
+
 const checkItemHeldDisplay = (item: ItemDef, registry: Registry, report: Report) => {
   if (item.heldDisplay === undefined) {
     return;
@@ -1280,6 +1294,11 @@ const checkItemMass = (item: ItemDef, registry: Registry, report: Report): void 
         : 'an atom needs an authored item weight',
     );
   }
+  // Stowed, an item weighs and blocks where its seat puts its parts (`stowage.ts`, `stowedBodies`); an atom has none
+  // to place.
+  if (!hasParts && model?.stowage?.seats !== undefined) {
+    report('items', item.id, '.model', 'a stowable item needs a model with parts, which place its mass in a slot');
+  }
 };
 
 /** A model part that names an item is that item fitted, so the item must exist and weigh what the part does. */
@@ -1318,6 +1337,13 @@ const checkModelPieces = (registry: Registry, report: Report): void => {
 };
 
 const checkStockpileStack = (item: ItemDef, report: Report): void => {
+  if (item.vessel || item.explosive) {
+    for (const field of ['stack', 'stockpileStack'] as const) {
+      if (item[field] !== undefined) {
+        report('items', item.id, `.${field}`, 'per-instance liquid or explosive state cannot stack');
+      }
+    }
+  }
   if (item.stockpileStack !== undefined && item.stack !== undefined && item.stockpileStack < item.stack) {
     report('items', item.id, '.stockpileStack', 'a stockpile stack cannot be smaller than the carried stack');
   }
@@ -1333,9 +1359,6 @@ const checkVessel = (item: ItemDef, registry: Registry, report: Report): void =>
   const { vessel } = item;
   if (!vessel) {
     return;
-  }
-  if (item.stack !== undefined) {
-    report('items', item.id, '.stack', 'liquid vessels cannot stack');
   }
   if (
     item.consumable ||
@@ -1362,6 +1385,13 @@ const checkVessel = (item: ItemDef, registry: Registry, report: Report): void =>
     if (initial.volumeMicrolitres > vessel.capacityMicrolitres) {
       report('items', item.id, '.vessel.initialContents', 'initial volume exceeds capacity');
     }
+  }
+};
+
+/** A vehicle part holds liquid exactly when it is a fuel tank, so a placement can fill only a tank. */
+const checkFuelTank = (item: ItemDef, report: Report): void => {
+  if (item.vehicle && item.vehicle.capabilities.includes('fuel') !== (item.vessel !== undefined)) {
+    report('items', item.id, '.vessel', 'a vehicle part is a vessel exactly when it has the fuel capability');
   }
 };
 
@@ -1400,9 +1430,11 @@ const checkItems = (registry: Registry, report: Report) => {
     checkPackaging(item, registry, report);
     checkItemMass(item, registry, report);
     checkVessel(item, registry, report);
+    checkFuelTank(item, report);
     checkItemConsumable(item, registry, report);
     checkItemLight(item, hasIgniter, registry, report);
     checkItemLightModel(item, registry, report);
+    checkItemFaceMount(item, registry, report);
     checkItemHeldDisplay(item, registry, report);
     checkItemFirearm(item, registry, report);
     checkMeleeModel(item, registry, report);
@@ -1838,7 +1870,18 @@ const checkPaletteThing = (registry: Registry, template: TemplateDef, char: stri
   if (pieces?.problem) {
     found.push(['.furniture', pieces.problem]);
   }
-  found.push(...mountIssues(registry, template, entry, pieces?.anchors ?? []));
+  // A wide wall mount needs its wall behind every cell, not only behind its anchor.
+  const cells = furniture ? [...cellsOf(pieceSize(furniture.size, entry.facing ?? 'n', entry.tip))] : [];
+  found.push(
+    ...mountIssues(
+      registry,
+      template,
+      entry,
+      (pieces?.anchors ?? []).flatMap(([x, y, z]) =>
+        cells.map(([dx, dy, dz]): [number, number, number] => [x + dx, y + dy, z + dz]),
+      ),
+    ),
+  );
   if (entry.loot !== undefined && !registry.loot.has(entry.loot)) {
     found.push(['.loot', `no loot table "${entry.loot}"`]);
   }
@@ -1870,20 +1913,20 @@ const mountIssues = (
   registry: Registry,
   template: TemplateDef,
   entry: PaletteThing,
-  anchors: readonly (readonly [number, number, number])[],
+  cells: readonly (readonly [number, number, number])[],
 ): [string, string][] => {
   const mount = entry.furniture === undefined ? undefined : registry.furniture.get(entry.furniture)?.mount;
   if (mount === 'wall') {
-    return wallMountIssues(registry, template, entry, anchors);
+    return wallMountIssues(registry, template, entry, cells);
   }
-  return mount === 'ceiling' ? ceilingMountIssues(registry, template, anchors) : [];
+  return mount === 'ceiling' ? ceilingMountIssues(registry, template, cells) : [];
 };
 
 const wallMountIssues = (
   registry: Registry,
   template: TemplateDef,
   entry: PaletteThing,
-  anchors: readonly (readonly [number, number, number])[],
+  cells: readonly (readonly [number, number, number])[],
 ): [string, string][] => {
   const back: Record<NonNullable<PaletteThing['facing']>, readonly [number, number]> = {
     n: [0, 1],
@@ -1892,7 +1935,7 @@ const wallMountIssues = (
     w: [1, 0],
   };
   const [dx, dz] = back[entry.facing ?? 'n'];
-  return anchors.flatMap(([x, y, z]): [string, string][] =>
+  return cells.flatMap(([x, y, z]): [string, string][] =>
     solidTemplateBlock(registry, template, [...(template.layers[y]?.[z + dz] ?? '')][x + dx])
       ? []
       : [['.furniture', `wall mount at [${x}, ${y}, ${z}] needs a solid block behind its back face`]],
@@ -1902,9 +1945,9 @@ const wallMountIssues = (
 const ceilingMountIssues = (
   registry: Registry,
   template: TemplateDef,
-  anchors: readonly (readonly [number, number, number])[],
+  cells: readonly (readonly [number, number, number])[],
 ): [string, string][] =>
-  anchors.flatMap(([x, y, z]): [string, string][] =>
+  cells.flatMap(([x, y, z]): [string, string][] =>
     solidTemplateBlock(registry, template, [...(template.layers[y + 1]?.[z] ?? '')][x])
       ? []
       : [['.furniture', `ceiling mount at [${x}, ${y}, ${z}] needs a solid block above it`]],
@@ -2142,6 +2185,7 @@ interface ActorFigureContent {
       | 'regions'
       | 'deathFall'
       | 'severedItems'
+      | 'figureOf'
     >
   >;
   readonly figures: ReadonlyMap<string, unknown>;
@@ -2242,8 +2286,25 @@ const figureTypeIssues = (
   return issues;
 };
 
+/** Why a borrowing type's `figureOf` names no figures: its lender must be an actor type that draws its own. */
+const figureLenderIssue = (
+  actors: ActorFigureContent['actors'],
+  type: Pick<ActorDef, 'figureOf'>,
+): string | undefined => {
+  if (type.figureOf === undefined) {
+    return undefined;
+  }
+  const lender = actors.get(type.figureOf);
+  if (!lender) {
+    return `no actor type "${type.figureOf}"`;
+  }
+  return lender.figureOf === undefined
+    ? undefined
+    : `actor type "${lender.id}" borrows its own figures; figureOf takes one level`;
+};
+
 /**
- * Built figure rows admit when every seed an actor type draws has one, the fused mass's fixed seed included, and each
+ * Built figure rows admit when every seed an actor type draws has one, a borrowing type's from its lender, the fused mass's fixed seed included, and each
  * row's key names an actor type, or an authored figure such as the player's. The browser has no figure bytes, so
  * `actorFigureFileIssues` checks them in Node.
  */
@@ -2256,9 +2317,14 @@ export const actorFigureIssues = (content: ActorFigureContent): ActorFigureIssue
     }
   }
   for (const type of content.actors.values()) {
+    const lender = figureLenderIssue(content.actors, type);
+    if (lender) {
+      issues.push({ section: 'actors', id: type.id, path: '.figureOf', message: lender });
+      continue;
+    }
     const seeds = type.model === 'fused-mass' ? [FUSED_MASS_FIGURE_SEED] : (type.figureSeeds ?? []);
     seeds.forEach((seed, i) => {
-      const key = actorFigureKey(type.id, seed);
+      const key = actorFigureKey(actorFigureOwner(type), seed);
       if (!content.actorFigures.has(key)) {
         const path = type.model === 'fused-mass' ? '.model' : `.figureSeeds[${i}]`;
         issues.push({ section: 'actors', id: type.id, path, message: `no actor figure "${key}"` });
@@ -2292,9 +2358,28 @@ const parseFigureFiles = (
   };
 };
 
+/** What one actor type that draws a built body disagrees with in that body and its clips. */
+const drawingTypeIssues = (
+  type: ActorFigureContent['actors'] extends ReadonlyMap<string, infer T> ? T : never,
+  body: ActorBody,
+  clips: ActorClips,
+): [string, string][] => {
+  const issues = figureTypeIssues(type, body);
+  if (crawlsAfterLegLoss(body) && clips.crawling === undefined) {
+    issues.push(['.clips.crawling', `actor type "${type.id}" crawls after losing a leg and needs a crawling set`]);
+  }
+  if (type.deathFall === 'baked' && !bakesDeathFall(clips)) {
+    issues.push([
+      '.clips.standing.death',
+      `actor type "${type.id}" falls by its baked death fall and needs a death pair`,
+    ]);
+  }
+  return issues;
+};
+
 /**
  * What one figure row's body and clips, parsed from the files it names, disagree with: their schemas, the row's key,
- * the body's clips and its actor type.
+ * the body's clips and every actor type that draws it.
  */
 export const actorFigureFileIssues = (
   content: Pick<ActorFigureContent, 'actors' | 'figures'>,
@@ -2315,19 +2400,16 @@ export const actorFigureFileIssues = (
   for (const message of actorClipIssues(body, clips)) {
     report('.clips', message);
   }
-  const type = content.actors.get(body.type);
-  if (type) {
-    for (const [path, message] of figureTypeIssues(type, body)) {
-      report(path, message);
-    }
-    if (crawlsAfterLegLoss(body) && clips.crawling === undefined) {
-      report('.clips.crawling', `actor type "${type.id}" crawls after losing a leg and needs a crawling set`);
-    }
-    if (type.deathFall === 'baked' && !bakesDeathFall(clips)) {
-      report('.clips.standing.death', `actor type "${type.id}" falls by its baked death fall and needs a death pair`);
-    }
-  } else if (!content.figures.has(body.type)) {
+  if (!(content.actors.has(body.type) || content.figures.has(body.type))) {
     report('.body.type', `no actor type or figure "${body.type}"`);
+  }
+  // The owner and every type borrowing its figures draw this body, so each must agree with it.
+  for (const type of content.actors.values()) {
+    if (actorFigureOwner(type) === body.type) {
+      for (const [path, message] of drawingTypeIssues(type, body, clips)) {
+        report(path, message);
+      }
+    }
   }
   return issues;
 };
@@ -2479,6 +2561,9 @@ const checkRecipeResult = (registry: Registry, recipe: RecipeDef, report: Report
     }
   } else if (!registry.furniture.has(result.entity)) {
     report('recipes', recipe.id, '.result.entity', `no furniture "${result.entity}"`);
+  } else if ((registry.furniture.get(result.entity)!.power?.fuelLitres ?? 0) > 0) {
+    // A piece's fuel is its type's, found or built, so a built one would come with fuel no recipe put in.
+    report('recipes', recipe.id, '.result.entity', `builds "${result.entity}", whose type starts with fuel`);
   }
   if (recipe.kind === 'repair' || recipe.activation) {
     report('recipes', recipe.id, '.result', 'world placement cannot repair or activate an item');
@@ -2760,27 +2845,8 @@ const checkLayoutReferences = (layout: SiteLayoutDef, registry: Registry, report
 };
 
 const checkLayoutVehicles = (layout: SiteLayoutDef, registry: Registry, report: Report): void => {
-  const keys = new Set<string>();
-  for (const [index, vehicle] of (layout.vehicles ?? []).entries()) {
-    const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
-    if (!blueprint) {
-      report('layouts', layout.id, `.vehicles[${index}].blueprint`, `no vehicle blueprint "${vehicle.blueprint}"`);
-    }
-    const unknown = Object.keys(vehicle.wear ?? {}).filter(
-      (fittingId) => blueprint && !blueprint.fittings.some(({ id }) => id === fittingId),
-    );
-    for (const fittingId of unknown) {
-      report(
-        'layouts',
-        layout.id,
-        `.vehicles[${index}].wear.${fittingId}`,
-        `no fitting "${fittingId}" on the blueprint`,
-      );
-    }
-    if (keys.has(vehicle.placementKey)) {
-      report('layouts', layout.id, `.vehicles[${index}].placementKey`, 'duplicate vehicle placement key');
-    }
-    keys.add(vehicle.placementKey);
+  for (const [index, path, message] of parkedVehicleIssues(registry, layout.vehicles ?? [])) {
+    report('layouts', layout.id, `.vehicles[${index}]${path}`, message);
   }
 };
 
@@ -2837,28 +2903,15 @@ const checkEventRules = (registry: Registry, scenario: ScenarioDef, report: Repo
     }
     ids.add(rule.id);
     rule.effects.forEach((effect, effectIndex) => {
+      const path = `.eventRules[${index}].effects[${effectIndex}].members`;
+      const total = effect.members.reduce((sum, { count }) => sum + count, 0);
       if (scenario.hordeCountBudget === undefined) {
-        report(
-          'scenarios',
-          scenario.id,
-          `.eventRules[${index}].effects[${effectIndex}].count`,
-          'needs an authored horde count budget',
-        );
-      } else if (effect.count > scenario.hordeCountBudget) {
-        report(
-          'scenarios',
-          scenario.id,
-          `.eventRules[${index}].effects[${effectIndex}].count`,
-          `exceeds horde count budget ${scenario.hordeCountBudget}`,
-        );
+        report('scenarios', scenario.id, path, 'needs an authored horde count budget');
+      } else if (total > scenario.hordeCountBudget) {
+        report('scenarios', scenario.id, path, `exceeds horde count budget ${scenario.hordeCountBudget}`);
       }
-      if (!registry.actors.has(effect.actor)) {
-        report(
-          'scenarios',
-          scenario.id,
-          `.eventRules[${index}].effects[${effectIndex}].actor`,
-          `no actor type "${effect.actor}"`,
-        );
+      for (const [memberPath, message] of hordeMemberIssues(registry, effect.members, { path, row: 'member' })) {
+        report('scenarios', scenario.id, memberPath, message);
       }
     });
   });
@@ -3332,6 +3385,10 @@ const checkRampLength = (block: BlockDef, report: Report): void => {
   if (length > 0 && (!block.solid || block.liquid || block.strut || block.wireMesh || block.fencePosts)) {
     report('blocks', block.id, '.rampLength', 'ramps require solid bodies and no other shape');
   }
+  const [eases, stated] = [length > 0, block.slopesFrom !== undefined];
+  if (eases !== stated) {
+    report('blocks', block.id, '.slopesFrom', 'a block states whose slopes it takes exactly when it has a ramp length');
+  }
 };
 
 const checkBlockBurnResult = (registry: Registry, block: BlockDef, report: Report): void => {
@@ -3551,7 +3608,7 @@ const checkGoreChunkModels = (registry: Registry, report: Report): void => {
 
 const checkHumSounds = (registry: Registry, report: Report): void => {
   for (const device of registry.powerDevices.values()) {
-    const sound = device.kind === 'inexhaustible' ? device.hum?.sound : undefined;
+    const sound = 'hum' in device ? device.hum?.sound : undefined;
     if (sound !== undefined && !registry.sounds.has(sound)) {
       report('powerDevices', device.id, '.hum.sound', `no sound event "${sound}"`);
     }
@@ -3653,11 +3710,16 @@ export const requiredContentIssues = (registry: Registry): ContentIssue[] => {
   return issues;
 };
 
+/** Building fits computed over one registry, reused over another wherever they read alike; see `authoringIssues`. */
+export type BuildingFits = RegistryReadMemo<BriefIssue[]>;
+export const buildingFits = (): BuildingFits => new RegistryReadMemo();
+
 /**
  * Checks only an author needs: nothing the game reads depends on them, so the registry build, which every load, test
- * and bundle stamp pays for, skips them and `validate` runs them.
+ * and bundle stamp pays for, skips them and `validate` runs them. A run that checks several selections passes one
+ * `fits` to each, so a building's fit, the dearest check, is walked again only where a selection changed what it reads.
  */
-export const authoringIssues = (registry: Registry): ContentIssue[] =>
+export const authoringIssues = (registry: Registry, { fits }: { fits?: BuildingFits } = {}): ContentIssue[] =>
   [
     ...templateFitIssues(registry),
     ...mapKitFitIssues(registry),
@@ -3672,7 +3734,7 @@ export const authoringIssues = (registry: Registry): ContentIssue[] =>
         : [],
     ),
     ...excludedPoolChoiceIssues(registry),
-    ...buildingBriefIssues(registry),
+    ...buildingBriefIssues(registry, fits),
   ].map(({ section, id, path, message }) => {
     const origin = registry.contentOrigins.get(`${section}:${id}`)!;
     return { source: origin.source, path: `${origin.path}${path}`, message };
@@ -3777,6 +3839,15 @@ function checkCoverProfileReferences(registry: Registry, report: Report) {
           if (!(coverProfiles && Object.hasOwn(coverProfiles, region.profile))) {
             report(section, definition.id, `.woodlands[${index}].profile`, `no cover profile "${region.profile}"`);
           }
+        });
+      }
+      if ('cover' in definition) {
+        definition.cover?.rules.forEach((rule, index) => {
+          rule.classes.forEach((profile, at) => {
+            if (!(coverProfiles && Object.hasOwn(coverProfiles, profile))) {
+              report(section, definition.id, `.cover.rules[${index}].classes[${at}]`, `no cover profile "${profile}"`);
+            }
+          });
         });
       }
     }

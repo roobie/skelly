@@ -4,7 +4,7 @@ import { compileTemplate, stackTemplate } from '@skelly/engine/internal/core/tem
 import { makeScale, sitePalette } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { fixtureScenarioSources } from './fixtures/scenario.ts';
-import { content as BUNDLED_CONTENT, siteFromUrl } from './fixtures/startupContent.ts';
+import { content as BUNDLED_CONTENT } from './fixtures/startupContent.ts';
 import { terrainFor } from './fixtures/terrain.ts';
 
 const { registry } = BUNDLED_CONTENT;
@@ -35,12 +35,5 @@ describe('the stress-test city', () => {
     expect(tall.size[1]).toBe(1 + 3 * (sy - 1));
     expect(tall.pieces).toHaveLength(3 * house.pieces.length);
     expect(stackTemplate(house, 1)).toBe(house);
-  });
-
-  it('is chosen from the URL', () => {
-    expect(siteFromUrl(new URLSearchParams(''), 'gauntlet')).toEqual({ site: 'gauntlet' });
-    expect(siteFromUrl(new URLSearchParams('site=city'), 'testHouse')).toEqual({ site: 'city' });
-    expect(siteFromUrl(new URLSearchParams('site=testHouse'), 'gauntlet')).toEqual({ site: 'testHouse' });
-    expect(siteFromUrl(new URLSearchParams('site=bogus'), 'gauntlet')).toEqual({ site: 'gauntlet' });
   });
 });

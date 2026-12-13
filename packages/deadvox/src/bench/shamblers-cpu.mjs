@@ -11,6 +11,7 @@ import {
   parseTimeOfDay,
   physicsFor,
   playerTuning,
+  standingChestMetres,
 } from '@skelly/engine/sim';
 import { CHUNK, RampGround, raycast, siteGenerationOf, slopeRays } from '@skelly/engine/world';
 import { readStackActorFigureFiles, readStackContentSources } from '../../tools/readBundledPacks.ts';
@@ -108,6 +109,7 @@ const player = {
   lit: true,
   lightSeenFrom: 40,
   eyeHeightMetres: PLAYER.eye,
+  chestHeightMetres: standingChestMetres(registry),
 };
 const startTime = parseTimeOfDay('23:30');
 if (startTime === undefined) {

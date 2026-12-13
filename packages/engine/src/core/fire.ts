@@ -104,7 +104,12 @@ export class Fire {
       if (result === undefined) {
         throw new Error('Burning cell has no exhaustion block');
       }
-      edited.push(...this.world.setBlock(...entry.cell, result));
+      const changed = this.world.setBlock(...entry.cell, result);
+      if (changed.length === 0) {
+        this.entries.set(key, entry);
+        continue;
+      }
+      edited.push(...changed);
       this.world.support.replaced(registry, entry.cell, terrain.terrain.scale.blockSize);
     }
     return { visited: pending.length, edited };

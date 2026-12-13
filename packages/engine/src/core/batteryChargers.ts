@@ -58,6 +58,24 @@ export class BatteryChargers implements PowerWork {
     this.network = new PowerNetwork(environment, state, this);
   }
 
+  /** Binds a charger built in play; its device joins the network in the rewire that follows. */
+  bind(endpoint: ChargerEndpoint): void {
+    const entity = endpoint.entityUid === undefined ? undefined : this.inventory.entities.byUid(endpoint.entityUid);
+    if (this.endpoints.has(endpoint.consumerId) || !this.matchesEndpoint(entity, entity && this.deviceType(entity))) {
+      throw new Error('Invalid charger endpoint');
+    }
+    this.endpoints.set(endpoint.consumerId, endpoint);
+  }
+
+  /** Unbinds a charger whose piece is gone; its job stopped before the piece went (`beforeRemove`). */
+  unbind(consumerId: string): void {
+    this.endpoints.delete(consumerId);
+  }
+
+  private deviceType(entity: BlockEntity): string | undefined {
+    return this.inventory.registry.furniture.get(entity.type)?.power?.device;
+  }
+
   private matchesEndpoint(entity: BlockEntity | undefined, deviceType: string | undefined): boolean {
     const furniture = entity && this.inventory.registry.furniture.get(entity.type);
     return Boolean(furniture?.charger && deviceType === furniture.power?.device);
@@ -199,16 +217,18 @@ export class BatteryChargers implements PowerWork {
     return this.inventory.move(battery, target);
   }
 
-  /** Lifecycle callers settle before removal; the existing ruin/drop path still owns every pocket item. */
+  /**
+   * Stops a charger's job before its piece moves, falls or is destroyed; what its pocket holds stays with the piece's
+   * ordinary ruin or drop path. The charger stays a consumer, drawing again wherever it stands
+   * (`src/core/sitePower.ts`, `SitePower.available`).
+   */
   beforeRemove(at: SimTimestamp, consumerId: string): void {
     this.network.advance(at);
     const entity = this.entity(consumerId);
-    if (entity) {
+    if (entity?.charging) {
       entity.charging = undefined;
-    }
-    if (this.endpoints.has(consumerId)) {
-      this.network.removeConsumer(at, consumerId);
-      this.endpoints.delete(consumerId);
+      this.inventory.version += 1;
+      this.network.advance(at);
     }
   }
 }

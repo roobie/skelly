@@ -23,7 +23,7 @@ import {
   type TemplateDef,
 } from '@skelly/engine/internal/core/schema.ts';
 import { ordinarySpawnWeights } from '@skelly/engine/internal/core/settlementSpawns.ts';
-import { furnitureOf, lootPointsOf } from '@skelly/engine/internal/core/site.ts';
+import { furnitureSpawns, lootPointsOf, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '@skelly/engine/internal/core/skillLevels.ts';
 import { templateSpawnClearanceIssues } from '@skelly/engine/internal/core/templateSpatial.ts';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
@@ -64,6 +64,89 @@ const baseBuild = buildRegistry(base);
 const baseRegistry = baseBuild.registry;
 
 describe('content-owned item and world policies', () => {
+  it.each(['stack', 'stockpileStack'] as const)('refuses %s on an explosive with per-instance pin state', (field) => {
+    const { issues } = buildRegistry([
+      ...base,
+      {
+        source: 'fixture-stacked-explosive.json',
+        data: {
+          items: [
+            {
+              ...baseRegistry.items.get('frag_grenade')!,
+              id: 'fixture_stacked_explosive',
+              name: 'Fixture stacked explosive',
+              [field]: 2,
+            },
+          ],
+        },
+      },
+    ]);
+    expect(issues).toEqual([
+      expect.objectContaining({ source: 'fixture-stacked-explosive.json', path: `items[0].${field}` }),
+    ]);
+  });
+
+  it('allows an explosive without a fragmentation casing', () => {
+    const grenade = baseRegistry.items.get('frag_grenade')!;
+    expect(
+      validateContent({
+        source: 'fixture.json',
+        data: {
+          items: [
+            {
+              ...grenade,
+              id: 'fixture_breach_charge',
+              name: 'Fixture breach charge',
+              explosive: { ...grenade.explosive!, fragments: { ...grenade.explosive!.fragments, count: 0 } },
+            },
+          ],
+        },
+      }),
+    ).toEqual([]);
+  });
+
+  it('requires an implemented blast selector and an explicit material kind', () => {
+    const grenade = baseRegistry.items.get('frag_grenade')!;
+    const explosive = grenade.explosive!;
+    const { materialTargets: _targets, materialKind: _kind, ...bodyBlast } = explosive.blast;
+    for (const blast of [
+      { ...bodyBlast, materialKind: 'blast' },
+      { ...bodyBlast, materialTargets: 'radial' },
+      { ...explosive.blast, materialTargets: 'unimplemented' },
+    ]) {
+      expect(
+        validateContent({
+          source: 'fixture.json',
+          data: { items: [{ ...grenade, explosive: { ...explosive, blast } }] },
+        }).length,
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  it('validates material blow kinds independently of body damage kinds', () => {
+    const grenade = baseRegistry.items.get('frag_grenade')!;
+    const explosive = grenade.explosive!;
+    const { issues } = buildRegistry([
+      ...base,
+      {
+        source: 'fixture-blast.json',
+        data: {
+          items: [
+            {
+              ...grenade,
+              id: 'fixture_blast',
+              name: 'Fixture blast',
+              explosive: { ...explosive, blast: { ...explosive.blast, materialKind: 'unknown_material_kind' } },
+            },
+          ],
+        },
+      },
+    ]);
+    expect(issues).toEqual([
+      expect.objectContaining({ source: 'fixture-blast.json', path: 'items[0].explosive.blast.materialKind' }),
+    ]);
+  });
+
   it.each([
     { corpse: { figure: 'fixture_figure', worn: [] }, solid: false },
     { vehicle: { blueprint: 'fixture_vehicle', removed: [], solidFill: 0.5 } },
@@ -112,6 +195,14 @@ describe('content-owned item and world policies', () => {
     expect(safeParse(ContentFileSchema, { siteGeneration: [world] }).success).toBe(true);
     world.activeActorRadiusMetres = undefined;
     expect(safeParse(ContentFileSchema, { siteGeneration: [world] }).success).toBe(false);
+  });
+
+  it('requires an explicit set of actor wear slots, even for a body with none', () => {
+    const { wearSlots: _slots, ...actor } = [...baseRegistry.actors.values()][0]!;
+    expect(safeParse(ContentFileSchema, { actors: [{ ...actor, wearSlots: [] }] }).success).toBe(true);
+    expect(safeParse(ContentFileSchema, { actors: [actor] }).success).toBe(false);
+    const repeated = { ...actor, wearSlots: ['fixture_slot', 'fixture_slot'] };
+    expect(safeParse(ContentFileSchema, { actors: [repeated] }).success).toBe(false);
   });
 
   it('requires a positive finite takeoff speed on each zombie type', () => {
@@ -1405,10 +1496,9 @@ describe('content', () => {
       origin: [0, 0, 0],
       turn: 0,
     };
-    const spawned = furnitureOf(
+    const spawned = furnitureSpawns(
       { seed: 1, registry },
-      placement,
-      [0, 0],
+      placedFurniture(placement),
       lootPointsOf(registry, 'fixture', placement, [0, 0]),
     ).find((piece) => piece.spec.type === 'review_pedestal')!;
     expect(spawned.loot.map((item) => item.type)).toEqual(['review_only_item']);
@@ -1983,9 +2073,12 @@ describe('content references', () => {
 
   it('refuses placement loot whose table rolls a long gun that fits none of its pockets', () => {
     const gun = { id: 'fixture_long_gun', name: 'Long gun', category: 'weapon', weight: 1, size: [2, 9] };
+    const lootContext = { usage: ['Residential'], tier: 'Tier1' };
     const locker = (grid: [number, number]) => ({
       inventory: (base.find((file) => file.source === 'inventory.json')!.data as ContentFile).inventory,
       items: [gun],
+      // The locker's context admits the gun, which isolates the pocket-fit contract.
+      itemEconomy: [{ id: gun.id, usage: lootContext.usage, tiers: [lootContext.tier], notLoot: false }],
       loot: [
         {
           id: 'fixture_guns',
@@ -2006,6 +2099,7 @@ describe('content references', () => {
       templates: [
         {
           id: 'fixture_locker_template',
+          lootContext,
           size: [2, 4, 1],
           palette: { L: { furniture: 'fixture_locker', loot: 'fixture_guns' } },
           layers: [['LL'], ['LL'], ['LL'], ['LL']],
@@ -2340,6 +2434,25 @@ describe('content references', () => {
         message: expect.stringContaining('craft-and-take-apart cycle returns more material than it consumes:'),
       }),
     ]);
+  });
+
+  it('refuses a recipe that builds a powered type which starts with fuel, so building never makes fuel', () => {
+    const fuelled = [...baseRegistry.furniture.values()].find(({ power }) => (power?.fuelLitres ?? 0) > 0)!.id;
+    const floodlight = base
+      .flatMap(({ data }) => (data as { recipes?: { id: string }[] }).recipes ?? [])
+      .find(({ id }) => id === 'build_floodlight')!;
+    const recipe = { ...floodlight, id: 'fixture_build_fuelled', result: { entity: fuelled, count: 1 } };
+    // The fixture lives in its own file, so its issues are told apart from the rest of the content's.
+    const fixtureSource = 'fuelled-build-fixture.json';
+    const baseline = buildRegistry(base).issues;
+    const { issues } = buildRegistry([...base, { source: fixtureSource, data: { recipes: [recipe] } }]);
+    expect(issues.filter((issue) => issue.source === fixtureSource)).toEqual([
+      expect.objectContaining({
+        path: 'recipes[0].result.entity',
+        message: `builds "${fuelled}", whose type starts with fuel`,
+      }),
+    ]);
+    expect(issues.filter((issue) => issue.source !== fixtureSource)).toEqual(baseline);
   });
 
   it('checks result, tool-quality and declared workstation references, not ordinary furniture IDs', () => {
@@ -2807,14 +2920,17 @@ describe('content references', () => {
       takeApart: undefined,
     };
     const [width, height, depth] = furniture.size;
+    const lootContext = { usage: ['Residential'], tier: 'Tier1' };
     const template = {
       id: 'fixture_nonmilitary_site',
+      lootContext,
       size: [width, height, depth],
       palette: { C: { furniture: furniture.id, loot: lootId } },
       layers: Array.from({ length: height }, () => Array.from({ length: depth }, () => 'C'.repeat(width))),
     };
     const actor = structuredClone(baseRegistry.actors.get('shambler')!);
     actor.id = 'fixture_military_looter';
+    actor.wearSlots = [];
     actor.footstepSound = undefined;
     actor.capability = undefined;
     actor.severedItems = {};
@@ -2835,6 +2951,7 @@ describe('content references', () => {
               weight: 1,
               size: [1, 1],
             },
+            { id: 'fixture_civil_item', name: 'Civil item', category: 'material', weight: 1, size: [1, 1] },
             {
               id: 'fixture_blade',
               name: 'Fixture blade',
@@ -2844,12 +2961,19 @@ describe('content references', () => {
               tool: { qualities: { [quality]: level } },
             },
           ],
-          itemEconomy: [{ id: 'fixture_military_item', usage: ['Military'], tiers: ['Tier2'], notLoot: false }],
+          itemEconomy: [
+            { id: 'fixture_military_item', usage: ['Military'], tiers: ['Tier2'], notLoot: false },
+            { id: 'fixture_civil_item', usage: lootContext.usage, tiers: [lootContext.tier], notLoot: false },
+          ],
+          // The table must still name one item the site admits, so the military candidate rides beside a civil one.
           loot: [
             {
               id: lootId,
               rolls: [1, 1],
-              entries: [{ id: 'fixture_military_item', item: 'fixture_military_item', weight: 1 }],
+              entries: [
+                { id: 'fixture_military_item', item: 'fixture_military_item', weight: 1 },
+                { id: 'fixture_civil_item', item: 'fixture_civil_item', weight: 1 },
+              ],
             },
           ],
           furniture: [furniture],
@@ -2912,6 +3036,7 @@ describe('content references', () => {
             name: 'Clerk',
             cause: 'a clerk',
             model: 'humanoid',
+            wearSlots: ['fixture_missing_slot'],
             figureSeeds: [1],
             spawnWeight: 1,
             canJumpObstacles: true,
@@ -3043,6 +3168,7 @@ describe('content references', () => {
     expect(paths(buildRegistry([referenceDependencies, mod]).issues).sort(compareCodeUnits)).toEqual([
       'actors[0].downed.dismember.quality',
       'actors[0].loot',
+      'actors[0].wearSlots[0]',
       'furniture[1].door.methods.pry.strikeSound',
       'furniture[1].material',
       'items[0].consumableSlot.accepts[0]',
@@ -3060,6 +3186,7 @@ const templateShambler = {
       ),
     ).filter(([key]) => !['loot', 'severedItems', 'footstepSound', 'capability'].includes(key)),
   ),
+  wearSlots: [],
 };
 const templateShamblerSoundIds = new Set(
   Object.values((templateShambler as { sounds?: Record<string, string> }).sounds ?? {}),
@@ -3388,6 +3515,38 @@ describe('templates', () => {
         data: { furniture: [{ ...plaques.data.furniture[0], mount: 'floor' }] },
       }),
     ).toContainEqual(expect.objectContaining({ path: 'furniture[0].mount' }));
+  });
+
+  it('requires a solid host behind every cell of a wide wall mount, not only its anchor', () => {
+    const boards = {
+      source: 'wide-wall-mount-fixture.json',
+      data: {
+        furniture: [
+          {
+            id: 'fixture_board',
+            name: 'Fixture board',
+            size: [3, 1, 1],
+            color: '#2f3d33',
+            mount: 'wall',
+            solid: false,
+            shape: [{ position: [0, 0, 0.875], size: [3, 1, 0.125] }],
+          },
+        ],
+      },
+    };
+    const backed = (wall: string) =>
+      template(
+        [['BBB', wall]],
+        { '.': 'air', '#': 'brick', B: { furniture: 'fixture_board', facing: 'n' } },
+        [3, 1, 2],
+      );
+    expect(buildRegistry([...templateBase, boards, backed('###')]).issues).toEqual([]);
+    const gap = backed('##.');
+    expect(buildRegistry([...templateBase, boards, gap]).issues).toContainEqual({
+      source: gap.source,
+      path: 'templates[0].palette["B"].furniture',
+      message: 'wall mount at [2, 0, 0] needs a solid block behind its back face',
+    });
   });
 
   it('requires a solid host above every ceiling mount', () => {

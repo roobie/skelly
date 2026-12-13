@@ -9,7 +9,7 @@ import { MESH_REACH, type World } from './world.ts';
 /** What a ramp field reads of the world's terrain. */
 export interface RampRead {
   /** Block definitions by runtime id. */
-  readonly blocks: readonly Pick<BlockDef, 'solid' | 'rampLength'>[];
+  readonly blocks: readonly Pick<BlockDef, 'solid' | 'rampLength' | 'slopesFrom'>[];
   /** The block's runtime id, 0 for open air. */
   readonly blockAt: (x: number, y: number, z: number) => number;
   /**
@@ -226,15 +226,23 @@ export const solidAt = (read: Pick<RampRead, 'blocks' | 'blockAt'>, x: number, y
 const lengthAt = (read: RampRead, x: number, y: number, z: number): number =>
   read.hard(x, y, z) ? 0 : (read.blocks[read.blockAt(x, y, z)]?.rampLength ?? 0);
 
+/** The flat ground's slopes may come from any raised block. */
+const FROM_ANY = -1;
+
+/** No raised block's slopes may lift a point. */
+const NO_SOURCE = -2;
+
 /**
- * What each column is to the ground at level `y`: flat ground with its ramp length (0 where it keeps a hard edge), or
- * a column exactly one block higher with its raised block's ramp length and id. Read from the column's own blocks, so
- * a roof or canopy far above it changes nothing. Ground is flat only under open air: a slope fills the cell above its
- * ground, and a liquid or any other block there keeps that cell to itself.
+ * What each column is to the ground at level `y`: flat ground with its ramp length (0 where it keeps a hard edge) and
+ * the one raised block whose slopes it takes, `FROM_ANY` where it takes any; or a column exactly one block higher with
+ * its raised block's ramp length and id. Read from the column's own blocks, so a roof or canopy far above it changes
+ * nothing. Ground is flat only under open air: a slope fills the cell above its ground, and a liquid or any other block
+ * there keeps that cell to itself.
  */
 const levelColumns = (read: RampRead, y: number, { xStart, zStart, spanX, spanZ }: Columns) => {
   const level = {
     ground: new Int8Array(spanX * spanZ).fill(NOT_FLAT),
+    takesFrom: new Int32Array(spanX * spanZ).fill(FROM_ANY),
     raised: new Uint8Array(spanX * spanZ),
     raisedIds: new Int32Array(spanX * spanZ),
   };
@@ -314,7 +322,7 @@ const boxWith = (box: RampBox | undefined, [x, y, z]: Readonly<Vec3>): RampBox =
 const classifyColumn = (
   read: RampRead,
   [x, y, z]: Vec3,
-  level: { ground: Int8Array; raised: Uint8Array; raisedIds: Int32Array },
+  level: { ground: Int8Array; takesFrom: Int32Array; raised: Uint8Array; raisedIds: Int32Array },
   at: number,
 ): void => {
   if (!solidAt(read, x, y, z)) {
@@ -323,6 +331,8 @@ const classifyColumn = (
   const above = read.blockAt(x, y + 1, z);
   if (above === 0) {
     level.ground[at] = read.hard(x, y + 1, z) ? 0 : lengthAt(read, x, y, z);
+    const id = read.blockAt(x, y, z);
+    level.takesFrom[at] = read.blocks[id]?.slopesFrom === 'own' ? id : FROM_ANY;
   } else if (read.blocks[above]?.solid === true && !solidAt(read, x, y + 2, z)) {
     level.raised[at] = read.hard(x, y + 1, z) ? 0 : (read.blocks[above]?.rampLength ?? 0);
     level.raisedIds[at] = above;
@@ -337,13 +347,10 @@ const classifyColumn = (
  * wall or hard ground). The point takes the highest lift. The stretch makes a narrow terrace rise steeper over what
  * there is, so it meets the ramp below it flush. The ground at a point is every flat column that touches it, so cells
  * of differing length share one height at a shared corner, and a corner that touches hard flat ground stays on it.
+ * Only raised columns whose slopes all that ground takes lift a point; see `sourceAt`.
  */
 const levelRise = (read: RampRead, y: number, box: RampBox, columns: Columns) => {
-  const { ground, raised, raisedIds } = levelColumns(read, y, columns);
-  const lengths = [...new Set(raised)].filter((length) => length > 0).sort((a, b) => a - b);
-  if (lengths.length === 0) {
-    return;
-  }
+  const { ground, takesFrom, raised, raisedIds } = levelColumns(read, y, columns);
   const points = [FIELD_STEPS * (box.max[0] - box.min[0]) + 1, FIELD_STEPS * (box.max[2] - box.min[2]) + 1] as const;
   const fieldOf = (wanted: (own: number, at: number) => boolean) =>
     distanceField(
@@ -353,8 +360,27 @@ const levelRise = (read: RampRead, y: number, box: RampBox, columns: Columns) =>
     );
   // The nearest column N or more long stands d_N away, so the highest lift is the highest 1 − d_N / min(N, …) over N.
   // Every raised column is as long as the shortest, so the first of these is also the distance to the nearest of all.
-  const reaches = lengths.map((length) => [length, fieldOf((own) => own >= length)] as const);
-  const [[, near]] = reaches as [(typeof reaches)[number]];
+  // Counted over the raised columns of `from` alone, or of every block for `FROM_ANY`.
+  const reachesOf = (from: number) => {
+    const counts = (at: number) => from === FROM_ANY || raisedIds[at] === from;
+    const lengths = [...new Set(raised.filter((own, at) => own > 0 && counts(at)))].sort((a, b) => a - b);
+    return lengths.map((length) => [length, fieldOf((own, at) => own >= length && counts(at))] as const);
+  };
+  const anyReaches = reachesOf(FROM_ANY);
+  if (anyReaches.length === 0) {
+    return;
+  }
+  const ownReaches = new Map<number, typeof anyReaches>([[FROM_ANY, anyReaches]]);
+  const reachesFrom = (from: number) => {
+    let reaches = ownReaches.get(from);
+    if (!reaches) {
+      reaches = reachesOf(from);
+      ownReaches.set(from, reaches);
+    }
+    return reaches;
+  };
+  const tidy = takesFrom.some((from) => from !== FROM_ANY);
+  const sourceAt = (kx: number, kz: number): number => (tidy ? sourceOf(takesFrom, columns, kx, kz) : FROM_ANY);
   const bare = fieldOf((own, at) => own === 0 && ground[at]! <= 0);
   const groundAt = (kx: number, kz: number): number => {
     const [lowX, highX] = touching(kx + FIELD_STEPS * columns.margin);
@@ -375,6 +401,11 @@ const levelRise = (read: RampRead, y: number, box: RampBox, columns: Columns) =>
     if (groundAt(kx, kz) === 0) {
       return 0;
     }
+    const reaches = reachesFrom(sourceAt(kx, kz));
+    if (reaches.length === 0) {
+      return 0;
+    }
+    const [[, near]] = reaches as [(typeof reaches)[number]];
     const nearest = near(kx, kz);
     if (nearest === 0) {
       return 1;
@@ -395,7 +426,32 @@ const levelRise = (read: RampRead, y: number, box: RampBox, columns: Columns) =>
     }
     return memo[at]!;
   };
-  return { ground, raised, raisedIds, riseAt, limitAt: (kx: number, kz: number) => limitFrom(kx, kz, near(kx, kz)) };
+  /** The longest run a slope may take at a point, from the nearest raised column whose slopes may lift it. */
+  const limitAt = (kx: number, kz: number): number => {
+    const [nearest] = reachesFrom(sourceAt(kx, kz));
+    return nearest ? limitFrom(kx, kz, nearest[1](kx, kz)) : 0;
+  };
+  return { ground, raised, raisedIds, riseAt, limitAt, sourceAt };
+};
+
+/**
+ * The one raised block whose slopes may lift the point (`kx`, `kz`): `FROM_ANY` unless flat ground touching it takes
+ * only its own block's, and `NO_SOURCE` where two such grounds of different blocks touch it. So a corner a verge shares
+ * with tidy paving stays on the paving, as one shared with hard ground does.
+ */
+const sourceOf = (takesFrom: Int32Array, columns: Columns, kx: number, kz: number): number => {
+  const [lowX, highX] = touching(kx + FIELD_STEPS * columns.margin);
+  const [lowZ, highZ] = touching(kz + FIELD_STEPS * columns.margin);
+  let source = FROM_ANY;
+  for (let cz = lowZ; cz <= highZ; cz++) {
+    for (let cx = lowX; cx <= highX; cx++) {
+      const from = takesFrom[cx + columns.spanX * cz]!;
+      if (from !== FROM_ANY && from !== source) {
+        source = source === FROM_ANY ? from : NO_SOURCE;
+      }
+    }
+  }
+  return source;
 };
 
 /** How far a raised column of ramp length `own` lifts a point `distance` cells from it, where runs are capped at `limit`. */
@@ -414,12 +470,14 @@ const touching = (at: number): readonly [number, number] => {
  * most cells read only the columns next to them.
  */
 const formingRaised = (level: NonNullable<ReturnType<typeof levelRise>>, columns: Columns, ix: number, iz: number) => {
-  const limit = level.limitAt(FIELD_STEPS * ix + 1, FIELD_STEPS * iz + 1);
+  const [kx, kz] = [FIELD_STEPS * ix + 1, FIELD_STEPS * iz + 1];
+  const limit = level.limitAt(kx, kz);
+  const source = level.sourceAt(kx, kz);
   const best = { raise: Number.NEGATIVE_INFINITY, id: 0, ox: 0, oz: 0 };
   const consider = (ox: number, oz: number) => {
     const at = ix + columns.margin + ox + columns.spanX * (iz + columns.margin + oz);
     const own = level.raised[at]!;
-    if (own === 0) {
+    if (own === 0 || (source !== FROM_ANY && level.raisedIds[at] !== source)) {
       return;
     }
     const raise = lift(Math.hypot(Math.max(0, Math.abs(ox) - 0.5), Math.max(0, Math.abs(oz) - 0.5)), own, limit);
@@ -462,8 +520,8 @@ const slotsOf = (field: Pick<RampField, 'box' | 'rows' | 'cells'>): Int32Array =
 
 /**
  * The slopes that ease each one-block rise over the flat ground before it, for the cells of `box`. A slope forms only
- * where the raised block and the ground it covers both have a ramp length, and it runs over the smaller; see
- * `levelRise`. One height per corner node, shared by the cells around it, lets a slope be met from any angle: an outer
+ * where the raised block and the ground it covers both have a ramp length and the ground takes that block's slopes, and
+ * it runs over the smaller; see `levelRise`. One height per corner node, shared by the cells around it, lets a slope be met from any angle: an outer
  * corner of a raised area rounds into a cone and an inner corner fills in. A rise of two blocks or more stays a wall.
  * Where a rise and a drop meet at a corner no one height fits the three levels, so a step of up to a block remains.
  * A cell reads only the columns within `MESH_REACH` of it, so a field built per chunk equals one built over the whole

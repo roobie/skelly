@@ -1,5 +1,5 @@
 local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet').layouts[0];
-// The zigzag keeps the sky out of the room, so what lights it is its fixtures; through the zigzag is open noon.
+// The zigzag keeps skylight out of the room so only the fixtures light it.
 local zigzag = [
   'bbbbbbbbb..bbb',
   'b............b',
@@ -36,7 +36,8 @@ local tower = [['k'] for _ in std.range(1, 16)];
   layouts: [layout + {
     id: 'testHouseLightLook',
     buildings: layout.buildings + [
-      { template: 'test_house_light_look', position: [20, 20.5, 8], rotation: 0 },
+      // Its fixtures draw from the house's shed.
+      { template: 'test_house_light_look', grid: 'test_house', position: [20, 20.5, 8], rotation: 0 },
       { template: 'test_house_sun_shadow_tower', position: [27, 20.5, 12], rotation: 0 },
     ],
     actors: [{ type: 'shambler', position: [10, 21, 12], chance: 1 }],

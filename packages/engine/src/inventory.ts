@@ -31,6 +31,7 @@ export {
 export { craftActionHooks } from './core/craftWork.ts';
 export type { DeadBody, DeadBodyState } from './core/deadBody.ts';
 export { pieceRecoveryWork } from './core/disassembly.ts';
+export { mountedAxes } from './core/faceAnchor.ts';
 export {
   actionClock,
   actionCycleSeconds,
@@ -117,7 +118,15 @@ export {
   toggleLight,
   wornNightVision,
 } from './core/lights.ts';
-export { corpseLootPoint, rollLoot } from './core/loot.ts';
+export {
+  corpseLootPoint,
+  LOOT_TIERS,
+  type LootSpawnPoint,
+  lootPointStream,
+  lootSpawnPoint,
+  type Rolled,
+  rollLoot,
+} from './core/loot.ts';
 export { magazineFits, magazineSpec, magazineWellCalibre, slotsReason } from './core/magazine.ts';
 export {
   bestPocket,

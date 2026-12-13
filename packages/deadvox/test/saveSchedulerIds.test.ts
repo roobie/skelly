@@ -12,6 +12,7 @@ it('lists every registered scheduler system as one the decoder accepts, and noth
       {
         type: device.id,
         pos: [0, 0, 0],
+        grid: 'fixture',
         entitySpec: { type: device.id, pos: [0, 0, 0], size: device.size, facing: 'n' },
       },
     ],

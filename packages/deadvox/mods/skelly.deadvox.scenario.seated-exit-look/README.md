@@ -1,0 +1,34 @@
+---
+read_if:
+  - you check by play that a player gets into and out of a build, against a wall, on open ground and on a slope
+  - you change how a player gets into a seat, or how a seated driver works the door or gets out
+---
+
+# Seated exit look
+
+Open the start [on foot by the 4x4 on open ground](/?start-mod=skelly.deadvox.scenario.seated-exit-look#{debug:true}).
+Everything below is the world-interaction key
+(`packages/mods/skelly.controls/controls.jsonnet`, "world.interact") on foot and the exit key
+("debug.drive-leave") at the wheel; both are F by default.
+
+- **Getting in.** You face the driver's door. Tap to open it, step into the doorway, aim at the
+  seat and hold: you sit at the wheel. The seat's prompt names getting in for the hold only
+  while the seat is within reach. From where you start it is not, so the prompt offers no
+  getting in and a hold there inspects the 4x4.
+- **Getting out.** Tap to shut the door and hold: a notice says the door is shut, and you stay in. Tap to open
+  it again and hold: you get out on the driver's side.
+- **Against the wall.** The 4x4 to the north stands with its driver's side against the wall. Its
+  door will not swing into the wall, so its driver's seat cannot be reached. Drive up beside a
+  wall to see the same door keep you in.
+- **On a slope.** Drive east onto the hill's flank, stop across the slope, open the door and hold
+  the key. A parked build stands on a levelled lot, so the slope is reached by driving; see
+  `layouts.content.ts`. A door that meets the slope as it swings stays shut and keeps you in.
+
+Getting into a second 4x4 hands the first back to where it is parked, as the drive spike holds
+one car; see `packages/deadvox/docs/vehicle-feasibility.md`, "Drive spike driver and views".
+
+Why a body gets in and out by an open door and how the search for a spot goes on past the
+build's boxes is in
+`packages/deadvox/docs/vehicles.md`, "Moving parts carry what rests on them";
+why getting in, the door and the exit share a key is in
+`packages/deadvox/CONTROLS.md`, "Drive spike seat".

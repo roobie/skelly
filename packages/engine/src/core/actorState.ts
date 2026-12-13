@@ -132,6 +132,8 @@ export interface Actor {
   figureSeed: number;
   /** A destroyed torso leaves an inert, gravity-bound entity that may be revived by a later system. */
   incapacitated: boolean;
+  /** An incapacitated actor the player has searched: its worn and carried things are then in reach like a body's. */
+  searched?: boolean;
   attackWait: number;
   /** Seconds left in the current attack's telegraph windup; 0 = not winding up. Set to
    * type.attack.windup when an attack starts (alongside attackWait), counts down to exactly 0, then the
@@ -167,7 +169,10 @@ export interface Actor {
    * stored pre-expanded here (a cut part already implies everything below it). */
   severed: string[];
   /** Voxel-grid cells of a fused mass's realized figure that hits have knocked out, ascending; empty for every
-   * other type. Holes are flesh only: they never change regions, damage, severing or hit tests. */
+   * other type. Holes never change region health, damage or severing, but they change contact: a ray strikes
+   * the flesh behind a hole or passes through it, and the body's collision shape, which terrain and other bodies
+   * meet, loses them. See `src/core/fusedMassCarving.ts`, `fleshHit`; `src/core/fusedMassShape.ts`,
+   * `FusedMassShape.keep`; and `src/core/physics.ts`, `overlapsBox`. */
   carved: number[];
 }
 
@@ -283,6 +288,7 @@ const actorSnapshotFields = [
   'regions',
   'figureSeed',
   'incapacitated',
+  'searched',
   'attackWait',
   'attackWindup',
   'spitWindup',
@@ -353,6 +359,7 @@ const actorSnapshotProjectors = {
   regions: (actor) => ({ ...actor.regions }),
   figureSeed: (actor) => actor.figureSeed,
   incapacitated: (actor) => actor.incapacitated,
+  searched: (actor) => actor.searched,
   attackWait: (actor) => actor.attackWait,
   attackWindup: (actor) => actor.attackWindup,
   spitWindup: (actor) => actor.spitWindup,

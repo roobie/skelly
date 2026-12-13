@@ -1,0 +1,13 @@
+{
+  "sources": [
+    {
+      "author": "The Soft Type Project Authors",
+      "changes": null,
+      "download": "Jersey10-Regular.ttf",
+      "files": ["assets/fonts/jersey10-regular.ttf"],
+      "licence": "OFL-1.1",
+      "title": "Jersey 10",
+      "url": "https://github.com/google/fonts/tree/main/ofl/jersey10"
+    }
+  ]
+}

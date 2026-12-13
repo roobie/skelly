@@ -1,12 +1,13 @@
 // The probes the handling stages are judged by, run on whichever contact model is under change: crossed ground, a
-// full-lock swerve and one-block rises past 100 km/h, and what a physics step costs on many-wheeled builds and beside a
-// parked street. They report numbers and assert none beyond a finite pose, because a stage's claim is the change in these
+// full-lock swerve and one-block rises past 100 km/h, stops with the pedal down, and what a physics step costs on
+// many-wheeled builds and beside a parked street. They report numbers and assert none beyond a finite pose, because a stage's claim is the change in these
 // figures, not a threshold. See `docs/vehicle-feasibility.md`, "Handling probes".
 import { readFileSync } from 'node:fs';
 import { availableParallelism, loadavg } from 'node:os';
 import process from 'node:process';
 import { percentile } from '@skelly/engine/math';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
+import type { Stance } from '@skelly/engine/vehicles';
 import { Vector3 } from 'three';
 import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
@@ -16,6 +17,7 @@ import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { forwardOf, RideLog, rightOf, upOf } from './driveSpikeRide.ts';
+import { stanceOfCar } from './driveSpikeRollover.ts';
 import {
   api,
   cruise,
@@ -302,33 +304,6 @@ const onTheRoof = ({ empty, loaded }: LoadedPair): boolean => {
   return load.length > 0 && Math.min(...load.map(({ at }) => at[1])) >= hullTop;
 };
 
-/** How far a rigid build leans before its centre of mass passes over the wheels it leans onto. */
-interface Stance {
-  /** The static roll threshold, in g: the lateral acceleration that lifts its inner wheels, track over twice its height. */
-  readonly rollThresholdG: number;
-  /** The roll, in radians, at which its centre of mass stands over its outer wheels. */
-  readonly rollTip: number;
-  /** The pitch, in radians, at which its centre of mass stands over its nearer end axle. */
-  readonly pitchTip: number;
-}
-
-const stanceOf = ({ model }: ParkedCar): Stance => {
-  const axles = axlesOf(model);
-  const across = (axle: readonly number[]) => axle.map((index) => model.wheels[index]!.axle[0]);
-  const tracks = axles.map((axle) => Math.max(...across(axle)) - Math.min(...across(axle)));
-  const track = tracks.reduce((sum, each) => sum + each, 0) / tracks.length;
-  const height =
-    model.centreOfMass[1] -
-    Math.min(...model.wheels.map(({ axle, rollingRadiusMetres }) => axle[1] - rollingRadiusMetres));
-  const [front, back] = [axles[0]!, axles.at(-1)!].map((axle) => model.wheels[axle[0]!]!.axle[2]);
-  const lever = Math.min(front! - model.centreOfMass[2], model.centreOfMass[2] - back!);
-  return {
-    rollThresholdG: track / (2 * height),
-    rollTip: Math.atan(track / (2 * height)),
-    pitchTip: Math.atan(lever / height),
-  };
-};
-
 /** The lateral acceleration is read as the change in velocity over this many steps, so one step's knock is not a turn. */
 const LATERAL_WINDOW_STEPS = Math.ceil(0.1 / STEP_SECONDS);
 
@@ -397,8 +372,8 @@ class TipWatch {
 
   private tipOf(pose: CarPose, off: boolean): Tip | undefined {
     const lean = (axis: Vector3) => Math.abs(Math.asin(Math.min(1, Math.max(-1, axis.y))));
-    const side = lean(rightOf(pose)) > this.stance.rollTip;
-    if (!side && lean(forwardOf(pose)) <= this.stance.pitchTip) {
+    const side = lean(rightOf(pose)) > Math.atan(this.stance.sideways);
+    if (!side && lean(forwardOf(pose)) <= Math.atan(Math.min(this.stance.noseUp, this.stance.noseDown))) {
       return undefined;
     }
     if (off) {
@@ -487,12 +462,12 @@ const overturnKind = (stance: Stance, { tipped, peakLateralG }: ReturnType<typeo
   if (tipped !== 'roll') {
     return tipped ?? 'no tip read';
   }
-  return peakLateralG > stance.rollThresholdG ? 'roll past the threshold' : 'roll within the threshold';
+  return peakLateralG > stance.sideways ? 'roll past the threshold' : 'roll within the threshold';
 };
 
 /** Every manoeuvre at every offset for one build, and what tipped each overturn. */
 const allManoeuvres = (car: ParkedCar, carriedKg: number) => {
-  const stance = stanceOf(car);
+  const stance = stanceOfCar(car);
   const rows: string[] = [];
   const overturns: string[] = [];
   const kinds: OverturnKind[] = [];
@@ -513,7 +488,7 @@ const allManoeuvres = (car: ParkedCar, carriedKg: number) => {
     }
   }
   const summary =
-    `- ${car.blueprint}, roll threshold ${hundredthsText(stance.rollThresholdG)} g: ${overturns.length} of ${rows.length}` +
+    `- ${car.blueprint}, roll threshold ${hundredthsText(stance.sideways)} g: ${overturns.length} of ${rows.length}` +
     (overturns.length > 0 ? `; ${overturns.join('; ')}` : '');
   return { rows, summary, kinds, blownUp };
 };
@@ -569,6 +544,67 @@ sweepGroup('overturn at speed probe', () => {
       groups.flatMap(({ blownUp }) => blownUp),
       'runs that ended in a non-finite pose',
     ).toEqual([]);
+    process.stdout.write(`${report.join('\n')}\n`);
+  });
+});
+
+// Braking: each build with a loaded twin, empty and loaded, is stopped on flat ground with the pedal down. A brake is
+// a torque its part states, so the same brakes stop the heavier twin later, and a build whose brakes hold more than
+// its tyres grip stops by its grip instead.
+const BRAKE_SPEEDS = [15, 28] as const;
+const BRAKE_STEPS_MAX = Math.ceil(30 / STEP_SECONDS);
+const STOPPED_SPEED = 0.05;
+
+/** The car's speed over the ground: a body at rest on its springs ends each step with gravity's fall in its velocity. */
+const groundSpeed = ({ velocity }: CarPose): number => Math.hypot(velocity.x, velocity.z);
+
+/** The force the build's brakes hold its wheels with at their rims, as a share of its weight. */
+const brakeForceG = ({ model }: ParkedCar): number =>
+  model.brakes.reduce((sum, { pedal }, index) => sum + pedal / model.wheels[index]!.rollingRadiusMetres, 0) /
+  (model.massKg * GRAVITY);
+
+/** One stop: full throttle to `speed` or as near as the build gets, then the pedal down to rest. */
+const stop = (car: ParkedCar, speed: number) => {
+  const spike = spikeFor(car, FLAT, 0, 0);
+  spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+  for (let step = 0; step < RUN_STEPS_MAX && groundSpeed(spike.carPose()!) < speed; step++) {
+    spike.step();
+  }
+  const start = spike.carPose()!;
+  spike.driveInput = { ...IDLE_INPUT, brake: 1 };
+  for (let step = 0; step < BRAKE_STEPS_MAX && groundSpeed(spike.carPose()!) > STOPPED_SPEED; step++) {
+    spike.step();
+  }
+  const pose = spike.carPose()!;
+  spike.dispose();
+  const metres = Math.hypot(pose.position.x - start.position.x, pose.position.z - start.position.z);
+  return { pose, from: groundSpeed(start), metres };
+};
+
+sweepGroup('braking probe', () => {
+  it('reports how far each pad build, empty and loaded, takes to stop from two speeds with the pedal down', () => {
+    const pairs = loadedPairs(carsByBlueprint());
+    expect(pairs.length, 'a build with a loaded twin').toBeGreaterThan(0);
+    const report = [
+      `Full throttle to each speed on flat ${SURFACE}, then the pedal down to rest. Brakes is the force the parts' brakes ` +
+        "hold at the rims as a share of the build's weight; each stop gives the speed it began at, its length and its " +
+        'mean deceleration.',
+      `| Build | Mass kg | Brakes g | ${BRAKE_SPEEDS.map((speed) => `From ${speed} m/s | Metres | Mean g`).join(' | ')} |`,
+      `|---|---|---|${BRAKE_SPEEDS.map(() => '---|---|---|').join('')}`,
+    ];
+    for (const car of pairs.flatMap(({ empty, loaded }) => [empty, loaded])) {
+      const stops = BRAKE_SPEEDS.map((speed) => stop(car, speed));
+      const cells = stops.map(
+        ({ from, metres }) =>
+          `${decimalText(from)} | ${decimalText(metres)} | ${hundredthsText(from ** 2 / (2 * metres * GRAVITY))}`,
+      );
+      report.push(
+        `| ${car.blueprint} | ${countText(Math.round(car.model.massKg))} | ${hundredthsText(brakeForceG(car))} | ${cells.join(' | ')} |`,
+      );
+      for (const { pose } of stops) {
+        expect(finite(pose), car.blueprint).toBe(true);
+      }
+    }
     process.stdout.write(`${report.join('\n')}\n`);
   });
 });

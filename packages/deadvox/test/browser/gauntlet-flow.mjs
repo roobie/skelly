@@ -851,7 +851,11 @@ export const gauntletFlow = async (browser, baseUrl) => {
       }
       await deadPage.reload();
       await deadPage.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready);
-      assert.equal(await deadPage.locator('#continue').isEnabled(), false);
+      assert.equal(await deadPage.locator('#continue').isEnabled(), true);
+      await deadPage.click('#continue');
+      await deadPage.locator('#death').waitFor({ state: 'visible' });
+      assert.equal(await deadPage.evaluate(() => globalThis.skellyPlayTest.session.sim.dead !== undefined), true);
+      assert.equal(await deadPage.evaluate(() => globalThis.skellyPlayTest.input.locked), false);
     } finally {
       await deadContext.close();
     }

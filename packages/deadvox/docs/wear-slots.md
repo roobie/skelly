@@ -27,7 +27,7 @@ body content owns the common attachment vocabulary; consumers depend on it, whil
 optional magic content owns its own extension. This direction keeps shared bodies
 independent of the equipment that may use them. See
 `packages/engine/src/core/capabilities.ts`, `CONTENT_CAPABILITIES`, and
-`packages/mods/skelly.body/pack/manifest.jsonnet`.
+`packages/mods/skelly.body/pack/manifest.content.ts`.
 
 Persistence checks occupancy, not whether the player can equip the item again.
 Ruined armour and populated containers must survive a restore, while mismatched
