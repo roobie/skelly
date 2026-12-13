@@ -274,10 +274,10 @@ local siteName(id) =
   },
   // A finish repaints only the materials a model marks paintable, so every site takes it and the models decide. A
   // spinning site turns about its axle, the model's x axis through its place, as the vehicle travels. `stowed` is the
-  // load-out by site stem, slot id to item. `drives` is where a site stem takes its drive from, `{ from: stem, output }`
+  // load-out by site stem, slot id to item, and `stowedFill` how full each stowed vessel comes, by the same keys. `drives` is where a site stem takes its drive from, `{ from: stem, output }`
   // (or the id of one site of a numbered row), resolved like a support so a wheel's axle is its own side's and row's.
   // `parts` fits another part than the release names at a site id, as a build whose gearbox also divides the drive.
-  releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={})::
+  releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={}, stowedFill={})::
     local ids = std.set([site.id for site in sites]);
     [
       local name = siteName(site.id);
@@ -296,6 +296,7 @@ local siteName(id) =
       + (if std.objectHas(parts, site.id) then { part: parts[site.id] } else {})
       + (if std.member(spins, name.stem) then { spin: true } else {})
       + (if std.objectHas(stowed, name.stem) then { stowed: stowed[name.stem] } else {})
+      + (if std.objectHas(stowedFill, name.stem) then { stowedFill: stowedFill[name.stem] } else {})
       + (if std.objectHas(drives, driveKey) then { drive: drives[driveKey] { from: own(drives[driveKey].from)[0] } } else {})
       for site in sites
     ],

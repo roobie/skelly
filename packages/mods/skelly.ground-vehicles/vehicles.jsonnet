@@ -617,7 +617,11 @@ local cabOverFieldCar = releasedFittings(cabOverSites, cabOverSupports, 'paint-o
   rear_prop_shaft: { from: 'transfer_case', output: 'rear' },
   front_axle: { from: 'front_prop_shaft' },
   rear_axle: { from: 'rear_prop_shaft' },
-}, stowed={ spare_wheel: { wheel: 'cab_over_field_car_wheel' }, jerry_can: { can: 'jerry_can' } }, parts={ front_axle: 'cab_over_field_car_front_axle', rear_axle: 'cab_over_field_car_rear_axle' });
+}, stowed={ spare_wheel: { wheel: 'cab_over_field_car_wheel' }, jerry_can: { can: 'jerry_can' } }, stowedFill={ jerry_can: { can: [0, 1] } }, parts={
+  front_axle: 'cab_over_field_car_front_axle',
+  rear_axle: 'cab_over_field_car_rear_axle',
+  fuel_tank: 'cab_over_field_car_fuel_tank',
+});
 local cabOverSpareCarrier = import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_spare_wheel_carrier.model.json';
 local cabOverCanBracket = import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_jerry_can_bracket.model.json';
 // The cab-over's six as its own part, so its axles can be geared from its curve. It is the release's 3-litre pushrod six
@@ -807,6 +811,7 @@ local cabOverBeam(wheel, arch) = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_small.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/front_strut.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_car.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_van.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/gearbox_inline.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/gearbox_transaxle.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_bonnet.model.json',
@@ -1161,6 +1166,9 @@ local cabOverBeam(wheel, arch) = {
     // A light tactical vehicle's tank, 80 to 100 L, holding more in the car tank's model.
     part('light_tactical_vehicle_fuel_tank', 'Tactical vehicle fuel tank', [6, 3], ['fuel'])
     + vehicles.fuelTank(95, 'diesel') + { model: 'fuel_tank_car' },
+    // A field car's tank, 100 to 125 L, in the van tank's model the cab-over release places.
+    part('cab_over_field_car_fuel_tank', 'Cab-over 4×4 fuel tank', [6, 3], ['fuel'])
+    + vehicles.fuelTank(110, 'gasoline') + { model: 'fuel_tank_van' },
     gearboxInline,
     gearboxTransaxle,
     automatic(gearboxTransaxle),
@@ -1437,8 +1445,6 @@ local cabOverBeam(wheel, arch) = {
     part('cab_over_field_car_cab_door', 'Cab-over 4×4 cab door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('cab_over_field_car_side_door', 'Cab-over 4×4 side door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('cab_over_field_car_rear_door', 'Cab-over 4×4 rear door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
-    // The release's spare is one body with its mounting boss and bracket, so it cannot be fitted as a road wheel, and the
-    // car model would hang any part with the `wheel` capability on a spring, spinning or not; so it carries none.
     part('cab_over_field_car_spare_wheel_carrier', 'Cab-over 4×4 spare wheel carrier', [3, 3], ['storage'])
     + { container: vehicles.stowageContainer(cabOverSpareCarrier) },
     part('cab_over_field_car_jerry_can_bracket', 'Cab-over 4×4 jerry can bracket', [3, 3], ['storage'])

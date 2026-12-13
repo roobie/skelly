@@ -6266,6 +6266,34 @@
     },
     {
       "category": "misc",
+      "id": "cab_over_field_car_fuel_tank",
+      "model": "fuel_tank_van",
+      "name": "Cab-over 4×4 fuel tank",
+      "size": [6, 3],
+      "vehicle": {
+        "capabilities": ["fuel"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 110000000,
+        "initialContents": {
+          "kind": "empty"
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
       "id": "gearbox_inline",
       "model": "gearbox_inline",
       "name": "Inline gearbox",
@@ -18545,6 +18573,72 @@
             }
           ],
           "massKg": 9,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.40625000000000006, 0.25, 0.25000000000000011],
+        "min": [-0.5625, -0.03125, -0.25000000000000011]
+      },
+      "file": "assets/models/fuel_tank_van.glb",
+      "id": "fuel_tank_van",
+      "itemPresentation": {
+        "materials": ["polymer", "metal", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.0048320659062103923, 0.12397021546261092, 0],
+          "collision": [
+            {
+              "max": [0.375, 0.25, 0.25],
+              "min": [-0.375, 0, -0.25]
+            },
+            {
+              "max": [-0.375, 0.15625, 0.03125],
+              "min": [-0.53125, 0.09375, -0.03125]
+            },
+            {
+              "max": [-0.5, 0.1875, 0.03125],
+              "min": [-0.53125, 0.09375, -0.03125]
+            },
+            {
+              "max": [-0.46875, 0.21875, 0.03125],
+              "min": [-0.5625, 0.1875, -0.03125]
+            },
+            {
+              "max": [0.40625, 0, 0.1875],
+              "min": [-0.40625, -0.03125, 0.15625]
+            },
+            {
+              "max": [-0.375, 0.25, 0.1875],
+              "min": [-0.40625, 0, 0.15625]
+            },
+            {
+              "max": [0.40625, 0.25, 0.1875],
+              "min": [0.375, 0, 0.15625]
+            },
+            {
+              "max": [0.40625, 0, -0.15625],
+              "min": [-0.40625, -0.03125, -0.1875]
+            },
+            {
+              "max": [-0.375, 0.25, -0.15625],
+              "min": [-0.40625, 0, -0.1875]
+            },
+            {
+              "max": [0.40625, 0.25, -0.15625],
+              "min": [0.375, 0, -0.1875]
+            }
+          ],
+          "massKg": 14,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -38582,6 +38676,9 @@
           "stowed": {
             "can": "jerry_can"
           },
+          "stowedFill": {
+            "can": [0, 1]
+          },
           "supportedBy": ["hull"]
         },
         {
@@ -38664,7 +38761,7 @@
           "at": [-0.02, 0.53000000000000003, -1.6000000000000001],
           "finish": "paint-olive",
           "id": "fuel_tank",
-          "part": "fuel_tank_van",
+          "part": "cab_over_field_car_fuel_tank",
           "supportedBy": ["frame"]
         },
         {

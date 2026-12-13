@@ -5634,6 +5634,9 @@
           "stowed": {
             "can": "jerry_can"
           },
+          "stowedFill": {
+            "can": [0, 1]
+          },
           "supportedBy": ["hull"]
         },
         {
@@ -5716,7 +5719,7 @@
           "at": [-0.02, 0.53000000000000003, -1.6000000000000001],
           "finish": "paint-olive",
           "id": "fuel_tank",
-          "part": "fuel_tank_van",
+          "part": "cab_over_field_car_fuel_tank",
           "supportedBy": ["frame"]
         },
         {

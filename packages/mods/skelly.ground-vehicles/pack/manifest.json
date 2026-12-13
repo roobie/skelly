@@ -798,6 +798,10 @@
     },
     {
       "kind": "json",
+      "path": "things/fuel_tank_van.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/galix_launcher_76mm.model.json"
     },
     {
@@ -2319,6 +2323,10 @@
     {
       "kind": "asset",
       "path": "assets/models/fuel_tank_truck.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/fuel_tank_van.glb"
     },
     {
       "kind": "asset",
