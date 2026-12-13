@@ -198,6 +198,24 @@ const calls = (name, typescript, cases) => ({
 /** @type {Pair[]} */
 const PAIRS = [
   {
+    jsonnet: 'packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-perimeter.libsonnet',
+    typescript: () => import('../packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-perimeter.ts'),
+    cases: [
+      [
+        [1, 3],
+        [24, 32],
+      ],
+    ],
+    jsonnetCall: ([at, size]) => `lib.ring('yard_', lib.chainLink, ${at}, ${size}, [
+      lib.gateAt('entry', 's', 2), lib.gateAt('rear', 'n', 1, 'perimeter'), lib.doorwayAt('staff', 'e', 3)])`,
+    typescriptCall: (lib, [at, size]) =>
+      lib.chainLinkRing('yard_', at, size, [
+        lib.gateAt('entry', 's', 2),
+        lib.gateAt('rear', 'n', 1, 'perimeter'),
+        lib.doorwayAt('staff', 'e', 3),
+      ]),
+  },
+  {
     jsonnet: 'tools/jsonnet/lib/furniture-shape.libsonnet',
     typescript: () => import('../tools/content/lib/furniture-shape.ts'),
     cases: [
