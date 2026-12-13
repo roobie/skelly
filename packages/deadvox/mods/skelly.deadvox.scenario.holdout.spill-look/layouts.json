@@ -1,0 +1,35 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "authoredMarkers": false,
+      "bounds": {
+        "x0": -10,
+        "x1": 25,
+        "z0": -10,
+        "z1": 30
+      },
+      "buildings": [
+        {
+          "position": [0, 21, 0],
+          "rotation": 90,
+          "template": "laboratory_research_block"
+        }
+      ],
+      "demo": true,
+      "ground": 21,
+      "id": "spillLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 270,
+        "position": [6, 21.5, 17.5]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ]
+}
