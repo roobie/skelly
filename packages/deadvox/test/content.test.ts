@@ -1453,6 +1453,22 @@ describe('content', () => {
     );
   });
 
+  it('rejects missing and liquid cover surfaces', () => {
+    const files = structuredClone(base);
+    const data = files.find((file) => file.source === 'site-generation.json')!.data as ContentFile;
+    const entry = data.siteGeneration![0]!;
+    for (const [id, surface] of [
+      ['missing', 'no_such_block'],
+      ['liquid', entry.palette.terrain.water],
+    ] as const) {
+      entry.vegetation.regionProfiles[id] = { density: 0, treeMix: ['young'], surface };
+    }
+    const paths = buildRegistry(files).issues.map(({ path }) => path);
+    for (const id of ['missing', 'liquid']) {
+      expect(paths).toContain(`siteGeneration[0].vegetation.regionProfiles.${id}.surface`);
+    }
+  });
+
   it('rejects a registry without site generation when a site palette is read', () => {
     const { registry } = buildRegistry([]);
     expect(() => sitePalette(registry)).toThrow('Missing site generation content');

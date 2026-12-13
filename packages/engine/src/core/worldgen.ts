@@ -32,6 +32,8 @@ export interface Surface {
   height: (x: number, z: number, natural: number) => number;
   /** The top block's id, or undefined for the natural one. */
   top: (x: number, z: number) => number | undefined;
+  /** Cover may replace grass but not a natural beach. */
+  biome?: (x: number, z: number) => number | undefined;
   /** The standing water's top face in blocks, or undefined for none; generateChunk decides which cells it fills. */
   water?: ((x: number, z: number) => number | undefined) | undefined;
 }
@@ -48,7 +50,7 @@ export interface Terrain {
 }
 
 /**
- * A column's top block heights, any top blocks the surface replaces (-1 keeps the natural one), and,
+ * A column's top block heights, resolved top blocks, and,
  * when the surface has water, the water's top face (NO_WATER for none).
  */
 export interface ColumnSurface {
@@ -111,22 +113,28 @@ const columnHeights = (seed: number, shape: TerrainShape, scale: Scale, cx: numb
   return out;
 };
 
-/** A column's heights with the surface's changes applied. */
-const columnSurface = ({ seed, shape, scale, surface }: Terrain, cx: number, cz: number): ColumnSurface => {
+/** Resolve explicit ground before natural beaches, which in turn outrank biome cover. */
+export const terrainTop = ({ surface, blocks, scale, shape }: Terrain, x: number, z: number, h: number): number =>
+  surface?.top(x, z) ??
+  (h * scale.blockSize < shape.beachBelowMetres ? blocks.sand : (surface?.biome?.(x, z) ?? blocks.grass));
+
+const columnSurface = (terrain: Terrain, cx: number, cz: number): ColumnSurface => {
+  const { seed, shape, scale, surface } = terrain;
   const heights = columnHeights(seed, shape, scale, cx, cz);
-  const tops = new Int32Array(CHUNK * CHUNK).fill(-1);
+  const tops = new Int32Array(CHUNK * CHUNK);
   const water = surface?.water ? new Int32Array(CHUNK * CHUNK) : undefined;
-  if (surface) {
-    for (let lz = 0; lz < CHUNK; lz++) {
-      for (let lx = 0; lx < CHUNK; lx++) {
-        const [x, z] = [cx * CHUNK + lx, cz * CHUNK + lz];
-        const i = lx + CHUNK * lz;
+  for (let lz = 0; lz < CHUNK; lz++) {
+    for (let lx = 0; lx < CHUNK; lx++) {
+      const x = cx * CHUNK + lx;
+      const z = cz * CHUNK + lz;
+      const i = lx + CHUNK * lz;
+      if (surface) {
         heights[i] = surface.height(x, z, heights[i]!);
-        tops[i] = surface.top(x, z) ?? -1;
         if (water) {
           water[i] = surface.water?.(x, z) ?? NO_WATER;
         }
       }
+      tops[i] = terrainTop(terrain, x, z, heights[i]!);
     }
   }
   return { heights, tops, water };
@@ -135,10 +143,7 @@ const columnSurface = ({ seed, shape, scale, surface }: Terrain, cx: number, cz:
 /** The block at height y in a column whose top block is at h (both in blocks), unless `top` replaces it. */
 const blockAt = ({ blocks, shape, scale }: Terrain, y: number, h: number, top: number): number => {
   if (y === h) {
-    if (top >= 0) {
-      return top;
-    }
-    return h * scale.blockSize < shape.beachBelowMetres ? blocks.sand : blocks.grass;
+    return top;
   }
   return y > h - shape.dirtDepthMetres / scale.blockSize ? blocks.dirt : blocks.rock;
 };

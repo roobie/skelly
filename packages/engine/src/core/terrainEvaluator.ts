@@ -11,7 +11,7 @@ import { type BlockBox, stampChunk } from './structure.ts';
 import { footprint, stampPlacement } from './templates.ts';
 import type { CitySurfaceData, TerrainPlacement, TerrainPlan } from './terrainPlan.ts';
 import { createWeatheringTerrain } from './weatheringTerrainEvaluator.ts';
-import { generateChunk, generateColumn, type Surface, terrainHeight, worldGroundAt } from './worldgen.ts';
+import { generateChunk, generateColumn, type Surface, terrainHeight, terrainTop, worldGroundAt } from './worldgen.ts';
 
 export function stampCityTerrain(
   chunk: Chunk,
@@ -141,16 +141,34 @@ export function createTerrainEvaluator(plan: TerrainPlan) {
   const { surface } = evaluated;
   const cover =
     site.kind === 'authored' && site.cover && ground ? createBaselineCover({ ...site.cover, ground }) : undefined;
+  if (surface && cover && ground && site.kind === 'authored' && site.cover?.surfaces.size) {
+    const { surfaces } = site.cover;
+    const {
+      blockSize: s,
+      layout: { bounds },
+    } = ground.data;
+    const { onPlot } = ground;
+    surface.biome = (x, z) => {
+      const xm = (x + 0.5) * s;
+      const zm = (z + 0.5) * s;
+      if (xm < bounds.x0 || xm >= bounds.x1 || zm < bounds.z0 || zm >= bounds.z1 || onPlot(xm, zm)) {
+        return;
+      }
+      const id = cover.classAt(xm, zm);
+      return id === undefined ? undefined : surfaces.get(id);
+    };
+  }
+  const height = (x: number, z: number) => {
+    const natural = terrainHeight(plan.seed, plan.shape, plan.scale, x, z);
+    return surface ? surface.height(x, z, natural) : natural;
+  };
   return {
     densityAt: (x: number, z: number) => cover?.densityAt(x, z) ?? 0,
     plan,
     surface,
     scale: plan.scale,
-    height: (x: number, z: number) => {
-      const natural = terrainHeight(plan.seed, plan.shape, plan.scale, x, z);
-      return surface ? surface.height(x, z, natural) : natural;
-    },
-    top: (x: number, z: number) => surface?.top(x, z),
+    height,
+    top: (x: number, z: number) => terrainTop(terrain, x, z, height(x, z)),
     water: (x: number, z: number) => surface?.water?.(x, z),
     groundAt: (xm: number, zm: number) => worldGroundAt({ ...plan, surface, xm, zm }),
     generateBaseChunk: (cell: Vec3) => generateChunk(terrain, cell),

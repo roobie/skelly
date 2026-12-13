@@ -211,7 +211,7 @@ function defaultVersion(): SaveVersionComponents {
       simulationHash: __SKELLY_SIMULATION_HASH__,
       schemaVersion: SAVE_SCHEMA_VERSION,
       generators: {
-        worldgen: 'worldgen-v2',
+        worldgen: 'worldgen-v3',
         ...Object.fromEntries(
           Object.entries(BODY_PLANS).map(([plan, capability]) => [`bodyPlan.${plan}`, capability.generator]),
         ),

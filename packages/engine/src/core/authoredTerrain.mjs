@@ -246,13 +246,13 @@ const voxelCentre = (x, z) => [(Math.floor(x * 2) + 0.5) / 2, (Math.floor(z * 2)
 export const standingHeight = (layout, lots, x, z) =>
   Math.round(layoutHeight(layout, lots, voxelCentre(x, z), layout.ground) * 2) / 2 + 0.5;
 
-/** @typedef {{ bounds: Rect; ground: number; terrain: TerrainFeature[]; lots: GroundLot[] }} GroundColumn */
+/** @typedef {{ bounds: Rect; ground: number; terrain: TerrainFeature[]; lots: GroundLot[]; yards: Rect[] }} GroundColumn */
 
 /**
  * The profile and layout height of a site, each column reading only the features and lots that reach it, so a sample
  * costs what is near it rather than every landform and lot of the site. Columns are squares of `span` metres. Lots are
  * read in key order, so the answer does not depend on the order buildings were listed in.
- * @param {BoundedProfile} layout
+ * @param {BoundedProfile & { yards?: readonly Rect[] | undefined }} layout
  * @param {readonly GroundLot[]} lots
  * @param {number} span
  */
@@ -260,7 +260,7 @@ export const groundIndex = (layout, lots, span) => {
   /** @type {Map<number, Map<number, GroundColumn>>} */
   const columns = new Map();
   /** @type {GroundColumn} */
-  const open = { bounds: layout.bounds, ground: layout.ground, terrain: [], lots: [] };
+  const open = { bounds: layout.bounds, ground: layout.ground, terrain: [], lots: [], yards: [] };
   /**
    * @param {Rect} reach
    * @param {(column: GroundColumn) => void} add
@@ -275,7 +275,7 @@ export const groundIndex = (layout, lots, span) => {
       for (let cz = Math.floor(reach.z0 / span); cz <= Math.floor(reach.z1 / span); cz++) {
         let column = row.get(cz);
         if (!column) {
-          column = { bounds: layout.bounds, ground: layout.ground, terrain: [], lots: [] };
+          column = { bounds: layout.bounds, ground: layout.ground, terrain: [], lots: [], yards: [] };
           row.set(cz, column);
         }
         add(column);
@@ -284,6 +284,9 @@ export const groundIndex = (layout, lots, span) => {
   };
   for (const feature of layout.terrain) {
     each(featureReach(feature), (column) => column.terrain.push(feature));
+  }
+  for (const yard of layout.yards || []) {
+    each(yard, (column) => column.yards.push(yard));
   }
   // A cell-centre distance reaches a quarter metre past the rectangle, so the reach keeps a margin.
   const lotReach = LOT_REACH_M + 1;
@@ -311,6 +314,17 @@ export const groundIndex = (layout, lots, span) => {
      * @param {number} z
      */
     profile: (x, z) => profileHeight(at(x, z), x, z),
+    /**
+     * @param {number} x
+     * @param {number} z
+     */
+    onPlot: (x, z) => {
+      const column = at(x, z);
+      return (
+        column.yards.some((r) => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1) ||
+        column.lots.some((lot) => lotBlendDistance(lot.rect, x, z) === 0)
+      );
+    },
     /**
      * @param {Point} point
      * @param {number} natural

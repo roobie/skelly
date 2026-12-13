@@ -30,7 +30,7 @@ export interface AuthoredGroundData {
   readonly blockSize: number;
   readonly seed: number;
   readonly topography: NonNullable<ContentFile['siteGeneration']>[number]['topography'];
-  readonly layout: Pick<SiteLayoutDef, 'bounds' | 'ground' | 'terrain' | 'water'>;
+  readonly layout: Pick<SiteLayoutDef, 'bounds' | 'ground' | 'terrain' | 'water' | 'yards'>;
   readonly tracks: readonly {
     readonly points: readonly (readonly [number, number])[];
     readonly width: number;
@@ -213,6 +213,7 @@ export function createAuthoredGround(data: AuthoredGroundData) {
     height,
     /** The relief's own height in metres at a point in metres, before lots, ways and noise shape it. */
     profile: shaped.profile,
+    onPlot: shaped.onPlot,
     ...(water && { water }),
     sandy,
     trackAt,

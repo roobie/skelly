@@ -83,6 +83,7 @@ export const SiteGenerationSchema = strictObject({
       Id,
       strictObject({
         density: Fraction,
+        surface: optional(Id),
         /** How a woodland region's outline wanders; without it a region keeps its polygon's exact outline. */
         edge: optional(strictObject({ wavelengthMetres: PositiveMetres, variationMetres: NonNegative })),
         treeMix: pipe(array(picklist(TREE_SHAPES)), minLength(1)),
