@@ -837,6 +837,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.stores-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.surface-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.surface-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.surface-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.surface-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.surface-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.surface-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/pack/manifest.json"
     },
