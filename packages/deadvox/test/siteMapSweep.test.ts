@@ -1,8 +1,10 @@
 import { startForSite } from '@skelly/engine/session';
 import { buildRunSite } from '@skelly/engine/world';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { drawnSite } from '../src/siteMapModel.ts';
 import { type SweepRecord, sampleCover, sweepSeed, sweepSummary } from '../src/siteMapSweep.ts';
+import { runSweep } from '../src/siteMapSweepRun.ts';
+import { readSiteMapUrl } from '../src/siteMapUrl.ts';
 import { fill, load, nearHuts, scenarioWith } from './fixtures/fillSite.ts';
 import { makeConfig } from './fixtures/startupContent.ts';
 
@@ -41,6 +43,36 @@ const row = (
 const key = (records: SweepRecord[], label: string) => sweepSummary(records).keys.find((one) => one.label === label)!;
 const coverage = (records: SweepRecord[], label: string) =>
   Object.fromEntries(key(records, label).sectors.map(({ point, coverage: share }) => [point, share]));
+
+it('loads one sweep worker at a time but feeds another seed while the first is building', () => {
+  const workers: TestWorker[] = [];
+  class TestWorker {
+    onmessage?: (event: { data: { type: 'ready' } }) => void;
+    seeds: number[] = [];
+    constructor() {
+      workers.push(this);
+    }
+    postMessage(message: { type: string; seed?: number }) {
+      if (message.type === 'seed') {
+        this.seeds.push(message.seed!);
+      }
+    }
+    terminate = vi.fn();
+  }
+  vi.stubGlobal('navigator', { hardwareConcurrency: 16 });
+  vi.stubGlobal('Worker', TestWorker);
+  try {
+    const run = runSweep(readSiteMapUrl(new URLSearchParams()), { from: 1, to: 2 }, vi.fn());
+    expect(workers).toHaveLength(1);
+    workers[0]!.onmessage!({ data: { type: 'ready' } });
+    expect(workers).toHaveLength(2);
+    workers[1]!.onmessage!({ data: { type: 'ready' } });
+    expect(workers.map(({ seeds }) => seeds)).toEqual([[1], [2]]);
+    run.stop();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 describe('the seed sweep summary', () => {
   it('estimates baseline area across the whole layout and reports only successful seeds in seed order', () => {

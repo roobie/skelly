@@ -332,6 +332,12 @@ export const sweepPanel = (host: SweepHost) => {
   });
 
   return {
+    /** Copied and modified-click links need the current view even when no more worker records will arrive. */
+    refreshLinks: () => {
+      for (const link of drawer.querySelectorAll<HTMLAnchorElement>('a[data-seed]')) {
+        link.href = host.seedHref(Number(link.dataset.seed));
+      }
+    },
     /**
      * The page shows a new map. A sweep of another site or content selection stops; a link's range starts one for
      * the shown site unless that sweep already ran, so following an outlier keeps the summary as it is.

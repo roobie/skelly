@@ -10,7 +10,7 @@ read_if:
   - you change the map's destination list, hover card or what the card says about loot and occupants
   - you change the map's switchable layers, baseline cover inspection or sampled class shares
   - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
-  - you change the seed sweep, its summary, its outlier rules or how it runs off the main thread
+  - you change the seed sweep, its summary links, outlier rules or worker startup
 ---
 
 # Review map
@@ -173,15 +173,15 @@ A place ask's Placed column shows a dash: a place ask that misses refuses its se
 is placed on every built seed and only its Refused count varies. The row of every
 destination shows a dash for crowded, short and refused, which belong to one ask's rows.
 
-The sweep runs on a few workers, so the page stays responsive. Each worker selects the
-content through the page's own selection and builds each seed through the site build the
-map uses, without terrain or a raster, which a summary does not need; see
-`src/siteMapModel.ts`, `siteMapSite`. A seed composes in one synchronous call, so no
-message could interrupt it, and a stop terminates the workers instead. A range names the
-sweep in the link and runs on load, so a link reproduces the summary and a content
-recompile refreshes it; a range longer than `src/siteMapUrl.ts`, `SWEEP_MOST_SEEDS` is
-refused so a typo does not keep the machine busy for an hour. See
-`src/siteMapSweepRun.ts`, `runSweep`.
+Sweep workers load content one at a time because simultaneous module imports can exhaust
+the browser's pending requests on the dev server. Once loaded, they build seeds in parallel
+without a terrain raster. Stopping terminates the workers because a message cannot interrupt
+synchronous composition. See `src/siteMapSweepRun.ts`, `runSweep`, and `src/siteMapModel.ts`, `siteMapSite`.
+
+A range in the link reproduces the summary and refreshes it on content recompile. The
+range limit guards against expensive typos. A copied seed link must also keep the chosen
+layers and view even after the last result arrives. See `src/siteMapUrl.ts`, `parseSweep`,
+and `src/siteMapSweepPanel.ts`, `refreshLinks`.
 
 ## Iterating on a site
 

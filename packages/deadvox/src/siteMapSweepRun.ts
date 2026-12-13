@@ -55,7 +55,10 @@ export const runSweep = (
     }
   };
   const count = Math.min(workerPoolSize(MOST_WORKERS), total);
-  for (let index = 0; index < count; index++) {
+  const startWorker = () => {
+    if (workers.length >= count || next > to) {
+      return;
+    }
     const worker = new Worker(new URL('./siteMapSweep.worker.ts', import.meta.url), { type: 'module' });
     workers.push(worker);
     worker.onmessage = ({ data }: MessageEvent<FromSweepWorker>) => {
@@ -66,19 +69,23 @@ export const runSweep = (
         end('failed', data.message);
         return;
       }
-      if (data.type === 'seed') {
-        records.push(data.record);
-        if (records.length === total) {
-          end('done');
-          return;
-        }
-        report({ state, total, records });
+      if (data.type === 'ready') {
+        feed(worker);
+        startWorker();
+        return;
       }
+      records.push(data.record);
+      if (records.length === total) {
+        end('done');
+        return;
+      }
+      report({ state, total, records });
       feed(worker);
     };
     worker.onerror = (event) => end('failed', event.message || 'The seed sweep worker failed to load');
     worker.postMessage({ type: 'init', request } satisfies ToSweepWorker);
-  }
+  };
+  startWorker();
   report({ state, total, records });
   return { stop: () => end('stopped') };
 };

@@ -2994,10 +2994,15 @@ try {
   await mapPage.fill('#sweep-from', '1');
   await mapPage.fill('#sweep-to', '3');
   await mapPage.click('#sweep-run');
-  await waitFor(
-    () => mapPage.evaluate(() => document.documentElement.dataset.sweep === 'done'),
-    'the seed sweep finishes',
-  );
+  const sweepFinished = () =>
+    mapPage.evaluate(() => {
+      const { sweep } = document.documentElement.dataset;
+      if (sweep === 'failed') {
+        throw new Error(document.querySelector('#sweep-progress')?.textContent ?? 'Seed sweep failed');
+      }
+      return sweep === 'done';
+    });
+  await waitFor(sweepFinished, 'the seed sweep finishes');
   assert.equal(new URL(mapPage.url()).searchParams.get('sweep'), '1..3', 'running a sweep names its range in the URL');
   const collapsed = mapPage.locator('#sweep-table button[aria-expanded="false"]');
   while ((await collapsed.count()) > 0) {
@@ -3006,6 +3011,11 @@ try {
   const crowdedSeedLink = mapPage.locator('#sweep-table a[data-reason="crowded"]').first();
   const crowdedSeed = Number(await crowdedSeedLink.getAttribute('data-seed'));
   assert.ok(crowdedSeed >= 1 && crowdedSeed <= 3, `the sweep lists a crowded seed of its range: ${crowdedSeed}`);
+  await mapPage.check('#layers input[value="grid"]');
+  await mapPage.click('[data-view="satellite"]');
+  const copiedOutlier = new URL((await crowdedSeedLink.getAttribute('href')) ?? '');
+  assert.equal(copiedOutlier.searchParams.get('layers'), 'grid');
+  assert.equal(copiedOutlier.searchParams.get('view'), 'satellite');
   await crowdedSeedLink.click();
   // The look opened at the default seed, outside the range, so only following the link shows this seed.
   await waitFor(
@@ -3030,10 +3040,7 @@ try {
   coverUrl.searchParams.set('seed', '1');
   coverUrl.searchParams.set('sweep', '1..2');
   await mapPage.goto(coverUrl.href, { waitUntil: 'domcontentloaded' });
-  await waitFor(
-    () => mapPage.evaluate(() => document.documentElement.dataset.sweep === 'done'),
-    'the cover fixture sweep finishes',
-  );
+  await waitFor(sweepFinished, 'the cover fixture sweep finishes');
   const coverLink = mapPage.locator('#sweep-cover a[data-seed="2"]');
   assert.equal(new URL((await coverLink.getAttribute('href')) ?? '').searchParams.get('seed'), '2');
   const groundCard = await mapPage.evaluate(() => {
@@ -3065,12 +3072,15 @@ try {
   });
   assert.ok(groundCard, 'ground hover gives a swept cover class and its inputs even with the layer off');
   // Replace the seed before the first sampling frame can land.
-  await coverLink.evaluate((link) => {
+  const copiedCover = await coverLink.evaluate((link) => {
     document.querySelector('#layers input[value="cover"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const href = link.getAttribute('href');
     if (link instanceof HTMLAnchorElement) {
       link.click();
     }
+    return href;
   });
+  assert.equal(new URL(copiedCover ?? '').searchParams.get('layers'), 'cover');
   await waitFor(
     () => mapPage.evaluate(() => document.querySelector('#map')?.getAttribute('data-cover-seed') === '2'),
     'the cover layer settles on the linked seed, not the replaced generation',

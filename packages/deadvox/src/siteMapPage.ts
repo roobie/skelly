@@ -1188,6 +1188,11 @@ const layerSwatch = ({ colour, label: swatchLabel }: { colour: string; label: st
   return item;
 };
 
+const rememberDisplay = (change: Partial<Pick<SiteMapState, 'view' | 'layers'>>) => {
+  globalThis.history.replaceState(historyEntry(), '', siteMapHref(globalThis.location.href, change));
+  sweep.refreshLinks();
+};
+
 /** One switch per layer, with the swatches its legend names. */
 const layerBoxes = MAP_LAYERS.map((layer) => {
   const { label: text, swatches } = LAYER_LEGEND[layer];
@@ -1197,7 +1202,7 @@ const layerBoxes = MAP_LAYERS.map((layer) => {
   box.checked = layers.has(layer);
   box.addEventListener('change', () => {
     showLayers(layerBoxes.filter(({ checked }) => checked).map(({ value }) => value as MapLayer));
-    globalThis.history.replaceState(historyEntry(), '', siteMapHref(globalThis.location.href, { layers: [...layers] }));
+    rememberDisplay({ layers: [...layers] });
   });
   const name = document.createElement('label');
   name.append(box, ` ${text}`);
@@ -1215,7 +1220,7 @@ for (const button of viewButtons) {
   button.setAttribute('aria-pressed', String(button.dataset.view === view));
   button.addEventListener('click', () => {
     showView(button.dataset.view as SiteMapView);
-    globalThis.history.replaceState(historyEntry(), '', siteMapHref(globalThis.location.href, { view }));
+    rememberDisplay({ view });
   });
 }
 document.querySelector<HTMLButtonElement>('#fit')!.addEventListener('click', () => {
