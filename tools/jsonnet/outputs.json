@@ -1393,7 +1393,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.controls-look/starts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.crafting-look/catalogue.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.crafting-look/catalogue.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.crafting-look/catalogue.json"
     },
     {
