@@ -1129,6 +1129,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.stairs/templates-stairs.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.steering-wheel-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.steering-wheel-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.steering-wheel-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.steering-wheel-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.action-menu/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.action-menu/pack/manifest.json"
     },
@@ -1461,7 +1469,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.debug/starts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.dressed-corpses-look/bodies.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.dressed-corpses-look/bodies.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.dressed-corpses-look/bodies.json"
     },
     {
@@ -2317,7 +2325,7 @@
       "output": "packages/deadvox/mods/skelly.keys/assets/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.keys/models-keys.jsonnet",
+      "source": "packages/deadvox/mods/skelly.keys/models-keys.content.ts",
       "output": "packages/deadvox/mods/skelly.keys/models-keys.json"
     },
     {

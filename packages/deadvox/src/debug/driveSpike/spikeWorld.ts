@@ -104,6 +104,7 @@ export class SpikeWorld {
   private body: SpikeBody | undefined;
   private readonly parked: SpikeBody[] = [];
   private contact: ContactModel | undefined;
+  private contactSteer = 0;
   private readonly solverRealMs: number[] = [];
   private clock: number | undefined;
   private owed = 0;
@@ -171,6 +172,11 @@ export class SpikeWorld {
   /** How many of the builds parked beside the car the solver has put to sleep. */
   get parkedAsleep(): number {
     return this.parked.filter((body) => body.isSleeping()).length;
+  }
+
+  /** The steering shared by the drawn wheels, even if fresh terrain held back the latest input. */
+  get appliedSteer(): number {
+    return this.contactSteer;
   }
 
   /** The wheels as the contact model left them; empty while the car has none. */
@@ -284,8 +290,10 @@ export class SpikeWorld {
     // A collider joins the query structures at the next step, so a ray cast now would miss ground just built under
     // the car.
     const contactStarted = performance.now();
-    if (this.terrain.settledNearCar) {
-      this.contact?.step(this.driveInput);
+    if (this.contact && this.terrain.settledNearCar) {
+      const input = this.driveInput;
+      this.contact.step(input);
+      this.contactSteer = input.steer;
     }
     const solverStarted = performance.now();
     this.world.step();
@@ -325,6 +333,7 @@ export class SpikeWorld {
   private removeBody(): void {
     this.contact?.dispose?.();
     this.contact = undefined;
+    this.contactSteer = 0;
     if (this.body) {
       this.world.removeRigidBody(this.body);
       this.body = undefined;
