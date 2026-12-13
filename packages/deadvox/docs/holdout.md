@@ -9,7 +9,7 @@ read_if:
   - you're authoring Holdout PoIs, balancing small discoveries against compounds or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
   - you're changing the start's parked 4x4, its fuel or its wear
-  - you're changing where building materials come from, or what the scenario guarantees
+  - you're changing where building materials or saws come from, or what the scenario guarantees
   - you're changing Holdout's home compound, or what shares the plant's grid
   - you're changing the destination classes, their counts, occupants or the destinations-look fixture
   - you're designing or changing a large site, such as the military complex or the research campus, or its look fixture
@@ -78,9 +78,12 @@ raids; not every destination needs to be a building complex.
 The fill asks more of its cells for small finds than for all its compound rows, the small
 posts among them, but a seed need not place a small find in most cells: forcing a majority
 of all cells would mean cutting worthwhile compounds, and the quiet stops between raids come
-from the allocation anyway. See `test/holdoutFindAllocation.test.ts`. Each small find holds
-one find fitting its kind in a fixed slot, so a quiet stop still rewards the visit, and the
-rest row's occupants keep it to a few; which find is content. See
+from the allocation anyway. See `test/holdoutFindAllocation.test.ts`. The rest row keeps
+occupants few. Each quiet stop rewards the visit with one find fitting its kind, not a
+promised tool. A wood lot need not have a saw left behind, but one found there should
+almost always be for cutting wood. Holdout sets that mix separately from how often a saw
+turns up, so other scenarios need not share its scarcity. See
+`mods/skelly.deadvox.scenario.holdout/wood-lot.content.ts`, `loot`, and
 `mods/skelly.deadvox.small-finds/finds.jsonnet`, `templates`.
 
 A small find reads as its kind from how it is built and furnished, not from its loot alone,

@@ -645,7 +645,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/gauntlet.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/item-economy.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/item-economy.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/item-economy.json"
     },
     {
@@ -863,6 +863,10 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/wood-lot.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/wood-lot.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.hunting-cabins/hunting-cabins.jsonnet",
@@ -1405,7 +1409,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.controls-look/starts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.crafting-look/catalogue.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.crafting-look/catalogue.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.crafting-look/catalogue.json"
     },
     {

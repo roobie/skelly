@@ -186,7 +186,13 @@ import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
 import type { ColumnSource } from '../core/site.ts';
 import { siteGenerationOf } from '../core/sitePalette.ts';
-import { type CableOperation, type PlacedPowerDevice, type PowerControl, SitePower } from '../core/sitePower.ts';
+import {
+  type CableOperation,
+  type PlacedPowerDevice,
+  type PowerControl,
+  type PowerRegion,
+  SitePower,
+} from '../core/sitePower.ts';
 import { onOriginalFloor, type SiteSpill } from '../core/siteSpill.ts';
 import {
   firearmShotPracticeSkill,
@@ -582,6 +588,7 @@ export interface SessionOptions {
     loseSupport?: (cell: Vec3) => void;
   };
   powerDevices?: readonly PlacedPowerDevice[];
+  powerRegions?: readonly PowerRegion[];
   siteSpills?: readonly SiteSpill[];
   registry: Registry;
   /** The registry's figure rows decoded, every one resolved before the first tick. */
@@ -910,6 +917,7 @@ const createSessionPower = (
     inventory,
     arrived,
     devices: options.powerDevices ?? [],
+    regions: options.powerRegions ?? [],
     clock: sim.clock,
     blockSize: options.scale.blockSize,
     cycle: requireDayCycle(options.registry),
