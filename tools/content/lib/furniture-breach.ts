@@ -1,5 +1,5 @@
-// Strength, not a flag, keeps ladders and scenario goals out of reach. A climbable piece with a load
-// limit still needs damage because its condition decides whether it holds a climber.
+// Ladders and scenario goals default to `kept` only when they have no breach profile of their own.
+// A climbable piece with a load limit needs damage because its condition decides whether it holds a climber.
 export const light = { minimumStrength: 3.5, durability: 60 };
 export const sturdy = { minimumStrength: 9, durability: 300 };
 export const kept = { minimumStrength: 40, durability: 4000 };

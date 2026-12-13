@@ -7,8 +7,10 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize } from 'node:path';
 import { test } from 'node:test';
+import catalogue from '../packages/skelly-assets/models/guns/tables/catalogue.json' with { type: 'json' };
 import { documentText } from '../tools/content/canonical.mjs';
 import { reentry } from '../tools/content/lib/reentry.ts';
+import { ids as severedIds } from '../tools/content/lib/severed-parts.ts';
 import {
   common,
   day,
@@ -146,6 +148,13 @@ const PAINT = {
 const SUPPLY = { ...PAINT, upper: '#7f9c9e' };
 const SHELF = { id: 'shelf', size: [2, 3, 1], shape: [], appearance: { surface: 'painted-metal' } };
 const LADDER = { id: 'ladder', size: [1, 4, 1], climbable: {} };
+const HAMMER = {
+  quality: 'hammering',
+  level: 3,
+  timeSimSeconds: 4,
+  fastestTimeSimSeconds: 2.5,
+  strikeSound: 'lock_hammer',
+};
 const SITE = {
   id: 'yard',
   size: [4, 2, 3],
@@ -165,6 +174,11 @@ const SITE = {
   },
 };
 const ITEMS = { items: [{ id: 'apple' }, { id: 'sample', workInProgress: true }] };
+const cataloguePart = catalogue.parts.find((entry) => 'params' in entry);
+const [severedId] = severedIds;
+if (cataloguePart === undefined || severedId === undefined) {
+  throw new Error('the economy pair needs a loose part and a severed part from the release');
+}
 
 /**
  * For functions with identical calling conventions, a case names the function followed by its arguments.
@@ -214,6 +228,12 @@ const PAIRS = [
           moveSounds: { lift: 'lift', drag: 'drag' },
         },
       ],
+      [
+        { id: 'frame', size: [6, 8, 2], shape: [{ position: [0, 0, 0], size: [1, 8, 1] }] },
+        { id: 'rug', size: [4, 1, 2], solid: false, cover: true },
+        { id: 'target', size: [1, 4, 5], shotTarget: true },
+        { id: 'counter', size: [2, 2, 1], appearance: { kind: 'drawers', surface: 'plastic' } },
+      ],
     ],
     jsonnetCall: () =>
       '[lib.light, lib.sturdy, lib.kept, lib.kindOf(args[0]), lib.materialOf(args[0]), lib.estimatedMassKg(args[0]), lib.breakable(args), lib.breaking({ furniture: args })]',
@@ -245,10 +265,11 @@ const PAIRS = [
     typescript: () => import('../tools/content/lib/door-forcing.ts'),
     cases: [
       [{ quality: 'prying', level: 3, timeSimSeconds: 15, fastestTimeSimSeconds: 7.5 }],
-      [{ quality: 'hammering', level: 3, timeSimSeconds: 4, fastestTimeSimSeconds: 2.5, strikeSound: 'lock_hammer' }],
+      [HAMMER],
+      [HAMMER, { timeSimSeconds: 12, fastestTimeSimSeconds: 7 }],
     ],
-    jsonnetCall: ([method]) => `lib + ${method}`,
-    typescriptCall: (lib, [method]) => lib.forcing(method),
+    jsonnetCall: ([base, overrides]) => `local method = lib + ${base}; method + ${overrides ?? '{}'}`,
+    typescriptCall: (lib, [base, overrides]) => lib.forcing({ ...base, ...overrides }),
   },
   calls('damage-resistance', () => import('../tools/content/lib/damage-resistance.ts'), [
     ['resistance', 0.2, 0.8, 0.8, 0.15, 0.7, 0, 0.2, 0.8, 1],
@@ -336,12 +357,14 @@ const PAIRS = [
         { id: 'morphine' },
         { id: 'riot_helmet' },
         { id: 'optic_hunting_3_9x' },
+        { id: 'bear_trap' },
       ],
     ],
     [
       'itemEconomy',
       [{ id: 'engine_hoist' }, { id: 'test_part', vehicle: {} }, { id: 'test_view', opticView: 'unavailable' }],
     ],
+    ['itemEconomy', [{ id: cataloguePart.id }, { id: severedId }]],
     ['itemPack', ITEMS],
     [
       'pack',
@@ -362,6 +385,7 @@ const PAIRS = [
     cases: [
       ['metal', 'timber', 'steel'],
       ['wood', 'unmapped', 'textile'],
+      ['concrete', 'metal', 'wood'],
     ],
     jsonnetCall: ([surface, block, furniture]) =>
       `[lib.families, lib.takes, lib.on(${surface}), lib.forBlock(${block}), lib.forFurniture(${furniture})]`,
