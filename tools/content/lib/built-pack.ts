@@ -7,7 +7,7 @@ interface Credits {
   readonly licence: string;
 }
 
-/** The part of the asset release a pack's declarations read. */
+/** The part of the asset release a pack's declarations read; each function takes only the fields it reads. */
 export interface Release {
   readonly packs: Readonly<Record<string, { readonly files: readonly string[] } | undefined>>;
   readonly models: readonly {
@@ -23,10 +23,6 @@ export interface Release {
     readonly credits: Credits;
     readonly variants: readonly { readonly path: string }[];
   }[];
-}
-
-/** The part of the asset release that also names a pack's motions. */
-export interface MotionRelease {
   readonly motions: readonly {
     readonly id: string;
     readonly pack: string;
@@ -46,7 +42,7 @@ export interface Source {
   readonly changes: string | null;
 }
 
-const release: Release & MotionRelease = built;
+const release: Release = built;
 
 const references = (value: unknown): string[] => {
   if (typeof value === 'string') {
@@ -72,7 +68,7 @@ const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 export function consumed(
   id: string,
   consumers: readonly unknown[],
-  from: Release = release,
+  from: Pick<Release, 'packs' | 'models' | 'sounds'> = release,
 ): { files: string[]; sources: Source[] } {
   const declared = from.packs[id]?.files ?? [];
   const models = consumers.flatMap((consumer) =>
@@ -125,13 +121,20 @@ export interface Figure {
   readonly mesh: string;
 }
 
-/** One actor figure row per built model of pack `id` that has a body. */
-export function figures(id: string, from: Release = release): Figure[] {
-  return from.models.flatMap((row) =>
-    row.pack === id && row.body !== undefined && row.clips !== undefined
-      ? [{ id: row.id, body: row.body, clips: row.clips, mesh: row.path }]
-      : [],
-  );
+/**
+ * One actor figure row per built model of pack `id` that declares a body and clips. A model with neither is no actor
+ * figure and is skipped; one with only one of them is an authoring error and throws.
+ */
+export function figures(id: string, from: Pick<Release, 'models'> = release): Figure[] {
+  return from.models.flatMap((row) => {
+    if (row.pack !== id || (row.body === undefined && row.clips === undefined)) {
+      return [];
+    }
+    if (row.body === undefined || row.clips === undefined) {
+      throw new Error(`model ${row.id} of ${id} declares only one of body and clips`);
+    }
+    return [{ id: row.id, body: row.body, clips: row.clips, mesh: row.path }];
+  });
 }
 
 /** A released motions entry: its key and the declared files holding the rig and the clips. */
@@ -142,7 +145,7 @@ export interface Motion {
 }
 
 /** The pack's released motions entry `motionsId`. */
-export function motions(id: string, motionsId: string, from: MotionRelease = release): Motion[] {
+export function motions(id: string, motionsId: string, from: Pick<Release, 'motions'> = release): Motion[] {
   return from.motions
     .filter((entry) => entry.pack === id && entry.id === motionsId)
     .map((entry) => ({ id: entry.id, rig: entry.rig, clips: entry.path }));

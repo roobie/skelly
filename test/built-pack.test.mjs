@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { consumed, figures, motions } from '../tools/content/lib/built-pack.ts';
 
+const NAMES_HALF = /half/;
 const ann = { author: 'Ann', licence: 'CC0-1.0' };
 const zoe = { author: 'Zoë', licence: 'CC0-1.0' };
 const annBy = { author: 'Ann', licence: 'CC-BY-4.0' };
@@ -59,22 +60,15 @@ const consumers = [
   { nested: [{ deep: 'models/spare.glb' }] },
 ];
 
-test('consumed keeps only the pack files its consumers name or carry a model sidecar for', () => {
+test('consumed keeps only the pack files its consumers name or carry a model sidecar for, in declared order', () => {
   const { files } = consumed('fixture.a', consumers, release);
-  assert.deepEqual(
-    [...files].sort(),
-    [
-      'models/rifle.glb',
-      'models/rifle.model.json',
-      'models/spare.glb',
-      'sounds/shot/1.ogg',
-      'sounds/shot/2.ogg',
-    ].sort(),
-  );
-  assert.deepEqual(
-    files,
-    release.packs['fixture.a'].files.filter((path) => files.includes(path)),
-  );
+  assert.deepEqual(files, [
+    'models/rifle.glb',
+    'models/rifle.model.json',
+    'models/spare.glb',
+    'sounds/shot/1.ogg',
+    'sounds/shot/2.ogg',
+  ]);
 });
 
 test('consumed declares nothing for a pack without a release entry or without consumers', () => {
@@ -82,15 +76,16 @@ test('consumed declares nothing for a pack without a release entry or without co
   assert.deepEqual(consumed('fixture.a', [], release), { files: [], sources: [] });
 });
 
-test('consumed makes one source per distinct credit, listing only that credit consumed files in order', () => {
+test('consumed makes one source per distinct credit, in credit order, listing only that credit consumed files sorted', () => {
   const { sources } = consumed('fixture.a', consumers, release);
-  const byAuthor = Object.fromEntries(sources.map((source) => [`${source.author}/${source.licence}`, source.files]));
-  assert.deepEqual(byAuthor, {
-    'Ann/CC0-1.0': ['models/spare.glb'],
-    'Ann/CC-BY-4.0': ['sounds/shot/1.ogg', 'sounds/shot/2.ogg'],
-    'Zoë/CC0-1.0': ['models/rifle.glb'],
-  });
-  assert.equal(sources.length, 3);
+  assert.deepEqual(
+    sources.map((source) => [source.author, source.licence, source.files]),
+    [
+      ['Ann', 'CC-BY-4.0', ['sounds/shot/1.ogg', 'sounds/shot/2.ogg']],
+      ['Ann', 'CC0-1.0', ['models/spare.glb']],
+      ['Zoë', 'CC0-1.0', ['models/rifle.glb']],
+    ],
+  );
 });
 
 test('consumed gives the same output however its consumers and the release rows are ordered', () => {
@@ -110,6 +105,16 @@ test('figures lists only the pack models that have a body, by key and declared f
     { id: 'rifle', body: 'actors/rifle.body.json', clips: 'actors/rifle.clips.json', mesh: 'models/rifle.glb' },
   ]);
   assert.deepEqual(figures('fixture.none', release), []);
+});
+
+test('figures throws naming a model that declares a body without clips or clips without a body', () => {
+  /** @param {{ body?: string, clips?: string }} fields */
+  const partial = (fields) => ({
+    models: [{ id: 'half', pack: 'fixture.a', path: 'models/half.glb', credits: ann, ...fields }],
+  });
+  assert.throws(() => figures('fixture.a', partial({ body: 'actors/half.body.json' })), NAMES_HALF);
+  assert.throws(() => figures('fixture.a', partial({ clips: 'actors/half.clips.json' })), NAMES_HALF);
+  assert.deepEqual(figures('fixture.a', partial({})), []);
 });
 
 test('motions lists only the named entry of the named pack, by key and declared files', () => {
