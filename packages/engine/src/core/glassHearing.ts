@@ -6,18 +6,18 @@ export interface GlassOrigin {
   pos: Vec3;
   emitter: EntityId | null;
   group: string | null;
-  quietUntil: number;
+  quietUntilSimSeconds: number;
 }
 export interface GlassPulse extends GlassOrigin, VocalNoise {}
 export interface GlassMemory {
   cursor: number;
-  places: { pos: Vec3; quietUntil: number }[];
+  places: { pos: Vec3; quietUntilSimSeconds: number }[];
   interest: GlassOrigin | null;
 }
 export const emptyGlassMemory = (): GlassMemory => ({ cursor: 0, places: [], interest: null });
 export const copyGlassMemory = (memory: GlassMemory): GlassMemory => structuredClone(memory);
-const validPlace = ({ pos, quietUntil }: Pick<GlassOrigin, 'pos' | 'quietUntil'>) =>
-  Array.isArray(pos) && pos.length === 3 && pos.every(Number.isFinite) && Number.isFinite(quietUntil);
+const validPlace = ({ pos, quietUntilSimSeconds }: Pick<GlassOrigin, 'pos' | 'quietUntilSimSeconds'>) =>
+  Array.isArray(pos) && pos.length === 3 && pos.every(Number.isFinite) && Number.isFinite(quietUntilSimSeconds);
 export const validGlassOrigin = (origin: GlassOrigin) =>
   validPlace(origin) &&
   (origin.emitter === null || (Number.isSafeInteger(origin.emitter) && origin.emitter >= 0)) &&
@@ -29,28 +29,33 @@ export const validGlassMemory = (memory: GlassMemory) =>
   memory.places.every(validPlace) &&
   (memory.interest === null || validGlassOrigin(memory.interest));
 
-export const suppressGlass = (memory: GlassMemory, origin: GlassOrigin, time: number): boolean => {
+export const suppressGlass = (memory: GlassMemory, origin: GlassOrigin, nowSimSeconds: number): boolean => {
   if (origin.emitter === null) {
     return false;
   }
   const [x, y, z] = origin.pos;
   const place = memory.places.find(
-    ({ pos, quietUntil }) =>
-      quietUntil > time && pos[1] === y && Math.abs(x - pos[0]) <= 1 && Math.abs(z - pos[2]) <= 1,
+    ({ pos, quietUntilSimSeconds }) =>
+      quietUntilSimSeconds > nowSimSeconds && pos[1] === y && Math.abs(x - pos[0]) <= 1 && Math.abs(z - pos[2]) <= 1,
   );
   if (!place) {
     return false;
   }
-  place.quietUntil = Math.max(place.quietUntil, origin.quietUntil);
+  place.quietUntilSimSeconds = Math.max(place.quietUntilSimSeconds, origin.quietUntilSimSeconds);
   return true;
 };
 
 export const acceptGlass = (memory: GlassMemory, origin: GlassOrigin | undefined): void => {
   memory.interest = origin
-    ? { emitter: origin.emitter, group: origin.group, pos: [...origin.pos], quietUntil: origin.quietUntil }
+    ? {
+        emitter: origin.emitter,
+        group: origin.group,
+        pos: [...origin.pos],
+        quietUntilSimSeconds: origin.quietUntilSimSeconds,
+      }
     : null;
   if (origin && origin.emitter !== null) {
-    memory.places.push({ pos: [...origin.pos], quietUntil: origin.quietUntil });
+    memory.places.push({ pos: [...origin.pos], quietUntilSimSeconds: origin.quietUntilSimSeconds });
   }
 };
 
@@ -58,23 +63,23 @@ export const acceptGlass = (memory: GlassMemory, origin: GlassOrigin | undefined
 export const heardGlass = (
   memory: GlassMemory,
   pulses: readonly GlassPulse[] | undefined,
-  { time, listener }: { time: number; listener: EntityId | string },
+  { nowSimSeconds, listener }: { nowSimSeconds: number; listener: EntityId | string },
   hears: (source: SoundSource) => SoundHearing | undefined,
 ) => {
   const candidates: { source: GlassPulse; hearing: SoundHearing }[] = [];
   if (memory.places.length > 0) {
-    memory.places = memory.places.filter((place) => place.quietUntil > time);
+    memory.places = memory.places.filter((place) => place.quietUntilSimSeconds > nowSimSeconds);
   }
   for (const source of pulses ?? []) {
     if (source.id <= memory.cursor) {
       continue;
     }
     memory.cursor = source.id;
-    if (time > source.expiresAt || source.emitter === listener || source.group === listener) {
+    if (nowSimSeconds > source.expiresAt || source.emitter === listener || source.group === listener) {
       continue;
     }
     const hearing = hears(source);
-    if (hearing && !suppressGlass(memory, source, time)) {
+    if (hearing && !suppressGlass(memory, source, nowSimSeconds)) {
       candidates.push({ source, hearing });
     }
   }

@@ -1273,6 +1273,14 @@ export const createSession = (options: SessionOptions) => {
     airbornePeakY: restoredAirbornePeakY,
   } = restoreSessionAudio(restored, soundPicker);
 
+  const makeNoise = (position: Vec3, radiusMetres: number, nowSimSeconds: number): VocalNoise => {
+    playerAudio.vocalNoiseId += 1;
+    const expiresAt = nowSimSeconds + senseTuning.vocalNoiseLifetimeSimSeconds;
+    return { id: playerAudio.vocalNoiseId, pos: [...position], radiusMetres, expiresAt };
+  };
+  const emitNoise = (event: SoundId, time: number, { id, pos, radiusMetres, expiresAt }: VocalNoise): void => {
+    sim.events.emit({ kind: 'noise', event, position: [...pos], time, id, radiusMetres, expiresAt });
+  };
   const admitSound = (
     event: SoundId,
     position: Vec3,
@@ -1315,32 +1323,13 @@ export const createSession = (options: SessionOptions) => {
       listenerRelative,
     });
     // Commit gameplay before calling the output adapter, regardless of device/assets/volume.
-    let noiseId: number | undefined;
-    if (emittedAsNoise) {
-      playerAudio.vocalNoiseId += 1;
-      noiseId = playerAudio.vocalNoiseId;
-    }
-    const noisePosition = [...position] as Vec3;
-    const expiresAt = time + senseTuning.vocalNoiseLifetimeSimSeconds;
-    if (emittedAsNoise) {
-      playerAudio.vocalNoise = {
-        id: noiseId!,
-        pos: noisePosition,
-        radiusMetres: emittedNoiseRadius,
-        expiresAt,
-      };
+    const noise = emittedAsNoise ? makeNoise(position, emittedNoiseRadius, time) : undefined;
+    if (noise) {
+      playerAudio.vocalNoise = noise;
     }
     sim.events.emit({ kind: 'sound', ...sound });
-    if (emittedAsNoise) {
-      sim.events.emit({
-        kind: 'noise',
-        event,
-        position: noisePosition,
-        time,
-        id: noiseId!,
-        radiusMetres: emittedNoiseRadius,
-        expiresAt,
-      });
+    if (noise) {
+      emitNoise(event, time, noise);
     }
     audio.play(sound);
     return true;
@@ -2316,26 +2305,14 @@ export const createSession = (options: SessionOptions) => {
       entry: playerAudio.vocalNoiseId + 1,
       actor,
       crunch: (position) => {
-        playerAudio.vocalNoiseId += 1;
         const pulse: GlassPulse = {
-          id: playerAudio.vocalNoiseId,
-          pos: [...position],
+          ...makeNoise(position, registry.sounds.get(crunch)!.noise.radiusMetres, sim.time),
           emitter: actor ?? null,
           group: actor === undefined ? null : (actorSystem.store.get(actor)?.agent?.hordeId ?? null),
-          expiresAt: sim.time + senseTuning.vocalNoiseLifetimeSimSeconds,
-          quietUntil: sim.time + bodyTuning.sharpGround.quietSimSeconds,
-          radiusMetres: registry.sounds.get(crunch)!.noise.radiusMetres,
+          quietUntilSimSeconds: sim.time + bodyTuning.sharpGround.quietSimSeconds,
         };
         playerAudio.glassPulses.push(pulse);
-        sim.events.emit({
-          kind: 'noise',
-          event: crunch,
-          position: [...position],
-          time: sim.time,
-          id: pulse.id,
-          radiusMetres: pulse.radiusMetres,
-          expiresAt: pulse.expiresAt,
-        });
+        emitNoise(crunch, sim.time, pulse);
         admitSound(crunch, position, sim.time, {
           player: false,
           glassPulse: pulse,

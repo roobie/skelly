@@ -220,7 +220,7 @@ export const hearPulses = (
   const hearing = voice && voice.expiresAt >= input.time ? hears(voice) : undefined;
   let best: { source: VocalNoise; hearing: SoundHearing; glass: GlassPulse | undefined } | undefined =
     voice && hearing ? { source: voice, hearing, glass: undefined } : undefined;
-  for (const candidate of heardGlass(memory, pulses, { time: input.time, listener }, hears)) {
+  for (const candidate of heardGlass(memory, pulses, { nowSimSeconds: input.time, listener }, hears)) {
     if (!best || surerHearing(candidate.hearing, best.hearing) < 0) {
       best = { ...candidate, glass: candidate.source };
     }

@@ -3840,7 +3840,7 @@ describe('background actor tier', () => {
           pos: [178, 1, 0],
           radiusMetres: 9,
           expiresAt: time + 0.5,
-          quietUntil: time + 2,
+          quietUntilSimSeconds: time + 2,
           group: null,
           emitter: 1000,
         },
@@ -3873,7 +3873,7 @@ describe('background actor tier', () => {
           pos: [208 + ((time * 2) % 2), 1, 0],
           radiusMetres: 30,
           expiresAt: time + 0.5,
-          quietUntil: time + 2,
+          quietUntilSimSeconds: time + 2,
         },
       ];
       system.tickBackground(0.5, time);
@@ -3918,7 +3918,7 @@ describe('background actor tier', () => {
     const direct = system.add(type, [202, 1, 0]);
     const relay = system.add(type, [215, 1, 0]);
     source.glassPulses = [
-      { id: 1, emitter, group: null, pos: [200, 1, 0], radiusMetres: 2, expiresAt: 1, quietUntil: 5 },
+      { id: 1, emitter, group: null, pos: [200, 1, 0], radiusMetres: 2, expiresAt: 1, quietUntilSimSeconds: 5 },
     ];
     system.tickBackground(0.5, 0.5);
     expect(system.store.get(direct)!.agent!.investigationTier).toBe('near');
@@ -3942,7 +3942,7 @@ describe('background actor tier', () => {
           pos: [212 + (step % 2), 1, 0],
           radiusMetres: 35,
           expiresAt: time + 0.5,
-          quietUntil: time + 2,
+          quietUntilSimSeconds: time + 2,
         },
       ];
       system.tickBackground(0.5, time);

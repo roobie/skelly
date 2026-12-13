@@ -455,7 +455,7 @@ export class AgentHorde {
     for (const candidate of heardGlass(
       horde.glass,
       player.glassPulses,
-      { time: nowSimSeconds, listener: horde.id },
+      { nowSimSeconds, listener: horde.id },
       (source) => this.hears(def, from, source),
     )) {
       candidates.push({ ...candidate, key: GLASS_SOURCE + candidate.source.id, glass: candidate.source });

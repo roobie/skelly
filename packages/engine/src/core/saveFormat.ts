@@ -797,7 +797,8 @@ const longAction = obj({
   ),
   wakeGameHour: opt(num({ integer: true, safe: true, min: 0, max: 23 })),
 });
-const vocalNoise = obj({ id: positiveInt, pos: vec3, radiusMetres: positive, expiresAt: finite });
+const noiseFields = { id: positiveInt, radiusMetres: positive, expiresAt: finite };
+const vocalNoise = obj({ pos: vec3, ...noiseFields });
 const soundPicker = obj({
   events: arr(
     obj({
@@ -808,11 +809,11 @@ const soundPicker = obj({
     }),
   ),
 });
-const glassPlace = { pos: vec3, quietUntil: finite };
+const glassPlace = { pos: vec3, quietUntilSimSeconds: finite };
 const glassOrigin = { ...glassPlace, emitter: nullable(nonNegativeInt), group: nullable(str({ nonEmpty: true })) };
 const glassMemory = obj({ cursor: nonNegativeInt, places: arr(obj(glassPlace)), interest: nullable(obj(glassOrigin)) });
 const playerAudio = obj({
-  glassPulses: arr(obj({ ...glassOrigin, id: positiveInt, radiusMetres: positive, expiresAt: finite })),
+  glassPulses: arr(obj({ ...glassOrigin, ...noiseFields })),
   vocalNoiseId: nonNegativeInt,
   vocalNoise: nullable(vocalNoise),
   footstepClock: obj({
