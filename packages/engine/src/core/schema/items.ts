@@ -184,6 +184,7 @@ const WearableSchema = pipe(
     encumbrance: pipe(NonNegative, maxValue(100, 'must be 0 to 100')),
     warmth: optional(pipe(NonNegative, maxValue(100, 'must be 0 to 100'))),
     wearPerDamage: optional(NonNegative),
+    sharpGroundProtection: optional(Fraction),
     protects: optional(record(Id, pipe(NonNegative, maxValue(1)))),
     /** Damage kinds that neither reach the wearer through it nor wear it (`packages/deadvox/DESIGN.md`, "Worn coverage"). */
     imperviousTo: optional(

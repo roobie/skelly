@@ -3722,6 +3722,31 @@ describe('background actor tier', () => {
     }
   });
 
+  it('a silent background crawler still contacts ground and takes creature-resistant damage on one live leg', () => {
+    const target = {
+      ...player([0, 1, 0]),
+      vocalNoise: { id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 300, expiresAt: 60 },
+    };
+    const contacts: Vec3[] = [];
+    const system = new ActorSystem({
+      ...senses(() => target),
+      isLoaded: () => true,
+      onGroundEntry: (cell) => contacts.push(cell),
+    });
+    const id = system.add(
+      { ...CRAWLER, footstepSound: undefined, damageResistance: { cut: { leftLeg: 0.5, rightLeg: 0.5 } } },
+      [200, 1, 0],
+    );
+    const actor = system.store.get(id)!;
+    for (let step = 1; step <= 5; step++) {
+      system.tickBackground(0.5, step * 0.5);
+    }
+    expect(contacts.length).toBeGreaterThan(0);
+    const { leftLeg, rightLeg } = actor.regions;
+    system.cutFoot(id, 2, 'cut', 0);
+    expect([leftLeg! - actor.regions.leftLeg!, rightLeg! - actor.regions.rightLeg!].sort()).toEqual([0, 1]);
+  });
+
   it('takes reduced-rate beeline steps toward a heard shot without crossing a wall', () => {
     const wall: SolidAt = (x, y) => y === 0 || (x === 100 && y > 0 && y < 5);
     const noise = { id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 300, expiresAt: 60 };

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { sharpGroundContact } from '@skelly/engine/internal/core/sharpGround.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit, wearOnPlayerHit } from '@skelly/engine/internal/core/wear.ts';
 import { Inventory } from '@skelly/engine/inventory';
@@ -46,6 +47,28 @@ const hitBuild = buildRegistry([
       items: [
         armour,
         {
+          id: 'test_shards',
+          name: 'Test shards',
+          category: 'material',
+          weight: 1,
+          size: [1, 1],
+          groundHazard: 'sharp',
+        },
+        {
+          id: 'test_legs',
+          name: 'Test trousers',
+          category: 'clothing',
+          weight: 1,
+          size: [1, 1],
+          wearable: {
+            slot: 'legs',
+            encumbrance: 0,
+            wearPerDamage: 0.1,
+            protects: { cut: 0.9 },
+            imperviousTo: ['acid'],
+          },
+        },
+        {
           id: 'test_cap',
           name: 'Test cap',
           category: 'clothing',
@@ -59,7 +82,13 @@ const hitBuild = buildRegistry([
           category: 'clothing',
           weight: 100,
           size: [1, 1],
-          wearable: { slot: 'feet', encumbrance: 0, wearPerDamage: 0.1, imperviousTo: ['acid'] },
+          wearable: {
+            slot: 'feet',
+            encumbrance: 0,
+            wearPerDamage: 0.1,
+            sharpGroundProtection: 1,
+            imperviousTo: ['acid'],
+          },
         },
         {
           id: 'test_gloves',
@@ -91,6 +120,42 @@ const wearing = (...types: string[]) => {
   });
   return { inventory, items };
 };
+
+it('sharp contact meets only a serviceable sole, never trouser protection, immunity or wear', () => {
+  const {
+    inventory,
+    items: [trousers],
+  } = wearing('test_legs');
+  const hooks = playerWearHooks(inventory, BODY_TUNING_FIXTURE);
+  expect(hooks.protectionShare('leftLeg', 'cut', 'sole')).toBe(0);
+  expect(hooks.impervious('leftLeg', 'acid', 'sole')).toBe(false);
+  hooks.onImpact(1, 'leftLeg', 'cut', 'sole');
+  expect(trousers!.condition).toBe(1);
+  const cell: [number, number, number] = [0, 0, 0];
+  expect(inventory.add(inventory.create('test_shards'), { kind: 'pile', pos: cell })).toBe(true);
+  let crunches = 0;
+  const cross = () =>
+    sharpGroundContact({
+      inventory,
+      cell,
+      seed: 1,
+      time: 2,
+      actor: undefined,
+      tuning: BODY_TUNING_FIXTURE,
+      crunch: () => {
+        crunches += 1;
+      },
+    });
+  expect(cross()).toBeDefined();
+  const boots = inventory.create('test_boots');
+  expect(inventory.add(boots, { kind: 'worn' })).toBe(true);
+  expect(cross()).toBeUndefined();
+  hooks.onImpact(1, 'leftLeg', 'cut', 'sole');
+  expect(boots.condition).toBeLessThan(1);
+  inventory.changeCondition(boots.uid, -1);
+  expect(cross()).toBeDefined();
+  expect(crunches).toBe(3);
+});
 
 const puddle = {
   id: 'puddle',

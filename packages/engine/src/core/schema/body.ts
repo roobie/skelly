@@ -206,6 +206,7 @@ export const BodyTuningSchema = pipe(
         simSeconds: PositiveSimSeconds,
       }),
     ),
+    sharpGround: strictObject({ chance: Fraction, damage: Positive, kind: Id, cause: Name, crunch: Id }),
     landing: strictObject({
       safeSpeedMetresPerSimSecond: SimRate,
       damagePerSquaredSpeed: Positive,

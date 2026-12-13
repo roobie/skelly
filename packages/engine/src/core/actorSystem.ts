@@ -111,6 +111,7 @@ import {
   type ClearCells,
   CONTACT_SKIN,
   copyOverlapsTerrain,
+  observeGroundEntries,
   type PhysicsParams,
   type ShapeOf,
   separateBodies,
@@ -404,6 +405,7 @@ export interface ActorSystemOptions {
   onCastShotEnd?: (end: CastShotEnd) => void;
   /** Called for actual ground-travel footfalls of the nearest three moving actors. */
   onFootstep?: (position: Vec3, id: EntityId, body: Actor) => void;
+  onGroundEntry?: (cell: Vec3, id?: EntityId) => void;
   /** Presentation only: a hit that did damage, melee or pellet, after its damage is applied. Gore draws from
    * it; the system reads nothing back. */
   onWound?: (id: EntityId, actor: Actor, hit: HitImpulse, damage: number) => void;
@@ -736,6 +738,20 @@ export class ActorSystem {
     this.volleys.push(...requests.map((request) => castVolley(request, delaySimSeconds)));
   }
   private readonly tickScratch = createActorTickScratch();
+  private readonly groundEntries: { cell: Vec3; id: EntityId | undefined }[] = [];
+
+  private collectEntry(id?: EntityId) {
+    return this.options.onGroundEntry ? (cell: Vec3) => this.groundEntries.push({ cell, id }) : undefined;
+  }
+
+  private resolveGroundEntries(): void {
+    for (const { cell, id } of this.groundEntries) {
+      if (id === undefined || this.store.get(id)) {
+        this.options.onGroundEntry?.(cell, id);
+      }
+    }
+    this.groundEntries.length = 0;
+  }
   private frozen = false;
   private readonly solidBricks: SolidBricks;
   /** Per body: its fused mass's shape and the last facing it turned to without meeting terrain; null otherwise. */
@@ -1482,7 +1498,7 @@ export class ActorSystem {
       this.syncObstructionChanges();
     }
     const { blockSize, isSolid } = this.options;
-    const physics = { ...this.options.physics, obstacles: playerObstacles(player), shapeOf: this.shapeOf };
+    const basePhysics = { ...this.options.physics, obstacles: playerObstacles(player), shapeOf: this.shapeOf };
     const scratch = this.tickScratch;
     scratch.dt = dt;
     scratch.time = time;
@@ -1530,6 +1546,7 @@ export class ActorSystem {
       scratch.actor = actor;
       scratch.pos = actor.body.pos;
       scratch.type = actor.type;
+      const physics = { ...basePhysics, onGroundEntry: this.collectEntry(id) };
       if (!actor.agent) {
         stepBody(actor.body, dt, isSolid, physics);
         continue;
@@ -1561,6 +1578,7 @@ export class ActorSystem {
       actor.gaitPhase += this.gaitPhaseGain(actor, travelled);
       this.agent.finishBackgroundStroll(actor);
     }
+    this.resolveGroundEntries();
   }
 
   private tickIncapacitated(actor: Actor, dt: number): void {
@@ -1761,6 +1779,7 @@ export class ActorSystem {
       const obstacles = playerObstacles(player);
       stepBody(actor.body, dt, isSolid, {
         ...this.options.physics,
+        onGroundEntry: this.collectEntry(scratch.id),
         stepHeight: this.options.physics.stepHeight + CONTACT_SKIN * 2,
         obstacles,
         shapeOf: this.shapeOf,
@@ -2158,6 +2177,7 @@ export class ActorSystem {
       if (!actor.agent) {
         stepBody(actor.body, dt, isSolid, {
           ...this.options.physics,
+          onGroundEntry: this.collectEntry(id),
           obstacles: playerObstacles(player),
           shapeOf: this.shapeOf,
         });
@@ -2179,8 +2199,22 @@ export class ActorSystem {
       this.resolveActorAttack();
       this.finishActorTick();
     }
+    const observers = this.options.onGroundEntry
+      ? entries.map(([id, actor]) =>
+          observeGroundEntries(actor.body, isSolid, { ...this.options.physics, onGroundEntry: this.collectEntry(id) }),
+        )
+      : [];
+    if (player.body && !player.seated && this.options.onGroundEntry) {
+      observers.push(
+        observeGroundEntries(player.body, isSolid, { ...this.options.physics, onGroundEntry: this.collectEntry() }),
+      );
+    }
     this.separateActorBodies(entries, dt, player);
+    for (const observe of observers) {
+      observe?.();
+    }
     this.emitFootsteps(entries, groundedAtTickStart, player, blockSize);
+    this.resolveGroundEntries();
   }
 
   private tickAcidPuddles(dt: number, player: PlayerSense): void {
@@ -2938,19 +2972,39 @@ export class ActorSystem {
     }
   }
 
+  private liveLegs(actor: Actor): ActorHitRegion[] {
+    return (Object.keys(actor.regions) as ActorHitRegion[]).filter(
+      (region) => ['leftLeg', 'rightLeg'].includes(actorRegionClass(region)) && actor.regions[region]! > 0,
+    );
+  }
+
   /** Takes health from an actor's legs not yet destroyed, shared between them, as a hit there would. */
   injureLegs(id: EntityId, damage: number): void {
     const actor = this.store.get(id);
     if (!actor || damage <= 0) {
       return;
     }
-    const legs = (Object.keys(actor.regions) as ActorHitRegion[]).filter(
-      (region) => ['leftLeg', 'rightLeg'].includes(actorRegionClass(region)) && actor.regions[region]! > 0,
-    );
+    const legs = this.liveLegs(actor);
     for (const region of legs) {
       if (this.store.get(id) === actor) {
         this.resolveRegionDamage(id, actor, region, this.damageRegion(actor, region, damage / legs.length));
       }
+    }
+  }
+
+  cutFoot(id: EntityId, amount: number, kind: DamageKind, roll: number): void {
+    const actor = this.store.get(id);
+    if (!actor) {
+      return;
+    }
+    const legs = this.liveLegs(actor);
+    const region = legs[Math.floor(roll * legs.length)];
+    if (!region) {
+      return;
+    }
+    const damage = damageToActor(actor.type, amount, kind, actorRegionClass(region) as BodyRegion);
+    if (damage > 0) {
+      this.resolveRegionDamage(id, actor, region, this.damageRegion(actor, region, damage));
     }
   }
 

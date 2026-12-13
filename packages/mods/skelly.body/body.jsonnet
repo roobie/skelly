@@ -46,7 +46,8 @@ local responses(blunt, cut, pierce, acid) = {
       leftLeg: ['legs', 'feet'],
       rightLeg: ['legs', 'feet'],
     },
-    touchFirst: { ground: 'feet', hand: 'hands' },
+    touchFirst: { ground: 'feet', hand: 'hands', sole: 'feet' },
+    sharpGround: { chance: 0.6, damage: 6, kind: 'cut', cause: 'broken glass', crunch: 'glass_crunch' },
     exposureRefusal: "You're burning",
     linger: { acid: { simSeconds: 5 } },
     landing: {

@@ -181,6 +181,7 @@ import type { ActorBody } from '../core/schema/actors.ts';
 import type { BlowSounds } from '../core/schema/blowSounds.ts';
 import type { EventRuleDef } from '../core/schema.ts';
 import { severedItem } from '../core/severedItem.ts';
+import { sharpGroundContact } from '../core/sharpGround.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
 import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
@@ -2292,6 +2293,29 @@ export const createSession = (options: SessionOptions) => {
     }
     return 'discarded';
   };
+  const enterGround = (cell: Vec3, actor?: EntityId): void => {
+    if (!actorReady(cell[0], cell[2]) || (actor === undefined && sim.dead)) {
+      return;
+    }
+    const { damage, kind, cause, crunch } = bodyTuning.sharpGround;
+    const roll = sharpGroundContact({
+      inventory,
+      tuning: bodyTuning,
+      cell,
+      seed: sim.seed,
+      time: sim.time,
+      actor,
+      crunch: (position) => playWorldSound(crunch, position, sim.time, { listenerRelative: actor === undefined }),
+    });
+    if (roll === undefined) {
+      return;
+    }
+    if (actor === undefined) {
+      sim.hit(damage, cause, roll < 0.5 ? 'leftLeg' : 'rightLeg', { kind, touch: 'sole' });
+    } else {
+      actorSystem.cutFoot(actor, damage, kind, roll);
+    }
+  };
   const actorSystem = new ActorSystem({
     attributes: registry.attributes,
     inventory,
@@ -2393,6 +2417,7 @@ export const createSession = (options: SessionOptions) => {
           : {},
       );
     },
+    onGroundEntry: enterGround,
     onFootstep: (position, id, actor) => {
       const family = actor.type.footstepSound;
       if (family === undefined) {
@@ -3020,6 +3045,11 @@ export const createSession = (options: SessionOptions) => {
     return torn ? undefined : held;
   };
 
+  const resolvePlayerContacts = (contacts: Vec3[]): void => {
+    for (const cell of contacts) {
+      enterGround(cell);
+    }
+  };
   const advancePlayerBody = (dt: number, time: number, pacedIntent: MoveIntent): void => {
     const wasGrounded = body.onGround;
     const previousPosition: Vec3 = [...body.pos];
@@ -3051,14 +3081,17 @@ export const createSession = (options: SessionOptions) => {
         dt,
         strafing: steered.right !== 0,
       });
+    const contacts: Vec3[] = [];
     const landingSpeed = stepBody(body, dt, physicalSolid, {
       ...physics,
+      onGroundEntry: (cell) => contacts.push(cell),
       // Only a climb up steps up a ledge: one down would step back onto the roof edge it is leaving.
       ...(climbing ? { gravity: 0, braced: body.vel[1] >= 0 } : {}),
       obstacles: standingActorBodies(),
       shapeOf: actorSystem.shapeOf,
     });
     sim.land(landingSpeed * s);
+    resolvePlayerContacts(contacts);
     observeScenarioMovement(scenarioRun, {
       before: previousPosition,
       after: body.pos,

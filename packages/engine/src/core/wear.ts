@@ -13,7 +13,15 @@ const wornItemMet = (
   const slots = tuning.coverage[region];
   const first = touch && tuning.touchFirst[touch];
   const touched = first && slots.includes(first) ? inventory.worn[first] : undefined;
+  if (touch === 'sole') {
+    return touched && touched.condition > 0 ? touched : undefined;
+  }
   return touched ?? slots.map((slot) => inventory.worn[slot]).find((item) => item !== undefined);
+};
+
+export const sharpGroundProtection = (inventory: Inventory, tuning: BodyTuningDef): number => {
+  const item = wornItemMet(inventory, tuning, 'leftLeg', 'sole');
+  return item ? (defOf(inventory.registry, item.type).wearable?.sharpGroundProtection ?? 0) : 0;
 };
 
 const imperviousTo = (inventory: Inventory, item: Item | undefined, kind: DamageKind): boolean =>
