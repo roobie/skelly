@@ -400,6 +400,7 @@ const moveAgainstSolids = (body: Body, axis: Axis, delta: number, collision: Col
 
 /** What a horizontal move needs besides the axis and distance. */
 interface MoveContext extends CollisionContext {
+  observe?: (() => void) | undefined;
   body: Body;
   stepHeight: number;
   grounded: boolean;
@@ -521,6 +522,9 @@ const walkSubstep = (ctx: MoveContext, shape: BodyShape | undefined, dx: number,
   const { body } = ctx;
   const from = [body.pos[0], body.pos[2]] as const;
   moveHorizontal(ctx, 0, dx);
+  if (dx !== 0 && dz !== 0) {
+    ctx.observe?.();
+  }
   moveHorizontal(ctx, 2, dz);
   if (body.onGround) {
     body.onGround = groundProbe(body, shape, ctx) || followsSlopeDown(body, from, ctx);
@@ -591,6 +595,7 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
       body,
       isSolid,
       stepHeight: params.stepHeight,
+      observe,
       grounded: params.braced === true || wasGrounded || body.onGround,
       bodies: obstacles,
       shapeOf,
@@ -625,6 +630,7 @@ export const stepBodyHorizontal = (
       isSolid,
       stepHeight: params.stepHeight,
       grounded: body.onGround,
+      observe,
       bodies: params.obstacles ?? [],
       shapeOf,
       terrainShapeOf,
@@ -697,6 +703,7 @@ const separateOnOtherAxis = ({
 };
 
 interface PairContext extends CollisionContext {
+  afterPush?: ((body: Body) => void) | undefined;
   /** Whether the pair overlaps by its shapes or only by its boxes; pushes always clip by shape. */
   meetShapes: boolean;
 }
@@ -721,6 +728,8 @@ const separatePair = (first: Body, second: Body, maxPushBlocks: number, collisio
   const direction = component === 0 ? 1 : Math.sign(component);
   const push = Math.min(overlap / 2, maxPushBlocks);
   const [firstMoved, secondMoved] = pushPairAlongAxis({ first, second, axis, direction, push, collision });
+  collision.afterPush?.(first);
+  collision.afterPush?.(second);
   if (firstMoved < push - CONTACT_SKIN || secondMoved < push - CONTACT_SKIN) {
     separateOnOtherAxis({
       first,
@@ -733,10 +742,13 @@ const separatePair = (first: Body, second: Body, maxPushBlocks: number, collisio
       maxPushBlocks,
       collision,
     });
+    collision.afterPush?.(first);
+    collision.afterPush?.(second);
   }
 };
 
 interface Separation {
+  afterPush?: ((body: Body) => void) | undefined;
   dt: number;
   isSolid: SolidAt;
   blockSize: number;
@@ -760,6 +772,7 @@ export const separateBodyPair = ({
   obstacles = [],
   shapeOf,
   terrainShapeOf,
+  afterPush,
 }: Separation & { first: Body; second: Body }): void => {
   separatePair(first, second, dt / blockSize, {
     isSolid,
@@ -767,6 +780,7 @@ export const separateBodyPair = ({
     shapeOf,
     terrainShapeOf,
     meetShapes: true,
+    afterPush,
   });
 };
 
@@ -779,6 +793,7 @@ export const separateBodies = ({
   obstacles = [],
   shapeOf,
   terrainShapeOf,
+  afterPush,
 }: Separation & { bodies: readonly Body[] }): void => {
   const clear: ClearCells = new Map();
   const collision: PairContext = {
@@ -787,6 +802,7 @@ export const separateBodies = ({
     shapeOf,
     terrainShapeOf,
     meetShapes: false,
+    afterPush,
     clear,
   };
   for (let i = 0; i < bodies.length; i++) {
