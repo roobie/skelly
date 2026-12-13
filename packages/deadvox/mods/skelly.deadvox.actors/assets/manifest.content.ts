@@ -1,5 +1,5 @@
 import { consumed } from '../../../../../tools/content/lib/built-pack.ts';
-import figuresActors from '../figures-actors.json' with { type: 'json' };
+import figuresActors from '../figures-actors.content.ts';
 
 const release = consumed('skelly.deadvox.actors', [figuresActors]);
 

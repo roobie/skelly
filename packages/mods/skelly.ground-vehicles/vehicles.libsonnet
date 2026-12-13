@@ -121,6 +121,7 @@ local siteName(id) =
     engines: {
       petrolSmall: engine(1.2, 4, petrol),
       petrolFour: engine(2, 4, petrol),
+      petrolSix: engine(3, 6, petrol),
       petrolV8: engine(5.7, 8, petrol, crossPlane + { inertiaRealSeconds: 0.18 }),
       dieselSix: engine(7, 6, diesel, {
         whines: [{ kind: 'gear', gain: { off: 0.01, full: 0.03 }, order: 14 }],
@@ -257,6 +258,8 @@ local siteName(id) =
       machine: 'Machine bay',
       cone: 'Cone bay',
       'wheel-205r16': 'Wheel mount',
+      'wheel-cab-over-field-car': 'Wheel mount',
+      'jerry-can': 'Can bracket',
     },
   },
   stowageContainer(model):: {
@@ -271,10 +274,11 @@ local siteName(id) =
   },
   // A finish repaints only the materials a model marks paintable, so every site takes it and the models decide. A
   // spinning site turns about its axle, the model's x axis through its place, as the vehicle travels. `stowed` is the
-  // load-out by site stem, slot id to item. `drives` is where a site stem takes its drive from, `{ from: stem, output }`
-  // (or the id of one site of a numbered row), resolved like a support so a wheel's axle is its own side's and row's.
+  // load-out by site stem, slot id to item, and `stowedFill` how full each stowed vessel comes, by the same keys.
+  // `drives` is where a site stem takes its drive from, `{ from: stem, output }` (or the id of one site of a numbered
+  // row), resolved like a support so a wheel's axle is its own side's and row's.
   // `parts` fits another part than the release names at a site id, as a build whose gearbox also divides the drive.
-  releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={})::
+  releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={}, stowedFill={})::
     local ids = std.set([site.id for site in sites]);
     [
       local name = siteName(site.id);
@@ -293,6 +297,7 @@ local siteName(id) =
       + (if std.objectHas(parts, site.id) then { part: parts[site.id] } else {})
       + (if std.member(spins, name.stem) then { spin: true } else {})
       + (if std.objectHas(stowed, name.stem) then { stowed: stowed[name.stem] } else {})
+      + (if std.objectHas(stowedFill, name.stem) then { stowedFill: stowedFill[name.stem] } else {})
       + (if std.objectHas(drives, driveKey) then { drive: drives[driveKey] { from: own(drives[driveKey].from)[0] } } else {})
       for site in sites
     ],

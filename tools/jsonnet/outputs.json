@@ -9,7 +9,7 @@
       "output": "packages/deadvox/mods/skelly.bestiary/enemies-bestiary.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.bestiary/figures-bestiary.jsonnet",
+      "source": "packages/deadvox/mods/skelly.bestiary/figures-bestiary.content.ts",
       "output": "packages/deadvox/mods/skelly.bestiary/figures-bestiary.json"
     },
     {
@@ -41,7 +41,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.actors/enemy-strikes.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.actors/figures-actors.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.actors/figures-actors.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.actors/figures-actors.json"
     },
     {
@@ -851,6 +851,10 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/wood-lot.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/wood-lot.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.hunting-cabins/hunting-cabins.jsonnet",
@@ -2457,7 +2461,7 @@
       "output": "packages/mods/skelly.body/body.json"
     },
     {
-      "source": "packages/mods/skelly.body/figures-body.jsonnet",
+      "source": "packages/mods/skelly.body/figures-body.content.ts",
       "output": "packages/mods/skelly.body/figures-body.json"
     },
     {
@@ -2481,7 +2485,7 @@
       "output": "packages/mods/skelly.body/wear-slots.json"
     },
     {
-      "source": "packages/mods/skelly.body/wield-motions.jsonnet",
+      "source": "packages/mods/skelly.body/wield-motions.content.ts",
       "output": "packages/mods/skelly.body/wield-motions.json"
     },
     {

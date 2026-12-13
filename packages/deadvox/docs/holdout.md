@@ -4,13 +4,13 @@ read_if:
   - you're changing Holdout's power plant, wave attention or high-ground threats
   - you're checking what wave release means for travel through unloaded terrain
   - you're changing Holdout's wave pacing, its wave roster or where waves arrive
-  - you're changing group-level light sensing or source habituation
+  - you're changing group-level light sensing, stalled approaches or source habituation
   - you're changing whether a found generator starts running, or which authored generator runs from arrival
   - you're changing the floodlight, how far it draws waves or where the home compound mounts it
   - you're authoring Holdout PoIs, balancing small discoveries against compounds or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
   - you're changing the start's parked 4x4, its fuel or its wear
-  - you're changing where building materials come from, or what the scenario guarantees
+  - you're changing where building materials or saws come from, or what the scenario guarantees
   - you're changing Holdout's home compound, or what shares the plant's grid
   - you're changing the destination classes, their counts, occupants or the destinations-look fixture
   - you're designing or changing a large site, such as the military complex or the research campus, or its look fixture
@@ -78,9 +78,12 @@ raids; not every destination needs to be a building complex.
 The fill asks more of its cells for small finds than for all its compound rows, the small
 posts among them, but a seed need not place a small find in most cells: forcing a majority
 of all cells would mean cutting worthwhile compounds, and the quiet stops between raids come
-from the allocation anyway. See `test/holdoutFindAllocation.test.ts`. Each small find holds
-one find fitting its kind in a fixed slot, so a quiet stop still rewards the visit, and the
-rest row's occupants keep it to a few; which find is content. See
+from the allocation anyway. See `test/holdoutFindAllocation.test.ts`. The rest row keeps
+occupants few. Each quiet stop rewards the visit with one find fitting its kind, not a
+promised tool. A wood lot need not have a saw left behind, but one found there should
+almost always be for cutting wood. Holdout sets that mix separately from how often a saw
+turns up, so other scenarios need not share its scarcity. See
+`mods/skelly.deadvox.scenario.holdout/wood-lot.content.ts`, `loot`, and
 `mods/skelly.deadvox.small-finds/finds.jsonnet`, `templates`.
 
 A small find reads as its kind from how it is built and furnished, not from its loot alone,
@@ -649,25 +652,20 @@ by the bashing rule in `packages/deadvox/DESIGN.md`, "Senses and AI". See
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes`; and
 `packages/engine/src/core/agentPerception.ts`, `surerHearing`.
 
-A group arrives at a source only when it is within its arrival radius and can get no
-closer: it reached the source, or it gained no ground for the stall time. So a source
-noticed from inside the radius still draws the group in, and a source it cannot reach
-ends the commitment once the group is within the radius. A group stopped beyond the
-radius stays committed until #2339 is resolved. A member bashing its way through counts as ground gained, because
-bashing is attacking and the pause between blows is no sign the way is shut. A group at
-something it cannot break gives up after a while instead of bashing forever, while one
-breaking through stays committed: blows that do no harm count only for a capped time,
-and a harmful blow or real ground gained renews it. A bash is loud too: its noise draws
-groups like any one-off noise the player makes. See
+A group follows a source until it reaches it or gains no ground for the stall time,
+even if it stalls beyond its arrival radius. Noticing a source inside the radius still
+draws the group in. A long walk is not a stall, and time with every member unloaded
+does not count because none can move. A member breaking through an obstacle keeps the
+group committed: the pause between blows is no sign the way is shut. Blows that do no
+harm count as progress only for a limited time, renewed by a harmful blow or real
+ground gained. A bash draws groups like any one-off noise the player makes. See
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.arrivedAtSource`; and
 `packages/engine/src/game/session.ts`, `playNoisyWorldSound`.
 
-A group that arrives at a located source, a sound heard near or a light seen, gets used
-to it: that source no longer draws it, so a constant hum or a lamp left on stops
-pulling the group rather than holding it in place, and the group strays around where its
-last attention was until another source or a sighting draws it. Only a real source is
-got used to. The player's one-off noise never is, and a far waypoint ends the commitment
-without getting used to anything, because far hearing never found the source, so the
+Whether it arrives or gives up, a group gets used to a hum it heard near or a light
+it saw. A constant hum or a lamp left on no longer holds the group in place. It strays
+around its last attention by day and roams by night. The group never gets used to the
+player's one-off noise or a far waypoint: far hearing never located the source, so the
 wave walks on by hearing again. Getting used to a source fades once it has been silent
 or dark for the cool-off, so a restarted source catches attention again. A light is
 known by where it stands, so a flare thrown somewhere new is a new source. See
