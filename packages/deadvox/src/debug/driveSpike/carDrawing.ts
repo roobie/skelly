@@ -1,4 +1,5 @@
 import { beamPose, type SuspensionBeam } from '@skelly/engine/vehicles';
+import { poseAt, turnClock } from '@skelly/motion/motion';
 import type { VehicleCarry } from '@skelly/presentation/debug';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { CarModel, ParkedPlacement } from './carModel.ts';
@@ -9,6 +10,20 @@ const UNIT = new Vector3(1, 1, 1);
 const UP = new Vector3(0, 1, 0);
 const AXLE = new Vector3(1, 0, 0);
 const AXES = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)] as const;
+
+const steeringMatrix = ({ motion, turn }: CarModel['steeringWheels'][number], steer: number): Matrix4 => {
+  const { from, to } = turn.axis;
+  // Right is clockwise from the seat. A column pointing back toward the driver needs a negative right-hand turn,
+  // regardless of which lock the model visits first.
+  const towardDriver = to[2] < from[2] || (to[2] === from[2] && to[1] > from[1]);
+  const rightLock = (towardDriver ? -1 : 1) * Math.abs(turn.lock);
+  const clock = turnClock(motion, rightLock * Math.max(-1, Math.min(1, steer)));
+  const {
+    rotation: [x, y, z],
+    shift,
+  } = poseAt(motion, clock);
+  return new Matrix4().set(...x, shift[0], ...y, shift[1], ...z, shift[2], 0, 0, 0, 1);
+};
 
 const parkedMatrix = ({ position, yaw }: ParkedPlacement): Matrix4 =>
   new Matrix4().compose(new Vector3(...position), new Quaternion().setFromAxisAngle(UP, yaw), UNIT);
@@ -63,13 +78,16 @@ const beamsByPart = (beams: readonly SuspensionBeam[]): ReadonlyMap<string, Susp
 export const carryOf = (
   parked: ParkedPlacement,
   drawn: Placement,
-  { wheels, beams }: Pick<CarModel, 'wheels' | 'beams'>,
-  poses: readonly WheelPose[],
+  { wheels, beams, steeringWheels }: Pick<CarModel, 'wheels' | 'beams' | 'steeringWheels'>,
+  { poses, steer }: { poses: readonly WheelPose[]; steer: number },
 ): VehicleCarry => {
   const fromParked = parkedMatrix(parked);
   const toParked = fromParked.clone().invert();
   const parts = new Map<string, Matrix4>();
   const carried = (local: Matrix4): Matrix4 => fromParked.clone().multiply(local).multiply(toParked);
+  for (const wheel of steeringWheels) {
+    parts.set(wheel.fittingId, carried(steeringMatrix(wheel, steer)));
+  }
   wheels.forEach(({ fittingId, axle, sprung }, index) => {
     const pose = poses[index];
     if (pose && fittingId !== undefined) {

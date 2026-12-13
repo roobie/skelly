@@ -46,7 +46,7 @@ describe('the driver seat of a driven car', () => {
       for (const share of [0, 0.5, 1]) {
         const drawn = trail.drawn(stepEnd, share);
         const seat = driverSeatAt(hips, drawn);
-        const carried = parkedHips.clone().applyMatrix4(carryOf(placement, drawn, model, []).body);
+        const carried = parkedHips.clone().applyMatrix4(carryOf(placement, drawn, model, { poses: [], steer: 0 }).body);
         const turn = new Quaternion(...seat.rotation);
         const label = `${blueprint} at share ${share}`;
 

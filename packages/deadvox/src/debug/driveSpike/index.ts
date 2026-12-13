@@ -543,7 +543,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     const drawn = trail.drawn(pose, spike.stepShare);
-    hooks.vehicleMeshes.carry(car.id, carryOf(car.parked, drawn, car.model, spike.wheelPoses()));
+    hooks.vehicleMeshes.carry(
+      car.id,
+      carryOf(car.parked, drawn, car.model, { poses: spike.wheelPoses(), steer: spike.driveInput.steer }),
+    );
     if (!driving()) {
       return;
     }
@@ -598,7 +601,11 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       putDown(world, car, car.parked, LIFT_METRES);
       const mode = DRIVE_CAMERA_MODES.find((known) => known === viewName);
-      if (mode) {
+      const [wheel] = car.model.steeringWheels;
+      if (viewName === 'wheel' && wheel) {
+        camera.showWheel(car.eye, wheel.turn.axis);
+        wireframe.shown = false;
+      } else if (mode) {
         camera.show(mode);
       }
       const exit = label(EXIT_ACTION);

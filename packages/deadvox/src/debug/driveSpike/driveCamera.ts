@@ -154,6 +154,15 @@ export class DriveCamera {
     this.views[mode].snap?.();
   }
 
+  /** Aim the seat view between the steering column pins without adding a view to the camera cycle. */
+  showWheel(eye: Vec3, { from, to }: { from: Vec3; to: Vec3 }): void {
+    this.show('seat');
+    const hub = new Vector3(...from).lerp(new Vector3(...to), 0.5);
+    const { x, y, z } = hub.sub(new Vector3(...eye));
+    this.look.yaw = Math.atan2(x, z);
+    this.look.pitch = Math.atan2(y, Math.hypot(x, z));
+  }
+
   /** Puts every view straight in place and the look straight ahead, as when the car is put down somewhere new. */
   snap(): void {
     for (const view of Object.values(this.views)) {

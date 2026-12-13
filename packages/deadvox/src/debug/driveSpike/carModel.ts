@@ -68,6 +68,7 @@ export interface CarModel {
   /** The boxes of every fitting but the wheels and tracks, for a contact model that rolls on something other than their boxes. */
   readonly hullBoxes: readonly Box[];
   readonly wheels: readonly WheelFitting[];
+  readonly steeringWheels: ReturnType<typeof steeringWheelsOf>;
   /** What drives the wheels and how, or none for a build whose links reach no wheel. */
   readonly drive: DrivePlan | undefined;
   /** The beams its suspension parts couple wheels by, indexed into `wheels`; a wheel on none hangs on its own spring. */
@@ -98,6 +99,15 @@ const resting = (placed: readonly PlacedFitting[], capability: PlacedFitting['ca
   }
   return carried;
 };
+
+/** @internal Exported for tests with a mix of fixed controls and unrelated turns. */
+export const steeringWheelsOf = (placed: readonly Pick<PlacedFitting, 'id' | 'capabilities' | 'motion'>[]) =>
+  placed.flatMap(({ id, capabilities, motion }) => {
+    const turn = motion?.stages[0];
+    return capabilities.includes('steering_control') && motion && turn?.kind === 'turn'
+      ? [{ fittingId: id, motion, turn }]
+      : [];
+  });
 
 const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 
@@ -237,6 +247,7 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
       .filter(({ id, capabilities }) => !(capabilities.includes('wheel') || runningGear.has(id)))
       .flatMap(({ collision }) => collision),
     wheels,
+    steeringWheels: steeringWheelsOf(placed),
     drive,
     beams,
     bars,
