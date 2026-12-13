@@ -2,6 +2,7 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: standalone browser contract.
 // biome-ignore-all lint/performance/noAwaitInLoops: route segments and save boundaries run in order.
 import assert from 'node:assert/strict';
+import process from 'node:process';
 import { readHash, writeHash } from '../../src/hashState.ts';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 import { installSaveStatusTrace, saveLockSnapshot } from './save-lock-diagnostics.mjs';
@@ -168,7 +169,8 @@ export const gauntletFlow = async (browser, baseUrl) => {
       button.click();
     });
     await releaseDebugGate();
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
+      const { dispatchMenuPointerMove } = await import('/test/browser/menu-pointer.mjs');
       const w = globalThis.skellyPlayTest;
       const { engine } = w;
       const placements = (engine.site?.authoredPlacements ?? []).filter((item) => item.template.ownership);
@@ -181,7 +183,14 @@ export const gauntletFlow = async (browser, baseUrl) => {
       const layer = document.querySelector('#debug-kit-overlay #debug-kit-layer');
       const canvas = document.querySelector('#debug-kit-overlay canvas');
       const pre = document.querySelector('#debug-kit-overlay pre');
-      if (!(placementInput instanceof HTMLInputElement && layer instanceof HTMLInputElement && canvas && pre)) {
+      if (
+        !(
+          placementInput instanceof HTMLInputElement &&
+          layer instanceof HTMLInputElement &&
+          canvas instanceof HTMLCanvasElement &&
+          pre
+        )
+      ) {
         throw new Error('The debug kit overlay lacks its placement, layer, canvas or detail');
       }
       placementInput.value = String(selected);
@@ -192,12 +201,41 @@ export const gauntletFlow = async (browser, baseUrl) => {
       const y = Math.floor(index / (template.size[0] * template.size[2]));
       layer.value = String(y);
       layer.dispatchEvent(new Event('change'));
-      const rect = canvas.getBoundingClientRect();
-      const cellX = rect.left + ((x + 0.5) * rect.width) / template.size[0];
-      const cellY = rect.top + ((z + 0.5) * rect.height) / template.size[2];
-      w.input.moveMenuCursor(cellX - w.input.cursorX, cellY - w.input.cursorY);
-      canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: cellX, clientY: cellY }));
-      const detail = pre.textContent;
+      const hoverReservedCell = () => {
+        if (!(w.input.locked && w.input.menuPointer && document.pointerLockElement === w.inputTarget)) {
+          throw new Error('Kit hover requires the locked menu pointer');
+        }
+        canvas.scrollIntoView({ block: 'center' });
+        const rect = canvas.getBoundingClientRect();
+        const cellX = rect.left + ((x + 0.5) * rect.width) / template.size[0];
+        const cellY = rect.top + ((z + 0.5) * rect.height) / template.size[2];
+        const movementX = cellX - w.input.cursorX;
+        const movementY = cellY - w.input.cursorY;
+        if (Math.hypot(movementX, movementY) === 0 || document.elementFromPoint(cellX, cellY) !== canvas) {
+          throw new Error('Kit hover needs a visible reserved cell away from the cursor');
+        }
+        const before = pre.textContent;
+        let hitX;
+        let hitZ;
+        canvas.addEventListener(
+          'pointermove',
+          (event) => {
+            hitX = Math.floor(((event.clientX - rect.left) * template.size[0]) / rect.width);
+            hitZ = Math.floor(((event.clientY - rect.top) * template.size[2]) / rect.height);
+          },
+          { once: true },
+        );
+        dispatchMenuPointerMove({ canvasSelector: '#view', movementX, movementY });
+        if (hitX !== x || hitZ !== z) {
+          throw new Error(`Kit hover expected cell ${x},${z}; received ${hitX},${hitZ}`);
+        }
+        const freshDetail = pre.textContent;
+        if (freshDetail === before) {
+          throw new Error('Kit hover did not refresh the cell detail');
+        }
+        return freshDetail;
+      };
+      const detail = hoverReservedCell();
       const record = template.provenance?.[index];
       if (!record) {
         throw new Error('Reserved cell lacks compiler provenance');
@@ -211,6 +249,7 @@ export const gauntletFlow = async (browser, baseUrl) => {
         throw new Error('Overlay lost reserved void');
       }
     });
+    process.stdout.write('Kit hover reached the reserved cell and matched compiler provenance\n');
     await page.evaluate(() => {
       const { session } = globalThis.skellyPlayTest;
       const header = document.querySelector('#debug-group-player');
