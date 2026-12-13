@@ -1,5 +1,5 @@
 import { consumed } from '../../../../tools/content/lib/built-pack.ts';
-import modelsMelee from '../models-melee.json' with { type: 'json' };
+import modelsMelee from '../models-melee.content.ts';
 
 const release = consumed('skelly.melee', [modelsMelee]);
 

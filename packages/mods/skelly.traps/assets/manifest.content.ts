@@ -1,5 +1,5 @@
 import { consumed } from '../../../../tools/content/lib/built-pack.ts';
-import modelsTraps from '../models-traps.json' with { type: 'json' };
+import modelsTraps from '../models-traps.content.ts';
 
 const release = consumed('skelly.traps', [modelsTraps]);
 

@@ -1,6 +1,6 @@
 import { consumed } from '../../../../tools/content/lib/built-pack.ts';
 import figuresBody from '../figures-body.json' with { type: 'json' };
-import modelsBody from '../models-body.json' with { type: 'json' };
+import modelsBody from '../models-body.content.ts';
 import wieldMotions from '../wield-motions.json' with { type: 'json' };
 
 const release = consumed('skelly.body', [modelsBody, figuresBody, wieldMotions]);
