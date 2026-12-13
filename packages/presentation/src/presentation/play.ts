@@ -1310,6 +1310,7 @@ const startPlayWith = (
         }),
     scenario: engine.scenario,
     powerDevices: engine.powerDevices,
+    powerRegions: engine.powerRegions,
     objective: scenarioObjective(engine.site),
     discovery: scenarioDiscovery(engine.site),
     ...sessionOutfitSource(engine.site),
