@@ -1546,15 +1546,9 @@ describe('content', () => {
 
   it('keeps player bodily cues out of zombie-hearing noise', () => {
     const registry = baseRegistry;
-    for (const id of [
-      'player_nope',
-      'footstep_grass',
-      'footstep_mud',
-      'footstep_sand',
-      'footstep_stone',
-      'footstep_wood',
-      'footstep_leaves',
-    ]) {
+    const steps = new Set(registry.blocks.flatMap(({ footsteps }) => (footsteps ? [footsteps.player] : [])));
+    expect(steps.size).toBeGreaterThan(0);
+    for (const id of ['player_nope', ...steps]) {
       const sound = registry.sounds.get(id)!;
       expect(sound.category, id).toBe('body');
       expect(sound.noise.enabled, id).toBe(false);

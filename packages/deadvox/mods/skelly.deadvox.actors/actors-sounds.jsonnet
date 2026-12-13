@@ -7,6 +7,7 @@ local sound(id, description, variants, gain, pitch, gainJitter, interval, catego
   category: category, noise: noise,
 };
 
+local steps = import 'tools/jsonnet/lib/ground-steps.libsonnet';
 local grassSand = numbered('footstep-grass-sand', std.range(1, 6));
 local mud = numbered('footstep-mud', std.range(1, 4));
 local stone = numbered('footstep-stone', std.range(1, 6));
@@ -54,7 +55,9 @@ local shamblerTuning = {
   soundFamilies: [{ id: 'shambler' }],
   sounds: [
     shamblerStep('shambler_step_grass', 'grass', grassSand),
-    shamblerStep('shambler_step_mud', 'dirt or mud', mud),
+    shamblerStep('shambler_step_heather', 'heather', steps.heather(true)),
+    shamblerStep('shambler_step_wet_mud', 'wet mud', steps.mud(true)),
+    shamblerStep('shambler_step_mud', 'dirt or shallow water', mud),
     shamblerStep('shambler_step_sand', 'sand', grassSand),
     shamblerStep('shambler_step_stone', 'hard ground', stone),
     shamblerStep('shambler_step_wood', 'planks', wood),

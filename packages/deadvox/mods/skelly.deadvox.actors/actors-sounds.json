@@ -30,7 +30,139 @@
     {
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
-      "description": "A nearby shambler walks or chases over dirt or mud; only the nearest moving shamblers are voiced.",
+      "description": "A nearby shambler walks or chases over heather; only the nearest moving shamblers are voiced.",
+      "gain": 0.34000000000000002,
+      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "id": "shambler_step_heather",
+      "minIntervalSimSeconds": 0.12,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [0.68000000000000005, 0.81999999999999995],
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "brush",
+            "_version": 1,
+            "amplification": 85,
+            "attack": 0.0070000000000000001,
+            "decay": 0.14999999999999999,
+            "frequency": 4700,
+            "frequencySweep": -7400,
+            "harmonics": 0,
+            "highPassCutoff": 230,
+            "interpolateNoise": true,
+            "lowPassCutoff": 5100,
+            "lowPassCutoffSweep": -12500,
+            "normalization": true,
+            "sampleRate": 44100,
+            "sustain": 0.033000000000000002,
+            "sustainPunch": 36,
+            "tremoloDepth": 0,
+            "vibratoDepth": 0,
+            "waveform": "pinknoise"
+          },
+          "recipe": "brush"
+        },
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "rustle",
+            "_version": 1,
+            "amplification": 85,
+            "attack": 0.012,
+            "decay": 0.13500000000000001,
+            "frequency": 4200,
+            "frequencySweep": 4900,
+            "harmonics": 0,
+            "highPassCutoff": 190,
+            "interpolateNoise": true,
+            "lowPassCutoff": 4200,
+            "lowPassCutoffSweep": -8100,
+            "normalization": true,
+            "sampleRate": 44100,
+            "sustain": 0.043999999999999997,
+            "sustainPunch": 24,
+            "tremoloDepth": 0,
+            "vibratoDepth": 0,
+            "waveform": "pinknoise"
+          },
+          "recipe": "rustle"
+        }
+      ]
+    },
+    {
+      "category": "world",
+      "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
+      "description": "A nearby shambler walks or chases over wet mud; only the nearest moving shamblers are voiced.",
+      "gain": 0.34000000000000002,
+      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "id": "shambler_step_wet_mud",
+      "minIntervalSimSeconds": 0.12,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [0.68000000000000005, 0.81999999999999995],
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "press",
+            "_version": 1,
+            "amplification": 85,
+            "attack": 0.0089999999999999993,
+            "decay": 0.16,
+            "frequency": 950,
+            "frequencySweep": -3900,
+            "harmonics": 0,
+            "highPassCutoff": 65,
+            "interpolateNoise": true,
+            "lowPassCutoff": 920,
+            "lowPassCutoffSweep": -2600,
+            "normalization": true,
+            "sampleRate": 44100,
+            "sustain": 0.059999999999999998,
+            "sustainPunch": 48,
+            "tremoloDepth": 0,
+            "vibratoDepth": 0,
+            "waveform": "brownnoise"
+          },
+          "recipe": "press"
+        },
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "sink",
+            "_version": 1,
+            "amplification": 85,
+            "attack": 0.014,
+            "decay": 0.17999999999999999,
+            "frequency": 1200,
+            "frequencySweep": -4700,
+            "harmonics": 0,
+            "highPassCutoff": 80,
+            "interpolateNoise": true,
+            "lowPassCutoff": 1100,
+            "lowPassCutoffSweep": -3200,
+            "normalization": true,
+            "sampleRate": 44100,
+            "sustain": 0.048000000000000001,
+            "sustainPunch": 52,
+            "tremoloDepth": 0,
+            "vibratoDepth": 0,
+            "waveform": "brownnoise"
+          },
+          "recipe": "sink"
+        }
+      ]
+    },
+    {
+      "category": "world",
+      "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
+      "description": "A nearby shambler walks or chases over dirt or shallow water; only the nearest moving shamblers are voiced.",
       "gain": 0.34000000000000002,
       "gainJitter": [0.90000000000000002, 1.1000000000000001],
       "id": "shambler_step_mud",

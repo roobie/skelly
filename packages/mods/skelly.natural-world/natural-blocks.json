@@ -37,6 +37,42 @@
       "weatherable": false
     },
     {
+      "color": "#876582",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_dirt",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_heather"
+      },
+      "id": "heather",
+      "material": "soil",
+      "name": "Heather",
+      "pattern": "rough",
+      "rampLength": 8,
+      "slopesFrom": "any",
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "color": "#514134",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_dirt",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_wet_mud"
+      },
+      "id": "mud",
+      "material": "soil",
+      "name": "Mud",
+      "pattern": "noise",
+      "rampLength": 8,
+      "slopesFrom": "any",
+      "solid": true,
+      "weatherable": false
+    },
+    {
       "color": "#8a8d91",
       "drops": {
         "brass_case": "brass_case_9mm_on_concrete",
