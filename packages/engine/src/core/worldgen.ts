@@ -114,9 +114,13 @@ const columnHeights = (seed: number, shape: TerrainShape, scale: Scale, cx: numb
 };
 
 /** Resolve explicit ground before natural beaches, which in turn outrank biome cover. */
-export const terrainTop = ({ surface, blocks, scale, shape }: Terrain, x: number, z: number, h: number): number =>
-  surface?.top(x, z) ??
-  (h * scale.blockSize < shape.beachBelowMetres ? blocks.sand : (surface?.biome?.(x, z) ?? blocks.grass));
+export const terrainTop = (
+  { surface, blocks, scale, shape }: Terrain,
+  x: number,
+  z: number,
+  h: number,
+): number | undefined =>
+  surface?.top(x, z) ?? (h * scale.blockSize < shape.beachBelowMetres ? blocks.sand : surface?.biome?.(x, z));
 
 const columnSurface = (terrain: Terrain, cx: number, cz: number): ColumnSurface => {
   const { seed, shape, scale, surface } = terrain;
@@ -134,7 +138,7 @@ const columnSurface = (terrain: Terrain, cx: number, cz: number): ColumnSurface 
           water[i] = surface.water?.(x, z) ?? NO_WATER;
         }
       }
-      tops[i] = terrainTop(terrain, x, z, heights[i]!);
+      tops[i] = terrainTop(terrain, x, z, heights[i]!) ?? terrain.blocks.grass;
     }
   }
   return { heights, tops, water };
