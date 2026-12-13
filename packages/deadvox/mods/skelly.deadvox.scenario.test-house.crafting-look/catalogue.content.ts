@@ -1,7 +1,3 @@
-import type { InferInput } from 'valibot';
-import type { ContentFileSchema, ItemDef } from '../../../engine/src/core/schema/files.ts';
-import type { RecipeSchema } from '../../../engine/src/core/schema/recipes.ts';
-
 export const fibre = 'craft_look_fibre';
 export const wood = 'craft_look_wood';
 
@@ -15,7 +11,7 @@ const tagCount = 16;
 const category = (i: number) => `craft_look_category_${i}`;
 const tag = (i: number) => `craft_look_tag_${i}`;
 
-const material = (id: string, name: string, side: number): ItemDef => ({
+const material = (id: string, name: string, side: number) => ({
   id,
   workInProgress: false,
   name,
@@ -65,7 +61,7 @@ export default {
         ],
       ],
     },
-    ...samples.map<InferInput<typeof RecipeSchema>>(({ i, id }) => ({
+    ...samples.map(({ i, id }) => ({
       id,
       category: category(i % categoryCount),
       tags: [tag(i % tagCount)],
@@ -84,4 +80,4 @@ export default {
       ],
     })),
   ],
-} satisfies InferInput<typeof ContentFileSchema>;
+};
