@@ -158,7 +158,7 @@ const beginRequest = async (
     operation === 'encode'
       ? // Transport-only fixture: the fake worker returns bytes without interpreting the snapshot.
         storage.encodeSnapshot({} as SaveSnapshot, generation, {
-          worldOptions: { blockSize: 1, site: 'fixture', storeys: 1, density: null },
+          worldOptions: { blockSize: 1, startId: 'fixture_start', site: 'fixture', storeys: 1, density: null },
           version: { schemaVersion: 1, simulationHash: 'a'.repeat(64), contentPacks: [], generators: {} },
           buildRevision: 'fixture',
         })

@@ -2,6 +2,7 @@ import { claimed, claimedId } from '../core/capabilities.ts';
 import { type Registry, requireDayCycle } from '../core/content.ts';
 import { CHUNK } from '../core/coords.ts';
 import { GENERATED_SITES } from '../core/generatedSites.ts';
+import type { SaveWorldIdentity } from '../core/saveFormat.ts';
 import { BLOCK_SIZE, chunksFor, makeScale, type Scale } from '../core/scale.ts';
 import { VIEW_RADIUS_BOUNDS_M } from '../core/schema/graphics.ts';
 import type { StartDef } from '../core/schema/starts.ts';
@@ -244,6 +245,26 @@ export const applyWeatheringConfig = (
   const weathering = resolveWeatheringUrl(hash, registry.weathering, siteProfileId, config.debug);
   config.weatheringProfileId = weathering?.profileId ?? siteProfileId;
   config.weathering = weathering?.settings;
+};
+
+export const restoreConfig = (
+  identity: SaveWorldIdentity,
+  { content, radiusM, debug, actors }: GameConfig,
+  hash: DeveloperState,
+): GameConfig => {
+  const selectedStart = requireStart(content, identity.startId, debug);
+  if (selectedStart.site !== identity.site) {
+    throw new Error(`Start "${identity.startId}" does not start on site "${identity.site}"`);
+  }
+  const { seed, blockSize, storeys, density, clock } = identity;
+  const config = configForStart({ seed, blockSize, radiusM, content, selectedStart });
+  config.start = clock.start;
+  config.storeys = storeys;
+  config.density = density;
+  config.debug = debug;
+  config.actors = actors;
+  applyWeatheringConfig(config, hash);
+  return config;
 };
 
 const validHashRadius = ({ radius }: DeveloperState): number | undefined =>
