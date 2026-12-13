@@ -3,15 +3,15 @@
     {
       "category": "body",
       "description": "Walk, jog or sprint over grass.",
-      "gain": 0.20000000000000001,
-      "gainJitter": [0.85999999999999999, 1.1200000000000001],
+      "gain": 0.2,
+      "gainJitter": [0.86, 1.12],
       "id": "footstep_grass",
-      "minIntervalSimSeconds": 0.20000000000000001,
+      "minIntervalSimSeconds": 0.2,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.95999999999999996, 1.04],
+      "pitchJitter": [0.96, 1.04],
       "variants": [
         "assets/audio/footstep-grass-sand-01.ogg",
         "assets/audio/footstep-grass-sand-02.ogg",
@@ -25,14 +25,14 @@
       "category": "body",
       "description": "Walk, jog or sprint over sand.",
       "gain": 0.22,
-      "gainJitter": [0.85999999999999999, 1.1200000000000001],
+      "gainJitter": [0.86, 1.12],
       "id": "footstep_sand",
-      "minIntervalSimSeconds": 0.20000000000000001,
+      "minIntervalSimSeconds": 0.2,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.95999999999999996, 1.04],
+      "pitchJitter": [0.96, 1.04],
       "variants": [
         "assets/audio/footstep-grass-sand-01.ogg",
         "assets/audio/footstep-grass-sand-02.ogg",
@@ -45,15 +45,15 @@
     {
       "category": "body",
       "description": "Walk, jog or sprint over heather.",
-      "gain": 0.17999999999999999,
-      "gainJitter": [0.85999999999999999, 1.1200000000000001],
+      "gain": 0.18,
+      "gainJitter": [0.86, 1.12],
       "id": "footstep_heather",
-      "minIntervalSimSeconds": 0.20000000000000001,
+      "minIntervalSimSeconds": 0.2,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.95999999999999996, 1.04],
+      "pitchJitter": [0.96, 1.04],
       "variants": [
         {
           "jfxr": {
@@ -61,8 +61,8 @@
             "_name": "brush",
             "_version": 1,
             "amplification": 85,
-            "attack": 0.0070000000000000001,
-            "decay": 0.089999999999999997,
+            "attack": 0.007,
+            "decay": 0.09,
             "frequency": 6300,
             "frequencySweep": -2200,
             "harmonics": 0,
@@ -72,7 +72,7 @@
             "lowPassCutoffSweep": -2850,
             "normalization": true,
             "sampleRate": 44100,
-            "sustain": 0.033000000000000002,
+            "sustain": 0.033,
             "sustainPunch": 36,
             "tremoloDepth": 0,
             "vibratoDepth": 0,
@@ -87,7 +87,7 @@
             "_version": 1,
             "amplification": 85,
             "attack": 0.012,
-            "decay": 0.085000000000000006,
+            "decay": 0.085,
             "frequency": 5600,
             "frequencySweep": 1050,
             "harmonics": 0,
@@ -97,7 +97,7 @@
             "lowPassCutoffSweep": -1760,
             "normalization": true,
             "sampleRate": 44100,
-            "sustain": 0.043999999999999997,
+            "sustain": 0.044,
             "sustainPunch": 24,
             "tremoloDepth": 0,
             "vibratoDepth": 0,
@@ -111,14 +111,14 @@
       "category": "body",
       "description": "Walk, jog or sprint over wet mud.",
       "gain": 0.22,
-      "gainJitter": [0.85999999999999999, 1.1200000000000001],
+      "gainJitter": [0.86, 1.12],
       "id": "footstep_wet_mud",
-      "minIntervalSimSeconds": 0.20000000000000001,
+      "minIntervalSimSeconds": 0.2,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.95999999999999996, 1.04],
+      "pitchJitter": [0.96, 1.04],
       "variants": [
         {
           "jfxr": {
@@ -126,7 +126,7 @@
             "_name": "press",
             "_version": 1,
             "amplification": 85,
-            "attack": 0.0089999999999999993,
+            "attack": 0.009,
             "decay": 0.105,
             "frequency": 1400,
             "frequencySweep": -610,
@@ -137,7 +137,7 @@
             "lowPassCutoffSweep": -480,
             "normalization": true,
             "sampleRate": 44100,
-            "sustain": 0.059999999999999998,
+            "sustain": 0.06,
             "sustainPunch": 48,
             "tremoloDepth": 0,
             "vibratoDepth": 0,
@@ -162,7 +162,7 @@
             "lowPassCutoffSweep": -570,
             "normalization": true,
             "sampleRate": 44100,
-            "sustain": 0.048000000000000001,
+            "sustain": 0.048,
             "sustainPunch": 52,
             "tremoloDepth": 0,
             "vibratoDepth": 0,
@@ -175,15 +175,15 @@
     {
       "category": "body",
       "description": "Walk, jog or sprint over dirt or shallow water.",
-      "gain": 0.23999999999999999,
-      "gainJitter": [0.85999999999999999, 1.1200000000000001],
+      "gain": 0.24,
+      "gainJitter": [0.86, 1.12],
       "id": "footstep_mud",
-      "minIntervalSimSeconds": 0.20000000000000001,
+      "minIntervalSimSeconds": 0.2,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.93999999999999995, 1.05],
+      "pitchJitter": [0.94, 1.05],
       "variants": [
         "assets/audio/footstep-mud-01.ogg",
         "assets/audio/footstep-mud-02.ogg",
@@ -194,15 +194,15 @@
     {
       "category": "body",
       "description": "Walk, jog or sprint over a hard surface such as stone, concrete, brick or tile.",
-      "gain": 0.23999999999999999,
-      "gainJitter": [0.85999999999999999, 1.1200000000000001],
+      "gain": 0.24,
+      "gainJitter": [0.86, 1.12],
       "id": "footstep_stone",
-      "minIntervalSimSeconds": 0.20000000000000001,
+      "minIntervalSimSeconds": 0.2,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.95999999999999996, 1.04],
+      "pitchJitter": [0.96, 1.04],
       "variants": [
         "assets/audio/footstep-stone-01.ogg",
         "assets/audio/footstep-stone-02.ogg",
@@ -216,14 +216,14 @@
       "category": "body",
       "description": "Walk, jog or sprint over planks.",
       "gain": 0.22,
-      "gainJitter": [0.85999999999999999, 1.1200000000000001],
+      "gainJitter": [0.86, 1.12],
       "id": "footstep_wood",
-      "minIntervalSimSeconds": 0.20000000000000001,
+      "minIntervalSimSeconds": 0.2,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.95999999999999996, 1.04],
+      "pitchJitter": [0.96, 1.04],
       "variants": [
         "assets/audio/footstep-wood-01.ogg",
         "assets/audio/footstep-wood-02.ogg",
@@ -233,29 +233,29 @@
     {
       "category": "body",
       "description": "Walk, jog or sprint over fabric or carpet.",
-      "gain": 0.17999999999999999,
-      "gainJitter": [0.85999999999999999, 1.1200000000000001],
+      "gain": 0.18,
+      "gainJitter": [0.86, 1.12],
       "id": "footstep_leaves",
-      "minIntervalSimSeconds": 0.20000000000000001,
+      "minIntervalSimSeconds": 0.2,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.95999999999999996, 1.04],
+      "pitchJitter": [0.96, 1.04],
       "variants": ["assets/audio/footstep-leaves-01.ogg"]
     },
     {
       "category": "world",
       "description": "Drop an item into a pile, or spill it onto the ground.",
-      "gain": 0.55000000000000004,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.55,
+      "gainJitter": [0.9, 1.1],
       "id": "item_drop_wood",
-      "minIntervalSimSeconds": 0.080000000000000002,
+      "minIntervalSimSeconds": 0.08,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.95999999999999996, 1.04],
+      "pitchJitter": [0.96, 1.04],
       "variants": ["assets/audio/item_drop_wood-01.ogg", "assets/audio/item_drop_wood-02.ogg"]
     }
   ]

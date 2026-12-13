@@ -4,7 +4,7 @@ read_if:
   - you add a ranged zombie attack, a zombie projectile or acid damage
   - you change content-declared damage kinds or actor resistance
   - you add a later tier of the acid evolution line
-  - you change how the acid zombie sounds, or scramble another type's voice
+  - you change the zombie voice content or scramble another type's voice
   - you decide how the player counters an enemy that attacks from a distance
 ---
 
@@ -75,7 +75,7 @@ Acid zombies appear wherever content places them. The type is `authoredOnly`, so
 
 The acid zombie must be recognisable by ear, so a player who hears it before seeing it knows to look for a spitter and a line of sight to break. Pitch alone is easy to confuse with the runner or the crawler, so the timbre is scrambled as well.
 
-The scramble is data on the type's own sound rows, and a zombie's voice sounds are content references rather than a code list, so a new or changed voice needs content only and the other types' voices stay untouched. See `PILLARS.md`, "Content forward compatibility"; `mods/skelly.deadvox.actors/actors-sounds.jsonnet`, `zombieVoices`; `packages/engine/src/core/schema/models.ts`, `SoundSchema`; `packages/engine/src/core/schema/actors.ts`, `ActorSchema`; and `packages/presentation/src/presentation/audio.ts`, `connectSample`.
+The scramble is data on the type's own sound rows, and a zombie's voice sounds are content references rather than a code list, so a new or changed voice needs content only and the other types' voices stay untouched. See `PILLARS.md`, "Content forward compatibility"; `mods/skelly.deadvox.actors/actors-sounds.content.ts`, `zombieVoices`; `packages/engine/src/core/schema/models.ts`, `SoundSchema`; `packages/engine/src/core/schema/actors.ts`, `ActorSchema`; and `packages/presentation/src/presentation/audio.ts`, `connectSample`.
 
 Hear it with the debug spawn action for acid zombies, or from the sounds page.
 

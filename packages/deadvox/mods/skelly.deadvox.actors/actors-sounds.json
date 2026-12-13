@@ -9,15 +9,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
       "description": "A nearby shambler walks or chases over grass; only the nearest moving shamblers are voiced.",
-      "gain": 0.34000000000000002,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.34,
+      "gainJitter": [0.9, 1.1],
       "id": "shambler_step_grass",
       "minIntervalSimSeconds": 0.12,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.68000000000000005, 0.81999999999999995],
+      "pitchJitter": [0.68, 0.82],
       "variants": [
         "assets/audio/footstep-grass-sand-01.ogg",
         "assets/audio/footstep-grass-sand-02.ogg",
@@ -31,15 +31,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
       "description": "A nearby shambler walks or chases over heather; only the nearest moving shamblers are voiced.",
-      "gain": 0.34000000000000002,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.34,
+      "gainJitter": [0.9, 1.1],
       "id": "shambler_step_heather",
       "minIntervalSimSeconds": 0.12,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.68000000000000005, 0.81999999999999995],
+      "pitchJitter": [0.68, 0.82],
       "variants": [
         {
           "jfxr": {
@@ -47,8 +47,8 @@
             "_name": "brush",
             "_version": 1,
             "amplification": 85,
-            "attack": 0.0070000000000000001,
-            "decay": 0.14999999999999999,
+            "attack": 0.007,
+            "decay": 0.15,
             "frequency": 4700,
             "frequencySweep": -2200,
             "harmonics": 0,
@@ -58,7 +58,7 @@
             "lowPassCutoffSweep": -2850,
             "normalization": true,
             "sampleRate": 44100,
-            "sustain": 0.033000000000000002,
+            "sustain": 0.033,
             "sustainPunch": 36,
             "tremoloDepth": 0,
             "vibratoDepth": 0,
@@ -73,7 +73,7 @@
             "_version": 1,
             "amplification": 85,
             "attack": 0.012,
-            "decay": 0.13500000000000001,
+            "decay": 0.135,
             "frequency": 4200,
             "frequencySweep": 1050,
             "harmonics": 0,
@@ -83,7 +83,7 @@
             "lowPassCutoffSweep": -1760,
             "normalization": true,
             "sampleRate": 44100,
-            "sustain": 0.043999999999999997,
+            "sustain": 0.044,
             "sustainPunch": 24,
             "tremoloDepth": 0,
             "vibratoDepth": 0,
@@ -97,15 +97,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
       "description": "A nearby shambler walks or chases over wet mud; only the nearest moving shamblers are voiced.",
-      "gain": 0.34000000000000002,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.34,
+      "gainJitter": [0.9, 1.1],
       "id": "shambler_step_wet_mud",
       "minIntervalSimSeconds": 0.12,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.68000000000000005, 0.81999999999999995],
+      "pitchJitter": [0.68, 0.82],
       "variants": [
         {
           "jfxr": {
@@ -113,7 +113,7 @@
             "_name": "press",
             "_version": 1,
             "amplification": 85,
-            "attack": 0.0089999999999999993,
+            "attack": 0.009,
             "decay": 0.16,
             "frequency": 950,
             "frequencySweep": -610,
@@ -124,7 +124,7 @@
             "lowPassCutoffSweep": -480,
             "normalization": true,
             "sampleRate": 44100,
-            "sustain": 0.059999999999999998,
+            "sustain": 0.06,
             "sustainPunch": 48,
             "tremoloDepth": 0,
             "vibratoDepth": 0,
@@ -139,7 +139,7 @@
             "_version": 1,
             "amplification": 85,
             "attack": 0.014,
-            "decay": 0.17999999999999999,
+            "decay": 0.18,
             "frequency": 1200,
             "frequencySweep": -740,
             "harmonics": 0,
@@ -149,7 +149,7 @@
             "lowPassCutoffSweep": -570,
             "normalization": true,
             "sampleRate": 44100,
-            "sustain": 0.048000000000000001,
+            "sustain": 0.048,
             "sustainPunch": 52,
             "tremoloDepth": 0,
             "vibratoDepth": 0,
@@ -163,15 +163,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
       "description": "A nearby shambler walks or chases over dirt or shallow water; only the nearest moving shamblers are voiced.",
-      "gain": 0.34000000000000002,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.34,
+      "gainJitter": [0.9, 1.1],
       "id": "shambler_step_mud",
       "minIntervalSimSeconds": 0.12,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.68000000000000005, 0.81999999999999995],
+      "pitchJitter": [0.68, 0.82],
       "variants": [
         "assets/audio/footstep-mud-01.ogg",
         "assets/audio/footstep-mud-02.ogg",
@@ -183,15 +183,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
       "description": "A nearby shambler walks or chases over sand; only the nearest moving shamblers are voiced.",
-      "gain": 0.34000000000000002,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.34,
+      "gainJitter": [0.9, 1.1],
       "id": "shambler_step_sand",
       "minIntervalSimSeconds": 0.12,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.68000000000000005, 0.81999999999999995],
+      "pitchJitter": [0.68, 0.82],
       "variants": [
         "assets/audio/footstep-grass-sand-01.ogg",
         "assets/audio/footstep-grass-sand-02.ogg",
@@ -205,15 +205,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
       "description": "A nearby shambler walks or chases over hard ground; only the nearest moving shamblers are voiced.",
-      "gain": 0.34000000000000002,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.34,
+      "gainJitter": [0.9, 1.1],
       "id": "shambler_step_stone",
       "minIntervalSimSeconds": 0.12,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.68000000000000005, 0.81999999999999995],
+      "pitchJitter": [0.68, 0.82],
       "variants": [
         "assets/audio/footstep-stone-01.ogg",
         "assets/audio/footstep-stone-02.ogg",
@@ -227,15 +227,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
       "description": "A nearby shambler walks or chases over planks; only the nearest moving shamblers are voiced.",
-      "gain": 0.34000000000000002,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.34,
+      "gainJitter": [0.9, 1.1],
       "id": "shambler_step_wood",
       "minIntervalSimSeconds": 0.12,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.68000000000000005, 0.81999999999999995],
+      "pitchJitter": [0.68, 0.82],
       "variants": [
         "assets/audio/footstep-wood-01.ogg",
         "assets/audio/footstep-wood-02.ogg",
@@ -246,30 +246,30 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
       "description": "A nearby shambler walks or chases over fabric or carpet; only the nearest moving shamblers are voiced.",
-      "gain": 0.34000000000000002,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.34,
+      "gainJitter": [0.9, 1.1],
       "id": "shambler_step_leaves",
       "minIntervalSimSeconds": 0.12,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.68000000000000005, 0.81999999999999995],
+      "pitchJitter": [0.68, 0.82],
       "variants": ["assets/audio/footstep-leaves-01.ogg"]
     },
     {
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
       "description": "A shambler idles or strolls within hearing range and groans now and then.",
-      "gain": 0.45000000000000001,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.45,
+      "gainJitter": [0.9, 1.1],
       "id": "shambler_idle",
-      "minIntervalSimSeconds": 0.10000000000000001,
+      "minIntervalSimSeconds": 0.1,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.94999999999999996, 1.05],
+      "pitchJitter": [0.95, 1.05],
       "variants": [
         "assets/audio/shambler-idle-01.ogg",
         "assets/audio/shambler-idle-02.ogg",
@@ -280,15 +280,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
       "description": "A shambler notices you and starts investigating.",
-      "gain": 0.71999999999999997,
-      "gainJitter": [0.90000000000000002, 1.1200000000000001],
+      "gain": 0.72,
+      "gainJitter": [0.9, 1.12],
       "id": "shambler_alert",
       "minIntervalSimSeconds": 0.25,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.93999999999999995, 1.0600000000000001],
+      "pitchJitter": [0.94, 1.06],
       "variants": [
         "assets/audio/shambler-alert-04.ogg",
         "assets/audio/shambler-alert-05.ogg",
@@ -299,15 +299,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
       "description": "A shambler reaches you and attacks.",
-      "gain": 0.80000000000000004,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.8,
+      "gainJitter": [0.9, 1.1],
       "id": "shambler_attack",
       "minIntervalSimSeconds": 0.25,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.93999999999999995, 1.0600000000000001],
+      "pitchJitter": [0.94, 1.06],
       "variants": [
         "assets/audio/shambler-attack-07.ogg",
         "assets/audio/shambler-attack-08.ogg",
@@ -318,15 +318,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's spawn action to spawn shamblers nearby.",
       "description": "A melee attack hits a shambler.",
-      "gain": 0.80000000000000004,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.8,
+      "gainJitter": [0.9, 1.1],
       "id": "shambler_hurt",
-      "minIntervalSimSeconds": 0.080000000000000002,
+      "minIntervalSimSeconds": 0.08,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.93999999999999995, 1.0600000000000001],
+      "pitchJitter": [0.94, 1.06],
       "variants": [
         "assets/audio/shambler-hurt-01.ogg",
         "assets/audio/shambler-hit-05.ogg",
@@ -338,15 +338,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's amalgam action to spawn amalgams nearby.",
       "description": "An amalgam idles nearby.",
-      "gain": 0.45000000000000001,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.45,
+      "gainJitter": [0.9, 1.1],
       "id": "amalgam_idle",
-      "minIntervalSimSeconds": 0.10000000000000001,
+      "minIntervalSimSeconds": 0.1,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.94999999999999996, 1.05],
+      "pitchJitter": [0.95, 1.05],
       "variants": [
         "assets/audio/shambler-idle-01.ogg",
         "assets/audio/shambler-idle-02.ogg",
@@ -357,15 +357,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's amalgam action to spawn amalgams nearby.",
       "description": "An amalgam notices you.",
-      "gain": 0.71999999999999997,
-      "gainJitter": [0.90000000000000002, 1.1200000000000001],
+      "gain": 0.72,
+      "gainJitter": [0.9, 1.12],
       "id": "amalgam_alert",
       "minIntervalSimSeconds": 0.25,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.93999999999999995, 1.0600000000000001],
+      "pitchJitter": [0.94, 1.06],
       "variants": [
         "assets/audio/shambler-alert-04.ogg",
         "assets/audio/shambler-alert-05.ogg",
@@ -376,15 +376,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's amalgam action to spawn amalgams nearby.",
       "description": "An amalgam reaches you and attacks.",
-      "gain": 0.80000000000000004,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.8,
+      "gainJitter": [0.9, 1.1],
       "id": "amalgam_attack",
       "minIntervalSimSeconds": 0.25,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.93999999999999995, 1.0600000000000001],
+      "pitchJitter": [0.94, 1.06],
       "variants": [
         "assets/audio/shambler-attack-07.ogg",
         "assets/audio/shambler-attack-08.ogg",
@@ -395,15 +395,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's amalgam action to spawn amalgams nearby.",
       "description": "An amalgam is hit by a melee attack.",
-      "gain": 0.80000000000000004,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.8,
+      "gainJitter": [0.9, 1.1],
       "id": "amalgam_hurt",
-      "minIntervalSimSeconds": 0.080000000000000002,
+      "minIntervalSimSeconds": 0.08,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.93999999999999995, 1.0600000000000001],
+      "pitchJitter": [0.94, 1.06],
       "variants": [
         "assets/audio/shambler-hurt-01.ogg",
         "assets/audio/shambler-hit-05.ogg",
@@ -415,15 +415,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's runner action to spawn runners nearby.",
       "description": "A runner idles nearby.",
-      "gain": 0.41999999999999998,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.42,
+      "gainJitter": [0.9, 1.1],
       "id": "runner_idle",
-      "minIntervalSimSeconds": 0.10000000000000001,
+      "minIntervalSimSeconds": 0.1,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [1.1799999999999999, 1.3],
+      "pitchJitter": [1.18, 1.3],
       "variants": [
         "assets/audio/shambler-idle-01.ogg",
         "assets/audio/shambler-idle-02.ogg",
@@ -434,15 +434,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's runner action to spawn runners nearby.",
       "description": "A runner notices you.",
-      "gain": 0.71999999999999997,
-      "gainJitter": [0.90000000000000002, 1.1200000000000001],
+      "gain": 0.72,
+      "gainJitter": [0.9, 1.12],
       "id": "runner_alert",
       "minIntervalSimSeconds": 0.25,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [1.1499999999999999, 1.25],
+      "pitchJitter": [1.15, 1.25],
       "variants": [
         "assets/audio/shambler-alert-04.ogg",
         "assets/audio/shambler-alert-05.ogg",
@@ -453,15 +453,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's runner action to spawn runners nearby.",
       "description": "A runner reaches you and attacks.",
-      "gain": 0.80000000000000004,
-      "gainJitter": [0.90000000000000002, 1.1200000000000001],
+      "gain": 0.8,
+      "gainJitter": [0.9, 1.12],
       "id": "runner_attack",
       "minIntervalSimSeconds": 0.25,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [1.1200000000000001, 1.22],
+      "pitchJitter": [1.12, 1.22],
       "variants": [
         "assets/audio/shambler-attack-07.ogg",
         "assets/audio/shambler-attack-08.ogg",
@@ -472,15 +472,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's runner action to spawn runners nearby.",
       "description": "A runner is hit by a melee attack.",
-      "gain": 0.80000000000000004,
-      "gainJitter": [0.90000000000000002, 1.1200000000000001],
+      "gain": 0.8,
+      "gainJitter": [0.9, 1.12],
       "id": "runner_hurt",
-      "minIntervalSimSeconds": 0.080000000000000002,
+      "minIntervalSimSeconds": 0.08,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [1.1499999999999999, 1.25],
+      "pitchJitter": [1.15, 1.25],
       "variants": [
         "assets/audio/shambler-hurt-01.ogg",
         "assets/audio/shambler-hit-05.ogg",
@@ -492,15 +492,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's crawler action to spawn crawlers nearby.",
       "description": "A crawler idles nearby.",
-      "gain": 0.52000000000000002,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.52,
+      "gainJitter": [0.9, 1.1],
       "id": "crawler_idle",
-      "minIntervalSimSeconds": 0.10000000000000001,
+      "minIntervalSimSeconds": 0.1,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.68000000000000005, 0.78000000000000003],
+      "pitchJitter": [0.68, 0.78],
       "variants": [
         "assets/audio/shambler-idle-01.ogg",
         "assets/audio/shambler-idle-02.ogg",
@@ -512,14 +512,14 @@
       "debugHint": "#{debug:true}: Use the debug panel's crawler action to spawn crawlers nearby.",
       "description": "A crawler notices you.",
       "gain": 0.62,
-      "gainJitter": [0.90000000000000002, 1.1200000000000001],
+      "gainJitter": [0.9, 1.12],
       "id": "crawler_alert",
       "minIntervalSimSeconds": 0.25,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.69999999999999996, 0.80000000000000004],
+      "pitchJitter": [0.7, 0.8],
       "variants": [
         "assets/audio/shambler-alert-04.ogg",
         "assets/audio/shambler-alert-05.ogg",
@@ -530,15 +530,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's crawler action to spawn crawlers nearby.",
       "description": "A crawler reaches you and attacks.",
-      "gain": 0.69999999999999996,
-      "gainJitter": [0.90000000000000002, 1.1200000000000001],
+      "gain": 0.7,
+      "gainJitter": [0.9, 1.12],
       "id": "crawler_attack",
       "minIntervalSimSeconds": 0.25,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.65000000000000002, 0.75],
+      "pitchJitter": [0.65, 0.75],
       "variants": [
         "assets/audio/shambler-attack-07.ogg",
         "assets/audio/shambler-attack-08.ogg",
@@ -549,15 +549,15 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's crawler action to spawn crawlers nearby.",
       "description": "A crawler is hit by a melee attack.",
-      "gain": 0.71999999999999997,
-      "gainJitter": [0.90000000000000002, 1.1200000000000001],
+      "gain": 0.72,
+      "gainJitter": [0.9, 1.12],
       "id": "crawler_hurt",
-      "minIntervalSimSeconds": 0.080000000000000002,
+      "minIntervalSimSeconds": 0.08,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [0.65000000000000002, 0.75],
+      "pitchJitter": [0.65, 0.75],
       "variants": [
         "assets/audio/shambler-hurt-01.ogg",
         "assets/audio/shambler-hit-05.ogg",
@@ -569,17 +569,17 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's acid zombie action to spawn acid zombies nearby.",
       "description": "An acid zombie idles nearby.",
-      "gain": 0.45000000000000001,
-      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "gain": 0.45,
+      "gainJitter": [0.9, 1.1],
       "id": "acid_zombie_idle",
-      "minIntervalSimSeconds": 0.10000000000000001,
+      "minIntervalSimSeconds": 0.1,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [1.0800000000000001, 1.1599999999999999],
+      "pitchJitter": [1.08, 1.16],
       "ringMod": {
-        "depth": 0.69999999999999996,
+        "depth": 0.7,
         "frequencyHz": 70
       },
       "variants": [
@@ -592,17 +592,17 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's acid zombie action to spawn acid zombies nearby.",
       "description": "An acid zombie notices you.",
-      "gain": 0.71999999999999997,
-      "gainJitter": [0.90000000000000002, 1.1200000000000001],
+      "gain": 0.72,
+      "gainJitter": [0.9, 1.12],
       "id": "acid_zombie_alert",
       "minIntervalSimSeconds": 0.25,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [1.0600000000000001, 1.1399999999999999],
+      "pitchJitter": [1.06, 1.14],
       "ringMod": {
-        "depth": 0.69999999999999996,
+        "depth": 0.7,
         "frequencyHz": 70
       },
       "variants": [
@@ -615,17 +615,17 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's acid zombie action to spawn acid zombies nearby.",
       "description": "An acid zombie reaches you and attacks.",
-      "gain": 0.80000000000000004,
-      "gainJitter": [0.90000000000000002, 1.1200000000000001],
+      "gain": 0.8,
+      "gainJitter": [0.9, 1.12],
       "id": "acid_zombie_attack",
       "minIntervalSimSeconds": 0.25,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [1.0600000000000001, 1.1399999999999999],
+      "pitchJitter": [1.06, 1.14],
       "ringMod": {
-        "depth": 0.69999999999999996,
+        "depth": 0.7,
         "frequencyHz": 70
       },
       "variants": [
@@ -638,17 +638,17 @@
       "category": "world",
       "debugHint": "#{debug:true}: Use the debug panel's acid zombie action to spawn acid zombies nearby.",
       "description": "An acid zombie is hit by a melee attack.",
-      "gain": 0.80000000000000004,
-      "gainJitter": [0.90000000000000002, 1.1200000000000001],
+      "gain": 0.8,
+      "gainJitter": [0.9, 1.12],
       "id": "acid_zombie_hurt",
-      "minIntervalSimSeconds": 0.080000000000000002,
+      "minIntervalSimSeconds": 0.08,
       "noise": {
         "enabled": false,
         "radiusMetres": 1
       },
-      "pitchJitter": [1.0600000000000001, 1.1399999999999999],
+      "pitchJitter": [1.06, 1.14],
       "ringMod": {
-        "depth": 0.69999999999999996,
+        "depth": 0.7,
         "frequencyHz": 70
       },
       "variants": [
