@@ -1,6 +1,7 @@
 import { BEDROCK, type Neighbourhood, neighbourhoodOf, PADDED } from '@skelly/engine/internal/core/meshInput.ts';
 import { OCCLUSION_RADIUS, WIDE } from '@skelly/engine/internal/core/occlusion.ts';
 import { RampSwitch } from '@skelly/engine/internal/core/rampSwitch.ts';
+import { BLOCK_PATTERNS } from '@skelly/engine/internal/core/schema/blocks.ts';
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
 import { RenderWorld } from '@skelly/engine/internal/game/renderWorld.ts';
 import { SentChunks } from '@skelly/engine/internal/game/sentChunks.ts';
@@ -19,6 +20,7 @@ import {
 } from '@skelly/engine/mesh';
 import { CHUNK, Chunk, chunkKey, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { expect, it, vi } from 'vitest';
+import { fixtureLiquid } from './fixtures/liquidBlock.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 
 const WATER = 5;
@@ -75,7 +77,7 @@ const referenceMesh = (world: World, [cx, cy, cz]: Vec3, bottomCy: number, init:
 
 /** Block tables for ids 1 to WATER, the last of them a liquid. */
 const waterInit = (): MesherInit => {
-  const liquids = Uint8Array.from({ length: WATER + 1 }, (_, id) => Number(id === WATER));
+  const liquids = Array.from({ length: WATER + 1 }, (_, id) => (id === WATER ? fixtureLiquid.surface : undefined));
   return {
     type: 'init',
     colors: Uint8Array.from({ length: (WATER + 1) * 3 }, (_, i) => 40 * (i % 6)),
@@ -84,7 +86,7 @@ const waterInit = (): MesherInit => {
     wireMeshes: [],
     liquids,
     fencePosts: [],
-    occluders: Uint8Array.from(liquids, (liquid, id) => Number(id !== 0 && !liquid)),
+    occluders: Uint8Array.from(liquids.map((liquid, id) => Number(id !== 0 && !liquid))),
   };
 };
 
@@ -111,8 +113,10 @@ it('splits the two-sided surface into a light textured shelf and dark smooth dep
     };
     const shelf = surface(3);
     const deep = surface(5);
-    expect(shelf.light).toBeGreaterThan(deep.light);
-    expect(shelf.pattern).not.toBe(deep.pattern);
+    const { surface: look } = fixtureLiquid;
+    expect(Math.abs(shelf.light - deep.light * (look.shelf.brightness / look.deep.brightness))).toBeLessThan(2);
+    expect(shelf.pattern).toBe(BLOCK_PATTERNS.indexOf(fixtureLiquid.surface.shelf.pattern));
+    expect(deep.pattern).toBe(BLOCK_PATTERNS.indexOf(fixtureLiquid.surface.deep.pattern));
   }
 });
 

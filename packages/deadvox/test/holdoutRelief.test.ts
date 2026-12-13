@@ -135,7 +135,7 @@ const crossingProbe = (
   const player = registry.player.get('player')!;
   const physics = physicsFor(scale, player);
   const solid = (x: number, y: number, z: number) => registry.blocks[world.getBlock(x, y, z)]!.solid;
-  const liquid = (x: number, y: number, z: number) => Boolean(registry.blocks[world.getBlock(x, y, z)]!.liquid);
+  const liquid = (x: number, y: number, z: number) => registry.blocks[world.getBlock(x, y, z)]!.liquid;
   const dt = 1 / 20;
   return (route: Route, dry: boolean) => {
     const [x, z] = route[0]!;
@@ -155,7 +155,8 @@ const crossingProbe = (
         recovery ||= immersed;
       }
       immersed ||=
-        approach && liquid(Math.floor(body.pos[0]), Math.floor(body.pos[1] + body.height), Math.floor(body.pos[2]));
+        approach &&
+        Boolean(liquid(Math.floor(body.pos[0]), Math.floor(body.pos[1] + body.height), Math.floor(body.pos[2])));
     };
     const advance = () => {
       const water = waterAtFeet(body, liquid);
@@ -249,7 +250,7 @@ sweepGroup('Holdout relief', () => {
       session.frame(1 / PHYSICS_RATE);
     }
     expect(actor.agent?.mode).toBe('chase');
-    const wet = () => waterAtFeet(actor.body, (x, y, z) => Boolean(registry.blocks[world.getBlock(x, y, z)]!.liquid));
+    const wet = () => waterAtFeet(actor.body, (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.liquid);
     for (let frame = 0; frame < 15 * PHYSICS_RATE && !wet(); frame++) {
       session.frame(1 / PHYSICS_RATE);
     }

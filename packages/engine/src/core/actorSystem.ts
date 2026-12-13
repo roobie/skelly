@@ -129,7 +129,7 @@ import { type SolidBricks, testedBricks } from './solidBricks.ts';
 import type { SoundId } from './soundEvents.ts';
 import { humanBodyDimensions } from './spawnClearance.ts';
 import { updateStepOffset } from './stepOffset.ts';
-import { waterAtFeet } from './water.ts';
+import { type LiquidAt, waterAtFeet } from './water.ts';
 
 export const BACKGROUND_ACTOR_RATE = 2;
 export const BACKGROUND_ACTOR_SLICE_COUNT = 30;
@@ -349,7 +349,7 @@ export interface ObstacleBlow {
 }
 
 export interface ActorSystemOptions {
-  liquid?: SolidAt;
+  liquid?: LiquidAt;
   inventory?: import('./inventory.ts').Inventory;
   activeActorRadiusMetres: number;
   attributes: ReadonlyMap<string, unknown>;

@@ -49,7 +49,7 @@ read_if:
   - you're choosing world scale, view distance, performance targets or the default render scale
   - you change player or walking-actor movement effects, launch limits, timed stance commitment, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
   - you're changing world block shapes, wire fences or their supports, sight opacity, reach through obstacles, sound blocking or slab geometry
-  - you change swimming, wading, submerged pursuit, basins, the flooded-lot check or how liquids are meshed
+  - you change swimming, wading, submerged pursuit, basins, the flooded-lot check or liquid block tuning and presentation
   - you're changing ladders, roof hatches or where the player can climb above a fight
   - you change furniture lifting, carrying, placement, floor movement or stack support
   - you change body visibility beneath rubble or during a gravity drop
@@ -1000,16 +1000,15 @@ lot still raises the ground under its apron to its floor, so it stands on a plin
 See `packages/engine/src/core/authoredLayout.ts`, `waterIssues`, and `packages/engine/src/core/authoredTerrain.mjs`,
 `layoutHeight`.
 
-The renderer must keep what lies under water. A block's `liquid` flag is its own predicate, not
-"not solid", because air, wire mesh and open doors are not solid and none of them is water. Every
-input that decides what is drawn treats a liquid as open, like air: the streamer's occluder
-table, which feeds chunk enclosure and wide occlusion, and the mesher's face and corner-AO tests.
-Otherwise a lake would hide its bed and walls, darken the bed, and leave a camera under it looking
-through a hollow shell at the sky. A liquid's face is hidden against the same liquid and against a
-solid. Chunk materials draw front faces only, so the mesher adds a downward copy of each liquid
-top face for a camera under it; a double-sided material would double the cost of every terrain
-face. See `packages/engine/src/game/streamer.ts`, `Streamer`; `packages/engine/src/core/world.ts`, `isEnclosed`; and
-`packages/engine/src/core/mesher.ts`, `solid`, `faceKey` and `emitSolidQuad`.
+The block owns the liquid's movement and surface appearance so a different medium can
+change both without a new engine rule. Its definition marks the cell as liquid; testing
+only solidity would also catch open doors and air. See `packages/engine/src/core/schema/blocks.ts`,
+`LiquidBlock`, and `packages/mods/skelly.natural-world/natural-blocks.jsonnet`, `liquid`.
+
+A submerged camera must see both the bed and the underside of the surface. Treating the
+volume as open keeps the bed visible and lit; duplicating just the surface avoids paying
+for double-sided terrain everywhere. See `packages/engine/src/game/streamer.ts`, `Streamer`,
+and `packages/engine/src/core/mesher.ts`, `emitSolidQuad`.
 
 ### Gauntlet
 

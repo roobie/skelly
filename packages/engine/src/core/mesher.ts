@@ -15,7 +15,7 @@
 
 import { CHUNK, type Vec3 } from './coords.ts';
 import { deriveFencePosts, type FencePostDefs } from './fencePosts.ts';
-import { BEDROCK, PADDED, paddedIndex } from './meshInput.ts';
+import { BEDROCK, type LiquidSurfaces, PADDED, paddedIndex } from './meshInput.ts';
 import {
   boxSum,
   buildSums,
@@ -134,7 +134,7 @@ interface Context {
   wireMeshes: WireMeshes;
   struts: readonly (StrutShape | undefined)[];
   cellOffsets: number[];
-  liquids: Uint8Array;
+  liquids: LiquidSurfaces;
   belowBorder: MeshOptions['belowBorder'];
   /** Summed-volume table over the wide solidity array, or undefined when none was given (no occlusion). */
   sums: Int32Array | undefined;
@@ -165,8 +165,8 @@ export interface MeshOptions {
   fencePosts?: FencePostDefs;
   wireMeshes?: WireMeshes;
   struts?: readonly (StrutShape | undefined)[];
-  /** Liquid flag per block id (`blockLiquids`). */
-  liquids?: Uint8Array;
+  /** Liquid surfaces per block id (`blockLiquids`). */
+  liquids?: LiquidSurfaces;
   /** The second layer below the chunk, beyond the one-cell face culling border. */
   belowBorder?: (x: number, z: number) => number;
   patterns?: Uint8Array;
@@ -204,20 +204,19 @@ const faceKey = (ctx: Context, face: Face, base: number): number => {
 const SHELF = 1 << 24;
 const DEEP = 1 << 25;
 const blockId = (key: number) => (key >> 8) & 0xff_ff;
-const RIPPLE = BLOCK_PATTERNS.indexOf('noise');
-const surfaceTint = (key: number) => {
-  if (key & SHELF) {
-    return 1.35;
+const surfaceLook = (ctx: Context, key: number) => {
+  if (!(key & (SHELF | DEEP))) {
+    return;
   }
-  return key & DEEP ? 0.72 : 1;
+  const faces = ctx.liquids[blockId(key)]!;
+  return key & SHELF ? faces.shelf : faces.deep;
 };
 
-const quadColour = (ctx: Context, key: number, k: number) => {
-  const id = blockId(key);
+const quadColour = (ctx: Context, id: number, k: number, pattern: number) => {
   for (let channel = 0; channel < 3; channel++) {
     ctx.vcolors.push(Math.min(255, ctx.colors[id * 3 + channel]! * k));
   }
-  ctx.vpatterns.push(key & SHELF ? RIPPLE : (ctx.patterns[id] ?? 0));
+  ctx.vpatterns.push(pattern);
 };
 
 const liquidSurface = (ctx: Context, base: number) => {
@@ -390,7 +389,9 @@ const emitQuad = (
 ): void => {
   const base = ctx.positions.length / 3;
   const id = blockId(key);
-  const tint = surfaceTint(key);
+  const look = surfaceLook(ctx, key);
+  const tint = look?.brightness ?? 1;
+  const pattern = look ? BLOCK_PATTERNS.indexOf(look.pattern) : (ctx.patterns[id] ?? 0);
   const pos: Vec3 = [0, 0, 0];
   pos[face.d] = plane ?? slice! + (face.s > 0 ? 1 : 0);
   const [nx, ny, nz] = face.normal;
@@ -410,7 +411,7 @@ const emitQuad = (
     ctx.positions.push(pos[0], pos[1], pos[2]);
     ctx.normals.push(nx, ny, nz);
     ctx.cellOffsets.push(nx * 0.5, ny * 0.5, nz * 0.5);
-    quadColour(ctx, key, k * tint);
+    quadColour(ctx, id, k * tint, pattern);
     ctx.vweatherable.push(ctx.weatherable[id] ?? 0);
     ctx.voccs.push(occlusionByte(occAt(occ, corner)));
     weatherAt(ctx.vweather, ctx.wide, face, pos[0], pos[1], pos[2]);
@@ -716,7 +717,7 @@ export const buildMesh = (padded: Uint16Array, colors: Uint8Array, options: Mesh
     wireMeshes: options.wireMeshes ?? [],
     struts: options.struts ?? [],
     cellOffsets: [],
-    liquids: options.liquids ?? new Uint8Array(0),
+    liquids: options.liquids ?? [],
     belowBorder: options.belowBorder,
     sums: wide ? SUMS : undefined,
     colors,

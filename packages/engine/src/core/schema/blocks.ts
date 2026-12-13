@@ -31,6 +31,7 @@ import {
   Positive,
   PositiveGameMinutes,
   PositiveRealSeconds,
+  SimRate,
 } from './primitives.ts';
 
 // ---- blocks ----
@@ -160,6 +161,22 @@ export const SupportTuningSchema = strictObject({
   }),
 });
 
+// Camo needs the block-wide palette; a liquid face has no palette of its own.
+const LiquidFace = strictObject({
+  brightness: Positive,
+  pattern: picklist(BLOCK_PATTERNS.filter((pattern) => pattern !== 'camo')),
+});
+
+const LiquidBlock = strictObject({
+  pace: pipe(
+    tuple([PositiveFraction, PositiveFraction, PositiveFraction]),
+    check(([edge, shelf, deep]) => edge > shelf && shelf > deep, 'pace must fall with depth'),
+  ),
+  verticalMetresPerSimSecond: SimRate,
+  eyeClearanceMetres: Positive,
+  surface: strictObject({ shelf: LiquidFace, deep: LiquidFace }),
+});
+
 export const BlockSchema = strictObject({
   id: Id,
   material: Id,
@@ -194,7 +211,7 @@ export const BlockSchema = strictObject({
   opaque: optional(vBoolean()),
   soundBlocking: optional(vBoolean()),
   /** A medium the body can be in, such as water; never derived from `solid`, since air is not solid either. */
-  liquid: optional(vBoolean()),
+  liquid: optional(LiquidBlock),
   /**
    * Cells of ground a one-block rise of this block eases over, 0 when omitted: a hard edge. See
    * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".

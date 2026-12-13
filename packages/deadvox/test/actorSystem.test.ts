@@ -68,6 +68,7 @@ import { ragdollConfig } from '../src/product/ragdoll.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { fixtureLiquid } from './fixtures/liquidBlock.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { SnapshotSite } from './fixtures/snapshotSite.ts';
 import { sunExposedAt } from './fixtures/sunOracle.ts';
@@ -3730,7 +3731,7 @@ describe('background actor tier', () => {
       const system = new ActorSystem({
         ...senses(() => target),
         isLoaded: () => true,
-        liquid: (x, y) => crossesWater && x >= start - 2 && y >= 1 && y <= 5,
+        liquid: (x, y) => (crossesWater && x >= start - 2 && y >= 1 && y <= 5 ? fixtureLiquid : undefined),
       });
       const actor = system.store.get(system.add(SHAMBLER, [start, 1, 0], [-1, 0, 0]))!;
       const dt = tier === 'active' ? 1 / 20 : 0.5;

@@ -211,7 +211,7 @@ import { seatedKitCells } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
 import { driverSeatOf, seatDoorOf } from '../core/vehicleSeat.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
-import { deepWater, waterAtFeet, waterMotion } from '../core/water.ts';
+import { deepWater, type LiquidAt, waterAtFeet, waterMotion } from '../core/water.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
 import { blowLandsOnPane, strikeWindowPane } from '../core/windowImpact.ts';
 import { createWorldPlacement } from '../core/worldPlacement.ts';
@@ -2293,9 +2293,9 @@ export const createSession = (options: SessionOptions) => {
     }
     return 'discarded';
   };
-  const liquid: SolidAt = (x, y, z) => {
+  const liquid: LiquidAt = (x, y, z) => {
     const id = world.getBlock(x, y, z);
-    return typeof id === 'number' && registry.blocks[id]?.liquid === true;
+    return typeof id === 'number' ? registry.blocks[id]?.liquid : undefined;
   };
   const actorSystem = new ActorSystem({
     liquid,

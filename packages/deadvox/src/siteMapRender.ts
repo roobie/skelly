@@ -333,7 +333,7 @@ export const renderMap = async (options: RenderOptions): Promise<MapRender> => {
   const shading = {
     shades: hillshade(buffers.heights, model.width, model.height, BLOCK_SIZE),
     colors: blockColors(model.content.registry),
-    liquids: model.content.registry.blocks.map((block) => block.liquid === true),
+    liquids: model.content.registry.blocks.map((block) => Boolean(block.liquid)),
   };
   const topographic = makeRaster(model, buffers, 'topographic', { ...shading, baseline: ceilingY === undefined });
   const satellite = makeRaster(model, buffers, 'satellite', { ...shading, baseline: false });
