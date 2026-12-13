@@ -1,6 +1,7 @@
 {
   "dependencies": [
     "skelly.audio.impact",
+    "skelly.containers",
     "skelly.firearms",
     "skelly.fuel",
     "skelly.hand-tools",
