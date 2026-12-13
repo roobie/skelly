@@ -209,6 +209,13 @@ export const hearPulses = (
   pulses: readonly GlassPulse[] | undefined,
   voice: VocalNoise | undefined,
 ) => {
+  if ((pulses?.length ?? 0) === 0 && memory.places.length === 0) {
+    if (!voice) {
+      return;
+    }
+    const heard = hearVocalNoise({ ...input, noise: voice });
+    return heard && { ...heard, radiusMetres: voice.radiusMetres, glass: undefined };
+  }
   const hears = (source: SoundSource) => soundTier({ ...input, source });
   const hearing = voice && voice.expiresAt >= input.time ? hears(voice) : undefined;
   let best: { source: VocalNoise; hearing: SoundHearing; glass: GlassPulse | undefined } | undefined =
