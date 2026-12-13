@@ -50,6 +50,8 @@ const session = (source: WorldSetup, restore?: Readonly<SaveSnapshot>) =>
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
     world: source.simulationWorld,
+    powerDevices: source.powerDevices,
+    powerRegions: source.powerRegions,
     entities: source.entities,
     isSolid: source.isSolid,
     isOpaque: source.isOpaque,

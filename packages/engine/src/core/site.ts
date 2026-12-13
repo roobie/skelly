@@ -102,6 +102,8 @@ export interface Site {
   readonly eventRules?: readonly import('./schema/scenarios.ts').EventRuleDef[];
   readonly practiceExitMark?: string;
   readonly guidance?: import('./schema/guidance.ts').GuidanceDef | undefined;
+  /** All buildings in placement order, including those furnished only on column arrival. */
+  readonly placements?: readonly Placement[];
   /** Finished authored footprints eligible for world-derived sky transport. */
   readonly authoredPlacements?: readonly Placement[];
   /** An authored site's playtest beats and key fixed loot. */
