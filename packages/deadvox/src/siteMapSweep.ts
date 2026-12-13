@@ -20,7 +20,13 @@ export interface SweepRecord {
   refused?: { ask: string };
   /** Set when building the site failed for any reason but a refusal: the message the map would show. */
   error?: string;
-  destinations: { group: string; pool: string | undefined; distance: number; bearing: number }[];
+  destinations: {
+    group: string;
+    child?: { id: string; label: string };
+    pool: string | undefined;
+    distance: number;
+    bearing: number;
+  }[];
   /** Each fill row's counts, with where its missing buildings went. */
   rows: ({ ask: string; pool: string; asked: number; placed: number } & RowShortfall)[];
   /** Each relief row's forms or bodies asked for and drawn. */
@@ -58,9 +64,13 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
   return {
     seed,
     ...(site.refusal ? { refused: { ask: site.refusal.ask } } : {}),
-    destinations: destinations(site).flatMap(({ group, pool, fromStart }) =>
-      fromStart ? [{ group, pool, distance: fromStart.distance, bearing: fromStart.bearing }] : [],
-    ),
+    destinations: destinations(site).flatMap(({ group, pool, origin, ask, fromStart }) => {
+      if (!fromStart) {
+        return [];
+      }
+      const child = origin?.role === 'compound' ? { child: { id: origin.child, label: ask } } : {};
+      return [{ group, pool, ...child, distance: fromStart.distance, bearing: fromStart.bearing }];
+    }),
     rows,
     relief: (site.composition?.relief ?? []).map(({ row, asked, drawn }) => ({ row, asked, drawn })),
     unjoined: (site.composition?.roads ?? []).flatMap(({ road, joins }) =>
@@ -111,12 +121,11 @@ interface SweepSector {
   medianDistance: number | undefined;
 }
 
-/** One summary row: a place ask, or a fill ask's value class, or every destination. */
+/** One summary row: a place or compound, a compound building, a fill class or every destination. */
 export interface SweepKey {
-  /** Every destination, a place ask, or a fill ask's value class. */
   kind: KeyKind;
   label: string;
-  /** A fill class's pool, which its legend swatch is keyed by; absent for a place ask and for every destination. */
+  /** A fill class's pool, which its legend swatch is keyed by. */
   pool: string | undefined;
   asked: number;
   placed: number;
@@ -141,7 +150,7 @@ export interface SweepSummary {
   disconnected: number[];
   /** The median and slowest build of the timed seeds, whatever their outcome; absent when none was timed. */
   buildRealMs: { median: number; max: number } | undefined;
-  /** Every destination first, then each key in the order the seeds first show it. */
+  /** First seen order, with every destination first and each compound's buildings under it. */
   keys: SweepKey[];
 }
 
@@ -153,7 +162,7 @@ interface KeyReader {
   kind: KeyKind;
   label: string;
   pool: string | undefined;
-  /** Each destination's key, whether it is a fill's value class or a place ask; also the key of the every-row. */
+  /** Which destinations contribute distances and directions to this row. */
   matches: (destination: Destination) => boolean;
   rows: (record: SweepRecord) => Row[];
   /** What the key asked for and placed on one built seed. */
@@ -307,17 +316,17 @@ const keySummary = (
   };
 };
 
-/** A place ask's reader: it asks for one building on each built seed. */
-const placeReader = (ask: string): KeyReader => {
-  const matches = (destination: Destination) => destination.group === ask && destination.pool === undefined;
+const placeReader = (ask: string, child?: Destination['child']): KeyReader => {
+  const matches = (destination: Destination) =>
+    destination.group === ask && destination.pool === undefined && (!child || destination.child?.id === child.id);
   return {
     kind: 'place',
-    label: ask,
+    label: child?.label ?? ask,
     pool: undefined,
     matches,
     rows: () => [],
     counts: (record) => ({ asked: 1, placed: record.destinations.some(matches) ? 1 : 0 }),
-    refusedBy: (record) => record.refused?.ask === ask,
+    refusedBy: (record) => !child && record.refused?.ask === ask,
   };
 };
 
@@ -338,18 +347,22 @@ const classReader = (ask: string, pool: string): KeyReader => {
   };
 };
 
-/** The keys in the order the seeds first show them, seed by seed: the scenario's ask order and the legend's. */
-const readersOf = (records: readonly SweepRecord[]): KeyReader[] => {
-  const readers = new Map<string, KeyReader>();
+/** Keep children with their ask even when a refusal shows the parent before its first built seed. */
+const readersOf = (records: readonly SweepRecord[]) => {
+  const readers = new Map<string, { reader: KeyReader; children: Map<string, KeyReader> }>();
   const add = (id: string, reader: () => KeyReader) => {
     if (!readers.has(id)) {
-      readers.set(id, reader());
+      readers.set(id, { reader: reader(), children: new Map() });
     }
+    return readers.get(id)!.children;
   };
   for (const record of records) {
-    for (const { group, pool } of record.destinations) {
+    for (const { group, pool, child } of record.destinations) {
       if (pool === undefined) {
-        add(`place:${group}`, () => placeReader(group));
+        const children = add(`place:${group}`, () => placeReader(group));
+        if (child && !children.has(child.id)) {
+          children.set(child.id, placeReader(group, child));
+        }
       } else {
         add(`class:${group}:${pool}`, () => classReader(group, pool));
       }
@@ -392,7 +405,9 @@ export const sweepSummary = (unordered: readonly SweepRecord[]): SweepSummary =>
   const records = [...unordered].sort((a, b) => a.seed - b.seed);
   const built = records.filter(({ refused, error }) => !(refused || error !== undefined));
   const readers = readersOf(records);
-  const keys = readers.map((reader) => keySummary(records, built, reader, []));
+  const keys = readers.flatMap(({ reader, children }) =>
+    [reader, ...children.values()].map((key) => keySummary(records, built, key, [])),
+  );
   const every: KeyReader = {
     kind: 'every',
     label: 'All destinations',
@@ -401,7 +416,7 @@ export const sweepSummary = (unordered: readonly SweepRecord[]): SweepSummary =>
     rows: () => [],
     counts: (record) =>
       readers.reduce(
-        (sum, reader) => {
+        (sum, { reader }) => {
           const { asked, placed } = reader.counts(record);
           return { asked: sum.asked + asked, placed: sum.placed + placed };
         },

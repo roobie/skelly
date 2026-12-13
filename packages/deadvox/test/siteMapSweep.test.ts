@@ -1,6 +1,7 @@
 import { startForSite } from '@skelly/engine/session';
 import { buildRunSite } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
+import { compassPoint, destinations as mapDestinations } from '../src/siteMapInspect.ts';
 import { drawnSite } from '../src/siteMapModel.ts';
 import { type SweepRecord, sweepSeed, sweepSummary } from '../src/siteMapSweep.ts';
 import { fill, load, nearHuts, scenarioWith } from './fixtures/fillSite.ts';
@@ -43,6 +44,72 @@ const coverage = (records: SweepRecord[], label: string) =>
   Object.fromEntries(key(records, label).sectors.map(({ point, coverage: share }) => [point, share]));
 
 describe('the seed sweep summary', () => {
+  it('measures each compound building under its parent without counting another ask or refusal', () => {
+    const yard = (id: string) => ({
+      kind: 'compound',
+      id,
+      cellMetres: 40,
+      size: [20, 20],
+      children: [
+        { id: 'wall', template: 'fixture_hut', at: [0, 0], rotation: 0, part: 'perimeter' },
+        { id: 'hut', pool: 'huts', at: [5, 5], rotation: 0 },
+        { id: 'hut_2', template: 'fixture_hut', at: [14, 14], rotation: 0 },
+      ],
+    });
+    const scenario = scenarioWith([yard('yard'), yard('yard_2')]);
+    const content = load(scenario);
+    expect(content.issues).toEqual([]);
+    const seed = 11;
+    const config = {
+      ...makeConfig(seed, 64),
+      content,
+      site: scenario.id,
+      startId: startForSite(content, scenario.id, true).id,
+    };
+    const site = {
+      content,
+      config,
+      start: undefined,
+      ...drawnSite(buildRunSite(config, content.registry), content.registry),
+    };
+    const list = mapDestinations(site);
+    const swept = sweepSeed(seed, () => site);
+    const refused = { ...record(1, []), refused: { ask: 'yard' } };
+    const { keys } = sweepSummary([swept, refused]);
+    const [all, ...places] = keys;
+    expect(all).toMatchObject({ asked: 3, placed: 3, distances: { count: 5 } });
+    expect(places).toHaveLength(7);
+    expect(new Set(places.map(({ label }) => label)).size).toBe(places.length);
+    for (const group of ['yard', 'yard_2']) {
+      const buildings = list.filter((one) => one.group === group);
+      expect(buildings).toHaveLength(2);
+      const index = places.findIndex(({ label }) => label === group);
+      const parent = places[index]!;
+      const distances = buildings.map(({ fromStart }) => fromStart!.distance);
+      expect(parent).toMatchObject({
+        asked: 1,
+        placed: 1,
+        distances: { count: 2, min: Math.min(...distances), max: Math.max(...distances) },
+      });
+      expect(parent.outliers).toEqual(group === 'yard' ? [{ seed: 1, reason: 'refused' }] : []);
+      buildings.forEach(({ ask, fromStart }, i) => {
+        const child = places[index + 1 + i]!;
+        expect(child).toMatchObject({
+          kind: 'place',
+          label: ask,
+          asked: 1,
+          placed: 1,
+          refusedSeeds: 0,
+          outliers: [],
+          distances: { count: 1, median: fromStart!.distance },
+        });
+        expect(child.sectors.filter(({ coverage: share }) => share > 0).map(({ point }) => point)).toEqual([
+          compassPoint(fromStart!.bearing),
+        ]);
+      });
+    }
+  });
+
   it('rates a value class by the asks of every row drawing from it, summed over the built seeds', () => {
     // A mix row and the rest row draw from one pool; cells no row claimed are no asks, so only the rows count.
     const shops = key(

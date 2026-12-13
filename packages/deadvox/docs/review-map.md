@@ -10,7 +10,7 @@ read_if:
   - you change the map's destination list, hover card or what the card says about loot and occupants
   - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
   - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
-  - you change the seed sweep, its summary, its outlier rules or how it runs off the main thread
+  - you change the seed sweep, how it counts compound buildings, its outlier rules or how it runs off the main thread
 ---
 
 # Review map
@@ -118,12 +118,11 @@ and `crowded_look`.
 
 ## Summary across seeds
 
-One seed cannot say whether a site's design holds, so a sweep composes a range of seeds
-and sums, per place ask and per fill class, how often each was placed, how far its
-destinations stand from the start and in which directions, and which seeds failed or stood
-apart. Each seed is read through the functions the map draws with, so a summary never
-counts a seed differently from the map of that seed. See `src/siteMapSweep.ts`, `sweepSeed`
-and `sweepSummary`.
+One seed cannot say whether a site's design holds. The sweep reads the map's own
+destinations so a summary agrees with the map of each seed. A compound's nearest building
+can hide a long trip to another, so each building also gets a row under its compound.
+Only the whole plan can be placed or refused: those rows break down the same measurements,
+not extra asks. See `src/siteMapSweep.ts`, `sweepSeed` and `sweepSummary`.
 
 Directions are the eight compass points the card names, measured from the player's start,
 so a summary column and a card cannot disagree. Four sectors would hide a missing
