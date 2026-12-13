@@ -8,5 +8,10 @@ export default packManifest({
   tier: 'scenario',
   optIn: true,
   content: ['layouts', 'starts'],
-  dependencies: dependencies(['skelly.deadvox.buildings', 'skelly.deadvox.work-sites']),
+  dependencies: dependencies([
+    'skelly.deadvox.buildings',
+    'skelly.deadvox.rural-sites',
+    'skelly.deadvox.work-sites',
+    'skelly.structures',
+  ]),
 });

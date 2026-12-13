@@ -1,11 +1,66 @@
 {
+  "buildingBriefs": [
+    {
+      "cover": "The low plan chest leaves the files in sight from the entrance.",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "facade": "A rendered office with a pair of windows round one corner and a pale board over the offset door.",
+      "id": "district_maps",
+      "plot": {
+        "along": 12,
+        "depth": 10
+      },
+      "program": {
+        "records": {
+          "purpose": "A drawing board in the light of both windows, with the district index and map shelves behind it.",
+          "serves": ["storage"]
+        }
+      },
+      "references": ["Rural district land offices of the 1980s, with flat plan drawers and a paper card index."],
+      "setting": "modern_1980s",
+      "storeys": [1, 1],
+      "styles": ["work_site_render"],
+      "tags": ["late_modern", "central_european", "nordic"]
+    }
+  ],
+  "furniture": [
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#e9e4d6",
+      "id": "field_survey_office_sign",
+      "massKg": 12,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "District maps and records.",
+        "title": "FIELD SURVEY"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [6, 1, 0.125]
+        }
+      ],
+      "size": [6, 1, 1],
+      "solid": false
+    }
+  ],
   "layouts": [
     {
       "actors": [],
       "authoredMarkers": false,
       "bounds": {
         "x0": -12,
-        "x1": 278,
+        "x1": 290,
         "z0": -16,
         "z1": 58
       },
@@ -81,65 +136,70 @@
         {
           "position": [28, 21, 29],
           "rotation": 0,
+          "template": "field_survey_office"
+        },
+        {
+          "position": [40, 21, 29],
+          "rotation": 0,
           "template": "medical_aid_post"
         },
         {
-          "position": [41, 21, 29],
+          "position": [53, 21, 29],
           "rotation": 0,
           "template": "construction_site_office"
         },
         {
-          "position": [54, 21, 29],
+          "position": [66, 21, 29],
           "rotation": 0,
           "template": "industry_fuel_store"
         },
         {
-          "position": [68, 21, 29],
+          "position": [80, 21, 29],
           "rotation": 0,
           "template": "industry_machine_shop"
         },
         {
-          "position": [82, 21, 29],
+          "position": [94, 21, 29],
           "rotation": 0,
           "template": "construction_materials_store"
         },
         {
-          "position": [97, 21, 29],
+          "position": [109, 21, 29],
           "rotation": 0,
           "template": "laboratory_field_station"
         },
         {
-          "position": [113, 21, 29],
+          "position": [125, 21, 29],
           "rotation": 0,
           "template": "industry_goods_shed"
         },
         {
-          "position": [131, 21, 29],
+          "position": [143, 21, 29],
           "rotation": 0,
           "template": "industry_sawmill"
         },
         {
-          "position": [149, 21, 29],
+          "position": [161, 21, 29],
           "rotation": 0,
           "template": "medical_clinic"
         },
         {
-          "position": [169, 21, 29],
+          "position": [181, 21, 29],
           "rotation": 0,
           "template": "industry_scrap_yard"
         },
         {
-          "position": [188, 21, 29],
+          "position": [200, 21, 29],
           "rotation": 0,
           "template": "industry_metalworks"
         },
         {
-          "position": [211, 21, 29],
+          "position": [223, 21, 29],
           "rotation": 0,
           "template": "industry_fuel_depot"
         },
         {
-          "position": [234, 21, 29],
+          "position": [246, 21, 29],
           "rotation": 0,
           "template": "military_vehicle_shed"
         }
@@ -158,12 +218,12 @@
       "terrain": [],
       "tracks": [
         {
-          "points": [[-8, -5], [274, -5]],
+          "points": [[-8, -5], [286, -5]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 24], [274, 24]],
+          "points": [[-8, 24], [286, 24]],
           "surface": "asphalt",
           "width": 6
         },
@@ -174,6 +234,742 @@
         }
       ],
       "woodlands": []
+    }
+  ],
+  "mapAssemblies": [
+    {
+      "anchors": {},
+      "id": "field_survey_office_storey_ground",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ports": [],
+      "size": [12, 6, 10],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "field_survey_office_shell",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "shell",
+          "size": [12, 6, 10],
+          "turn": 0
+        },
+        {
+          "at": [6, 5, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "field_survey_office_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [6, 1, 1],
+          "turn": 0
+        },
+        {
+          "at": [8, 1, 1],
+          "choices": [
+            {
+              "ref": {
+                "id": "field_survey_office_door_0_leaf",
+                "kind": "piece"
+              },
+              "weight": 4
+            },
+            {
+              "ref": {
+                "id": "field_survey_office_door_0_missing",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "doorway": true,
+          "id": "door_0",
+          "size": [2, 4, 1],
+          "turn": 0
+        },
+        {
+          "at": [2, 2, 1],
+          "choices": [
+            {
+              "ref": {
+                "id": "field_survey_office_casement_n_clear",
+                "kind": "piece"
+              },
+              "weight": 3
+            },
+            {
+              "ref": {
+                "id": "field_survey_office_casement_n_broken",
+                "kind": "piece"
+              },
+              "weight": 2
+            },
+            {
+              "ref": {
+                "id": "field_survey_office_casement_n_boarded",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "window_0",
+          "size": [3, 3, 1],
+          "turn": 0
+        },
+        {
+          "at": [0, 2, 3],
+          "choices": [
+            {
+              "ref": {
+                "id": "field_survey_office_casement_w_clear",
+                "kind": "piece"
+              },
+              "weight": 3
+            },
+            {
+              "ref": {
+                "id": "field_survey_office_casement_w_broken",
+                "kind": "piece"
+              },
+              "weight": 2
+            },
+            {
+              "ref": {
+                "id": "field_survey_office_casement_w_boarded",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "window_1",
+          "size": [1, 3, 3],
+          "turn": 0
+        }
+      ]
+    },
+    {
+      "access": {
+        "entrance": [9, 1, 3],
+        "ground": "ground",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "ground"
+          }
+        ]
+      },
+      "anchors": {
+        "records": {
+          "at": [6, 1, 6],
+          "kind": "standing"
+        }
+      },
+      "brief": "district_maps",
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "field_survey_office",
+      "joins": [],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ports": [],
+      "size": [12, 8, 10],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "field_survey_office_storey_ground",
+                "kind": "assembly"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "storey_ground",
+          "size": [12, 6, 10],
+          "turn": 0
+        },
+        {
+          "at": [0, 6, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "field_survey_office_roof",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "roof",
+          "size": [12, 2, 10],
+          "turn": 0
+        }
+      ]
+    }
+  ],
+  "mapPieces": [
+    {
+      "anchors": {},
+      "id": "field_survey_office_sign",
+      "layers": [["SSSSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["SSSSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "field_survey_office_sign"
+        }
+      },
+      "ports": [],
+      "size": [6, 1, 1],
+      "style": "work_site_render"
+    },
+    {
+      "anchors": {},
+      "id": "field_survey_office_shell",
+      "layers": [
+        [
+          ",,,,,,,,,,,,",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============"
+        ],
+        [
+          ",,,,,,,____,",
+          "########--##",
+          "#pppp...__.#",
+          "#pppp...__.#",
+          "#pppp...__.#",
+          "#.________.#",
+          "#.________.#",
+          "#..........#",
+          "#.KKK.SSSS.#",
+          "############"
+        ],
+        [
+          ",,,,,,,____,",
+          "##---###--##",
+          "#pppp...__.#",
+          "-pppp...__.#",
+          "-pppp...__.#",
+          "-.________.#",
+          "#.________.#",
+          "#..........#",
+          "#.KKK.SSSS.#",
+          "############"
+        ],
+        [
+          ",,,,,,,____,",
+          "##---###--##",
+          "#.......__.#",
+          "-.......__.#",
+          "-.......__.#",
+          "-.________.#",
+          "#.________.#",
+          "#..........#",
+          "#.....SSSS.#",
+          "############"
+        ],
+        [
+          ",,,,,,,____,",
+          "##---###--##",
+          "#.......__.#",
+          "-.......__.#",
+          "-.......__.#",
+          "-.________.#",
+          "#.________.#",
+          "#..........#",
+          "#.....SSSS.#",
+          "############"
+        ],
+        [
+          ",,,,,,,,,,,,",
+          "############",
+          "#..........#",
+          "#..........#",
+          "#..........#",
+          "#..........#",
+          "#..........#",
+          "#..........#",
+          "#..........#",
+          "############"
+        ]
+      ],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            "............",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS"
+          ],
+          [
+            ".......RRRR.",
+            "SSSSSSSS..SS",
+            "SSSSSAAARRAS",
+            "SSSSSAAARRAS",
+            "SSSSSAAARRAS",
+            "SARRRRRRRRAS",
+            "SARRRRRRRRAS",
+            "SAAAAAAAAAAS",
+            "SASSSASSSSAS",
+            "SSSSSSSSSSSS"
+          ],
+          [
+            ".......RRRR.",
+            "SS...SSS..SS",
+            "SSSSSAAARRAS",
+            ".SSSSAAARRAS",
+            ".SSSSAAARRAS",
+            ".ARRRRRRRRAS",
+            "SARRRRRRRRAS",
+            "SAAAAAAAAAAS",
+            "SASSSASSSSAS",
+            "SSSSSSSSSSSS"
+          ],
+          [
+            ".......RRRR.",
+            "SS...SSS..SS",
+            "SAAAAAAARRAS",
+            ".AAAAAAARRAS",
+            ".AAAAAAARRAS",
+            ".ARRRRRRRRAS",
+            "SARRRRRRRRAS",
+            "SAAAAAAAAAAS",
+            "SAAAAASSSSAS",
+            "SSSSSSSSSSSS"
+          ],
+          [
+            ".......RRRR.",
+            "SS...SSS..SS",
+            "SAAAAAAARRAS",
+            ".AAAAAAARRAS",
+            ".AAAAAAARRAS",
+            ".ARRRRRRRRAS",
+            "SARRRRRRRRAS",
+            "SAAAAAAAAAAS",
+            "SAAAAASSSSAS",
+            "SSSSSSSSSSSS"
+          ],
+          [
+            "............",
+            "SSSSSSSSSSSS",
+            "SAAAAAAAAAAS",
+            "SAAAAAAAAAAS",
+            "SAAAAAAAAAAS",
+            "SAAAAAAAAAAS",
+            "SAAAAAAAAAAS",
+            "SAAAAAAAAAAS",
+            "SAAAAAAAAAAS",
+            "SSSSSSSSSSSS"
+          ]
+        ]
+      },
+      "palette": {
+        "#": {
+          "material": "walls",
+          "role": "shell"
+        },
+        "%": {
+          "material": "lintel",
+          "role": "support"
+        },
+        ",": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "-": {
+          "material": "opening",
+          "role": "opening"
+        },
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "=": {
+          "material": "footing",
+          "role": "support"
+        },
+        "K": {
+          "furniture": "medical_card_file"
+        },
+        "S": {
+          "facing": "n",
+          "furniture": "shelf"
+        },
+        "^": {
+          "material": "roof_deck",
+          "role": "interior_floor"
+        },
+        "_": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "p": {
+          "facing": "s",
+          "furniture": "site_plan_table"
+        },
+        "~": {
+          "material": "roofing",
+          "role": "roof"
+        }
+      },
+      "ports": [],
+      "size": [12, 6, 10],
+      "style": "work_site_render"
+    },
+    {
+      "anchors": {},
+      "id": "field_survey_office_roof",
+      "layers": [
+        [
+          ",,,,,,,,,,,,",
+          "############",
+          "#^^^^^^^^^^#",
+          "#^^^^^^^^^^#",
+          "#^^^^^^^^^^#",
+          "#^^^^^^^^^^#",
+          "#^^^^^^^^^^#",
+          "#^^^^^^^^^^#",
+          "#^^^^^^^^^^#",
+          "############"
+        ],
+        [
+          ",,,,,,,,,,,,",
+          "~~~~~~~~~~~~",
+          "~~~~~~~~~~~~",
+          "~~~~~~~~~~~~",
+          "~~~~~~~~~~~~",
+          "~~~~~~~~~~~~",
+          "~~~~~~~~~~~~",
+          "~~~~~~~~~~~~",
+          "~~~~~~~~~~~~",
+          "~~~~~~~~~~~~"
+        ]
+      ],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            "............",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS"
+          ],
+          [
+            "............",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS",
+            "SSSSSSSSSSSS"
+          ]
+        ]
+      },
+      "palette": {
+        "#": {
+          "material": "walls",
+          "role": "shell"
+        },
+        "%": {
+          "material": "lintel",
+          "role": "support"
+        },
+        ",": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "-": {
+          "material": "opening",
+          "role": "opening"
+        },
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "=": {
+          "material": "footing",
+          "role": "support"
+        },
+        "K": {
+          "furniture": "medical_card_file"
+        },
+        "S": {
+          "facing": "n",
+          "furniture": "shelf"
+        },
+        "^": {
+          "material": "roof_deck",
+          "role": "interior_floor"
+        },
+        "_": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "p": {
+          "facing": "s",
+          "furniture": "site_plan_table"
+        },
+        "~": {
+          "material": "roofing",
+          "role": "roof"
+        }
+      },
+      "ports": [],
+      "size": [12, 2, 10],
+      "style": "work_site_render"
+    },
+    {
+      "anchors": {},
+      "id": "field_survey_office_door_0_leaf",
+      "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["SS"], ["SS"], ["SS"], ["SS"]]
+      },
+      "palette": {
+        "D": {
+          "facing": "n",
+          "furniture": "wood_door"
+        }
+      },
+      "ports": [],
+      "size": [2, 4, 1],
+      "style": "work_site_render"
+    },
+    {
+      "aftermath": ["broken"],
+      "anchors": {},
+      "id": "field_survey_office_door_0_missing",
+      "layers": [[".."], [".."], [".."], [".."]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["AA"], ["AA"], ["AA"], ["AA"]]
+      },
+      "palette": {
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        }
+      },
+      "ports": [],
+      "size": [2, 4, 1],
+      "style": "work_site_render"
+    },
+    {
+      "anchors": {},
+      "id": "field_survey_office_casement_n_clear",
+      "layers": [["WWW"], ["WWW"], ["WWW"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["SSS"], ["SSS"], ["SSS"]]
+      },
+      "palette": {
+        "W": {
+          "facing": "n",
+          "fixed": true,
+          "furniture": "clear_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [3, 3, 1],
+      "style": "work_site_render"
+    },
+    {
+      "aftermath": ["broken"],
+      "anchors": {},
+      "id": "field_survey_office_casement_n_broken",
+      "layers": [["WWW"], ["WWW"], ["WWW"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["SSS"], ["SSS"], ["SSS"]]
+      },
+      "palette": {
+        "W": {
+          "facing": "n",
+          "fixed": true,
+          "furniture": "broken_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [3, 3, 1],
+      "style": "work_site_render"
+    },
+    {
+      "aftermath": ["boarded"],
+      "anchors": {},
+      "id": "field_survey_office_casement_n_boarded",
+      "layers": [["WWW"], ["WWW"], ["WWW"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["SSS"], ["SSS"], ["SSS"]]
+      },
+      "palette": {
+        "W": {
+          "boarding": {
+            "side": "front",
+            "type": "wood_window_boarding"
+          },
+          "facing": "n",
+          "fixed": true,
+          "furniture": "broken_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [3, 3, 1],
+      "style": "work_site_render"
+    },
+    {
+      "anchors": {},
+      "id": "field_survey_office_casement_w_clear",
+      "layers": [["W", "W", "W"], ["W", "W", "W"], ["W", "W", "W"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["S", "S", "S"], ["S", "S", "S"], ["S", "S", "S"]]
+      },
+      "palette": {
+        "W": {
+          "facing": "w",
+          "fixed": true,
+          "furniture": "clear_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [1, 3, 3],
+      "style": "work_site_render"
+    },
+    {
+      "aftermath": ["broken"],
+      "anchors": {},
+      "id": "field_survey_office_casement_w_broken",
+      "layers": [["W", "W", "W"], ["W", "W", "W"], ["W", "W", "W"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["S", "S", "S"], ["S", "S", "S"], ["S", "S", "S"]]
+      },
+      "palette": {
+        "W": {
+          "facing": "w",
+          "fixed": true,
+          "furniture": "broken_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [1, 3, 3],
+      "style": "work_site_render"
+    },
+    {
+      "aftermath": ["boarded"],
+      "anchors": {},
+      "id": "field_survey_office_casement_w_boarded",
+      "layers": [["W", "W", "W"], ["W", "W", "W"], ["W", "W", "W"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Medical"]
+      },
+      "ownership": {
+        "layers": [["S", "S", "S"], ["S", "S", "S"], ["S", "S", "S"]]
+      },
+      "palette": {
+        "W": {
+          "boarding": {
+            "side": "front",
+            "type": "wood_window_boarding"
+          },
+          "facing": "w",
+          "fixed": true,
+          "furniture": "broken_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [1, 3, 3],
+      "style": "work_site_render"
     }
   ]
 }
