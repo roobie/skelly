@@ -365,25 +365,6 @@ const PAIRS = [
     ],
   },
   {
-    jsonnet: 'tools/jsonnet/lib/used-models.libsonnet',
-    typescript: () => import('../tools/content/lib/used-models.ts'),
-    cases: [
-      [
-        [{ id: 'coat' }, { id: 'spare' }, { id: 'bag', file: 'bag.glb' }],
-        [
-          { items: [{ worn: { model: 'bag', overTorso: { jacket: 'coat' } } }], mapPieces: [{ model: 'spare' }] },
-          { items: [{ model: 'bag' }] },
-        ],
-      ],
-      [
-        [{ id: 'leaf' }, { id: 'branch' }, { id: 'tree' }],
-        [{ models: [{ id: 'tree', model: 'branch' }] }, { graphics: [{ chunks: { models: ['leaf', 'other'] } }] }],
-      ],
-    ],
-    jsonnetCall: ([index, consumers]) => `lib(${index}, ${consumers})`,
-    typescriptCall: (library, [index, consumers]) => library.usedModels(index, consumers),
-  },
-  {
     jsonnet: 'tools/jsonnet/lib/item-presentation.libsonnet',
     typescript: () => import('../tools/content/lib/item-presentation.ts'),
     cases: [

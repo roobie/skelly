@@ -5,7 +5,12 @@ interface Model {
   readonly file: string;
 }
 
-type Supply =
+/** A model the asset release does not index: its file sits at the mod's standard model path. */
+export function glb(id: string) {
+  return { id, file: `assets/models/${id}.glb` };
+}
+
+export type Supply =
   | { readonly kind: 'none' }
   | {
       readonly kind: 'fill';
