@@ -1,5 +1,5 @@
 import { fuelSupply } from '../../../tools/content/lib/fuel-supply.ts';
-import { itemPresentation } from '../../../tools/content/lib/item-presentation.ts';
+import { glb, itemPresentation } from '../../../tools/content/lib/item-presentation.ts';
 import { usedModels } from '../../../tools/content/lib/used-models.ts';
 import index from '../../skelly-assets/built/skelly.light-sources/things/index.json' with { type: 'json' };
 import chemicalLights from '../skelly.chemical-lights/chemical-lights-items.json' with { type: 'json' };
@@ -8,9 +8,7 @@ import electronics from '../skelly.electronics/electronics-items.json' with { ty
 import lightSources from './light-sources-items.json' with { type: 'json' };
 import metadata from './presentation/item-materials.json' with { type: 'json' };
 
-const tweaks: Record<string, object> = {
-  flashlight: { grip: { at: [0, 0, 0.085] }, anchors: { lens: [0, 0, 0.199] } },
-};
+const flashlightTweaks = { grip: { at: [0, 0, 0.085] }, anchors: { lens: [0, 0, 0.199] } };
 
 export default itemPresentation(
   metadata,
@@ -24,10 +22,9 @@ export default itemPresentation(
   },
 ).pack({
   models: [
-    { id: 'glowstick', file: 'assets/models/glowstick.glb', emissiveMaterial: 'chemical-light tube' },
-    ...usedModels(index, [lightSources, chemicalLights, electricPower, electronics]).map((model) => ({
-      ...model,
-      ...tweaks[model.id],
-    })),
+    { ...glb('glowstick'), emissiveMaterial: 'chemical-light tube' },
+    ...usedModels(index, [lightSources, chemicalLights, electricPower, electronics]).map((model) =>
+      model.id === 'flashlight' ? { ...model, ...flashlightTweaks } : model,
+    ),
   ],
 });
