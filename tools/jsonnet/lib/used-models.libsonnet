@@ -11,7 +11,7 @@ local references(value) =
 // Map layout places content by id and names no model, and a consumer's map pieces can cost more to
 // evaluate than all the rest of it, so the walk leaves those collections unevaluated. Layout schemas
 // are strict and carry no model field, so extending them must also extend admission.
-local layout = { mapStyles: true, mapPieces: true, mapAssemblies: true, mapSites: true, mapPools: true };
+local layout = import '../../content/lib/model-free-layout.json';
 local named(pack) = { [key]: pack[key] for key in std.objectFields(pack) if !std.objectHas(layout, key) };
 // The `index` rows that the packs in `consumers` name.
 function(index, consumers)

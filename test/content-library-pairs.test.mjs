@@ -398,6 +398,44 @@ const PAIRS = [
     ],
   },
   {
+    jsonnet: 'tools/jsonnet/lib/used-models.libsonnet',
+    typescript: () => import('../tools/content/lib/used-models.ts'),
+    cases: [
+      [
+        [{ id: 'coat' }, { id: 'spare' }, { id: 'bag', file: 'bag.glb' }],
+        [
+          { items: [{ worn: { model: 'bag', overTorso: { jacket: 'coat' } } }], mapPieces: [{ model: 'spare' }] },
+          { items: [{ model: 'bag' }] },
+        ],
+      ],
+      [
+        [{ id: 'leaf' }, { id: 'branch' }, { id: 'tree' }],
+        [{ models: [{ id: 'tree', model: 'branch' }] }, { graphics: [{ chunks: { models: ['leaf', 'other'] } }] }],
+      ],
+    ],
+    jsonnetCall: ([index, consumers]) => `lib(${index}, ${consumers})`,
+    typescriptCall: (library, [index, consumers]) => library.usedModels(index, consumers),
+  },
+  {
+    jsonnet: 'tools/jsonnet/lib/item-presentation.libsonnet',
+    typescript: () => import('../tools/content/lib/item-presentation.ts'),
+    cases: [
+      [
+        { 'assets/models/bag.glb': { materials: ['cloth-blue', 'brass'], pieces: ['body', 'clasp'] } },
+        { models: [{ id: 'bag', file: 'assets/models/bag.glb', roll: 90 }], items: [{ model: 'bag' }] },
+      ],
+      [
+        { 'assets/models/jar.glb': { materials: [null], bounds: { min: [-1, 0, -1], max: [1, 2, 1] } } },
+        { models: [{ id: 'bottle', file: 'assets/models/jar.glb' }] },
+        { jar: ['glass'] },
+        { bottle: { kind: 'fill', piece: 'liquid', axis: 'y', bands: [{ from: 0, scale: 0.5 }] } },
+      ],
+    ],
+    jsonnetCall: ([metadata, pack, ...options]) => `lib(${[metadata, ...options].join(', ')}).pack(${pack})`,
+    typescriptCall: (library, [metadata, pack, ...options]) =>
+      library.itemPresentation(metadata, ...options).pack(pack),
+  },
+  {
     jsonnet: 'tools/jsonnet/lib/storey-loot.libsonnet',
     typescript: () => import('../tools/content/lib/storey-loot.ts'),
     cases: [
