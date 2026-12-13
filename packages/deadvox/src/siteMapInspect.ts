@@ -74,7 +74,7 @@ const originLabel = (origin: BuildingOrigin | undefined, index: number): Pick<Ma
 
 /** The drawn site's buildings, each labelled by what placed it. */
 export const mapBuildings = (model: Pick<SiteMapModel, 'content' | 'layout' | 'composition'>): MapBuilding[] =>
-  (model.layout?.buildings ?? []).map(({ template, style, rect }, index) => {
+  (model.layout?.buildings ?? []).map(({ template, lot, style, rect }, index) => {
     const source = buildingSource(model.content.registry, { template });
     const brief = source?.kind === 'assembly' ? source.definition.brief : undefined;
     const origin = model.composition?.buildings[index];
@@ -82,7 +82,7 @@ export const mapBuildings = (model: Pick<SiteMapModel, 'content' | 'layout' | 'c
       index,
       rect,
       origin,
-      ...originLabel(origin, index),
+      ...(lot === undefined ? originLabel(origin, index) : { ask: lot }),
       template,
       kind: [template, style, brief && `brief ${brief}`].filter(Boolean).join(' · '),
     };

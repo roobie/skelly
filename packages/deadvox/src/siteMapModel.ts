@@ -44,6 +44,7 @@ type Rect = ReturnType<typeof buildingFootprint>;
 interface SiteMapBuilding {
   /** The template or assembly id; a stress city's stacked building has its compiled `id×N`. */
   template: string;
+  lot?: string | undefined;
   style?: string | undefined;
   rect: Rect;
 }
@@ -185,6 +186,9 @@ const cityLayout = (city: CitySite): SiteMapLayout => {
     z1: z1 * TEMPLATE_BLOCK_SIZE,
   });
   const underground = new Set(city.plan.underground.map(({ placement }) => placement));
+  const occupied = new Map(
+    (city.plan.lots ?? []).flatMap((lot) => (lot.placement ? [[lot.placement, lot] as const] : [])),
+  );
   return {
     bounds: metres(city.bounds),
     buildings: city.placements
@@ -192,7 +196,13 @@ const cityLayout = (city: CitySite): SiteMapLayout => {
       .map((placement) => {
         const [width, depth] = footprint(placement);
         const [x, , z] = placement.origin;
-        return { template: placement.template.id, rect: metres({ x0: x, z0: z, x1: x + width, z1: z + depth }) };
+        const lot = occupied.get(placement);
+        return {
+          template: placement.template.id,
+          lot: lot?.definition.id,
+          style: lot?.ref?.style,
+          rect: metres({ x0: x, z0: z, x1: x + width, z1: z + depth }),
+        };
       }),
     cartography: city.publicCartography,
     player: { position: city.spawn.pos },
