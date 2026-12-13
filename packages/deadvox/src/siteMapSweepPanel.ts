@@ -2,6 +2,7 @@
 // `docs/review-map.md`, "Summary across seeds".
 
 import { coverLabel } from './siteMapCover.ts';
+import { coverPercent } from './siteMapCoverShare.ts';
 import { COMPASS_POINTS } from './siteMapInspect.ts';
 import { type SweepKey, type SweepOutlier, type SweepSummary, sweepSummary } from './siteMapSweep.ts';
 import type { SweepRequest } from './siteMapSweep.worker.ts';
@@ -52,17 +53,6 @@ const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, c
 };
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
-
-export const coverPercent = (count: number, total: number) => {
-  const hundredths = Math.round((count * 10_000) / total);
-  if (count > 0 && hundredths === 0) {
-    return '<0.01%';
-  }
-  if (count < total && hundredths === 10_000) {
-    return '>99.99%';
-  }
-  return `${(hundredths / 100).toFixed(2)}%`;
-};
 
 const requestOf = ({ site, start, mods, startMod, storeys, density }: SiteMapState): SweepRequest => ({
   site,

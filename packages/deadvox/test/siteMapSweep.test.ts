@@ -1,9 +1,9 @@
 import { startForSite } from '@skelly/engine/session';
 import { buildRunSite } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
+import { coverPercent, sampleCover } from '../src/siteMapCoverShare.ts';
 import { drawnSite } from '../src/siteMapModel.ts';
-import { type SweepRecord, sampleCover, sweepSeed, sweepSummary } from '../src/siteMapSweep.ts';
-import { coverPercent } from '../src/siteMapSweepPanel.ts';
+import { type SweepRecord, sweepSeed, sweepSummary } from '../src/siteMapSweep.ts';
 import { runSweep } from '../src/siteMapSweepRun.ts';
 import { readSiteMapUrl } from '../src/siteMapUrl.ts';
 import { fill, load, nearHuts, scenarioWith } from './fixtures/fillSite.ts';

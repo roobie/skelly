@@ -8,7 +8,7 @@ read_if:
   - you change how the map labels or colours a composed site's destinations
   - you change how the map draws a compound's outline, perimeter or gates
   - you change the map's destination list, hover card or what the card says about loot and occupants
-  - you change the map's layers, sampled cover overview, ground inspection or estimated class shares
+  - you change the map's layers, sampled cover overview, ground inspection or class share estimates and rounding
   - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
   - you change the seed sweep, its summary links, outlier rules or worker startup
 ---
@@ -139,9 +139,9 @@ and `sweepSummary`.
 Cover shares estimate how much of each built layout belongs to each class. Equal-area
 samples include cleared and submerged ground so a change in tree density or road clearance
 does not change the denominator. Zero means no sample hit the class; full coverage means
-every sample hit it. A rare class can still fall between sample points. See
-`src/siteMapSweepPanel.ts`, `coverPercent`. Sampling runs outside the build timer; see
-`src/siteMapSweep.ts`, `sampleCover`.
+every sample hit it. A rare class can still fall between sample points. Sampling stays
+outside the build timer so it does not inflate site construction times. See
+`src/siteMapCoverShare.ts`, `sampleCover` and `coverPercent`.
 
 Directions are the eight compass points the card names, measured from the player's start,
 so a summary column and a card cannot disagree. Four sectors would hide a missing
