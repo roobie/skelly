@@ -12,7 +12,15 @@ import { spillAt } from './siteSpill.ts';
 import { actorBodyDimensions, spawnOverlappingSolidBlock } from './spawnClearance.ts';
 import { type FlightPlan, planFlight, STAIR_BODY_HALF_WIDTH, STAIR_BODY_HEIGHT } from './stairFlight.ts';
 import { ownershipCell } from './templateOwnership.ts';
-import { type CompiledTemplate, cellsOf, type Facing, type Placement, placedPieces, placedPoint } from './templates.ts';
+import {
+  type CompiledTemplate,
+  cellsOf,
+  type Facing,
+  type Placement,
+  placedBlockAt,
+  placedPieces,
+  placedPoint,
+} from './templates.ts';
 
 const BODY_HEIGHT = STAIR_BODY_HEIGHT;
 const BODY_HALF_WIDTH = STAIR_BODY_HALF_WIDTH;
@@ -395,12 +403,14 @@ export const templateSpillIssues = (registry: Registry, template: CompiledTempla
       issues.push([path, 'spill exceeds template']);
       continue;
     }
-    const { pos, floor } = spillAt(piece, piece.spill, TEMPLATE_BLOCK_SIZE);
+    const { pos, floor } = spillAt(piece, piece.spill, TEMPLATE_BLOCK_SIZE, (cell) =>
+      placedBlockAt({ template, origin: [0, 0, 0], turn: 0 }, cell),
+    );
     if (
       !space.standing(pos) ||
       floor.some(
-        ([x, y, z]) =>
-          y < 0 || space.occupied(x, y + 1, z, false) || !space.solids.has(template.blocks[x + sx * (z + sz * y)]!),
+        ({ cell: [x, y, z], original }) =>
+          original === undefined || !space.solids.has(original) || space.occupied(x, y + 1, z, false),
       )
     ) {
       issues.push([path, 'spill needs clear space on a solid floor']);

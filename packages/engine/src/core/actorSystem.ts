@@ -727,7 +727,12 @@ export class ActorSystem {
     }));
     for (const spill of this.options.siteSpills ?? []) {
       if (this.options.spillSupported?.(spill)) {
-        disks.push({ pos: spill.pos, radiusMetres: spill.radiusMetres, color: spill.color, persistent: true });
+        disks.push({
+          pos: spill.pos,
+          radiusMetres: spill.radiusMetres,
+          color: spill.color,
+          persistent: spill.persistent,
+        });
       }
     }
     return disks;
@@ -2212,6 +2217,7 @@ export class ActorSystem {
           ...type.acidSpit!.puddle,
           pos: puddle.pos,
           id: `acid-puddle:${puddle.id}`,
+          persistent: false,
           cause: type.cause,
           damagePerSimSecond: puddle.damagePerSimSecond,
         },
@@ -2229,7 +2235,10 @@ export class ActorSystem {
 
   private acidContact(
     player: PlayerSense,
-    puddle: Pick<SiteSpill, 'id' | 'pos' | 'cause' | 'damageKind' | 'radiusMetres' | 'damagePerSimSecond'>,
+    puddle: Pick<
+      SiteSpill,
+      'id' | 'pos' | 'cause' | 'damageKind' | 'radiusMetres' | 'damagePerSimSecond' | 'persistent'
+    >,
     dt: number,
   ): void {
     const radius = puddle.radiusMetres / this.options.blockSize;
@@ -2255,9 +2264,15 @@ export class ActorSystem {
     }
   }
 
-  private burnActorFeet(puddle: { pos: Vec3 }, radius: number, damage: number, kind: DamageKind): void {
+  private burnActorFeet(
+    puddle: Pick<AcidDisk, 'pos' | 'persistent'>,
+    radius: number,
+    damage: number,
+    kind: DamageKind,
+  ): void {
     for (const [id, actor] of this.store.entries()) {
-      if (!feetInAcidPuddle(actor.body, puddle, radius)) {
+      // A boundary column can still show the pool while the actor cannot move away.
+      if ((puddle.persistent && actor.tier === 'unloaded') || !feetInAcidPuddle(actor.body, puddle, radius)) {
         continue;
       }
       const legs = (Object.keys(actor.regions) as ActorHitRegion[]).filter((region) =>

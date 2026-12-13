@@ -3,6 +3,7 @@ import type { AcidGroundImpact } from '@skelly/engine/internal/core/actorSystem.
 // biome-ignore lint/performance/noNamespaceImport: The spy must observe the actual melee block boundary.
 import * as meleeCombat from '@skelly/engine/internal/core/meleeCombat.ts';
 import { SAVE_SCHEMA_VERSION } from '@skelly/engine/internal/core/saveFormat.ts';
+import { SimulationTerrain } from '@skelly/engine/internal/core/simulationTerrain.ts';
 import { type SiteSpill, spillAt } from '@skelly/engine/internal/core/siteSpill.ts';
 import { simRate, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { decodeSave, encodeSave, type SaveSnapshot } from '@skelly/engine/save';
@@ -12,6 +13,7 @@ import { makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles, withFixtureFigures } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
+import { fixtureTerrain } from './fixtures/terrain.ts';
 
 const base = startupContent().registry;
 const template = base.actors.get('acid_zombie')!;
@@ -86,6 +88,7 @@ const poolAt = (x: number, z: number) =>
       cause: 'fixture spill',
     },
     scale.blockSize,
+    () => base.blockIds.get('brick'),
   );
 
 const diskSave = async (snapshot: SaveSnapshot) => {
@@ -111,8 +114,14 @@ const runtime = (
   {
     woundFixture = false,
     spill,
+    publication,
     gravityMetresPerSimSecondSquared,
-  }: { spill?: SiteSpill; woundFixture?: boolean; gravityMetresPerSimSecondSquared?: number } = {},
+  }: {
+    publication?: SimulationTerrain;
+    spill?: SiteSpill;
+    woundFixture?: boolean;
+    gravityMetresPerSimSecondSquared?: number;
+  } = {},
 ) => {
   let wall = false;
   let moving = false;
@@ -149,10 +158,10 @@ const runtime = (
           ),
         }),
   };
-  const world = new World();
-  if (spill && !restore) {
-    for (const cell of spill.floor) {
-      world.setBlock(...cell, registry.blockIds.get('brick')!);
+  const world = publication ?? new World();
+  if (spill && !restore && !publication) {
+    for (const { cell, original } of spill.floor) {
+      world.setBlock(...cell, original!);
     }
   }
   const session = createSession({
@@ -164,6 +173,7 @@ const runtime = (
       [resistant.id]: 'shambler',
     }),
     world,
+    actorReady: publication?.ready.bind(publication),
     siteSpills: spill ? [spill] : [],
     scale,
     seed,
@@ -416,9 +426,9 @@ describe('site spill', () => {
     const h = start();
     h.walkTo(h.session.actors.acidDisks[0]!.pos);
     expect(contacts(h)).toHaveLength(2);
-    const edge = poolAt(2, 3).floor[0]!;
-    const block = h.world.getBlock(...edge);
-    h.world.dig(...edge);
+    const { cell: edge, original } = poolAt(2, 3).floor[0]!;
+    const block = original!;
+    h.world.setBlock(...edge, 0);
     h.frames(1);
     expect(h.session.actors.acidDisks).toHaveLength(0);
     expect(contacts(h)).toHaveLength(2);
@@ -431,6 +441,36 @@ describe('site spill', () => {
     restored.frames(Math.ceil(restored.session.sim.body.tuning.linger.acid!.simSeconds * 60) + 1);
     expect(restored.session.actors.acidDisks).toHaveLength(0);
     expect(contacts(restored)).toHaveLength(0);
+  });
+
+  it('suspends permanent burns when an adjacent column unloads and resumes on return', () => {
+    const spill = poolAt(2, 3);
+    const brick = base.blockIds.get('brick')!;
+    const publication = new SimulationTerrain(
+      fixtureTerrain({
+        scale,
+        floor: 0,
+        blocks: { grass: brick, dirt: brick, rock: brick, sand: brick, water: brick },
+      }),
+    );
+    for (let x = -1; x <= 1; x++) {
+      for (let z = -1; z <= 1; z++) {
+        publication.arrive(x, z);
+      }
+    }
+    const h = runtime(undefined, 71, false, { spill, publication });
+    const actor = h.session.actorStore.get(h.session.actors.add(shambler, [...spill.pos]))!;
+    h.frames(6);
+    expect(actor.body.onGround).toBe(true);
+    publication.unload(1, 1);
+    const before = actor.regions.leftLeg!;
+    h.frames(30);
+    expect(actor.tier).toBe('unloaded');
+    expect(h.session.actors.acidDisks).toHaveLength(1);
+    expect(actor.regions.leftLeg).toBe(before);
+    publication.arrive(1, 1);
+    h.frames(6);
+    expect(actor.regions.leftLeg).toBeLessThan(before);
   });
 
   it('keeps the environmental contact when an overlapping spit expires', () => {

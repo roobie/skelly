@@ -45,7 +45,9 @@ it('the look faces a pool on the original floor beside the damaged bench, only w
   const pool = spill!;
   expect(pool.floor.length).toBeGreaterThan(1);
   expect(onOriginalFloor(pool, world, registry)).toBe(false);
-  for (const [bx, , bz] of pool.floor) {
+  for (const {
+    cell: [bx, , bz],
+  } of pool.floor) {
     world.arrive(toChunk(bx), toChunk(bz));
   }
   expect(onOriginalFloor(pool, world, registry)).toBe(true);
@@ -67,7 +69,9 @@ it('the look faces a pool on the original floor beside the damaged bench, only w
     .site!.furnitureIn(toChunk(bench.pos[0]), toChunk(bench.pos[2]))
     .find(({ spec }) => spec.pos.join(',') === bench.pos.join(','));
   expect(spawned?.wear).toBe(pool.wear);
-  const [bx, , bz] = pool.floor[0]!;
+  const {
+    cell: [bx, , bz],
+  } = pool.floor[0]!;
   world.unload(toChunk(bx), toChunk(bz));
   expect(onOriginalFloor(pool, world, registry)).toBe(false);
   world.arrive(toChunk(bx), toChunk(bz));
