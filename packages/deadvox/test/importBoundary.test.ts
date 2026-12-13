@@ -74,7 +74,7 @@ const sharedRootTool = (file: string, specifier: string): boolean => {
   const fromRepository = relative(REPOSITORY_ROOT, normalize(join(file, '..', specifier)))
     .split(sep)
     .join('/');
-  // Reader fixtures build manifests with the same helpers as authored packs. The game reads only compiled JSON.
+  // Reader fixtures build manifests and content with the same helpers as authored packs. The game reads only compiled JSON.
   if (file.startsWith(`test${sep}`) && READER_FIXTURE_HELPERS.includes(fromRepository)) {
     return true;
   }
