@@ -18,18 +18,25 @@ const consumers = [
 ];
 
 it('skips layout collections while admitting named item models', () => {
+  // Layout places content by id, and a collection can cost more to walk than the rest of the pack.
+  const unwalked = (name: string) => [
+    {
+      get model(): string {
+        throw new Error(`${name} must not be walked`);
+      },
+    },
+  ];
   const rows = usedModels(released, [
     {
       items: [item],
-      mapStyles: [{ model: 'fixture_unused' }],
-      mapPieces: [{ model: 'fixture_unused' }],
-      mapAssemblies: [{ model: 'fixture_unused' }],
-      mapSites: [{ model: 'fixture_unused' }],
-      mapPools: [{ model: 'fixture_unused' }],
+      mapStyles: unwalked('mapStyles'),
+      mapPieces: unwalked('mapPieces'),
+      mapAssemblies: unwalked('mapAssemblies'),
+      mapSites: unwalked('mapSites'),
+      mapPools: unwalked('mapPools'),
     },
   ]);
-  expect(rows.some(({ id }) => id === 'fixture_used')).toBe(true);
-  expect(rows.some(({ id }) => id === 'fixture_unused')).toBe(false);
+  expect(rows.map(({ id }) => id)).toEqual(['fixture_used']);
 });
 
 it('admits named released rows from each model consumer without admitting unnamed catalogue rows', () => {
