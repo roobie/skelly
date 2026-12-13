@@ -163,7 +163,7 @@
           "sizePerDensity": 0.01,
           "spritesPerDensity": 4
         },
-        "defaultPath": "billboards",
+        "defaultPath": "march",
         "frames": {
           "edgePower": 0.5,
           "frameCount": 12,
@@ -175,7 +175,7 @@
           "seed": 73,
           "turbulence": 0.34999999999999998
         },
-        "resolution": 0.5,
+        "resolution": 0.25,
         "timingSamples": 600
       },
       "streamHysteresisM": 16,

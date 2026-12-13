@@ -110,6 +110,22 @@ describe('shared smoke flux', () => {
     expect(measured.terrain.onGenerateColumn).toBeUndefined();
     clock.mockRestore();
   });
+  it('defers terrain reads for residual smoke until transport but observes edits before it moves', () => {
+    const f = fixture();
+    const cell: Vec3 = [2, 4, 2];
+    f.smoke.restoreState(saved([{ cell, density: 1 }]), f.config);
+    const read = vi.fn();
+    f.terrain.onRead = read;
+    f.advance([], f.config.stepGameSeconds / 2);
+    expect(read).not.toHaveBeenCalled();
+    f.block(...cell);
+    read.mockClear();
+    f.advance([], f.config.stepGameSeconds / 2);
+    expect(read).toHaveBeenCalled();
+    expect(f.smoke.losses.solid).toBe(1);
+    expect(f.smoke.active).toBe(false);
+  });
+
   it('matches cold terrain structure on every step across a mid-run terrain edit', () => {
     const cached = fixture();
     const cold = fixture();
@@ -178,7 +194,7 @@ describe('shared smoke flux', () => {
     expect(f.smoke.losses.cutoff).toBeGreaterThan(0);
   });
 
-  it.each([false, true])('gathers in face order and recomputes changed donors (sealed span: %s)', (sealed) => {
+  it.each([false, true])('recomputes converging transfers from the previous densities (sealed span: %s)', (sealed) => {
     const f = fixture({ spreadNoise: 0, decayFraction: 0, cutoff: Number.MIN_VALUE });
     const directions: Vec3[] = [
       [0, 1, 0],
@@ -222,7 +238,7 @@ describe('shared smoke flux', () => {
         expected += exchange(density, before, face === 5);
       }
       f.advance();
-      expect(f.density(centre)).toBe(expected);
+      expect(f.density(centre)).toBeCloseTo(expected, 14);
       expect(f.density(centre)).toBeGreaterThan(0);
       expect(f.density(blocked)).toBe(0);
     }

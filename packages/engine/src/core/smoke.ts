@@ -61,9 +61,6 @@ interface SmokeColumn {
   current: Float64Array;
   next: Float64Array;
   pending: Float64Array;
-  /** Each air interval has its own ceiling, so a multi-storey column cannot bridge a floor. */
-  ceilings: Float64Array;
-  ceilingsValid: boolean;
   first: number;
   last: number;
 }
@@ -72,11 +69,8 @@ interface SmokeTransferColumn {
   x: number;
   z: number;
   column: SmokeColumn | undefined;
-  first: number;
-  outgoing: Float64Array;
   adjacent: SmokeTransferColumn[];
-  free: Uint8Array | undefined;
-  ceilings: Float64Array | undefined;
+  free: Uint8Array;
 }
 
 const order = (a: Pick<Sample, 'cell'>, b: Pick<Sample, 'cell'>): number =>
@@ -90,7 +84,13 @@ const neighbours: readonly Vec3[] = [
 ];
 
 const faces: readonly Vec3[] = [...neighbours, [0, -1, 0]];
-const opposite = [5, 2, 1, 4, 3, 0] as const;
+const faceGeometry = faces.map(([dx, dy, dz]) => ({
+  dy,
+  axis: Math.abs(dx) * 0x58_61_78_69 + Math.abs(dy) * 0x59_61_78_69 + Math.abs(dz) * 0x5a_61_78_69,
+  x: Math.min(dx, 0),
+  y: Math.min(dy, 0),
+  z: Math.min(dz, 0),
+}));
 
 const resizeColumn = (column: SmokeColumn, minY: number, maxY: number): void => {
   if (column.baseY === minY && column.current.length === maxY - minY) {
@@ -104,8 +104,6 @@ const resizeColumn = (column: SmokeColumn, minY: number, maxY: number): void => 
   column.current = current;
   column.pending = pending;
   column.next = new Float64Array(maxY - minY);
-  column.ceilings = new Float64Array(maxY - minY);
-  column.ceilingsValid = false;
   column.baseY = minY;
   column.first += offset;
   column.last += offset;
@@ -208,15 +206,13 @@ export class Smoke {
         current: new Float64Array(height),
         next: new Float64Array(height),
         pending: new Float64Array(height),
-        ceilings: new Float64Array(height),
-        ceilingsValid: false,
         first: Number.POSITIVE_INFINITY,
         last: Number.NEGATIVE_INFINITY,
       };
       rows.set(z, column);
       if (this.measuring) {
         this.measuring.allocatedColumns += 1;
-        const bytes = height * Float64Array.BYTES_PER_ELEMENT * 4;
+        const bytes = height * Float64Array.BYTES_PER_ELEMENT * 3;
         this.measuring.allocatedBytes += bytes;
         this.measuring.peakBufferBytes += bytes;
       }
@@ -237,7 +233,6 @@ export class Smoke {
           throw new Error('Smoke outside world height');
         }
         resizeColumn(column, this.minY, this.maxY);
-        column.ceilingsValid = false;
       }
       this.terrain = terrain;
       this.registry = registry;
@@ -248,7 +243,7 @@ export class Smoke {
       : (x, y, z) => registry.blocks[terrain.getBlock(x, y, z)]!.solid;
   }
 
-  private prepareFrontier(sources: readonly { cell: Vec3 }[]): void {
+  private prepareFrontier(sources?: readonly { cell: Vec3 }[]): void {
     const touched = new Map<number, Set<number>>();
     const touch = (x: number, z: number): void => {
       for (const [dx, , dz] of faces) {
@@ -261,22 +256,24 @@ export class Smoke {
         rows.add(toChunk(z + dz));
       }
     };
-    for (const column of this.allColumns()) {
-      touch(column.x, column.z);
-    }
-    for (const { cell } of sources) {
-      touch(cell[0], cell[2]);
+    if (sources) {
+      for (const { cell } of sources) {
+        touch(cell[0], cell[2]);
+      }
+    } else {
+      for (const column of this.allColumns()) {
+        touch(column.x, column.z);
+      }
     }
     this.complete?.(
       [...touched]
         .flatMap(([x, rows]) => [...rows].map((z) => [x, z] as const))
         .sort(([ax, az], [bx, bz]) => ax - bx || az - bz),
     );
-    this.pruneStructure(touched);
-    this.refreshPieces();
-    for (const column of this.allColumns()) {
-      this.refreshCeilings(column);
+    if (!sources) {
+      this.pruneStructure(touched);
     }
+    this.refreshPieces();
   }
 
   private invalidateBounds(bounds: { pos: Vec3; size: Vec3 } | undefined): void {
@@ -332,15 +329,7 @@ export class Smoke {
   }
 
   private invalidateColumn(x: number, z: number): void {
-    const column = this.columns.get(x)?.get(z);
-    if (column) {
-      column.ceilingsValid = false;
-    }
-    const entry = this.structure.get(x)?.get(z);
-    if (entry) {
-      entry.ceilings = undefined;
-      entry.free?.fill(0);
-    }
+    this.structure.get(x)?.get(z)?.free.fill(0);
   }
 
   private transferAt(x: number, z: number): SmokeTransferColumn {
@@ -355,12 +344,10 @@ export class Smoke {
         x,
         z,
         column: this.columns.get(x)?.get(z),
-        first: 0,
-        outgoing: new Float64Array(0),
         adjacent: [],
-        free: undefined,
-        ceilings: undefined,
+        free: new Uint8Array(this.maxY - this.minY),
       };
+      this.measureScratch(entry.free.byteLength);
       rows.set(z, entry);
     }
     return entry;
@@ -379,35 +366,6 @@ export class Smoke {
         this.structure.delete(x);
       }
     }
-  }
-
-  private refreshCeilings(column: SmokeColumn): void {
-    if (column.ceilingsValid) {
-      return;
-    }
-    const entry = this.transferAt(column.x, column.z);
-    if (entry.ceilings) {
-      column.ceilings = entry.ceilings;
-      column.ceilingsValid = true;
-      return;
-    }
-    let ceiling = this.maxY;
-    for (let index = column.ceilings.length - 1; index >= 0; index--) {
-      const y = column.baseY + index;
-      let free = entry.free?.[index] ?? 0;
-      if (free === 0) {
-        if (this.measuring) {
-          this.measuring.solidQueries += 1;
-        }
-        free = this.solid!(column.x, y, column.z) ? 2 : 1;
-      }
-      if (free === 2) {
-        ceiling = y;
-      }
-      column.ceilings[index] = ceiling;
-    }
-    column.ceilingsValid = true;
-    entry.ceilings = column.ceilings;
   }
 
   private freeAt(x: number, y: number, z: number): boolean {
@@ -454,7 +412,10 @@ export class Smoke {
     while (advancedGameSeconds < elapsedGameSeconds) {
       const finishMeasurement = this.beginMeasurement(terrain);
       try {
-        this.prepareFrontier(sorted);
+        // Partial intervals only read source neighbours, not the residual cloud.
+        if (sorted.length > 0) {
+          this.prepareFrontier(sorted);
+        }
         const durationGameSeconds = Math.min(
           elapsedGameSeconds - advancedGameSeconds,
           tuning.stepGameSeconds - this.remainderGameSeconds,
@@ -465,10 +426,8 @@ export class Smoke {
         advancedGameSeconds += durationGameSeconds;
         this.remainderGameSeconds += durationGameSeconds;
         if (this.remainderGameSeconds >= tuning.stepGameSeconds) {
-          // Emission can create donors outside the old field's frontier before this gather.
-          if (sorted.length > 0) {
-            this.prepareFrontier([]);
-          }
+          // Emission can create donors outside the old field's frontier before this step.
+          this.prepareFrontier();
           this.step(tuning);
         }
       } finally {
@@ -534,19 +493,13 @@ export class Smoke {
   private bufferBytes(): number {
     const buffers = new Set<ArrayBufferLike>();
     for (const column of this.allColumns()) {
-      for (const values of [column.current, column.next, column.pending, column.ceilings]) {
+      for (const values of [column.current, column.next, column.pending]) {
         buffers.add(values.buffer);
       }
     }
     for (const rows of this.structure.values()) {
       for (const entry of rows.values()) {
-        buffers.add(entry.outgoing.buffer);
-        if (entry.ceilings) {
-          buffers.add(entry.ceilings.buffer);
-        }
-        if (entry.free) {
-          buffers.add(entry.free.buffer);
-        }
+        buffers.add(entry.free.buffer);
       }
     }
     return [...buffers].reduce((sum, buffer) => sum + buffer.byteLength, 0);
@@ -609,51 +562,9 @@ export class Smoke {
     }
   }
 
-  private faceWeight(x: number, y: number, z: number, face: number): number {
-    const [dx, dy, dz] = faces[face]!;
-    let axis = 0x5a_61_78_69;
-    if (dx !== 0) {
-      axis = 0x58_61_78_69;
-    }
-    if (dy !== 0) {
-      axis = 0x59_61_78_69;
-    }
-    const seed = this.noiseSeed ^ axis ^ Math.imul(this.transportPhase, 0x9e_37_79_b1);
-    const noise = this.tuning!.spreadNoise;
-    return 1 - noise + 2 * noise * hash3(seed, x + Math.min(dx, 0), y + Math.min(dy, 0), z + Math.min(dz, 0));
-  }
-
-  private flux(donor: SmokeTransferColumn, y: number, density: number, face: number): number {
-    const [, dy] = faces[face]!;
-    const recipient = donor.adjacent[face]!;
-    const targetY = y + dy;
-    if (!this.transferFree(recipient, targetY)) {
-      return 0;
-    }
-    const { column } = recipient;
-    const tuning = this.tuning!;
-    const diffusion =
-      dy === 0 ? tuning.diffusionFraction : (tuning.verticalDiffusionFraction ?? tuning.diffusionFraction);
-    const gradient = Math.max(0, density - (column?.next[targetY - column.baseY] ?? 0));
-    const rise = face === 0 ? tuning.riseFraction * density : 0;
-    return gradient === 0 ? rise : diffusion * this.faceWeight(donor.x, y, donor.z, face) * gradient + rise;
-  }
-
   private transferFree(target: SmokeTransferColumn, y: number): boolean {
     if (y < this.minY || y >= this.maxY) {
       return false;
-    }
-    const { column } = target;
-    if (column) {
-      this.refreshCeilings(column);
-      return column.ceilings[y - column.baseY]! > y;
-    }
-    if (target.ceilings) {
-      return target.ceilings[y - this.minY]! > y;
-    }
-    if (!target.free) {
-      target.free = new Uint8Array(this.maxY - this.minY);
-      this.measureScratch(target.free.byteLength);
     }
     const { free } = target;
     const index = y - this.minY;
@@ -674,20 +585,9 @@ export class Smoke {
   }
 
   private prepareTransfers(donors: readonly SmokeColumn[]): void {
-    for (const rows of this.structure.values()) {
-      for (const entry of rows.values()) {
-        entry.column = this.columns.get(entry.x)?.get(entry.z);
-        entry.outgoing.fill(0);
-      }
-    }
     for (const column of donors) {
       const entry = this.transferAt(column.x, column.z);
-      entry.first = column.first + column.baseY;
-      const length = Math.max(0, column.last - column.first + 1) * faces.length;
-      if (entry.outgoing.length < length) {
-        entry.outgoing = new Float64Array(length);
-        this.measureScratch(entry.outgoing.byteLength);
-      }
+      entry.column = column;
       if (entry.adjacent.length === 0) {
         entry.adjacent = faces.map(([dx, , dz]) => this.transferAt(column.x + dx, column.z + dz));
       }
@@ -698,7 +598,8 @@ export class Smoke {
     this.losses.solid = 0;
     this.losses.decay = 0;
     this.losses.cutoff = 0;
-    const donors = [...this.allColumns()];
+    // A canonical scatter order makes floating-point sums independent of insertion and save order.
+    const donors = [...this.allColumns()].sort((a, b) => a.x - b.x || a.z - b.z);
     for (const column of donors) {
       this.freezeColumn(column);
     }
@@ -706,13 +607,6 @@ export class Smoke {
     // Newly allocated recipients cannot donate until the next step.
     for (const column of donors) {
       this.discoverRecipients(this.transferAt(column.x, column.z));
-    }
-    for (const column of this.allColumns()) {
-      const entry = this.transferAt(column.x, column.z);
-      if (entry.adjacent.length === 0) {
-        entry.adjacent = faces.map(([dx, , dz]) => this.transferAt(column.x + dx, column.z + dz));
-      }
-      this.gatherColumn(entry);
     }
     this.occupied = 0;
     let changed = false;
@@ -738,12 +632,14 @@ export class Smoke {
   }
 
   private freezeColumn(column: SmokeColumn): void {
+    const entry = this.transferAt(column.x, column.z);
     for (let index = column.first; index <= column.last; index++) {
       const amount = column.current[index]! + column.pending[index]!;
-      column.pending[index] = 0;
-      if (this.freeAt(column.x, column.baseY + index, column.z)) {
+      if (amount > 0 && this.transferFree(entry, column.baseY + index)) {
         column.next[index] = amount;
+        column.pending[index] = amount;
       } else {
+        column.pending[index] = 0;
         this.losses.solid += amount;
       }
     }
@@ -756,52 +652,73 @@ export class Smoke {
       this.measuring.visitedSpans += 1;
       this.measuring.visitedCells += Math.max(0, last - first + 1);
     }
-    for (let index = first; index <= last; index++) {
-      const y = column.baseY + index;
-      if (!(column.next[index]! > 0)) {
-        continue;
-      }
-      for (let face = 0; face < faces.length; face++) {
-        const amount = this.flux(entry, y, column.next[index]!, face);
-        entry.outgoing[(y - entry.first) * faces.length + face] = amount;
-        if (!(amount > 0)) {
-          continue;
-        }
-        const [dx, dy, dz] = faces[face]!;
-        const target = entry.adjacent[face]!;
-        const recipient = target.column ?? this.columnAt(column.x + dx, y + dy, column.z + dz);
-        target.column = recipient;
-        const at = y + dy - recipient.baseY;
-        if (this.measuring) {
-          this.measuring.positiveFaces += 1;
-        }
-        recipient.first = Math.min(recipient.first, at);
-        recipient.last = Math.max(recipient.last, at);
-      }
+    for (let face = 0; face < faces.length; face++) {
+      this.scatterFace(entry, face, first, last);
     }
   }
 
-  private gatherColumn(entry: SmokeTransferColumn): void {
-    // Transfer first is absolute y, unlike column.first; out-of-span typed-array reads yield undefined, defaulted to zero.
+  private scatterFace(entry: SmokeTransferColumn, face: number, first: number, last: number): void {
     const column = entry.column!;
-    for (let index = column.first; index <= column.last; index++) {
-      const y = column.baseY + index;
-      if (!this.transferFree(entry, y)) {
+    const target = entry.adjacent[face]!;
+    const tuning = this.tuning!;
+    const offset = faceGeometry[face]!;
+    const { dy } = offset;
+    const diffusion =
+      dy === 0 ? tuning.diffusionFraction : (tuning.verticalDiffusionFraction ?? tuning.diffusionFraction);
+    const rise = dy === 1 ? tuning.riseFraction : 0;
+    const noise = tuning.spreadNoise;
+    const seed = this.noiseSeed ^ offset.axis ^ Math.imul(this.transportPhase, 0x9e_37_79_b1);
+    const x = column.x + offset.x;
+    const z = column.z + offset.z;
+    const { next, pending, baseY } = column;
+    const end = Math.min(last, next.length - 1 - dy);
+    // A missing horizontal neighbour is empty. Do not allocate a column for a solid wall.
+    const recipient = target.column ?? this.reachColumn(target, column, diffusion);
+    if (!recipient) {
+      return;
+    }
+    const { next: other, pending: received } = recipient;
+    let low = Number.POSITIVE_INFINITY;
+    let high = Number.NEGATIVE_INFINITY;
+    let transfers = 0;
+    // All live columns share the terrain's vertical extent, including newly reached air.
+    for (let i = Math.max(first, -dy); i <= end; i++) {
+      const density = next[i]!;
+      const at = i + dy;
+      const gradient = density - other[at]!;
+      let amount = rise * density;
+      if (gradient > 0) {
+        const weight = 1 - noise + 2 * noise * hash3(seed, x, baseY + i + offset.y, z);
+        amount += diffusion * weight * gradient;
+      }
+      if (amount <= 0 || !this.transferFree(target, baseY + at)) {
         continue;
       }
-      let retained = column.next[index]!;
-      for (let face = 0; face < faces.length; face++) {
-        retained -= entry.outgoing[(y - entry.first) * faces.length + face] ?? 0;
-      }
-      let total = retained;
-      // Fixed face reduction order, with no received amount readable by flux.
-      for (let face = 0; face < faces.length; face++) {
-        const [, dy] = faces[face]!;
-        const donor = entry.adjacent[face]!;
-        total += donor.outgoing[(y + dy - donor.first) * faces.length + opposite[face]!] ?? 0;
-      }
-      column.pending[index] = total;
+      pending[i]! -= amount;
+      received[at]! += amount;
+      low = Math.min(low, at);
+      high = at;
+      transfers += 1;
     }
+    if (this.measuring) {
+      this.measuring.positiveFaces += transfers;
+    }
+    recipient.first = Math.min(recipient.first, low);
+    recipient.last = Math.max(recipient.last, high);
+  }
+
+  private reachColumn(target: SmokeTransferColumn, donor: SmokeColumn, diffusion: number): SmokeColumn | undefined {
+    if (diffusion === 0) {
+      return;
+    }
+    for (let i = donor.first; i <= donor.last; i++) {
+      const y = donor.baseY + i;
+      if (donor.next[i]! > 0 && this.transferFree(target, y)) {
+        target.column = this.columnAt(target.x, y, target.z);
+        return target.column;
+      }
+    }
+    return undefined;
   }
 
   private publishColumn(column: SmokeColumn, tuning: SmokeTuning): boolean {

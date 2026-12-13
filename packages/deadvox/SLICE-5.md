@@ -2,7 +2,7 @@
 read_if:
   - you're planning or implementing Holding ground construction, electricity or fire
   - you're changing cell-fire ownership, smoke transport, canonical frontier supply, density or persistence, material load crumbling, burn-out support, charred clearing or its fire-look fixture
-  - you're changing smoke sight, viewer-path extinction or hidden-target identity previews
+  - you're changing smoke sight, plume motion, viewer-path extinction or hidden-target identity previews
   - you're deciding Slice 5 scope, BR gates, technical spikes or play acceptance
   - you're integrating base appliances, door bashing, its decision-code ownership or unattended simulation
   - you're implementing bear traps, data-driven events or the playtest waves
@@ -337,10 +337,12 @@ implementation selects; this plan retains only the cross-system obligations.
   transport. Queue pressure must not prolong emission.
   See `packages/engine/src/core/smoke.ts`, `Smoke`, and
   `packages/engine/src/core/fire.ts`, `Fire.tick`.
-  Reusing buffers and ceiling information leaves simulation headroom for transport
-  rather than repeated allocation and terrain reads. Simultaneous fixed-neighbour
-  gathering prevents a newly received amount from moving twice, without global
-  sample sorting. Separate air intervals protect storeys from floor leakage.
+  Only cells that can emit or exchange smoke need terrain reads. Caching their
+  solidity until an edit avoids scanning whole storeys, and a partial interval
+  needs no residual-cloud traversal because it only accumulates emissions.
+  Frozen donors prevent a received amount from moving twice. Scattering in stable
+  column order keeps sums reproducible across save and load without storing
+  every face transfer.
   Canonical terrain and the entity solidity owner keep doors, windows and furniture
   independent of rendering; completing authored supply before reads prevents the
   player's exploration path from choosing where smoke can pass. See
@@ -364,6 +366,13 @@ implementation selects; this plan retains only the cross-system obligations.
   what blocks AI sight. Under #2061, generated billboards and the depth-read march
   are mutually exclusive picture candidates pending laptop review, not two paths
   intended to merge. The field, sight and saves remain independent of that choice.
+  The volume is the first look because cell-bound sprites expose the grid and
+  sorting them costs CPU time even when density is unchanged. The volume uses
+  world-space detail so turning the camera cannot drag the pattern along. Only
+  the picture rolls between simulation steps; a paused clock must hold it still.
+  The plume is soft enough to integrate below display resolution, but depth
+  edges must stay sharp so smoke behind a wall cannot veil it. A camera that
+  misses the field needs neither a split scene draw nor a composite.
   Sprite motion stays inside occupied cells rather than predicting its own smoke;
   the buffers are render projections, not another store of amount. The billboard
   candidate composites after ordinary blended world surfaces so foreground smoke

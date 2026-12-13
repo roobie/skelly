@@ -2367,7 +2367,7 @@ const startPlayWith = (
   };
   const escapeClosesDebugMenu = (): boolean =>
     Boolean(debugTools?.menuOpen && (!input.locked || document.fullscreenElement));
-  keyboardInput.escape = () => {
+  const escapeMenu = () => {
     if (actionMenu.opened) {
       heldActionPress.cancel();
       actionMenu.close();
@@ -2386,6 +2386,11 @@ const startPlayWith = (
       if (document.fullscreenElement) {
         input.unlock();
       }
+    }
+  };
+  keyboardInput.escape = () => {
+    if (!debugTools?.cancelMeasurement?.()) {
+      escapeMenu();
     }
   };
   const handleDebugCommand = (action: string, at: number): boolean =>

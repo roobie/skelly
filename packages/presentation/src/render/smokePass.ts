@@ -2,15 +2,21 @@ import type { GraphicsTuningDef } from '@skelly/engine/content';
 import type { World } from '@skelly/engine/world';
 import {
   AlwaysDepth,
+  Box3,
   type Camera,
+  Data3DTexture,
   DataTexture,
   DepthTexture,
+  Frustum,
   HalfFloatType,
+  HemisphereLight,
   LinearFilter,
   type Material,
   Matrix4,
-  Mesh,
+  type Mesh,
   NoBlending,
+  RedFormat,
+  RepeatWrapping,
   type Scene,
   ShaderMaterial,
   Vector2,
@@ -24,6 +30,26 @@ import { materialPatch } from './materialPatches.ts';
 import { SmokeBillboards } from './smokeBillboards.ts';
 import { patchSmoke, SMOKE_GLSL, smokeUniforms } from './smokeField.ts';
 import { generateSmokeFrames } from './smokeFrames.ts';
+
+// Hardware interpolation keeps the rolling detail independent of smoke cell boundaries.
+const smokeDetail = (): Data3DTexture => {
+  const side = 32;
+  const data = new Uint8Array(side ** 3);
+  let seed = 73;
+  for (let i = 0; i < data.length; i++) {
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+    data[i] = seed >>> 24;
+  }
+  const texture = new Data3DTexture(data, side, side, side);
+  texture.format = RedFormat;
+  texture.minFilter = LinearFilter;
+  texture.magFilter = LinearFilter;
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  texture.wrapR = RepeatWrapping;
+  texture.needsUpdate = true;
+  return texture;
+};
 
 const blendedSmoke = materialPatch({
   applies: (material) => material.transparent,
@@ -121,6 +147,9 @@ export class SmokePass {
   private previousResolution: number | null = null;
   private gpuFrame: SmokeFrameSample | undefined;
   private readonly drawingSize = new Vector2();
+  private readonly bounds = new Box3();
+  private readonly frustum = new Frustum();
+  private readonly projection = new Matrix4();
 
   get debug(): boolean {
     return this.recording;
@@ -144,10 +173,26 @@ export class SmokePass {
     uWorld: { value: new Matrix4() },
     uViewer: { value: new Vector3() },
   };
+  private readonly detail = { value: smokeDetail() };
+  private readonly drift = { value: 0 };
+  private readonly skylight = { value: new Vector3() };
   private readonly march = new ShaderMaterial({
-    uniforms: { ...this.uniforms, ...smokeUniforms },
+    uniforms: { ...this.uniforms, ...smokeUniforms, uDetail: this.detail, uDrift: this.drift },
     vertexShader: VERTEX,
-    fragmentShader: `${RECONSTRUCT}\n${SMOKE_GLSL}
+    fragmentShader: `${RECONSTRUCT}
+uniform highp sampler3D uDetail;
+uniform float uDrift;
+float billow(vec3 p) {
+  p.y -= uDrift;
+  vec3 q = p / 32.0;
+  float curl = texture(uDetail, q * 0.5 + vec3(0.0, uDrift / 64.0, 0.0)).r - 0.5;
+  q += vec3(curl, 0.0, -curl) / 24.0;
+  vec3 eddy = vec3(uDrift / 64.0, -uDrift / 32.0, 0.0);
+  float n = texture(uDetail, q).r * 0.60 + texture(uDetail, q * 2.0 + eddy).r * 0.26 + texture(uDetail, q * 4.0 - eddy).r * 0.14;
+  return 0.08 + 1.84 * smoothstep(0.27, 0.73, n);
+}
+#define SMOKE_DETAIL
+${SMOKE_GLSL}
 void main() {
   vec3 surface = smokeSurface(vUv);
   gl_FragColor = vec4(smokeTransmission(uViewer, surface), length(surface - uViewer), 0.0, 1.0);
@@ -161,30 +206,41 @@ void main() {
     uniforms: {
       ...this.uniforms,
       uColor: { value: this.opaque.texture },
+      uSkylight: this.skylight,
       uTransmission: { value: this.transmission.texture },
       uLowSize: { value: new Vector2() },
     },
     vertexShader: VERTEX,
     fragmentShader: `${RECONSTRUCT}
 uniform sampler2D uColor;
+uniform vec3 uSkylight;
 uniform sampler2D uTransmission;
 uniform vec2 uLowSize;
 void main() {
   float depth = length(smokeSurface(vUv) - uViewer);
-  vec2 base = floor(vUv * uLowSize - 0.5);
+  vec2 pixel = vUv * uLowSize - 0.5;
+  vec2 base = floor(pixel);
+  float weight = 0.0;
+  float sum = 0.0;
   float best = 1e30;
   float transmission = 1.0;
-  // Choose the closest surface depth among the bilinear footprint, not smoke across a wall edge.
+  // Smooth the low-resolution field only across samples on the same surface.
   for (int y = 0; y < 2; y++) {
     for (int x = 0; x < 2; x++) {
       vec2 uv = (base + vec2(float(x), float(y)) + 0.5) / uLowSize;
       vec2 candidate = texture2D(uTransmission, uv).rg;
       float difference = abs(candidate.g - depth);
       if (difference < best) { best = difference; transmission = candidate.r; }
+      vec2 footprint = 1.0 - abs(pixel - base - vec2(float(x), float(y)));
+      float w = footprint.x * footprint.y * (1.0 - smoothstep(0.01, 0.04, difference / max(depth, 1.0)));
+      weight += w;
+      sum += w * candidate.r;
     }
   }
+  if (weight > 0.0) transmission = sum / weight;
   gl_FragColor = texture2D(uColor, vUv);
-  gl_FragColor.rgb *= transmission;
+  vec3 smoke = uSkylight * (0.035 + 0.12 * transmission);
+  gl_FragColor.rgb = mix(smoke, gl_FragColor.rgb, transmission);
   gl_FragDepth = texture2D(uDepth, vUv).r;
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -217,6 +273,7 @@ void main() {
 
   sync(field: World['smoke'], blockSize: number, calendarGameSeconds: number): void {
     this.blockSize = blockSize;
+    this.drift.value = (calendarGameSeconds % 256) * 0.25;
     if (this.field !== field) {
       if (this.field) {
         this.field.onStep = undefined;
@@ -282,7 +339,8 @@ void main() {
         object === scene &&
         this.path === 'march' &&
         smokeUniforms.uSmokeActive.value !== 0 &&
-        !scene.overrideMaterial
+        !scene.overrideMaterial &&
+        this.inView(camera)
       ) {
         this.render(renderer, scene, camera, draw);
       } else {
@@ -390,6 +448,16 @@ void main() {
     };
   }
 
+  private inView(camera: Camera): boolean {
+    const scale = smokeUniforms.uSmokeBlockSize.value;
+    this.bounds.min.copy(smokeUniforms.uSmokeMin.value).multiplyScalar(scale);
+    this.bounds.max.copy(smokeUniforms.uSmokeMax.value).multiplyScalar(scale);
+    camera.updateWorldMatrix(true, false);
+    this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.projection);
+    return !this.bounds.isEmpty() && this.frustum.intersectsBox(this.bounds);
+  }
+
   private render(renderer: WebGLRenderer, scene: Scene, camera: Camera, draw: WebGLRenderer['render']): void {
     const target = renderer.getRenderTarget();
     const size = target ? new Vector2(target.width, target.height) : renderer.getDrawingBufferSize(new Vector2());
@@ -405,18 +473,22 @@ void main() {
     );
     this.composite.uniforms.uLowSize!.value.set(this.transmission.width, this.transmission.height);
     this.uniforms.uProjectionInverse.value.copy(camera.projectionMatrixInverse);
-    camera.updateWorldMatrix(true, false);
     this.uniforms.uWorld.value.copy(camera.matrixWorld);
     this.uniforms.uViewer.value.setFromMatrixPosition(camera.matrixWorld);
     const materials = new Map<Material, boolean>();
+    this.skylight.value.setScalar(0);
     scene.traverse((object) => {
-      if (object instanceof Mesh || 'material' in object) {
-        const drawn = (object as Mesh).material;
-        for (const material of Array.isArray(drawn) ? drawn : [drawn]) {
-          materials.set(material, material.visible);
-          if (material !== this.billboards.mesh.material) {
-            blendedSmoke.install(material);
-          }
+      if (object instanceof HemisphereLight && object.visible) {
+        this.skylight.value.set(object.color.r, object.color.g, object.color.b).multiplyScalar(object.intensity);
+      }
+      if (!('material' in object)) {
+        return;
+      }
+      const drawn = (object as Mesh).material;
+      for (const material of Array.isArray(drawn) ? drawn : [drawn]) {
+        materials.set(material, material.visible);
+        if (material !== this.billboards.mesh.material) {
+          blendedSmoke.install(material);
         }
       }
     });
@@ -484,6 +556,7 @@ void main() {
     this.restore();
     this.billboards.dispose();
     this.atlas.dispose();
+    this.detail.value.dispose();
     smokeUniforms.uSmokeMarchEnabled.value = 0;
     this.gpu?.dispose();
     this.opaque.dispose();

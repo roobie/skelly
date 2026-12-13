@@ -2674,6 +2674,14 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       return revealActors;
     },
     handleAction,
+    cancelMeasurement() {
+      if (!smokeRun?.running) {
+        return false;
+      }
+      smokeRun.stop();
+      drawSmokeTimings();
+      return true;
+    },
     closeMenus() {
       panelOpen = false;
       spawnMenu.close();

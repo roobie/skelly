@@ -10,10 +10,10 @@ import {
   type WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import graphics from '../../mods/skelly.graphics/graphics.json' with { type: 'json' };
 import fire from '../../mods/skelly.natural-world/block-materials.json' with { type: 'json' };
-import { smokeUniforms } from '../src/render/smokeField.ts';
+import { SmokeField, smokeUniforms } from '../src/render/smokeField.ts';
 import { SmokePass } from '../src/render/smokePass.ts';
 
 const smokeTuning = {
@@ -21,7 +21,23 @@ const smokeTuning = {
   defaultPath: 'march' as const,
   frames: { ...graphics.graphics[0]!.smoke.frames, frameCount: 3, frameSize: 8 },
 };
-const fixture = () => {
+const fixture = (active = true) => {
+  const field = new SmokeField(2048);
+  onTestFinished(() => field.dispose());
+  const smoke = new Smoke();
+  if (active) {
+    smoke.restoreState(
+      {
+        noiseSeed: 1,
+        transportPhase: 0,
+        remainderGameSeconds: 0,
+        pending: [],
+        entries: [{ cell: [0, 0, -2], density: 1 }],
+      },
+      fire.fireTuning[0]!.smoke,
+    );
+  }
+  field.sync(smoke, 1);
   const scene = new Scene();
   scene.background = new Color('blue');
   const opaque = new MeshBasicMaterial();
@@ -71,18 +87,16 @@ const fixture = () => {
     resolution: 0.5,
     timingSamples: 4,
   });
-  return { scene, opaque, blended, target, renderer, pass, order, shadow, draw, current: () => current };
+  return { scene, opaque, blended, target, renderer, pass, order, shadow, draw, smoke, current: () => current };
 };
 
 afterEach(() => {
-  smokeUniforms.uSmokeActive.value = 0;
   vi.restoreAllMocks();
 });
 
 describe('smoke screen pass', () => {
   it('composites opaque depth before blended surfaces and preserves all shadow casters', () => {
     const f = fixture();
-    smokeUniforms.uSmokeActive.value = 1;
     const now = vi.spyOn(performance, 'now');
     f.renderer.render(f.scene, new PerspectiveCamera());
     expect(f.order.filter((event) => event !== 'shadows')).toEqual(['opaque', 'march', 'composite', 'blended']);
@@ -98,20 +112,8 @@ describe('smoke screen pass', () => {
 
   it('selects exactly one drawing path and gates the material march without recompiling', () => {
     const f = fixture();
-    smokeUniforms.uSmokeActive.value = 1;
     f.pass.setPath('billboards');
-    const smoke = new Smoke();
-    smoke.restoreState(
-      {
-        noiseSeed: 1,
-        transportPhase: 0,
-        remainderGameSeconds: 0,
-        pending: [],
-        entries: [{ cell: [0, 0, -2], density: 1 }],
-      },
-      fire.fireTuning[0]!.smoke,
-    );
-    f.pass.sync(smoke, 1, 0);
+    f.pass.sync(f.smoke, 1, 0);
     expect(smokeUniforms.uSmokeMarchEnabled.value).toBe(0);
     expect(f.scene.getObjectByName('smoke-billboards')?.visible).toBe(true);
     f.renderer.render(f.scene, new PerspectiveCamera());
@@ -125,8 +127,20 @@ describe('smoke screen pass', () => {
     f.pass.dispose();
   });
 
-  it('leaves a smoke-free world on its original draw path', () => {
+  it('skips the whole pass outside the view and resumes it when the camera turns back', () => {
     const f = fixture();
+    const camera = new PerspectiveCamera();
+    camera.rotation.y = Math.PI;
+    f.renderer.render(f.scene, camera);
+    expect(f.order).toEqual(['shadows', 'opaque']);
+    camera.rotation.y = 0;
+    f.renderer.render(f.scene, camera);
+    expect(f.order).toContain('march');
+    f.pass.dispose();
+  });
+
+  it('leaves a smoke-free world on its original draw path', () => {
+    const f = fixture(false);
     f.renderer.render(f.scene, new PerspectiveCamera());
     expect(f.order).toEqual(['shadows', 'opaque']);
     f.pass.dispose();
@@ -174,7 +188,6 @@ describe('smoke screen pass', () => {
 
   it('does not run the world pass on secondary scenes using the same renderer', () => {
     const f = fixture();
-    smokeUniforms.uSmokeActive.value = 1;
     const secondary = new Scene();
     const camera = new PerspectiveCamera();
     f.renderer.render(secondary, camera);
@@ -185,7 +198,6 @@ describe('smoke screen pass', () => {
 
   it('restores the renderer and materials when an opaque draw throws', () => {
     const f = fixture();
-    smokeUniforms.uSmokeActive.value = 1;
     // The captured original draw is the mock; replace its implementation rather than the installed wrapper.
     const original = f.renderer.render;
     f.pass.dispose();

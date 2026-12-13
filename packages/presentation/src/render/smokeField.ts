@@ -44,6 +44,9 @@ export class SmokeField {
   private index = emptyIndex();
   private density = emptyDensity();
   private readonly maxTextureSize: number;
+  private indices = new Int32Array(INDEX_WIDTH * 4);
+  private densities = new Float32Array(BRICK_SAMPLES);
+  private bricks = 0;
   uploads = 0;
   onUpload: ((sample: { bricks: number; uploadBytes: number; packingBytes: number }) => void) | undefined;
 
@@ -55,89 +58,115 @@ export class SmokeField {
     if (this.field === field && this.version === field.version) {
       return false;
     }
-    const bricks = new Map<string, { cell: [number, number, number]; data: Float32Array }>();
+    // Do not keep uploading a large fire's high-water mark after it disperses.
+    if (this.densities.length > Math.max(1, this.bricks) * 4 * BRICK_SAMPLES) {
+      this.densities = new Float32Array(Math.max(1, this.bricks * 2) * BRICK_SAMPLES);
+    } else {
+      this.densities.fill(0);
+    }
+    this.indices.fill(0);
+    this.bricks = 0;
     const min = new Vector3(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY);
     const max = new Vector3(Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY);
     for (const column of field.densityColumns()) {
-      this.packColumn({ bricks, column, min, max });
+      this.packColumn(column);
+      min.set(Math.min(min.x, column.x), Math.min(min.y, column.baseY + column.first), Math.min(min.z, column.z));
+      max.set(
+        Math.max(max.x, column.x + 1),
+        Math.max(max.y, column.baseY + column.last + 1),
+        Math.max(max.z, column.z + 1),
+      );
     }
-    this.upload(bricks, blockSize, min, max);
+    this.upload(blockSize, min, max);
     this.field = field;
     this.version = field.version;
     return true;
   }
 
-  private packColumn({
-    bricks,
-    column,
-    min,
-    max,
-  }: {
-    bricks: Map<string, { cell: [number, number, number]; data: Float32Array }>;
-    column: { x: number; z: number; baseY: number; first: number; last: number; density: Readonly<ArrayLike<number>> };
-    min: Vector3;
-    max: Vector3;
+  // Use the GPU's own open-addressed index while packing, without a second brick map.
+  private slot(x: number, y: number, z: number): number {
+    const data = this.indices;
+    const mask = data.length - 1;
+    let at = (hash(x, y, z) * 4) & mask;
+    while (data[at + 3] !== 0 && (data[at] !== x || data[at + 1] !== y || data[at + 2] !== z)) {
+      at = (at + 4) & mask;
+    }
+    return at;
+  }
+
+  private brickRow(x: number, y: number, z: number): number {
+    let at = this.slot(x, y, z);
+    const found = this.indices[at + 3]!;
+    if (found) {
+      return found - 1;
+    }
+    if (this.bricks === this.maxTextureSize) {
+      throw new Error('Smoke field exceeds GPU texture limits');
+    }
+    if (this.bricks * 8 === this.indices.length) {
+      const old = this.indices;
+      this.indices = new Int32Array(old.length * 2);
+      for (let i = 0; i < old.length; i += 4) {
+        if (old[i + 3]) {
+          this.indices.set(old.subarray(i, i + 4), this.slot(old[i]!, old[i + 1]!, old[i + 2]!));
+        }
+      }
+      at = this.slot(x, y, z);
+    }
+    if (this.bricks * BRICK_SAMPLES === this.densities.length) {
+      const grown = new Float32Array(Math.min(this.maxTextureSize, this.bricks * 2) * BRICK_SAMPLES);
+      grown.set(this.densities);
+      this.densities = grown;
+    }
+    this.indices[at] = x;
+    this.indices[at + 1] = y;
+    this.indices[at + 2] = z;
+    this.bricks += 1;
+    this.indices[at + 3] = this.bricks;
+    return this.bricks - 1;
+  }
+
+  private packColumn(column: {
+    x: number;
+    z: number;
+    baseY: number;
+    first: number;
+    last: number;
+    density: Readonly<ArrayLike<number>>;
   }): void {
     const bx = Math.floor(column.x / BRICK);
     const bz = Math.floor(column.z / BRICK);
     const low = column.baseY + column.first;
     const high = column.baseY + column.last;
     for (let by = Math.floor(low / BRICK); by <= Math.floor(high / BRICK); by++) {
-      let entry: { cell: [number, number, number]; data: Float32Array } | undefined;
+      let row = -1;
       for (let y = Math.max(low, by * BRICK); y <= Math.min(high, (by + 1) * BRICK - 1); y++) {
         const density = column.density[y - column.baseY]!;
         if (density <= 0) {
           continue;
         }
-        if (!entry) {
-          const key = `${bx},${by},${bz}`;
-          entry = bricks.get(key);
-          if (!entry) {
-            entry = { cell: [bx, by, bz], data: new Float32Array(BRICK_SAMPLES) };
-            bricks.set(key, entry);
-          }
+        if (row < 0) {
+          row = this.brickRow(bx, by, bz);
         }
-        entry.data[column.x - bx * BRICK + BRICK * (column.z - bz * BRICK + BRICK * (y - by * BRICK))] = density;
-        min.set(Math.min(min.x, column.x), Math.min(min.y, y), Math.min(min.z, column.z));
-        max.set(Math.max(max.x, column.x + 1), Math.max(max.y, y + 1), Math.max(max.z, column.z + 1));
+        const local = column.x - bx * BRICK + BRICK * (column.z - bz * BRICK + BRICK * (y - by * BRICK));
+        this.densities[row * BRICK_SAMPLES + local] = density;
       }
     }
   }
 
-  private upload(
-    bricks: Map<string, { cell: [number, number, number]; data: Float32Array }>,
-    blockSize: number,
-    min: Vector3,
-    max: Vector3,
-  ): void {
-    let slots = INDEX_WIDTH;
-    while (slots < bricks.size * 2) {
-      slots *= 2;
-    }
-    if (bricks.size > this.maxTextureSize || slots / INDEX_WIDTH > this.maxTextureSize) {
-      throw new Error('Smoke field exceeds GPU texture limits');
-    }
-    const indices = new Int32Array(slots * 4);
-    const densities = new Float32Array(Math.max(1, bricks.size) * BRICK_SAMPLES);
-    let row = 0;
-    for (const { cell, data } of bricks.values()) {
-      let slot = hash(...cell) & (slots - 1);
-      while (indices[slot * 4 + 3] !== 0) {
-        slot = (slot + 1) & (slots - 1);
-      }
-      indices.set([...cell, row + 1], slot * 4);
-      densities.set(data, row * BRICK_SAMPLES);
-      row += 1;
-    }
+  private upload(blockSize: number, min: Vector3, max: Vector3): void {
+    const { indices, densities, bricks } = this;
+    const slots = indices.length / 4;
+    const height = densities.length / BRICK_SAMPLES;
     if (this.index.image.width !== INDEX_WIDTH || this.index.image.height !== slots / INDEX_WIDTH) {
       this.index.dispose();
       this.index = new DataTexture(indices, INDEX_WIDTH, slots / INDEX_WIDTH, RGBAIntegerFormat, IntType);
     } else {
       this.index.image.data = indices;
     }
-    if (this.density.image.width !== BRICK_SAMPLES || this.density.image.height !== Math.max(1, bricks.size)) {
+    if (this.density.image.width !== BRICK_SAMPLES || this.density.image.height !== height) {
       this.density.dispose();
-      this.density = new DataTexture(densities, BRICK_SAMPLES, Math.max(1, bricks.size), RedFormat, FloatType);
+      this.density = new DataTexture(densities, BRICK_SAMPLES, height, RedFormat, FloatType);
     } else {
       this.density.image.data = densities;
     }
@@ -147,13 +176,13 @@ export class SmokeField {
     smokeUniforms.uSmokeDensity.value = this.density;
     smokeUniforms.uSmokeMask.value = slots - 1;
     smokeUniforms.uSmokeBlockSize.value = blockSize;
-    smokeUniforms.uSmokeActive.value = bricks.size > 0 ? 1 : 0;
+    smokeUniforms.uSmokeActive.value = bricks > 0 ? 1 : 0;
     smokeUniforms.uSmokeMin.value.copy(min);
     smokeUniforms.uSmokeMax.value.copy(max);
     this.uploads += 1;
     if (this.onUpload) {
       const uploadBytes = indices.byteLength + densities.byteLength;
-      this.onUpload({ bricks: bricks.size, uploadBytes, packingBytes: uploadBytes + bricks.size * BRICK_SAMPLES * 4 });
+      this.onUpload({ bricks, uploadBytes, packingBytes: uploadBytes });
     }
   }
 
@@ -213,6 +242,26 @@ float smokeTransmission(vec3 viewer, vec3 target) {
     if (row >= 0) {
       ivec3 local = cell - brick * ${BRICK};
       float density = texelFetch(uSmokeDensity, ivec2(local.x + ${BRICK} * (local.z + ${BRICK} * local.y), row), 0).r;
+      #ifdef SMOKE_DETAIL
+        if (density > 0.0) {
+          vec3 point = origin + direction * (0.5 * (at + nextAt));
+          // Blend occupied layers only: an empty or solid interval must stay clear.
+          float offset = point.y - float(cell.y) - 0.5;
+          int dy = offset < 0.0 ? -1 : 1;
+          int layer = local.y + dy;
+          int other = row;
+          if (layer < 0 || layer >= ${BRICK}) {
+            other = smokeBrick(brick + ivec3(0, dy, 0));
+            layer -= dy * ${BRICK};
+          }
+          if (other >= 0) {
+            int index = local.x + ${BRICK} * (local.z + ${BRICK} * layer);
+            float adjacent = texelFetch(uSmokeDensity, ivec2(index, other), 0).r;
+            if (adjacent > 0.0) density = mix(density, adjacent, abs(offset));
+          }
+          density *= billow(point * uSmokeBlockSize);
+        }
+      #endif
       depth += density * (nextAt - at) * uSmokeBlockSize;
     }
     at = nextAt;

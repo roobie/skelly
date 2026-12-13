@@ -1155,7 +1155,7 @@ const heldItemChecks = async (chromium, port) => {
       runtime.debugTools.handleAction('debug.panel-toggle');
       return runtime.engine.simulationWorld.smoke.snapshotState();
     });
-    const diagnostics = page.locator('[data-group="diagnostics"] .debug-group-header');
+    const diagnostics = page.locator('#debug-group-diagnostics');
     if ((await diagnostics.getAttribute('aria-expanded')) === 'false') {
       await diagnostics.evaluate((element) => /** @type {HTMLElement} */ (element).click());
     }
@@ -1165,7 +1165,7 @@ const heldItemChecks = async (chromium, port) => {
     const completedDownload = page.waitForEvent('download');
     await page.locator('[data-smoke-comparison]').evaluate((element) => /** @type {HTMLElement} */ (element).click());
     const file = await completedDownload;
-    /** @type {{status: string, fixture: string, stepsPerPhase: number, phases: {phase: string, path: string, raw: ReturnType<import('../../../presentation/src/render/smokePass.ts').SmokePass['timings']>}[]}} */
+    /** @type {{status: string, fixture: string, stepsPerPhase: number, phases: {phase: string, path: string, raw: ReturnType<import('@skelly/presentation/internal/render/smokePass.ts').SmokePass['timings']>}[]}} */
     const result = JSON.parse(await readFile(await file.path(), 'utf8'));
     await writeFile(
       resolve(projectRoot, 'test-results/primary-action/smoke-comparison.json'),

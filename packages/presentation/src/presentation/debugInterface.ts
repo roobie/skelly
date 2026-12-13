@@ -211,6 +211,7 @@ export interface DebugRuntime {
   readonly spawnOpen: boolean;
   readonly revealActors: boolean;
   handleAction: (action: string) => boolean;
+  cancelMeasurement?: () => boolean;
   closeMenus: () => void;
   target: (eye: Vec3, dir: Vec3, active: boolean) => string;
   click: (button: number, eye: Vec3, dir: Vec3) => void;

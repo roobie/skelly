@@ -32,6 +32,33 @@ const field = (density: number) => {
 };
 
 describe('smoke GPU cache', () => {
+  it('keeps every occupied brick addressable through growth and clears retired samples on reuse', () => {
+    const view = new SmokeField(2048);
+    const world = new World();
+    const entries = Array.from({ length: 300 }, (_, i) => ({
+      cell: [32 * (i - 150), 2, -1] as [number, number, number],
+      density: i + 1,
+    }));
+    world.smoke.restoreState(
+      { noiseSeed: 1, transportPhase: 0, remainderGameSeconds: 0, pending: [], entries },
+      tuning,
+    );
+    view.sync(world.smoke, 1);
+    const index = smokeUniforms.uSmokeIndex.value.image.data!;
+    const rows = new Set<number>();
+    for (let i = 3; i < index.length; i += 4) {
+      if (index[i]) {
+        rows.add(index[i]!);
+      }
+    }
+    expect(rows.size).toBe(entries.length);
+    const values = () => [...smokeUniforms.uSmokeDensity.value.image.data!].filter((v) => v > 0).sort((a, b) => a - b);
+    expect(values()).toEqual(entries.map(({ density }) => density));
+    view.sync(field(1), 1);
+    expect(values()).toEqual([1, 1]);
+    view.dispose();
+  });
+
   it('skips unchanged fields and reuses the texture objects when changed density has the same brick footprint', () => {
     const view = new SmokeField(2048);
     const initial = field(1);

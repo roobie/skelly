@@ -65,18 +65,12 @@ export function smokeMeasurement(
     place();
   };
   const fail = () => finish('error');
-  const cancelKey = (event: KeyboardEvent) => {
-    if (event.code === 'Escape') {
-      finish('cancelled');
-    }
-  };
   const finish = (status: string) => {
     const current = run;
     if (!current) {
       return;
     }
     run = undefined;
-    globalThis.removeEventListener('keydown', cancelKey, true);
     globalThis.removeEventListener('error', fail);
     hooks.engine.renderer?.domElement.removeEventListener('webglcontextlost', fail);
     try {
@@ -186,7 +180,6 @@ export function smokeMeasurement(
         frozen.set(true);
         hooks.sim.paused = true;
         smoke.debug = true;
-        globalThis.addEventListener('keydown', cancelKey, true);
         globalThis.addEventListener('error', fail);
         hooks.engine.renderer?.domElement.addEventListener('webglcontextlost', fail);
         beginPhase();

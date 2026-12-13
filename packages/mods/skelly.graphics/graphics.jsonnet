@@ -10,9 +10,9 @@ local toggle(label, default=false) = { label: label, default: default, options: 
     cameraWallPadMetres: 0.01,
     opticLens: { rimSoftness: 0.04, reticleAntiAliasWidth: 0.5 },
     smoke: {
-      resolution: 0.5,
+      resolution: 0.25,
       timingSamples: 600,
-      defaultPath: 'billboards',
+      defaultPath: 'march',
       frames: { frameCount: 12, frameSize: 64, loopGameSeconds: 24, turbulence: 0.35, frequency: 3, octaves: 3, persistence: 0.5, edgePower: 0.5, seed: 73 },
       billboards: {
         maxSprites: 16384, maxPerCell: 32, spritesPerDensity: 4,
