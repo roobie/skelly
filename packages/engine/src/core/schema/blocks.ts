@@ -52,6 +52,7 @@ export const BLOCK_PATTERNS = [
   'shingles',
   'noise',
   'camo',
+  'rock',
 ] as const;
 
 const PositiveFraction = pipe(Fraction, gtValue(0, 'must be above 0'));

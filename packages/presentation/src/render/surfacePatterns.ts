@@ -240,6 +240,13 @@ float patternShade(float pat, vec2 uv, float fwRaw, vec2 fwvRaw, float seed) {
     float tone = 1.0 + (v.z - 0.5) * 0.10 + (vnoise(uv * 9.0) - 0.5) * 0.04 * (1.0 - smoothstep(0.1, 0.4, fw * 9.0));
     shade = mix(tone, 0.82, 0.55 * lineMask(dm, 0.02, fw));
     fadeSize = 0.2;
+  } else if (pat == PAT_ROCK) {
+    vec3 v = voronoi(uv / 0.35 + seed);
+    float dm = (v.y - v.x) * 0.35 * 0.5;
+    float grain = (vnoise(uv * 9.0) - 0.5) * 0.08 * (1.0 - smoothstep(0.1, 0.4, fw * 9.0));
+    float tone = (1.07 + (v.z - 0.5) * 0.28 + grain) * (0.94 + 0.06 * smoothstep(0.0, 0.04, dm));
+    shade = mix(tone, 0.61, 0.85 * lineMask(dm, 0.015, fw));
+    fadeSize = 0.2;
   } else if (pat == PAT_SIDING) {
     float b = floor(uv.y / 0.17);
     float fv = fract(uv.y / 0.17);

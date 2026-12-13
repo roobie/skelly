@@ -25,7 +25,7 @@ local block(id, name, color, material, surface, extra={}) =
     block('heather', 'Heather', '#876582', 'soil', 'heather', { pattern: 'noise', weatherable: false }),
     block('mud', 'Mud', '#514134', 'soil', 'mud', { pattern: 'noise', weatherable: false }),
     block('stone', 'Stone', '#8a8d91', 'masonry', 'stone', { pattern: 'rough', weatherable: true }),
-    block('rock', 'Natural stone', '#8a8d91', 'masonry', 'stone', { pattern: 'rough', weatherable: false }),
+    block('rock', 'Natural stone', '#8a8d91', 'masonry', 'stone', { pattern: 'rock', weatherable: false }),
     block('sand', 'Sand', '#d6c68f', 'soil', 'sand', { pattern: 'noise', weatherable: false }),
     block('water', 'Water', '#3b6e8f', 'liquid', 'wade', { solid: false, opaque: false, liquid: true, weatherable: false }),
   ],

@@ -100,7 +100,7 @@
       "id": "rock",
       "material": "masonry",
       "name": "Natural stone",
-      "pattern": "rough",
+      "pattern": "rock",
       "solid": true,
       "weatherable": false
     },

@@ -1,4 +1,4 @@
-// The brush breaks up on contact; the wet step compresses and releases more slowly.
+// Heather compresses softly into dry brush (heavier drag for shamblers); wet mud presses and releases slowly.
 const step = (name: string, params: Record<string, number | string>) => ({
   recipe: name,
   jfxr: {
@@ -18,27 +18,31 @@ const step = (name: string, params: Record<string, number | string>) => ({
 export const heather = (heavy: boolean) => [
   step('brush', {
     waveform: 'pinknoise',
-    attack: 0.007,
-    sustain: 0.033,
-    sustainPunch: 36,
-    decay: heavy ? 0.15 : 0.09,
-    frequency: heavy ? 4700 : 6300,
-    frequencySweep: -2200,
-    highPassCutoff: heavy ? 230 : 480,
-    lowPassCutoff: 5100,
-    lowPassCutoffSweep: -2850,
+    attack: heavy ? 0.036 : 0.024,
+    sustain: heavy ? 0.082 : 0.048,
+    sustainPunch: heavy ? 14 : 10,
+    decay: heavy ? 0.175 : 0.115,
+    tremoloDepth: heavy ? 24 : 14,
+    tremoloFrequency: heavy ? 22 : 19,
+    frequency: heavy ? 2100 : 2600,
+    frequencySweep: heavy ? -900 : -1100,
+    highPassCutoff: heavy ? 150 : 240,
+    lowPassCutoff: heavy ? 2500 : 3100,
+    lowPassCutoffSweep: heavy ? -1250 : -1500,
   }),
   step('rustle', {
     waveform: 'pinknoise',
-    attack: 0.012,
-    sustain: 0.044,
-    sustainPunch: 24,
-    decay: heavy ? 0.135 : 0.085,
-    frequency: heavy ? 4200 : 5600,
-    frequencySweep: 1050,
-    highPassCutoff: heavy ? 190 : 390,
-    lowPassCutoff: 4200,
-    lowPassCutoffSweep: -1760,
+    attack: heavy ? 0.044 : 0.028,
+    sustain: heavy ? 0.092 : 0.052,
+    sustainPunch: heavy ? 8 : 6,
+    decay: heavy ? 0.19 : 0.125,
+    tremoloDepth: heavy ? 30 : 20,
+    tremoloFrequency: heavy ? 25 : 24,
+    frequency: heavy ? 2450 : 3100,
+    frequencySweep: heavy ? -850 : -900,
+    highPassCutoff: heavy ? 175 : 290,
+    lowPassCutoff: heavy ? 2800 : 3400,
+    lowPassCutoffSweep: heavy ? -1350 : -1450,
   }),
 ];
 export const mud = (heavy: boolean) => [
