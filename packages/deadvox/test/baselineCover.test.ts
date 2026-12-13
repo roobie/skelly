@@ -203,6 +203,42 @@ it("lets a woodland region win over the relief's class", () => {
   expect([cover.classAt(50, 50), cover.classAt(150, 50)]).toEqual(['rock', 'pasture']);
 });
 
+it('explains the same class after breakup, pair selection and overlapping region overrides', () => {
+  const { polygon } = land(rules(rest('rock'))).water![0]!;
+  const layout = land(
+    {
+      ...rules(rest('pasture', 'fallow')),
+      breakup: { ...still, heightMetres: 2, slope: 0.1, waterMetres: 1 },
+    },
+    [
+      { polygon, profile: 'rock' },
+      { polygon, profile: 'forest' },
+    ],
+  );
+  const cover = coverOf(layout);
+  expect(cover.inspectAt(...POND.centre)).toMatchObject({
+    source: 'region',
+    index: 1,
+    profile: 'forest',
+    distance: 20,
+    noise: 0,
+  });
+  const point = cover.inspectAt(...POND.near);
+  if (point.source !== 'relief') {
+    throw new Error('Expected relief');
+  }
+  expect(point.rule).toBe('rest');
+  expect(point.raw.water).toBe(5);
+  expect(point.adjusted).not.toEqual(point.raw);
+  expect(point.split).toBeTypeOf('number');
+  expect(point.profile).toBe(point.split! < 0 ? 'pasture' : 'fallow');
+  expect(point.profile).toBe(cover.classAt(...POND.near));
+  expect(coverOf({ ...layout, water: [] }).inspectAt(...TOP)).toMatchObject({
+    raw: { height: HILL.rise, slope: 0, water: Number.POSITIVE_INFINITY },
+    adjusted: { water: Number.POSITIVE_INFINITY },
+  });
+});
+
 it("grows trees by its class's density and mix", () => {
   const cover = coverOf(
     land(rules({ id: 'high', when: { heightMetres: { atLeast: 4 } }, classes: ['forest'] }, rest('fallow'))),

@@ -11,6 +11,17 @@ type CoverProfile = Vegetation['regionProfiles'][string];
 type CoverRules = NonNullable<SiteLayoutDef['cover']>;
 type Bound = NonNullable<NonNullable<CoverRules['rules'][number]['when']>['heightMetres']>;
 
+interface Inputs {
+  height: number;
+  slope: number;
+  water: number;
+}
+type Decision =
+  | { source: 'region'; index: number; distance: number; noise: number; profile: string }
+  | { source: 'relief'; rule: string; raw: Inputs; adjusted: Inputs; split: number | undefined; profile: string }
+  | { source: 'open'; profile: undefined };
+type Explain = (decision: Decision) => void;
+
 export interface BaselineCoverData {
   /** The site's evaluated ground, whose inputs, relief and track index the cover reads. */
   readonly ground: ReturnType<typeof createAuthoredGround>;
@@ -45,10 +56,12 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
   const slopeSalt = salt('slope');
   const waterSalt = salt('water');
   const bodies = (layout.water ?? []).map(({ polygon }) => ({ polygon, ring: [...polygon, polygon[0]!] }));
-  const rules = cover.rules.map((rule) => ({
-    ...rule,
-    split: rule.splitWavelengthMetres === undefined ? undefined : salt(`split:${rule.id}`),
-  }));
+  const rules = cover.rules.map(({ id, classes, when, splitWavelengthMetres: wavelength }) => {
+    const key = wavelength === undefined ? undefined : salt(`split:${id}`);
+    const split =
+      key === undefined ? undefined : (x: number, z: number) => simplexNoise2(key, x / wavelength!, z / wavelength!);
+    return { id, classes, when, split };
+  });
   const waterDistance = (x: number, z: number): number => {
     let nearest = Number.POSITIVE_INFINITY;
     for (const { polygon, ring } of bodies) {
@@ -57,23 +70,32 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
     return nearest;
   };
   const { profile } = ground;
-  return (x: number, z: number): string => {
+  return (x: number, z: number, explain?: Explain): string => {
     const offset = (key: number, amount: number): number =>
       amount === 0 ? 0 : amount * simplexNoise2(key, x / breakup.wavelengthMetres, z / breakup.wavelengthMetres);
-    const height = profile(x, z) - layout.ground + offset(heightSalt, breakup.heightMetres);
-    const slope =
-      Math.hypot(profile(x + step, z) - profile(x - step, z), profile(x, z + step) - profile(x, z - step)) /
-        (2 * step) +
-      offset(slopeSalt, breakup.slope);
-    const water = waterDistance(x, z) + offset(waterSalt, breakup.waterMetres);
-    for (const { when, classes, split, splitWavelengthMetres } of rules) {
+    const rise = profile(x, z) - layout.ground;
+    const gradient =
+      Math.hypot(profile(x + step, z) - profile(x - step, z), profile(x, z + step) - profile(x, z - step)) / (2 * step);
+    const distance = waterDistance(x, z);
+    const height = rise + offset(heightSalt, breakup.heightMetres);
+    const slope = gradient + offset(slopeSalt, breakup.slope);
+    const water = distance + offset(waterSalt, breakup.waterMetres);
+    for (const { id, when, classes, split } of rules) {
       if (
         when === undefined ||
         (within(when.heightMetres, height) && within(when.slope, slope) && within(when.waterMetres, water))
       ) {
-        return split === undefined || simplexNoise2(split, x / splitWavelengthMetres!, z / splitWavelengthMetres!) < 0
-          ? classes[0]!
-          : classes[1]!;
+        const field = split?.(x, z);
+        const winner = field === undefined || field < 0 ? classes[0]! : classes[1]!;
+        explain?.({
+          source: 'relief',
+          rule: id,
+          profile: winner,
+          split: field,
+          raw: { height: rise, slope: gradient, water: distance },
+          adjusted: { height, slope, water },
+        });
+        return winner;
       }
     }
     // Validation keeps a last rule without bands, which always holds.
@@ -89,24 +111,34 @@ export function createBaselineCover(data: BaselineCoverData) {
     profileOf(vegetation, id);
   }
   const boundaries = regions.map((region) => [...region.polygon, region.polygon[0]!]);
-  const regionAt = (x: number, z: number): string | undefined => {
-    let winner: string | undefined;
-    for (const [index, region] of regions.entries()) {
+  const regionAt = (x: number, z: number, explain?: Explain): string | undefined => {
+    for (let index = regions.length - 1; index >= 0; index--) {
+      const region = regions[index]!;
       const { edge } = profiles[index]!;
       const distance = polylineDistance([x, z], boundaries[index]!);
       const noise = edge
         ? simplexNoise2(inputs.seed + 0x71_3b, x / edge.wavelengthMetres, z / edge.wavelengthMetres) *
           edge.variationMetres
         : 0;
-      if ((inPolygon([x, z], region.polygon) ? distance : -distance) + noise >= 0) {
-        winner = region.profile;
+      const signed = inPolygon([x, z], region.polygon) ? distance : -distance;
+      if (signed + noise >= 0) {
+        explain?.({ source: 'region', profile: region.profile, index, distance: signed, noise });
+        return region.profile;
       }
     }
-    return winner;
+    return undefined;
   };
   const reliefAt = rules && reliefClasses(rules, ground);
   /** The profile that governs a point: a region that holds, else the relief's class, else none, for open ground. */
-  const classAt = (x: number, z: number): string | undefined => regionAt(x, z) ?? reliefAt?.(x, z);
+  const classify = (x: number, z: number, explain?: Explain) => regionAt(x, z, explain) ?? reliefAt?.(x, z, explain);
+  const classAt = (x: number, z: number): string | undefined => classify(x, z);
+  const inspectAt = (x: number, z: number): Decision => {
+    let result: Decision = { source: 'open', profile: undefined };
+    classify(x, z, (decision) => {
+      result = decision;
+    });
+    return result;
+  };
   const profileAt = (x: number, z: number): CoverProfile | undefined => {
     const id = classAt(x, z);
     return id === undefined ? undefined : vegetation.regionProfiles[id];
@@ -136,5 +168,6 @@ export function createBaselineCover(data: BaselineCoverData) {
     densityAt,
     treeMixAt: (x: number, z: number) => profileAt(x, z)?.treeMix ?? vegetation.openTreeMix,
     classAt,
+    inspectAt,
   };
 }
