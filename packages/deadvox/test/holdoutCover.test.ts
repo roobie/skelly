@@ -1,3 +1,4 @@
+import process from 'node:process';
 import { inPolygon } from '@skelly/engine/internal/core/authoredLayout.ts';
 import { buildingFootprint } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
@@ -9,9 +10,11 @@ import type { ComposedSiteDef } from '@skelly/engine/internal/core/schema/scenar
 import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
 import { layoutGround, layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
 import { siteGenerationOf } from '@skelly/engine/internal/core/sitePalette.ts';
-import { makeScale } from '@skelly/engine/world';
-import { expect, it } from 'vitest';
+import { CHUNK, makeScale, toChunk } from '@skelly/engine/world';
+import { samplePaperMapTerrain } from '@skelly/presentation/internal/render/paperMapRender.ts';
+import { describe, expect, it } from 'vitest';
 import { startupContent } from './baseRegistry.ts';
+import { terrainFor } from './fixtures/terrain.ts';
 import { sweepGroup } from './sweeps.ts';
 
 // Holdout's land cover, read from each seed's relief: these hold for every seed, so they sweep a few. See
@@ -77,6 +80,60 @@ const holds = (rule: Rule, inputs: ReturnType<typeof reliefAt>, { breakup }: Cov
         (band.below === undefined || inputs[key] < band.below + give))
     );
   });
+
+// biome-ignore lint/style/noProcessEnv: generation timings are opt-in only.
+describe.runIf(process.env.SKELLY_BENCH === '1')('Holdout terrain benchmark', () => {
+  it('times surface chunks, whole columns and paper sampling on the same land', () => {
+    const seed = SEEDS[0]!;
+    const { registry, layout } = composed(seed);
+    const scale = makeScale(0.5);
+    const terrain = terrainFor(new AuthoredSite(seed, registry, scale, layout), registry, scale, seed);
+    const axis = (lo: number, hi: number) =>
+      Array.from({ length: 6 }, (_, index) => toChunk((lo + ((index + 0.5) * (hi - lo)) / 6) / scale.blockSize));
+    const { x0, x1, z0, z1 } = layout.bounds;
+    const samples = axis(x0, x1).flatMap((cx) =>
+      axis(z0, z1).map((cz) => {
+        const cy = toChunk(terrain.height(cx * CHUNK + CHUNK / 2, cz * CHUNK + CHUNK / 2));
+        return { cx, cy, cz };
+      }),
+    );
+    const time = (work: () => void) => {
+      const start = performance.now();
+      work();
+      return performance.now() - start;
+    };
+    const run = () => ({
+      chunksMs: time(() => {
+        for (const { cx, cy, cz } of samples) {
+          terrain.generateChunk([cx, cy, cz]);
+        }
+      }),
+      columnsMs: time(() => {
+        for (const { cx, cz } of samples) {
+          terrain.generateColumn(cx, cz);
+        }
+      }),
+      paperMs: time(() =>
+        samplePaperMapTerrain(
+          terrain,
+          { x: 0, z: 0 },
+          {
+            cellMetres: 8,
+            contourSpacingMetres: 4,
+            revision: 'bench',
+            groundCover: { footprintMetres: 24, samplesPerAxis: 5 },
+          },
+        ),
+      ),
+    });
+    run();
+    const timings = Array.from({ length: 5 }, run);
+    process.stdout.write(`HOLDOUT_TERRAIN ${JSON.stringify({ seed, samples: samples.length, timings })}\n`);
+    expect(timings.every(({ chunksMs, columnsMs, paperMs }) => chunksMs > 0 && columnsMs > 0 && paperMs > 0)).toBe(
+      true,
+    );
+  });
+});
 
 sweepGroup('Holdout land cover', () => {
   it.each(SEEDS)(
