@@ -21,6 +21,7 @@ export interface Body {
 
 /** Physical constants in block units (convert from metres with the block size). */
 export interface PhysicsParams {
+  onGroundEntry?: ((cell: Vec3) => void) | undefined;
   /** Blocks per second squared. */
   gravity: number;
   /** Tallest ledge a grounded body walks up without jumping, in blocks. 0 disables. */
@@ -526,6 +527,34 @@ const walkSubstep = (ctx: MoveContext, shape: BodyShape | undefined, dx: number,
   }
 };
 
+export const observeGroundEntries = (body: Body, isSolid: SolidAt, { slopes, onGroundEntry }: PhysicsParams) => {
+  if (!onGroundEntry) {
+    return;
+  }
+  const supportedCell = (): Vec3 | undefined => {
+    if (!body.onGround || body.buried) {
+      return undefined;
+    }
+    const [x, y, z] = body.pos.map(Math.floor) as Vec3;
+    if (isSolid(x, y - 1, z) && (body.pos[1] - y <= 2 * CONTACT_SKIN || slopes?.(x, y, z))) {
+      return [x, y, z];
+    }
+    // The leading edge can already rest on the upper block while the centre is still over the ramp.
+    if (slopes?.(x, y - 1, z) && body.pos[1] - y <= 2 * CONTACT_SKIN) {
+      return [x, y - 1, z];
+    }
+    return undefined;
+  };
+  let previous = supportedCell();
+  return () => {
+    const next = supportedCell();
+    if (next?.some((value, axis) => previous?.[axis] !== value)) {
+      onGroundEntry(next);
+    }
+    previous = next;
+  };
+};
+
 /** Applies gravity and velocity, returning downward terrain impact speed in blocks per second (zero without impact). */
 export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: PhysicsParams): number => {
   if (body.buried) {
@@ -535,6 +564,7 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
   const obstacles = params.obstacles ?? [];
   const { shapeOf, terrainShapeOf, slopes } = params;
   const shape = shapeOf?.(body) ?? terrainShapeOf?.(body);
+  const observe = observeGroundEntries(body, isSolid, params);
   const wasGrounded = body.onGround;
   body.vel[1] -= params.gravity * dt;
   const largest = Math.max(...body.vel.map((v) => Math.abs(v * dt)));
@@ -555,6 +585,8 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
       landingSpeed = Math.max(landingSpeed, downwardSpeed);
       body.onGround = true;
     }
+    // A landing can leave its cell in the horizontal part of this same substep.
+    observe?.();
     const ctx: MoveContext = {
       body,
       isSolid,
@@ -567,6 +599,7 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
       slopes,
     };
     walkSubstep(ctx, shape, body.vel[0] * h, body.vel[2] * h);
+    observe?.();
   }
   return landingSpeed;
 };
@@ -581,6 +614,7 @@ export const stepBodyHorizontal = (
     return;
   }
   const { dx, dz, isSolid, params } = movement;
+  const observe = observeGroundEntries(body, isSolid, params);
   const { shapeOf, terrainShapeOf, slopes } = params;
   const shape = shapeOf?.(body) ?? terrainShapeOf?.(body);
   const largest = Math.max(Math.abs(dx), Math.abs(dz));
@@ -597,6 +631,7 @@ export const stepBodyHorizontal = (
       slopes,
     };
     walkSubstep(ctx, shape, dx / substeps, dz / substeps);
+    observe?.();
   }
 };
 
