@@ -77,6 +77,8 @@ local automatic(box) = box + {
 // A transfer case divides the drive evenly between the front and rear shafts. It has no differential, so the two
 // shafts turn together and an axle that loses its grip cannot take the drive from the one that holds.
 local coupledHalves = { split: { front: 0.5, rear: 0.5 }, coupled: true };
+// The LT230's low range, the case of the upright British 4x4s.
+local lt230LowRange = 3.32 / 1.22;
 // A four-wheel-drive build's gearbox also divides the drive between its front and rear shafts, in the gearbox's own
 // model, as the release has no transfer case for it. `lowRange` is for a build whose real case has two speeds. It is
 // the real low gear over the real high one, not the low gear itself, because the high range is direct here and the
@@ -1322,10 +1324,8 @@ local cabOverBeam(wheel, arch) = {
     part('fuel_pump_light', 'Fuel pump', [2, 2], []),
     part('drive_belt_light', 'Drive belt', [6, 4], []),
     gearbox('classic_4x4_gearbox', '4×4 gearbox', [4, 3], gearboxInline.vehicle.gearbox),
-    // The case has no differential, so its two shafts turn together; its low range is the LT230's, the case of the
-    // upright British 4x4s.
     part('classic_4x4_transfer_case', '4×4 transfer case', [4, 3], ['transmission', 'structure']) + {
-      vehicle+: { split: { front: 0.5, rear: 0.5 }, coupled: true, lowRange: 3.32 / 1.22 },
+      vehicle+: coupledHalves + { lowRange: lt230LowRange },
     },
     part('classic_4x4_front_shaft', '4×4 front prop shaft', [8, 1], []),
     part('classic_4x4_rear_shaft', '4×4 rear prop shaft', [8, 1], []),
@@ -1465,7 +1465,9 @@ local cabOverBeam(wheel, arch) = {
       model: 'cab_over_field_car_axle',
       vehicle+: cabOverBeam('front_wheel_near', cabOver.frontArch),
     } + braked(2700),
-    part('cab_over_field_car_transfer_case', 'Cab-over 4×4 transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: coupledHalves },
+    part('cab_over_field_car_transfer_case', 'Cab-over 4×4 transfer case', [4, 3], ['transmission', 'structure']) + {
+      vehicle+: coupledHalves + { lowRange: lt230LowRange },
+    },
     part('cab_over_field_car_front_prop_shaft', 'Cab-over 4×4 front prop shaft', [12, 1], []),
     part('cab_over_field_car_rear_prop_shaft', 'Cab-over 4×4 rear prop shaft', [3, 1], []),
     part('cab_over_field_car_downpipe', 'Cab-over 4×4 exhaust downpipe', [4, 2], []),
