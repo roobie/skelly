@@ -162,6 +162,7 @@ export const sites: Site[] = [
   // The ground floor closed in with the tool store walled off; above it the slab, three courses of wall and the
   // hut over the stair. Scaffold along the front; the mixer, cement, timber and the skip in the yard.
   kit.site({
+    sign: { title: 'BUILDING SITE', text: 'Hard hats must be worn beyond this point.', width: 4, color: '#d9a632' },
     ...site('construction_building_site', 'building_site', 'Tier2', ['work_site_block', 'work_site_brick']),
     storeys: [
       {

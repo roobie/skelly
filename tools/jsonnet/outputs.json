@@ -357,6 +357,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.downspout-look/templates.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.entrance-signs-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.entrance-signs-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.entrance-signs-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.entrance-signs-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.entrance-signs-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.entrance-signs-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.fixtures-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.fixtures-look/layouts.json"
     },
