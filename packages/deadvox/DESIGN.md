@@ -49,7 +49,7 @@ read_if:
   - you're choosing world scale, view distance, performance targets or the default render scale
   - you change player or walking-actor movement effects, launch limits, timed stance commitment, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
   - you're changing world block shapes, wire fences or their supports, sight opacity, reach through obstacles, sound blocking or slab geometry
-  - you change standing water, basins, the flooded-lot check, water evaluation ownership or how liquids are meshed
+  - you change swimming, wading, submerged pursuit, basins, the flooded-lot check or how liquids are meshed
   - you're changing ladders, roof hatches or where the player can climb above a fight
   - you change furniture lifting, carrying, placement, floor movement or stack support
   - you change body visibility beneath rubble or during a gravity drop
@@ -956,13 +956,22 @@ mechanics in the implementation rather than repeating the format here.
 
 ### Water
 
-Standing water is a block, written into the grid where a site layout's water rows put it.
-Movement, sight, aim, picking, the mesher and saved edits all key off the grid, so they treat
-water through the queries they already have; a separate water field would need its own query
-in each. Water is static: a block dug beside a lake stays dry, and a block placed in the water
-replaces it. Flow, rivers and tides would need a field this design does not promise. Only
-authored sites have water; generated terrain has none. See `packages/engine/src/core/worldgen.ts`, `Surface`,
-and `packages/engine/src/core/authoredSite.ts`, `AuthoredSite`.
+Standing water is static terrain. Authored and composed sites fill hollows with blocks,
+so saved edits, collision queries and the view agree even after construction. Digging
+beside a lake does not drain it. See `packages/engine/src/core/worldgen.ts`, `Surface`.
+
+A crossing costs time, not air or health. Light, textured shelves and darker, smoother
+water distinguish wading from deep travel before the player commits. The view and the
+simulation must agree even across a chunk boundary; see `packages/engine/src/core/water.ts`,
+`waterDepth`, and `packages/engine/src/core/mesher.ts`, `liquidSurface`.
+
+A conscious swimmer surfaces automatically. A load that prevents swimming must never
+force the player to abandon it: steering during descent and ordinary collision-checked
+steps make retreat possible. Only an actual change of load can restore buoyancy. The
+load cutoff is provisional; see `packages/engine/src/game/session.ts`, `canSwim`.
+Submersion causes neither air loss nor drowning. Zombies slow on the bed rather than
+stopping at the bank, so a lake buys time without becoming a safe perimeter. Use
+`mods/skelly.deadvox.scenario.water/starts.content.ts`, `crossing` and `pursuit`, for play checks.
 
 Lakes are map features of any size, so water-body area must not be capped to bound evaluation
 work. The debug lake must represent the haven's scale so its look is judged at the size that

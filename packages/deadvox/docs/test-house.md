@@ -3,7 +3,7 @@ read_if:
   - you change the test house, its garage, its fixture stock, its debug scenario mod or its review links
   - you change a test-house review start, its staging or its scenario dependencies
   - you change parking bays or where the test house places vehicles
-  - you change the haven's rooms, landscape, lake or south-facing view
+  - you change the haven's rooms, landscape, lake crossing or south-facing view
   - you add a feature demonstration near the test-house spawn
   - you change the stance or movement comparison looks or their normal/debug boundary
   - you change the opt-in ragdoll sample's staging or normal/debug boundary
@@ -67,8 +67,8 @@ and placements belong to `mods/skelly.deadvox.scenario.test-house/layouts-test-h
 water uses the shared mechanism in `DESIGN.md`, "Water". The woodland has no loot
 placements, because it is the haven's backdrop, not another supply catalogue.
 
-The house and landscape remain normal-mode play space. Entering the lake uses ordinary
-water rules, including swimming and drowning, rather than a decorative barrier.
+The lake is playable terrain, not a decorative barrier. Use the same crossing rules as
+other sites; see `DESIGN.md`, "Water".
 Evaluation staging must preserve the home's water surface: a fixture visit must not dry
 the lake out. Keep range placement independent of landscape bounds so enlarging the view
 cannot move supplies out of reach at startup.
