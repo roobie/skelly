@@ -39,6 +39,20 @@ it('skips layout collections while admitting named item models', () => {
   expect(rows.map(({ id }) => id)).toEqual(['fixture_used']);
 });
 
+it('admits models from every consumer document in one call, each once', () => {
+  const rows = usedModels(released, [
+    { items: [item] },
+    { figures: [{ body: { model: 'fixture_unused' } }] },
+    { items: [item] },
+  ]);
+  expect(rows.map(({ id }) => id)).toEqual(['fixture_used', 'fixture_unused']);
+});
+
+it('does not walk object-valued entries of a models section for model references', () => {
+  const rows = usedModels(released, [{ models: [{ id: 'fixture_other', model: 'fixture_unused' }, 'fixture_used'] }]);
+  expect(rows.map(({ id }) => id)).toEqual(['fixture_used']);
+});
+
 it('admits named released rows from each model consumer without admitting unnamed catalogue rows', () => {
   for (const consumer of consumers) {
     const rows = usedModels(released, [consumer]);
