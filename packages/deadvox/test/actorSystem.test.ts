@@ -3734,7 +3734,11 @@ describe('background actor tier', () => {
       onGroundEntry: (cell) => contacts.push(cell),
     });
     const id = system.add(
-      { ...CRAWLER, footstepSound: undefined, damageResistance: { cut: { leftLeg: 0.5, rightLeg: 0.5 } } },
+      {
+        ...CRAWLER,
+        footstepSound: undefined,
+        damageResistance: { cut: { head: 0, torso: 0, leftArm: 0, rightArm: 0, leftLeg: 0.5, rightLeg: 0.5 } },
+      },
       [200, 1, 0],
     );
     const actor = system.store.get(id)!;
