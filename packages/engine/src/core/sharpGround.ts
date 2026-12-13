@@ -15,7 +15,7 @@ export const sharpGroundContact = ({
   tuning,
   cell,
   seed,
-  time,
+  entry,
   actor,
   crunch,
 }: {
@@ -23,7 +23,7 @@ export const sharpGroundContact = ({
   tuning: BodyTuningDef;
   cell: Vec3;
   seed: number;
-  time: number;
+  entry: number;
   actor: EntityId | undefined;
   crunch: (position: Vec3) => void;
 }): number | undefined => {
@@ -32,7 +32,7 @@ export const sharpGroundContact = ({
   }
   const [x, y, z] = cell;
   crunch([x + 0.5, y, z + 0.5]);
-  const rng = Rng.stream(seed, `sharp:${time}:${actor ?? 'player'}:${cell.join(',')}`);
+  const rng = Rng.stream(seed, `sharp:${entry}:${actor ?? 'player'}:${cell.join(',')}`);
   const protection = actor === undefined ? sharpGroundProtection(inventory, tuning) : 0;
   return rng.chance(tuning.sharpGround.chance * (1 - protection)) ? rng.next() : undefined;
 };

@@ -30,7 +30,7 @@ import type { AgentHorde } from './agentHorde.ts';
 import {
   farBearingTarget,
   hearingTier,
-  hearVocalNoise,
+  hearPulses,
   sameInvestigationFloor,
   seesPlayer,
   seesSpotDark,
@@ -38,6 +38,7 @@ import {
 } from './agentPerception.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityStore } from './entities.ts';
+import { acceptGlass, type GlassOrigin, suppressGlass } from './glassHearing.ts';
 import { isSpentLight, renewSpentLights, sameLightPlace, spendActiveLight } from './lightMemory.ts';
 import { resolveBodyStrike } from './meleeStrike.ts';
 import { type Body, CONTACT_SKIN, type PhysicsParams, stepBody } from './physics.ts';
@@ -88,7 +89,7 @@ export class AgentController {
     this.holdSpitGround = holdSpitGround;
   }
 
-  private readonly chainStimuli: { caller: Actor; origin: Vec3; target: Vec3 }[] = [];
+  private readonly chainStimuli: { caller: Actor; origin: Vec3; target: Vec3; glass: GlassOrigin | null }[] = [];
 
   prepareDecisionRng(): void {
     this.tickScratch.rng = this.tickScratch.actor.agent!.behaviorRng;
@@ -149,26 +150,22 @@ export class AgentController {
     hearing.isSolid = soundBlocking;
     hearing.rng = rng;
     hearing.tuning = this.options.tuning;
-    scratch.vocal = undefined;
-    if (player.vocalNoise && actor.agent!.lastVocalNoiseId !== player.vocalNoise.id) {
-      actor.agent!.lastVocalNoiseId = player.vocalNoise.id;
-      scratch.vocal = hearVocalNoise({
-        def: type,
-        from: pos,
-        noise: player.vocalNoise,
-        time,
-        blockSize,
-        isSolid: soundBlocking,
-        rng,
-        tuning: this.options.tuning,
-      });
+    const voice = player.vocalNoise?.id === actor.agent!.lastVocalNoiseId ? undefined : player.vocalNoise;
+    if (voice) {
+      actor.agent!.lastVocalNoiseId = voice.id;
     }
+    scratch.vocal = hearPulses(
+      { def: type, from: pos, time, blockSize, isSolid: soundBlocking, rng, tuning: this.options.tuning },
+      { listener: scratch.id, memory: actor.agent!.glass },
+      player.glassPulses,
+      voice,
+    );
     scratch.tier = scratch.sees ? undefined : (scratch.vocal?.tier ?? hearingTier(hearing));
   }
 
   private tickHesitation(): boolean {
-    const { actor, time, sees, player, lightTarget, dt, vocal } = this.tickScratch;
-    const loud = vocal && player.vocalNoise!.radiusMetres >= actor.type.agent!.hearingModel.loudNoiseRadiusMetres;
+    const { actor, time, sees, lightTarget, dt, vocal } = this.tickScratch;
+    const loud = vocal && vocal.radiusMetres >= actor.type.agent!.hearingModel.loudNoiseRadiusMetres;
     if (sees || loud || lightTarget || actor.agent!.hordeId !== undefined) {
       return false;
     }
@@ -192,7 +189,7 @@ export class AgentController {
   }
 
   updateAttention(): void {
-    const { actor, time, sees, tier, player, lightTarget } = this.tickScratch;
+    const { actor, time, sees, tier, lightTarget } = this.tickScratch;
     const previous = actor.agent!.mode;
     if (previous === 'hesitate' && this.tickHesitation()) {
       return;
@@ -210,7 +207,7 @@ export class AgentController {
       !lightTarget &&
       actor.agent!.hordeId === undefined &&
       !suspicious &&
-      player.vocalNoise!.radiusMetres < actor.type.agent!.hearingModel.loudNoiseRadiusMetres
+      this.tickScratch.vocal.radiusMetres < actor.type.agent!.hearingModel.loudNoiseRadiusMetres
     ) {
       actor.agent!.hesitationFrom = previous;
       this.setMode(actor, 'hesitate');
@@ -243,23 +240,31 @@ export class AgentController {
     }
     actor.agent!.lastAlertAt = time;
     this.options.onSound?.(actor.type.sounds.alert, copy(actor.body.pos), actor);
-    this.chainStimuli.push({ caller: actor, origin: copy(actor.body.pos), target: copy(actor.agent!.lastPerceived!) });
+    this.chainStimuli.push({
+      glass: actor.agent!.glass.interest,
+      caller: actor,
+      origin: copy(actor.body.pos),
+      target: copy(actor.agent!.lastPerceived!),
+    });
   }
 
   processChainStimuli(time: number): void {
     // Drain to closure before movement so entity iteration cannot delay a later caller's listeners.
     for (const stimulus of this.chainStimuli) {
       const { chainRadiusMetres, chainChance } = stimulus.caller.type.agent!.hearingModel;
-      for (const [, actor] of this.store.entries()) {
+      for (const [id, actor] of this.store.entries()) {
         if (
           actor.incapacitated ||
           !actor.agent ||
           (actor.agent.mode !== 'idle' && actor.agent.mode !== 'stroll' && actor.agent.mode !== 'hesitate') ||
           horizontalDistance(actor.body.pos, stimulus.origin) * this.options.blockSize > chainRadiusMetres ||
+          (stimulus.glass &&
+            (stimulus.glass.emitter === id || suppressGlass(actor.agent.glass, stimulus.glass, time))) ||
           actor.agent.soundRng.next() >= chainChance
         ) {
           continue;
         }
+        acceptGlass(actor.agent.glass, stimulus.glass ?? undefined);
         this.setMode(actor, 'investigate');
         actor.agent.hesitationFrom = undefined;
         actor.agent.investigationTier = 'far';
@@ -282,6 +287,7 @@ export class AgentController {
     const { activeLight } = actor.agent!;
     const sameLightTarget = lightTarget && activeLight && sameLightPlace(activeLight.pos, lightTarget.pos);
     if (sees) {
+      actor.agent!.glass.interest = null;
       actor.agent!.activeLight = undefined;
       this.setMode(actor, 'chase');
       actor.agent!.investigationTier = undefined;
@@ -291,6 +297,7 @@ export class AgentController {
       actor.agent!.lastPerceived = copy(player.pos);
       this.agentHorde.attendSighting(actor, player.pos, scratch.dayState.phase);
     } else if (tier === 'near') {
+      acceptGlass(actor.agent!.glass, vocal?.glass);
       actor.agent!.activeLight = undefined;
       this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'near';
@@ -299,6 +306,7 @@ export class AgentController {
       actor.agent!.searchStrolling = false;
       actor.agent!.lastPerceived = copy(vocal?.tier === 'near' ? vocal.target : player.pos);
     } else if (lightTarget) {
+      actor.agent!.glass.interest = null;
       if (!sameLightTarget || actor.agent!.mode === 'chase') {
         this.setMode(actor, 'investigate');
         actor.agent!.investigationTier = 'near';
@@ -315,6 +323,7 @@ export class AgentController {
         actor.agent!.mode === 'search' ||
         actor.agent!.mode === 'hesitate')
     ) {
+      acceptGlass(actor.agent!.glass, vocal?.glass);
       actor.agent!.activeLight = undefined;
       this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'far';
@@ -357,6 +366,7 @@ export class AgentController {
         this.beginIdle(actor);
       }
     } else if (groupTarget) {
+      actor.agent!.glass.interest = this.agentHorde.hordes.get(actor.agent!.hordeId!)?.state.glass.interest ?? null;
       this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'far';
       actor.agent!.searchAnchor = undefined;

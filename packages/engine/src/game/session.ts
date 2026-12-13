@@ -116,6 +116,7 @@ import {
   turnCarried,
 } from '../core/furnitureMove.ts';
 import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/furniturePick.ts';
+import type { GlassPulse } from '../core/glassHearing.ts';
 import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
@@ -779,7 +780,11 @@ const playerTreatmentHooks = (
 const restoreSessionAudio = (restored: Readonly<SaveSnapshot> | undefined, soundPicker: SoundPicker) => {
   if (!restored) {
     return {
-      playerAudio: { vocalNoiseId: 0, vocalNoise: undefined as VocalNoise | undefined },
+      playerAudio: {
+        glassPulses: [] as GlassPulse[],
+        vocalNoiseId: 0,
+        vocalNoise: undefined as VocalNoise | undefined,
+      },
       footstepClock: initialFootstepClock(),
       rustleClock: initialRustleClock(),
       airbornePeakY: undefined as number | undefined,
@@ -789,6 +794,7 @@ const restoreSessionAudio = (restored: Readonly<SaveSnapshot> | undefined, sound
   soundPicker.restoreState(structuredClone(saved.soundPicker));
   return {
     playerAudio: {
+      glassPulses: structuredClone(saved.glassPulses),
       vocalNoiseId: saved.vocalNoiseId,
       vocalNoise:
         saved.vocalNoise === null ? undefined : { ...saved.vocalNoise, pos: [...saved.vocalNoise.pos] as Vec3 },
@@ -1280,7 +1286,9 @@ export const createSession = (options: SessionOptions) => {
       noiseRadiusMetres,
       soundPitchMultiplier,
       minimumIntervalSimSeconds,
+      glassPulse,
     }: SoundEmissionMeta & {
+      glassPulse?: GlassPulse;
       player: boolean;
       body?: ActorBody;
       minimumIntervalSimSeconds?: number;
@@ -1302,7 +1310,7 @@ export const createSession = (options: SessionOptions) => {
       position: [...position] as Vec3,
       time,
       pick,
-      emittedAsNoise,
+      emittedAsNoise: emittedAsNoise || glassPulse !== undefined,
       sourceLabel,
       listenerRelative,
     });
@@ -1847,6 +1855,7 @@ export const createSession = (options: SessionOptions) => {
     };
   };
   const playerSense = () => {
+    playerAudio.glassPulses = playerAudio.glassPulses.filter((pulse) => pulse.expiresAt >= sim.time);
     const { yaw } = sampledInput();
     const eyeHeightMetres = playerEyeHeightMetres();
     const hour = hourOfDay(sim.calendar);
@@ -1888,6 +1897,7 @@ export const createSession = (options: SessionOptions) => {
           (stance) => (loweredStanceTuning(senseTuning, stance) ?? senseTuning.standing).sightRangeScale,
         ),
       },
+      glassPulses: playerAudio.glassPulses.slice(),
       vocalNoise:
         playerAudio.vocalNoise && sim.time <= playerAudio.vocalNoise.expiresAt ? playerAudio.vocalNoise : undefined,
       lit: carriedLight !== undefined,
@@ -2303,9 +2313,35 @@ export const createSession = (options: SessionOptions) => {
       tuning: bodyTuning,
       cell,
       seed: sim.seed,
-      time: sim.time,
+      entry: playerAudio.vocalNoiseId + 1,
       actor,
-      crunch: (position) => playWorldSound(crunch, position, sim.time, { listenerRelative: actor === undefined }),
+      crunch: (position) => {
+        playerAudio.vocalNoiseId += 1;
+        const pulse: GlassPulse = {
+          id: playerAudio.vocalNoiseId,
+          pos: [...position],
+          emitter: actor ?? null,
+          group: actor === undefined ? null : (actorSystem.store.get(actor)?.agent?.hordeId ?? null),
+          expiresAt: sim.time + senseTuning.vocalNoiseLifetimeSimSeconds,
+          quietUntil: sim.time + bodyTuning.sharpGround.quietSimSeconds,
+          radiusMetres: registry.sounds.get(crunch)!.noise.radiusMetres,
+        };
+        playerAudio.glassPulses.push(pulse);
+        sim.events.emit({
+          kind: 'noise',
+          event: crunch,
+          position: [...position],
+          time: sim.time,
+          id: pulse.id,
+          radiusMetres: pulse.radiusMetres,
+          expiresAt: pulse.expiresAt,
+        });
+        admitSound(crunch, position, sim.time, {
+          player: false,
+          glassPulse: pulse,
+          listenerRelative: actor === undefined,
+        });
+      },
     });
     if (roll === undefined) {
       return;
@@ -4429,6 +4465,7 @@ export const createSession = (options: SessionOptions) => {
         spawner,
         rolledColumns,
         handling: queue,
+        glassPulses: playerAudio.glassPulses,
         vocalNoiseId: playerAudio.vocalNoiseId,
         vocalNoise: playerAudio.vocalNoise,
         footstepClock,

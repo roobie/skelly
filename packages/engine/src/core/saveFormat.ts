@@ -195,7 +195,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 96;
+export const SAVE_SCHEMA_VERSION = 97;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -808,7 +808,11 @@ const soundPicker = obj({
     }),
   ),
 });
+const glassPlace = { pos: vec3, quietUntil: finite };
+const glassOrigin = { ...glassPlace, emitter: nullable(nonNegativeInt), group: nullable(str({ nonEmpty: true })) };
+const glassMemory = obj({ cursor: nonNegativeInt, places: arr(obj(glassPlace)), interest: nullable(obj(glassOrigin)) });
 const playerAudio = obj({
+  glassPulses: arr(obj({ ...glassOrigin, id: positiveInt, radiusMetres: positive, expiresAt: finite })),
   vocalNoiseId: nonNegativeInt,
   vocalNoise: nullable(vocalNoise),
   footstepClock: obj({
@@ -833,6 +837,7 @@ const horde = obj({
   followed: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
   approach: opt(obj({ closestMetres: nonNegative, stalledSimSeconds: nonNegative, resistedSimSeconds: nonNegative })),
   habituated: arr(obj({ source: str({ nonEmpty: true }), presentAt: finite })),
+  glass: glassMemory,
   lastNoiseId: nonNegativeInt,
   rng: tuple(safeInt, safeInt, safeInt, safeInt),
 });
@@ -856,6 +861,7 @@ const actor = obj({
       leanTarget: opt(vec3),
       behaviorRng: tuple(safeInt, safeInt, safeInt, safeInt),
       soundRng: tuple(safeInt, safeInt, safeInt, safeInt),
+      glass: glassMemory,
       lastVocalNoiseId: nullable(nonNegativeInt),
       lastAlertAt: opt(nonNegative),
       idleSoundTimer: nonNegative,

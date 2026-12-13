@@ -97,6 +97,7 @@ import { advanceActorFootsteps, initialActorFootstepClock } from './footsteps.ts
 import { carveAround, centralCell, fleshHit, type MissingFlesh, missingFlesh } from './fusedMassCarving.ts';
 import { FUSED_MASS_FIGURE_SEED, type FusedMassFigure } from './fusedMassFigure.ts';
 import { FusedMassShape } from './fusedMassShape.ts';
+import { copyGlassMemory, emptyGlassMemory } from './glassHearing.ts';
 import { type HordeKind, hordeSpread } from './hordeSpread.ts';
 import { HUMANOID_REGION_NAMES } from './humanoidRegionNames.ts';
 import { restoreItem } from './items.ts';
@@ -1019,6 +1020,7 @@ export class ActorSystem {
           ...(horde.followed === undefined ? {} : { followed: { ...horde.followed } }),
           ...(horde.approach === undefined ? {} : { approach: { ...horde.approach } }),
           habituated: horde.habituated.map((habituation) => ({ ...habituation })),
+          glass: copyGlassMemory(horde.glass),
           lastNoiseId: horde.lastNoiseId,
         },
         rng: new Rng(horde.rng),
@@ -1194,6 +1196,7 @@ export class ActorSystem {
                   ...actor.agent,
                   behaviorRng: new Rng(actor.agent.behaviorRng),
                   soundRng: new Rng(actor.agent.soundRng),
+                  glass: copyGlassMemory(actor.agent.glass),
                   lastVocalNoiseId: actor.agent.lastVocalNoiseId ?? undefined,
                   home: [...actor.agent.home],
                   ...(actor.agent.searchAnchor === undefined ? {} : { searchAnchor: [...actor.agent.searchAnchor] }),
@@ -1293,6 +1296,7 @@ export class ActorSystem {
               home: copy(position),
               mode: 'idle',
               investigationTier: undefined,
+              glass: emptyGlassMemory(),
               behaviorRng: Rng.stream(this.options.seed ?? 0, `actor:${this.store.nextId}`),
               soundRng: Rng.stream(this.options.seed ?? 0, `actor-sound:${this.store.nextId}`),
               idleSoundTimer: 8,
@@ -1434,6 +1438,7 @@ export class ActorSystem {
       mode: 'stray' as const,
       roamTimer: 0,
       habituated: [],
+      glass: emptyGlassMemory(),
       lastNoiseId: 0,
     };
     const rng = Rng.stream(this.options.seed ?? 0, `horde:${id}`);

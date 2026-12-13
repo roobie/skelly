@@ -81,7 +81,14 @@ export const BODY_TUNING_FIXTURE: BodyTuningDef = {
     rightLeg: ['legs', 'feet'],
   },
   touchFirst: { ground: 'feet', hand: 'hands', sole: 'feet' },
-  sharpGround: { chance: 1, damage: 5, kind: 'cut', cause: 'fixture shards', crunch: 'fixture_landing' },
+  sharpGround: {
+    quietSimSeconds: simSeconds(5),
+    chance: 1,
+    damage: 5,
+    kind: 'cut',
+    cause: 'fixture shards',
+    crunch: 'fixture_landing',
+  },
   exposureRefusal: 'Fixture exposure',
   linger: { acid: { simSeconds: simSeconds(3) } },
   landing: {

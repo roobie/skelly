@@ -3822,6 +3822,112 @@ describe('background actor tier', () => {
     expect(record.body.pos[1]).toBeLessThan(before.pos[1]);
   });
 
+  it('continuous adjacent crunches recruit fresh listeners without refreshing the original search, and re-arm after quiet', () => {
+    const source = player([0, 1, 0]);
+    const system = new ActorSystem(senses(() => source));
+    const type = {
+      ...SHAMBLER,
+      agent: {
+        ...SHAMBLER.agent!,
+        hearingModel: { ...SHAMBLER.agent!.hearingModel, chainChance: 0, loudNoiseRadiusMetres: 1 },
+      },
+    };
+    const add = () => system.store.get(system.add(type, [200, 1, 0]))!.agent!;
+    const first = add();
+    const cross = (time: number, emitter: number | null = 1000) => {
+      source.glassPulses = [
+        {
+          id: time * 2,
+          emitter,
+          group: null,
+          pos: [208 + ((time * 2) % 2), 1, 0],
+          radiusMetres: 30,
+          expiresAt: time + 0.5,
+          quietUntil: time + 2,
+        },
+      ];
+      system.tickBackground(0.5, time);
+    };
+    cross(0.5);
+    expect(first.mode).toBe('investigate');
+    const accepted = first.stimulusAt;
+    expect(accepted).toBeDefined();
+    for (let step = 2; step <= 12; step++) {
+      cross(step / 2);
+    }
+    const fresh = add();
+    cross(6.5);
+    expect(fresh.mode).toBe('investigate');
+    expect(first.stimulusAt).toBe(accepted);
+    cross(7, null);
+    expect(first.stimulusAt).toBe(7);
+    source.glassPulses = [];
+    for (let step = 15; step <= 20; step++) {
+      system.tickBackground(0.5, step / 2);
+    }
+    cross(10.5);
+    expect(first.stimulusAt).toBe(10.5);
+  });
+
+  it('a glass cry recruits beyond direct hearing but cannot relay back to the crossing actor', () => {
+    const source = player([0, 1, 0]);
+    const system = new ActorSystem(senses(() => source));
+    const type = {
+      ...SHAMBLER,
+      agent: {
+        ...SHAMBLER.agent!,
+        hearingModel: {
+          ...SHAMBLER.agent!.hearingModel,
+          chainChance: 1,
+          chainRadiusMetres: 8,
+          loudNoiseRadiusMetres: 1,
+        },
+      },
+    };
+    const emitter = system.add(type, [200, 1, 0]);
+    const direct = system.add(type, [202, 1, 0]);
+    const relay = system.add(type, [215, 1, 0]);
+    source.glassPulses = [
+      { id: 1, emitter, group: null, pos: [200, 1, 0], radiusMetres: 2, expiresAt: 1, quietUntil: 5 },
+    ];
+    system.tickBackground(0.5, 0.5);
+    expect(system.store.get(direct)!.agent!.investigationTier).toBe('near');
+    expect(system.store.get(relay)!.agent!.glass.interest?.emitter).toBe(emitter);
+    expect(system.store.get(emitter)!.agent!.lastPerceived).toBeUndefined();
+  });
+
+  it('a horde ignores its own crossing and settles under adjacent traffic without habituating to glass', () => {
+    const source = player([0, 1, 0]);
+    const system = new ActorSystem(senses(() => source));
+    const id = 'glass-listeners';
+    system.addHorde(id, SHAMBLER, [200, 1, 0], 2);
+    const horde = () => system.snapshotState().hordes[0]!;
+    const cross = (step: number, group: string | null) => {
+      const time = step / 2;
+      source.glassPulses = [
+        {
+          id: step,
+          emitter: group === null ? 1000 : 1,
+          group,
+          pos: [212 + (step % 2), 1, 0],
+          radiusMetres: 35,
+          expiresAt: time + 0.5,
+          quietUntil: time + 2,
+        },
+      ];
+      system.tickBackground(0.5, time);
+    };
+    cross(1, id);
+    expect(horde().mode).not.toBe('noise');
+    cross(2, null);
+    expect(horde().mode).toBe('noise');
+    for (let step = 3; step <= 60; step++) {
+      cross(step, null);
+    }
+    expect(horde().mode).not.toBe('noise');
+    expect(horde().habituated).toHaveLength(0);
+  });
+
   it('hears a distant gunshot through the existing player-noise stimulus', () => {
     const noise = { id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 80, expiresAt: 0.5 };
     const target = { ...player([0, 1, 0]), vocalNoise: noise };

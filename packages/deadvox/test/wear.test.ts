@@ -139,7 +139,7 @@ it('sharp contact meets only a serviceable sole, never trouser protection, immun
       inventory,
       cell,
       seed: 1,
-      time: 2,
+      entry: 2,
       actor: undefined,
       tuning: BODY_TUNING_FIXTURE,
       crunch: () => {

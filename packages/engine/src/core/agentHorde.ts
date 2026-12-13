@@ -6,6 +6,14 @@ import { heardTarget, soundTier, surerHearing, surerTier, visibleLightTarget } f
 import type { Vec3 } from './coords.ts';
 import type { DayPhase } from './dayPhase.ts';
 import type { EntityId, EntityStore } from './entities.ts';
+import {
+  acceptGlass,
+  copyGlassMemory,
+  type GlassMemory,
+  type GlassPulse,
+  heardGlass,
+  validGlassMemory,
+} from './glassHearing.ts';
 import type { Rng, RngState } from './random.ts';
 import type { ActorDef } from './schema.ts';
 
@@ -45,6 +53,7 @@ export interface HordeState {
   approach?: HordeApproach | undefined;
   /** World sources the horde got used to; they no longer draw it. */
   habituated: HordeHabituation[];
+  glass: GlassMemory;
   lastNoiseId: number;
   rng: RngState;
 }
@@ -80,6 +89,7 @@ export const validHordeSnapshotState = (
   horde.roamTimer >= 0 &&
   (horde.riledUntilSimSeconds === undefined ||
     (horde.mode === 'release' && Number.isFinite(horde.riledUntilSimSeconds) && horde.riledUntilSimSeconds >= 0)) &&
+  validGlassMemory(horde.glass) &&
   Number.isSafeInteger(horde.lastNoiseId) &&
   horde.lastNoiseId >= 0 &&
   validFollowed(horde) &&
@@ -96,6 +106,7 @@ const hordeSnapshotFields = [
   'followed',
   'approach',
   'habituated',
+  'glass',
   'lastNoiseId',
   'rng',
 ] as const satisfies readonly (keyof HordeState)[];
@@ -120,6 +131,7 @@ const hordeSnapshotProjectors = {
   followed: ({ horde }) => horde.followed && { ...horde.followed },
   approach: ({ horde }) => horde.approach && { ...horde.approach },
   habituated: ({ horde }) => horde.habituated.map((habituation) => ({ ...habituation })),
+  glass: ({ horde }) => copyGlassMemory(horde.glass),
   lastNoiseId: ({ horde }) => horde.lastNoiseId,
   rng: ({ rng }) => [...rng.state()] as RngState,
 } satisfies HordeSnapshotProjectors;
@@ -128,6 +140,7 @@ export const snapshotHorde = (horde: Omit<HordeState, 'rng'>, rng: Rng): HordeSn
 
 /** Player vocal noises share one source, so a newer shout heard near again refines the target like a hum does. */
 const PLAYER_VOICE_SOURCE = 'player-voice';
+const GLASS_SOURCE = 'glass:';
 const lightKey = (pos: Readonly<Vec3>): string => `world-light:${pos.join(',')}`;
 /** A wander or release point is a place to walk to, so it is reached close by; a followed source uses its arrival radius. */
 export const HORDE_ARRIVAL_METRES = 3;
@@ -341,6 +354,7 @@ export class AgentHorde {
       return;
     }
     horde.attention = copy(seen);
+    horde.glass.interest = null;
     horde.target = copy(seen);
     if (horde.riledUntilSimSeconds === undefined) {
       settle(horde, dayPhase !== 'day');
@@ -421,7 +435,7 @@ export class AgentHorde {
     from: Vec3;
     nowSimSeconds: number;
     player: PlayerSense;
-  }): { target: Vec3; followed: HordeFollowed } | undefined {
+  }): { target: Vec3; followed: HordeFollowed; glass: GlassPulse | undefined } | undefined {
     const { blockSize } = this.options;
     const sounds: { source: SoundSource; key: string }[] = [];
     const noise = player.vocalNoise;
@@ -436,15 +450,24 @@ export class AgentHorde {
         sounds.push({ source, key: source.key });
       }
     }
-    let surest: { source: SoundSource; key: string; hearing: SoundHearing } | undefined;
-    for (const { source, key } of sounds) {
-      const hearing = this.hears(def, from, source);
+    const candidates: { source: SoundSource; key: string; hearing: SoundHearing | undefined; glass?: GlassPulse }[] =
+      sounds.map(({ source, key }) => ({ source, key, hearing: this.hears(def, from, source) }));
+    for (const candidate of heardGlass(
+      horde.glass,
+      player.glassPulses,
+      { time: nowSimSeconds, listener: horde.id },
+      (source) => this.hears(def, from, source),
+    )) {
+      candidates.push({ ...candidate, key: GLASS_SOURCE + candidate.source.id, glass: candidate.source });
+    }
+    let surest: { source: SoundSource; key: string; hearing: SoundHearing; glass: GlassPulse | undefined } | undefined;
+    for (const { source, key, hearing, glass } of candidates) {
       if (
         hearing &&
         movesHorde({ horde, tier: hearing.tier, source: key }) &&
         (!surest || surerHearing(hearing, surest.hearing) < 0)
       ) {
-        surest = { source, key, hearing };
+        surest = { source, key, hearing, glass };
       }
     }
     if (!surest) {
@@ -454,6 +477,7 @@ export class AgentHorde {
     return {
       target: heardTarget({ def, from, source: surest.source, tier, blockSize, rng }),
       followed: { tier, source: surest.key },
+      glass: surest.glass,
     };
   }
 
@@ -540,6 +564,7 @@ export class AgentHorde {
           : this.seenLight(horde, worldLights, dayPhase);
       const noticed = light ?? sound;
       if (noticed) {
+        acceptGlass(horde.glass, light ? undefined : sound?.glass);
         // Re-observing the same source must not reset progress, or a steady source could never stall.
         const sameApproach =
           horde.followed?.source === noticed.followed.source && samePlace(horde.target, noticed.target);
@@ -562,6 +587,7 @@ export class AgentHorde {
         if (
           tier === 'near' &&
           source !== PLAYER_VOICE_SOURCE &&
+          !source.startsWith(GLASS_SOURCE) &&
           !horde.habituated.some((used) => used.source === source)
         ) {
           horde.habituated.push({ source, presentAt: time });

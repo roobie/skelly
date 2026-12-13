@@ -326,7 +326,8 @@
         "chance": 0.59999999999999998,
         "crunch": "glass_crunch",
         "damage": 6,
-        "kind": "cut"
+        "kind": "cut",
+        "quietSimSeconds": 12
       },
       "shockPerDamage": {
         "acid": 1,
