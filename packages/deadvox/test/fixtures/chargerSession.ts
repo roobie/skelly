@@ -8,6 +8,7 @@ export const createChargerSession = (
   base: Registry,
   actorFigureFiles: ActorFigureFiles,
   restore?: Readonly<SaveSnapshot>,
+  outputWatts = 100,
 ) => {
   const charger = [...base.furniture.values()].find((entry) => entry.charger)!;
   const batteryType = charger.charger!.batteries[0]!;
@@ -22,7 +23,7 @@ export const createChargerSession = (
       ...base.powerDevices,
       [
         'test_charger_supply',
-        { id: 'test_charger_supply', kind: 'generator', priority: 0, outputWatts: 100, burnLitresPerGameHour: 1 },
+        { id: 'test_charger_supply', kind: 'generator', priority: 0, outputWatts, burnLitresPerGameHour: 1 },
       ],
       ['test_charger_load', { id: 'test_charger_load', kind: 'consumer', priority: 1, demandWatts: 100 }],
     ]),

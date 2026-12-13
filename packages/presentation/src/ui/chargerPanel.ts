@@ -44,7 +44,11 @@ export const chargerPanel = (
   if (!(id && power?.chargers && spec && entity.searched)) {
     return undefined;
   }
-  const text = claimed(inventory.registry.ui, 'interface')!.screenText.charger;
+  const supply = power.control(entity)?.supply;
+  if (!supply) {
+    return undefined;
+  }
+  const { charger: text, consumerSupply } = claimed(inventory.registry.ui, 'interface')!.screenText;
   const battery = entity.pockets?.[spec.pocket]?.[0]?.item;
   const active = entity.charging !== undefined;
   const full =
@@ -65,11 +69,11 @@ export const chargerPanel = (
   } else {
     actions.push(...loadActions(entity, spec, reach, text));
   }
-  const workingStatus = power.network.isPowered(id) ? text.running : text.noPower;
   const idleStatus = full ? text.ready : text.idle;
+  const status = supply === 'powered' ? text.running : consumerSupply[supply];
   return {
     kind: 'meta',
-    status: active ? workingStatus : idleStatus,
+    status: supply === 'idle' ? idleStatus : status,
     ...(active && remaining !== undefined
       ? { remaining: fillText(text.remaining, { gameSeconds: decimalText(remaining / 1000) }) }
       : {}),

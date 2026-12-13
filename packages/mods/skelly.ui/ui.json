@@ -619,7 +619,6 @@
           "collect": "Collect",
           "idle": "Idle",
           "load": "Load {name}",
-          "noPower": "No power",
           "ready": "Ready",
           "remaining": "{gameSeconds} powered seconds remaining",
           "running": "Charging",

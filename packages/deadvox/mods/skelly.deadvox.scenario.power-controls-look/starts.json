@@ -252,7 +252,7 @@
           "================"
         ],
         [
-          "................",
+          "........C.......",
           ".TTTT.FF...L.R..",
           ".TTTT.FF........",
           "................",
@@ -294,6 +294,16 @@
         "B": {
           "fixed": true,
           "furniture": "main_breaker"
+        },
+        "C": {
+          "furniture": "battery_charger",
+          "items": [
+            {
+              "charge": 0.5,
+              "item": "rechargeable_aa_battery",
+              "placement": "container"
+            }
+          ]
         },
         "F": {
           "fixed": true,
