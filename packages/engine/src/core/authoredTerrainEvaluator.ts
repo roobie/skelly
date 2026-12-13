@@ -225,12 +225,18 @@ export function createAuthoredTerrain(data: {
   readonly ground: ReturnType<typeof createAuthoredGround>;
   readonly catalogue: CatalogueFloor | undefined;
   readonly trees: readonly TreePlacement[];
+  readonly preview?: { rects: Rect[]; surface: number };
   readonly litter: number;
   readonly sand: number;
   readonly placements: readonly TerrainPlacement[];
 }) {
   const { ground, catalogue, trees, litter, sand, placements } = data;
   const index = new TreeIndex(trees);
+  const previewAt = (x: number, z: number) => {
+    const xm = (x + 0.5) * ground.data.blockSize;
+    const zm = (z + 0.5) * ground.data.blockSize;
+    return data.preview?.rects.some((r) => xm >= r.x0 && xm < r.x1 && zm >= r.z0 && zm < r.z1);
+  };
   const surface: Surface = {
     height: ground.height,
     ...(ground.water && { water: ground.water }),
@@ -249,6 +255,9 @@ export function createAuthoredTerrain(data: {
       const track = ground.trackAt(x, z);
       if (track) {
         return track.surface;
+      }
+      if (data.preview && previewAt(x, z)) {
+        return data.preview.surface;
       }
       return leafLitterAt(index.at(x, z), x, z) ? litter : undefined;
     },

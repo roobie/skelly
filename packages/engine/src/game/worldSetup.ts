@@ -66,6 +66,7 @@ export interface WorldSetup extends ColumnSource {
 
 type ScenarioSiteOptions = Omit<ConstructorParameters<typeof ScenarioCitySite>[0], 'scenario'> & {
   scenario: ScenarioDef;
+  previewHardstanding: boolean;
 };
 const SCENARIO_SITES: Record<ScenarioKind, (options: ScenarioSiteOptions) => Site> = {
   assembledCity: (options) => {
@@ -74,7 +75,7 @@ const SCENARIO_SITES: Record<ScenarioKind, (options: ScenarioSiteOptions) => Sit
     }
     return new ScenarioCitySite({ ...options, scenario: options.scenario });
   },
-  composedSite: ({ seed, registry, scale, scenario }) => {
+  composedSite: ({ seed, registry, scale, scenario, previewHardstanding }) => {
     if (scenario.kind !== 'composedSite') {
       throw new Error('Expected composedSite scenario');
     }
@@ -83,6 +84,7 @@ const SCENARIO_SITES: Record<ScenarioKind, (options: ScenarioSiteOptions) => Sit
     return new AuthoredSite(seed, registry, scale, layout, {
       eventRules: composed.eventRules,
       composition: composed.composition,
+      previewHardstanding,
     });
   },
 };
@@ -100,6 +102,7 @@ const buildSite = (config: GameConfig, registry: Registry): Site | undefined => 
       scale: config.scale,
       scenario,
       start: selected.placement,
+      previewHardstanding: config.debug && config.startId === 'holdout_military_complex_look',
     });
   }
   const layout = registry.layouts.get(config.site);

@@ -5,6 +5,7 @@ import { createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
 import { claimed, claimedId } from './capabilities.ts';
 import { ColumnIndex, ownerColumn } from './columnIndex.ts';
+import { turnedPlanRect } from './composeCompound.ts';
 import type { SiteComposition } from './composeLayout.ts';
 import type { Registry } from './content.ts';
 import { type Vec3, yawFromBearing } from './coords.ts';
@@ -40,6 +41,32 @@ import { sitePalette } from './sitePalette.ts';
 import { type Placement, placedSpawns } from './templates.ts';
 import { type SiteTerrainPlan, terrainPlacements } from './terrainPlan.ts';
 import { type TreePlacement, vegetationPlacements } from './vegetation.ts';
+
+// Temporary #2369 look only. Metres in the unturned gate-south plan; the vehicle park keeps its own hard floor.
+const previewHardstanding = (registry: Registry, composition: SiteComposition) => {
+  const { rect, turn } = composition.compounds.find(({ ask }) => ask === 'military_complex')!;
+  const surface = registry.blockIds.get(registry.roadProfiles.get('holdout_paved_road')!.surface)!;
+  const plan = [
+    [45, 66, 51, 94],
+    [33, 48, 63, 66],
+    [45, 44.5, 51, 48],
+    [24, 54, 33, 58],
+    [63, 53, 72, 57],
+    [33, 33, 39, 48],
+    [20.5, 28, 39, 33],
+    [20.5, 6, 24, 28],
+    [29, 2, 35, 6],
+    [39, 14.5, 42, 28],
+    [42, 19.5, 58, 25],
+    [17, 33, 23, 41],
+    [11, 37, 17, 41],
+  ] as const;
+  const rects = plan.map(([x0, z0, x1, z1]) => {
+    const r = turnedPlanRect([96, 96], turn, { x0, z0, x1, z1 });
+    return { x0: rect.x0 + r.x0, z0: rect.z0 + r.z0, x1: rect.x0 + r.x1, z1: rect.z0 + r.z1 };
+  });
+  return { rects, surface };
+};
 
 /** One starting actor and the placement whose spawn marker put it there; none for a layout's own actors. */
 export interface PlacedActorSpawn {
@@ -93,6 +120,7 @@ export class AuthoredSite implements Site {
     options: {
       eventRules?: readonly import('./schema/scenarios.ts').EventRuleDef[];
       composition?: SiteComposition;
+      previewHardstanding?: boolean;
     } = {},
   ) {
     this.eventRules = options.eventRules ?? [];
@@ -186,7 +214,13 @@ export class AuthoredSite implements Site {
       kind: 'authored',
       ground: groundData,
       cover,
-      data: { catalogue: catalogue?.terrain, trees, litter, sand: terrain.sand },
+      data: {
+        catalogue: catalogue?.terrain,
+        trees,
+        litter,
+        sand: terrain.sand,
+        ...(options.previewHardstanding && { preview: previewHardstanding(registry, options.composition!) }),
+      },
       placements: terrainPlacements(this.placements),
     };
     const populationSources = layout.buildings.map((building) => ({
