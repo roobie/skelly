@@ -520,6 +520,7 @@
         "tooBig": "It's too big for that",
         "tooDarkToRead": "It's too dark to read",
         "tooFar": "Too far away",
+        "tooHeavyToSwim": "I can't swim with this load",
         "toolNotInReach": "Required {quality} tool is not in reach",
         "trapSet": "It's set",
         "trapShut": "It's shut on a leg",

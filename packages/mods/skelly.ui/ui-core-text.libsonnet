@@ -56,6 +56,7 @@
     nothingToCut: 'I have nothing that will cut it',
     consumableLow: "There isn't enough left in the {item} for that",
     noLanding: "There's nowhere for it to land",
+    tooHeavyToSwim: "I can't swim with this load",
     trunkHoldsCanopy: "The trunk is too thick to break",
     noGroundRoom: "There's no room on the ground",
     notLight: "It isn't a light",

@@ -3722,6 +3722,46 @@ describe('background actor tier', () => {
     }
   });
 
+  it.each(['active', 'background'])('slows %s pursuit on a submerged bed and recovers pace on exit', (tier) => {
+    const chase = (crossesWater: boolean) => {
+      const start = tier === 'active' ? 22 : 200;
+      const noise = { id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 300, expiresAt: 60 };
+      const target = { ...player(noise.pos), vocalNoise: noise };
+      const system = new ActorSystem({
+        ...senses(() => target),
+        isLoaded: () => true,
+        liquid: (x, y) => crossesWater && x >= start - 2 && y >= 1 && y <= 5,
+      });
+      const actor = system.store.get(system.add(SHAMBLER, [start, 1, 0], [-1, 0, 0]))!;
+      const dt = tier === 'active' ? 1 / 20 : 0.5;
+      let time = 0;
+      const advance = () => {
+        time += dt;
+        if (tier === 'active') {
+          system.tickActive(dt, time);
+        } else {
+          system.tickBackground(dt, time);
+        }
+      };
+      while (actor.body.pos[0] >= start - 2 && time < 15) {
+        advance();
+      }
+      expect(actor.tier).toBe(tier);
+      expect(actor.body.pos[0]).toBeLessThan(start - 2);
+      expect(actor.body.onGround).toBe(true);
+      const exit = time;
+      const [before] = actor.body.pos;
+      while (time < exit + 1) {
+        advance();
+      }
+      return { exit, progress: before - actor.body.pos[0] };
+    };
+    const dry = chase(false);
+    const wet = chase(true);
+    expect(wet.exit).toBeGreaterThan(dry.exit);
+    expect(wet.progress).toBeGreaterThan(dry.progress / 2);
+  });
+
   it('takes reduced-rate beeline steps toward a heard shot without crossing a wall', () => {
     const wall: SolidAt = (x, y) => y === 0 || (x === 100 && y > 0 && y < 5);
     const noise = { id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 300, expiresAt: 60 };

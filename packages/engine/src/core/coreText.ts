@@ -64,6 +64,7 @@ export const CORE_MESSAGE_SLOTS = {
   nothingToCut: [],
   consumableLow: ['item'],
   noLanding: [],
+  tooHeavyToSwim: [],
   trunkHoldsCanopy: [],
   noGroundRoom: [],
   notLight: [],

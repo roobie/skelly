@@ -26,6 +26,7 @@ import {
 import { compileTemplate, placedBlockAt } from '@skelly/engine/internal/core/templates.ts';
 import { DOOR_ACTION } from '@skelly/engine/internal/game/doorAction.ts';
 import type { ResolvedFirearmTrajectory } from '@skelly/engine/internal/game/session.ts';
+import { dropTarget } from '@skelly/engine/inventory';
 import {
   actorPoseInputFor,
   blendHeldFirearmTransforms,
@@ -175,6 +176,143 @@ const makeRuntime = ({
     },
   };
 };
+
+describe('water crossing', () => {
+  const surface = 8;
+  const depth = (x: number) => Math.max(0, Math.min(5, Math.ceil(x / 2), Math.ceil((32 - x) / 2)));
+  const ballast = 'crossing_ballast';
+  const content = baseRegistryWith([
+    {
+      source: 'crossing',
+      data: {
+        items: [
+          {
+            id: ballast,
+            workInProgress: false,
+            name: 'Ballast',
+            size: [1, 1],
+            category: 'tool',
+            weight: PLAYER.load.heavy + 1,
+          },
+        ],
+      },
+    },
+  ]);
+  const crossing = (heavy: boolean, restore?: SaveSnapshot) => {
+    const world = new World();
+    for (let x = 1; !restore && x < 32; x++) {
+      for (let y = surface - depth(x); y < surface; y++) {
+        world.setBlock(x, y, 0, content.blockIds.get('water')!);
+      }
+    }
+    const runtime = makeRuntime({
+      world,
+      content,
+      restore,
+      spawn: [0.5, surface, 0.5],
+      isSolid: (x, y) => y < surface - depth(x),
+    });
+    const { inventory, body } = runtime.session;
+    if (heavy && !restore) {
+      const pack = inventory.create('hiking_backpack');
+      if (
+        !(
+          inventory.add(pack, { kind: 'worn' }) &&
+          inventory.add(inventory.create(ballast), { kind: 'pocket', owner: pack, pocket: 0 })
+        )
+      ) {
+        throw new Error('Failed to equip crossing ballast');
+      }
+    }
+    const travel = (right: number, done: () => boolean) => {
+      runtime.setIntent({ ...IDLE, right });
+      for (let frame = 0; frame < 60 * PHYSICS_RATE && !done(); frame++) {
+        runtime.advance(1);
+      }
+      if (!done()) {
+        throw new Error(`Crossing stalled at ${body.pos}`);
+      }
+    };
+    return { ...runtime, body, travel };
+  };
+
+  it('slows through the shelf, rejects sprint and jump, swims with eyes clear and climbs out on the far bank', () => {
+    const r = crossing(false);
+    r.travel(1, () => r.body.pos[0] > 2);
+    r.setIntent({ ...IDLE, right: 1, sprint: true, jump: true });
+    r.advance(2);
+    expect(r.session.sprinting).toBe(false);
+    expect(r.body.vel[1]).toBeLessThanOrEqual(0);
+    const [wading] = r.body.vel;
+    r.travel(1, () => r.body.pos[0] > 13);
+    expect(r.body.vel[0]).toBeLessThan(wading);
+    expect(r.body.onGround).toBe(false);
+    expect(r.body.pos[1]).toBeLessThan(surface);
+    expect(r.body.pos[1] + r.session.playerEyeHeightMetres / BLOCK_SIZE).toBeGreaterThan(surface);
+    r.travel(1, () => r.body.pos[0] > 33);
+    expect(r.body.onGround).toBe(true);
+    expect(r.body.vel[0]).toBeGreaterThan(wading);
+  });
+
+  it.each(['descending', 'settled'])('retreats with every item while %s, including across a save', (phase) => {
+    const r = crossing(true);
+    r.travel(
+      1,
+      () =>
+        r.body.pos[0] > 9 &&
+        (phase === 'settled' ? r.body.onGround && r.body.pos[1] < surface - 4 : !r.body.onGround && r.body.vel[1] < 0),
+    );
+    if (phase === 'settled') {
+      const { inventory } = r.session;
+      const pack = inventory.worn.back!;
+      for (let i = 0; i < 100; i++) {
+        const drop = dropTarget(inventory, pack, r.session.feet());
+        if (!drop.plan.ok) {
+          break;
+        }
+        expect(inventory.add(inventory.create(pack.type), drop.target)).toBe(true);
+      }
+      const refused = dropTarget(inventory, pack, r.session.feet());
+      expect(refused.plan.ok).toBe(false);
+      expect(inventory.move(pack, refused.target).ok).toBe(false);
+      r.setIntent(IDLE);
+      r.advance(10);
+      expect(r.body.onGround).toBe(true);
+      expect(inventory.worn.back).toBe(pack);
+    }
+    const saved = r.session.snapshot({ worldId: 'lake', characterId: 'swimmer' });
+    const resumed = crossing(true, structuredClone(saved));
+    resumed.session.sim.paused = false;
+    const weight = r.session.inventory.carriedWeight();
+    for (const run of [r, resumed]) {
+      run.travel(-1, () => run.body.pos[0] < 0);
+      expect(run.session.inventory.carriedWeight()).toBe(weight);
+      expect(run.body.onGround).toBe(true);
+    }
+    expect(resumed.body.pos).toEqual(r.body.pos);
+  });
+
+  it('rises from the bed when a completed drop removes the nested load', () => {
+    const r = crossing(true);
+    r.travel(1, () => r.body.pos[0] > 13 && r.body.onGround);
+    expect(r.body.pos[1] + r.body.height).toBeLessThan(surface);
+    const { inventory } = r.session;
+    const pack = inventory.worn.back!;
+    const drop = dropTarget(inventory, pack, r.session.feet());
+    expect(drop.plan.ok && inventory.move(pack, drop.target).ok).toBe(true);
+    r.setIntent(IDLE);
+    r.advance(5);
+    expect(r.body.vel[1]).toBeGreaterThan(0);
+    const saved = r.session.snapshot({ worldId: 'lake', characterId: 'swimmer' });
+    const resumed = crossing(false, structuredClone(saved));
+    resumed.session.sim.paused = false;
+    for (const run of [r, resumed]) {
+      run.travel(0, () => run.body.pos[1] + run.session.playerEyeHeightMetres / BLOCK_SIZE > surface);
+      expect(run.body.onGround).toBe(false);
+    }
+    expect(resumed.body.pos).toEqual(r.body.pos);
+  });
+});
 
 describe('long-gun skill ownership', () => {
   const combatId = 'firearms_combat';

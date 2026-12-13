@@ -211,6 +211,7 @@ import { seatedKitCells } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
 import { driverSeatOf, seatDoorOf } from '../core/vehicleSeat.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
+import { deepWater, waterAtFeet, waterMotion } from '../core/water.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
 import { blowLandsOnPane, strikeWindowPane } from '../core/windowImpact.ts';
 import { createWorldPlacement } from '../core/worldPlacement.ts';
@@ -2292,7 +2293,12 @@ export const createSession = (options: SessionOptions) => {
     }
     return 'discarded';
   };
+  const liquid: SolidAt = (x, y, z) => {
+    const id = world.getBlock(x, y, z);
+    return typeof id === 'number' && registry.blocks[id]?.liquid === true;
+  };
   const actorSystem = new ActorSystem({
+    liquid,
     attributes: registry.attributes,
     inventory,
     rayCells,
@@ -3020,7 +3026,25 @@ export const createSession = (options: SessionOptions) => {
     return torn ? undefined : held;
   };
 
-  const advancePlayerBody = (dt: number, time: number, pacedIntent: MoveIntent): void => {
+  const canSwim = (): boolean =>
+    !(sim.body.unconscious || entities.carrying()) && inventory.carriedWeight() < Player.load.heavy;
+
+  const supportMotion = (climbing: boolean, water: ReturnType<typeof waterAtFeet>, dt: number) => {
+    if (climbing) {
+      // A descent would otherwise step back onto the roof edge it is leaving.
+      return { gravity: 0, braced: body.vel[1] >= 0 };
+    }
+    return water
+      ? waterMotion(body, water, { swim: canSwim(), eyeHeight: playerEyeHeightMetres(), dt, blockSize: s })
+      : {};
+  };
+
+  const advancePlayerBody = (
+    dt: number,
+    time: number,
+    pacedIntent: MoveIntent,
+    water: ReturnType<typeof waterAtFeet>,
+  ): void => {
     const wasGrounded = body.onGround;
     const previousPosition: Vec3 = [...body.pos];
     const jumpStarted = pacedIntent.jump && wasGrounded;
@@ -3053,8 +3077,7 @@ export const createSession = (options: SessionOptions) => {
       });
     const landingSpeed = stepBody(body, dt, physicalSolid, {
       ...physics,
-      // Only a climb up steps up a ledge: one down would step back onto the roof edge it is leaving.
-      ...(climbing ? { gravity: 0, braced: body.vel[1] >= 0 } : {}),
+      ...supportMotion(climbing, water, dt),
       obstacles: standingActorBodies(),
       shapeOf: actorSystem.shapeOf,
     });
@@ -3068,8 +3091,8 @@ export const createSession = (options: SessionOptions) => {
     });
     observeDiscovery(climbing, previousPosition);
     updatePlayerSounds(wasGrounded, previousPosition, time);
-    if (climbing) {
-      // A climb down is not a fall: a drop is measured from where the ladder was let go.
+    if (climbing || water) {
+      // Neither a climb down nor a descent through water is a fall.
       [, airbornePeakY] = body.pos;
     }
     const rustle = foliageRustle(rustleClock, {
@@ -3222,15 +3245,27 @@ export const createSession = (options: SessionOptions) => {
     });
   };
 
-  const updateSprinting = (intent: MoveIntent, handling: boolean, readyGait: boolean): void => {
+  const updateSprinting = (intent: MoveIntent, handling: boolean, readyGait: boolean, wet: boolean): void => {
     const carrying = entities.carrying() !== undefined;
     sprinting =
-      !(stanceController.transition || playerStance !== 'standing' || ladderHold.on || carrying) &&
+      !(wet || stanceController.transition || playerStance !== 'standing' || ladderHold.on || carrying) &&
       intent.sprint &&
       (intent.forward !== 0 || intent.right !== 0) &&
       !handling &&
       !readyGait &&
       sim.body.canExert(sprinting);
+  };
+
+  let warnedAboutLoad = false;
+  const playerWater = () => {
+    const water = waterAtFeet(body, liquid);
+    if (!water || canSwim()) {
+      warnedAboutLoad = false;
+    } else if (!(warnedAboutLoad || deepWater(water.depth) || sim.body.unconscious)) {
+      options.notice(coreMessage(registry, 'tooHeavyToSwim'));
+      warnedAboutLoad = true;
+    }
+    return water;
   };
 
   const preparePlayerStep = (dt: number, time: number) => {
@@ -3268,7 +3303,8 @@ export const createSession = (options: SessionOptions) => {
     const handling = queue.busy || firearms.busy;
     const readyGait = advancePlayerReadiness(dt, intent, moving);
     advanceStance(dt);
-    updateSprinting(intent, handling, readyGait);
+    const water = playerWater();
+    updateSprinting(intent, handling, readyGait, Boolean(water));
     controls.consumeDominantUse?.();
     controls.consumeOffUse?.();
     updateAim(dt, moving && Boolean(controls.automaticFireHeld?.()), breathHoldWanted(intent, readyGait));
@@ -3303,7 +3339,7 @@ export const createSession = (options: SessionOptions) => {
       },
     });
     dispatchPlayerActions(moving, intent);
-    return { intent, moving, handling, readyGait };
+    return { intent, moving, handling, readyGait, water };
   };
 
   const advanceCarriedFurnitureStamina = (dt: number, intent: MoveIntent): void => {
@@ -3317,13 +3353,18 @@ export const createSession = (options: SessionOptions) => {
     }
   };
 
-  const stanceAllowsJump = (intent: MoveIntent): boolean =>
-    intent.jump && !stanceController.transition && playerStance !== 'prone';
+  const stanceAllowsJump = (intent: MoveIntent, water: ReturnType<typeof waterAtFeet>): boolean =>
+    intent.jump && !water && !stanceController.transition && playerStance !== 'prone';
+
+  const movementFactor = (water: ReturnType<typeof waterAtFeet>) =>
+    (water?.pace ?? 1) *
+    sim.body.consequences.movementSpeed *
+    (1 - Math.abs(leanAmount) * (1 - Player.lean.movementSpeedScale));
 
   const advancePlayerMovement = (
     dt: number,
     time: number,
-    { intent, handling, readyGait }: ReturnType<typeof preparePlayerStep>,
+    { intent, handling, readyGait, water }: ReturnType<typeof preparePlayerStep>,
   ): void => {
     const carrying = entities.carrying() !== undefined;
     survival.setSprinting(sprinting);
@@ -3344,13 +3385,12 @@ export const createSession = (options: SessionOptions) => {
     const readyMovementFactor =
       readyGait && readyFirearm ? firearms.stanceEffectsFor(readyFirearm.uid).readyMovementFactor : 1;
     const pacedIntent = movementPace(
-      { ...intent, sprint: sprinting, jump: stanceAllowsJump(intent) },
+      { ...intent, sprint: sprinting, jump: stanceAllowsJump(intent, water), inWater: Boolean(water) },
       {
         grams: inventory.carriedWeight(),
         handling,
         readyMovementFactor,
-        movementSpeed:
-          sim.body.consequences.movementSpeed * (1 - Math.abs(leanAmount) * (1 - Player.lean.movementSpeedScale)),
+        movementSpeed: movementFactor(water),
         stanceSpeed:
           stanceController.transition || playerStance !== 'standing'
             ? stanceController.value(
@@ -3367,7 +3407,7 @@ export const createSession = (options: SessionOptions) => {
       Player,
     );
     if (!moveBodyOffFoot(dt, pacedIntent)) {
-      advancePlayerBody(dt, time, pacedIntent);
+      advancePlayerBody(dt, time, pacedIntent, water);
       leanAmount = limitLean(leanAmount);
     }
     advanceFloorLockedDrag();
