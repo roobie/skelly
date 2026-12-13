@@ -53,6 +53,17 @@ const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, c
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 
+export const coverPercent = (count: number, total: number) => {
+  const hundredths = Math.round((count * 10_000) / total);
+  if (count > 0 && hundredths === 0) {
+    return '<0.01%';
+  }
+  if (count < total && hundredths === 10_000) {
+    return '>99.99%';
+  }
+  return `${(hundredths / 100).toFixed(2)}%`;
+};
+
 const requestOf = ({ site, start, mods, startMod, storeys, density }: SiteMapState): SweepRequest => ({
   site,
   start,
@@ -216,7 +227,7 @@ export const sweepPanel = (host: SweepHost) => {
       const byProfile = new Map(counts.map(({ profile, count }) => [profile, count]));
       for (const profile of profiles) {
         const count = byProfile.get(profile);
-        const cell = element('td', count === undefined ? '—' : `${((count * 100) / total).toFixed(2)}%`);
+        const cell = element('td', count === undefined ? '—' : coverPercent(count, total));
         if (count !== undefined) {
           cell.title = `${count} of ${total} samples`;
         }

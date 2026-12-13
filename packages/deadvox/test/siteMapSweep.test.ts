@@ -3,6 +3,7 @@ import { buildRunSite } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
 import { drawnSite } from '../src/siteMapModel.ts';
 import { type SweepRecord, sampleCover, sweepSeed, sweepSummary } from '../src/siteMapSweep.ts';
+import { coverPercent } from '../src/siteMapSweepPanel.ts';
 import { runSweep } from '../src/siteMapSweepRun.ts';
 import { readSiteMapUrl } from '../src/siteMapUrl.ts';
 import { fill, load, nearHuts, scenarioWith } from './fixtures/fillSite.ts';
@@ -75,6 +76,12 @@ it('loads one sweep worker at a time but feeds another seed while the first is b
 });
 
 describe('the seed sweep summary', () => {
+  it('distinguishes a single hit or miss from no hits or no misses in a large sample', () => {
+    const total = 25_000;
+    expect.soft(coverPercent(1, total)).not.toBe(coverPercent(0, total));
+    expect.soft(coverPercent(total - 1, total)).not.toBe(coverPercent(total, total));
+  });
+
   it('estimates baseline area across the whole layout and reports only successful seeds in seed order', () => {
     const cover = sampleCover({
       bounds: { x0: -15, x1: 15, z0: 2, z1: 5 },
