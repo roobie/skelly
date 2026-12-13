@@ -49,13 +49,14 @@
       #sweep-drawer[hidden] { display: none; }
       #sweep-drawer summary { padding: 6px 10px; font-weight: 700; cursor: pointer; }
       #sweep-drawer .sweep-scroll { overflow: auto; padding: 0 10px 8px; }
-      #sweep-table { border-collapse: collapse; white-space: nowrap; }
-      #sweep-table th, #sweep-table td { padding: 2px 7px; text-align: right; border-bottom: 1px solid #d4d8ce; }
-      #sweep-table tr > th:first-child { text-align: left; }
+      .sweep-scroll table { border-collapse: collapse; white-space: nowrap; }
+      .sweep-scroll th, .sweep-scroll td { padding: 2px 7px; text-align: right; border-bottom: 1px solid #d4d8ce; }
+      .sweep-scroll tr > th:first-child { text-align: left; }
+      #sweep-cover caption { padding: 8px 7px 4px; text-align: left; font-weight: 700; }
       #sweep-table td.empty { color: #a0302c; font-weight: 650; }
       #sweep-table tr.outliers td { text-align: left; white-space: normal; background: #ebe7da; }
-      #sweep-table a { margin-right: 4px; color: #285844; }
-      #sweep-table a.shown { font-weight: 800; text-decoration: none; outline: 1px solid #285844; }
+      .sweep-scroll a { margin-right: 4px; color: #285844; }
+      .sweep-scroll a.shown { font-weight: 800; text-decoration: none; outline: 1px solid #285844; }
       #sweep-table .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 1px solid #252d2b; }
       #sweep-table button { padding: 1px 6px; }
       #seed-form input { width: 9em; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; }
@@ -87,7 +88,7 @@
         <div id="card" hidden></div>
         <details id="sweep-drawer" open hidden>
           <summary id="sweep-heading"></summary>
-          <div class="sweep-scroll"><table id="sweep-table"></table></div>
+          <div class="sweep-scroll"><table id="sweep-table"></table><table id="sweep-cover"></table></div>
         </details>
         <div id="hint">Drag to pan · wheel to zoom · hover a footprint for its card · click to pin it, with ground coordinates and a game link</div>
       </section>

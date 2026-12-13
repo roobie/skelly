@@ -1,6 +1,7 @@
 // The seed sweep's form in the World section and its summary drawer along the bottom of the map; see
 // `docs/review-map.md`, "Summary across seeds".
 
+import { coverLabel } from './siteMapCover.ts';
 import { COMPASS_POINTS } from './siteMapInspect.ts';
 import { type SweepKey, type SweepOutlier, type SweepSummary, sweepSummary } from './siteMapSweep.ts';
 import type { SweepRequest } from './siteMapSweep.worker.ts';
@@ -72,6 +73,7 @@ export const sweepPanel = (host: SweepHost) => {
   const drawer = document.querySelector<HTMLElement>('#sweep-drawer')!;
   const heading = document.querySelector<HTMLElement>('#sweep-heading')!;
   const table = document.querySelector<HTMLTableElement>('#sweep-table')!;
+  const coverTable = document.querySelector<HTMLTableElement>('#sweep-cover')!;
   const root = document.documentElement;
 
   let shown: SweepShown | undefined;
@@ -79,15 +81,11 @@ export const sweepPanel = (host: SweepHost) => {
   const expanded = new Set<string>();
   let frame = 0;
 
-  const outlierLink = (outlier: SweepOutlier) => {
-    const link = element('a', String(outlier.seed));
-    link.href = host.seedHref(outlier.seed);
-    link.dataset.seed = String(outlier.seed);
-    link.dataset.reason = outlier.reason;
-    if (outlier.detail !== undefined) {
-      link.title = outlier.detail;
-    }
-    if (outlier.seed === shown?.state.seed) {
+  const seedLink = (seed: number) => {
+    const link = element('a', String(seed));
+    link.href = host.seedHref(seed);
+    link.dataset.seed = String(seed);
+    if (seed === shown?.state.seed) {
       link.classList.add('shown');
     }
     link.addEventListener('click', (event) => {
@@ -96,8 +94,17 @@ export const sweepPanel = (host: SweepHost) => {
         return;
       }
       event.preventDefault();
-      host.openSeed(outlier.seed);
+      host.openSeed(seed);
     });
+    return link;
+  };
+
+  const outlierLink = (outlier: SweepOutlier) => {
+    const link = seedLink(outlier.seed);
+    link.dataset.reason = outlier.reason;
+    if (outlier.detail !== undefined) {
+      link.title = outlier.detail;
+    }
     return link;
   };
 
@@ -192,6 +199,33 @@ export const sweepPanel = (host: SweepHost) => {
     return row;
   };
 
+  const showCover = (samples: SweepSummary['cover']) => {
+    coverTable.replaceChildren();
+    if (samples.length === 0) {
+      return;
+    }
+    const profiles = new Set(samples.flatMap(({ counts }) => counts.map(({ profile }) => profile)));
+    const header = element('tr');
+    header.append(element('th', 'Seed'), ...Array.from(profiles, (profile) => element('th', coverLabel(profile))));
+    coverTable.append(element('caption', 'Baseline cover · estimated share of layout area'), header);
+    for (const { seed, total, counts } of samples) {
+      const row = element('tr');
+      const label = element('th');
+      label.append(seedLink(seed));
+      row.append(label);
+      const byProfile = new Map(counts.map(({ profile, count }) => [profile, count]));
+      for (const profile of profiles) {
+        const count = byProfile.get(profile);
+        const cell = element('td', count === undefined ? '—' : `${((count * 100) / total).toFixed(2)}%`);
+        if (count !== undefined) {
+          cell.title = `${count} of ${total} samples`;
+        }
+        row.append(cell);
+      }
+      coverTable.append(row);
+    }
+  };
+
   const headingText = (summary: SweepSummary, { state, total, message }: SweepProgress, range: SweepRange) => {
     const span = `Seeds ${range.from}..${range.to}`;
     const { built, refused, errored, disconnected, buildRealMs } = summary;
@@ -213,6 +247,7 @@ export const sweepPanel = (host: SweepHost) => {
     if (!run) {
       drawer.hidden = true;
       table.replaceChildren();
+      coverTable.replaceChildren();
       return;
     }
     const { progress, range } = run;
@@ -220,6 +255,7 @@ export const sweepPanel = (host: SweepHost) => {
     drawer.hidden = false;
     heading.textContent = headingText(summary, progress, range);
     table.replaceChildren(headerRow(), ...summary.keys.flatMap(keyRow));
+    showCover(summary.cover);
   }
 
   /** Re-sums the summary at most once a frame while records arrive. */

@@ -3,6 +3,7 @@
 // the outlier rules and the worker: `docs/review-map.md`, "Summary across seeds".
 
 import { promisedJoin } from '@skelly/engine/world';
+import type { MapCover } from './siteMapCover.ts';
 import {
   COMPASS_POINTS,
   type CompassPoint,
@@ -13,9 +14,31 @@ import {
 } from './siteMapInspect.ts';
 import type { SiteMapSite } from './siteMapModel.ts';
 
+const SAMPLE_METRES = 8;
+
+export const sampleCover = ({ bounds, profiles, classAt }: Pick<MapCover, 'bounds' | 'profiles' | 'classAt'>) => {
+  const width = bounds.x1 - bounds.x0;
+  const depth = bounds.z1 - bounds.z0;
+  const columns = Math.ceil(width / SAMPLE_METRES);
+  const rows = Math.ceil(depth / SAMPLE_METRES);
+  const counts = new Map(profiles.map((profile) => [profile, 0]));
+  for (let row = 0; row < rows; row++) {
+    const z = bounds.z0 + ((row + 0.5) * depth) / rows;
+    for (let column = 0; column < columns; column++) {
+      const x = bounds.x0 + ((column + 0.5) * width) / columns;
+      const profile = classAt(x, z);
+      counts.set(profile, counts.get(profile)! + 1);
+    }
+  }
+  return { total: columns * rows, counts: Array.from(counts, ([profile, count]) => ({ profile, count })) };
+};
+
+type CoverSample = ReturnType<typeof sampleCover>;
+
 /** One seed's outcome as plain data, so it crosses from a worker to the page. */
 export interface SweepRecord {
   seed: number;
+  cover?: CoverSample;
   /** Set when the game refuses the site: the place ask that did not fit. */
   refused?: { ask: string };
   /** Set when building the site failed for any reason but a refusal: the message the map would show. */
@@ -58,6 +81,7 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
   return {
     seed,
     ...(site.refusal ? { refused: { ask: site.refusal.ask } } : {}),
+    ...(site.inspection?.cover && { cover: sampleCover(site.inspection.cover) }),
     destinations: destinations(site).flatMap(({ group, pool, fromStart }) =>
       fromStart ? [{ group, pool, distance: fromStart.distance, bearing: fromStart.bearing }] : [],
     ),
@@ -131,6 +155,7 @@ export interface SweepKey {
 }
 
 export interface SweepSummary {
+  cover: ({ seed: number } & CoverSample)[];
   /** Seeds summed, built or not. */
   seeds: number;
   /** Seeds whose site was built; only these enter the rates, distances and sectors. */
@@ -432,6 +457,7 @@ export const sweepSummary = (unordered: readonly SweepRecord[]): SweepSummary =>
   return {
     seeds: records.length,
     built: built.length,
+    cover: built.flatMap(({ seed, cover }) => (cover ? [{ seed, ...cover }] : [])),
     refused: records.filter(({ refused }) => refused).map(({ seed }) => seed),
     errored: records.filter(({ error }) => error !== undefined).map(({ seed }) => seed),
     disconnected: [...new Set(roads.flatMap(({ seed, reason }) => (reason === 'disconnected' ? [seed] : [])))],

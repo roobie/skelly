@@ -30,6 +30,7 @@ import {
   type TerrainEvaluator,
   terrainShapeOf,
 } from '@skelly/engine/world';
+import { type MapCover, mapCover } from './siteMapCover.ts';
 import type { SiteMapState } from './siteMapUrl.ts';
 
 /** Ground beyond a drawn layout's bounds, so the site's blend into the seeded world shows. */
@@ -74,6 +75,7 @@ export interface SiteMapBounds {
 
 /** What the map can ask the built site about its buildings, through the accessors the game itself uses. */
 interface SiteMapInspection {
+  cover?: MapCover | undefined;
   /** One layout building's loot context and points, as the game stocks them. */
   loot: (index: number) => { context: LootContext; points: readonly LootPointSource[] };
   actorSpawns: readonly PlacedActorSpawn[];
@@ -236,6 +238,7 @@ export const drawnSite = (
           context: placementLootContext(built.placements[index]!),
           points: built.buildingLoot(index),
         }),
+        cover: mapCover(built.layout, built.baselineCover),
         actorSpawns: built.actorSpawns,
         eventRules: built.eventRules,
       },

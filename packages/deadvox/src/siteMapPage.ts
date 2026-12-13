@@ -6,6 +6,7 @@ import { type SiteMapView, siteMapRasterToWorld, siteMapWorldToRaster } from '@s
 import { CONTENT_COMPILE_EVENT } from './contentCompileEvent.ts';
 import { inputBindings, keyboardInput } from './product/input.ts';
 import { productModIntake } from './product/mods.ts';
+import { coverLines, coverSwatches, onLayout } from './siteMapCover.ts';
 import { debugGameHref } from './siteMapGameLink.ts';
 import {
   anchorCardLines,
@@ -39,7 +40,7 @@ import {
   type OverlayView,
   valueClassColours,
 } from './siteMapOverlay.ts';
-import { type MapRender, mapColumns, renderMap } from './siteMapRender.ts';
+import { type MapRender, mapColumns, renderCover, renderMap } from './siteMapRender.ts';
 import { sweepPanel } from './siteMapSweepPanel.ts';
 import { MAP_LAYERS, type MapLayer, parseSeed, readSiteMapUrl, type SiteMapState, siteMapHref } from './siteMapUrl.ts';
 
@@ -78,6 +79,8 @@ interface Generation {
   readonly anchors: readonly MapAnchor[];
   readonly controller: AbortController;
   surface?: MapRender;
+  cover?: HTMLCanvasElement;
+  sampling?: { controller: AbortController; preview?: HTMLCanvasElement } | undefined;
   /** Block-grid y of the highest ground in the map; stepping starts below it. */
   surfaceTopBlock: number;
   readonly slices: Map<number, MapRender>;
@@ -546,6 +549,16 @@ const draw = () => {
       context.imageSmoothingEnabled = view === 'topographic';
       context.drawImage(shown.raster[view], v.x, v.y, width * v.scale, height * v.scale);
     }
+    const current = generation!;
+    const cover = current.cover ?? current.sampling?.preview;
+    delete canvas.dataset.coverSeed;
+    if (layers.has('cover') && current.slice === undefined && cover) {
+      context.imageSmoothingEnabled = false;
+      context.drawImage(cover, v.x, v.y, width * v.scale, height * v.scale);
+      if (current.cover) {
+        canvas.dataset.coverSeed = String(model.config.seed);
+      }
+    }
     drawGrid(context, model, rect);
     drawLayout(context, model, anchors);
     if (picked) {
@@ -621,6 +634,8 @@ const settleNextSlice = async (current: Generation): Promise<void> => {
   }
   current.shown = shown;
   current.slice = next;
+  card.hidden = true;
+  syncCover(current);
   clearSelection();
   updateLabel();
   draw();
@@ -651,6 +666,45 @@ const settleFailed = (current: Generation, error: unknown) => {
   }
   showBuildError(error);
   status.textContent = 'Map generation failed';
+};
+
+const syncCover = (current: Generation) => {
+  const cover = current.model.inspection?.cover;
+  if (!(cover && layers.has('cover')) || current.slice !== undefined) {
+    current.sampling?.controller.abort();
+    current.sampling = undefined;
+    coverStatus.textContent = '';
+    return;
+  }
+  if (current.cover || current.sampling) {
+    return;
+  }
+  const sampling: NonNullable<Generation['sampling']> = { controller: new AbortController() };
+  current.sampling = sampling;
+  const signal = AbortSignal.any([current.controller.signal, sampling.controller.signal]);
+  coverStatus.textContent = 'Sampling…';
+  renderCover(current.model, cover, signal, (preview, percent) => {
+    sampling.preview = preview;
+    coverStatus.textContent = `Sampling ${percent}%`;
+    draw();
+  })
+    .then((raster) => {
+      if (signal.aborted) {
+        return;
+      }
+      current.cover = raster;
+      current.sampling = undefined;
+      coverStatus.textContent = '';
+      draw();
+    })
+    .catch((error: unknown) => {
+      if (signal.aborted) {
+        return;
+      }
+      current.sampling = undefined;
+      coverStatus.textContent = '';
+      settleFailed(current, error);
+    });
 };
 
 /** Steps the cut height; stepping up past the highest ground, or the surface key, returns to the surface. */
@@ -774,6 +828,9 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
     colours: valueClassColours(model.composition),
   });
   showLegend(model, generation.destinations, generation.notPlaced);
+  const cover = model.inspection?.cover;
+  coverLegend.replaceChildren(...(cover ? coverSwatches(cover).map(layerSwatch) : []));
+  syncCover(generation);
   updateLabel();
   void renderSurface(generation);
   return true;
@@ -805,6 +862,9 @@ const sweep = sweepPanel({
 /** Switches on the given layers, with their boxes checked to match; a card it showed may describe a hidden layer. */
 const showLayers = (next: readonly MapLayer[]) => {
   layers = new Set(next);
+  if (generation) {
+    syncCover(generation);
+  }
   for (const box of layerBoxes) {
     box.checked = layers.has(box.value as MapLayer);
   }
@@ -832,14 +892,8 @@ const worldAt = (model: SiteMapModel, v: Viewport, clientX: number, clientY: num
   };
 };
 
-const selectAt = (clientX: number, clientY: number) => {
-  const shown = generation?.shown;
-  if (!(generation && viewport && shown)) {
-    return;
-  }
-  const { model } = generation;
+const cellAt = (model: SiteMapModel, worldX: number, worldZ: number) => {
   const { bounds, width, height } = model;
-  const { x: worldX, z: worldZ } = worldAt(model, viewport, clientX, clientY);
   if (worldX < bounds.minX || worldX >= bounds.maxX || worldZ < bounds.minZ || worldZ >= bounds.maxZ) {
     return;
   }
@@ -847,8 +901,22 @@ const selectAt = (clientX: number, clientY: number) => {
   const rasterPoint = siteMapWorldToRaster(worldX, worldZ, grid);
   const column = Math.min(width - 1, Math.floor(rasterPoint.column));
   const row = Math.min(height - 1, Math.floor(rasterPoint.row));
-  const { x, z } = siteMapRasterToWorld(column + 0.5, row + 0.5, grid);
-  const y = shown.heights[column + row * width]!;
+  return { ...siteMapRasterToWorld(column + 0.5, row + 0.5, grid), index: column + row * width };
+};
+
+const selectAt = (clientX: number, clientY: number) => {
+  const shown = generation?.shown;
+  if (!(generation && viewport && shown)) {
+    return;
+  }
+  const { model } = generation;
+  const { x: worldX, z: worldZ } = worldAt(model, viewport, clientX, clientY);
+  const cell = cellAt(model, worldX, worldZ);
+  if (!cell) {
+    return;
+  }
+  const { x, z } = cell;
+  const y = shown.heights[cell.index]!;
   selected = { x, y, z };
   const position = document.createElement('div');
   position.textContent = `x ${x.toFixed(1)} m · y ${y.toFixed(1)} m · z ${z.toFixed(1)} m`;
@@ -884,7 +952,18 @@ const hoveredAt = (current: Generation, clientX: number, clientY: number) => {
   }
   const ground = viewport && worldAt(current.model, viewport, clientX, clientY);
   const destination = ground && destinationAt(current.destinations, ground.x, ground.z);
-  return destination && { key: `building:${destination.index}`, lines: () => cardLines(current.model, destination) };
+  if (destination) {
+    return { key: `building:${destination.index}`, lines: () => cardLines(current.model, destination) };
+  }
+  const cover = current.model.inspection?.cover;
+  if (!(ground && cover) || current.slice !== undefined) {
+    return;
+  }
+  const cell = cellAt(current.model, ground.x, ground.z);
+  if (!(cell && onLayout(cover, cell.x, cell.z))) {
+    return;
+  }
+  return { key: `cover:${cell.index}`, lines: () => coverLines(cover.inspectAt(cell.x, cell.z)) };
 };
 
 /** Shows the card of what is under the pointer beside it; a click pins a destination's. */
@@ -1098,6 +1177,17 @@ canvas.addEventListener(
   { passive: false },
 );
 
+const coverStatus = document.createElement('span');
+const coverLegend = document.createElement('ul');
+const layerSwatch = ({ colour, label: swatchLabel }: { colour: string; label: string }) => {
+  const item = document.createElement('li');
+  const swatch = document.createElement('span');
+  swatch.className = 'swatch';
+  swatch.style.background = colour;
+  item.append(swatch, swatchLabel);
+  return item;
+};
+
 /** One switch per layer, with the swatches its legend names. */
 const layerBoxes = MAP_LAYERS.map((layer) => {
   const { label: text, swatches } = LAYER_LEGEND[layer];
@@ -1111,18 +1201,12 @@ const layerBoxes = MAP_LAYERS.map((layer) => {
   });
   const name = document.createElement('label');
   name.append(box, ` ${text}`);
-  const legendItems = document.createElement('ul');
+  if (layer === 'cover') {
+    name.append(' ', coverStatus);
+  }
+  const legendItems = layer === 'cover' ? coverLegend : document.createElement('ul');
   legendItems.className = 'layer-legend';
-  legendItems.append(
-    ...swatches.map(({ colour, label: swatchLabel }) => {
-      const item = document.createElement('li');
-      const swatch = document.createElement('span');
-      swatch.className = 'swatch';
-      swatch.style.background = colour;
-      item.append(swatch, swatchLabel);
-      return item;
-    }),
-  );
+  legendItems.append(...swatches.map(layerSwatch));
   layerList.append(name, legendItems);
   return box;
 });

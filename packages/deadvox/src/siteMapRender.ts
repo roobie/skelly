@@ -21,6 +21,7 @@ import {
   siteMapWorldToRaster,
   topSolidAtOrBelow,
 } from '@skelly/presentation/siteMap';
+import { coverSwatches, type MapCover, onLayout } from './siteMapCover.ts';
 import { type SiteMapModel, siteMapGrid } from './siteMapModel.ts';
 
 interface RasterMap {
@@ -103,6 +104,49 @@ const takeArrived = (jobs: TerrainJobs, waiting: readonly Column[], visit: Colum
   });
 
 const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+export const renderCover = async (
+  model: SiteMapModel,
+  cover: MapCover,
+  signal: AbortSignal,
+  progress: (canvas: HTMLCanvasElement, percent: number) => void,
+) => {
+  const { width, height } = model;
+  const grid = siteMapGrid(model);
+  const colours = new Map(coverSwatches(cover).map(({ profile, rgb }) => [profile, rgb]));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(width, height);
+  const cells = width * height;
+  let published = 0;
+  await processInFrames(
+    cells,
+    1024,
+    (cell) => {
+      const { x, z } = siteMapRasterToWorld((cell % width) + 0.5, Math.floor(cell / width) + 0.5, grid);
+      if (!onLayout(cover, x, z)) {
+        return;
+      }
+      const rgb = colours.get(cover.classAt(x, z))!;
+      image.data.set(rgb, cell * 4);
+      image.data[cell * 4 + 3] = 155;
+    },
+    {
+      signal,
+      progress: (completed) => {
+        const rows = Math.floor(completed / width);
+        if (rows === height || rows - published >= height / 100) {
+          ctx.putImageData(image, 0, 0, 0, published, width, rows - published);
+          published = rows;
+          progress(canvas, Math.floor((100 * rows) / height));
+        }
+      },
+    },
+  );
+  return canvas;
+};
 
 /** Folds in what has arrived each frame and asks for the rest, until every column is in or the render is aborted. */
 const pumpColumns = async (jobs: TerrainJobs, waiting: readonly Column[], request: ColumnRequest): Promise<void> => {

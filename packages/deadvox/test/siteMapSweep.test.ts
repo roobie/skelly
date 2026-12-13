@@ -2,7 +2,7 @@ import { startForSite } from '@skelly/engine/session';
 import { buildRunSite } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { drawnSite } from '../src/siteMapModel.ts';
-import { type SweepRecord, sweepSeed, sweepSummary } from '../src/siteMapSweep.ts';
+import { type SweepRecord, sampleCover, sweepSeed, sweepSummary } from '../src/siteMapSweep.ts';
 import { fill, load, nearHuts, scenarioWith } from './fixtures/fillSite.ts';
 import { makeConfig } from './fixtures/startupContent.ts';
 
@@ -43,6 +43,32 @@ const coverage = (records: SweepRecord[], label: string) =>
   Object.fromEntries(key(records, label).sectors.map(({ point, coverage: share }) => [point, share]));
 
 describe('the seed sweep summary', () => {
+  it('estimates baseline area across the whole layout and reports only successful seeds in seed order', () => {
+    const cover = sampleCover({
+      bounds: { x0: -15, x1: 15, z0: 2, z1: 5 },
+      profiles: ['wood', 'dry', undefined],
+      classAt: (x, z) => {
+        if (x <= -15 || x >= 15 || z <= 2 || z >= 5) {
+          throw new Error('Sample outside layout');
+        }
+        return x < 0 ? 'wood' : undefined;
+      },
+    });
+    const complete = (seed: number) => ({ ...record(seed, []), cover });
+    const summary = sweepSummary([
+      complete(4),
+      { ...complete(3), refused: { ask: 'home' } },
+      { ...complete(1), error: 'failed' },
+      complete(2),
+    ]);
+    expect(summary.cover.map(({ seed }) => seed)).toEqual([2, 4]);
+    expect(summary.cover[0]!.counts.map(({ profile, count }) => [profile, count / cover.total])).toEqual([
+      ['wood', 0.5],
+      ['dry', 0],
+      [undefined, 0.5],
+    ]);
+  });
+
   it('rates a value class by the asks of every row drawing from it, summed over the built seeds', () => {
     // A mix row and the rest row draw from one pool; cells no row claimed are no asks, so only the rows count.
     const shops = key(

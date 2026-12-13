@@ -3025,6 +3025,57 @@ try {
   );
   assert.equal(new URL(mapPage.url()).searchParams.get('sweep'), '1..3', 'following an outlier keeps the sweep');
   await mapPage.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn(undefined))));
+  const coverUrl = new URL('/map.html', stageOrigin);
+  coverUrl.searchParams.set('start-mod', combinedStart);
+  coverUrl.searchParams.set('seed', '1');
+  coverUrl.searchParams.set('sweep', '1..2');
+  await mapPage.goto(coverUrl.href, { waitUntil: 'domcontentloaded' });
+  await waitFor(
+    () => mapPage.evaluate(() => document.documentElement.dataset.sweep === 'done'),
+    'the cover fixture sweep finishes',
+  );
+  const coverLink = mapPage.locator('#sweep-cover a[data-seed="2"]');
+  assert.equal(new URL((await coverLink.getAttribute('href')) ?? '').searchParams.get('seed'), '2');
+  const groundCard = await mapPage.evaluate(() => {
+    const canvas = document.querySelector('#map');
+    const card = document.querySelector('#card');
+    if (!(canvas && card)) {
+      return false;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const profiles = Array.from(
+      document.querySelectorAll('#sweep-cover tr:first-of-type th + th'),
+      (th) => th.textContent,
+    );
+    for (const fraction of [0.35, 0.45, 0.55, 0.65]) {
+      canvas.dispatchEvent(
+        new PointerEvent('pointermove', {
+          clientX: rect.left + rect.width * fraction,
+          clientY: rect.top + rect.height * 0.4,
+        }),
+      );
+      if (
+        !card.hasAttribute('hidden') &&
+        profiles.some((id) => id && card.firstElementChild?.textContent?.endsWith(id))
+      ) {
+        return card.children.length > 1;
+      }
+    }
+    return false;
+  });
+  assert.ok(groundCard, 'ground hover gives a swept cover class and its inputs even with the layer off');
+  // Replace the seed before the first sampling frame can land.
+  await coverLink.evaluate((link) => {
+    document.querySelector('#layers input[value="cover"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    if (link instanceof HTMLAnchorElement) {
+      link.click();
+    }
+  });
+  await waitFor(
+    () => mapPage.evaluate(() => document.querySelector('#map')?.getAttribute('data-cover-seed') === '2'),
+    'the cover layer settles on the linked seed, not the replaced generation',
+  );
+  assert.equal(new URL(mapPage.url()).searchParams.get('layers'), 'cover');
   assert.deepEqual(mapErrors, [], 'the review map raises no page errors');
   await mapPage.close();
 

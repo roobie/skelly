@@ -8,7 +8,7 @@ read_if:
   - you change how the map labels or colours a composed site's destinations
   - you change how the map draws a compound's outline, perimeter or gates
   - you change the map's destination list, hover card or what the card says about loot and occupants
-  - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
+  - you change the map's switchable layers, baseline cover inspection or sampled class shares
   - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
   - you change the seed sweep, its summary, its outlier rules or how it runs off the main thread
 ---
@@ -77,10 +77,9 @@ occupant and roaming layers wait on #2341. See
 
 ## Layers
 
-Fill cells, distance rings, anchors, roaming groups and occupants are layers a review
-switches on, all off until it does, so the plain map stays readable and a review adds
-only what its question needs. The switched layers live in the URL, and the picked
-destination does not, so a link reproduces what a review looked at without fixing
+Layers start off so the plain map stays readable and a review adds only what its question
+needs. The switched layers live in the URL, and the picked destination does not,
+so a link reproduces what a review looked at without fixing
 where it ended up. See `src/siteMapUrl.ts`, `MAP_LAYERS`.
 
 Each layer draws what the built site already holds: the fill cells' outcomes from the
@@ -92,6 +91,13 @@ a cell because each reserves its ground (see
 anchor. See
 `src/siteMapInspect.ts`, `releasesByAnchor` and `mapAnchors`, and
 `src/siteMapOverlay.ts`, `LAYER_LEGEND`.
+
+Baseline cover explains why a seed has woods or fields, even where a road, lot or water
+hides the ground. It is the site's classification, not the visible surface or the density
+of trees. Hover bare ground for the decision with or without the layer. The surface layer
+samples block centres on demand so the ordinary map does not pay for a full class raster.
+The paper map keeps one woodland tone by density; class symbols wait for #1483. See
+`packages/engine/src/core/baselineCover.ts`, `createBaselineCover`, and `src/siteMapRender.ts`, `renderCover`.
 
 ## Not placed
 
@@ -124,6 +130,11 @@ destinations stand from the start and in which directions, and which seeds faile
 apart. Each seed is read through the functions the map draws with, so a summary never
 counts a seed differently from the map of that seed. See `src/siteMapSweep.ts`, `sweepSeed`
 and `sweepSummary`.
+
+Cover shares estimate how much of each built layout belongs to each class. Equal-area
+samples include cleared and submerged ground so a change in tree density or road clearance
+does not change the denominator. A zero means no sample hit that class, not that it cannot
+occur. Sampling runs outside the build timer; see `src/siteMapSweep.ts`, `sampleCover`.
 
 Directions are the eight compass points the card names, measured from the player's start,
 so a summary column and a card cannot disagree. Four sectors would hide a missing
