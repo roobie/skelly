@@ -644,6 +644,34 @@
         "minimumStrength": 3.5
       },
       "color": "#d9a632",
+      "id": "construction_building_site_sign",
+      "massKg": 8,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Hard hats must be worn beyond this point.",
+        "title": "BUILDING SITE"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [4, 1, 0.125]
+        }
+      ],
+      "size": [4, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#d9a632",
       "id": "construction_contractors_depot_sign",
       "massKg": 8,
       "material": "wood",
@@ -1048,6 +1076,34 @@
       "readable": {
         "text": "Repairs and turning while you wait.",
         "title": "MACHINE SHOP"
+      },
+      "shape": [
+        {
+          "position": [0, 0, 0.875],
+          "size": [6, 1, 0.125]
+        }
+      ],
+      "size": [6, 1, 1],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#7a2f24",
+      "id": "industry_scrap_yard_sign",
+      "massKg": 12,
+      "material": "wood",
+      "mount": "wall",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Painted sign",
+      "readable": {
+        "text": "Cash for cars. Ask in the hut for parts.",
+        "title": "SCRAP YARD"
       },
       "shape": [
         {
@@ -1649,6 +1705,21 @@
           ],
           "id": "shell",
           "size": [32, 7, 24],
+          "turn": 0
+        },
+        {
+          "at": [14, 5, 4],
+          "choices": [
+            {
+              "ref": {
+                "id": "construction_building_site_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [4, 1, 1],
           "turn": 0
         },
         {
@@ -7192,6 +7263,21 @@
           "turn": 0
         },
         {
+          "at": [10, 5, 14],
+          "choices": [
+            {
+              "ref": {
+                "id": "industry_scrap_yard_sign",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "sign",
+          "size": [6, 1, 1],
+          "turn": 0
+        },
+        {
           "at": [12, 1, 15],
           "choices": [
             {
@@ -9716,6 +9802,28 @@
       "ports": [],
       "size": [3, 3, 1],
       "style": "work_site_sheet"
+    },
+    {
+      "anchors": {},
+      "id": "construction_building_site_sign",
+      "layers": [["SSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "construction_building_site_sign"
+        }
+      },
+      "ports": [],
+      "size": [4, 1, 1],
+      "style": "work_site_block"
     },
     {
       "anchors": {},
@@ -28289,6 +28397,28 @@
       "ports": [],
       "size": [3, 3, 1],
       "style": "work_site_brick"
+    },
+    {
+      "anchors": {},
+      "id": "industry_scrap_yard_sign",
+      "layers": [["SSSSSS"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier2",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [["SSSSSS"]]
+      },
+      "palette": {
+        "S": {
+          "facing": "n",
+          "furniture": "industry_scrap_yard_sign"
+        }
+      },
+      "ports": [],
+      "size": [6, 1, 1],
+      "style": "work_site_sheet"
     },
     {
       "anchors": {},

@@ -5,6 +5,7 @@
 //
 // Layer marks: '_' is reserved circulation, ',' leaves the cell to the terrain, '-' is a hole a slot fills,
 // '.' is owned air and every other mark claims its cell, so a layer and its claims cannot disagree.
+local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
 local context = { usage: ['Residential'], tier: 'Tier1' };
 local palette = {
   '_': { role: 'opening', material: 'opening' },
@@ -79,8 +80,8 @@ local back = {
   bay: ',#######---########,',
   wall: ring,
 };
-local groundRows(frontRow, hallRow, sideRow, aisleRow, partition, hallDoor, backRow, beamWalk=hall) =
-  [porch, frontRow, hallRow, hallRow, hallRow, beamWalk, sideRow, sideRow, aisleRow, counterAisle, partition, storeFront,
+local groundRows(frontRow, hallRow, sideRow, aisleRow, partition, hallDoor, backRow, beamWalk=hall, porchRow=porch) =
+  [porchRow, frontRow, hallRow, hallRow, hallRow, beamWalk, sideRow, sideRow, aisleRow, counterAisle, partition, storeFront,
    hallDoor, hallDoor, nook, nook, backRow, outside];
 local groundShell = piece('village_shop_ground_shell', [20, 7, 18], [
   groundRows(front.door, hall, stairSide, counterAisle, storeDoorway, hallDoorway, back.door),
@@ -89,10 +90,11 @@ local groundShell = piece('village_shop_ground_shell', [20, 7, 18], [
   groundRows(front.doorBay, hallBay, stairSideBay, counterAisleBay, storeDoorway, hallDoorway, back.doorBay)
   for _ in [3, 4]
 ] + [
-  groundRows(front.bay, hallBay, stairSideBay, counterAisleBay, storeWall, storeWalk, back.bay),
+  groundRows(front.bay, hallBay, stairSideBay, counterAisleBay, storeWall, storeWalk, back.bay,
+             porchRow=',,,_____SSSS,,,,,,,,'),
   groundRows(front.bay, hall, stairSide, counterAisle, storeWall, storeWalk, back.wall),
   groundRows(front.fascia, hall, stairSide, counterAisle, storeWall, storeWalk, back.wall, ',#____i-----------#,'),
-]);
+], { S: { furniture: 'village_shop_sign', facing: 'n' } });
 
 // The stair rises one block a tread, south along the west wall, onto the upper floor.
 local stair = piece('village_shop_stair', [2, 7, 8], [
@@ -338,6 +340,16 @@ local materials(facade, fascia) = {
   opening: { role: 'opening', block: 'air' },
 };
 {
+  furniture: breach.breakable([{
+    id: 'village_shop_sign',
+    name: 'Painted sign',
+    size: [4, 1, 1],
+    color: '#2f3d33',
+    mount: 'wall',
+    solid: false,
+    shape: [{ position: [0, 0, 0.875], size: [4, 1, 0.125] }],
+    readable: { title: 'VILLAGE SHOP', text: 'Fresh bread every morning. Deliveries round the back.' },
+  }]),
   mapStyles: [
     { id: 'village_shop_render', bindings: materials('plaster', 'plank_wall') },
     { id: 'village_shop_brick', bindings: materials('brick', 'planks') },
