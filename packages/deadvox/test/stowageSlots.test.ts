@@ -57,10 +57,15 @@ describe('stowage slot pockets', () => {
     expect(issues.filter(({ source }) => source === 'stowage-fixture.json')).toEqual([]);
   });
 
-  it('refuse a slot the model does not list, a slot pocket laid out as a grid, and one slot twice', () => {
-    expect(fixtureIssues([slotPocket('hook_c')])).not.toEqual([]);
-    expect(fixtureIssues([{ ...slotPocket('hook_a'), layout: 'grid', grid: [1, 1] }])).not.toEqual([]);
-    expect(fixtureIssues([slotPocket('hook_a'), slotPocket('hook_a')])).not.toEqual([]);
+  it.each([
+    { reason: 'a slot the model does not list', pockets: [slotPocket('hook_c')] },
+    {
+      reason: 'a slot pocket laid out as a grid',
+      pockets: [{ ...slotPocket('hook_a'), layout: 'grid', grid: [1, 1] }],
+    },
+    { reason: 'one slot twice', pockets: [slotPocket('hook_a'), slotPocket('hook_a')] },
+  ])('refuse $reason', ({ pockets }) => {
+    expect(fixtureIssues(pockets)).not.toEqual([]);
   });
 
   it('seat one item whose seat word the slot accepts', () => {

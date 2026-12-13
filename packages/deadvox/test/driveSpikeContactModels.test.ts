@@ -365,18 +365,24 @@ describe('the raycast model beside a wall', () => {
     return highest;
   };
 
-  it('keeps a wall beside a wheel, with the wheels turned into it, from lifting the car more than flat ground does', () => {
-    const block = scale.blockSize;
-    for (const car of parkedCars().filter(({ model }) => model.wheels.length >= 4)) {
+  const cars = parkedCars().filter(({ model }) => model.wheels.length >= 4);
+  it('has wheeled builds to compare', () => {
+    expect(cars.length).toBeGreaterThan(0);
+  });
+
+  it.each(cars.map((car) => [car.blueprint, car] as const))(
+    '%s steered into a wall beside a wheel rises no more than on flat ground',
+    (_, car) => {
+      const block = scale.blockSize;
       const halfSpan = Math.max(
         ...car.model.wheels.map(({ axle, widthMetres }) => Math.abs(axle[0]) + widthMetres / 2),
         ...car.model.hullBoxes.flatMap(({ min, max }) => [Math.abs(min[0]), Math.abs(max[0])]),
       );
       const wallBlock = Math.ceil((car.placement.position[0] + halfSpan + gapMetres) / block);
       const lift = liftWith(car, wallBlock) - liftWith(car, Number.POSITIVE_INFINITY);
-      expect(lift, car.blueprint).toBeLessThan(liftBound);
-    }
-  });
+      expect(lift).toBeLessThan(liftBound);
+    },
+  );
 });
 
 /** Steerable builds on more than two axles, where a model that assumes a front and a rear pair goes wrong. */
@@ -898,6 +904,30 @@ describe('a raycast tracked build under full throttle', () => {
 });
 
 describe('the raycast model steers about one turn centre', () => {
+  it('holds the applied steering with the tyres through a skipped contact step and centres it on reset', () => {
+    const car = fixtureHatch(1200);
+    const spike = park({ car, contact: 'raycast' });
+    const front = car.model.wheels.findIndex(({ steered }) => steered);
+    const heading = () => spike.wheelPoses()[front]!.steer.sin;
+    spike.driveInput = { ...IDLE_INPUT, steer: 0.5 };
+    spike.step();
+    const turned = heading();
+    expect(turned).not.toBe(0);
+    spike.setSurface('heightfield');
+    spike.beforeStep = () => {
+      spike.driveInput = { ...IDLE_INPUT, steer: -1 };
+    };
+    spike.step();
+    expect(heading()).toBe(turned);
+    expect(spike.appliedSteer).toBe(0.5);
+    spike.step();
+    expect(heading() * turned).toBeLessThan(0);
+    expect(spike.appliedSteer).toBe(-1);
+    spike.moveCar(car.placement, LIFT_METRES, CONTACT_MODELS.raycast);
+    expect(spike.appliedSteer).toBe(0);
+    spike.dispose();
+  });
+
   it("turns each steered wheel to the heading the build's steering gives it, to the right for a right steer", () => {
     const unbraked: WheelBrake = { pedal: 0, handbrake: 0 };
     const car = fixtureCar({
@@ -1087,6 +1117,7 @@ describe('a raycast car tapped off its line at speed on level block ground', () 
       ],
       couplings: [{ outputs: [[0], [1]] }],
     },
+    steeringWheels: [],
     beams: [
       {
         kind: 'solid',
