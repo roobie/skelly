@@ -240,6 +240,26 @@ describe('water crossing', () => {
     return { ...runtime, body, travel };
   };
 
+  it('steps from the last wet cell onto the foot of a rising bank', () => {
+    const world = new World();
+    const grass = content.blockIds.get('grass')!;
+    const water = content.blockIds.get('water')!;
+    for (let x = -6; x <= 6; x++) {
+      for (let z = -4; z <= 4; z++) {
+        world.setBlock(x, 0, z, grass);
+        world.setBlock(x, 1, z, x < 0 ? water : grass);
+        if (x >= 2) {
+          world.setBlock(x, 2, z, grass);
+        }
+      }
+    }
+    const isSolid: SolidAt = (x, y, z) => content.blocks[world.getBlock(x, y, z)]!.solid;
+    const r = makeRuntime({ world, content, isSolid, spawn: [-2, 1, 0.5] });
+    r.setIntent({ ...IDLE, right: 1 });
+    r.advance(PHYSICS_RATE);
+    expect(r.session.body.pos[0]).toBeGreaterThan(2);
+  });
+
   it('leaves noclip ascent and warnings independent of a submerged load', () => {
     const r = crossing(true, undefined, 3);
     const [, before] = r.body.pos;

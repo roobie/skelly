@@ -49,7 +49,7 @@ read_if:
   - you're choosing world scale, view distance, performance targets or the default render scale
   - you change player or walking-actor movement effects, launch limits, timed stance commitment, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
   - you're changing world block shapes, wire fences or their supports, sight opacity, reach through obstacles, sound blocking or slab geometry
-  - you change swimming, wading, submerged pursuit, basins, the flooded-lot check or liquid block tuning and presentation
+  - you change swimming, wading, bank exits, submerged pursuit, basins, the flooded-lot check or liquid block tuning and presentation
   - you're changing ladders, roof hatches or where the player can climb above a fight
   - you change furniture lifting, carrying, placement, floor movement or stack support
   - you change body visibility beneath rubble or during a gravity drop
@@ -960,17 +960,19 @@ Standing water is static terrain. Authored and composed sites fill hollows with 
 so saved edits, collision queries and the view agree even after construction. Digging
 beside a lake does not drain it. See `packages/engine/src/core/worldgen.ts`, `Surface`.
 
-A crossing costs time, not air or health. Light, textured shelves and darker, smoother
+A crossing costs time. There is no air loss or drowning. Light, textured shelves and darker, smoother
 water distinguish wading from deep travel before the player commits. The view and the
 simulation must agree even across a chunk boundary; see `packages/engine/src/core/water.ts`,
 `waterDepth`, and `packages/engine/src/core/mesher.ts`, `liquidSurface`.
 
 A conscious swimmer surfaces automatically. A load that prevents swimming must never
-force the player to abandon it: steering during descent and ordinary collision-checked
-steps make retreat possible. Only an actual change of load can restore buoyancy. The
-load cutoff is provisional; see `packages/engine/src/game/session.ts`, `canSwim`.
-Submersion causes neither air loss nor drowning. Zombies slow on the bed rather than
-stopping at the bank, so a lake buys time without becoming a safe perimeter. Use
+force the player to abandon it. Keep steering during descent and check the retreat
+against terrain. The last wet cell cannot hold a ramp, so a full step onto dry land can
+meet the start of a slope in the same stride. Counting that slope against the step
+height would strand the player; see `packages/engine/src/core/physics.ts`, `tryStepUp`.
+The load cutoff is provisional; see `packages/engine/src/game/session.ts`, `canSwim`.
+Zombies slow on the bed rather than stopping at the bank, so a lake buys time without
+becoming a safe perimeter. Use
 `mods/skelly.deadvox.scenario.water/starts.content.ts`, `crossing` and `pursuit`, for play checks.
 
 Lakes are map features of any size, so water-body area must not be capped to bound evaluation
