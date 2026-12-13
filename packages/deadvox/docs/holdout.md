@@ -580,8 +580,8 @@ that grows with the run; see
 All groups in a wave share a release point and an initial target: where the player stood
 at release. The intent is for them to travel in from the edge. Release does not wait for
 terrain to load, but a group cannot move while all its members are unloaded (#2618).
-See `DESIGN.md`, "Scenario events", and `packages/engine/src/core/actorSystem.ts`,
-`ActorSystem.releaseHordes` and `ActorSystem.tierAt`.
+See `DESIGN.md`, "Scenario events". For release and movement eligibility, see
+`packages/engine/src/core/actorSystem.ts`, `ActorSystem.releaseHordes` and `ActorSystem.tierAt`.
 
 The plant gives the player a reason to defend home and can draw groups there. Waves
 are released regardless of which PoI fights the player chooses or whether the plant
