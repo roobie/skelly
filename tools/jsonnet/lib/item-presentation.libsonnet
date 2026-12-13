@@ -1,11 +1,7 @@
 // `metadata` is the calling mod's generated item material file, so a mod classifies only its own models.
 // A model's `pieces` are the distinct primitive `piece` names its GLB draws, which a worn model may cover.
 // `overrides` name wear classes per model file and `supplies` a model's supply; both belong to that mod.
-local prefixes = {
-  steel: 'metal', iron: 'metal', alu: 'metal', brass: 'metal', copper: 'metal', scrap: 'metal', paint: 'metal',
-  cloth: 'cloth', cord: 'cloth', webbing: 'cloth', reflective: 'polymer', wood: 'wood', rubber: 'polymer', plastic: 'polymer', polymer: 'polymer', vinyl: 'polymer',
-  glass: 'glass', paperboard: 'paper', 'paper-': 'paper', body: 'organic', wax: 'wax', tape: 'polymer', stone: 'mineral', fuel: 'fuel',
-};
+local prefixes = import '../../content/lib/item-material-prefixes.json';
 local classify(material) =
   local matches = [prefixes[p] for p in std.objectFields(prefixes) if material != null && std.startsWith(material, p)];
   assert std.length(matches) == 1 : 'Material needs an explicit wear class: ' + std.toString(material);
