@@ -721,6 +721,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.destinations-look/pack/manifest.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.glass-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.glass-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.glass-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.glass-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.glass-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.glass-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.holding-pen-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.holding-pen-look/layouts.json"
     },
