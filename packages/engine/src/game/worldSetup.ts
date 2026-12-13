@@ -26,6 +26,7 @@ import { SimulationTerrain } from '../core/simulationTerrain.ts';
 import type { ColumnSource, Site } from '../core/site.ts';
 import { sitePalette, terrainShapeOf } from '../core/sitePalette.ts';
 import { type PlacedPowerDevice, placedPowerDevices } from '../core/sitePower.ts';
+import { placedSpills, type SiteSpill } from '../core/siteSpill.ts';
 import { authoredSkyBoxes, SkyFields } from '../core/skyField.ts';
 import { templateDamageSource } from '../core/templateDamage.ts';
 import { createTerrainEvaluator, type TerrainEvaluator } from '../core/terrainEvaluator.ts';
@@ -48,6 +49,7 @@ export interface WorldSetup extends ColumnSource {
     | undefined;
   readonly attemptPolicy?: AttemptPolicyDef | undefined;
   powerDevices: readonly PlacedPowerDevice[];
+  siteSpills: readonly SiteSpill[];
   world: RenderWorld;
   simulationWorld: SimulationTerrain;
   canonicalTerrain: CanonicalTerrain;
@@ -239,6 +241,7 @@ export function createWorldSetup(
         : undefined,
     attemptPolicy: row?.attemptPolicy,
     powerDevices: placedPowerDevices(registry, built?.authoredPlacements ?? []),
+    siteSpills: placedSpills(seed, built?.authoredPlacements ?? [], scale.blockSize),
     world,
     simulationWorld,
     canonicalTerrain,

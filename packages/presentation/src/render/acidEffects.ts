@@ -1,8 +1,8 @@
 import type { ActorDef } from '@skelly/engine/content';
 import { Rng } from '@skelly/engine/math';
-import type { AcidGlobState, AcidPuddleState, Actor } from '@skelly/engine/sim';
+import type { AcidDisk, AcidGlobState, Actor } from '@skelly/engine/sim';
 import type { Vec3 } from '@skelly/engine/world';
-import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, SphereGeometry } from 'three';
+import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry } from 'three';
 import type { DrawnAnchors } from './mobActors.ts';
 import { ShotGlobs } from './shotGlobs.ts';
 
@@ -29,6 +29,14 @@ export class AcidEffects {
   private readonly globs: ShotGlobs;
   private readonly splashes: { mesh: Mesh<SphereGeometry, MeshBasicMaterial>; age: number; look: Appearance }[] = [];
 
+  private readonly rimGeometry = new RingGeometry(0.9, 0.96, 24);
+  private readonly rimMaterial = new MeshBasicMaterial({
+    color: '#28360c',
+    side: DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
   private readonly puddleGeometry = new CircleGeometry(1, 24);
   private readonly puddles: Mesh<CircleGeometry, MeshBasicMaterial>[] = [];
 
@@ -144,7 +152,7 @@ export class AcidEffects {
 
   sync(
     states: readonly Readonly<AcidGlobState>[],
-    puddles: readonly Readonly<AcidPuddleState>[],
+    puddles: readonly Readonly<AcidDisk>[],
     types: ReadonlyMap<string, ActorDef>,
     dt: number,
   ): void {
@@ -169,9 +177,14 @@ export class AcidEffects {
         this.group.add(mesh);
         this.puddles.push(mesh);
       }
-      const spit = types.get(state.type)!.acidSpit!;
-      mesh.material.color.set(spit.presentation.color);
-      mesh.scale.setScalar(spit.puddle.radiusMetres);
+      if (state.persistent && mesh.children.length === 0) {
+        mesh.add(new Mesh(this.rimGeometry, this.rimMaterial));
+      }
+      if (mesh.children[0]) {
+        mesh.children[0].visible = state.persistent;
+      }
+      mesh.material.color.set(state.color);
+      mesh.scale.setScalar(state.radiusMetres);
       mesh.position.set(state.pos[0] * this.blockSize, state.pos[1] * this.blockSize, state.pos[2] * this.blockSize);
     }
     this.globs.sync(states, (state) => types.get(state.type)!.acidSpit!.presentation);
@@ -194,6 +207,8 @@ export class AcidEffects {
   dispose(): void {
     this.geometry.dispose();
     this.puddleGeometry.dispose();
+    this.rimGeometry.dispose();
+    this.rimMaterial.dispose();
     for (const mesh of this.puddles) {
       mesh.material.dispose();
     }

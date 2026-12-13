@@ -187,6 +187,7 @@ import type { SimulationWorld } from '../core/simulationTerrain.ts';
 import type { ColumnSource } from '../core/site.ts';
 import { siteGenerationOf } from '../core/sitePalette.ts';
 import { type CableOperation, type PlacedPowerDevice, type PowerControl, SitePower } from '../core/sitePower.ts';
+import { onOriginalFloor, type SiteSpill } from '../core/siteSpill.ts';
 import {
   firearmShotPracticeSkill,
   firearmSteadinessSkill,
@@ -581,6 +582,7 @@ export interface SessionOptions {
     loseSupport?: (cell: Vec3) => void;
   };
   powerDevices?: readonly PlacedPowerDevice[];
+  siteSpills?: readonly SiteSpill[];
   registry: Registry;
   /** The registry's figure rows decoded, every one resolved before the first tick. */
   actorFigureFiles: ActorFigureFiles;
@@ -2298,6 +2300,8 @@ export const createSession = (options: SessionOptions) => {
     rayCells,
     meleeClasses: registry.meleeClasses,
     damageKinds: registry.damageKinds,
+    siteSpills: options.siteSpills ?? [],
+    spillSupported: (spill) => onOriginalFloor(spill, world, registry),
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
     store: actorStore,

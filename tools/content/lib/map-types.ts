@@ -27,6 +27,15 @@ export interface FurnitureThing {
   items?: ItemStack[];
   fixed?: boolean;
   boarding?: Boarding;
+  spill?: {
+    chance: number;
+    wear: number;
+    radiusMetres: number;
+    damagePerSimSecond: number;
+    damageKind: string;
+    color: string;
+    cause: string;
+  };
 }
 
 interface SpawnThing {

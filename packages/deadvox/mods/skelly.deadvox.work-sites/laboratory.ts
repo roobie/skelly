@@ -23,6 +23,19 @@ const medic = t.spawn('medic_shambler');
 const samples = (facing: Face = 'n') => t.thing('sample_rack', 3, facing);
 const bench = (facing: Face) => t.stocked('site_lab_bench', 3, 'site_lab_stock', facing);
 
+const reagentBench = (facing: Face) =>
+  t.stocked('site_lab_bench', 3, 'site_lab_stock', facing, {
+    spill: {
+      chance: 0.2,
+      wear: 0.8,
+      radiusMetres: 0.8,
+      damageKind: 'acid',
+      damagePerSimSecond: 2,
+      color: '#8bff32',
+      cause: 'a chemical spill',
+    },
+  });
+
 export const briefs: BuildingBrief[] = [
   {
     ...brief,
@@ -196,8 +209,8 @@ export const sites: Site[] = [
           u: t.thing('washbasin', 2, 's'),
           v: bench('s'),
           b: bench('n'),
-          e: bench('e'),
-          w: bench('w'),
+          e: reagentBench('e'),
+          w: reagentBench('w'),
           c: t.stocked('site_fume_cupboard', 5, 'site_lab_stock'),
           r: samples(),
           k: t.crate('site_lab_stock'),

@@ -25685,7 +25685,16 @@
         "e": {
           "facing": "e",
           "furniture": "site_lab_bench",
-          "loot": "site_lab_stock"
+          "loot": "site_lab_stock",
+          "spill": {
+            "cause": "a chemical spill",
+            "chance": 0.2,
+            "color": "#8bff32",
+            "damageKind": "acid",
+            "damagePerSimSecond": 2,
+            "radiusMetres": 0.8,
+            "wear": 0.8
+          }
         },
         "f": {
           "facing": "s",
@@ -25715,7 +25724,16 @@
         "w": {
           "facing": "w",
           "furniture": "site_lab_bench",
-          "loot": "site_lab_stock"
+          "loot": "site_lab_stock",
+          "spill": {
+            "cause": "a chemical spill",
+            "chance": 0.2,
+            "color": "#8bff32",
+            "damageKind": "acid",
+            "damagePerSimSecond": 2,
+            "radiusMetres": 0.8,
+            "wear": 0.8
+          }
         },
         "y": {
           "chance": 0.5,

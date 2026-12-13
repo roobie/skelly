@@ -22,8 +22,8 @@ import {
 } from '@skelly/engine/pose';
 import {
   ACTIVE_ACTOR_RATE,
+  type AcidDisk,
   type AcidGlobState,
-  type AcidPuddleState,
   type Actor,
   BACKGROUND_ACTOR_RATE,
   type BlockJolt,
@@ -218,7 +218,7 @@ export interface PlayWorldFrame {
   readonly entities: BlockEntities;
   readonly actors: EntityStore<Actor>;
   readonly acidGlobs: readonly Readonly<AcidGlobState>[];
-  readonly acidPuddles: readonly Readonly<AcidPuddleState>[];
+  readonly acidPuddles: readonly Readonly<AcidDisk>[];
   readonly castProjectiles: readonly Readonly<CastProjectileState>[];
   readonly frozen: boolean;
   readonly perceptionLabels: boolean;
