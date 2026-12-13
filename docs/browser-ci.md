@@ -4,6 +4,7 @@ read_if:
   - you change a browser stage's startup wait, input-consumption barrier, page-owned readiness signals, or where its production bundle is built
   - you change what content a browser stage page builds or the intake it calls
   - you investigate a render-progress wait, reinstate a quarantined browser case, or rename its environment gate
+  - you change browser coverage of death checkpoints, reentry or Continue
   - you change a pixel stage's viewport, screenshot crop, or brightness measurement
   - you change how the Deadvox unit suite or its gated slow suite is split across CI jobs or the bound on a shard
   - a browser step shows a time-limit warning, or you change when that warning fires
@@ -91,10 +92,12 @@ The gauntlet save flow is quarantined under #2112 because the page reloaded afte
 intermittently never reaches readiness. The quarantine removes CI proof that an ordinary body
 can walk the default start from the roof to the objective and win, that the win checkpoint is
 written and restored as the same finished run, and that a running run and its clue survive
-Continue. It also removes the live debug kit overlay and attribute field proof. Part of it
-stays in CI: the save-controller stage proves the loading mask and frozen simulation on a
-smaller site, the reading lifecycle stage proves that a death leaves no Continue after
-reload, and the save-storage stage proves a generic reload and Continue. The route
+Continue. It also removes the live debug kit overlay and attribute field proof. The
+save-controller stage covers the loading mask and frozen simulation on a smaller site
+and reopens an acknowledged successor death. The reading lifecycle stage checks that
+reload offers Continue for a saved living successor after reentry. Neither covers the
+gauntlet's immediate reload at death, when a marker can fence an older living checkpoint
+before the death write commits. The save-storage stage proves a generic reload and Continue. The route
 certificates run only in the manual slow workflow, and the unit checks of goal and checkpoint
 rules do not cross a page reload. Keep it runnable through `packages/deadvox/package.json`,
 "test:browser:chromium:gauntlet-save". Reinstatement needs the cause of that stall from #2112

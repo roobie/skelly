@@ -5,11 +5,12 @@ import assert from 'node:assert/strict';
 import process from 'node:process';
 import { readHash, writeHash } from '../../src/hashState.ts';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
+import { reopenDeath } from './save-controller-fixture.mjs';
 import { installSaveStatusTrace, saveLockSnapshot } from './save-lock-diagnostics.mjs';
 import { installWorldMeshControl } from './world-mesh-fixture.mjs';
 
 /**
- * @import { Browser } from 'playwright'
+ * @import { Browser, Page } from 'playwright'
  * @import { ScenarioComposition } from '@skelly/engine/internal/core/scenarioComposition.ts'
  * @import { HandSide } from '@skelly/engine/inventory'
  * @import { Vec3 } from '@skelly/engine/world'
@@ -120,6 +121,106 @@ const gauntletLoading = async (browser, baseUrl) => {
   } finally {
     await context.close();
   }
+};
+
+/** @param {Page} page @param {boolean} leaving */
+const killCharacter = (page, leaving) =>
+  page.evaluate((reload) => {
+    const observe = () => {
+      const { namespace, saveState } = globalThis.skellySaveTest;
+      const { worldId, characterId, savedGeneration, failure } = saveState();
+      return { namespace, world: worldId, character: characterId, floor: savedGeneration, failure };
+    };
+    const { world, character, floor, namespace, failure } = observe();
+    if (failure || !character || !world || namespace !== world) {
+      throw new Error(`Invalid outgoing save: ${failure || namespace}`);
+    }
+    if (reload) {
+      // An acknowledgement can land between the lethal hit and navigation.
+      sessionStorage.removeItem('gauntlet-departure');
+      addEventListener('pagehide', () => sessionStorage.setItem('gauntlet-departure', JSON.stringify(observe())), {
+        once: true,
+      });
+    }
+    skellyPlayTest.session.sim.hurt(9999, 'gauntlet death boundary fixture');
+    return { world, character, before: floor };
+  }, leaving);
+
+/**
+ * @param {Page} page
+ * @param {Awaited<ReturnType<typeof killCharacter>>[]} deaths
+ * @param {number} acknowledged
+ */
+const checkDeathReload = async (page, deaths, acknowledged) => {
+  await page.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready);
+  const checkpoint = await page.evaluate(async () => {
+    const departure = sessionStorage.getItem('gauntlet-departure');
+    if (!departure) {
+      throw new Error('Missing pagehide observation');
+    }
+    const { storage, namespace, identity, saveState, controller } = globalThis.skellySaveTest;
+    const { discoveredGeneration, failure, storageUnavailable, savingEnabled } = saveState();
+    const record = await storage.load(namespace);
+    const version = await identity();
+    if (failure || storageUnavailable || !savingEnabled || !record || record.corruptSlots.length > 0 || !version) {
+      throw new Error(`Cannot verify death checkpoint: ${failure || namespace}`);
+    }
+    if (record.generation !== discoveredGeneration) {
+      throw new Error(`Discovery generation ${discoveredGeneration} disagrees with storage ${record.generation}`);
+    }
+    const { decodeSave } = await import('/@stage/@skelly/engine/save');
+    const { snapshot, generation } = await decodeSave(record.payload, {
+      addressedWorld: namespace,
+      version: version.components,
+      contentLookup: () => true,
+    });
+    const { id, simulation } = snapshot.character;
+    return {
+      departure: JSON.parse(departure),
+      namespace,
+      discoveredGeneration,
+      generation,
+      world: snapshot.world.id,
+      character: id,
+      dead: simulation.dead !== undefined,
+      marker: localStorage.getItem(`skelly.dead-world:${namespace}:${id}`),
+      restored: controller.restored !== undefined,
+    };
+  });
+  const { departure, generation, world, character, dead } = checkpoint;
+  const [first] = deaths;
+  const last = deaths.at(-1);
+  assert.ok(first && last);
+  assert.equal(world, first.world);
+  assert.equal(checkpoint.namespace, world);
+  assert.equal(generation, checkpoint.discoveredGeneration, 'envelope matches the discovered slot');
+  const { floor, ...outgoing } = departure;
+  assert.deepEqual(outgoing, { namespace: world, world, character: last.character, failure: '' });
+  assert.ok(Number.isSafeInteger(floor) && floor >= acknowledged && deaths.every(({ before }) => before <= floor));
+  assert.ok(generation >= floor, 'reload cannot lose an acknowledged save');
+  const match = deaths.find((death) => death.character === character);
+  assert.ok(match, 'checkpoint belongs to a deceased character from this attempt');
+  assert.ok(dead ? generation > match.before : generation >= match.before);
+  if (match === first) {
+    assert.ok(dead, 'the first death was acknowledged');
+    if (last !== first) {
+      assert.equal(generation, acknowledged, 'only the reopened predecessor can remain');
+    }
+  } else {
+    assert.ok(generation > acknowledged, 'a successor cannot occupy the predecessor checkpoint');
+  }
+  if (dead) {
+    await reopenDeath(page, { world, character });
+  } else {
+    assert.equal(checkpoint.marker, character);
+    assert.equal(checkpoint.restored, false);
+    assert.equal(await page.locator('#continue').isHidden(), true);
+    assert.equal(await page.locator('#continue').isDisabled(), true);
+  }
+  process.stdout.write(
+    `Death reload: acknowledged through ${floor}, found ${generation} (${dead ? 'dead' : 'fenced alive'})\n`,
+  );
+  return generation;
 };
 
 /**
@@ -857,17 +958,22 @@ export const gauntletFlow = async (browser, baseUrl) => {
           globalThis.skellyPlayTest.input.locked &&
           !globalThis.skellyPlayTest.session.sim.paused,
       );
-      await deadPage.evaluate(() =>
-        globalThis.skellyPlayTest.session.sim.hurt(9999, 'gauntlet death boundary fixture'),
-      );
+      const first = await killCharacter(deadPage, true);
+      const deaths = [first];
       await deadPage.locator('#death').waitFor({ state: 'visible' });
-      await deadPage.waitForFunction(() => {
-        const { writing, queued } = globalThis.skellySaveTest.saveState();
-        return !(writing || queued);
-      });
+      const committed = await deadPage.waitForFunction((base) => {
+        const { writing, queued, savedGeneration, failure } = globalThis.skellySaveTest.saveState();
+        if (failure) {
+          throw new Error(failure);
+        }
+        return savedGeneration > base && !(writing || queued) ? savedGeneration : 0;
+      }, first.before);
       // The world keeps running behind the card, and the card admits a new character, twice in a row.
       const diedAt = await deadPage.evaluate(() => globalThis.skellyPlayTest.session.sim.time);
       await deadPage.waitForFunction((time) => globalThis.skellyPlayTest.session.sim.time > time, diedAt);
+      const acknowledged = await committed.jsonValue();
+      await deadPage.reload();
+      const reopened = await checkDeathReload(deadPage, deaths, acknowledged);
       for (const hand of ['left', 'right']) {
         const deadCharacter = await deadPage.evaluateHandle(() => globalThis.skellyPlayTest.session.character);
         await deadPage.selectOption('#reentry-dominant-hand', hand);
@@ -883,18 +989,14 @@ export const gauntletFlow = async (browser, baseUrl) => {
         );
         await deadCharacter.dispose();
         assert.equal(await deadPage.evaluate(() => globalThis.skellyPlayTest.session.character.handedness), hand);
-        await deadPage.evaluate(() =>
-          globalThis.skellyPlayTest.session.sim.hurt(9999, 'gauntlet second death fixture'),
-        );
+        const successor = await killCharacter(deadPage, hand === 'right');
+        assert.equal(successor.world, first.world);
+        assert.ok(!deaths.some(({ character }) => character === successor.character));
+        deaths.push(successor);
         await deadPage.locator('#death').waitFor({ state: 'visible' });
       }
       await deadPage.reload();
-      await deadPage.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready);
-      assert.equal(await deadPage.locator('#continue').isEnabled(), true);
-      await deadPage.click('#continue');
-      await deadPage.locator('#death').waitFor({ state: 'visible' });
-      assert.equal(await deadPage.evaluate(() => globalThis.skellyPlayTest.session.sim.dead !== undefined), true);
-      assert.equal(await deadPage.evaluate(() => globalThis.skellyPlayTest.input.locked), false);
+      await checkDeathReload(deadPage, deaths, reopened);
     } finally {
       await deadContext.close();
     }
