@@ -67,6 +67,7 @@ const referenceMesh = (world: World, [cx, cy, cz]: Vec3, bottomCy: number, init:
     weatherable: init.weatherable,
     wireMeshes: init.wireMeshes,
     liquids: init.liquids,
+    belowBorder: (x, z) => block(x, -2, z),
     fencePosts: init.fencePosts,
     origin: [cx * CHUNK, cy * CHUNK, cz * CHUNK],
   });
@@ -86,6 +87,34 @@ const waterInit = (): MesherInit => {
     occluders: Uint8Array.from(liquids, (liquid, id) => Number(id !== 0 && !liquid)),
   };
 };
+
+it('splits the two-sided surface into a light textured shelf and dark smooth depth across a chunk seam', () => {
+  const world = new World();
+  for (const x of [3, 4]) {
+    for (let y = x === 3 ? -1 : -2; y <= 0; y++) {
+      world.setBlock(x, y, 7, WATER);
+    }
+  }
+  const mesh = buildRequestedMesh(waterInit(), {
+    type: 'mesh',
+    key: '0,0,0',
+    version: 1,
+    neighbourhood: neighbourhoodOf(world, [0, 0, 0], -1),
+  });
+  for (const side of [-1, 1]) {
+    const surface = (x: number) => {
+      const v = mesh.patterns.findIndex(
+        (_, i) => mesh.normals[i * 3 + 1] === side && mesh.positions[i * 3] === x && mesh.positions[i * 3 + 1] === 1,
+      );
+      expect(v).toBeGreaterThanOrEqual(0);
+      return { pattern: mesh.patterns[v], light: mesh.colors[v * 3 + 2]! };
+    };
+    const shelf = surface(3);
+    const deep = surface(5);
+    expect(shelf.light).toBeGreaterThan(deep.light);
+    expect(shelf.pattern).not.toBe(deep.pattern);
+  }
+});
 
 /** Both ends of one mesher's kept chunk blocks. */
 interface ChunkLink {

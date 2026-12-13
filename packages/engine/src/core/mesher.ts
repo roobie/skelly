@@ -29,7 +29,9 @@ import {
 } from './occlusion.ts';
 import { rampMesh, risingSides, type SlopePolygon, sideBit, type TrimmedFace } from './rampMesh.ts';
 import type { RampField } from './rampSurface.ts';
+import { BLOCK_PATTERNS } from './schema/blocks.ts';
 import { type StrutShape, strutFaces } from './strutShape.ts';
+import { deepWater, waterDepth } from './water.ts';
 import { type Point2, type WireMeshes, wirePolygons } from './wireMesh.ts';
 
 export interface MeshData {
@@ -133,6 +135,7 @@ interface Context {
   struts: readonly (StrutShape | undefined)[];
   cellOffsets: number[];
   liquids: Uint8Array;
+  belowBorder: MeshOptions['belowBorder'];
   /** Summed-volume table over the wide solidity array, or undefined when none was given (no occlusion). */
   sums: Int32Array | undefined;
   colors: Uint8Array;
@@ -164,6 +167,8 @@ export interface MeshOptions {
   struts?: readonly (StrutShape | undefined)[];
   /** Liquid flag per block id (`blockLiquids`). */
   liquids?: Uint8Array;
+  /** The second layer below the chunk, beyond the one-cell face culling border. */
+  belowBorder?: (x: number, z: number) => number;
   patterns?: Uint8Array;
   wide?: Uint8Array;
   weatherable?: Uint8Array;
@@ -195,6 +200,38 @@ const faceKey = (ctx: Context, face: Face, base: number): number => {
   return sloped ? 0 : blockFaceKey(ctx, face, base);
 };
 
+// The surface must split greedy quads at the shelf edge. The low bytes already hold AO and the block id.
+const SHELF = 1 << 24;
+const DEEP = 1 << 25;
+const blockId = (key: number) => (key >> 8) & 0xff_ff;
+const RIPPLE = BLOCK_PATTERNS.indexOf('noise');
+const surfaceTint = (key: number) => {
+  if (key & SHELF) {
+    return 1.35;
+  }
+  return key & DEEP ? 0.72 : 1;
+};
+
+const quadColour = (ctx: Context, key: number, k: number) => {
+  const id = blockId(key);
+  for (let channel = 0; channel < 3; channel++) {
+    ctx.vcolors.push(Math.min(255, ctx.colors[id * 3 + channel]! * k));
+  }
+  ctx.vpatterns.push(key & SHELF ? RIPPLE : (ctx.patterns[id] ?? 0));
+};
+
+const liquidSurface = (ctx: Context, base: number) => {
+  const depth = waterDepth((layers) => {
+    const index = base - layers * PADDED * PADDED;
+    const id =
+      index >= 0
+        ? ctx.padded[index]!
+        : (ctx.belowBorder?.((base % PADDED) - 1, (Math.floor(base / PADDED) % PADDED) - 1) ?? 0);
+    return Boolean(ctx.liquids[id]);
+  });
+  return deepWater(depth) ? DEEP : SHELF;
+};
+
 /** `faceKey` for a block drawn as a cube, which a slope does not reach. */
 const blockFaceKey = (ctx: Context, face: Face, base: number): number => {
   const { padded } = ctx;
@@ -207,6 +244,9 @@ const blockFaceKey = (ctx: Context, face: Face, base: number): number => {
     return 0;
   }
   let key = id << 8;
+  if (face === UP && ctx.liquids[id]) {
+    key |= liquidSurface(ctx, base);
+  }
   for (let corner = 0; corner < 4; corner++) {
     const a = face.side1[corner]!;
     const b = face.side2[corner]!;
@@ -349,7 +389,8 @@ const emitQuad = (
   { rect: [slice, u0, v0, w, h], polygon, plane }: { rect: number[]; polygon?: Point2[]; plane?: number },
 ): void => {
   const base = ctx.positions.length / 3;
-  const id = key >> 8;
+  const id = blockId(key);
+  const tint = surfaceTint(key);
   const pos: Vec3 = [0, 0, 0];
   pos[face.d] = plane ?? slice! + (face.s > 0 ? 1 : 0);
   const [nx, ny, nz] = face.normal;
@@ -369,8 +410,7 @@ const emitQuad = (
     ctx.positions.push(pos[0], pos[1], pos[2]);
     ctx.normals.push(nx, ny, nz);
     ctx.cellOffsets.push(nx * 0.5, ny * 0.5, nz * 0.5);
-    ctx.vcolors.push(ctx.colors[id * 3]! * k, ctx.colors[id * 3 + 1]! * k, ctx.colors[id * 3 + 2]! * k);
-    ctx.vpatterns.push(ctx.patterns[id] ?? 0);
+    quadColour(ctx, key, k * tint);
     ctx.vweatherable.push(ctx.weatherable[id] ?? 0);
     ctx.voccs.push(occlusionByte(occAt(occ, corner)));
     weatherAt(ctx.vweather, ctx.wide, face, pos[0], pos[1], pos[2]);
@@ -431,9 +471,9 @@ const DOWN = FACES.find((face) => face.d === 1 && face.s < 0)!;
  */
 const emitSolidQuad = (ctx: Context, face: Face, keys: Keys, rect: number[]): void => {
   emitQuad(ctx, face, keys, { rect });
-  const id = keys[0] >> 8;
+  const id = blockId(keys[0]);
   if (face === UP && ctx.liquids[id]) {
-    emitQuad(ctx, DOWN, [(id << 8) | 0xff, OPEN_KEY], { rect, plane: rect[0]! + 1 });
+    emitQuad(ctx, DOWN, [keys[0] | 0xff, OPEN_KEY], { rect, plane: rect[0]! + 1 });
   }
 };
 
@@ -447,7 +487,7 @@ const mergeMask = (ctx: Context, face: Face, slice: number): void => {
       }
       const keys: Keys = [key, ctx.occMask[u0 + CHUNK * v0]!];
       const [w, h] = growRect(ctx, face, keys, [u0, v0]);
-      const mesh = ctx.wireMeshes[key >> 8];
+      const mesh = ctx.wireMeshes[blockId(key)];
       if (mesh) {
         wirePolygons([u0, v0, w, h], mesh, (polygon) =>
           emitQuad(ctx, face, keys, { rect: [slice, u0, v0, w, h], polygon }),
@@ -677,6 +717,7 @@ export const buildMesh = (padded: Uint16Array, colors: Uint8Array, options: Mesh
     struts: options.struts ?? [],
     cellOffsets: [],
     liquids: options.liquids ?? new Uint8Array(0),
+    belowBorder: options.belowBorder,
     sums: wide ? SUMS : undefined,
     colors,
     patterns,
