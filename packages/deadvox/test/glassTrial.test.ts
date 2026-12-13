@@ -138,11 +138,54 @@ it('a released group crossing loose shards recruits a background listener even w
     actors.releaseHorde('crossers', listener, { center: [-8, 1, 0], target: [10, 1, 0], count: 2 });
     const id = actors.add(listener, [4, 1, -20]);
     const watcher = actors.store.get(id)!;
-    advance(60 * 10);
+    let investigated = false;
+    for (let half = 0; half < 20; half++) {
+      advance(30);
+      if (!sharp) {
+        expect(['idle', 'stroll']).toContain(watcher.agent!.mode);
+        expect(watcher.agent!.lastPerceived).toBeUndefined();
+      }
+      if (watcher.agent!.mode === 'investigate' && watcher.agent!.glass.interest?.group === 'crossers') {
+        investigated = true;
+      }
+    }
     expect(watcher.tier).toBe('background');
     expect(events.includes(tuning.sharpGround.crunch)).toBe(sharp);
-    return watcher.agent!.glass.interest;
+    return investigated;
   };
-  expect(cross(false)).toBeNull();
-  expect(cross(true)?.group).toBe('crossers');
+  expect(cross(false)).toBe(false);
+  expect(cross(true)).toBe(true);
+});
+
+it('a real release with ordinary chaining recruits a second group and settles after the rush', () => {
+  const { session, advance } = trial();
+  const { actors, inventory } = session;
+  const z = 96;
+  for (let dz = -5; dz < 5; dz++) {
+    for (const x of [-1, 0]) {
+      expect(inventory.add(inventory.create(glass.id), { kind: 'pile', pos: [x, 1, z + dz] })).toBe(true);
+    }
+  }
+  actors.releaseHorde('crossers', original, { center: [-16, 1, z], target: [16, 1, z], count: 3 });
+  actors.addHorde('listeners', original, [8, 1, z - 20], 2);
+  const reader = session.sim.events.reader();
+  let recruited = false;
+  let crunches = 0;
+  let calm = 0;
+  for (let second = 0; second < 60; second++) {
+    advance(60);
+    const group = actors.snapshotState().hordes.find((h) => h.id === 'listeners')!;
+    const traffic = reader.read().filter((e) => e.kind === 'noise' && e.event === tuning.sharpGround.crunch).length;
+    crunches += traffic;
+    if (group.mode === 'noise' && group.glass.interest?.group === 'crossers') {
+      recruited = true;
+    }
+    calm = recruited && group.mode === 'stray' && traffic === 0 ? calm + 1 : 0;
+    if (calm >= 10) {
+      break;
+    }
+  }
+  expect(crunches).toBeGreaterThan(1);
+  expect(recruited).toBe(true);
+  expect(calm).toBeGreaterThanOrEqual(10);
 });

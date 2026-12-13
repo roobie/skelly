@@ -3822,6 +3822,36 @@ describe('background actor tier', () => {
     expect(record.body.pos[1]).toBeLessThan(before.pos[1]);
   });
 
+  it('rejected distant glass cannot extend an unrelated investigation beyond its normal memory', () => {
+    const source = player([0, 1, 0]);
+    const system = new ActorSystem(senses(() => source));
+    const type = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, stimulusMemorySimSeconds: simSeconds(2) } };
+    const watcher = system.store.get(system.add(type, [200, 1, 0]))!.agent!;
+    source.vocalNoise = { id: 1, pos: [240, 1, 0], radiusMetres: 60, expiresAt: 0.5 };
+    system.tickBackground(0.5, 0.5);
+    expect(watcher.mode).toBe('investigate');
+    expect(watcher.lastPerceived).toEqual(source.vocalNoise.pos);
+    source.vocalNoise = undefined;
+    for (let step = 2; step <= 5; step++) {
+      const time = step / 2;
+      source.glassPulses = [
+        {
+          id: step,
+          pos: [178, 1, 0],
+          radiusMetres: 9,
+          expiresAt: time + 0.5,
+          quietUntil: time + 2,
+          group: null,
+          emitter: 1000,
+        },
+      ];
+      system.tickBackground(0.5, time);
+    }
+    expect(watcher.glass.cursor).toBe(5);
+    expect(watcher.glass.places).toHaveLength(0);
+    expect(watcher.lastPerceived).toBeUndefined();
+  });
+
   it('continuous adjacent crunches recruit fresh listeners without refreshing the original search, and re-arm after quiet', () => {
     const source = player([0, 1, 0]);
     const system = new ActorSystem(senses(() => source));

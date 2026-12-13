@@ -284,6 +284,8 @@ export class AgentController {
   private resolveAttention(): void {
     const scratch = this.tickScratch;
     const { actor, player, pos, tier, sees, vocal, blockSize, lightTarget } = scratch;
+    // A passing crunch must not keep an unrelated search alive when its bearing was refused.
+    let refreshSound = tier !== undefined && !vocal?.glass;
     const { activeLight } = actor.agent!;
     const sameLightTarget = lightTarget && activeLight && sameLightPlace(activeLight.pos, lightTarget.pos);
     if (sees) {
@@ -297,6 +299,7 @@ export class AgentController {
       actor.agent!.lastPerceived = copy(player.pos);
       this.agentHorde.attendSighting(actor, player.pos, scratch.dayState.phase);
     } else if (tier === 'near') {
+      refreshSound = true;
       acceptGlass(actor.agent!.glass, vocal?.glass);
       actor.agent!.activeLight = undefined;
       this.setMode(actor, 'investigate');
@@ -323,6 +326,7 @@ export class AgentController {
         actor.agent!.mode === 'search' ||
         actor.agent!.mode === 'hesitate')
     ) {
+      refreshSound = true;
       acceptGlass(actor.agent!.glass, vocal?.glass);
       actor.agent!.activeLight = undefined;
       this.setMode(actor, 'investigate');
@@ -351,12 +355,13 @@ export class AgentController {
       this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'near';
     }
-    if (sees || tier || (lightTarget && !sameLightTarget)) {
+    if (sees || refreshSound || (lightTarget && !sameLightTarget)) {
       actor.agent!.stimulusAt = scratch.time;
     }
     const liveLightWork =
       actor.agent!.activeLight !== undefined && (actor.agent!.mode === 'investigate' || actor.agent!.mode === 'search');
-    const groupTarget = sees || tier || lightTarget || liveLightWork ? undefined : this.agentHorde.hordeTarget(actor);
+    const groupTarget =
+      sees || refreshSound || lightTarget || liveLightWork ? undefined : this.agentHorde.hordeTarget(actor);
     const wanderHome = groupTarget && this.agentHorde.wanderHome(actor);
     if (wanderHome) {
       actor.agent!.home = wanderHome;
