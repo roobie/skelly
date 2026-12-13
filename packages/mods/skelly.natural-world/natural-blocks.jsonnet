@@ -22,7 +22,7 @@ local block(id, name, color, material, surface, extra={}) =
   blocks: [
     block('grass', 'Grass', '#5b8c3a', 'soil', 'grass', { pattern: 'noise', weatherable: false }),
     block('dirt', 'Dirt', '#7a5a3a', 'soil', 'dirt', { pattern: 'noise', weatherable: false }),
-    block('heather', 'Heather', '#876582', 'soil', 'heather', { pattern: 'rough', weatherable: false }),
+    block('heather', 'Heather', '#876582', 'soil', 'heather', { pattern: 'noise', weatherable: false }),
     block('mud', 'Mud', '#514134', 'soil', 'mud', { pattern: 'noise', weatherable: false }),
     block('stone', 'Stone', '#8a8d91', 'masonry', 'stone', { pattern: 'rough', weatherable: true }),
     block('rock', 'Natural stone', '#8a8d91', 'masonry', 'stone', { pattern: 'rough', weatherable: false }),

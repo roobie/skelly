@@ -48,7 +48,7 @@
       "id": "heather",
       "material": "soil",
       "name": "Heather",
-      "pattern": "rough",
+      "pattern": "noise",
       "rampLength": 8,
       "slopesFrom": "any",
       "solid": true,
