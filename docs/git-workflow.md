@@ -91,7 +91,7 @@ hashing and shipping the entire release would make config, build and deploy work
 grow with the library instead of the game's content. Content imports its consumer
 documents rather than maintaining a second list of model IDs. See
 `tools/content/lib/used-models.ts`, `references`,
-`tools/jsonnet/lib/built-pack.libsonnet`, `consumed`, and
+`tools/content/lib/built-pack.ts`, `consumed`, and
 `packages/deadvox/tools/readBundledPacks.ts`, `readAvailablePacks`.
 
 Consumed rows must still match the pinned exports; see `test/model-export-sync.mjs`,

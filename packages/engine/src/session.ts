@@ -12,6 +12,7 @@ export {
   isReviewSite,
   makeConfig,
   randomSeed,
+  restoreConfig,
   type SiteName,
   savingEnabledFromUrl,
   startConfigFromUrl,

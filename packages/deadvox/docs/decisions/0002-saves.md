@@ -1,6 +1,7 @@
 ---
 read_if:
   - you're changing persistent simulation state, save identity or restore guarantees
+  - you change how a save or replay resolves the selected start
   - you're changing owner participation or distinguishing an omitted member from an added definition
   - you're changing the save envelope, required item history or deciding whether its schema number changes
   - you're changing how a save record is compressed or which size its caps bound
@@ -25,6 +26,8 @@ tags: [deadvox, adr, saves, persistence, determinism]
 ## Decision
 
 A save is an exact snapshot of one world and its bound character. Compare simulation fingerprint, save envelope schema, deterministic generator versions and content identity before resolving saved references through content. Content identity covers the evaluated content, not its pack sources; see [ADR 0008](0008-deterministic-world.md). The snapshot is the save's truth; a replay log beside it stays bounded. A Git revision is diagnostic, not identity. Exactness lets a restored scheduler, random stream and action continue as if save and load had not changed the simulation. A changed column is saved whole and installed instead of generated, so no saved edit is applied over regenerated terrain; generator identity protects the untouched terrain that regenerates and its seams against saved columns.
+
+The world owns its selected start as well as its site. The same admitted packs can supply several starts on one site, with different placement and reentry rules. Inferring the start from the site or the launching page could silently regenerate a different world. Resolve the saved row and require site agreement before building terrain; see `packages/engine/src/core/saveFormat.ts`, `SaveWorldOptions`, and `packages/engine/src/game/config.ts`, `restoreConfig`.
 
 Bump `SAVE_SCHEMA_VERSION` when the save envelope or a required owner-state contract changes. The version gives a named format refusal before resolving content, rather than treating missing owner history as state that can be reconstructed. Food exposure in particular cannot be inferred from provenance once storage environments can differ. See `packages/engine/src/core/saveFormat.ts`, `Envelope` and `decodeSave`, and `packages/engine/src/core/items.ts`, `ItemState`. The simulation fingerprint also protects payload shape and validation because `packages/engine/src/core/saveFormat.ts` is a simulation entry (`tools/simulationFingerprint.ts`, `SIMULATION_ENTRIES`). Simulation-rule and content-only changes need no schema bump: the fingerprint and content identity cover them. Concurrent version changes follow `docs/PROCESS.md`, "Save envelope version".
 

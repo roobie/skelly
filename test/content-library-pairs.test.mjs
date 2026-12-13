@@ -43,39 +43,6 @@ const BAYS = [
   ['window_e', [9, 2, 3], 'e'],
 ];
 
-// Two packs' releases, with credits in more than one hand, a sound with variants, a model sidecar and a file no
-// content names, so `consumed` filters, credits and orders.
-const RELEASE = {
-  packs: {
-    'skelly.guns': {
-      files: [
-        'assets/models/rifle.glb',
-        'assets/models/rifle.model.json',
-        'assets/models/spare.glb',
-        'sounds/shot/1.ogg',
-        'sounds/shot/2.ogg',
-      ],
-    },
-    'skelly.other': { files: ['assets/models/other.glb'] },
-  },
-  models: [
-    { pack: 'skelly.guns', path: 'assets/models/rifle.glb', credits: { author: 'Zoë', licence: 'CC0-1.0' } },
-    { pack: 'skelly.guns', path: 'assets/models/spare.glb', credits: { author: 'Ann', licence: 'CC0-1.0' } },
-    { pack: 'skelly.other', path: 'assets/models/other.glb', credits: { author: 'Ann', licence: 'CC0-1.0' } },
-  ],
-  sounds: [
-    {
-      pack: 'skelly.guns',
-      credits: { author: 'Ann', licence: 'CC-BY-4.0' },
-      variants: [{ path: 'sounds/shot/2.ogg' }, { path: 'sounds/shot/1.ogg' }],
-    },
-  ],
-};
-const CONSUMERS = [
-  { models: [{ id: 'rifle', mesh: 'assets/models/rifle.glb' }] },
-  { sounds: { shot: { takes: ['sounds/shot/2.ogg', 'sounds/shot/1.ogg'] } }, count: 2 },
-];
-
 const CUSTOM_KIT_ROW = {
   id: 'scenario_start',
   site: 'scenarioSite',
@@ -496,17 +463,6 @@ const PAIRS = [
       }
       return entry.typescript(values);
     },
-  },
-  {
-    jsonnet: 'tools/jsonnet/lib/built-pack.libsonnet',
-    typescript: () => import('../tools/content/lib/built-pack.ts'),
-    cases: [
-      ['skelly.guns', CONSUMERS, RELEASE],
-      ['skelly.other', CONSUMERS, RELEASE],
-      ['skelly.none', CONSUMERS, RELEASE],
-    ],
-    jsonnetCall: ([id, consumers, release]) => `lib.consumed(${id}, ${consumers}, ${release})`,
-    typescriptCall: (library, [id, consumers, release]) => library.consumed(id, consumers, release),
   },
 ];
 
