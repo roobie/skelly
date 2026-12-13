@@ -4,7 +4,7 @@ import type { ItemDef, Registry } from './content.ts';
 import { firearmSlotIds, isLongGun } from './firearmFitting.ts';
 import { knownItemSlot, slotsReason } from './magazine.ts';
 
-type Report = (section: 'wearSlots' | 'items' | 'body', id: string, path: string, message: string) => void;
+type Report = (section: 'wearSlots' | 'items' | 'body' | 'actors', id: string, path: string, message: string) => void;
 
 const checkSlotFrames = (registry: Registry, report: Report): void => {
   for (const slot of registry.wearSlots.values()) {
@@ -90,6 +90,13 @@ const checkAllowedModels = (
 export const checkWearSlots = (registry: Registry, report: Report): void => {
   checkSlotFrames(registry, report);
   checkBodySlots(registry, report);
+  for (const actor of registry.actors.values()) {
+    actor.wearSlots.forEach((slot, index) => {
+      if (!registry.wearSlots.has(slot)) {
+        report('actors', actor.id, `.wearSlots[${index}]`, `no wear slot "${slot}"`);
+      }
+    });
+  }
   const slung = claimed(registry.wearSlots, 'slungLongGun');
   const fittedModels = [...registry.items.values()].filter((item) => item.figureModels?.length);
   for (const item of registry.items.values()) {

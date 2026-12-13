@@ -1,7 +1,7 @@
 ---
 read_if:
   - you're collecting or comparing a real-GPU Deadvox performance baseline
-  - you're changing the performance harness or interpreting its evidence
+  - you're changing the performance harness, its workload starts or its sampling policy, or interpreting its evidence
   - you're tracing browser presentation gaps or comparing query-free frame cadence
   - you're diagnosing browser backend fallback or attributing texture uploads
   - you're changing the moving-sky observer or interpreting its collection overhead
@@ -20,7 +20,7 @@ not a portable performance promise.
 
 See `packages/deadvox/tools/perf-baseline.mjs`, `run`, for collection and the same file's usage
 message for invocation. Workloads and sampling policy belong in
-`packages/deadvox/src/config/perf-baseline.jsonnet`, so comparisons can share an explicit fixture.
+`packages/deadvox/src/config/perf-baseline.content.ts` so comparisons can share an explicit fixture.
 Each run gets a fresh browser context so an operator's saved preferences cannot change the
 comparison workload. The measurement build is unminified to retain useful profiler symbols.
 Do not publish diagnostic bundles as ordinary game builds.
@@ -57,7 +57,7 @@ for an undrawn workload. The measurement adapter reuses the enclosing GPU probe 
 adaptation because elapsed queries cannot nest. Record the effective scene scale with each frame so delayed
 results from an older size cannot steer the resized target. Warm-up must allow resolution to
 settle before comparing sustained-load costs; see `packages/deadvox/tools/perf-baseline-browser.mjs`,
-`install`, and `packages/deadvox/src/config/perf-baseline.jsonnet`.
+`install`, and `packages/deadvox/src/config/perf-baseline.content.ts`, `warmFrames`.
 
 ## Browser interval attribution
 
@@ -84,7 +84,7 @@ Require matching look evidence and a trace without the suspected fallback before
 Accelerated compositing is not a zero-copy presentation guarantee: an alternative output device
 can still copy the composed image to the window even when WebGL no longer reads its canvas back.
 Trace categories belong to the workload config so repeated captures request the same evidence.
-See `packages/deadvox/src/config/perf-baseline.jsonnet`, `traceCategories`.
+See `packages/deadvox/src/config/perf-baseline.content.ts`, `traceCategories`.
 
 Query-free collection must not silently start a CPU profiler: either diagnostic can perturb
 cadence. The `off` sampling mode preserves callback and scene evidence without elapsed GPU

@@ -44,13 +44,6 @@ export const checkActorOutfits = (registry: Registry, report: Report): void => {
   checkOutfitSources(registry, report);
 };
 
-/** Whether every outfit the mix can draw fits the actor type: only humanoids wear. */
-export const outfitMixFits = (registry: Registry, type: Pick<Actor['type'], 'model'>, mixId: string): boolean =>
-  type.model === 'humanoid' ||
-  !registry.outfitMixes
-    .get(mixId)
-    ?.entries.some(({ outfit }) => Object.keys(registry.actorOutfits.get(outfit)?.worn ?? {}).length > 0);
-
 export const drawActorOutfit = (
   inventory: Inventory,
   type: Actor['type'],
@@ -67,19 +60,18 @@ export const drawActorOutfit = (
   if (!outfit) {
     throw new Error(`Missing actor outfit ${selected.outfit}`);
   }
-  if (type.model !== 'humanoid' && Object.keys(outfit.worn ?? {}).length > 0) {
-    throw new Error('Only humanoid actors may own worn items');
-  }
   const rng = Rng.stream(seed, `actor-kit:${id}`);
   const point = { ...corpseLootPoint('', id, [0, 0, 0]), required: true };
   const worn = Object.fromEntries(
-    Object.entries(outfit.worn ?? {}).map(([slot, recipe]) => {
-      const rolled = rollLoot(registry, { ...point, supply: { kind: 'fixed', items: [recipe] } }, rng);
-      if (rolled.length !== 1) {
-        throw new Error(`Outfit ${outfit.id} must materialize one worn item in ${slot}`);
-      }
-      return [slot, inventory.createRolled(rolled[0]!)];
-    }),
+    Object.entries(outfit.worn ?? {})
+      .filter(([slot]) => type.wearSlots.includes(slot))
+      .map(([slot, recipe]) => {
+        const rolled = rollLoot(registry, { ...point, supply: { kind: 'fixed', items: [recipe] } }, rng);
+        if (rolled.length !== 1) {
+          throw new Error(`Outfit ${outfit.id} must materialize one worn item in ${slot}`);
+        }
+        return [slot, inventory.createRolled(rolled[0]!)];
+      }),
   );
   validateWornState(registry, worn);
   const carry = rollLoot(registry, { ...point, supply: outfit.carried ?? { kind: 'empty' } }, rng).map((rolled) =>
@@ -90,35 +82,21 @@ export const drawActorOutfit = (
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Every source owner validates at this shared content boundary.
 function checkOutfitSources(registry: Registry, report: Report) {
-  const sourceIssue = (mixId: string | undefined, typeId: string): string | undefined => {
-    if (mixId === undefined) {
-      return undefined;
-    }
-    const mix = registry.outfitMixes.get(mixId);
-    if (!mix) {
-      return `no outfit mix "${mixId}"`;
-    }
-    const type = registry.actors.get(typeId);
-    if (type && !outfitMixFits(registry, type, mixId)) {
-      return 'Only humanoid actors may own worn items';
-    }
-    return undefined;
-  };
+  const mixIssue = (mixId: string | undefined): string | undefined =>
+    mixId === undefined || registry.outfitMixes.has(mixId) ? undefined : `no outfit mix "${mixId}"`;
   for (const section of ['templates', 'mapPieces'] as const) {
     for (const template of registry[section].values()) {
       for (const [char, entry] of Object.entries(template.palette)) {
         if (typeof entry === 'string') {
           continue;
         }
-        const issue = sourceIssue(entry.outfitMix, entry.spawn!);
+        const issue = mixIssue(entry.outfitMix);
         if (issue) {
           report(section, template.id, `.palette[${JSON.stringify(char)}].outfitMix`, issue);
         }
       }
     }
   }
-  const mixIssue = (mixId: string | undefined): string | undefined =>
-    mixId === undefined || registry.outfitMixes.has(mixId) ? undefined : `no outfit mix "${mixId}"`;
   const checkPopulation = (
     population:
       | {
@@ -163,7 +141,7 @@ function checkOutfitSources(registry: Registry, report: Report) {
   };
   for (const layout of registry.layouts.values()) {
     layout.actors?.forEach((spawn, index) => {
-      const issue = sourceIssue(spawn.outfitMix, spawn.type);
+      const issue = mixIssue(spawn.outfitMix);
       if (issue) {
         report('layouts', layout.id, `.actors[${index}].outfitMix`, issue);
       }

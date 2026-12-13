@@ -250,6 +250,7 @@ export const sites: Site[] = [
     entrance: [7, 3],
   }),
   kit.site({
+    sign: { title: 'SCRAP YARD', text: 'Cash for cars. Ask in the hut for parts.', width: 6, color: '#7a2f24' },
     ...site('industry_scrap_yard', 'scrap_yard', 'Tier2', ['work_site_sheet', 'work_site_timber', 'work_site_block']),
     storeys: [
       {

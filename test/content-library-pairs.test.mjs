@@ -229,40 +229,6 @@ const PAIRS = [
     jsonnetCall: ([id, consumers, release]) => `lib.consumed(${id}, ${consumers}, ${release})`,
     typescriptCall: (library, [id, consumers, release]) => library.consumed(id, consumers, release),
   },
-  {
-    jsonnet: 'tools/jsonnet/lib/pack-manifest.libsonnet',
-    typescript: 'tools/content/lib/pack-manifest.ts',
-    cases: [
-      [{ id: 'skelly.bare', tier: 'core' }, null],
-      [
-        {
-          id: 'skelly.full',
-          tier: 'theme',
-          content: ['items', 'models'],
-          assets: { sources: [{ files: ['sounds/b.ogg', 'sounds/a.ogg'] }] },
-          json: ['presentation/z.json', 'assets/manifest.json'],
-          dependencies: ['skelly.bare'],
-          overrides: [{ pack: 'skelly.bare', entry: 'items:knife' }],
-          product: true,
-          defaultStart: 'start',
-          optIn: true,
-          debugStartKit: true,
-          debugOnly: true,
-        },
-        ['assets/models/m.glb', 'assets/models/m.model.json', 'sounds/a.ogg'],
-      ],
-    ],
-    // Jsonnet passes the released files as the asset manifest's hidden field, TypeScript as a field of `assets`.
-    jsonnetCall: ([spec, released], [values]) => {
-      const named = Object.keys(values)
-        .filter((key) => key !== 'assets')
-        .map((key) => `${key}=${spec}.${key}`);
-      const assets = values.assets ? [`assets=${spec}.assets + { releasedFiles:: ${released} }`] : [];
-      return `lib(${[...named, ...assets].join(', ')})`;
-    },
-    typescriptCall: (library, [spec, released]) =>
-      library.packManifest(spec.assets ? { ...spec, assets: { ...spec.assets, releasedFiles: released } } : spec),
-  },
 ];
 
 for (const pair of PAIRS) {
