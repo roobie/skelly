@@ -5,7 +5,7 @@ read_if:
   - you're changing Holdout's wave pacing, its wave roster or where waves arrive
   - you're changing group-level light sensing or source habituation
   - you're changing whether a found generator starts running, or which authored generator runs from arrival
-  - you're changing how the siren or floodlight draws waves, or where the home compound mounts a light
+  - you're changing who controls the siren's timing, how the siren or floodlight draws waves, or where the home compound mounts a light
   - you're authoring Holdout PoIs, balancing small discoveries against compounds or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
   - you're changing the start's parked 4x4, its fuel or its wear
@@ -598,10 +598,10 @@ generator hums the same way, so power away from the plant costs noise too; see
 `docs/electricity.md`, "Wiring", and
 `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
 
-The siren draws attention away from home by sounding where it stands. It sounds continuously while switched on
-and supplied, so the player chooses when to draw a group and when to let it lose interest. It uses ordinary
-hearing, not a command to abandon a chase or forget a destination. Brief interruptions do not make a familiar
-sound fresh again. A cable lets the player time the lure from home; see `docs/electricity.md`, "Cable".
+The siren sounds continuously where it stands while switched on and supplied. The player switches it from home
+over a cable to choose when to draw a group away. The siren does not cycle automatically to delay habituation.
+It uses ordinary hearing, not a command to abandon a chase or forget a destination. Brief interruptions do not
+make a familiar sound fresh again. See `docs/electricity.md`, "Cable".
 
 A found generator starts off. Restoring power costs noise, so the noise is always the player's choice: a generator
 running from arrival would draw attention and burn fuel before the player chose either. A fixture that needs one
