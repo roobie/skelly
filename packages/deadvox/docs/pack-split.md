@@ -14,7 +14,7 @@ read_if:
   - you validate one pack while iterating on it, or change which selection that checks
   - you add a debug mod, change debug-only permission, automatic debug-kit or opt-in folder mod selection, or add catalogue rows
   - you plan SkellyEngine runtime and content extraction
-  - you place a recipe or its category, a key model, power tuning, a manual or a household electrical device in a mod
+  - you place a recipe or its category, a key or its model, power tuning, a manual or a household electrical device in a mod
   - you change when a stack needs site generation or how shared-pack closures validate
 ---
 
@@ -221,7 +221,7 @@ See `packages/mods/skelly.packaged-foods/pack/manifest.content.ts`, `dependencie
 closure cannot supply that lock. Key models live in the product-tier pack `skelly.keys`,
 so each key's pack depends on it; see
 `packages/deadvox/mods/skelly.keys/pack/manifest.content.ts`, `dependencies`;
-`packages/deadvox/mods/skelly.keys/models-keys.jsonnet`; and `packages/engine/src/core/content.ts`, `checkKeys`.
+`packages/deadvox/mods/skelly.keys/models-keys.content.ts`, `usedModels`; and `packages/engine/src/core/content.ts`, `checkKeys`.
 
 **Liquid vessels.** A vessel lists the liquids it takes or takes any liquid the stack loads, so a general container needs no edge to every mod that adds a liquid and no list to maintain. A lamp keeps its list, because what it holds must burn. See `packages/engine/src/core/liquids.ts`, `vesselAccepts`.
 
