@@ -97,7 +97,7 @@ const saveRoundTrip = async (session: ReturnType<typeof makeRotSession>): Promis
   const encoded = await encodeSave(session.snapshot({ worldId: 'rot-world', characterId: 'rot-player' }), {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'forest', storeys: 1, density: null },
+    worldOptions: { blockSize: 0.5, startId: 'forest', site: 'forest', storeys: 1, density: null },
   });
   const decoded = await decodeSave(encoded, {
     version,

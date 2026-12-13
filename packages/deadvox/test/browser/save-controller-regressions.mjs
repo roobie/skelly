@@ -100,6 +100,7 @@ try {
       await page.click('#go');
       await page.waitForFunction(() => globalThis.skellyPlayTest?.worldLoading.ready);
       const first = await page.evaluate(() => ({
+        startId: skellyPlayTest.engine.config.startId,
         world: skellyPlayTest.captureSnapshot().world.id,
         character: skellyPlayTest.captureSnapshot().character.id,
         generation: skellySaveTest.saveState().savedGeneration,
@@ -134,6 +135,7 @@ try {
         deathMetrics,
         'reopening a death checkpoint does not record another death',
       );
+      const continuedStart = await page.evaluate(() => skellyPlayTest.engine.config.startId);
       await page.locator('#death button').press('Enter');
       await page.waitForFunction(() => !skellyPlayTest.session.sim.dead);
       await page.waitForFunction(() => {
@@ -160,6 +162,14 @@ try {
         version: saved.version,
         contentLookup: () => true,
       });
+      const granted = await page.evaluate(() =>
+        Object.values(skellyPlayTest.session.inventory.hands).some((item) => item?.type === 'can_opener'),
+      );
+      assert.deepEqual(
+        { continuedStart, savedStart: decoded.worldOptions.startId, granted },
+        { continuedStart: first.startId, savedStart: first.startId, granted: true },
+        'Continue retains the selected start for reentry and the successor checkpoint',
+      );
       assert.equal(decoded.snapshot.character.id, successor.character);
       assert.equal(decoded.snapshot.character.simulation.dead, undefined, 'the successor saved while alive');
       // Inspecting the committed successor avoids a playable reload just to kill the same character again.

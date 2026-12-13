@@ -154,6 +154,7 @@ it('keeps a placed Holdout wall, fired wave rule, and released horde across relo
       version,
       worldOptions: {
         blockSize: config.scale.blockSize,
+        startId: config.startId,
         site: scenario.id,
         storeys: config.storeys,
         density: config.density,

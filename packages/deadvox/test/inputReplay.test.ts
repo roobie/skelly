@@ -1,4 +1,4 @@
-import type { Registry } from '@skelly/engine/content';
+import { buildRegistry, type Registry } from '@skelly/engine/content';
 import {
   clearPendingInputReplay,
   createReplayPlayStateBinding,
@@ -47,7 +47,13 @@ import {
 } from '@skelly/engine/internal/game/replayCommands.ts';
 import { type Item, SLING_SLOT } from '@skelly/engine/inventory';
 import { encodeSave, type SaveSnapshot } from '@skelly/engine/save';
-import { createSimulationStepper, type InputRecording, PHYSICS_RATE } from '@skelly/engine/session';
+import {
+  configFromUrl,
+  createSimulationStepper,
+  type InputRecording,
+  PHYSICS_RATE,
+  restoreConfig,
+} from '@skelly/engine/session';
 import {
   BACKGROUND_ACTOR_SLICE_COUNT,
   dominantSide,
@@ -59,9 +65,13 @@ import { CHUNK, toChunk, type Vec3 } from '@skelly/engine/world';
 import { inputReplayStatus, restartInputRecording } from '@skelly/presentation/internal/presentation/play.ts';
 import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
 import { describe, expect, it, type MockInstance, vi } from 'vitest';
+import { baseSources } from '../src/product/content.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
-import { baseRegistryWith } from './baseRegistry.ts';
+import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
+import { baseRegistryWith, startupContent } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { makeAttemptLayout } from './fixtures/attemptPolicy.ts';
+import { fixtureStart } from './fixtures/debugStarts.ts';
 import { levelSite } from './fixtures/levelSite.ts';
 import { FIXTURE_ABILITY, FIXTURE_WAND, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
 import { rifleAmmunition } from './rifleFixture.ts';
@@ -853,6 +863,37 @@ describe('input replay', () => {
     expect(decoded.inputs.actions.map(({ action, context, payload }) => ({ action, context, payload }))).toEqual(
       sent.map((payload) => ({ action: payload.kind, context: 'inventory', payload })),
     );
+  });
+
+  it('admits an unguided practice start for replay but refuses it for Continue', async () => {
+    const exitMark = 'fixture_exit';
+    const layout = makeAttemptLayout({
+      player: { position: [0, 0.5, 0], bearing: 0 },
+      practice: { exitMark },
+      beats: [{ id: exitMark, area: { x0: 0, z0: 0, x1: 1, z1: 1 } }],
+    });
+    const start = fixtureStart([], layout.id);
+    const built = buildRegistry([
+      ...baseSources,
+      { source: 'practice.json', data: { layouts: [layout], starts: [start] } },
+    ]);
+    expect(built.issues).toEqual([]);
+    const current = configFromUrl(
+      new URLSearchParams(),
+      { debug: true },
+      { ...startupContent(), registry: built.registry },
+      ragdollSweepViewer,
+    );
+    const snapshot = capture(createRuntime());
+    const recorder = new InputReplayRecorder(snapshot);
+    recorder.recordTick(replaySample);
+    const options = { ...formatWorldOptions, site: layout.id, startId: start.id };
+    const bytes = await encodeInputReplay(snapshot, recorder.copyInputs(), options, snapshot);
+    const { worldOptions } = await decodeInputReplay(bytes, {
+      contentLookup: (...query) => lookupSaveContent(built.registry, ...query),
+    });
+    expect(restoreConfig(worldOptions, current, {}, 'replay').startId).toBe(start.id);
+    expect(() => restoreConfig(worldOptions, current, {}, 'continue')).toThrow('Practice cannot bind a save');
   });
 
   it('validates the starting save worn occupant through the replay lookup adapter', async () => {

@@ -15,6 +15,17 @@ import { instrumentModelLoads, modelLoadAuditPlugin } from './model-load-audit.m
 const TEST_HOUSE_START = inlineStartMod('fixture.save-controller.test-house', {
   density: null,
   id: 'save_controller_test_house_start',
+  reentry: {
+    id: 'save_controller_successor',
+    kit: [{ id: 'opener', item: 'can_opener', destination: { kind: 'hand', role: 'dominant' } }],
+    wounds: [],
+    skills: {},
+    recipes: [],
+    abilities: [],
+    pools: [],
+    blockedSpawnRadiusMetres: 5,
+    spawnAttemptsPerFrame: 3,
+  },
   kit: [
     { condition: 0.7, count: 1, destination: { kind: 'worn' }, id: 'jeans', item: 'jeans' },
     { condition: 0.8, count: 1, destination: { kind: 'worn' }, id: 'sneakers', item: 'sneakers' },

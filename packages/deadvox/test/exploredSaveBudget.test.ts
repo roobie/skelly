@@ -90,7 +90,13 @@ const exploreSquare = (side: number) => {
 const encodeOptions = (source: WorldSetup) => ({
   generation: 1,
   version,
-  worldOptions: { blockSize: source.config.scale.blockSize, site: source.config.site, storeys: 1, density: null },
+  worldOptions: {
+    blockSize: source.config.scale.blockSize,
+    startId: source.config.startId,
+    site: source.config.site,
+    storeys: 1,
+    density: null,
+  },
 });
 
 // CPU time, not wall time: a loaded runner stretches the wall clock but not the work done.
