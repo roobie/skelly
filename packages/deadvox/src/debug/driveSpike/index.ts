@@ -545,7 +545,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     const drawn = trail.drawn(pose, spike.stepShare);
     hooks.vehicleMeshes.carry(
       car.id,
-      carryOf(car.parked, drawn, car.model, { poses: spike.wheelPoses(), steer: spike.driveInput.steer }),
+      carryOf(car.parked, drawn, car.model, { poses: spike.wheelPoses(), steer: spike.appliedSteer }),
     );
     if (!driving()) {
       return;

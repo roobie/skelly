@@ -904,6 +904,30 @@ describe('a raycast tracked build under full throttle', () => {
 });
 
 describe('the raycast model steers about one turn centre', () => {
+  it('holds the applied steering with the tyres through a skipped contact step and centres it on reset', () => {
+    const car = fixtureHatch(1200);
+    const spike = park({ car, contact: 'raycast' });
+    const front = car.model.wheels.findIndex(({ steered }) => steered);
+    const heading = () => spike.wheelPoses()[front]!.steer.sin;
+    spike.driveInput = { ...IDLE_INPUT, steer: 0.5 };
+    spike.step();
+    const turned = heading();
+    expect(turned).not.toBe(0);
+    spike.setSurface('heightfield');
+    spike.beforeStep = () => {
+      spike.driveInput = { ...IDLE_INPUT, steer: -1 };
+    };
+    spike.step();
+    expect(heading()).toBe(turned);
+    expect(spike.appliedSteer).toBe(0.5);
+    spike.step();
+    expect(heading() * turned).toBeLessThan(0);
+    expect(spike.appliedSteer).toBe(-1);
+    spike.moveCar(car.placement, LIFT_METRES, CONTACT_MODELS.raycast);
+    expect(spike.appliedSteer).toBe(0);
+    spike.dispose();
+  });
+
   it("turns each steered wheel to the heading the build's steering gives it, to the right for a right steer", () => {
     const unbraked: WheelBrake = { pedal: 0, handbrake: 0 };
     const car = fixtureCar({
