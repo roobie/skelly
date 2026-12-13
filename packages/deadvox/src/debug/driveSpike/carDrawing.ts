@@ -1,5 +1,4 @@
 import { beamPose, type SuspensionBeam } from '@skelly/engine/vehicles';
-import { poseAt, turnClock } from '@skelly/motion/motion';
 import type { VehicleCarry } from '@skelly/presentation/debug';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { CarModel, ParkedPlacement } from './carModel.ts';
@@ -11,18 +10,27 @@ const UP = new Vector3(0, 1, 0);
 const AXLE = new Vector3(1, 0, 0);
 const AXES = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)] as const;
 
-const steeringMatrix = ({ motion, turn }: CarModel['steeringWheels'][number], steer: number): Matrix4 => {
+const steeringMatrix = ({ turn }: CarModel['steeringWheels'][number], fromParked: Matrix4) => {
   const { from, to } = turn.axis;
+  const axis = new Vector3(...to).sub(new Vector3(...from)).normalize();
+  const fromColumn = fromParked.clone().multiply(new Matrix4().makeTranslation(...from));
+  const toColumn = fromColumn.clone().invert();
   // Right is clockwise from the seat. A column pointing back toward the driver needs a negative right-hand turn,
   // regardless of which lock the model visits first.
   const towardDriver = to[2] < from[2] || (to[2] === from[2] && to[1] > from[1]);
-  const rightLock = (towardDriver ? -1 : 1) * Math.abs(turn.lock);
-  const clock = turnClock(motion, rightLock * Math.max(-1, Math.min(1, steer)));
-  const {
-    rotation: [x, y, z],
-    shift,
-  } = poseAt(motion, clock);
-  return new Matrix4().set(...x, shift[0], ...y, shift[1], ...z, shift[2], 0, 0, 0, 1);
+  const rightRadians = ((towardDriver ? -1 : 1) * Math.abs(turn.lock) * Math.PI) / 180;
+  const matrix = new Matrix4();
+  let lastSteer = 0;
+  return {
+    matrix,
+    turnTo(steer: number): void {
+      if (steer !== lastSteer) {
+        const angle = rightRadians * Math.max(-1, Math.min(1, steer));
+        matrix.makeRotationAxis(axis, angle).premultiply(fromColumn).multiply(toColumn);
+        lastSteer = steer;
+      }
+    },
+  };
 };
 
 const parkedMatrix = ({ position, yaw }: ParkedPlacement): Matrix4 =>
@@ -30,12 +38,21 @@ const parkedMatrix = ({ position, yaw }: ParkedPlacement): Matrix4 =>
 
 /** A wheel turned about its axle and steered about up, both through the axle, then lifted by its suspension. */
 const wheelMatrix = (
-  axle: readonly number[],
-  { steer: { sin, cos }, spinRadians, suspensionMetres }: WheelPose,
-): Matrix4 => {
-  const centre = new Vector3(axle[0], axle[1], axle[2]);
+  { axle, sprung }: CarModel['wheels'][number],
+  pose: WheelPose | undefined,
+): Matrix4 | undefined => {
+  if (!pose) {
+    return undefined;
+  }
+  const {
+    steer: { sin, cos },
+    spinRadians,
+    suspensionMetres,
+  } = pose;
+  const centre = new Vector3(...axle);
+  // A wheel fixed to the hull turns where it is, however far the model's spring under it has moved.
   return new Matrix4()
-    .makeTranslation(centre.x, centre.y + suspensionMetres, centre.z)
+    .makeTranslation(centre.x, centre.y + (sprung ? suspensionMetres : 0), centre.z)
     .multiply(new Matrix4().set(cos, 0, sin, 0, 0, 1, 0, 0, -sin, 0, cos, 0, 0, 0, 0, 1))
     .multiply(new Matrix4().makeRotationAxis(AXLE, spinRadians))
     .multiply(new Matrix4().makeTranslation(-centre.x, -centre.y, -centre.z));
@@ -73,38 +90,47 @@ const beamsByPart = (beams: readonly SuspensionBeam[]): ReadonlyMap<string, Susp
  * How to draw the parked build at the car's physics pose: the build is drawn where it is parked, so the carry undoes
  * the parked placement and applies the drawn one. Each wheel the contact model posed turns in the vehicle frame, and
  * each suspension part, with what rides on it, follows its wheels; both are carried into the parked frame their meshes
- * are drawn in.
+ * are drawn in. Each taken car reuses its carry, so a frame only owns it until the next draw.
  */
 export const carryOf = (
   parked: ParkedPlacement,
-  drawn: Placement,
   { wheels, beams, steeringWheels }: Pick<CarModel, 'wheels' | 'beams' | 'steeringWheels'>,
-  { poses, steer }: { poses: readonly WheelPose[]; steer: number },
-): VehicleCarry => {
+) => {
   const fromParked = parkedMatrix(parked);
   const toParked = fromParked.clone().invert();
   const parts = new Map<string, Matrix4>();
-  const carried = (local: Matrix4): Matrix4 => fromParked.clone().multiply(local).multiply(toParked);
-  for (const wheel of steeringWheels) {
-    parts.set(wheel.fittingId, carried(steeringMatrix(wheel, steer)));
-  }
-  wheels.forEach(({ fittingId, axle, sprung }, index) => {
-    const pose = poses[index];
-    if (pose && fittingId !== undefined) {
-      // A wheel fixed to the hull turns where it is, however far the model's spring under it has moved.
-      parts.set(fittingId, carried(wheelMatrix(axle, sprung ? pose : { ...pose, suspensionMetres: 0 })));
-    }
-  });
-  for (const [fittingId, partBeams] of beamsByPart(beams)) {
-    const local = beamMatrix(partBeams, poses);
+  const carry = { body: new Matrix4(), parts };
+  const carried = (id: string, local: Matrix4 | undefined): void => {
     if (local) {
-      for (const id of [fittingId, ...partBeams[0]!.riders]) {
-        parts.set(id, carried(local));
+      const matrix = parts.get(id) ?? new Matrix4();
+      parts.set(id, matrix.multiplyMatrices(fromParked, local).multiply(toParked));
+    } else {
+      parts.delete(id);
+    }
+  };
+  const columns = steeringWheels.map((wheel) => {
+    const column = steeringMatrix(wheel, fromParked);
+    parts.set(wheel.fittingId, column.matrix);
+    return column;
+  });
+  const suspension = Array.from(beamsByPart(beams), ([id, group]) => ({ ids: [id, ...group[0]!.riders], group }));
+  return (drawn: Placement, poses: readonly WheelPose[], steer: number): VehicleCarry => {
+    carry.body.compose(drawn.position, drawn.rotation, UNIT).multiply(toParked);
+    for (const column of columns) {
+      column.turnTo(steer);
+    }
+    for (let index = 0; index < wheels.length; index++) {
+      const wheel = wheels[index]!;
+      if (wheel.fittingId !== undefined) {
+        carried(wheel.fittingId, wheelMatrix(wheel, poses[index]));
       }
     }
-  }
-  return {
-    body: new Matrix4().compose(drawn.position, drawn.rotation, UNIT).multiply(toParked),
-    parts,
+    for (const { ids, group } of suspension) {
+      const local = beamMatrix(group, poses);
+      for (const id of ids) {
+        carried(id, local);
+      }
+    }
+    return carry;
   };
 };

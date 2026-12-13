@@ -104,9 +104,7 @@ const resting = (placed: readonly PlacedFitting[], capability: PlacedFitting['ca
 export const steeringWheelsOf = (placed: readonly Pick<PlacedFitting, 'id' | 'capabilities' | 'motion'>[]) =>
   placed.flatMap(({ id, capabilities, motion }) => {
     const turn = motion?.stages[0];
-    return capabilities.includes('steering_control') && motion && turn?.kind === 'turn'
-      ? [{ fittingId: id, motion, turn }]
-      : [];
+    return capabilities.includes('steering_control') && turn?.kind === 'turn' ? [{ fittingId: id, turn }] : [];
   });
 
 const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
