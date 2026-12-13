@@ -309,7 +309,7 @@ if (bench === 'report') {
       const decoded = await decodeInputReplay(pendingReplay, {
         contentLookup: (...query) => contentLookup(content.registry, ...query),
       });
-      const engine = buildEngine(restoreConfig(decoded.worldOptions, config, hash));
+      const engine = buildEngine(restoreConfig(decoded.worldOptions, config, hash, 'replay'));
       clearPendingInputReplay(replayStash);
       loadTiming.mark('world load start');
       publishPlayTest(
@@ -408,7 +408,7 @@ if (bench === 'report') {
       const continueWorld = async () => {
         let resumed: typeof config;
         try {
-          resumed = restoreConfig(resume, config, hash);
+          resumed = restoreConfig(resume, config, hash, 'continue');
         } catch (error) {
           if (!saveController.refuseRestore(error)) {
             throw error;

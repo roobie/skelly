@@ -11,7 +11,14 @@ import { resolveWeatheringUrl, type WeatheringTuning } from '../core/weatheringU
 import type { VoicePitchOverrides } from './actorAudio.ts';
 import type { StartupContent } from './bundledContent.ts';
 import { sweepFromUrl } from './ragdollConfig.ts';
-import { requireStart, runStartId, type StartRefusal, selectStart, startRefusal } from './startSelection.ts';
+import {
+  isPracticeStart,
+  requireStart,
+  runStartId,
+  type StartRefusal,
+  selectStart,
+  startRefusal,
+} from './startSelection.ts';
 
 export interface GameConfig {
   content: StartupContent;
@@ -251,10 +258,14 @@ export const restoreConfig = (
   identity: SaveWorldIdentity,
   { content, radiusM, debug, actors }: GameConfig,
   hash: DeveloperState,
+  intent: 'continue' | 'replay',
 ): GameConfig => {
   const selectedStart = requireStart(content, identity.startId, debug);
   if (selectedStart.site !== identity.site) {
     throw new Error(`Start "${identity.startId}" does not start on site "${identity.site}"`);
+  }
+  if (intent === 'continue' && isPracticeStart(content.registry, selectedStart.id)) {
+    throw new Error('Practice cannot bind a save or restore a world');
   }
   const { seed, blockSize, storeys, density, clock } = identity;
   const config = configForStart({ seed, blockSize, radiusM, content, selectedStart });

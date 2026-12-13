@@ -92,7 +92,7 @@ describe('selected start on a composed scenario', () => {
 
   it('restores the saved placement even when the current start selects the same site', async () => {
     const identity = await saved();
-    const resumed = restoreConfig(identity, current, {});
+    const resumed = restoreConfig(identity, current, {}, 'continue');
     const { plan } = buildRunSite(resumed, registry) as ScenarioCitySite;
     const { plan: expected } = buildRunSite({ ...resumed, startId: far.id }, registry) as ScenarioCitySite;
     expect(plan.spawn).toEqual(expected.spawn);
@@ -104,7 +104,7 @@ describe('selected start on a composed scenario', () => {
     { startId: debug.id, site: profile.id, reason: 'No admitted playable start' },
   ])('refuses an ineligible saved start before building $site', async ({ startId, site, reason }) => {
     const identity = await saved();
-    expect(() => restoreConfig({ ...identity, startId, site }, current, {})).toThrow(reason);
+    expect(() => restoreConfig({ ...identity, startId, site }, current, {}, 'continue')).toThrow(reason);
   });
 
   it('refuses an absent start and a start that names another site', () => {
