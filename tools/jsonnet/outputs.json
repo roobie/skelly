@@ -2157,6 +2157,38 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.voice-size/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.crossing-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.crossing-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.crossing-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.crossing-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.lake-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.lake-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.lake-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.lake-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.loaded-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.loaded-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.loaded-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.loaded-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.pursuit-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.pursuit-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.pursuit-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.pursuit-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.water/layouts-water.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.water/layouts-water.json"
     },

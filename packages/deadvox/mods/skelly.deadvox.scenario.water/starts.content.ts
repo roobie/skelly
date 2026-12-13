@@ -1,10 +1,4 @@
-import {
-  day,
-  fixture,
-  fixtureBase,
-  notSiteDefault,
-  testStartsFromLayouts,
-} from '../../../../tools/content/lib/start-kit.ts';
+import { testStartsFromLayouts } from '../../../../tools/content/lib/start-kit.ts';
 import site from './layouts-water.json' with { type: 'json' };
 
 const crossing = {
@@ -30,32 +24,12 @@ const crossing = {
 const pursuit = {
   ...crossing,
   id: 'water_pursuit',
-  actors: [{ type: 'shambler', position: [32, 21.5, 21.5] }],
+  // Spawned actors face east; the player faces west, across the water, already in sight.
+  player: { position: [42.5, 21.5, 32], bearing: 270 },
+  actors: [{ type: 'shambler', position: [21.5, 21.5, 32] }],
 };
-const noon = { startTimeGameTimeOfDay: day.noonGameTimeOfDay };
 
 export default {
   layouts: [crossing, pursuit],
-  starts: [
-    ...testStartsFromLayouts(site.layouts),
-    fixture({ id: crossing.id, site: crossing.id, ...noon }),
-    fixture({ id: pursuit.id, site: pursuit.id, ...noon }),
-    notSiteDefault(
-      fixture({
-        id: 'water_loaded',
-        site: crossing.id,
-        ...noon,
-        kit: [
-          ...fixtureBase.kit,
-          { id: 'ballast', item: 'hiking_backpack', destination: { kind: 'worn' } },
-          {
-            id: 'scrap',
-            item: 'scrap_metal',
-            count: 100,
-            destination: { kind: 'pocket', parent: 'ballast', pocket: 0 },
-          },
-        ],
-      }),
-    ),
-  ],
+  starts: testStartsFromLayouts(site.layouts),
 };

@@ -12,9 +12,11 @@ import type { Rect } from '@skelly/engine/internal/core/site.ts';
 import { layoutGround, layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
 import { parkedOutline } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { deepWater, waterAtFeet, waterMotion } from '@skelly/engine/internal/core/water.ts';
+import { createSession, IDLE, PHYSICS_RATE } from '@skelly/engine/session';
 import { createPlayerBody, physicsFor } from '@skelly/engine/sim';
-import { makeScale, World } from '@skelly/engine/world';
+import { CHUNK, makeScale, World } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
+import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { terrainFor } from './fixtures/terrain.ts';
 import { sweepGroup } from './sweeps.ts';
@@ -200,6 +202,58 @@ sweepGroup('Holdout relief', () => {
         return hasCrossing(layout, crossingProbe(registry, seed, layout));
       }),
     ).toBe(true);
+  });
+
+  it('starts the pursuit look with a stationary player in sight and the shambler walking into water', () => {
+    const { registry } = startupContent();
+    const layout = registry.layouts.get('water_pursuit')!;
+    const scale = makeScale(0.5);
+    const site = new AuthoredSite(1, registry, scale, layout);
+    const terrain = terrainFor(site, registry, scale, 1);
+    const world = new World();
+    const solid = (x: number, y: number, z: number) => registry.blocks[world.getBlock(x, y, z)]!.solid;
+    const session = createSession({
+      registry,
+      actorFigureFiles: stackActorFigureFiles(registry),
+      world,
+      scale,
+      seed: 1,
+      start: 43_200,
+      spawn: site.spawn.pos.map((coord) => coord / scale.blockSize) as [number, number, number],
+      isSolid: solid,
+      isOpaque: solid,
+      ready: () => true,
+      controls: {
+        active: () => true,
+        intent: () => IDLE,
+        yaw: () => site.spawn.yaw,
+        pitch: () => 0,
+        walking: () => false,
+        descending: () => false,
+      },
+      audio: { play: () => undefined },
+      notice: () => undefined,
+      onRead: () => undefined,
+    });
+    const size = CHUNK * scale.blockSize;
+    for (let cx = Math.floor(layout.bounds.x0 / size); cx < layout.bounds.x1 / size; cx++) {
+      for (let cz = Math.floor(layout.bounds.z0 / size); cz < layout.bounds.z1 / size; cz++) {
+        for (const chunk of terrain.generateColumn(cx, cz)) {
+          world.addChunk(chunk);
+        }
+        session.onColumn(cx, cz, site);
+      }
+    }
+    const [, actor] = [...session.actors.store.entries()][0]!;
+    for (let frame = 0; frame < PHYSICS_RATE; frame++) {
+      session.frame(1 / PHYSICS_RATE);
+    }
+    expect(actor.agent?.mode).toBe('chase');
+    const wet = () => waterAtFeet(actor.body, (x, y, z) => Boolean(registry.blocks[world.getBlock(x, y, z)]!.liquid));
+    for (let frame = 0; frame < 15 * PHYSICS_RATE && !wet(); frame++) {
+      session.frame(1 / PHYSICS_RATE);
+    }
+    expect(wet()).toBeDefined();
   });
 
   it('gives the debug approach a submerged crossing and a walkable dry detour', () => {
