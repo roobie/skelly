@@ -615,7 +615,7 @@ export const ComposedSiteSchema = strictObject({
   relief: optional(ReliefSchema),
   start: strictObject({
     ask: Id,
-    /** Where the player starts: at the start ask's door, or on the relief's crest nearest its water, looking at it. */
+    child: optional(Id),
     stand: optional(picklist(['door', 'overlook']), 'door'),
   }),
   placement: strictObject({

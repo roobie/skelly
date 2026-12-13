@@ -31,6 +31,14 @@ export const templateBodySpace = (registry: Registry, template: CompiledTemplate
   const space = new TemplateSpace(registry, template);
   return { standing: (position: Vec3) => space.standing(position), clear: (position: Vec3) => space.clear(position) };
 };
+export const clearStartEntrance = (registry: Registry, template: CompiledTemplate): boolean => {
+  const entrance = template.access?.entrance;
+  if (!(entrance && new TemplateSpace(registry, { ...template, pieces: [] }).standing(entrance))) {
+    return false;
+  }
+  const space = new TemplateSpace(registry, template);
+  return [...bodyCells(entrance)].every(([x, y, z]) => !space.occupied(x, y, z, false));
+};
 const key = (pos: Vec3): string => pos.join(',');
 const FLOOD_STEPS: readonly (readonly [number, number])[] = [
   [0.5, 0],

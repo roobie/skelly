@@ -201,6 +201,7 @@ import { type SolidBricks, worldBricks } from '../core/solidBricks.ts';
 import type { SoundId } from '../core/soundEvents.ts';
 import { type SoundEmission, type SoundEmissionMeta, SoundPicker } from '../core/soundPicker.ts';
 import { applyPersonalStartState, applyStartState } from '../core/startState.ts';
+import { type Placement, placedPieces } from '../core/templates.ts';
 import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
 import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
 import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
@@ -577,6 +578,7 @@ export interface ResolvedFirearmTrajectory extends FirearmTrajectory {
 export interface SessionOptions {
   startState?: {
     def: StartDef;
+    compoundChild?: (ask: string, child: string) => Placement | undefined;
     debugStartKit?: boolean;
     loseSupport?: (cell: Vec3) => void;
   };
@@ -4414,7 +4416,19 @@ export const createSession = (options: SessionOptions) => {
       body: sim.body,
       damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
       igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
-      switchOn: (furniture, at) => {
+      switchOn: (row) => {
+        const { furniture } = row;
+        let at: Vec3;
+        if ('at' in row) {
+          ({ at } = row);
+        } else {
+          const child = options.startState?.compoundChild?.(row.ask, row.child);
+          const matches = child && placedPieces(child).filter((piece) => piece.furniture === furniture);
+          if (matches?.length !== 1) {
+            return `expected one "${furniture}" in ${row.ask}/${row.child}`;
+          }
+          at = matches[0]!.pos;
+        }
         const control = power?.placedControl({ type: furniture, pos: at });
         if (power && control) {
           throwSwitch(power, control, true);
