@@ -1,4 +1,3 @@
-import type { AcidDisk } from './acidPuddle.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { Rng } from './random.ts';
@@ -7,8 +6,10 @@ import type { SimulationWorld } from './simulationTerrain.ts';
 import { type PlacedPiece, type Placement, placedBlockAt, placedPieces } from './templates.ts';
 import { NOT_LOADED } from './terrainRead.ts';
 
-export interface SiteSpill extends SpillDef, AcidDisk {
+export interface SiteSpill extends SpillDef {
   id: string;
+  pos: Vec3;
+  persistent: true;
   floor: { cell: Vec3; original: number | undefined }[];
 }
 

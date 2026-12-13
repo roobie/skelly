@@ -9,11 +9,15 @@ import { simRate, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { decodeSave, encodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { BODY_REGIONS, type BodyRegion } from '@skelly/engine/sim';
-import { makeScale, type Vec3, World } from '@skelly/engine/world';
+import { CHUNK, makeScale, type Vec3, World } from '@skelly/engine/world';
+import { AcidEffects } from '@skelly/presentation/internal/render/acidEffects.ts';
+import { ChunkMeshes } from '@skelly/presentation/render';
+import { Mesh, RingGeometry } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles, withFixtureFigures } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
+import { WORLD_GRAVITY } from './playerFixture.ts';
 
 const base = startupContent().registry;
 const template = base.actors.get('acid_zombie')!;
@@ -85,6 +89,7 @@ const poolAt = (x: number, z: number) =>
       damagePerSimSecond: 2,
       radiusMetres: 0.8,
       color: '#80ff10',
+      rimColor: '#112233',
       cause: 'fixture spill',
     },
     scale.blockSize,
@@ -441,6 +446,53 @@ describe('site spill', () => {
     restored.frames(Math.ceil(restored.session.sim.body.tuning.linger.acid!.simSeconds * 60) + 1);
     expect(restored.session.actors.acidDisks).toHaveLength(0);
     expect(contacts(restored)).toHaveLength(0);
+  });
+
+  it('draws a published pool only while its full footprint is revealed', () => {
+    const spill = poolAt(CHUNK - 3, 3);
+    const h = runtime(undefined, 71, false, { spill });
+    const terrain = new ChunkMeshes(scale.blockSize, base);
+    const effects = new AcidEffects(scale.blockSize, WORLD_GRAVITY, 1, terrain);
+    try {
+      for (const complete of [false, true, false]) {
+        terrain.setRevealedColumns(new Set(complete ? ['0,0', '1,0'] : ['0,0']));
+        expect(terrain.isRevealed(spill.pos[0], spill.pos[2])).toBe(true);
+        const disks = h.session.actors.acidDisks;
+        expect(disks).toHaveLength(1);
+        effects.sync([], disks, base.actors, 0);
+        let drawn = false;
+        effects.group.traverseVisible((object) => {
+          if (object instanceof Mesh) {
+            drawn = true;
+          }
+        });
+        expect(drawn).toBe(complete);
+      }
+    } finally {
+      effects.dispose();
+      terrain.dispose();
+    }
+  });
+
+  it('draws each spill with its own authored warning rim', () => {
+    const terrain = new ChunkMeshes(scale.blockSize, base);
+    const effects = new AcidEffects(scale.blockSize, WORLD_GRAVITY, 1, terrain);
+    const first = poolAt(2, 3);
+    const second = { ...poolAt(10, 3), rimColor: '#f0be22' };
+    try {
+      const disks = runtime(undefined, 71, false, { spill: first }).session.actors.acidDisks;
+      effects.sync([], [...disks, second], base.actors, 0);
+      const colors: string[] = [];
+      effects.group.traverseVisible((object) => {
+        if (object instanceof Mesh && object.geometry instanceof RingGeometry) {
+          colors.push(`#${object.material.color.getHexString()}`);
+        }
+      });
+      expect(colors).toEqual([first.rimColor, second.rimColor]);
+    } finally {
+      effects.dispose();
+      terrain.dispose();
+    }
   });
 
   it('suspends permanent burns when an adjacent column unloads and resumes on return', () => {

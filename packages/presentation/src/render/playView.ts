@@ -429,7 +429,7 @@ export const createPlayView = (
   const impactEffects = new ImpactEffects(s, targetCell);
   const blastFlashes = new BlastFlashes();
   const leverProps = new LeverProps(s, gravityMetresPerSimSecondSquared, physicalSolid);
-  const acidEffects = new AcidEffects(s, gravityMetresPerSimSecondSquared, config.seed);
+  const acidEffects = new AcidEffects(s, gravityMetresPerSimSecondSquared, config.seed, meshes);
   const castShots = new CastShots(s, (shot) => registry.abilities.get(shot.abilityId)!.projectile);
   const lightTuning = claimed(registry.senses, 'player')!.light;
   const flashlight = new Flashlight(

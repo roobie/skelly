@@ -304,6 +304,7 @@ describe('support cascade', () => {
           damagePerSimSecond: 2,
           radiusMetres: scale.blockSize / 2,
           color: '#80ff10',
+          rimColor: '#112233',
           cause: 'fixture spill',
         },
         scale.blockSize,

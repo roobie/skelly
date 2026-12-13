@@ -1066,7 +1066,8 @@ describe('MobActorMeshes', () => {
 
   it('drips from the acid mouth and bursts the sac at death without changing the zombie', () => {
     const acid = registry.actors.get('acid_zombie')!;
-    const effects = new AcidEffects(0.5, WORLD_GRAVITY, 1);
+    const terrain = new ChunkMeshes(0.5, registry);
+    const effects = new AcidEffects(0.5, WORLD_GRAVITY, 1, terrain);
     const bursts: Vec3[] = [];
     const renderer = new MobActorMeshes(0.5, 2, {
       actors: registry.actors,
@@ -1117,6 +1118,7 @@ describe('MobActorMeshes', () => {
     } finally {
       renderer.dispose();
       effects.dispose();
+      terrain.dispose();
     }
   });
 

@@ -34,6 +34,7 @@ export interface FurnitureThing {
     damagePerSimSecond: number;
     damageKind: string;
     color: string;
+    rimColor: string;
     cause: string;
   };
 }

@@ -9,12 +9,14 @@ export interface AcidPuddleState {
   damagePerSimSecond: number;
 }
 
-export interface AcidDisk {
+export type AcidDisk = {
   pos: Vec3;
   radiusMetres: number;
   color: string;
-  persistent: boolean;
-}
+} & (
+  | { persistent: false }
+  | { persistent: true; rimColor: string; floor: readonly { readonly cell: Readonly<Vec3> }[] }
+);
 
 export const feetInAcidPuddle = (body: Body, puddle: { pos: Vec3 }, radius: number): boolean =>
   body.onGround &&

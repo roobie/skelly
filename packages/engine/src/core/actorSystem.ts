@@ -719,7 +719,7 @@ export class ActorSystem {
   }
 
   get acidDisks(): AcidDisk[] {
-    const disks = this.puddles.map(({ state, type }) => ({
+    const disks: AcidDisk[] = this.puddles.map(({ state, type }) => ({
       pos: state.pos,
       radiusMetres: type.acidSpit!.puddle.radiusMetres,
       color: type.acidSpit!.presentation.color,
@@ -727,12 +727,7 @@ export class ActorSystem {
     }));
     for (const spill of this.options.siteSpills ?? []) {
       if (this.options.spillSupported?.(spill)) {
-        disks.push({
-          pos: spill.pos,
-          radiusMetres: spill.radiusMetres,
-          color: spill.color,
-          persistent: spill.persistent,
-        });
+        disks.push(spill);
       }
     }
     return disks;
@@ -2235,10 +2230,9 @@ export class ActorSystem {
 
   private acidContact(
     player: PlayerSense,
-    puddle: Pick<
-      SiteSpill,
-      'id' | 'pos' | 'cause' | 'damageKind' | 'radiusMetres' | 'damagePerSimSecond' | 'persistent'
-    >,
+    puddle: Pick<SiteSpill, 'id' | 'pos' | 'cause' | 'damageKind' | 'radiusMetres' | 'damagePerSimSecond'> & {
+      persistent: boolean;
+    },
     dt: number,
   ): void {
     const radius = puddle.radiusMetres / this.options.blockSize;

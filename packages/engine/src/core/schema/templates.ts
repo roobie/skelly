@@ -102,6 +102,7 @@ const SpillSchema = strictObject({
   damagePerSimSecond: Positive,
   damageKind: Id,
   color: Color,
+  rimColor: Color,
   cause: pipe(string(), nonEmpty()),
 });
 export type SpillDef = InferOutput<typeof SpillSchema>;
