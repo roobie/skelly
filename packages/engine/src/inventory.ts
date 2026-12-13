@@ -168,6 +168,7 @@ export { FLAT_FLOOR, PILE_BUNDLE_WIDTH, type PileFloor, pileBundleBase } from '.
 export type { Readable, ReadRequest } from './core/readable.ts';
 export { recipeSkillLevel, recipeSkillRequirements } from './core/recipeSkills.ts';
 export { type PileScatterPlacement, pileScatterPlacements, SPENT_CASE_SCATTER_CAP } from './core/scatterPile.ts';
+export { sharpGroundAt } from './core/sharpGround.ts';
 export { playerWearHooks, wearMeleeWeaponOnHit } from './core/wear.ts';
 export { wornOccupancyIssue, wornSlotOf } from './core/wornState.ts';
 export {
