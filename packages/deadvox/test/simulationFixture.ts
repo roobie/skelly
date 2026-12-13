@@ -87,7 +87,7 @@ export const BODY_TUNING_FIXTURE: BodyTuningDef = {
     damage: 5,
     kind: 'cut',
     cause: 'fixture shards',
-    crunch: 'fixture_landing',
+    crunch: 'fixture_crunch',
   },
   exposureRefusal: 'Fixture exposure',
   linger: { acid: { simSeconds: simSeconds(3) } },

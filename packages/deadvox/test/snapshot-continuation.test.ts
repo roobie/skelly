@@ -424,6 +424,7 @@ describe('fixture save/load continuation', () => {
     expect(Object.keys(snapshot.character.playerAudio).sort()).toEqual([
       'airbornePeakY',
       'footstepClock',
+      'glassPulses',
       'rustleClock',
       'soundPicker',
       'vocalNoise',
