@@ -15,7 +15,7 @@ import { observeFailures } from './failure-diagnostics.mjs';
 import { inlineStartMod } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 import { auditModelLoads } from './model-load-audit.mjs';
-import { saveControllerServer } from './save-controller-fixture.mjs';
+import { reopenDeath, saveControllerServer } from './save-controller-fixture.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 import { installWorldMeshControl } from './world-mesh-fixture.mjs';
 
@@ -182,19 +182,7 @@ try {
       assert.equal(await page.evaluate(() => skellySaveTest.saveState().failure), '');
       await page.reload();
       await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
-      assert.deepEqual(
-        await page.evaluate(() => {
-          const snapshot = skellySaveTest.controller.restored;
-          return {
-            world: snapshot?.world.id,
-            character: snapshot?.character.id,
-            dead: snapshot?.character.simulation.dead !== undefined,
-          };
-        }),
-        { ...successor, dead: true },
-        'title validation reads the successor death checkpoint, not its alive save or the first death',
-      );
-      assert.equal(await page.locator('#continue').isEnabled(), true);
+      await reopenDeath(page, successor);
     } finally {
       await context.close();
     }
