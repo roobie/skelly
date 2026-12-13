@@ -1117,6 +1117,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.stairs/templates-stairs.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.steering-wheel-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.steering-wheel-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.steering-wheel-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.steering-wheel-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.action-menu/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.action-menu/pack/manifest.json"
     },

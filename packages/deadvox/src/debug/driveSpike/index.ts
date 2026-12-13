@@ -73,6 +73,7 @@ interface TakenCar {
   readonly name: string;
   readonly parked: ParkedPlacement;
   readonly model: CarModel;
+  readonly carry: ReturnType<typeof carryOf>;
   /** What its parts sound like; empty for a build whose parts carry no voice data. */
   readonly voices: VehicleVoices;
   /** The driver's eye and where the driver's hips rest, in the vehicle frame. */
@@ -258,12 +259,14 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       carryBuild(taken.id, undefined);
     }
     const model = carModelOf(registry, vehicle);
+    const parked = parkedPlacementOf(vehicle, blockSize);
     taken = {
       id,
       key: vehicle.placementKey,
       name: vehicleName(registry, vehicle),
-      parked: parkedPlacementOf(vehicle, blockSize),
+      parked,
       model,
+      carry: carryOf(parked, model),
       voices: voicesOfCar(registry, vehicle, model),
       eye: driverEyeOf(driverSeat.hips),
       hips: driverSeat.hips,
@@ -543,7 +546,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     const drawn = trail.drawn(pose, spike.stepShare);
-    hooks.vehicleMeshes.carry(car.id, carryOf(car.parked, drawn, car.model, spike.wheelPoses()));
+    hooks.vehicleMeshes.carry(car.id, car.carry(drawn, spike.wheelPoses(), spike.appliedSteer));
     if (!driving()) {
       return;
     }
@@ -598,7 +601,11 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       putDown(world, car, car.parked, LIFT_METRES);
       const mode = DRIVE_CAMERA_MODES.find((known) => known === viewName);
-      if (mode) {
+      const [wheel] = car.model.steeringWheels;
+      if (viewName === 'wheel' && wheel) {
+        camera.showWheel(car.eye, wheel.turn.axis);
+        wireframe.shown = false;
+      } else if (mode) {
         camera.show(mode);
       }
       const exit = label(EXIT_ACTION);

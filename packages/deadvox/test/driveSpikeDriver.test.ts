@@ -1,8 +1,9 @@
 import { REVERSE_GEAR, suspensionOf } from '@skelly/engine/vehicles';
+import { TURN_STOPS } from '@skelly/motion/motion';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { carryOf } from '../src/debug/driveSpike/carDrawing.ts';
-import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
+import { type CarModel, steeringWheelsOf } from '../src/debug/driveSpike/carModel.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
 import { DriveControls, type DriveKeys } from '../src/debug/driveSpike/driveControls.ts';
 import { type DriveInput, STRAIGHT_AHEAD } from '../src/debug/driveSpike/driveInput.ts';
@@ -300,7 +301,7 @@ describe('car drawing', () => {
       sprung: true,
     },
   ];
-  const car = { wheels, beams: [] };
+  const car = { wheels, beams: [], steeringWheels: [] };
   const parked = { position: [20, 4, 7] as const, yaw: 1.1 };
   const drawn: Placement = { position: new Vector3(25, 6, 3), rotation: turned(-0.4, 0.2, 0.1) };
   const parkedPoint = (local: Vector3): Vector3 =>
@@ -311,37 +312,65 @@ describe('car drawing', () => {
   const drawnPoint = (local: Vector3): Vector3 => local.clone().applyQuaternion(drawn.rotation).add(drawn.position);
 
   it('carries any point of the parked build to the same point of the car at its drawn pose', () => {
-    const { body } = carryOf(parked, drawn, car, []);
+    const { body } = carryOf(parked, car)(drawn, [], 0);
     const local = new Vector3(-0.7, 1.3, 2.1);
 
     expect(parkedPoint(local).applyMatrix4(body).distanceTo(drawnPoint(local))).toBeCloseTo(0, CLOSE);
   });
 
   it('leaves a wheel at rest unmoved and keeps a turned wheel’s axle where its suspension puts it', () => {
-    const rest = carryOf(parked, drawn, car, [
-      { steer: STRAIGHT_AHEAD, spinRadians: 0, suspensionMetres: 0, inContact: true },
-    ]);
+    const carry = carryOf(parked, car);
+    const rest = carry(drawn, [{ steer: STRAIGHT_AHEAD, spinRadians: 0, suspensionMetres: 0, inContact: true }], 0);
+    const unmoved = rest.parts.get('wheel')!.elements.map((value, index) => value - new Matrix4().elements[index]!);
     const lift = 0.05;
-    const turnedWheel = carryOf(parked, drawn, car, [
-      { steer: sinCosOf(0.4), spinRadians: 2, suspensionMetres: lift, inContact: true },
-    ]);
+    const turnedWheel = carry(
+      drawn,
+      [{ steer: sinCosOf(0.4), spinRadians: 2, suspensionMetres: lift, inContact: true }],
+      -1,
+    );
     const axle = new Vector3(...wheels[0]!.axle);
     const lifted = axle.clone().add(new Vector3(0, lift, 0));
 
-    const unmoved = rest.parts.get('wheel')!.elements.map((value, index) => value - new Matrix4().elements[index]!);
     const turnedAxle = parkedPoint(axle).applyMatrix4(turnedWheel.parts.get('wheel')!);
 
     expect(Math.max(...unmoved.map(Math.abs))).toBeCloseTo(0, CLOSE);
     expect(turnedAxle.distanceTo(parkedPoint(lifted))).toBeCloseTo(0, CLOSE);
   });
 
+  it('turns only a movable steering control about its column, clockwise for right up to its own lock', () => {
+    const axis = { from: [1, 2, 3], to: [1, 3, 2] } as const;
+    const motion = { stages: [{ kind: 'turn', axis, lock: 90, share: 1 }], stops: TURN_STOPS } as const;
+    const fixed = { id: 'fixed', capabilities: ['steering_control'] } as const;
+    const flap = { id: 'flap', capabilities: [], motion } as const;
+    const steeringWheels = steeringWheelsOf([fixed, flap, { ...fixed, id: 'helm', motion }]);
+    const hub = new Vector3(...axis.from);
+    const top = hub.clone().add(new Vector3(0, 1, 1).normalize());
+    const carry = carryOf(parked, { ...car, steeringWheels });
+    const move = carry(drawn, [], 0).parts.get('helm')!;
+    for (const steer of [-1, -0.5, 0, 0.5, 1]) {
+      const { parts } = carry(drawn, [], steer);
+      expect(parts.get('helm')).toBe(move);
+      expect(parkedPoint(hub).applyMatrix4(move).distanceTo(parkedPoint(hub))).toBeCloseTo(0, CLOSE);
+      const angle = (steer * Math.PI) / 2;
+      const rim = hub.clone().lerp(top, Math.cos(angle));
+      rim.x -= Math.sin(angle);
+      expect(parkedPoint(top).applyMatrix4(move).distanceTo(parkedPoint(rim))).toBeCloseTo(0, CLOSE);
+    }
+    const without = { ...car, steeringWheels: steeringWheelsOf([fixed, flap]) };
+    expect(carryOf(parked, without)(drawn, [], 1)).toEqual(carryOf(parked, car)(drawn, [], 0));
+  });
+
   it('poses no wheel the contact model left out', () => {
-    expect(carryOf(parked, drawn, car, []).parts.size).toBe(0);
+    const carry = carryOf(parked, car);
+    const posed = carry(drawn, [{ steer: STRAIGHT_AHEAD, spinRadians: 1, suspensionMetres: 0, inContact: true }], 0);
+    expect(posed.parts.has('wheel')).toBe(true);
+    expect(carry(drawn, [], 0).parts.size).toBe(0);
   });
 
   it('draws a solid axle, and what rides on it, through both its wheels’ hubs', () => {
     const across = (x: number, fittingId: string) => ({ ...wheels[0]!, fittingId, axle: [x, 0.3, 1.2] as const });
     const axleCar = {
+      steeringWheels: [],
       wheels: [across(0.8, 'far'), across(-0.8, 'near')],
       beams: suspensionOf(
         [
@@ -354,12 +383,13 @@ describe('car drawing', () => {
       ).beams,
     };
     const lifts = [0.12, -0.04];
-    const { parts } = carryOf(
-      parked,
-      drawn,
-      axleCar,
-      lifts.map((suspensionMetres) => ({ steer: STRAIGHT_AHEAD, spinRadians: 0, suspensionMetres, inContact: true })),
-    );
+    const poses = lifts.map((suspensionMetres) => ({
+      steer: STRAIGHT_AHEAD,
+      spinRadians: 0,
+      suspensionMetres,
+      inContact: true,
+    }));
+    const { parts } = carryOf(parked, axleCar)(drawn, poses, 0);
     const hub = (index: number) => new Vector3(...axleCar.wheels[index]!.axle);
     const drawnHub = (index: number) => parkedPoint(hub(index).add(new Vector3(0, lifts[index]!, 0)));
     const carriedHub = (id: string, index: number) => parkedPoint(hub(index)).applyMatrix4(parts.get(id)!);
