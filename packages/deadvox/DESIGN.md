@@ -2434,10 +2434,10 @@ reasons to split body gravity from the world. See
 `packages/mods/skelly.body/player.jsonnet`, `player`, and `packages/engine/src/game/player.ts`, `physicsFor`
 and `steer`.
 
-Movement input steers only a body on the ground. A body in the air has nothing to push against, so input cannot
-change its horizontal velocity: the momentum it had at takeoff carries until it lands, and only collisions alter
-it. A ladder climber is held by the ladder, not airborne. See `steer` in `packages/engine/src/game/player.ts` and
-`advancePlayerBody` in `packages/engine/src/game/session.ts`.
+An airborne body has nothing to push against, so input cannot change its horizontal
+velocity. Ground, a ladder or water gives the body purchase. Even a sinking player can
+turn back before reaching the bed; see `DESIGN.md`, "Water". See
+`packages/engine/src/game/player.ts`, `steer`, and `packages/engine/src/game/session.ts`, `advancePlayerBody`.
 
 ### Landing injuries
 

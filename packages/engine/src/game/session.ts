@@ -3258,7 +3258,7 @@ export const createSession = (options: SessionOptions) => {
 
   let warnedAboutLoad = false;
   const playerWater = () => {
-    const water = waterAtFeet(body, liquid);
+    const water = playerSeat.occupied || debug?.()?.noclip ? undefined : waterAtFeet(body, liquid);
     if (!water || canSwim()) {
       warnedAboutLoad = false;
     } else if (!(warnedAboutLoad || deepWater(water.depth) || sim.body.unconscious)) {
@@ -3835,6 +3835,7 @@ export const createSession = (options: SessionOptions) => {
       rustleClock = initialRustleClock();
       airbornePeakY = undefined;
       playerInput = undefined;
+      warnedAboutLoad = false;
       sprinting = false;
       firearmReadyWalking = false;
       snipingAdsUid = undefined;

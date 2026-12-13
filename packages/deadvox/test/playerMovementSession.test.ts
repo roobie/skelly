@@ -43,10 +43,12 @@ import { BLOCK_SIZE, footprint, makeScale, type Placement, type SolidAt, type Ve
 import { type ModelLibrary, PlayerMeshes } from '@skelly/presentation/render';
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it, vi } from 'vitest';
+import { stepNoclip } from '../src/debug/noclip.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { loadFigureModels } from './figureModels.ts';
 import { bodyStrikeClass, withMeleeClasses } from './fixtures/bodyStrike.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
 import { skilledAt, skilledIn } from './fixtures/skilled.ts';
 import { SOLE_LIFTS, SOLED_BOOTS, soledFootwearRegistry } from './fixtures/soledFootwear.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
@@ -91,6 +93,7 @@ const makeRuntime = ({
   let pitch = 0;
   let noclip = false;
   const footfalls: string[] = [];
+  const notices = vi.fn();
   const refusals: string[] = [];
   const trajectories: ResolvedFirearmTrajectory[] = [];
   const session = createSession({
@@ -105,7 +108,7 @@ const makeRuntime = ({
     start: 43_200,
     spawn,
     ready: () => true,
-    debug: () => ({ noclip, stepNoclip: () => undefined }),
+    debug: () => ({ noclip, stepNoclip: (step) => stepNoclip(step, PLAYER) }),
     onFirearmTrajectory: (trajectory) => {
       trajectories.push(trajectory);
     },
@@ -131,7 +134,7 @@ const makeRuntime = ({
         }
       },
     },
-    notice: () => undefined,
+    notice: notices,
     refusal: (text) => {
       refusals.push(text);
     },
@@ -148,6 +151,7 @@ const makeRuntime = ({
       return footfalls.length;
     },
     refusals,
+    notices,
     trajectories,
     advance,
     setNoclip: (value: boolean) => {
@@ -198,7 +202,7 @@ describe('water crossing', () => {
       },
     },
   ]);
-  const crossing = (heavy: boolean, restore?: SaveSnapshot) => {
+  const crossing = (heavy: boolean, restore?: SaveSnapshot, startX = 0) => {
     const world = new World();
     for (let x = 1; !restore && x < 32; x++) {
       for (let y = surface - depth(x); y < surface; y++) {
@@ -209,7 +213,7 @@ describe('water crossing', () => {
       world,
       content,
       restore,
-      spawn: [0.5, surface, 0.5],
+      spawn: [startX + 0.5, surface - depth(startX), 0.5],
       isSolid: (x, y) => y < surface - depth(x),
     });
     const { inventory, body } = runtime.session;
@@ -235,6 +239,35 @@ describe('water crossing', () => {
     };
     return { ...runtime, body, travel };
   };
+
+  it('leaves noclip ascent and warnings independent of a submerged load', () => {
+    const r = crossing(true, undefined, 3);
+    const [, before] = r.body.pos;
+    r.setNoclip(true);
+    r.setIntent({ ...IDLE, jump: true });
+    r.advance(2);
+    expect(r.body.pos[1]).toBeGreaterThan(before);
+    expect(r.notices).not.toHaveBeenCalled();
+  });
+
+  it('warns once on the shelf for each overloaded character, even on immediate replacement', () => {
+    const r = crossing(true, undefined, 1);
+    r.advance(3);
+    expect(r.notices).toHaveBeenCalledTimes(1);
+    const { session } = r;
+    session.sim.hurt(session.sim.body.health, 'fixture');
+    session.replaceControlledCharacter({
+      handedness: 'right',
+      spawn: [3.5, surface - depth(3), 0.5],
+      start: {
+        ...fixtureReentry(),
+        kit: [{ id: 'load', item: ballast, destination: { kind: 'hand', role: 'dominant' } }],
+      },
+    });
+    r.notices.mockClear();
+    r.advance(3);
+    expect(r.notices).toHaveBeenCalledTimes(1);
+  });
 
   it('slows through the shelf, rejects sprint and jump, swims with eyes clear and climbs out on the far bank', () => {
     const r = crossing(false);
