@@ -25689,11 +25689,11 @@
           "spill": {
             "cause": "a chemical spill",
             "chance": 0.2,
-            "color": "#8bff32",
+            "color": "#a85e22",
             "damageKind": "acid",
             "damagePerSimSecond": 2,
             "radiusMetres": 0.8,
-            "rimColor": "#28360c",
+            "rimColor": "#d9ae64",
             "wear": 0.8
           }
         },
@@ -25729,11 +25729,11 @@
           "spill": {
             "cause": "a chemical spill",
             "chance": 0.2,
-            "color": "#8bff32",
+            "color": "#a85e22",
             "damageKind": "acid",
             "damagePerSimSecond": 2,
             "radiusMetres": 0.8,
-            "rimColor": "#28360c",
+            "rimColor": "#d9ae64",
             "wear": 0.8
           }
         },
