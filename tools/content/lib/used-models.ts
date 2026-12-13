@@ -13,7 +13,6 @@ function references([key, value]: [string, unknown]): string[] {
   return Object.entries(value).flatMap(references);
 }
 
-/** Admit only the index rows named by a consumer, preserving release order. */
 export function usedModels<T extends { readonly id: string }>(index: readonly T[], consumers: readonly object[]): T[] {
   // Layout places content by id, never by model. If its schemas admit model references, admission must follow.
   const fields = consumers.flatMap((pack) => Object.entries(pack).filter(([key]) => !Object.hasOwn(layout, key)));
