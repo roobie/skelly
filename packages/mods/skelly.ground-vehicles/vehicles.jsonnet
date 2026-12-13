@@ -1455,15 +1455,16 @@ local cabOverBeam(wheel, arch) = {
     part('cab_over_field_car_wiper', 'Cab-over 4×4 wiper', [6, 1], []),
     part('cab_over_field_car_door_mirror', 'Cab-over 4×4 door mirror', [2, 4], []),
     part('cab_over_field_car_crew_seat', 'Cab-over 4×4 crew seat', [4, 10], ['seat']),
-    // Its brakes are the classic 4×4's scaled by mass, 2.3 t against 1.8 t, with the handbrake on the rear axle.
+    // Its brakes are the classic 4×4's scaled by mass, 2.3 t against 1.8 t, and by rolling radius, 0.44 m against
+    // 0.375 m, since a brake's torque stops the car through its wheel; the handbrake is on the rear axle.
     portalAxle('cab_over_field_car_rear_axle', 'Cab-over 4×4 rear axle', cabOverFinalDrive) + {
       model: 'cab_over_field_car_axle',
       vehicle+: cabOverBeam('rear_wheel_near', cabOver.rearArch),
-    } + braked(2200, 4400),
+    } + braked(2550, 5100),
     portalAxle('cab_over_field_car_front_axle', 'Cab-over 4×4 front axle', cabOverFinalDrive, ['steered', 'structure']) + {
       model: 'cab_over_field_car_axle',
       vehicle+: cabOverBeam('front_wheel_near', cabOver.frontArch),
-    } + braked(2300),
+    } + braked(2700),
     part('cab_over_field_car_transfer_case', 'Cab-over 4×4 transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: coupledHalves },
     part('cab_over_field_car_front_prop_shaft', 'Cab-over 4×4 front prop shaft', [12, 1], []),
     part('cab_over_field_car_rear_prop_shaft', 'Cab-over 4×4 rear prop shaft', [3, 1], []),

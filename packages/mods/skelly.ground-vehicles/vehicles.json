@@ -12503,8 +12503,8 @@
       "size": [12, 4],
       "vehicle": {
         "brake": {
-          "handbrakeNewtonMetres": 4400,
-          "torqueNewtonMetres": 2200
+          "handbrakeNewtonMetres": 5100,
+          "torqueNewtonMetres": 2550
         },
         "capabilities": ["structure"],
         "drops": {
@@ -12534,7 +12534,7 @@
       "size": [12, 4],
       "vehicle": {
         "brake": {
-          "torqueNewtonMetres": 2300
+          "torqueNewtonMetres": 2700
         },
         "capabilities": ["steered", "structure"],
         "drops": {

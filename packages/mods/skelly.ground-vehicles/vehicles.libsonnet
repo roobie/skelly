@@ -274,8 +274,9 @@ local siteName(id) =
   },
   // A finish repaints only the materials a model marks paintable, so every site takes it and the models decide. A
   // spinning site turns about its axle, the model's x axis through its place, as the vehicle travels. `stowed` is the
-  // load-out by site stem, slot id to item, and `stowedFill` how full each stowed vessel comes, by the same keys. `drives` is where a site stem takes its drive from, `{ from: stem, output }`
-  // (or the id of one site of a numbered row), resolved like a support so a wheel's axle is its own side's and row's.
+  // load-out by site stem, slot id to item, and `stowedFill` how full each stowed vessel comes, by the same keys.
+  // `drives` is where a site stem takes its drive from, `{ from: stem, output }` (or the id of one site of a numbered
+  // row), resolved like a support so a wheel's axle is its own side's and row's.
   // `parts` fits another part than the release names at a site id, as a build whose gearbox also divides the drive.
   releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={}, stowedFill={})::
     local ids = std.set([site.id for site in sites]);
