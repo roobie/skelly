@@ -2,6 +2,7 @@
 read_if:
   - you're designing or implementing Holdout's world, encounters or progression
   - you're changing Holdout's power plant, wave attention or high-ground threats
+  - you're checking what wave release means for travel through unloaded terrain
   - you're changing Holdout's wave pacing, its wave roster or where waves arrive
   - you're changing group-level light sensing, stalled approaches or source habituation
   - you're changing whether a found generator starts running, or which authored generator runs from arrival
@@ -549,41 +550,47 @@ beside the condition dial rather than replacing it; its reasons are in `docs/ele
 
 ## Waves and attention
 
-Holdout's waves come from a seeded wave director: a small probe most nights and a big wave
-every few days, each spending a share of a threat that grows with the run; see
+Holdout's seeded wave director schedules releases, not encounters with the player.
+A small probe most days and a big wave every few days each spend a share of a threat
+that grows with the run; see
 `docs/decisions/0010-composed-sites.md`, "Wave director", and
 `mods/skelly.deadvox.scenario.holdout/holdout-waves.libsonnet`, `normal`.
 
-- **Night first, then any time.** For the first five days every wave waits for night and
-  lands on the night of its own day. After that a wave is due at any hour, small hours
-  included, and arrives when due, day or night. Daylight starts as a break from new
-  arrivals for scavenging and building, and its ending makes a defended home meet pressure
-  during excursions too. Surviving waves and local enemies keep the early days from being
-  safe.
-- **Probes from the first night, big waves later.** The first probe comes on the first
-  night, and the first big wave no earlier than three days into the run, so the pressure
-  starts at once while a preparation window before a real threat remains.
-- **Mixed waves move per kind.** Each kind in a wave moves as its own group from one shared
-  release point towards one shared target, so fast kinds arrive ahead of slow ones. This
-  reuses the horde model unchanged and gives a wave a vanguard.
+- **Night first, then any time.** For the first five days each wave is released on the
+  night of its own day. After that waves are released when due, at any hour of day or
+  night. The night restriction leaves daylight free of new releases for scavenging
+  and building, not safe from earlier waves or local enemies. Lifting it can put home
+  under pressure even during excursions.
+- **Probes from the first night, big waves later.** The first probe is released on the
+  first night and the first big wave no earlier than three days into the run. This puts
+  pressure on the player from the start but leaves time to prepare for a big wave.
+- **Mixed waves move per kind.** Each kind forms its own group so it can keep its own
+  pace under the usual horde rules. The intent is for faster groups to form a
+  vanguard, but arrival order is not guaranteed.
 - **Loot-bearing shamblers join waves.** The military, medic, worker and farmer shamblers
   come with their pockets, priced like shamblers because they fight like them; military
   ones unlock later. Their pockets reward fighting a wave, but must not make defending
   home an easier replacement for specialist-site raids.
-- **Arrival sides are drawn uniformly.** Holdout has an arrival anchor on each side of its
-  land and one at each end of the paved road where it leaves the land, and each wave draws
-  one independently, so a side or a road end may repeat. The road ends are there because
-  waves walk the roads in as anyone would. This is provisional, kept simple until a
-  procedural pattern of sides replaces it (#2340).
+- **Release anchors are drawn uniformly.** Each wave draws independently from one anchor
+  per side of the land and one at each end of the paved road, so a side or road end may
+  repeat. The road ends let waves enter where travellers would, but mark a starting
+  point, not a route to follow. The uniform draw keeps the choice simple pending a
+  procedural pattern of sides (#2340).
 
-The plant anchors both the player's investment and wave attraction. Waves remain the
-forcing function because they come regardless of optional PoI fights, and the plant
-draws them. Arrival and attention are distinct: going quiet stops fresh attention, not
-the arrival of groups. Already-alerted groups continue toward the last-known spot.
-This lets quiet operation matter without erasing a threat that has already noticed its
-target. The plant's detectable emissions must make that cause understandable in the
-world. Far noise is required alongside near noise: imprecise perception over long
-ranges lets distant activity draw attention without revealing an exact target.
+All groups in a wave share a release point and an initial target: where the player stood
+at release. The intent is for them to travel in from the edge. Release does not wait for
+terrain to load, but a group cannot move while all its members are unloaded (#2618).
+See `DESIGN.md`, "Scenario events". For release and movement eligibility, see
+`packages/engine/src/core/actorSystem.ts`, `ActorSystem.releaseHordes` and `ActorSystem.tierAt`.
+
+The plant gives the player a reason to defend home and can draw groups there. Waves
+are released regardless of which PoI fights the player chooses or whether the plant
+is running. Silencing a source stops fresh attention from that source, not a scheduled
+release, and does not erase a group's last-known target. This lets quiet operation
+matter without making an existing threat disappear. The plant's emissions must make
+that danger understandable in the world. Far noise is required alongside near noise:
+imprecise perception over long ranges lets distant activity draw attention without
+revealing an exact target.
 
 Hordes hear a list of world sources, the player's own sound among them, through the one
 set of perception tiers. A plant that sounds all the time has no place in a model where
