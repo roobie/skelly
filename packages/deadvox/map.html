@@ -15,8 +15,10 @@
       #stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #c7d0c6; }
       #map { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
       #map.dragging { cursor: grabbing; }
-      #map-label, #map-status { position: absolute; z-index: 1; padding: 6px 9px; background: #17201ddf; color: #f7f3e9; border-radius: 3px; pointer-events: none; font-size: 12px; }
+      #map-label, #map-status, #cover-progress { position: absolute; z-index: 1; padding: 6px 9px; background: #17201ddf; color: #f7f3e9; border-radius: 3px; pointer-events: none; font-size: 12px; }
       #map-label { top: 12px; left: 12px; font-weight: 700; letter-spacing: .04em; }
+      #cover-progress { top: 48px; left: 12px; z-index: 3; }
+      #cover-progress:empty { display: none; }
       #map-status { right: 12px; top: 12px; max-width: min(420px, 55%); }
       #hint { position: absolute; bottom: 12px; left: 12px; max-width: 360px; padding: 6px 9px; color: #17201d; background: #f4f1e7e8; border-radius: 3px; font-size: 11px; pointer-events: none; }
       #controls { min-height: 0; overflow: auto; padding: 16px; background: #f0f0e8; border-left: 1px solid #a0a89e; }
@@ -85,6 +87,7 @@
         <canvas id="map"></canvas>
         <div id="map-label">PLAYTEST SITE · TOP VIEW</div>
         <div id="map-status" role="status">Loading authored world…</div>
+        <div id="cover-progress"></div>
         <div id="card" hidden></div>
         <details id="sweep-drawer" open hidden>
           <summary id="sweep-heading"></summary>

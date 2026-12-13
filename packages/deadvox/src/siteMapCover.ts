@@ -36,7 +36,8 @@ export const coverSwatches = ({ profiles }: MapCover) =>
     return { profile, label: coverLabel(profile), colour: `rgb(${rgb.join(',')})`, rgb };
   });
 
-export const coverLines = (decision: ReturnType<MapCover['inspectAt']>) => {
+export const coverLines = (cover: MapCover, x: number, z: number) => {
+  const decision = cover.inspectAt(x, z);
   const lines = [`Cover · ${coverLabel(decision.profile)}`];
   if (decision.source === 'region') {
     lines.push(

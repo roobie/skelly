@@ -8,7 +8,7 @@ read_if:
   - you change how the map labels or colours a composed site's destinations
   - you change how the map draws a compound's outline, perimeter or gates
   - you change the map's destination list, hover card or what the card says about loot and occupants
-  - you change the map's switchable layers, baseline cover inspection or how it reports sampled class shares
+  - you change the map's layers, sampled cover overview, ground inspection or estimated class shares
   - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
   - you change the seed sweep, its summary links, outlier rules or worker startup
 ---
@@ -94,10 +94,15 @@ anchor. See
 
 Baseline cover explains why a seed has woods or fields, even where a road, lot or water
 hides the ground. It is the site's classification, not the visible surface or the density
-of trees. Hover bare ground for the decision with or without the layer. The surface layer
-samples block centres on demand so the ordinary map does not pay for a full class raster.
+of trees. Hover bare ground for the decision at the block centre, even with the layer off.
 The paper map keeps one woodland tone by density; class symbols wait for #1483. See
 `packages/engine/src/core/baselineCover.ts`, `createBaselineCover`, and `src/siteMapRender.ts`, `renderCover`.
+
+The surface layer starts with separated sample dots because a large site takes time to
+classify. Gaps leave unsampled ground visible instead of implying exact boundaries. A
+narrow class can fall between dots. The map labels the overview until exact block-centre
+colours replace it. Hover and sweep read the classifier directly, never the temporary
+pixels. See `src/siteMapRender.ts`, `sampleMarks`, and `src/siteMapPage.ts`, `drawCover`.
 
 ## Not placed
 

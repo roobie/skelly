@@ -105,8 +105,50 @@ const takeArrived = (jobs: TerrainJobs, waiting: readonly Column[], visit: Colum
 
 const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 
+type CoverFrame = Pick<SiteMapModel, 'width' | 'height' | 'bounds'>;
+
+const markAxis = (low: number, high: number, origin: number, cells: number) => {
+  const first = Math.max(0, Math.ceil((low - origin) / BLOCK_SIZE - 0.5));
+  const end = Math.min(cells, Math.ceil((high - origin) / BLOCK_SIZE - 0.5));
+  const span = end - first;
+  const count = span > 0 ? Math.max(1, Math.round((span * BLOCK_SIZE) / 8)) : 0;
+  return { first, end, count, centre: (i: number) => first + Math.floor(((i + 0.5) * span) / count) };
+};
+
+// A dot stays visible when the map is fitted, but the gaps between dots never claim a class boundary.
+const sampleMarks = async (
+  model: CoverFrame,
+  cover: MapCover,
+  signal: AbortSignal,
+  paint: (cell: number, profile: string | undefined, alpha: number) => void,
+) => {
+  const { bounds } = cover;
+  const grid = siteMapGrid(model);
+  const cols = markAxis(bounds.x0, bounds.x1, grid.originX, model.width);
+  const rows = markAxis(bounds.z0, bounds.z1, grid.originZ, model.height);
+  const radius = 4;
+  await processInFrames(
+    cols.count * rows.count,
+    1024,
+    (index) => {
+      const col = cols.centre(index % cols.count);
+      const row = rows.centre(Math.floor(index / cols.count));
+      const { x, z } = siteMapRasterToWorld(col + 0.5, row + 0.5, grid);
+      const profile = cover.classAt(x, z);
+      for (let j = Math.max(rows.first, row - radius); j < Math.min(rows.end, row + radius + 1); j++) {
+        for (let i = Math.max(cols.first, col - radius); i < Math.min(cols.end, col + radius + 1); i++) {
+          if ((i - col) ** 2 + (j - row) ** 2 <= radius ** 2) {
+            paint(j * model.width + i, profile, 220);
+          }
+        }
+      }
+    },
+    { signal },
+  );
+};
+
 export const renderCover = async (
-  model: SiteMapModel,
+  model: CoverFrame,
   cover: MapCover,
   signal: AbortSignal,
   progress: (canvas: HTMLCanvasElement, percent: number) => void,
@@ -119,6 +161,13 @@ export const renderCover = async (
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
   const image = ctx.createImageData(width, height);
+  const paint = (cell: number, profile: string | undefined, alpha: number) => {
+    image.data.set(colours.get(profile)!, cell * 4);
+    image.data[cell * 4 + 3] = alpha;
+  };
+  await sampleMarks(model, cover, signal, paint);
+  ctx.putImageData(image, 0, 0, 0, 0, width, height);
+  progress(canvas, 0);
   const cells = width * height;
   let published = 0;
   await processInFrames(
@@ -129,9 +178,7 @@ export const renderCover = async (
       if (!onLayout(cover, x, z)) {
         return;
       }
-      const rgb = colours.get(cover.classAt(x, z))!;
-      image.data.set(rgb, cell * 4);
-      image.data[cell * 4 + 3] = 155;
+      paint(cell, cover.classAt(x, z), 155);
     },
     {
       signal,

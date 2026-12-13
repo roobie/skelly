@@ -47,6 +47,7 @@ import { MAP_LAYERS, type MapLayer, parseSeed, readSiteMapUrl, type SiteMapState
 const canvas = document.querySelector<HTMLCanvasElement>('#map')!;
 const context = canvas.getContext('2d', { alpha: false })!;
 const status = document.querySelector<HTMLElement>('#map-status')!;
+const coverStatus = document.querySelector<HTMLElement>('#cover-progress')!;
 const pointPanel = document.querySelector<HTMLElement>('#point')!;
 const label = document.querySelector<HTMLElement>('#map-label')!;
 const errorPanel = document.querySelector<HTMLElement>('#error')!;
@@ -80,7 +81,7 @@ interface Generation {
   readonly controller: AbortController;
   surface?: MapRender;
   cover?: HTMLCanvasElement;
-  sampling?: { controller: AbortController; preview?: HTMLCanvasElement } | undefined;
+  sampling?: { controller: AbortController; preview?: HTMLCanvasElement; percent?: number } | undefined;
   /** Block-grid y of the highest ground in the map; stepping starts below it. */
   surfaceTopBlock: number;
   readonly slices: Map<number, MapRender>;
@@ -531,6 +532,30 @@ const drawPlayer = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
   ctx.fillText(`Player · ${Math.round(compassBearing(yaw))}°`, x + 16, y - 16);
 };
 
+const drawCover = (current: Generation, v: Viewport, width: number, height: number) => {
+  const { sampling, cover, model } = current;
+  delete canvas.dataset.coverSeed;
+  delete canvas.dataset.coverPreview;
+  coverStatus.textContent = '';
+  if (!layers.has('cover') || current.slice !== undefined) {
+    return;
+  }
+  const raster = cover ?? sampling?.preview;
+  if (sampling) {
+    coverStatus.textContent = raster ? `Dots: cover samples · Exact cover ${sampling.percent}%` : 'Sampling cover…';
+  }
+  if (!raster) {
+    return;
+  }
+  context.imageSmoothingEnabled = false;
+  context.drawImage(raster, v.x, v.y, width * v.scale, height * v.scale);
+  if (cover) {
+    canvas.dataset.coverSeed = String(model.config.seed);
+  } else {
+    canvas.dataset.coverPreview = String(model.config.seed);
+  }
+};
+
 /** Draws the layout at once and the terrain when its render lands, so a new seed's footprints show before its ground. */
 const draw = () => {
   if (!(generation && viewport)) {
@@ -549,16 +574,7 @@ const draw = () => {
       context.imageSmoothingEnabled = view === 'topographic';
       context.drawImage(shown.raster[view], v.x, v.y, width * v.scale, height * v.scale);
     }
-    const current = generation!;
-    const cover = current.cover ?? current.sampling?.preview;
-    delete canvas.dataset.coverSeed;
-    if (layers.has('cover') && current.slice === undefined && cover) {
-      context.imageSmoothingEnabled = false;
-      context.drawImage(cover, v.x, v.y, width * v.scale, height * v.scale);
-      if (current.cover) {
-        canvas.dataset.coverSeed = String(model.config.seed);
-      }
-    }
+    drawCover(generation!, v, width, height);
     drawGrid(context, model, rect);
     drawLayout(context, model, anchors);
     if (picked) {
@@ -673,7 +689,6 @@ const syncCover = (current: Generation) => {
   if (!(cover && layers.has('cover')) || current.slice !== undefined) {
     current.sampling?.controller.abort();
     current.sampling = undefined;
-    coverStatus.textContent = '';
     return;
   }
   if (current.cover || current.sampling) {
@@ -682,10 +697,9 @@ const syncCover = (current: Generation) => {
   const sampling: NonNullable<Generation['sampling']> = { controller: new AbortController() };
   current.sampling = sampling;
   const signal = AbortSignal.any([current.controller.signal, sampling.controller.signal]);
-  coverStatus.textContent = 'Sampling…';
   renderCover(current.model, cover, signal, (preview, percent) => {
     sampling.preview = preview;
-    coverStatus.textContent = `Sampling ${percent}%`;
+    sampling.percent = percent;
     draw();
   })
     .then((raster) => {
@@ -694,7 +708,6 @@ const syncCover = (current: Generation) => {
       }
       current.cover = raster;
       current.sampling = undefined;
-      coverStatus.textContent = '';
       draw();
     })
     .catch((error: unknown) => {
@@ -702,7 +715,7 @@ const syncCover = (current: Generation) => {
         return;
       }
       current.sampling = undefined;
-      coverStatus.textContent = '';
+      draw();
       settleFailed(current, error);
     });
 };
@@ -963,7 +976,7 @@ const hoveredAt = (current: Generation, clientX: number, clientY: number) => {
   if (!(cell && onLayout(cover, cell.x, cell.z))) {
     return;
   }
-  return { key: `cover:${cell.index}`, lines: () => coverLines(cover.inspectAt(cell.x, cell.z)) };
+  return { key: `cover:${cell.index}`, lines: () => coverLines(cover, cell.x, cell.z) };
 };
 
 /** Shows the card of what is under the pointer beside it; a click pins a destination's. */
@@ -1177,7 +1190,6 @@ canvas.addEventListener(
   { passive: false },
 );
 
-const coverStatus = document.createElement('span');
 const coverLegend = document.createElement('ul');
 const layerSwatch = ({ colour, label: swatchLabel }: { colour: string; label: string }) => {
   const item = document.createElement('li');
@@ -1206,9 +1218,6 @@ const layerBoxes = MAP_LAYERS.map((layer) => {
   });
   const name = document.createElement('label');
   name.append(box, ` ${text}`);
-  if (layer === 'cover') {
-    name.append(' ', coverStatus);
-  }
   const legendItems = layer === 'cover' ? coverLegend : document.createElement('ul');
   legendItems.className = 'layer-legend';
   legendItems.append(...swatches.map(layerSwatch));

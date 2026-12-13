@@ -2876,7 +2876,7 @@ try {
   // and name the site it steps to.
   const mapSites = {
     first: { site: 'downspoutLook', mod: 'skelly.deadvox.scenario.buildings.downspout-look' },
-    second: { site: 'townHouseLook', mod: 'skelly.deadvox.scenario.buildings.town-house-look' },
+    second: { site: 'rampsLook', mod: 'skelly.deadvox.scenario.ramps-look' },
   };
   /** @type {string[]} */
   const mapErrors = [];
@@ -2917,10 +2917,24 @@ try {
   await mapPage.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.blur());
   await mapPage.keyboard.press('Period');
   await mapShows(7, mapSites.first.site, 'the next-seed key');
+  const coverSwitch = mapPage.locator('#layers input[value="cover"]');
+  const disclosure = mapPage.locator('#cover-progress');
+  /** @param {string} seed */
+  const overview = async (seed) => {
+    await mapPage.locator(`#map[data-cover-preview="${seed}"]:not([data-cover-seed])`).waitFor();
+    assert.ok(await disclosure.isVisible(), 'sample marks disclose that full cover is still rendering');
+  };
+  const noCover = async () => {
+    await mapPage.locator('#map:not([data-cover-preview]):not([data-cover-seed])').waitFor();
+    assert.ok(await disclosure.isHidden(), 'no sampling label remains without cover');
+  };
+  await coverSwitch.check();
   await mapPage.selectOption('#site', mapSites.second.site);
+  await overview('7');
   await mapShows(7, mapSites.second.site, 'picking a site');
   await mapPage.goBack();
   await mapShows(7, mapSites.first.site, 'going back');
+  await noCover();
   // A composed site lists its destinations; a row zooms to its footprint and pins its card. The list is drawn with the
   // layout, before the terrain render, so the step waits on it alone.
   const composedUrl = new URL('/map.html', stageOrigin);
@@ -3071,20 +3085,25 @@ try {
     return false;
   });
   assert.ok(groundCard, 'ground hover gives a swept cover class and its inputs even with the layer off');
-  // Replace the seed before the first sampling frame can land.
-  const copiedCover = await coverLink.evaluate((link) => {
-    document.querySelector('#layers input[value="cover"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    const href = link.getAttribute('href');
-    if (link instanceof HTMLAnchorElement) {
-      link.click();
-    }
-    return href;
-  });
-  assert.equal(new URL(copiedCover ?? '').searchParams.get('layers'), 'cover');
+  await coverSwitch.check();
+  await overview('1');
+  assert.equal(new URL((await coverLink.getAttribute('href')) ?? '').searchParams.get('layers'), 'cover');
+  await coverLink.click();
+  await overview('2');
+  await coverSwitch.uncheck();
+  await noCover();
+  await coverSwitch.check();
+  await overview('2');
+  await mapPage.locator('html[data-ready="true"]').waitFor({ state: 'attached' });
+  await mapPage.click('#slice-down');
+  await mapPage.locator('#slice-surface:enabled').waitFor();
+  await noCover();
+  await mapPage.click('#slice-surface');
   await waitFor(
     () => mapPage.evaluate(() => document.querySelector('#map')?.getAttribute('data-cover-seed') === '2'),
     'the cover layer settles on the linked seed, not the replaced generation',
   );
+  assert.ok(await disclosure.isHidden(), 'the exact raster no longer carries an overview label');
   assert.equal(new URL(mapPage.url()).searchParams.get('layers'), 'cover');
   assert.deepEqual(mapErrors, [], 'the review map raises no page errors');
   await mapPage.close();
