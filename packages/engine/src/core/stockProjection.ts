@@ -1,5 +1,5 @@
 import { BlockEntities } from './blockEntities.ts';
-import { authoredSupply, type Column, furnishPile, ordered, type SupplyOwner } from './columnSupply.ts';
+import { type Column, createColumnSupply, type FurnishObserver, ordered } from './columnSupply.ts';
 import type { Registry } from './content.ts';
 import { toChunk } from './coords.ts';
 import { type FurnishOutcome, Inventory } from './inventory.ts';
@@ -23,6 +23,8 @@ export interface PointStock {
   readonly source: LootPointSource;
   /** The furniture standing at the point; none for a ground pile. */
   readonly piece: string | undefined;
+  /** False when the point's column fails validation and so publishes nothing: its lines are diagnostics, not stock. */
+  readonly published: boolean;
   readonly stocked: readonly StockLine[];
   readonly rejected: readonly StockLine[];
   readonly failed: readonly StockLine[];
@@ -50,6 +52,7 @@ export const unitsByType = (lines: readonly StockLine[]): StockTotal[] => {
 };
 
 const MISSING_PIECE = 'the piece does not stand: its space is taken';
+const NOTHING_FURNISHES = 'nothing furnishes this point';
 
 /** One hand-over's items as lines: how each fared, from the outcomes furnishing reported while it ran. */
 const settled = (
@@ -58,15 +61,18 @@ const settled = (
   store: FurnishOutcome['store'],
   outcomes: readonly FurnishOutcome[],
 ) => {
+  const placedAt = new Map(
+    outcomes.filter((entry) => entry.store === store).map(({ index, placed }) => [index, placed] as const),
+  );
   const stocked: StockLine[] = [];
   const rejected: StockLine[] = [];
   const failed: StockLine[] = [];
   for (const [index, rolled] of rolls.entries()) {
-    const outcome = outcomes.find((entry) => entry.store === store && entry.index === index);
+    const placed = placedAt.get(index);
     const line: StockLine = { rolled, provenance: index < fixedCount ? 'fixed' : 'rolled' };
-    if (outcome?.placed) {
+    if (placed) {
       stocked.push(line);
-    } else if (outcome && store === 'loot' && line.provenance === 'rolled') {
+    } else if (placed === false && store === 'loot' && line.provenance === 'rolled') {
       rejected.push(line);
     } else {
       failed.push(line);
@@ -78,83 +84,133 @@ const settled = (
 interface Furnished extends ReturnType<typeof settled> {
   piece: string | undefined;
   error: string | undefined;
+  /** False once the column's validation threw: nothing of the column is published, so these lines are diagnostics. */
+  published: boolean;
 }
 
-const attempt = (furnish: () => unknown): string | undefined => {
-  try {
-    furnish();
-    return undefined;
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-};
+/** What an authored corpse wears: items furnishing creates itself, so they are fixed stock apart from its rolls. */
+const corpseWear = (registry: Registry, type: string): StockLine[] =>
+  (registry.furniture.get(type)?.corpse?.worn ?? []).map((worn) => ({
+    rolled: { type: worn, count: 1, condition: 1 },
+    provenance: 'fixed',
+  }));
 
-const furnishedPiece = (inventory: Inventory, spawn: FurnitureSpawn): Record<'loot' | 'surface', Furnished> => {
-  const outcomes: FurnishOutcome[] = [];
-  let entity: ReturnType<Inventory['furnishSpawn']>;
-  const thrown = attempt(() => {
-    entity = inventory.furnishSpawn(spawn, outcomes);
-  });
-  const corpse = inventory.registry.furniture.get(spawn.spec.type)?.corpse !== undefined;
-  const error = thrown ?? (entity === undefined && !corpse ? MISSING_PIECE : undefined);
+const pieceOf = (registry: Registry, spawn: FurnitureSpawn, outcomes: readonly FurnishOutcome[], standing: boolean) => {
+  const corpse = registry.furniture.get(spawn.spec.type)?.corpse !== undefined;
   const piece = spawn.spec.type;
+  const error = standing || corpse ? undefined : MISSING_PIECE;
+  const loot = settled(spawn.loot, spawn.fixedCount ?? 0, 'loot', outcomes);
+  const surface = settled(spawn.surfaceLoot ?? [], spawn.surfaceFixedCount ?? 0, 'surface', outcomes);
   return {
-    loot: { piece, ...settled(spawn.loot, spawn.fixedCount ?? 0, 'loot', outcomes), error },
-    surface: { piece, ...settled(spawn.surfaceLoot ?? [], spawn.surfaceFixedCount ?? 0, 'surface', outcomes), error },
+    loot: {
+      piece,
+      ...loot,
+      stocked: [...(corpse ? corpseWear(registry, piece) : []), ...loot.stocked],
+      error,
+      published: true,
+    },
+    surface: { piece, ...surface, error, published: true },
   };
 };
 
 const pointStock = (source: LootPointSource, furnished: Furnished | undefined): PointStock => {
-  const { piece, stocked = [], rejected = [], failed = [] } = furnished ?? {};
-  const error = furnished?.error ?? 'nothing furnishes this point';
+  const { piece, stocked = [], rejected = [], failed = [], published = true } = furnished ?? {};
   return {
     source,
     piece,
+    published,
     stocked,
     rejected,
     failed,
-    error: furnished === undefined || failed.length > 0 ? error : undefined,
+    error:
+      furnished === undefined
+        ? NOTHING_FURNISHES
+        : (furnished.error ?? (failed.length > 0 ? 'required stock was not placed' : undefined)),
   };
 };
 
+const columnOf = ([x, , z]: readonly number[]): Column => [toChunk(x!), toChunk(z!)];
+const keyOf = (column: Column) => column.join(',');
+const posKey = (pos: readonly number[]) => pos.join(',');
+
+interface Furnishing {
+  pieces: Map<string, Record<'loot' | 'surface', Furnished>>;
+  piles: Map<string, Furnished>;
+  /** Why a column did not publish, by column. */
+  failures: Map<string, string>;
+}
+
+/** Arrives one column in the game's own program and records what each of its pieces and piles came to. */
+const arriveColumn = (
+  {
+    registry,
+    supply,
+    source,
+    into,
+  }: { registry: Registry; supply: ReturnType<typeof createColumnSupply>; source: ColumnSource; into: Furnishing },
+  column: Column,
+): void => {
+  const arrived: Furnished[] = [];
+  const observer: FurnishObserver = {
+    piece: (spawn, outcomes, entity) => {
+      const furnished = pieceOf(registry, spawn, outcomes, entity !== undefined);
+      into.pieces.set(posKey(spawn.spec.pos), furnished);
+      arrived.push(furnished.loot, furnished.surface);
+    },
+    pile: (pile, outcomes) => {
+      const furnished = {
+        piece: undefined,
+        ...settled(pile.loot, pile.fixedCount, 'ground', outcomes),
+        error: undefined,
+        published: true,
+      };
+      into.piles.set(pile.id, furnished);
+      arrived.push(furnished);
+    },
+  };
+  try {
+    supply.arrive(column[0], column[1], source, observer);
+  } catch (thrown) {
+    const message = thrown instanceof Error ? thrown.message : String(thrown);
+    into.failures.set(keyOf(column), message);
+    for (const furnished of arrived) {
+      furnished.published = false;
+      furnished.error = message;
+    }
+  }
+};
+
 /**
- * What the game stocks at each of these points on this seed, through its own furnishing: the supply of every column the
- * points lie in is rolled as `authoredSupply` rolls it and furnished into a scratch inventory, as a column's arrival
- * furnishes the world's. A failure stops only the item's own piece or pile, so the other points still report.
- * Each point of a column is read from that one furnishing, since pieces and piles compete for the same space.
+ * What the game stocks at each of these points on this seed. Each column is furnished by the program the game's
+ * arrival runs, `createColumnSupply`'s `arrive`, into a scratch inventory, so a column publishes whole or not at all:
+ * when its validation throws, every point of the column is `published: false`, its lines are how far furnishing got
+ * and are no stock, and `error` is the column's failure, whichever building caused it. Pieces and piles of a column
+ * share space, so each point is read from its column's one furnishing.
  */
 export const projectStock = (
   { registry, seed, blockSize }: { registry: Registry; seed: number; blockSize: number },
   source: ColumnSource,
   points: readonly LootPointSource[],
 ): PointStock[] => {
-  const inventory = new Inventory(registry, undefined, new BlockEntities(registry, seed));
-  const owner: SupplyOwner = { inventory, consumed: new Set(), seed, blockSize };
-  const columns = new Map<string, Column>(
-    points.map(({ destination: [x, , z] }) => {
-      const column: Column = [toChunk(x), toChunk(z)];
-      return [column.join(','), column];
-    }),
+  const supply = createColumnSupply(
+    new Inventory(registry, undefined, new BlockEntities(registry, seed)),
+    new Set(),
+    seed,
+    blockSize,
   );
-  const byDestination = (pos: readonly number[]) => pos.join(',');
-  const pieces = new Map<string, Record<'loot' | 'surface', Furnished>>();
-  const piles = new Map<string, Furnished>();
+  const columns = new Map(points.map((point) => [keyOf(columnOf(point.destination)), columnOf(point.destination)]));
+  const into: Furnishing = { pieces: new Map(), piles: new Map(), failures: new Map() };
   for (const column of ordered(columns.values())) {
-    const supply = authoredSupply(owner, source, column);
-    for (const spawn of supply.furniture) {
-      pieces.set(byDestination(spawn.spec.pos), furnishedPiece(inventory, spawn));
-    }
-    for (const pile of supply.ground) {
-      const outcomes: FurnishOutcome[] = [];
-      const error = attempt(() => furnishPile(inventory, pile, outcomes));
-      piles.set(pile.id, { piece: undefined, ...settled(pile.loot, pile.fixedCount, 'ground', outcomes), error });
-    }
+    arriveColumn({ registry, supply, source, into }, column);
   }
   return points.map((point) => {
-    if (point.channel === 'ground') {
-      return pointStock(point, piles.get(lootSpawnPoint(point).id));
-    }
-    const piece = pieces.get(byDestination(point.destination));
-    return pointStock(point, point.channel === 'surface' ? piece?.surface : piece?.loot);
+    const furnished =
+      point.channel === 'ground'
+        ? into.piles.get(lootSpawnPoint(point).id)
+        : into.pieces.get(posKey(point.destination))?.[point.channel === 'surface' ? 'surface' : 'loot'];
+    const failure = into.failures.get(keyOf(columnOf(point.destination)));
+    return furnished === undefined && failure !== undefined
+      ? { ...pointStock(point, undefined), published: false, error: failure }
+      : pointStock(point, furnished);
   });
 };

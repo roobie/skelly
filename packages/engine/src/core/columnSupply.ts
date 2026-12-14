@@ -41,10 +41,30 @@ export const furnishPile = (inventory: Inventory, { pos, loot }: GroundSupply, o
   }
 };
 
-const furnish = (inventory: Inventory, supply: Supply): (BlockEntity | undefined)[] => {
-  const pieces = supply.furniture.map((spawn) => inventory.furnishSpawn(spawn));
+/** Told how each piece and pile met its items, also when furnishing it threw, so a failed column still shows how far it got. */
+export interface FurnishObserver {
+  piece: (spawn: FurnitureSpawn, outcomes: readonly FurnishOutcome[], entity: BlockEntity | undefined) => void;
+  pile: (pile: GroundSupply, outcomes: readonly FurnishOutcome[]) => void;
+}
+
+const furnish = (inventory: Inventory, supply: Supply, observer?: FurnishObserver): (BlockEntity | undefined)[] => {
+  const pieces = supply.furniture.map((spawn) => {
+    const outcomes: FurnishOutcome[] = [];
+    let entity: BlockEntity | undefined;
+    try {
+      entity = inventory.furnishSpawn(spawn, outcomes);
+      return entity;
+    } finally {
+      observer?.piece(spawn, outcomes, entity);
+    }
+  });
   for (const pile of supply.ground) {
-    furnishPile(inventory, pile);
+    const outcomes: FurnishOutcome[] = [];
+    try {
+      furnishPile(inventory, pile, outcomes);
+    } finally {
+      observer?.pile(pile, outcomes);
+    }
   }
   return pieces;
 };
@@ -125,15 +145,16 @@ export const createColumnSupply = (inventory: Inventory, consumed: Set<string>, 
     arrived: (origin: Readonly<Vec3>): boolean => consumed.has(keyOf([toChunk(origin[0]), toChunk(origin[2])])),
     /**
      * Validates on the owners this column's supply can meet, then publishes, so a supply that throws publishes
-     * nothing and the cost follows the column, not the world.
+     * nothing and the cost follows the column, not the world. An observer sees the validating pass, so a column that
+     * does not publish still reports how far its furnishing got.
      */
-    arrive(cx: number, cz: number, source: ColumnSource): void {
+    arrive(cx: number, cz: number, source: ColumnSource, observer?: FurnishObserver): void {
       const column: Column = [cx, cz];
       if (consumed.has(keyOf(column))) {
         return;
       }
       const supply = authoredSupply(owner, source, column);
-      furnish(inventory.projectAt(touchedBlocks(supply)), supply);
+      furnish(inventory.projectAt(touchedBlocks(supply)), supply, observer);
       furnish(inventory, supply);
       consumed.add(keyOf(column));
     },
