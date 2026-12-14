@@ -102,6 +102,7 @@ import {
   templateGroundLootIssues,
   templateSpatialIssues,
   templateSpawnClearanceIssues,
+  templateSpillIssues,
 } from './templateSpatial.ts';
 import { cellsOf, compileTemplate, findPieces, pieceSize, templateLockIds, templateResolves } from './templates.ts';
 import { vehicleContentIssues } from './vehicleBlueprint.ts';
@@ -2055,6 +2056,7 @@ const templateFitIssues = (registry: Registry): { section: 'templates'; id: stri
         ...templateDoorIssues(registry, compiled),
         ...templateGroundLootIssues(registry, compiled),
         ...templateSpawnClearanceIssues(registry, compiled),
+        ...templateSpillIssues(registry, compiled),
         ...templateSpatialIssues(registry, compiled),
       );
       // A declared way attaches at a front-edge opening, so one with none draws nothing and hides a mistake.
