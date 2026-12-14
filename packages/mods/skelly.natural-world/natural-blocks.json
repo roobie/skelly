@@ -37,7 +37,7 @@
       "weatherable": false
     },
     {
-      "color": "#876582",
+      "color": "#4c4634",
       "drops": {
         "brass_case": "brass_case_9mm_on_dirt",
         "default": "item_drop_wood"
@@ -48,7 +48,16 @@
       "id": "heather",
       "material": "soil",
       "name": "Heather",
-      "pattern": "noise",
+      "pattern": "heather",
+      "patternColors": {
+        "bloom": "#86607c",
+        "gap": "#2c2820",
+        "green": "#5a6438",
+        "stem": "#4c4634"
+      },
+      "patternValues": {
+        "bloom": 0.55000000000000004
+      },
       "rampLength": 8,
       "slopesFrom": "any",
       "solid": true,
@@ -89,7 +98,7 @@
       "weatherable": true
     },
     {
-      "color": "#8a8d91",
+      "color": "#7f8488",
       "drops": {
         "brass_case": "brass_case_9mm_on_concrete",
         "default": "item_drop_wood"
@@ -100,7 +109,39 @@
       "id": "rock",
       "material": "masonry",
       "name": "Natural stone",
-      "pattern": "rough",
+      "pattern": "rock",
+      "patternColors": {
+        "cool": "#7f8488",
+        "dark": "#5d5f5c",
+        "lichen": "#aeb294",
+        "lichen_warm": "#b39a62",
+        "moss": "#566b3a",
+        "warm": "#948a7c"
+      },
+      "patternValues": {
+        "joints": 0.84999999999999998,
+        "lichen": 0.45000000000000001
+      },
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "color": "#7f8488",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_concrete",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "scree",
+      "material": "masonry",
+      "name": "Loose stone",
+      "pattern": "scree",
+      "patternColors": {
+        "cool": "#7f8488",
+        "warm": "#948a7c"
+      },
       "solid": true,
       "weatherable": false
     },

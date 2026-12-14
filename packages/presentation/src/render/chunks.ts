@@ -24,6 +24,7 @@ import {
   Vector3,
 } from 'three';
 import { ChunkBatch, type ChunkPass } from './chunkBatch.ts';
+import { colourPatternConfigs, colourPatternUniforms } from './colourPatterns.ts';
 import { patchHeightFog } from './heightFog.ts';
 import { createSurfaceNoise } from './surfaceNoise.ts';
 import { camoShaderConfig, SURFACE_PATTERN_GLSL } from './surfacePatterns.ts';
@@ -114,6 +115,7 @@ const chunkMaterial = ({
 }): MeshLambertMaterial => {
   const material = new MeshLambertMaterial({ vertexColors: true });
   const camo = camoShaderConfig(registry.blocks);
+  const colourUniforms = colourPatternUniforms(colourPatternConfigs(registry.blocks));
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uBlockSize = { value: blockSize };
     shader.uniforms.uSurfaceNoise = surfaceNoise;
@@ -139,6 +141,7 @@ const chunkMaterial = ({
     shader.uniforms.uCamoPalette = { value: new Float32Array(camo.palette.flat()) };
     shader.uniforms.uCamoWashout = { value: camo.washout };
     shader.uniforms.uCamoBaseColor = { value: new Vector3(...camo.baseColor) };
+    Object.assign(shader.uniforms, colourUniforms);
     patchHeightFog(shader, 'chunk');
     shader.vertexShader = shader.vertexShader
       .replace('#include <color_pars_vertex>', centroidColorPars(COLOR_PARS_GUARD_VERTEX))
@@ -195,9 +198,15 @@ vec2 patUV = surfaceUV(vWorld, vFaceN);
 vec2 patFw = fwidth(patUV);
 float patId = floor(vPattern + 0.5);
 float patSeed = dot(abs(vFaceN), vec3(7.13, 13.7, 3.31));
+// Rock, loose stone and heather colour themselves (negative red for any other pattern).
+vec3 patternOwnColour = uPatterns > 0.5
+  ? colourPatternColor(patId, patUV, max(patFw.x, patFw.y), vWorld.y, 1.0 - abs(vFaceN.y), diffuseColor.rgb, uLinearColors > 0.5)
+  : vec3(-1.0);
 if (uPatterns > 0.5 && patId == PAT_CAMO) {
   float camoAO = min(diffuseColor.r / max(camoBase.r, 1e-4), min(diffuseColor.g / max(camoBase.g, 1e-4), diffuseColor.b / max(camoBase.b, 1e-4)));
   diffuseColor.rgb = camoColor(vWorld, max(patFw.x, patFw.y)) * clamp(camoAO, 0.0, 1.0);
+} else if (patternOwnColour.r >= 0.0) {
+  diffuseColor.rgb = patternOwnColour;
 } else {
   diffuseColor.rgb *= (uPatterns > 0.5 && patId > 0.5)
     ? patternShade(patId, patUV, max(patFw.x, patFw.y), patFw, patSeed)

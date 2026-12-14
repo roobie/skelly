@@ -18,14 +18,36 @@ local block(id, name, color, material, surface, extra={}) =
   { id: id, material: material, name: name, color: color, solid: true, drops: { default: 'item_drop_wood' } + landings.forBlock(material), footsteps: footstepEvents[surface] }
   + (if std.objectHas(rampLengths, material) then { rampLength: rampLengths[material], slopesFrom: 'any' } else {})
   + extra;
+// Rock and its loose stone share one palette, so a scree patch reads as the rock's own litter. The pattern draws these
+// colours itself; the block colour only anchors the corner shading it reads back (`PATTERN_SETTINGS`).
+local rockColors = {
+  cool: '#7f8488',
+  warm: '#948a7c',
+};
 {
   blocks: [
     block('grass', 'Grass', '#5b8c3a', 'soil', 'grass', { pattern: 'noise', weatherable: false }),
     block('dirt', 'Dirt', '#7a5a3a', 'soil', 'dirt', { pattern: 'noise', weatherable: false }),
-    block('heather', 'Heather', '#876582', 'soil', 'heather', { pattern: 'noise', weatherable: false }),
+    // Dark olive and brown stems, with the purple bloom only as a speckle over part of the sward.
+    block('heather', 'Heather', '#4c4634', 'soil', 'heather', {
+      pattern: 'heather',
+      weatherable: false,
+      patternColors: { stem: '#4c4634', green: '#5a6438', bloom: '#86607c', gap: '#2c2820' },
+      patternValues: { bloom: 0.55 },
+    }),
     block('mud', 'Mud', '#514134', 'soil', 'mud', { pattern: 'noise', weatherable: false }),
     block('stone', 'Stone', '#8a8d91', 'masonry', 'stone', { pattern: 'rough', weatherable: true }),
-    block('rock', 'Natural stone', '#8a8d91', 'masonry', 'stone', { pattern: 'rough', weatherable: false }),
+    block('rock', 'Natural stone', '#7f8488', 'masonry', 'stone', {
+      pattern: 'rock',
+      weatherable: false,
+      patternColors: rockColors + { dark: '#5d5f5c', lichen: '#aeb294', lichen_warm: '#b39a62', moss: '#566b3a' },
+      patternValues: { lichen: 0.45, joints: 0.85 },
+    }),
+    block('scree', 'Loose stone', '#7f8488', 'masonry', 'stone', {
+      pattern: 'scree',
+      weatherable: false,
+      patternColors: rockColors,
+    }),
     block('sand', 'Sand', '#d6c68f', 'soil', 'sand', { pattern: 'noise', weatherable: false }),
     block('water', 'Water', '#3b6e8f', 'liquid', 'wade', { solid: false, opaque: false, liquid: true, weatherable: false }),
   ],
