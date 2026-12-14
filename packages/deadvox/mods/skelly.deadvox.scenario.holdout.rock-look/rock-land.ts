@@ -18,7 +18,7 @@ export interface Stop {
 }
 
 /** The foot of the hill, facing the crest, with the heath on the right and the hollow on the left. */
-export const FOOT: Stop = { position: [0, GROUND + EYE, 26], bearing: 0 };
+const FOOT: Stop = { position: [0, GROUND + EYE, 26], bearing: 0 };
 
 export interface RockLandOptions {
   readonly knobs: boolean;
