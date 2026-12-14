@@ -101,6 +101,7 @@ local actors = [
   shambler + { id: 'military_shambler', name: 'Military shambler', cause: 'a military shambler', authoredOnly: true, loot: 'soldier_pockets' },
   shambler + { id: 'farmer_shambler', name: 'Farmer shambler', cause: 'a farmer shambler', authoredOnly: true, loot: 'farmer_pockets' },
   shambler + { id: 'worker_shambler', name: 'Worker shambler', cause: 'a worker shambler', authoredOnly: true, loot: 'worker_pockets' },
+  shambler + { id: 'surveyor_shambler', name: 'Surveyor shambler', cause: 'a surveyor shambler', authoredOnly: true, loot: 'surveyor_pockets', figureOf: 'shambler' },
   shambler + { id: 'medic_shambler', name: 'Medic shambler', cause: 'a medic shambler', authoredOnly: true, loot: 'medic_pockets' },
   shambler + {
     id: 'brute_shambler', name: 'Brute shambler', cause: 'a brute shambler', figure: 'broad-humanoid', attributes: { strength: 300 }, bashStrike: 'brute_slam', authoredOnly: true,
@@ -183,7 +184,8 @@ local actors = [
   actors: [actor + severedGore + {
     jumpMetresPerSimSecond: 4.6761,
     speed+: { crawlMetresPerSimSecond: 0.4 },
-    severedItems: severed.itemsOf(actor.id),
+    // A type that borrows its lender's figures cuts into its lender's parts, which the release bakes for the figure.
+    severedItems: severed.itemsOf(std.get(actor, 'figureOf', actor.id)),
     attack+: { moves: [move + { motion: meleeMotions[move.id] } for move in actor.attack.moves] },
   } + (if actor.id == 'shambler' then { capability: ['settlementHorde', 'settlementWanderer'] } else {}) for actor in actors],
 }

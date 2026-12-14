@@ -64,6 +64,10 @@ whether each room has room to move and fight in. Then:
 - **Materials store:** whether the roller door and the stacks read as a builder's store and not
   a garage.
 - **Field station:** whether the bench laboratory reads as cleaner and better kept than a store.
+- **Survey office:** whether the drawing board, the card files and the map shelf read as a
+  records office rather than a home. Its stock and its surveyor are judged in
+  `packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/README.md`,
+  "Survey office look".
 - **Goods shed:** whether the sack and pallet stacks fill the bays as stock and leave a way
   through.
 - **Sawmill:** whether the saw bench and the log stacks read as a working shop.

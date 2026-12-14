@@ -10,7 +10,6 @@ import * as laboratory from '../skelly.deadvox.work-sites/laboratory.ts';
 import * as medical from '../skelly.deadvox.work-sites/medical.ts';
 import * as military from '../skelly.deadvox.work-sites/military.ts';
 import type { Site } from '../skelly.deadvox.work-sites/site-kit.ts';
-import { surveyBrief, surveyOffice } from './survey.ts';
 
 type Size = [number, number, number];
 interface Placed {
@@ -37,14 +36,7 @@ const place = (id: string, size: Size, extra: Record<string, unknown> = {}): Pla
 const site = (entry: Site) => place(entry.assembly.id, entry.assembly.size as Size);
 const tall = (entry: Site) => (entry.assembly.access?.storeys.length ?? 0) > 1;
 const smallToLarge = (entries: Placed[]) => entries.toSorted((a, b) => a.size[0] * a.size[2] - b.size[0] * b.size[2]);
-const sites = [
-  ...military.sites,
-  ...medical.sites,
-  ...laboratory.sites,
-  ...construction.sites,
-  ...industry.sites,
-  surveyOffice,
-];
+const sites = [...military.sites, ...medical.sites, ...laboratory.sites, ...construction.sites, ...industry.sites];
 const streets = [
   [place('village_shop', shop, { style: 'village_shop_render' }), ...smallToLarge(sites.filter(tall).map(site))],
   [
@@ -72,10 +64,6 @@ const rows = streets.map((entries, index) => {
 const east = Math.max(0, ...rows.map((row) => row.x));
 
 export default {
-  buildingBriefs: [surveyBrief],
-  furniture: surveyOffice.furniture,
-  mapPieces: surveyOffice.mapPieces,
-  mapAssemblies: surveyOffice.mapAssemblies,
   layouts: [
     {
       id: 'workSitesLook',

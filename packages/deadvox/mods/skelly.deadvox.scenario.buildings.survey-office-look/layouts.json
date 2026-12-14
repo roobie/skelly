@@ -1,0 +1,47 @@
+{
+  "layouts": [
+    {
+      "actors": [
+        {
+          "chance": 1,
+          "position": [2.5, 21.5, 3.5],
+          "type": "surveyor_shambler"
+        }
+      ],
+      "authoredMarkers": false,
+      "bounds": {
+        "x0": -12,
+        "x1": 18,
+        "z0": -16,
+        "z1": 17
+      },
+      "buildings": [
+        {
+          "position": [0, 21, 0],
+          "rotation": 0,
+          "template": "laboratory_survey_office"
+        }
+      ],
+      "demo": true,
+      "ground": 21,
+      "id": "surveyOfficeLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 180,
+        "position": [3, 21.5, -5]
+      },
+      "terrain": [],
+      "tracks": [
+        {
+          "points": [[-8, -5], [14, -5]],
+          "surface": "asphalt",
+          "width": 6
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}

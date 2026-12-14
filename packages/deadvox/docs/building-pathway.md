@@ -827,6 +827,12 @@ usage (`packages/engine/src/core/loot.ts`, `UsageTagSchema`), so construction si
 looted as Industrial and laboratories as Medical. What makes each worth the trip is its own
 stock tables; see `mods/skelly.deadvox.work-sites/site-loot.jsonnet`.
 
+**A low tier is a thin table, not a filter.** Almost every item is open to every tier, and
+only military items and the best optics need Tier2; see `packages/engine/src/core/loot.ts`,
+`economyEligible`. A low-tier site is low by the table it draws and how much it holds, so the
+laboratory survey office draws its own table of maps and office electronics, though it is
+looted as Medical, which would otherwise let the field station's medicine in.
+
 **A site keeps its tier wherever it stands.** A placement's tier replaces the tier of the
 template it places, unless the assembly hands its own tier range down to its pieces. So every
 site declares `lowerTiers`: its stock rolls the site's tier and the tiers beneath it in any
