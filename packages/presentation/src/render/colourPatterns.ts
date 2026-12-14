@@ -79,6 +79,7 @@ const DECLARATIONS = PATTERNS.map((pattern) => {
 
 export const COLOUR_PATTERN_GLSL = `
 ${DECLARATIONS}
+uniform float uLinearColors;
 
 // Block colours are authored as sRGB. The default look draws them as they are, so the palettes follow whichever space
 // the vertex colours are in; decoding them always would darken these patterns beside every other block.
