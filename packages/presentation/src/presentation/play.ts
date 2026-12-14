@@ -65,7 +65,7 @@ import {
   playerHeldSeatFrame,
   playerLookPose,
 } from '@skelly/engine/pose';
-import type { SaveSnapshot } from '@skelly/engine/save';
+import type { SaveSnapshot, SaveWorldOptions } from '@skelly/engine/save';
 import {
   createCommandRouter,
   createSession,
@@ -518,7 +518,7 @@ const encodeRecentInputReplay = (
     readonly recorder: InputReplayRecorder | undefined;
     readonly stoppedReason: string | undefined;
   },
-  worldOptions: { blockSize: number; site: string; storeys: number; density: number | null },
+  worldOptions: SaveWorldOptions,
   endSnapshot: Readonly<SaveSnapshot>,
 ): Promise<Uint8Array> => {
   const { previousRecorder, recorder, stoppedReason } = recording;
@@ -995,6 +995,13 @@ const startPlayWith = (
   configureReplayStreaming(engine, options.replay);
   const { scale } = config;
   const s = scale.blockSize;
+  const worldOptions: SaveWorldOptions = {
+    startId: config.startId,
+    blockSize: s,
+    site: config.site,
+    storeys: config.storeys,
+    density: config.density,
+  };
   const { guide, drawGuidance } = createPlayGuidance(engine, inputBindings);
 
   const playerStart = playerStartFromWorld(engine, scale, config.debugStart, {
@@ -1310,6 +1317,8 @@ const startPlayWith = (
         }),
     scenario: engine.scenario,
     powerDevices: engine.powerDevices,
+    powerRegions: engine.powerRegions,
+    siteSpills: engine.siteSpills,
     objective: scenarioObjective(engine.site),
     discovery: scenarioDiscovery(engine.site),
     ...sessionOutfitSource(engine.site),
@@ -1912,12 +1921,7 @@ const startPlayWith = (
             recorder: inputRecording.recorder,
             stoppedReason: inputRecording.stoppedReason,
           },
-          {
-            blockSize: s,
-            site: config.site,
-            storeys: config.storeys,
-            density: config.density,
-          },
+          worldOptions,
           captureSnapshot(),
         ),
       );
@@ -4246,7 +4250,7 @@ const startPlayWith = (
       playerChest: [body.pos[0] * s, body.pos[1] * s + PLAYER_CHEST_METRES, body.pos[2] * s],
       lastActorStep: session.lastActorStep,
       acidGlobs: actorSystem.acidGlobs,
-      acidPuddles: actorSystem.acidPuddles,
+      acidPuddles: actorSystem.acidDisks,
       castProjectiles: actorSystem.castProjectiles,
       lastBackgroundStep: session.lastBackgroundStep,
       dt,
@@ -4517,15 +4521,10 @@ const startPlayWith = (
     showDeath(deathRoot, registry, summary, { act: () => beginReentry(creation), creation: creation.element });
   };
   if (options.saveController) {
-    snapshotIds = options.saveController.bindSession(
-      captureSnapshot,
-      () => sim.time,
-      { blockSize: s, site: config.site, storeys: config.storeys, density: config.density },
-      {
-        checkpointSimSeconds: autosave.checkpointSimSeconds,
-        recordSnapshotDuration: (durationMs) => snapshotHistory.add(durationMs),
-      },
-    );
+    snapshotIds = options.saveController.bindSession(captureSnapshot, () => sim.time, worldOptions, {
+      checkpointSimSeconds: autosave.checkpointSimSeconds,
+      recordSnapshotDuration: (durationMs) => snapshotHistory.add(durationMs),
+    });
   }
   let frameIntercept: PlayFrameIntercept | undefined;
   startRealFrames((now) => (frameIntercept ? frameIntercept(now, frame) : frame(now)));

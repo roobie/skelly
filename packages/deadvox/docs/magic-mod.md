@@ -485,7 +485,7 @@ A bundled pack is a directory with its own manifest, and a pack that ships asset
 own asset manifest, which validation checks as it checks the base pack's
 (`packages/engine/src/core/assets.ts`, `validateManifest`; `src/cli/validate.ts`, `validate`).
 The magic pack ships no assets: its items take models from the arcana release, which
-consumes the magic pack's items (`packages/mods/skelly.arcana/models-arcana.jsonnet`). A new
+consumes the magic pack's items (`packages/mods/skelly.arcana/models-arcana.content.ts`). A new
 pack has no release namespace of its own, and a shared release keeps the model in one place.
 
 #### Pack requirements

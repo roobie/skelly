@@ -14,6 +14,7 @@ import { CHUNK, type Vec3 } from './coords.ts';
 import { type LootContext, type LootDepth, lootDepthOf } from './loot.ts';
 import type { Tip } from './orientation.ts';
 import { pickWeighted, Rng } from './random.ts';
+import type { SpillDef } from './schema/templates.ts';
 import type {
   DecalDef,
   DoorLockDef,
@@ -158,6 +159,7 @@ interface Piece {
   boarding?: PieceBoarding;
   fixed?: true;
   items?: readonly FixedLootItemDef[];
+  spill?: SpillDef;
   /** An authored worn share that replaces the furniture's seeded wear roll. */
   wear?: number;
   furniture: string;
@@ -283,6 +285,7 @@ const compileMarkers = (registry: Registry, template: TemplateDef) => {
         ...(entry.lock ? { lock: entry.lock } : {}),
         ...(entry.boarding ? { boarding: { ...entry.boarding } } : {}),
         ...(entry.fixed ? { fixed: true as const } : {}),
+        ...(entry.spill ? { spill: entry.spill } : {}),
         ...(entry.wear === undefined ? {} : { wear: entry.wear }),
         ...(entry.items ? { items: entry.items } : {}),
       });
@@ -1026,6 +1029,7 @@ export interface PlacedPiece {
   fixed?: true;
   items?: readonly FixedLootItemDef[];
   wear?: number;
+  spill?: SpillDef;
   furniture: string;
   loot?: string | undefined;
   facing: Facing;
@@ -1060,6 +1064,7 @@ export const placedPieces = ({
       ...doorFittings(piece),
       ...(piece.fixed ? { fixed: true as const } : {}),
       ...(piece.items ? { items: piece.items } : {}),
+      ...(piece.spill ? { spill: piece.spill } : {}),
       ...(piece.wear === undefined ? {} : { wear: piece.wear }),
       loot: piece.loot,
       ...(piece.lootUsage === undefined ? {} : { lootUsage: piece.lootUsage }),
