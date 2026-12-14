@@ -18,7 +18,7 @@ stands there on a toss. Judge:
 - whether a surveyor's kit reads as a land surveyor's (a map or compass, work clothes).
 
 Two of the surveyors on the road carry fixture outfits, so the kit is certain without a toss: the
-first walker carries the surveyor kit and the second carries nothing. Kill and search them to see the
+first walker carries something rolled from the surveyor kit table and the second carries nothing. Kill and search them to see the
 contrast; the outfit keeps its tree on the body. The other surveyors keep the shipped pockets, which
 drop on the ground when the surveyor dies, not into the body, and which are sometimes empty.
 
