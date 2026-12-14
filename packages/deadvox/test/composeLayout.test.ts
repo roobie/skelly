@@ -154,6 +154,16 @@ it.each([11, 73])(
   },
 );
 
+it('a start that stands inside opens at the same door turned to face into the building', () => {
+  const outward = scenarioFixture();
+  const inward = { ...outward, start: { ...outward.start, stand: 'inside' as const } };
+  const { registry } = load(outward);
+  const facingOut = composeLayout(11, registry, outward).layout.player;
+  const facingIn = composeLayout(11, registry, inward).layout.player;
+  expect(facingIn.position).toEqual(facingOut.position);
+  expect(facingIn.bearing).toBe((facingOut.bearing + 180) % 360);
+});
+
 it.each([11, 73])('a fixed ask stands at its own position whatever the seed (seed %s)', (seed) => {
   const scenario = scenarioFixture();
   scenario.asks[0] = { ...placeAt(scenario, 0), at: [10, -20] };
