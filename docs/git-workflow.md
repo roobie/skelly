@@ -90,15 +90,15 @@ orphan check. Skelly-assets always carries models skelly does not use, so declar
 hashing and shipping the entire release would make config, build and deploy work
 grow with the library instead of the game's content. Content imports its consumer
 documents rather than maintaining a second list of model IDs. See
-`tools/jsonnet/lib/used-models.libsonnet`, `references`,
-`tools/jsonnet/lib/built-pack.libsonnet`, `consumed`, and
+`tools/content/lib/used-models.ts`, `references`,
+`tools/content/lib/built-pack.ts`, `consumed`, and
 `packages/deadvox/tools/readBundledPacks.ts`, `readAvailablePacks`.
 
 Consumed rows must still match the pinned exports; see `test/model-export-sync.mjs`,
 `readCutOver` and `assertCutOver`. The asset owns its emissive material selection,
 so the glow tag and material names change together in one released model row,
 not in a consumer mapping. See
-`packages/mods/skelly.light-sources/models-light-sources.jsonnet`.
+`packages/mods/skelly.light-sources/models-light-sources.content.ts`.
 
 ## Merge and clean up
 

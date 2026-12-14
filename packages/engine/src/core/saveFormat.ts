@@ -52,6 +52,7 @@ export interface SaveVersionIdentity {
 }
 
 export interface SaveWorldOptions {
+  startId: string;
   blockSize: number;
   site: string;
   storeys: number;
@@ -64,6 +65,7 @@ export interface SaveWorldIdentity extends SaveWorldOptions {
 }
 
 export type SaveContentKind =
+  | 'start'
   | 'block'
   | 'item'
   | 'furniture'
@@ -195,7 +197,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 96;
+export const SAVE_SCHEMA_VERSION = 97;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -1020,6 +1022,7 @@ const playerStateInventory = obj({
   ...inventoryCore.fields,
 });
 const worldOptionsSchema = obj({
+  startId: str({ id: true }),
   blockSize: positive,
   site: str({ nonEmpty: true }),
   storeys: num({ integer: true, safe: true, min: 1, max: 20 }),
@@ -2009,7 +2012,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
     throw new Error('Duplicate sound picker event');
   }
   if (lookup) {
-    validateContentReferences(snapshot, lookup);
+    validateContentReferences(snapshot, worldOptions.startId, lookup);
   }
   return snapshot;
 }
@@ -2299,12 +2302,13 @@ function validateActorEquipmentReferences(
   }
 }
 
-function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLookup): void {
+function validateContentReferences(snapshot: SaveSnapshot, startId: string, lookup: SaveContentLookup): void {
   const check = (kind: Exclude<SaveContentKind, 'wearSlot'>, id: string, path: string, item?: ItemState) => {
     if (!lookup(kind, id, item)) {
       throw new Error(`Unknown ${kind} content id "${id}" at ${path}`);
     }
   };
+  check('start', startId, 'world.options.startId');
   validateWornReferences(snapshot.character.inventory.worn, lookup);
   const savedBlocks = snapshot.world.columns.flatMap(({ cx, cz, chunks }) =>
     chunks.flatMap(({ cy, palette }) =>

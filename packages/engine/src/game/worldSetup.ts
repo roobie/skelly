@@ -25,7 +25,7 @@ import { TEMPLATE_BLOCK_SIZE } from '../core/settlementSpawns.ts';
 import { SimulationTerrain } from '../core/simulationTerrain.ts';
 import type { ColumnSource, Site } from '../core/site.ts';
 import { sitePalette, terrainShapeOf } from '../core/sitePalette.ts';
-import { type PlacedPowerDevice, placedPowerDevices } from '../core/sitePower.ts';
+import { type PlacedPowerDevice, type PowerRegion, placementPower } from '../core/sitePower.ts';
 import { authoredSkyBoxes, SkyFields } from '../core/skyField.ts';
 import { templateDamageSource } from '../core/templateDamage.ts';
 import { createTerrainEvaluator, type TerrainEvaluator } from '../core/terrainEvaluator.ts';
@@ -48,6 +48,7 @@ export interface WorldSetup extends ColumnSource {
     | undefined;
   readonly attemptPolicy?: AttemptPolicyDef | undefined;
   powerDevices: readonly PlacedPowerDevice[];
+  powerRegions: readonly PowerRegion[];
   world: RenderWorld;
   simulationWorld: SimulationTerrain;
   canonicalTerrain: CanonicalTerrain;
@@ -238,7 +239,7 @@ export function createWorldSetup(
           }
         : undefined,
     attemptPolicy: row?.attemptPolicy,
-    powerDevices: placedPowerDevices(registry, built?.authoredPlacements ?? []),
+    ...placementPower(registry, built?.placements ?? [], built?.authoredPlacements ?? []),
     world,
     simulationWorld,
     canonicalTerrain,

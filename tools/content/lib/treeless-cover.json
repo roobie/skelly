@@ -1,0 +1,5 @@
+{
+  "slopeStepMetres": 1,
+  "breakup": { "wavelengthMetres": 1, "heightMetres": 0, "slope": 0, "waterMetres": 0 },
+  "rules": [{ "id": "all", "classes": ["treeless"] }]
+}

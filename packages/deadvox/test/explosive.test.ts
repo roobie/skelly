@@ -639,7 +639,7 @@ describe('pin pulled on a placed charge', () => {
     const bytes = await encodeSave(session.snapshot({ worldId: 'world', characterId: 'character' }), {
       generation: 1,
       version,
-      worldOptions: { blockSize: BLOCK, site: 'testHouse', storeys: 1, density: 0.75 },
+      worldOptions: { blockSize: BLOCK, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
     });
     const saved = (
       await decodeSave(bytes, {
@@ -771,7 +771,7 @@ describe('hand grenade', () => {
     const options = {
       generation: 1,
       version,
-      worldOptions: { blockSize: BLOCK, site: 'testHouse', storeys: 1, density: 0.75 },
+      worldOptions: { blockSize: BLOCK, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
     };
     const bytes = await encodeSave(snapshot, options);
     const saved = (
@@ -925,7 +925,7 @@ describe('hand grenade', () => {
       const bytes = await encodeSave(original.snapshot({ worldId: 'world', characterId: 'character' }), {
         generation: 1,
         version,
-        worldOptions: { blockSize: BLOCK, site: 'testHouse', storeys: 1, density: 0.75 },
+        worldOptions: { blockSize: BLOCK, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
       });
       const saved = (await decodeSave(bytes, { version, contentLookup })).snapshot;
       const detonations: Vec3[] = [];
@@ -1148,7 +1148,7 @@ describe('hand grenade', () => {
     const bytes = await encodeSave(original.snapshot({ worldId: 'world', characterId: 'character' }), {
       generation: 1,
       version,
-      worldOptions: { blockSize: BLOCK, site: 'testHouse', storeys: 1, density: 0.75 },
+      worldOptions: { blockSize: BLOCK, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
     });
     const resumed = runtime(OPEN, (await decodeSave(bytes, { version, contentLookup })).snapshot);
     const remaining = resumed.inventory.itemByUid(grenade.uid)?.fuseRemainingSimSeconds;

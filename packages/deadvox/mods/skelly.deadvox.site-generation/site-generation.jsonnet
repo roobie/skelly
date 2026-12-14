@@ -20,9 +20,9 @@
         octaves: 4,
       },
       vegetation: {
-        // The classes after `woodland` and `meadow` are those Holdout's cover rules name; see
-        // `packages/deadvox/docs/holdout.md`, "Land cover".
         regionProfiles: {
+          // Open fixtures must stay clear even if meadow starts growing trees.
+          treeless: { density: 0, treeMix: ['young'] },
           woodland: { density: 0.95, edge: { wavelengthMetres: 20, variationMetres: 6 }, treeMix: ['broadleaf', 'broadleaf', 'conifer', 'young'] },
           meadow: { density: 0, treeMix: ['young'] },
           forest: { density: 1, treeMix: ['conifer', 'conifer', 'conifer', 'broadleaf'] },

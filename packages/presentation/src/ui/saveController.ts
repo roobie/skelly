@@ -85,6 +85,8 @@ export const contentLookup = (registry: Registry, ...[kind, id, item]: SaveConte
       return registry.abilities.has(id);
     case 'pool':
       return registry.pools.has(id);
+    case 'start':
+      return registry.starts.has(id);
     case 'scenario':
       return registry.scenarios.has(id);
     case 'vehicleBlueprint':
