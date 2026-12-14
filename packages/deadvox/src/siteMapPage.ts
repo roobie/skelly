@@ -46,7 +46,7 @@ import {
   valueClassColours,
 } from './siteMapOverlay.ts';
 import { type MapRender, mapColumns, renderMap } from './siteMapRender.ts';
-import { manifestSections } from './siteMapStock.ts';
+import { manifestSections, unavailableSections } from './siteMapStock.ts';
 import { sweepPanel } from './siteMapSweepPanel.ts';
 import { MAP_LAYERS, type MapLayer, parseSeed, readSiteMapUrl, type SiteMapState, siteMapHref } from './siteMapUrl.ts';
 
@@ -632,27 +632,35 @@ const draw = () => {
 const clearSelection = () => {
   selected = undefined;
   picked = undefined;
-  pointPanel.textContent = 'Click a point on the map.';
+  const prompt = Object.assign(document.createElement('div'), { textContent: 'Click a point on the map.' });
+  pointPanel.replaceChildren(prompt, ...(generation ? manifestElements(generation.model, undefined) : []));
 };
 
 /** A pinned destination's stock and possible actor loot, read when it is pinned and never on hover. */
-const manifestElements = (model: SiteMapModel, destination: Destination): HTMLElement[] =>
-  manifestSections(model, destination).map(({ heading, lines }) => {
-    const section = document.createElement('section');
-    section.className = 'manifest';
-    const title = document.createElement('h4');
-    title.textContent = heading;
-    section.append(title, ...lines.map((line) => Object.assign(document.createElement('div'), { textContent: line })));
-    return section;
-  });
+const manifestElements = (model: SiteMapModel, destination: Destination | undefined): HTMLElement[] =>
+  (destination === undefined ? unavailableSections(model.stock) : manifestSections(model, destination)).map(
+    ({ heading, lines }) => {
+      const section = document.createElement('section');
+      section.className = 'manifest';
+      const title = document.createElement('h4');
+      title.textContent = heading;
+      section.append(
+        title,
+        ...lines.map((line) => Object.assign(document.createElement('div'), { textContent: line })),
+      );
+      return section;
+    },
+  );
 
 /** Pins a destination's card and manifest above what else the panel shows of the clicked ground. */
 function pin(destination: Destination | undefined, ground: readonly HTMLElement[]) {
   picked = destination;
-  const shown =
-    destination && generation
-      ? [...cardElements(cardLines(generation.model, destination)), ...manifestElements(generation.model, destination)]
-      : [];
+  const shown = generation
+    ? [
+        ...(destination ? cardElements(cardLines(generation.model, destination)) : []),
+        ...manifestElements(generation.model, destination),
+      ]
+    : [];
   pointPanel.replaceChildren(...shown, ...ground);
   draw();
 }

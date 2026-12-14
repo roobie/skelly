@@ -11,6 +11,7 @@ import {
   type StockTotal,
   TEMPLATE_BLOCK_SIZE,
   unitsByType,
+  wearableRecipes,
 } from '@skelly/engine/world';
 import type { Destination } from './siteMapInspect.ts';
 import type { SiteMapModel } from './siteMapModel.ts';
@@ -33,11 +34,15 @@ export const unavailableStock = (reason: string): SiteMapStock => ({ kind: 'unav
 /** The built site's side of the projection: what it rolls and furnishes from, and the points of one building. */
 type StockedSite = Parameters<typeof projectStock>[1] & { seed: number; registry: Registry };
 
-const totalsOf = (points: readonly PointStock[]): BuildingStock['totals'] => ({
-  stocked: unitsByType(points.flatMap(({ stocked }) => stocked)),
-  rejected: unitsByType(points.flatMap(({ rejected }) => rejected)),
-  failed: unitsByType(points.flatMap(({ failed }) => failed)),
-});
+/** Totals over the points whose column the game publishes; an unpublished column's lines are no stock. */
+const totalsOf = (points: readonly PointStock[]): BuildingStock['totals'] => {
+  const published = points.filter((point) => point.published);
+  return {
+    stocked: unitsByType(published.flatMap(({ stocked }) => stocked)),
+    rejected: unitsByType(published.flatMap(({ rejected }) => rejected)),
+    failed: unitsByType(points.flatMap(({ failed }) => failed)),
+  };
+};
 
 /**
  * Stock read lazily through the engine's projection, one building at a time and kept for the model's life, so a pin
@@ -74,8 +79,12 @@ export const projectedStock = (
   };
 };
 
+/** What a section says, so a reader and a test tell its kind without its wording. */
+type ManifestKind = 'unavailable' | 'error' | 'stock' | 'rejected' | 'failed' | 'diagnostic' | 'point' | 'actors';
+
 /** A titled group of lines the pinned panel shows. */
 export interface ManifestSection {
+  kind: ManifestKind;
   heading: string;
   lines: string[];
 }
@@ -88,15 +97,25 @@ const lineText = ({ rolled, provenance }: StockLine): string =>
 const totalText = ({ type, fixed, rolled }: StockTotal): string =>
   `${type} ${fixed + rolled} · fixed ${fixed} · rolled ${rolled}`;
 
+/** A point by its channel and the block coordinates of what it stocks: a surface's is the surface, not the piece's origin. */
 const pointHeading = ({ source, piece }: PointStock): string =>
-  `${source.channel} · ${piece ?? 'pile'} at ${here(source.destination)}`;
+  `${source.channel} · ${piece ?? 'pile'} at block ${here(source.position)}`;
+
+/** Rows as they read, an identical row once with how many stacks it stands for. */
+const grouped = (rows: readonly string[]): string[] => {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    counts.set(row, (counts.get(row) ?? 0) + 1);
+  }
+  return [...counts].map(([row, count]) => (count === 1 ? row : `${row} · ${count} stacks`));
+};
 
 const pointLines = (point: PointStock): string[] => {
-  const lines = [
+  const lines = grouped([
     ...point.stocked.map(lineText),
     ...point.rejected.map((line) => `rejected: ${lineText(line)}`),
     ...point.failed.map((line) => `error: ${lineText(line)}`),
-  ];
+  ]);
   if (point.error !== undefined) {
     lines.push(`furnishing error: ${point.error}`);
   }
@@ -105,48 +124,77 @@ const pointLines = (point: PointStock): string[] => {
 
 const TOTALS_NOTE =
   'Generation stock, not what a run has disturbed. Packaged stock counts its units under its contents; its holder is not counted apart.';
+const DIAGNOSTIC_NOTE =
+  'The game would not publish this column, so nothing in it is stock: these lines show how far furnishing got.';
+
+const totalsSection = (kind: ManifestKind, heading: string, note: string, totals: readonly StockTotal[]) => ({
+  kind,
+  heading,
+  lines: [note, ...(totals.length === 0 ? ['none'] : totals.map(totalText))],
+});
 
 /** The pinned panel's stock sections: totals first, then every loot point, empty ones included, by channel and place. */
 const stockSections = (stock: SiteMapStock, destination: Pick<Destination, 'index'>): ManifestSection[] => {
   if (stock.kind === 'unavailable') {
-    return [{ heading: 'Stock unavailable', lines: [stock.reason] }];
+    return [unavailableSection(stock)!];
   }
   const building = stock.of(destination.index);
   if (building.error !== undefined) {
-    return [{ heading: 'Stock error', lines: [`Rolling this building's loot failed: ${building.error}`] }];
+    return [
+      { kind: 'error', heading: 'Stock error', lines: [`Rolling this building's loot failed: ${building.error}`] },
+    ];
   }
   const { stocked, rejected, failed } = building.totals;
+  const unpublished = building.points.filter(({ published }) => !published);
   return [
-    {
-      heading: 'Stock on this seed',
-      lines: [TOTALS_NOTE, ...(stocked.length === 0 ? ['No stock'] : stocked.map(totalText))],
-    },
+    totalsSection('stock', 'Stock on this seed', TOTALS_NOTE, stocked),
     ...(rejected.length === 0
       ? []
       : [
-          {
-            heading: 'Rejected rolls, not stock',
-            lines: ['Optional rolls furnishing found no room for.', ...rejected.map(totalText)],
-          },
+          totalsSection(
+            'rejected',
+            'Rejected rolls, not stock',
+            'Optional rolls furnishing found no room for.',
+            rejected,
+          ),
         ]),
     ...(failed.length === 0
       ? []
       : [
-          {
-            heading: 'Furnishing errors',
-            lines: ['Required stock that fits nowhere, or never reached after an error.', ...failed.map(totalText)],
-          },
+          totalsSection(
+            'failed',
+            'Furnishing errors',
+            'Required stock that fits nowhere, or never reached after an error.',
+            failed,
+          ),
         ]),
-    ...(building.points.length === 0
-      ? [{ heading: 'Loot points', lines: ['No loot points'] }]
-      : building.points.map((point) => ({ heading: pointHeading(point), lines: pointLines(point) }))),
+    ...(unpublished.length === 0
+      ? []
+      : [{ kind: 'diagnostic' as const, heading: 'Column not published', lines: [DIAGNOSTIC_NOTE] }]),
+    ...building.points.map((point) => ({
+      kind: 'point' as const,
+      heading: pointHeading(point),
+      lines: point.published ? pointLines(point) : ['diagnostic, not stock', ...pointLines(point)],
+    })),
   ];
 };
 
+/** Why a site's destinations show no stock, apart from a destination that holds nothing. */
+const unavailableSection = (stock: SiteMapStock): ManifestSection | undefined =>
+  stock.kind === 'unavailable'
+    ? { kind: 'unavailable', heading: 'Stock unavailable', lines: [stock.reason] }
+    : undefined;
+
+/** The sections of a site that stocks nothing, shown with no destination pinned, since a refused site has none to pin. */
+export const unavailableSections = (stock: SiteMapStock): ManifestSection[] => {
+  const section = unavailableSection(stock);
+  return section === undefined ? [] : [section];
+};
+
 /** What an outfit puts on an actor and what it may carry in its hands and pockets. */
-const outfitLine = (registry: Registry, outfit: string): string => {
-  const { worn = {}, carried } = registry.actorOutfits.get(outfit) ?? {};
-  const wears = Object.values(worn).map(({ item }) => item);
+const outfitLine = (registry: Registry, outfit: string, wearSlots: readonly string[]): string => {
+  const { worn, carried } = registry.actorOutfits.get(outfit) ?? {};
+  const wears = wearableRecipes({ worn }, wearSlots).map(([, { item }]) => item);
   const carries =
     carried === undefined || carried.kind === 'empty'
       ? []
@@ -166,7 +214,8 @@ const actorLines = (registry: Registry, type: string, mix: string | undefined, c
     lines.push(
       `outfit mix ${mix}: ${entries.map(({ outfit, weight }) => `${outfit} ${Math.round((100 * weight) / total)}%`).join(', ')}`,
     );
-    lines.push(...entries.map(({ outfit }) => outfitLine(registry, outfit)));
+    const wearSlots = registry.actors.get(type)?.wearSlots ?? [];
+    lines.push(...entries.map(({ outfit }) => outfitLine(registry, outfit, wearSlots)));
   }
   const death = registry.actors.get(type)?.loot;
   lines.push(death === undefined ? 'death drop: none' : `death drop: table ${death}`);
@@ -197,6 +246,7 @@ const actorSection = (
     return undefined;
   }
   return {
+    kind: 'actors',
     heading: 'Actor loot, possible only',
     lines: [...groups.values()].flatMap(({ type, mix, count }) => actorLines(registry, type, mix, count)),
   };
