@@ -241,39 +241,6 @@
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "id": "small_wood_lot",
-      "layers": [
-        ["========", "========", "========", "========", "========", "========", "========", "========"],
-        ["........", ".LLL....", ".LLL....", "........", "........", "....CC..", "....CC..", "........"],
-        ["........", ".LLL....", ".LLL....", "........", "........", "....CC..", "....CC..", "........"],
-        ["........", ".LLL....", ".LLL....", "........", "........", "........", "........", "........"]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "palette": {
-        ".": "air",
-        "=": "dirt",
-        "C": {
-          "furniture": "crate",
-          "items": [
-            {
-              "count": 1,
-              "item": "hacksaw"
-            }
-          ]
-        },
-        "L": {
-          "furniture": "log_pile"
-        }
-      },
-      "size": [8, 4, 8]
-    },
-    {
-      "eligibility": {
-        "settlementKinds": ["rural"]
-      },
       "id": "small_army_tent",
       "layers": [
         [

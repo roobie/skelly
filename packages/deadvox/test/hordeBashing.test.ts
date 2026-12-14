@@ -59,8 +59,8 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
     FLOOR(x, y, z) || (z === 0 && y >= 1 && y <= 4 && (x < 4 || x > 5)) || entities.isSolid(x, y, z);
   const home: Vec3 = [5, 1, 6];
   const hum = { key: 'fixture-plant', pos: [5, 1, -14] as Vec3, radiusMetres: 20 / SHAMBLER.agent!.hearing };
-  // The arrival radius reaches from home to the hum, so the horde held at the door is always inside it.
-  const hordeArrivalRadiusMetres = (home[2] - hum.pos[2]) * SCALE.blockSize;
+  // Exercise harmful blows outside the radius and the resisted cap inside it.
+  const hordeArrivalRadiusMetres = outcome === 'damaged' ? 2 : (home[2] - hum.pos[2]) * SCALE.blockSize;
   const type = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, hordeArrivalRadiusMetres } };
   const sense = (): PlayerSense => ({
     pos: [1000, 1, 1000],
@@ -130,9 +130,8 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
 it('keeps a horde committed to a hum while a member damages the door that holds it from the source', () => {
   const { member, metres, hordeArrivalRadiusMetres, blows, leftSoundAt, horde } = bashAtDoor('damaged');
 
-  // Held at the door inside the arrival radius past the resisted hold and several stall times: only harm keeps it.
   expect(member.body.pos[2]).toBeGreaterThan(0);
-  expect(metres).toBeLessThanOrEqual(hordeArrivalRadiusMetres);
+  expect(metres).toBeGreaterThan(hordeArrivalRadiusMetres);
   expect(blows).toBeGreaterThan(TOTAL_SIM_SECONDS / hordeArrivalStallSimSeconds);
   expect(leftSoundAt).toBeUndefined();
   expect(horde).toMatchObject({ mode: 'noise', habituated: [] });

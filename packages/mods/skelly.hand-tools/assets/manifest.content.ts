@@ -1,5 +1,5 @@
 import { consumed } from '../../../../tools/content/lib/built-pack.ts';
-import modelsHandTools from '../models-hand-tools.json' with { type: 'json' };
+import modelsHandTools from '../models-hand-tools.content.ts';
 
 const release = consumed('skelly.hand-tools', [modelsHandTools]);
 

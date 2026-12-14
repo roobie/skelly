@@ -106,7 +106,7 @@ const diskSave = async (snapshot: SaveSnapshot) => {
   const bytes = await encodeSave(snapshot, {
     generation: 1,
     version,
-    worldOptions: { blockSize: scale.blockSize, site: 'forest', storeys: 1, density: null },
+    worldOptions: { blockSize: scale.blockSize, startId: 'forest', site: 'forest', storeys: 1, density: null },
     buildRevision: 'fixture',
   });
   return decodeSave(bytes, { version, contentLookup: () => true });
