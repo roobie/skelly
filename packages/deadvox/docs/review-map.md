@@ -79,9 +79,9 @@ spawns. A city's occupant and roaming layers wait on #2341. See
 
 A pinned destination lists every loot point it has, empty ones included, with what the
 game puts there on this seed. The map does not rebuild that: the engine projects it by
-rolling and furnishing the points' columns as a column's arrival does, into a scratch
-inventory, so the panel cannot disagree with the game and pieces and piles compete
-for space as they do in play. See `packages/engine/src/core/stockProjection.ts`,
+arriving the points' columns through the game's own column arrival into a scratch
+inventory, so pieces and piles compete for space as they do in play and the panel
+reads what that arrival produced. See `packages/engine/src/core/stockProjection.ts`,
 `projectStock`, and `src/siteMapStock.ts`, `manifestSections`.
 
 It is the generation stock, not what a run has disturbed: a world's loot changes as
@@ -92,18 +92,24 @@ how the roll was made, a fixed count then rolled rows, whatever supply kind plac
 Three outcomes stay apart because they mean different things to a reviewer. Stock is what
 furnishing placed. A rejected roll is an optional item that fit nowhere, which the game
 drops silently, so it is shown but never counted as stock. A furnishing error is
-required stock that fits nowhere, or a pile that throws, which stops the game. Totals sum
+required stock that fits nowhere, or a pile that throws, which stops the game. Arrival is
+all or nothing per column, and a column spans buildings, so one building's error leaves
+every point of the column unpublished: the panel then marks those points as diagnostics,
+shows how far furnishing got, and leaves them out of the totals. A surface point is named by the block
+position of its pile, not by its furniture's origin. Totals sum
 units by item type across stacks with fixed and rolled subtotals. A holder's contents
 count under their own types and the holder is not counted apart, so a total does not
 count one thing twice.
 
 Actors are not promised as stock, since what a marker spawns is drawn when it arrives.
 The panel lists what a building makes possible: the outfit mixes of its markers, what
-each outfit wears and carries, and the death-drop table of the actor types. An authored corpse
-is furniture, so it counts through furnishing.
+each outfit wears, limited to the slots the actor type can wear, and carries, and the death-drop
+table of the actor types. An authored corpse is furniture, so what it wears counts as fixed stock
+through furnishing, beside what it was handed.
 
 A site the game refuses, and a kind of site with no placements to furnish, show as
-unavailable with the reason, never as an empty destination. A city is read through its plan
+unavailable with the reason, never as an empty destination, and the reason shows whether or not a
+destination is pinned, since a refused site may have none to pin. A city is read through its plan
 index: its drawn buildings leave out the underground placements, so a drawn index is not
 a plan index, and `src/siteMapModel.ts`, `shownPlacements` maps one to the other.
 
@@ -113,8 +119,11 @@ model's life, and a seed, configuration or content change builds a new model and
 it. The selection stays out of the URL, as every pick does. See
 `src/siteMapStock.ts`, `projectedStock`.
 
-The stock look opens a small house whose one desk shows each case: fixed stock, a table
-that rolls more than its pocket holds, a surface item, a ground pile and an empty crate. Open the
+The stock look opens a small house that shows fixed and rolled stock, rolls that exceed a pocket, a
+surface item, a ground pile, packaged stock, an authored corpse and an actor marker with an
+outfit mix and a death drop. Only automated checks cover an invalid furnishing, an unpublished
+column, a refused site and a city's plan index, since the game does not run on content that
+fails to furnish. Open the
 map with `start-mod=skelly.deadvox.scenario.map-stock-look` and pin the house. See
 `mods/skelly.deadvox.scenario.map-stock-look/templates.content.ts`.
 

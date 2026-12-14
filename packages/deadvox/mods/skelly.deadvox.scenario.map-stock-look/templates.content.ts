@@ -1,8 +1,12 @@
 // The one destination the stock look stands: a desk with fixed stock, a surface item and a table that rolls more than
-// its 5x3 pocket holds, an empty crate, and a ground pile. Layer 0 is the ground's surface; each layer above is half a
+// its pocket holds, a crate of packaged stock, an authored corpse, an actor marker and a ground pile. Layer 0 is the ground's surface; each layer above is half a
 // metre, and a piece fills its whole footprint with its palette letter.
 export const DESK_TABLE = 'map_stock_look_desk';
 export const PILE_TABLE = 'map_stock_look_pile';
+export const POCKETS_TABLE = 'map_stock_look_pockets';
+export const WALKER = 'map_stock_look_walker';
+export const OUTFIT_MIX = 'map_stock_look_mix';
+export const CORPSE = 'map_stock_look_corpse';
 const lootContext = { usage: ['Residential'], tier: 'Tier1' };
 const bare = '.........';
 
@@ -24,12 +28,14 @@ export default {
             { item: 'lighter', count: 1, placement: 'surface' },
           ],
         },
-        C: { furniture: 'crate' },
+        C: { furniture: 'crate', items: [{ item: 'painkillers', count: 1 }] },
+        W: { spawn: WALKER, outfitMix: OUTFIT_MIX },
+        B: { furniture: CORPSE, facing: 's', items: [{ item: 'bandage', count: 1 }] },
         P: { groundLoot: { kind: 'fixed', items: [{ item: 'canned_beans', count: 2 }], table: PILE_TABLE } },
       },
       layers: [
         Array.from({ length: 5 }, () => 'kkkkkkkkk'),
-        ['DDD.CC...', 'DDD.CC...', bare, '......P..', bare],
+        ['DDD.CC...', 'DDD.CC...', bare, 'BBBB..P..', 'BBBB...W.'],
         ['DDD.CC...', 'DDD.CC...', bare, bare, bare],
         ...Array.from({ length: 3 }, () => Array.from({ length: 5 }, () => bare)),
       ],

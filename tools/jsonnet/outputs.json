@@ -949,12 +949,20 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/bodies.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/bodies.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/layouts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/loot.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/loot.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/outfits.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/outfits.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/pack/manifest.content.ts",

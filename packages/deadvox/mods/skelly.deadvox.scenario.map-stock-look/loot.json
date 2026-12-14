@@ -31,6 +31,17 @@
       ],
       "id": "map_stock_look_pile",
       "rolls": [2, 2]
+    },
+    {
+      "entries": [
+        {
+          "id": "matches",
+          "item": "matches",
+          "weight": 1
+        }
+      ],
+      "id": "map_stock_look_pockets",
+      "rolls": [1, 1]
     }
   ]
 }

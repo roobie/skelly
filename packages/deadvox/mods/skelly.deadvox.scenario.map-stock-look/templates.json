@@ -4,7 +4,7 @@
       "id": "map_stock_look_house",
       "layers": [
         ["kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk"],
-        ["DDD.CC...", "DDD.CC...", ".........", "......P..", "........."],
+        ["DDD.CC...", "DDD.CC...", ".........", "BBBB..P..", "BBBB...W."],
         ["DDD.CC...", "DDD.CC...", ".........", ".........", "........."],
         [".........", ".........", ".........", ".........", "........."],
         [".........", ".........", ".........", ".........", "........."],
@@ -16,8 +16,24 @@
       },
       "palette": {
         ".": "air",
+        "B": {
+          "facing": "s",
+          "furniture": "map_stock_look_corpse",
+          "items": [
+            {
+              "count": 1,
+              "item": "bandage"
+            }
+          ]
+        },
         "C": {
-          "furniture": "crate"
+          "furniture": "crate",
+          "items": [
+            {
+              "count": 1,
+              "item": "painkillers"
+            }
+          ]
         },
         "D": {
           "facing": "s",
@@ -46,6 +62,10 @@
             "kind": "fixed",
             "table": "map_stock_look_pile"
           }
+        },
+        "W": {
+          "outfitMix": "map_stock_look_mix",
+          "spawn": "map_stock_look_walker"
         },
         "k": "concrete"
       },

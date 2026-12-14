@@ -1,6 +1,9 @@
 {
   "dependencies": [
     "skelly.basic-recipes",
+    "skelly.deadvox",
+    "skelly.deadvox.actors",
+    "skelly.firearms",
     "skelly.hand-tools",
     "skelly.light-sources",
     "skelly.manufactured-blocks",
@@ -13,11 +16,19 @@
   "files": [
     {
       "kind": "content",
+      "path": "bodies.json"
+    },
+    {
+      "kind": "content",
       "path": "layouts.json"
     },
     {
       "kind": "content",
       "path": "loot.json"
+    },
+    {
+      "kind": "content",
+      "path": "outfits.json"
     },
     {
       "kind": "content",
