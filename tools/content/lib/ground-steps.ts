@@ -1,4 +1,4 @@
-// The brush breaks up on contact; the wet step compresses and releases more slowly.
+// Heather compresses softly into dry brush (heavier drag for shamblers); wet mud presses and releases slowly.
 const step = (name: string, params: Record<string, number | string>) => ({
   recipe: name,
   jfxr: {
@@ -15,32 +15,69 @@ const step = (name: string, params: Record<string, number | string>) => ({
     ...params,
   },
 });
-export const heather = (heavy: boolean) => [
-  step('brush', {
-    waveform: 'pinknoise',
-    attack: 0.007,
-    sustain: 0.033,
-    sustainPunch: 36,
-    decay: heavy ? 0.15 : 0.09,
-    frequency: heavy ? 4700 : 6300,
-    frequencySweep: -2200,
-    highPassCutoff: heavy ? 230 : 480,
-    lowPassCutoff: 5100,
-    lowPassCutoffSweep: -2850,
-  }),
-  step('rustle', {
-    waveform: 'pinknoise',
-    attack: 0.012,
-    sustain: 0.044,
-    sustainPunch: 24,
-    decay: heavy ? 0.135 : 0.085,
-    frequency: heavy ? 4200 : 5600,
-    frequencySweep: 1050,
-    highPassCutoff: heavy ? 190 : 390,
-    lowPassCutoff: 4200,
-    lowPassCutoffSweep: -1760,
-  }),
-];
+const heatherBrush = {
+  light: {
+    attack: 0.024,
+    sustain: 0.048,
+    sustainPunch: 10,
+    decay: 0.115,
+    tremoloDepth: 14,
+    tremoloFrequency: 19,
+    frequency: 2600,
+    frequencySweep: -1100,
+    highPassCutoff: 240,
+    lowPassCutoff: 3100,
+    lowPassCutoffSweep: -1500,
+  },
+  heavy: {
+    attack: 0.036,
+    sustain: 0.082,
+    sustainPunch: 14,
+    decay: 0.175,
+    tremoloDepth: 24,
+    tremoloFrequency: 22,
+    frequency: 2100,
+    frequencySweep: -900,
+    highPassCutoff: 150,
+    lowPassCutoff: 2500,
+    lowPassCutoffSweep: -1250,
+  },
+};
+const heatherRustle = {
+  light: {
+    attack: 0.028,
+    sustain: 0.052,
+    sustainPunch: 6,
+    decay: 0.125,
+    tremoloDepth: 20,
+    tremoloFrequency: 24,
+    frequency: 3100,
+    frequencySweep: -900,
+    highPassCutoff: 290,
+    lowPassCutoff: 3400,
+    lowPassCutoffSweep: -1450,
+  },
+  heavy: {
+    attack: 0.044,
+    sustain: 0.092,
+    sustainPunch: 8,
+    decay: 0.19,
+    tremoloDepth: 30,
+    tremoloFrequency: 25,
+    frequency: 2450,
+    frequencySweep: -850,
+    highPassCutoff: 175,
+    lowPassCutoff: 2800,
+    lowPassCutoffSweep: -1350,
+  },
+};
+export const heather = (heavy: boolean) => {
+  const weight = heavy ? 'heavy' : 'light';
+  return [
+    step('brush', { waveform: 'pinknoise', ...heatherBrush[weight] }),
+    step('rustle', { waveform: 'pinknoise', ...heatherRustle[weight] }),
+  ];
+};
 export const mud = (heavy: boolean) => [
   step('press', {
     waveform: 'brownnoise',
