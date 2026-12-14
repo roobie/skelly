@@ -1,5 +1,5 @@
 import { consumed } from '../../../../tools/content/lib/built-pack.ts';
-import modelsExplosives from '../models-explosives.json' with { type: 'json' };
+import modelsExplosives from '../models-explosives.content.ts';
 
 const release = consumed('skelly.explosives', [modelsExplosives]);
 

@@ -1,5 +1,5 @@
 import { consumed } from '../../../../tools/content/lib/built-pack.ts';
-import modelsHousehold from '../models-household.json' with { type: 'json' };
+import modelsHousehold from '../models-household.content.ts';
 
 const release = consumed('skelly.household', [modelsHousehold]);
 

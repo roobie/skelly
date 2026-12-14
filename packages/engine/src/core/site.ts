@@ -24,6 +24,7 @@ import {
 import type { PublicCartographicFeature } from './publicCartography.ts';
 import { Rng } from './random.ts';
 import type { FixedLootItemDef, FixedLootOverrideDef, LayoutVehicle } from './schema.ts';
+import { spillWear } from './siteSpill.ts';
 import type { StageMark } from './stageMarks.ts';
 import { type PlacedPiece, type Placement, placedGroundLoot, placedPieces } from './templates.ts';
 import type { SiteTerrainPlan } from './terrainPlan.ts';
@@ -102,6 +103,8 @@ export interface Site {
   readonly eventRules?: readonly import('./schema/scenarios.ts').EventRuleDef[];
   readonly practiceExitMark?: string;
   readonly guidance?: import('./schema/guidance.ts').GuidanceDef | undefined;
+  /** All buildings in placement order, including those furnished only on column arrival. */
+  readonly placements?: readonly Placement[];
   /** Finished authored footprints eligible for world-derived sky transport. */
   readonly authoredPlacements?: readonly Placement[];
   /** An authored site's playtest beats and key fixed loot. */
@@ -276,6 +279,7 @@ export const furnitureSpawns = (
     seed,
     furniture.map(({ placement, piece, local }) => {
       const condition = conditionAt(placement.template, local);
+      const wear = spillWear(seed, piece);
       return {
         spec: {
           type: piece.furniture,
@@ -295,7 +299,7 @@ export const furnitureSpawns = (
               }
             : {}),
         },
-        ...(piece.wear === undefined ? {} : { wear: piece.wear }),
+        ...(wear === undefined ? {} : { wear }),
         loot: [],
       };
     }),

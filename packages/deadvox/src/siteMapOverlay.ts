@@ -9,6 +9,24 @@ import type { MapLayer } from './siteMapUrl.ts';
 export const LABEL_PX = 20;
 export const labelFont = `${LABEL_PX}px system-ui, sans-serif`;
 
+/** The map's metre grid: a line every minor step, drawn stronger every major step. */
+export const GRID_MINOR_METRES = 10;
+export const GRID_MAJOR_METRES = 50;
+
+/**
+ * The grid's axis labels stand in gutters left of and above the map, beside a tick on their line, so no label covers
+ * the map's edges.
+ */
+export const AXIS_LABEL_COLOUR = '#202822';
+export const AXIS_TICK_PX = 6;
+export const AXIS_PAD_PX = 6;
+/** Label spacings the axes step through as the map zooms out, each a multiple of the major grid step. */
+const AXIS_STEPS_METRES = [50, 100, 250, 500, 1000, 2500, 5000];
+
+/** The finest label spacing at which axis labels `labelPx` long clear their neighbours by a label's height. */
+export const axisLabelStep = (scale: number, labelPx: number): number =>
+  AXIS_STEPS_METRES.find((step) => step * scale >= labelPx + LABEL_PX) ?? AXIS_STEPS_METRES.at(-1)!;
+
 /** Where the map stands on screen: its zoom in pixels per metre, and a metre point's screen point. */
 export interface OverlayView {
   scale: number;

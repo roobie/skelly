@@ -14,6 +14,7 @@ import {
   templateGroundLootIssues,
   templateRoutePassable,
   templateSpawnClearanceIssues,
+  templateSpillIssues,
   templateStandingRoute,
   templateStoreyIssues,
 } from './templateSpatial.ts';
@@ -207,6 +208,7 @@ const kitFitIssues = (registry: Registry, template: CompiledTemplate): [string, 
   ...templateDoorIssues(registry, template),
   ...templateGroundLootIssues(registry, template),
   ...templateSpawnClearanceIssues(registry, template),
+  ...templateSpillIssues(registry, template),
 ];
 
 const climbIssues = (
