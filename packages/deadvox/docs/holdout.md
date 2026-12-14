@@ -14,6 +14,7 @@ read_if:
   - you're changing Holdout's home compound, or what shares the plant's grid
   - you're changing the destination classes, their counts, occupants or the destinations-look fixture
   - you're designing or changing a large site, such as the military complex or the research campus, or its look fixture
+  - you're changing the research laboratory's chemical spills, floor loss or spill-look fixture
   - you're changing Holdout's relief, its water or the overlook-look fixture
   - you're changing Holdout's land cover, its classes, their rules or their tree densities and mixes
   - you're changing Holdout's roads, their classes or the roads-look fixture
@@ -181,6 +182,23 @@ fight starts only when a player shoots over it. See
 `mods/skelly.deadvox.scenario.holdout.research-campus-look/README.md`, "Holdout research campus look",
 and for the holding pen's stand-off by play,
 `mods/skelly.deadvox.scenario.holdout.holding-pen-look/README.md`, "Holdout holding pen look".
+
+### Laboratory spills
+
+A damaged reagent bench can leave corrosive liquid on the closed laboratory's floor. The hazard is
+contamination already on the floor, not a continuing leak: removing or repairing the bench cannot
+clear it. Losing any part of the affected floor removes the pool. Rebuilding the floor or filling the
+hole with rubble cannot restore the chemical.
+
+The player must judge the crossing on arrival rather than memorise a safe line. Each eligible bench
+rolls independently. Neither a spill nor a dry route is guaranteed. Protective footwear works as it
+does for other acid on the ground. See `mods/skelly.deadvox.work-sites/laboratory.ts`, `reagentBench`;
+for the comparison by play, see `mods/skelly.deadvox.scenario.holdout.spill-look/README.md`, "Holdout laboratory spill look".
+
+The pool reads as a thick, ominous ooze with an uneven outline, but the outline sits inside the area
+that hurts. A faint stain out to the hazard radius therefore marks where it is safe to step. The
+renderer draws only lightness and coverage, so the spill's content colours alone set its hue and a mod
+can recolour it. See `packages/presentation/src/render/spillDecal.ts`, `createSpillTextures`.
 
 ## Roads
 

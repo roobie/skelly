@@ -193,6 +193,7 @@ import {
   type PowerRegion,
   SitePower,
 } from '../core/sitePower.ts';
+import { onOriginalFloor, type SiteSpill } from '../core/siteSpill.ts';
 import {
   firearmShotPracticeSkill,
   firearmSteadinessSkill,
@@ -588,6 +589,7 @@ export interface SessionOptions {
   };
   powerDevices?: readonly PlacedPowerDevice[];
   powerRegions?: readonly PowerRegion[];
+  siteSpills?: readonly SiteSpill[];
   registry: Registry;
   /** The registry's figure rows decoded, every one resolved before the first tick. */
   actorFigureFiles: ActorFigureFiles;
@@ -2306,6 +2308,8 @@ export const createSession = (options: SessionOptions) => {
     rayCells,
     meleeClasses: registry.meleeClasses,
     damageKinds: registry.damageKinds,
+    siteSpills: options.siteSpills ?? [],
+    spillSupported: (spill) => onOriginalFloor(spill, world, registry),
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
     store: actorStore,

@@ -9,7 +9,16 @@ export interface AcidPuddleState {
   damagePerSimSecond: number;
 }
 
-export const feetInAcidPuddle = (body: Body, puddle: Readonly<AcidPuddleState>, radius: number): boolean =>
+export type AcidDisk = {
+  pos: Vec3;
+  radiusMetres: number;
+  color: string;
+} & (
+  | { persistent: false }
+  | { persistent: true; rimColor: string; floor: readonly { readonly cell: Readonly<Vec3> }[] }
+);
+
+export const feetInAcidPuddle = (body: Body, puddle: { pos: Vec3 }, radius: number): boolean =>
   body.onGround &&
   Math.abs(body.pos[1] - puddle.pos[1]) <= 2 * CONTACT_SKIN &&
   Math.hypot(body.pos[0] - puddle.pos[0], body.pos[2] - puddle.pos[2]) <= radius;
