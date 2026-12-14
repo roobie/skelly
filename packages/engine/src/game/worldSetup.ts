@@ -154,6 +154,7 @@ export function createWorldSetup(
   const contentErrors = issues.map((i) => `${i.source} ${i.path}: ${i.message}`).join('\n');
   const { seed, scale } = config;
   const built = buildRunSite(config, registry);
+  const authoredPlacements = built?.authoredPlacements ?? [];
   const row =
     built instanceof DebugWeatheringTestSite
       ? undefined
@@ -241,8 +242,8 @@ export function createWorldSetup(
           }
         : undefined,
     attemptPolicy: row?.attemptPolicy,
-    ...placementPower(registry, built?.placements ?? [], built?.authoredPlacements ?? []),
-    siteSpills: placedSpills(seed, built?.authoredPlacements ?? [], scale.blockSize),
+    ...placementPower(registry, built?.placements ?? [], authoredPlacements),
+    siteSpills: placedSpills(seed, authoredPlacements, scale.blockSize),
     world,
     simulationWorld,
     canonicalTerrain,
@@ -251,7 +252,7 @@ export function createWorldSetup(
       { world, entities, registry },
       { bottom: scale.minCy * CHUNK, top: (scale.maxCy + 1) * CHUNK - 1 },
       [
-        ...authoredSkyBoxes(built?.authoredPlacements ?? []),
+        ...authoredSkyBoxes(authoredPlacements),
         ...layoutVehicleSkyBoxes(registry, built?.vehicles ?? [], scale.blockSize, seed),
       ],
     ),
