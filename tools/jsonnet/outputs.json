@@ -837,12 +837,84 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-bare/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-crest-bare/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-crest-bare/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-crest-bare/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-crest-bare/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-crest-bare/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-crest-bare/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-crest/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-crest/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-crest/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-crest/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-crest/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-crest/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-flank/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-flank/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-flank/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-flank/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-flank/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-flank/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-heather-edge/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-heather-edge/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-heather-edge/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-heather-edge/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-heather-edge/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-heather-edge/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-mud/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-mud/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-mud/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-mud/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-mud/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-mud/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded/pack/manifest.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded/rock-look-seeded.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded/rock-look-seeded.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-track/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-track/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-track/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-track/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-track/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-track/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look/layouts.content.ts",

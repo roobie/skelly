@@ -284,19 +284,29 @@ Heather, mud and exposed rock follow the same patches as the trees so a thinly w
 trunks. They replace grass, leaving beaches and shores legible, routes unbroken and building plots clear through
 their level apron. Wet ground changes the look and sound underfoot, not movement. Reeds wait for #2349.
 
-Exposed rock is a mosaic, not a sheet: a class may carry a `mix`, layers of noise-thresholded surfaces (loose stone,
-heather) whose thresholds slide with the depth into the class, so patches crowd its edge and the rock itself gives way
-to open ground there. A mix changes only the top block, so heights, routes and placement stay as they were, and what
-outranks cover (plots, tracks, sand, steps) still does. Its depth is measured by sampling the class at its reach around
-each lattice point, so a class narrower than the reach shows only its edge. The rock, loose stone and heather colour
-themselves in the chunk shader from their block's `patternColors` and `patternValues`; one set serves every block of a
-pattern, as camo's does, so a second block of the pattern would look as the first.
+Exposed rock is a mosaic, not a sheet: a class may carry a `mix`, layers of noise-thresholded surfaces whose thresholds
+slide with a depth into the class, so patches crowd its edge and the rock itself gives way to open ground there. The
+first layer to hold wins; the mix's `fallback` is what shows where none does, so a mix is complete by itself. The depth
+is an approximate share of cover, not a distance: four compass probes at the mix's reach, interpolated over a lattice,
+so a class narrower than the reach is mostly edge and reads shallow throughout.
 
-Knobs are the rock's small outcrops, two to five blocks across and one to three high, split by clefts. They stand
-through the tree scatter, so they share its reserved list and track clearance and thin with the mix's depth, and they
-are off unless a layout or the Holdout scenario sets `knobs`, so a look can compare both. The shapes, density and
-scatter are content: see `mods/skelly.deadvox.site-generation/site-generation.jsonnet`, `vegetation.knobs` and the
-`rock` profile.
+A mix changes how ground looks, never how it walks. Each mix surface must ease rises as the class surface does, which
+content validation enforces, so the walkable surface and the ramps over it are the class's whatever its top. What
+outranks cover (plots, tracks, sand, steps) still does. The rock, loose stone and heather colour themselves in the
+chunk shader from their block's `patternColors` and `patternValues`, decoded to the colour space the chunk is drawn in;
+one set serves every block of a pattern, so blocks of one pattern must carry the same set.
+
+Where two natural surfaces meet at one level the shader frays the border. Blocks that opt in with `softEdge` draw
+their neighbour's surface within a fringe of a fraction of a metre, with the wander shared by both sides so they meet
+without a seam. The mesher hands each border face the classes around it and leaves every other face to merge as it
+did; see `packages/engine/src/core/softEdge.ts`. A border across a step, along a slope eased by ramps, or against a
+surface that did not opt in stays hard, because a fray there would draw a surface over a wall or a ramp.
+
+Knobs are the rock's small outcrops, split by clefts. They stand through the tree scatter and thin with the mix's
+depth, and a knob is kept only where its final, jittered footprint lies wholly on ground cover leaves alone: no track,
+step, shore sand or tree, and no column left hanging over a drop. They are off unless a layout or the Holdout scenario
+sets `knobs`, so a look can compare both. The shapes, density and scatter are content: see
+`mods/skelly.deadvox.site-generation/site-generation.jsonnet`, `vegetation.knobs` and the `rock` profile.
 
 The ground round the home and the edge arrivals is always open land, so the player sees waves coming. No code places
 it: that calm ground lies flat at the site's ground, which the last rule takes as fields, and
