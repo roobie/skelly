@@ -1322,7 +1322,12 @@ export class Inventory {
    * outcomes of the items before it. An authored corpse takes everything it is handed, in a pocket or in its carry.
    */
   furnishStock(
-    { spec, loot, surfaceLoot = [], fixedCount = 0 }: Readonly<Pick<FurnitureSpawn, 'spec' | 'fixedCount'>> & {
+    {
+      spec,
+      loot,
+      surfaceLoot = [],
+      fixedCount = 0,
+    }: Readonly<Pick<FurnitureSpawn, 'spec' | 'fixedCount'>> & {
       readonly loot: readonly Rolled[];
       readonly surfaceLoot?: readonly Rolled[];
     },

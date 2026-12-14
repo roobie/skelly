@@ -59,14 +59,6 @@ export { GENERATED_SITES } from './core/generatedSites.ts';
 export { climb, LadderHold } from './core/ladders.ts';
 export { type LampReach, LampReachCache, type LampReachTuning } from './core/lampReach.ts';
 export type { LootContext, LootPointSource } from './core/loot.ts';
-export {
-  type PointStock,
-  projectStock,
-  type StockLine,
-  type StockProvenance,
-  type StockTotal,
-  unitsByType,
-} from './core/stockProjection.ts';
 export { rotatedSize, rotationOf } from './core/orientation.ts';
 export { type PaperMapCoverage, paperMapBounds } from './core/paperMap.ts';
 export {
@@ -105,6 +97,14 @@ export {
   SitePower,
 } from './core/sitePower.ts';
 export { type SolidBricks, worldBricks } from './core/solidBricks.ts';
+export {
+  type PointStock,
+  projectStock,
+  type StockLine,
+  type StockProvenance,
+  type StockTotal,
+  unitsByType,
+} from './core/stockProjection.ts';
 export { type BlockBox, type MetreBox, rasterize, stampChunk } from './core/structure.ts';
 export { ownershipCell } from './core/templateOwnership.ts';
 export {

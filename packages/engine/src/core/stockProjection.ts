@@ -46,7 +46,7 @@ export const unitsByType = (lines: readonly StockLine[]): StockTotal[] => {
   }
   return [...totals]
     .map(([type, units]) => ({ type, ...units }))
-    .sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : 0));
+    .sort((a, b) => Number(a.type > b.type) - Number(a.type < b.type));
 };
 
 const MISSING_PIECE = 'the piece does not stand: its space is taken';

@@ -1,8 +1,8 @@
 import { BlockEntities, type EntitySpec } from '@skelly/engine/internal/core/blockEntities.ts';
 import {
   type LootPointSource,
-  lootPointsByColumn,
   lootPointStream,
+  lootPointsByColumn,
   lootSpawnPoint,
   rollLoot,
 } from '@skelly/engine/internal/core/loot.ts';
@@ -16,6 +16,7 @@ import { FIXTURE_MATERIAL, fixtureLootContext } from './economyFixtures.ts';
 
 const SEED = 41;
 const BLOCK_SIZE = 0.5;
+const DOES_NOT_FIT = /does not fit/;
 const SHELF = 'stock_fixture_shelf';
 const TABLE = 'stock_fixture_table';
 const FIXED = 'stock_fixture_fixed';
@@ -56,11 +57,7 @@ const registryFixture = () => {
   return registry;
 };
 
-const point = (
-  channel: LootPointSource['channel'],
-  at: Vec3,
-  supply: LootPointSource['supply'],
-): LootPointSource => ({
+const point = (channel: LootPointSource['channel'], at: Vec3, supply: LootPointSource['supply']): LootPointSource => ({
   site: 'stock_fixture',
   building: 'b',
   anchor: at,
@@ -90,15 +87,29 @@ const sourceOf = (registry: ReturnType<typeof registryFixture>): ColumnSource =>
       fillFurnitureLoot(
         registry,
         SEED,
-        specs
-          .filter(({ pos }) => toChunk(pos[0]) === cx && toChunk(pos[2]) === cz)
-          .map((spec) => ({ spec, loot: [] })),
+        specs.filter(({ pos }) => toChunk(pos[0]) === cx && toChunk(pos[2]) === cz).map((spec) => ({ spec, loot: [] })),
         columns.get(`${cx},${cz}`) ?? [],
       ),
     lootPointsIn: (cx, cz) => columns.get(`${cx},${cz}`) ?? [],
     supplySourcesIn: () => [],
     actorsIn: () => [],
   };
+};
+
+/** Furnishes a column as the game's arrival does, by the plain Inventory calls the projection must agree with. */
+const furnishColumn = (inventory: Inventory, source: ColumnSource, cx: number, cz: number): void => {
+  for (const spawn of source.furnitureIn(cx, cz)) {
+    try {
+      inventory.furnishSpawn(spawn);
+    } catch {
+      // A required item that fits nowhere throws; the items before it stay placed.
+    }
+  }
+  for (const ground of source.lootPointsIn(cx, cz).filter(({ channel }) => channel === 'ground')) {
+    for (const rolled of rollLoot(inventory.registry, ground, lootPointStream(SEED, ground), BLOCK_SIZE)) {
+      inventory.add(inventory.createRolled(rolled), { kind: 'pile', pos: ground.destination });
+    }
+  }
 };
 
 /** What furnishing actually left at each point, read back from the inventory by walking its pockets and piles. */
@@ -110,20 +121,11 @@ const furnishedUnits = (registry: ReturnType<typeof registryFixture>, source: Co
     at.set(type, (at.get(type) ?? 0) + count);
     units.set(key, at);
   };
-  for (const column of [...new Set(sources.map(({ destination }) => `${toChunk(destination[0])},${toChunk(destination[2])}`))]) {
+  for (const column of [
+    ...new Set(sources.map(({ destination }) => `${toChunk(destination[0])},${toChunk(destination[2])}`)),
+  ]) {
     const [cx, cz] = column.split(',').map(Number) as [number, number];
-    for (const spawn of source.furnitureIn(cx, cz)) {
-      try {
-        inventory.furnishSpawn(spawn);
-      } catch {
-        // A required item that fits nowhere throws; the items before it stay placed.
-      }
-    }
-    for (const ground of source.lootPointsIn(cx, cz).filter(({ channel }) => channel === 'ground')) {
-      for (const rolled of rollLoot(registry, ground, lootPointStream(SEED, ground), BLOCK_SIZE)) {
-        inventory.add(inventory.createRolled(rolled), { kind: 'pile', pos: ground.destination });
-      }
-    }
+    furnishColumn(inventory, source, cx, cz);
   }
   for (const entity of inventory.entities.all) {
     for (const placed of entity.pockets?.flat() ?? []) {
@@ -147,7 +149,9 @@ describe('stock projection', () => {
   const source = sourceOf(registry);
   const manifest = projectStock({ registry, seed: SEED, blockSize: BLOCK_SIZE }, source, sources);
   const at = (channel: string, pos: Vec3) =>
-    manifest.find(({ source: { channel: c, destination } }) => c === channel && destination.join(',') === pos.join(','))!;
+    manifest.find(
+      ({ source: { channel: c, destination } }) => c === channel && destination.join(',') === pos.join(','),
+    )!;
 
   it('agrees with independently furnished inventory on every point it stocks', () => {
     const furnished = furnishedUnits(registry, source);
@@ -160,11 +164,12 @@ describe('stock projection', () => {
 
   it('keeps fixed and rolled provenance from the roll, not from the supply kind', () => {
     const { stocked: lines } = at('container', stocked.pos);
-    const provenance = (kind: string) => lines.filter((line) => line.provenance === kind).map(({ rolled }) => rolled.type);
+    const provenance = (kind: string) =>
+      lines.filter((line) => line.provenance === kind).map(({ rolled }) => rolled.type);
     expect(provenance('fixed')).toEqual([FIXED]);
     expect(provenance('rolled').length).toBeGreaterThan(0);
     expect(new Set(provenance('rolled'))).toEqual(new Set([ROLLED]));
-    expect(at('surface', surfaced.pos).stocked.map(({ provenance }) => provenance)).toEqual(['fixed', 'fixed']);
+    expect(at('surface', surfaced.pos).stocked.map((line) => line.provenance)).toEqual(['fixed', 'fixed']);
   });
 
   it('shows optional rolls furnishing dropped as rejected, not stock, and nothing as lost or doubled', () => {
@@ -180,7 +185,7 @@ describe('stock projection', () => {
     const entry = at('container', tooSmall.pos);
     expect(entry.failed.map(({ rolled }) => rolled.type)).toEqual([BIG]);
     expect(entry.rejected).toEqual([]);
-    expect(entry.error).toMatch(/does not fit/);
+    expect(entry.error).toMatch(DOES_NOT_FIT);
     expect(at('container', stocked.pos).stocked.length).toBeGreaterThan(0);
   });
 

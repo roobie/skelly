@@ -46,6 +46,7 @@ import {
   valueClassColours,
 } from './siteMapOverlay.ts';
 import { type MapRender, mapColumns, renderMap } from './siteMapRender.ts';
+import { manifestSections } from './siteMapStock.ts';
 import { sweepPanel } from './siteMapSweepPanel.ts';
 import { MAP_LAYERS, type MapLayer, parseSeed, readSiteMapUrl, type SiteMapState, siteMapHref } from './siteMapUrl.ts';
 
@@ -634,11 +635,25 @@ const clearSelection = () => {
   pointPanel.textContent = 'Click a point on the map.';
 };
 
-/** Pins a destination's card above what else the panel shows of the clicked ground. */
+/** A pinned destination's stock and possible actor loot, read when it is pinned and never on hover. */
+const manifestElements = (model: SiteMapModel, destination: Destination): HTMLElement[] =>
+  manifestSections(model, destination).map(({ heading, lines }) => {
+    const section = document.createElement('section');
+    section.className = 'manifest';
+    const title = document.createElement('h4');
+    title.textContent = heading;
+    section.append(title, ...lines.map((line) => Object.assign(document.createElement('div'), { textContent: line })));
+    return section;
+  });
+
+/** Pins a destination's card and manifest above what else the panel shows of the clicked ground. */
 function pin(destination: Destination | undefined, ground: readonly HTMLElement[]) {
   picked = destination;
-  const cardLinesShown = destination && generation ? cardElements(cardLines(generation.model, destination)) : [];
-  pointPanel.replaceChildren(...cardLinesShown, ...ground);
+  const shown =
+    destination && generation
+      ? [...cardElements(cardLines(generation.model, destination)), ...manifestElements(generation.model, destination)]
+      : [];
+  pointPanel.replaceChildren(...shown, ...ground);
   draw();
 }
 

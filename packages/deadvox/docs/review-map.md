@@ -8,6 +8,7 @@ read_if:
   - you change how the map labels or colours a composed site's destinations
   - you change how the map draws a compound's outline, perimeter or gates
   - you change the map's destination list, hover card or what the card says about loot and occupants
+  - you change what a pinned destination says it holds, or the stock the map projects
   - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
   - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
   - you change the seed sweep, its summary, its outlier rules or how it runs off the main thread
@@ -67,13 +68,55 @@ see where its fence lets the player in, and a list of fence panels would bury it
 
 The card's loot context and points come from the built site through the accessors its
 own constructor stocks the game with, and its marker spawns from the actors the site
-starts with, so the card cannot drift from what a run holds. A city's plan keeps
-no per-building loot accessor or marker spawns, only its composition's loot sources, so a
-city's card names no loot or markers. Its labels by what placed each building, a list
-that leaves out the perimeter, gates and street props it now shows as buildings, and its
-occupant and roaming layers wait on #2341. See
+starts with, so the card cannot drift from what a run holds. A city's card names no
+loot or markers: `CitySite.buildingLoot` exists, but the map's `drawnSite` gives a city
+no inspection, so the card has nothing to read from, and its plan keeps no marker
+spawns. A city's occupant and roaming layers wait on #2341. See
 `packages/engine/src/core/authoredSite.ts`, `buildingLoot` and `actorSpawns`, and
 `src/siteMapInspect.ts`, `cardLines`.
+
+## Stock
+
+A pinned destination lists every loot point it has, empty ones included, with what the
+game puts there on this seed. The map does not rebuild that: the engine projects it by
+rolling and furnishing the points' columns as a column's arrival does, into a scratch
+inventory, so the panel cannot disagree with the game and pieces and piles compete
+for space as they do in play. See `packages/engine/src/core/stockProjection.ts`,
+`projectStock`, and `src/siteMapStock.ts`, `manifestSections`.
+
+It is the generation stock, not what a run has disturbed: a world's loot changes as
+it is played, and the map exists to judge what a seed lays out. Provenance follows
+how the roll was made, a fixed count then rolled rows, whatever supply kind placed it. See
+`packages/engine/src/core/loot.ts`, `rollLootParts`.
+
+Three outcomes stay apart because they mean different things to a reviewer. Stock is what
+furnishing placed. A rejected roll is an optional item that fit nowhere, which the game
+drops silently, so it is shown but never counted as stock. A furnishing error is
+required stock that fits nowhere, or a pile that throws, which stops the game. Totals sum
+units by item type across stacks with fixed and rolled subtotals. A holder's contents
+count under their own types and the holder is not counted apart, so a total does not
+count one thing twice.
+
+Actors are not promised as stock, since what a marker spawns is drawn when it arrives.
+The panel lists what a building makes possible: the outfit mixes of its markers, what
+each outfit wears and carries, and the death-drop table of the actor types. An authored corpse
+is furniture, so it counts through furnishing.
+
+A site the game refuses, and a kind of site with no placements to furnish, show as
+unavailable with the reason, never as an empty destination. A city is read through its plan
+index: its drawn buildings leave out the underground placements, so a drawn index is not
+a plan index, and `src/siteMapModel.ts`, `shownPlacements` maps one to the other.
+
+Computing it furnishes a column, which a large site cannot afford for every footprint,
+so it runs on pin only and not on hover, redraw or sweep. The result is kept for the
+model's life, and a seed, configuration or content change builds a new model and drops
+it. The selection stays out of the URL, as every pick does. See
+`src/siteMapStock.ts`, `projectedStock`.
+
+The stock look opens a small house whose one desk shows each case: fixed stock, a table
+that rolls more than its pocket holds, a surface item, a ground pile and an empty crate. Open the
+map with `start-mod=skelly.deadvox.scenario.map-stock-look` and pin the house. See
+`mods/skelly.deadvox.scenario.map-stock-look/templates.content.ts`.
 
 ## Layers
 
