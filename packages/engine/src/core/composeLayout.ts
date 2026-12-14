@@ -2802,6 +2802,7 @@ export const composeLayout = (
     actors: [],
     woodlands: scenario.woodlands,
     ...(scenario.cover ? { cover: scenario.cover } : {}),
+    ...(scenario.knobs ? { knobs: scenario.knobs } : {}),
     tracks,
     ...(compounds.length > 0 ? { yards: compounds.map(({ rect }) => rect) } : {}),
     ...(vehicles.length > 0 ? { vehicles } : {}),

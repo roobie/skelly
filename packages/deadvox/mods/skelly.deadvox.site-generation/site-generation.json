@@ -142,28 +142,28 @@
             "mix": {
               "layers": [
                 {
-                  "coreAbove": 0.54000000000000004,
-                  "edgeAbove": 0.64000000000000001,
-                  "octaves": 4,
-                  "seedSalt": 5,
-                  "surface": "rock",
-                  "wavelengthMetres": 4.5
+                  "coreAbove": 0.66000000000000003,
+                  "edgeAbove": 0.52000000000000002,
+                  "octaves": 3,
+                  "seedSalt": 9,
+                  "surface": "heather",
+                  "wavelengthMetres": 6
                 },
                 {
-                  "coreAbove": 0.51000000000000001,
-                  "edgeAbove": 0.60999999999999999,
+                  "coreAbove": 0.59999999999999998,
+                  "edgeAbove": 0.56000000000000005,
                   "octaves": 4,
                   "seedSalt": 5,
                   "surface": "scree",
                   "wavelengthMetres": 4.5
                 },
                 {
-                  "coreAbove": 0.41999999999999998,
-                  "edgeAbove": 0.41999999999999998,
-                  "octaves": 3,
-                  "seedSalt": 9,
-                  "surface": "heather",
-                  "wavelengthMetres": 6
+                  "coreAbove": 0,
+                  "edgeAbove": 0.84999999999999998,
+                  "octaves": 4,
+                  "seedSalt": 5,
+                  "surface": "rock",
+                  "wavelengthMetres": 4.5
                 }
               ],
               "reachMetres": 10

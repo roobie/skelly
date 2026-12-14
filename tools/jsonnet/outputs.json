@@ -825,6 +825,38 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.roads-look/roads-look.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-bare/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-bare/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-bare/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-bare/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-bare/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-bare/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded/rock-look-seeded.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded/rock-look-seeded.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.spill-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.spill-look/layouts.json"
     },

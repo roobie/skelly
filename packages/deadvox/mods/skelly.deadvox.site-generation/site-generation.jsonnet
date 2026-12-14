@@ -30,8 +30,10 @@
           scrub: { density: 0.3, treeMix: ['young', 'young', 'broadleaf'] },
           heath: { surface: 'heather', density: 0.08, treeMix: ['young', 'conifer'] },
           wetland: { surface: 'mud', density: 0.12, treeMix: ['young', 'broadleaf'] },
-          // Exposed rock is a mosaic, not a sheet: rock, loose stone and heather in patches of a few metres, thinning to
-          // open ground at the class edge. Rock and its loose stone share one field, the stone ringing the rock.
+          // Exposed rock is a mosaic, not a sheet: heather and loose stone in patches of a few metres over rock, the
+          // heather more at the class edge than in its core, and the rock itself giving way to open ground at the edge.
+          // A layer holds where its noise passes its threshold, which slides from the edge value to the core value
+          // with depth; the first layer to hold wins.
           rock: {
             surface: 'rock',
             density: 0.05,
@@ -39,9 +41,9 @@
             mix: {
               reachMetres: 10,
               layers: [
-                { surface: 'rock', wavelengthMetres: 4.5, seedSalt: 5, octaves: 4, edgeAbove: 0.64, coreAbove: 0.54 },
-                { surface: 'scree', wavelengthMetres: 4.5, seedSalt: 5, octaves: 4, edgeAbove: 0.61, coreAbove: 0.51 },
-                { surface: 'heather', wavelengthMetres: 6, seedSalt: 9, octaves: 3, edgeAbove: 0.42, coreAbove: 0.42 },
+                { surface: 'heather', wavelengthMetres: 6, seedSalt: 9, octaves: 3, edgeAbove: 0.52, coreAbove: 0.66 },
+                { surface: 'scree', wavelengthMetres: 4.5, seedSalt: 5, octaves: 4, edgeAbove: 0.56, coreAbove: 0.6 },
+                { surface: 'rock', wavelengthMetres: 4.5, seedSalt: 5, octaves: 4, edgeAbove: 0.85, coreAbove: 0 },
               ],
             },
             knobs: { density: 0.4, shapes: ['tor_small', 'tor_twin', 'tor_ledge', 'tor_cluster'] },

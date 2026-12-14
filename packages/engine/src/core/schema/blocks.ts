@@ -60,7 +60,8 @@ export const BLOCK_PATTERNS = [
 /**
  * The patterns that colour a block themselves, as camo does, and the names their block must give: colours in
  * `patternColors`, amounts in `patternValues`. One set serves every block of the pattern (the first block's, see
- * `render/surfacePatterns.ts`, `colourPatternConfig`), so two blocks cannot share a pattern with different looks.
+ * `packages/presentation/src/render/colourPatterns.ts`, `colourPatternConfigs`), so two blocks cannot share a pattern
+ * with different looks.
  */
 export const PATTERN_SETTINGS = {
   rock: {

@@ -79,7 +79,7 @@ const CoverMixSchema = strictObject({
   ),
 });
 
-/** Rock knobs a class stands, and the shapes they draw from; see `packages/engine/src/core/knobs.ts`. */
+/** Rock knobs a class stands, and the shapes they draw from; see `packages/engine/src/core/vegetation.ts`, `knobPlacements`. */
 const KnobsSchema = strictObject({
   /** The chance a knob cell holds a knob where the class lies; its cover share thins towards the class edge. */
   density: Fraction,

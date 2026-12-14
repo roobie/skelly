@@ -284,6 +284,20 @@ Heather, mud and exposed rock follow the same patches as the trees so a thinly w
 trunks. They replace grass, leaving beaches and shores legible, routes unbroken and building plots clear through
 their level apron. Wet ground changes the look and sound underfoot, not movement. Reeds wait for #2349.
 
+Exposed rock is a mosaic, not a sheet: a class may carry a `mix`, layers of noise-thresholded surfaces (loose stone,
+heather) whose thresholds slide with the depth into the class, so patches crowd its edge and the rock itself gives way
+to open ground there. A mix changes only the top block, so heights, routes and placement stay as they were, and what
+outranks cover (plots, tracks, sand, steps) still does. Its depth is measured by sampling the class at its reach around
+each lattice point, so a class narrower than the reach shows only its edge. The rock, loose stone and heather colour
+themselves in the chunk shader from their block's `patternColors` and `patternValues`; one set serves every block of a
+pattern, as camo's does, so a second block of the pattern would look as the first.
+
+Knobs are the rock's small outcrops, two to five blocks across and one to three high, split by clefts. They stand
+through the tree scatter, so they share its reserved list and track clearance and thin with the mix's depth, and they
+are off unless a layout or the Holdout scenario sets `knobs`, so a look can compare both. The shapes, density and
+scatter are content: see `mods/skelly.deadvox.site-generation/site-generation.jsonnet`, `vegetation.knobs` and the
+`rock` profile.
+
 The ground round the home and the edge arrivals is always open land, so the player sees waves coming. No code places
 it: that calm ground lies flat at the site's ground, which the last rule takes as fields, and
 `test/holdoutCover.test.ts` sweeps it as a property with the rest of the rules. The rules are in
