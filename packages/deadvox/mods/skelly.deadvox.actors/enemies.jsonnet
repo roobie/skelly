@@ -185,6 +185,7 @@ local actors = [
     jumpMetresPerSimSecond: 4.6761,
     speed+: { crawlMetresPerSimSecond: 0.4 },
     // A type that borrows its lender's figures cuts into its lender's parts, which the release bakes for the figure.
+    // The surveyor borrows until it has its own look (#2640).
     severedItems: severed.itemsOf(std.get(actor, 'figureOf', actor.id)),
     attack+: { moves: [move + { motion: meleeMotions[move.id] } for move in actor.attack.moves] },
   } + (if actor.id == 'shambler' then { capability: ['settlementHorde', 'settlementWanderer'] } else {}) for actor in actors],

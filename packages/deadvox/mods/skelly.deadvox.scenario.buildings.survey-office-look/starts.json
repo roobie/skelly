@@ -51,6 +51,23 @@
           },
           "id": "bandages",
           "item": "bandage"
+        },
+        {
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "lamp",
+          "item": "headlamp",
+          "lit": true
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "hand",
+            "role": "dominant"
+          },
+          "id": "bat",
+          "item": "baseball_bat"
         }
       ],
       "recipes": [

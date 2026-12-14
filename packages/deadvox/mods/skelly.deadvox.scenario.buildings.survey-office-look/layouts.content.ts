@@ -1,5 +1,6 @@
-// The laboratory survey office alone with its surveyor, who stands in for the marker's coin toss so the one check is
-// always set up. The work-sites look leaves its sites empty, so the occupant and the stock are judged here.
+// The laboratory survey office alone with its surveyors, so one start sets up the whole check: the office is judged
+// with its occupant and its stock, which the work sites street leaves empty. The chances stand in for the marker's
+// toss, and the surveyors on the road are there so that a search of a body finds a pocket's kit.
 import * as laboratory from '../skelly.deadvox.work-sites/laboratory.ts';
 
 const office = laboratory.sites.map((entry) => entry.assembly).find((entry) => entry.id === 'laboratory_survey_office');
@@ -10,8 +11,11 @@ const ground = 21;
 // Sizes are in blocks, two to the metre.
 const width = Math.ceil(office.size[0] / 2);
 const depth = Math.ceil(office.size[2] / 2);
-// The road runs along the front, as on the work sites street.
+// The road runs along the front, as on the work sites street, and the walkers stand along it past the office.
 const road = -5;
+const walkers = 4;
+const east = width + 8 + 2 * walkers;
+const surveyor = (position: number[]) => ({ type: 'surveyor_shambler', position, chance: 1 });
 
 export default {
   layouts: [
@@ -20,14 +24,14 @@ export default {
       demo: true,
       authoredMarkers: false,
       lootContext: { usage: [], tier: 'Tier1' },
-      bounds: { x0: -12, z0: -16, x1: width + 12, z1: depth + 12 },
+      bounds: { x0: -12, z0: -16, x1: east + 12, z1: depth + 12 },
       ground,
       terrain: [],
       tracks: [
         {
           points: [
             [-8, road],
-            [width + 8, road],
+            [east + 8, road],
           ],
           width: 6,
           surface: 'asphalt',
@@ -35,8 +39,11 @@ export default {
       ],
       buildings: [{ template: office.id, position: [0, ground, 0], rotation: 0 }],
       player: { position: [width / 2, ground + 0.5, road], bearing: 180 },
-      // Where the plan's marker stands.
-      actors: [{ type: 'surveyor_shambler', position: [2.5, ground + 0.5, 3.5], chance: 1 }],
+      actors: [
+        // Where the plan's marker stands.
+        surveyor([2.5, ground + 0.5, 3.5]),
+        ...Array.from({ length: walkers }, (_, i) => surveyor([width + 8 + 2 * i, ground + 0.5, road])),
+      ],
       woodlands: [],
     },
   ],
