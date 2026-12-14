@@ -1063,6 +1063,15 @@ const passageSampleFindings = ({
   return { findings, kind };
 };
 
+it('a start that stands inside faces into its building even when a road leaves its gate', () => {
+  const outward = roadScenario(LANE);
+  const inward = { ...outward, start: { ...outward.start, stand: 'inside' as const } };
+  const facingOut = composeLayout(11, composeRoads(outward, true).registry, outward).layout.player;
+  const facingIn = composeLayout(11, composeRoads(inward, true).registry, inward).layout.player;
+  expect(facingIn.position).toEqual(facingOut.position);
+  expect(facingIn.bearing).toBe((facingOut.bearing + 180) % 360);
+});
+
 it('proves a continuous standing passage along the joined road across gates, transitions and terrain', () => {
   const { scenario, registry } = roadFixture();
   const seed = 11;
