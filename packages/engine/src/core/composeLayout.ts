@@ -1765,7 +1765,10 @@ const startPlayer = ({
     layoutBuildingSite(seed, scenario, buildings.indexOf(start)),
   );
   const road = scenario.links.find((link) => link.from.ask === scenario.start.ask);
-  return (road && gatePlayer(placement, road.from.port)) ?? entrancePlayer(placement, start, scenario.start.stand === 'inside' ? 'inside' : 'door');
+  return (
+    (road && gatePlayer(placement, road.from.port)) ??
+    entrancePlayer(placement, start, scenario.start.stand === 'inside' ? 'inside' : 'door')
+  );
 };
 
 interface PlacementState {
