@@ -652,16 +652,15 @@ const manifestElements = (model: SiteMapModel, destination: Destination | undefi
     },
   );
 
-/** Pins a destination's card and manifest above what else the panel shows of the clicked ground. */
+/**
+ * Pins a destination's card and manifest above what else the panel shows of the clicked ground. With no destination
+ * the ground leads, and only the reason a site shows no stock follows it.
+ */
 function pin(destination: Destination | undefined, ground: readonly HTMLElement[]) {
   picked = destination;
-  const shown = generation
-    ? [
-        ...(destination ? cardElements(cardLines(generation.model, destination)) : []),
-        ...manifestElements(generation.model, destination),
-      ]
-    : [];
-  pointPanel.replaceChildren(...shown, ...ground);
+  const manifest = generation ? manifestElements(generation.model, destination) : [];
+  const pinnedCard = generation && destination ? cardElements(cardLines(generation.model, destination)) : [];
+  pointPanel.replaceChildren(...(destination ? [...pinnedCard, ...manifest, ...ground] : [...ground, ...manifest]));
   draw();
 }
 
