@@ -164,8 +164,8 @@ clearance, runs in validate alone, which every content change still passes befor
 A check that does both splits: the part the game reads stays in the build. See
 `packages/engine/src/core/content.ts`, `referenceIssues` and `authoringIssues`.
 
-A validate process checks each building's fit in each placed style, and each map kit's compile,
-stock and fit, once, and reuses the result for every opt-in selection it checks; the stack's
+A validate process checks each building's fit in each placed style, each map kit's compile,
+stock and fit, and the start, scenario, layout and item reference checks once, and reuses the result for every opt-in selection it checks; the stack's
 opt-ins are split across shard processes, and each checks the defaults for itself. Every opt-in
 loads the defaults, so without reuse the dearest checks are paid again for each one, and the run
 grows with the opt-ins times the defaults' content, which is what bounds the bundle build's

@@ -3533,6 +3533,21 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
     const origin = origins.get(key)!;
     issues.push({ source: origin.source, path: `${origin.path}${rest}`, message });
   };
+  // The dearest checks are reused across selections that read alike; see `AuthoringReuse`.
+  const reused = (id: string, check: (reading: Registry, note: Report) => void): void => {
+    if (!reuse) {
+      check(registry, report);
+      return;
+    }
+    const reports = reuse.run(registry, id, (reading) => {
+      const noted: Parameters<Report>[] = [];
+      check(reading, (...args) => noted.push(args));
+      return noted;
+    });
+    for (const args of reports) {
+      report(...args);
+    }
+  };
   for (const issue of itemPresentationIssues(registry)) {
     report(issue.section, issue.id, '.itemPresentation', issue.message);
   }
@@ -3554,7 +3569,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
   }
   checkWearSlots(registry, report);
   checkActorOutfits(registry, report);
-  checkItems(registry, report);
+  reused('checkItems', checkItems);
   checkModelPartItems(registry, report);
   checkModelPieces(registry, report);
   checkFigures(registry, report);
@@ -3581,13 +3596,15 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
   checkActionSounds(registry, report);
   checkHumSounds(registry, report);
   checkCatalogueRows(registry, report);
-  for (const layout of registry.layouts.values()) {
-    checkLayoutReferences(layout, registry, report);
-  }
-  checkScenarios(registry, report);
+  reused('checkLayoutReferences', (reading, note) => {
+    for (const layout of reading.layouts.values()) {
+      checkLayoutReferences(layout, reading, note);
+    }
+  });
+  reused('checkScenarios', checkScenarios);
   checkCoverProfileReferences(registry, report);
   checkAbilities(registry, report);
-  checkStarts(registry, report);
+  reused('checkStarts', checkStarts);
   checkAttributeNames(registry, report);
   for (const { section, id, path, message } of cityBenchmarkIssues(registry)) {
     report(section, id, path, message);
