@@ -11,7 +11,7 @@ export default {
     {
       id: 'map_stock_look_house',
       lootContext,
-      size: [9, 3, 5],
+      size: [9, 6, 5],
       palette: {
         '.': 'air',
         k: 'concrete',
@@ -31,6 +31,7 @@ export default {
         Array.from({ length: 5 }, () => 'kkkkkkkkk'),
         ['DDD.CC...', 'DDD.CC...', bare, '......P..', bare],
         ['DDD.CC...', 'DDD.CC...', bare, bare, bare],
+        ...Array.from({ length: 3 }, () => Array.from({ length: 5 }, () => bare)),
       ],
     },
   ],
