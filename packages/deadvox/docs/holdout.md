@@ -75,8 +75,8 @@ markers, so a class-wide worker crowd would put labourers around an armoury. See
 The laboratory trade's only sure sites are far, in the research campus, so a small post of its own
 stands among the others: a survey office, rarer than they are, because a near-home laboratory
 stop should read as a lucky find. Its stock is records and office electronics to strip, never
-medicine, which belongs to the field station. A regional map found anywhere shows the sheet
-the building stands on, so the office is not a guaranteed map; see
+medicine, which belongs to the field station. Its maps are rolled like any other stock, because
+Holdout invents no guarantees, so a run may find none; see
 `packages/deadvox/docs/building-pathway.md`, "Worked example: work sites".
 
 A PoI can be a lone shack in the woods with a rusty knife or a large construction
