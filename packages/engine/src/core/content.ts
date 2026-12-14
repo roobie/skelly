@@ -1200,17 +1200,20 @@ const itemGridNames = (item: ItemDef): Set<string> => {
   return new Set([visibleGridName(item.name, width, height), visibleGridName(item.name, height, width)]);
 };
 
+/** Grid names can only collide between items of one category and footprint, so only those share a bucket. */
 const checkInventoryNameCollisions = (items: readonly ItemDef[], report: Report): void => {
-  for (let firstIndex = 0; firstIndex < items.length; firstIndex += 1) {
-    const first = items[firstIndex]!;
-    const firstFootprint = [...first.size].sort((a, b) => a - b).join('x');
-    const firstNames = itemGridNames(first);
-    for (const second of items.slice(firstIndex + 1)) {
-      if (second.category !== first.category || [...second.size].sort((a, b) => a - b).join('x') !== firstFootprint) {
-        continue;
-      }
-      const secondNames = itemGridNames(second);
-      if ([...secondNames].some((name) => firstNames.has(name))) {
+  const buckets = new Map<string, { item: ItemDef; names: Set<string> }[]>();
+  for (const item of items) {
+    const key = `${item.category}:${[...item.size].sort((a, b) => a - b).join('x')}`;
+    const bucket = buckets.get(key) ?? [];
+    bucket.push({ item, names: itemGridNames(item) });
+    buckets.set(key, bucket);
+  }
+  for (const first of items) {
+    const bucket = buckets.get(`${first.category}:${[...first.size].sort((a, b) => a - b).join('x')}`)!;
+    const at = bucket.findIndex(({ item }) => item === first);
+    for (const { item: second, names: secondNames } of bucket.slice(at + 1)) {
+      if ([...secondNames].some((name) => bucket[at]!.names.has(name))) {
         report('items', second.id, '.name', `visible grid name collides with "${first.id}"`);
       }
     }
