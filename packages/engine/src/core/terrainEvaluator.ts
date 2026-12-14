@@ -4,6 +4,7 @@ import { createBaselineCover } from './baselineCover.ts';
 import type { Chunk } from './chunk.ts';
 import { cityRowStart } from './cityPlan.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
+import { createCoverMix } from './coverMix.ts';
 import { createForestTerrain } from './forestTerrainEvaluator.ts';
 import { cityRowDepth } from './settlementPools.ts';
 import { type Rect, rectDistance } from './site.ts';
@@ -142,12 +143,19 @@ export function createTerrainEvaluator(plan: TerrainPlan) {
   const cover =
     site.kind === 'authored' && site.cover && ground ? createBaselineCover({ ...site.cover, ground }) : undefined;
   if (surface && cover && ground && site.kind === 'authored' && site.cover?.surfaces.size) {
-    const { surfaces } = site.cover;
+    const { surfaces, mixSurfaces, vegetation } = site.cover;
     const {
       blockSize: s,
       layout: { bounds },
+      seed,
     } = ground.data;
     const { onPlot } = ground;
+    const mix = createCoverMix({
+      seed,
+      vegetation,
+      classAt: cover.classAt,
+      blockOf: (name) => mixSurfaces.get(name)!,
+    });
     surface.biome = (x, z) => {
       const xm = (x + 0.5) * s;
       const zm = (z + 0.5) * s;
@@ -155,7 +163,10 @@ export function createTerrainEvaluator(plan: TerrainPlan) {
         return;
       }
       const id = cover.classAt(xm, zm);
-      return id === undefined ? undefined : surfaces.get(id);
+      if (id === undefined) {
+        return;
+      }
+      return mix.has(id) ? mix.topAt(id, xm, zm) : surfaces.get(id);
     };
   }
   const height = (x: number, z: number) => {

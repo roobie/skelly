@@ -329,6 +329,8 @@ export const SiteLayoutSchema = strictObject({
   woodlands: array(strictObject({ polygon: pipe(array(LayoutPoint), minLength(3)), profile: Id })),
   /** Cover read from the relief where no woodland region holds. */
   cover: optional(CoverSchema),
+  /** Whether the classes whose profile declares knobs stand them here; off when left out, so a look can compare both. */
+  knobs: optional(vBoolean()),
   /** Standing water: wherever a column inside the polygon has its bed below the level, water fills up to it. */
   water: optional(
     array(

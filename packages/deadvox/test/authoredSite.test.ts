@@ -297,6 +297,15 @@ const layoutValidationBase = [
       siteGeneration: [
         {
           ...siteGenerationOf(registry),
+          // The support content has no ground blocks beyond the track surface, so no class mixes or stands any.
+          vegetation: {
+            ...siteGenerationOf(registry).vegetation,
+            regionProfiles: Object.fromEntries(
+              Object.entries(siteGenerationOf(registry).vegetation.regionProfiles).map(
+                ([id, { mix: _mix, knobs: _knobs, ...profile }]) => [id, profile],
+              ),
+            ),
+          },
           palette: {
             terrain: {
               grass: layout.tracks[0]!.surface,

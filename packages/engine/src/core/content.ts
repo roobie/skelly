@@ -86,6 +86,7 @@ import {
   LEG_SEGMENTS,
   type LootEntry,
   type ModelDef,
+  PATTERN_SETTINGS,
   type RecipeCategoryDef,
   type RecipeDef,
   type RecoveryWork,
@@ -2152,6 +2153,31 @@ const checkSiteGeneration = (registry: Registry, report: Report) => {
     if (water !== undefined && !registry.blocks[water]?.liquid) {
       report('siteGeneration', entry.id, '.palette.terrain.water', `block "${terrain.water}" is not liquid`);
     }
+    checkCoverProfiles(registry, entry, report);
+  }
+};
+
+const checkCoverProfiles = (
+  registry: Registry,
+  entry: Registry['siteGeneration'] extends ReadonlyMap<string, infer Entry> ? Entry : never,
+  report: Report,
+) => {
+  const { regionProfiles, knobs } = entry.vegetation;
+  for (const [id, profile] of Object.entries(regionProfiles)) {
+    const path = `.vegetation.regionProfiles.${id}`;
+    profile.mix?.layers.forEach(({ surface }, index) => {
+      if (!registry.blockIds.has(surface)) {
+        report('siteGeneration', entry.id, `${path}.mix.layers[${index}].surface`, `no block "${surface}"`);
+      }
+    });
+    if (profile.knobs && !profile.mix) {
+      report('siteGeneration', entry.id, `${path}.knobs`, 'knobs thin with the depth a mix measures; add a mix');
+    }
+    for (const shape of profile.knobs?.shapes ?? []) {
+      if (!knobs?.shapes[shape]) {
+        report('siteGeneration', entry.id, `${path}.knobs.shapes`, `no knob shape "${shape}"`);
+      }
+    }
   }
 };
 
@@ -2896,6 +2922,30 @@ const checkCamoBlocks = (registry: Registry, report: Report): void => {
   }
 };
 
+// A self-colouring pattern reads exactly its named colours and amounts, and one set serves every block of the pattern.
+const checkPatternSettings = (registry: Registry, report: Report): void => {
+  for (const [pattern, names] of Object.entries(PATTERN_SETTINGS)) {
+    const blocks = registry.blocks.filter((block) => block.pattern === pattern);
+    const settingsOf = ({ patternColors, patternValues }: (typeof blocks)[number]) =>
+      JSON.stringify([patternColors, patternValues]);
+    const fields = [
+      ['patternColors', names.colors],
+      ['patternValues', names.values],
+    ] as const;
+    for (const block of blocks) {
+      for (const [field, wanted] of fields) {
+        const given = Object.keys(block[field] ?? {});
+        if (given.length !== wanted.length || wanted.some((name) => !given.includes(name))) {
+          report('blocks', block.id, `.${field}`, `"${pattern}" blocks need exactly: ${wanted.join(', ') || 'none'}`);
+        }
+      }
+    }
+    for (const block of blocks.filter((other) => settingsOf(other) !== settingsOf(blocks[0]!))) {
+      report('blocks', block.id, '.patternColors', `"${pattern}" settings must match "${blocks[0]!.id}"`);
+    }
+  }
+};
+
 // The saved firing record is keyed by rule id, so a duplicate id would let one rule's firing silence another.
 const checkEventRules = (registry: Registry, scenario: ScenarioDef, report: Report): void => {
   const ids = new Set<string>();
@@ -3537,6 +3587,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>): Cont
     report(issue.section, issue.id, '.itemPresentation', issue.message);
   }
   checkCamoBlocks(registry, report);
+  checkPatternSettings(registry, report);
   checkBlockFootsteps(registry, report);
   checkFootstepSounds(registry, report);
   checkFootstepCoverage(registry, report);

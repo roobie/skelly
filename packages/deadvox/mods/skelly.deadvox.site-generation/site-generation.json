@@ -46,6 +46,64 @@
         },
         "forestHalfExtentMetres": 384,
         "forestTreeMix": ["broadleaf", "broadleaf", "conifer", "young"],
+        "knobs": {
+          "cellMetres": 8,
+          "jitterMetres": 2,
+          "shapes": {
+            "tor_cluster": {
+              "boxes": [
+                {
+                  "max": [0, 2, 0],
+                  "min": [-2, -1, -2]
+                },
+                {
+                  "max": [2, 3, 1],
+                  "min": [0, -1, -1]
+                },
+                {
+                  "max": [1, 1, 2],
+                  "min": [-1, -1, 1]
+                }
+              ]
+            },
+            "tor_ledge": {
+              "boxes": [
+                {
+                  "max": [2, 1, 1],
+                  "min": [-3, -1, -1]
+                },
+                {
+                  "max": [1, 2, 0],
+                  "min": [-1, 1, -1]
+                }
+              ]
+            },
+            "tor_small": {
+              "boxes": [
+                {
+                  "max": [1, 1, 1],
+                  "min": [-1, -1, -1]
+                },
+                {
+                  "max": [1, 2, 1],
+                  "min": [0, 1, 0]
+                }
+              ]
+            },
+            "tor_twin": {
+              "boxes": [
+                {
+                  "max": [-1, 2, 1],
+                  "min": [-3, -1, -1]
+                },
+                {
+                  "max": [2, 3, 2],
+                  "min": [0, -1, -1]
+                }
+              ]
+            }
+          }
+        },
         "obstacleMarginMetres": 1,
         "openDensity": 0.035000000000000003,
         "openTreeMix": ["young"],
@@ -77,6 +135,39 @@
           },
           "rock": {
             "density": 0.050000000000000003,
+            "knobs": {
+              "density": 0.40000000000000002,
+              "shapes": ["tor_small", "tor_twin", "tor_ledge", "tor_cluster"]
+            },
+            "mix": {
+              "layers": [
+                {
+                  "coreAbove": 0.54000000000000004,
+                  "edgeAbove": 0.64000000000000001,
+                  "octaves": 4,
+                  "seedSalt": 5,
+                  "surface": "rock",
+                  "wavelengthMetres": 4.5
+                },
+                {
+                  "coreAbove": 0.51000000000000001,
+                  "edgeAbove": 0.60999999999999999,
+                  "octaves": 4,
+                  "seedSalt": 5,
+                  "surface": "scree",
+                  "wavelengthMetres": 4.5
+                },
+                {
+                  "coreAbove": 0.41999999999999998,
+                  "edgeAbove": 0.41999999999999998,
+                  "octaves": 3,
+                  "seedSalt": 9,
+                  "surface": "heather",
+                  "wavelengthMetres": 6
+                }
+              ],
+              "reachMetres": 10
+            },
             "surface": "rock",
             "treeMix": ["conifer", "young"]
           },

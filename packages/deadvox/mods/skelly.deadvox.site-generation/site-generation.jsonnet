@@ -30,7 +30,22 @@
           scrub: { density: 0.3, treeMix: ['young', 'young', 'broadleaf'] },
           heath: { surface: 'heather', density: 0.08, treeMix: ['young', 'conifer'] },
           wetland: { surface: 'mud', density: 0.12, treeMix: ['young', 'broadleaf'] },
-          rock: { surface: 'rock', density: 0.05, treeMix: ['conifer', 'young'] },
+          // Exposed rock is a mosaic, not a sheet: rock, loose stone and heather in patches of a few metres, thinning to
+          // open ground at the class edge. Rock and its loose stone share one field, the stone ringing the rock.
+          rock: {
+            surface: 'rock',
+            density: 0.05,
+            treeMix: ['conifer', 'young'],
+            mix: {
+              reachMetres: 10,
+              layers: [
+                { surface: 'rock', wavelengthMetres: 4.5, seedSalt: 5, octaves: 4, edgeAbove: 0.64, coreAbove: 0.54 },
+                { surface: 'scree', wavelengthMetres: 4.5, seedSalt: 5, octaves: 4, edgeAbove: 0.61, coreAbove: 0.51 },
+                { surface: 'heather', wavelengthMetres: 6, seedSalt: 9, octaves: 3, edgeAbove: 0.42, coreAbove: 0.42 },
+              ],
+            },
+            knobs: { density: 0.4, shapes: ['tor_small', 'tor_twin', 'tor_ledge', 'tor_cluster'] },
+          },
           pasture: { density: 0, treeMix: ['young'] },
           fallow: { density: 0.06, treeMix: ['young'] },
         },
@@ -58,6 +73,39 @@
               crown: { kind: 'ellipsoid', centreMetres: 3.25, radiiMetres: [1.5, 1.5, 1.5] },
               heightMetres: 3.25,
               branchReachMetres: 1,
+            },
+          },
+        },
+        // Knobs are two to five blocks across and one to three high, steep-sided and often split by a cleft. Boxes are
+        // in blocks from the centre column, y 0 the first block above the ground; the buried foot hides a slope's gap.
+        knobs: {
+          cellMetres: 8,
+          jitterMetres: 2,
+          shapes: {
+            tor_small: {
+              boxes: [
+                { min: [-1, -1, -1], max: [1, 1, 1] },
+                { min: [0, 1, 0], max: [1, 2, 1] },
+              ],
+            },
+            tor_twin: {
+              boxes: [
+                { min: [-3, -1, -1], max: [-1, 2, 1] },
+                { min: [0, -1, -1], max: [2, 3, 2] },
+              ],
+            },
+            tor_ledge: {
+              boxes: [
+                { min: [-3, -1, -1], max: [2, 1, 1] },
+                { min: [-1, 1, -1], max: [1, 2, 0] },
+              ],
+            },
+            tor_cluster: {
+              boxes: [
+                { min: [-2, -1, -2], max: [0, 2, 0] },
+                { min: [0, -1, -1], max: [2, 3, 1] },
+                { min: [-1, -1, 1], max: [1, 1, 2] },
+              ],
             },
           },
         },

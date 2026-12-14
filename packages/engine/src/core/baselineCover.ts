@@ -140,10 +140,11 @@ export function createBaselineCover(data: BaselineCoverData) {
     const id = classAt(x, z);
     return id === undefined ? undefined : vegetation.regionProfiles[id];
   };
-  const densityAt = (x: number, z: number): number => {
+  /** Whether a point is free of what trees keep clear of: the bounds' edge, sand, outlines, tracks, spawns, the catalogue. */
+  const clearAt = (x: number, z: number): boolean => {
     const margin = vegetation.obstacleMarginMetres + vegetation.crownMarginMetres;
     const s = inputs.blockSize;
-    if (
+    return !(
       x < inputs.layout.bounds.x0 ||
       x >= inputs.layout.bounds.x1 ||
       z < inputs.layout.bounds.z0 ||
@@ -153,16 +154,17 @@ export function createBaselineCover(data: BaselineCoverData) {
       ground.nearTrack(x, z, margin) ||
       inputs.spawnPoints.some(([sx, sz]) => Math.hypot(x - sx, z - sz) <= margin) ||
       (inputs.catalogue && rectDistance(inputs.catalogue.rect, x, z, s) <= margin)
-    ) {
-      return 0;
-    }
-    return (
-      (profileAt(x, z)?.density ?? vegetation.openDensity) *
-      densityFieldAt(vegetation.forestDensityField, inputs.seed, x, z)
     );
   };
+  const densityAt = (x: number, z: number): number =>
+    clearAt(x, z)
+      ? (profileAt(x, z)?.density ?? vegetation.openDensity) *
+        densityFieldAt(vegetation.forestDensityField, inputs.seed, x, z)
+      : 0;
   return {
     densityAt,
+    clearAt,
+    profileAt,
     treeMixAt: (x: number, z: number) => profileAt(x, z)?.treeMix ?? vegetation.openTreeMix,
     classAt,
   };
