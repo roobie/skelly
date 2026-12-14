@@ -7,7 +7,7 @@ const registryWith = (loot: [string, unknown][]) => ({ loot: new Map(loot) }) as
 
 describe('registry read memo', () => {
   it('reuses a lookup for existence across a changed entry, and walks again when the entry appears', () => {
-    const memo = new RegistryReadMemo<boolean>();
+    const memo = new RegistryReadMemo();
     let walks = 0;
     const hasDesk = (registry: Registry) => {
       walks += 1;

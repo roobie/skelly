@@ -164,15 +164,18 @@ clearance, runs in validate alone, which every content change still passes befor
 A check that does both splits: the part the game reads stays in the build. See
 `packages/engine/src/core/content.ts`, `referenceIssues` and `authoringIssues`.
 
-A validate process walks each building's fit in each placed style once, and reuses it for every
-opt-in selection it checks; the stack's opt-ins are split across shard processes, and each walks
-the defaults' fits for itself. Every opt-in loads the defaults, so without reuse the dearest check
-is paid again for each one, and the run grows with the opt-ins times the defaults' buildings. A fit
-in a style is walked again only where the opt-in changed a registry entry the walk read, or added or
-removed one it looked for: the reads are recorded as the walk makes them, so no list of its inputs
-can fall behind the code. See
-`packages/engine/src/core/registryReads.ts`, `RegistryReadMemo`, and
-`packages/engine/src/core/buildingBriefs.ts`, `assemblyFitIssues`.
+A validate process checks each building's fit in each placed style, and each map kit's compile,
+stock and fit, once, and reuses the result for every opt-in selection it checks; the stack's
+opt-ins are split across shard processes, and each checks the defaults for itself. Every opt-in
+loads the defaults, so without reuse the dearest checks are paid again for each one, and the run
+grows with the opt-ins times the defaults' content, which is what bounds the bundle build's
+validation step. A check is run again only where the opt-in changed a registry entry it read, or
+added or removed one it looked for: the reads are recorded as the check makes them, so no list of
+its inputs can fall behind the code. A kit compiles the pieces it places itself, because a cache
+shared between kits would hide the reads of the kit that filled it. See
+`packages/engine/src/core/registryReads.ts`, `RegistryReadMemo`,
+`packages/engine/src/core/buildingBriefs.ts`, `assemblyFitIssues`, and
+`packages/engine/src/core/mapKit.ts`, `kitIssues`.
 
 ## Graphics policy
 

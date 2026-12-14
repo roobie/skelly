@@ -10,7 +10,7 @@ import { checkActorOutfits } from './actorOutfits.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
-import { type BriefIssue, buildingBriefIssues } from './buildingBriefs.ts';
+import { buildingBriefIssues } from './buildingBriefs.ts';
 import type { BundleAdmission } from './bundleAdmission.ts';
 import { capabilityIssues, claimed } from './capabilities.ts';
 import { cityBenchmarkIssues, excludedPoolChoiceIssues, scenarioFitIssues, scenarioPlanIssues } from './cityPlan.ts';
@@ -3525,7 +3525,7 @@ const checkStarts = (registry: Registry, report: Report): void => {
   }
 };
 
-const referenceIssues = (registry: Registry, origins: Map<string, Origin>): ContentIssue[] => {
+const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse?: AuthoringReuse): ContentIssue[] => {
   const issues: ContentIssue[] = [];
   const report: Report = (section, id, path, message) => {
     const [key, rest] =
@@ -3567,7 +3567,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>): Cont
   checkTemplates(registry, report);
   checkSpawnWindows(registry, report);
   checkSiteGeneration(registry, report);
-  for (const issue of [...aftermathIssues(registry), ...mapKitIssues(registry)]) {
+  for (const issue of [...aftermathIssues(registry), ...mapKitIssues(registry, reuse)]) {
     report(issue.section, issue.id, issue.path, issue.message);
   }
   checkKeys(registry, report);
@@ -3712,35 +3712,40 @@ export const requiredContentIssues = (registry: Registry): ContentIssue[] => {
   return issues;
 };
 
-/** Building fits computed over one registry, reused over another wherever they read alike; see `authoringIssues`. */
-export type BuildingFits = RegistryReadMemo<BriefIssue[]>;
-export const buildingFits = (): BuildingFits => new RegistryReadMemo();
+/** Authoring checks computed over one registry, reused over another wherever they read alike; see `authoringIssues`. */
+export type AuthoringReuse = RegistryReadMemo;
+export const authoringReuse = (): AuthoringReuse => new RegistryReadMemo();
 
 /**
  * Checks only an author needs: nothing the game reads depends on them, so the registry build, which every load, test
  * and bundle stamp pays for, skips them and `validate` runs them. A run that checks several selections passes one
- * `fits` to each, so a building's fit, the dearest check, is walked again only where a selection changed what it reads.
+ * `reuse` to each, so a check is walked again only where a selection changed what it reads.
  */
-export const authoringIssues = (registry: Registry, { fits }: { fits?: BuildingFits } = {}): ContentIssue[] =>
-  [
-    ...templateFitIssues(registry),
-    ...mapKitFitIssues(registry),
-    ...[...registry.scenarios.values()].flatMap((scenario) =>
-      scenario.kind === 'assembledCity'
-        ? scenarioFitIssues(registry, scenario).map(([path, message]) => ({
-            section: 'scenarios' as const,
-            id: scenario.id,
-            path,
-            message,
-          }))
-        : [],
+export const authoringIssues = (registry: Registry, { reuse }: { reuse?: AuthoringReuse } = {}): ContentIssue[] => {
+  const reused = <T>(id: string, check: (reading: Registry) => T): T =>
+    reuse ? reuse.run(registry, id, check) : check(registry);
+  return [
+    ...reused('templateFit', templateFitIssues),
+    ...mapKitFitIssues(registry, reuse),
+    ...reused('scenarioFit', (reading) =>
+      [...reading.scenarios.values()].flatMap((scenario) =>
+        scenario.kind === 'assembledCity'
+          ? scenarioFitIssues(reading, scenario).map(([path, message]) => ({
+              section: 'scenarios' as const,
+              id: scenario.id,
+              path,
+              message,
+            }))
+          : [],
+      ),
     ),
-    ...excludedPoolChoiceIssues(registry),
-    ...buildingBriefIssues(registry, fits),
+    ...reused('excludedPoolChoice', excludedPoolChoiceIssues),
+    ...buildingBriefIssues(registry, reuse),
   ].map(({ section, id, path, message }) => {
     const origin = registry.contentOrigins.get(`${section}:${id}`)!;
     return { source: origin.source, path: `${origin.path}${path}`, message };
   });
+};
 
 /**
  * Merges content files in order into a registry. A file with a shape issue is
@@ -3750,7 +3755,11 @@ export const authoringIssues = (registry: Registry, { fits }: { fits?: BuildingF
  */
 export const buildRegistry = (
   sources: readonly ContentSource[],
-  { bundle, modsSelected = false }: { bundle?: BundleAdmission | undefined; modsSelected?: boolean } = {},
+  {
+    bundle,
+    modsSelected = false,
+    reuse,
+  }: { bundle?: BundleAdmission | undefined; modsSelected?: boolean; reuse?: AuthoringReuse } = {},
 ): {
   registry: Registry;
   issues: ContentIssue[];
@@ -3777,7 +3786,7 @@ export const buildRegistry = (
       ...patchIssues,
       ...castRuleIssues(registry),
       ...abilityIssues(registry),
-      ...(trusted ? [] : referenceIssues(registry, origins)),
+      ...(trusted ? [] : referenceIssues(registry, origins, reuse)),
     ];
     if (broken.length === 0) {
       return { registry, issues, origins };

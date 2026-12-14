@@ -1,4 +1,4 @@
-import { authoringIssues, buildRegistry } from '@skelly/engine/content';
+import { authoringIssues, authoringReuse, buildRegistry } from '@skelly/engine/content';
 import { compileMapSite } from '@skelly/engine/internal/core/mapKit.ts';
 import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
 import { compileAssembly } from '@skelly/engine/internal/core/templates.ts';
@@ -342,4 +342,24 @@ it('rejects a walled route whose mouths an alternate passage still joins', () =>
     ),
   ).toBe(true);
   expect(issues.some(({ message }) => message.includes('port needs reserved mouth'))).toBe(false);
+});
+
+it('checks a kit again in a selection whose opt-in overrides a piece the kit places, and not in one that does not', () => {
+  const reuse = authoringReuse();
+  const issuesOf = (extra: ContentFile[]) => {
+    const sources = [fixture(), ...extra].map((data, index) => ({ source: `selection-${index}.json`, data }));
+    const { registry, issues } = buildRegistry(sources, { reuse });
+    return [...issues, ...authoringIssues(registry, { reuse })];
+  };
+  const walled = fixture().mapPieces!.find((piece) => piece.id === 'road_bend')!;
+  for (const y of [1, 2, 3, 4]) {
+    walled.layers[y] = ['....', '....', '..=.', '....'];
+    walled.ownership.layers[y] = ['RRRR', 'RRRR', 'RRSR', 'RRRR'];
+  }
+  expect(issuesOf([])).toEqual([]);
+  const walledIssues = issuesOf([{ mapPieces: [walled] }]);
+  expect(walledIssues.some(({ message }) => message.includes('every route segment must carry a standing body'))).toBe(
+    true,
+  );
+  expect(issuesOf([])).toEqual([]);
 });
