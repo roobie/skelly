@@ -6,6 +6,14 @@ import type { Vec3 } from '@skelly/engine/world';
 import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry } from 'three';
 import type { DrawnAnchors } from './mobActors.ts';
 import { ShotGlobs } from './shotGlobs.ts';
+import {
+  createSpillTextures,
+  SPILL_RIM_INNER,
+  SPILL_RIM_OUTER,
+  SPILL_RIM_SEGMENTS,
+  type SpillTextures,
+  spillRotation,
+} from './spillDecal.ts';
 
 type Appearance = NonNullable<ActorDef['acidSpit']>['presentation'];
 
@@ -32,9 +40,10 @@ export class AcidEffects {
   private readonly globs: ShotGlobs;
   private readonly splashes: { mesh: Mesh<SphereGeometry, MeshBasicMaterial>; age: number; look: Appearance }[] = [];
 
-  private readonly rimGeometry = new RingGeometry(0.9, 0.96, 24);
+  private readonly rimGeometry = new RingGeometry(SPILL_RIM_INNER, SPILL_RIM_OUTER, SPILL_RIM_SEGMENTS);
   private readonly reveal: ColumnReveal;
   private readonly puddleGeometry = new CircleGeometry(1, 24);
+  private readonly spillTextures: SpillTextures = createSpillTextures();
   private readonly puddles: PuddleMesh[] = [];
 
   private readonly droplets: Droplet[] = [];
@@ -151,6 +160,14 @@ export class AcidEffects {
   private syncRim(mesh: PuddleMesh, state: Readonly<AcidDisk>): void {
     // Publication admits contact before every column beneath a disk has a drawable mesh.
     mesh.visible = !state.persistent || state.floor.every(({ cell }) => this.reveal.isRevealed(cell[0], cell[2]));
+    const map = state.persistent ? this.spillTextures.body : null;
+    if (mesh.material.map !== map) {
+      mesh.material.map = map;
+      mesh.material.transparent = state.persistent;
+      mesh.material.depthWrite = !state.persistent;
+      mesh.material.needsUpdate = true;
+    }
+    mesh.rotation.z = state.persistent ? spillRotation(state.pos) : 0;
     if (!state.persistent) {
       if (mesh.rim) {
         mesh.rim.visible = false;
@@ -161,6 +178,9 @@ export class AcidEffects {
       mesh.rim = new Mesh(
         this.rimGeometry,
         new MeshBasicMaterial({
+          map: this.spillTextures.rim,
+          transparent: true,
+          depthWrite: false,
           side: DoubleSide,
           polygonOffset: true,
           polygonOffsetFactor: -2,
@@ -227,6 +247,8 @@ export class AcidEffects {
     this.geometry.dispose();
     this.puddleGeometry.dispose();
     this.rimGeometry.dispose();
+    this.spillTextures.body.dispose();
+    this.spillTextures.rim.dispose();
     for (const mesh of this.puddles) {
       mesh.rim?.material.dispose();
       mesh.material.dispose();

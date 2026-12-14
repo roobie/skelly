@@ -195,6 +195,11 @@ rolls independently. Neither a spill nor a dry route is guaranteed. Protective f
 does for other acid on the ground. See `mods/skelly.deadvox.work-sites/laboratory.ts`, `reagentBench`;
 for the comparison by play, see `mods/skelly.deadvox.scenario.holdout.spill-look/README.md`, "Holdout laboratory spill look".
 
+The pool reads as a thick, ominous ooze with an uneven outline, but the outline sits inside the area
+that hurts. A faint stain out to the hazard radius therefore marks where it is safe to step. The
+renderer draws only lightness and coverage, so the spill's content colours alone set its hue and a mod
+can recolour it. See `packages/presentation/src/render/spillDecal.ts`, `createSpillTextures`.
+
 ## Roads
 
 The land has a road network, because roads are how a run's destinations read as places people went: one paved road

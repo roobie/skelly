@@ -31,8 +31,8 @@ const reagentBench = (facing: Face) =>
       radiusMetres: 0.8,
       damageKind: 'acid',
       damagePerSimSecond: 2,
-      color: '#8bff32',
-      rimColor: '#28360c',
+      color: '#46d84a',
+      rimColor: '#c4ef78',
       cause: 'a chemical spill',
     },
   });
