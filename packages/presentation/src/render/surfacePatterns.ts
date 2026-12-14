@@ -6,6 +6,7 @@
 
 import { BLOCK_PATTERNS, type Registry } from '@skelly/engine/content';
 import { COLOUR_PATTERN_GLSL } from './colourPatterns.ts';
+import { SOFT_EDGE_GLSL } from './softEdge.ts';
 import { SURFACE_NOISE_PERIOD } from './surfaceNoise.ts';
 
 const DEFINES = BLOCK_PATTERNS.map((name, i) => `#define PAT_${name.toUpperCase()} ${i}.0`).join('\n');
@@ -272,4 +273,5 @@ float patternShade(float pat, vec2 uv, float fwRaw, vec2 fwvRaw, float seed) {
   return safeShade(1.0 + (shade - 1.0) * (1.0 - smoothstep(0.2, 0.6, fw / fadeSize)));
 }
 ${COLOUR_PATTERN_GLSL}
+${SOFT_EDGE_GLSL}
 `;

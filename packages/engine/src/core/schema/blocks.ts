@@ -65,7 +65,7 @@ export const BLOCK_PATTERNS = [
  */
 export const PATTERN_SETTINGS = {
   rock: {
-    colors: ['cool', 'warm', 'dark', 'lichen', 'lichen_warm', 'moss'],
+    colors: ['cool', 'warm', 'lichen', 'lichen_warm', 'moss'],
     values: ['lichen', 'joints'],
   },
   scree: { colors: ['cool', 'warm'], values: [] },
@@ -254,6 +254,11 @@ export const BlockSchema = strictObject({
   pattern: optional(picklist(BLOCK_PATTERNS)),
   /** Whether render-only site weathering may affect this built material. */
   weatherable: optional(vBoolean()),
+  /**
+   * Whether this natural ground frays into the softEdge ground beside it; tracks, floors and sand keep hard edges. At
+   * most `BLEND_CLASS_LIMIT` looks (pattern and colour) may do so; see `packages/engine/src/core/softEdge.ts`.
+   */
+  softEdge: optional(vBoolean()),
   /** A tree's part: a trunk that carries canopy refuses a blow, so felling stays a separate system. */
   tree: optional(picklist(['trunk', 'canopy'])),
   /** Four-colour palette read only by the `camo` surface pattern. */

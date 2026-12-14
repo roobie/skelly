@@ -13,6 +13,8 @@ export interface MesherInit {
   colors: Uint8Array;
   patterns: Uint8Array;
   weatherable: Uint8Array;
+  /** Soft-edge class per block id (`blendClasses`); without it every border between surfaces is hard. */
+  blend?: Uint8Array;
   wireMeshes: WireMeshes;
   struts?: readonly (StrutShape | undefined)[];
   liquids: Uint8Array;

@@ -34,13 +34,14 @@ import {
   lootSourcesOf,
   type PlaytestMarks,
   type Rect,
+  rectsOverlap,
   type Site,
 } from './site.ts';
 import { layoutGround, layoutPieces } from './siteGround.ts';
 import { siteGenerationOf, sitePalette } from './sitePalette.ts';
 import { type Placement, placedSpawns } from './templates.ts';
 import { type SiteTerrainPlan, terrainPlacements } from './terrainPlan.ts';
-import { knobPlacements, type TreePlacement, vegetationPlacements } from './vegetation.ts';
+import { knobPlacements, type Placed, type TreePlacement, vegetationPlacements } from './vegetation.ts';
 
 /** One starting actor and the placement whose spawn marker put it there; none for a layout's own actors. */
 export interface PlacedActorSpawn {
@@ -78,6 +79,63 @@ const standKnobs = ({
       return here?.density !== undefined && baseline.clearAt(x, z) ? here.density * mix.depthAt(here.id, x, z) : 0;
     },
     shapeMix: (x, z) => knobsAt(x, z)?.shapes ?? [],
+  });
+};
+
+/**
+ * Whether a knob can stand where jitter put it. The scatter chose its cell from the cell's centre, so this reads the
+ * final footprint: every column it occupies must lie in a class that declares knobs, be clear of what cover leaves
+ * alone (shore sand, steps, ways), and be bare of trees, which stamp first. Where the ground slopes, the lowest block
+ * of each column must reach down to it, so no knob hangs above a drop.
+ */
+export const knobStands = ({
+  knob,
+  scale,
+  ground,
+  heightAt,
+  baseline,
+  profiles,
+  trees,
+}: {
+  knob: Placed<string>;
+  scale: Scale;
+  ground: {
+    sandy: (x: number, z: number) => boolean;
+    stepTop: (x: number, z: number) => number | undefined;
+    trackAt: (x: number, z: number) => unknown;
+  };
+  heightAt: (x: number, z: number) => number;
+  baseline: Pick<ReturnType<typeof createBaselineCover>, 'classAt' | 'clearAt'>;
+  profiles: Readonly<Record<string, { readonly knobs?: unknown } | undefined>>;
+  trees: readonly Placed<string>[];
+}): boolean => {
+  if (trees.some((tree) => rectsOverlap(tree.bounds, knob.bounds))) {
+    return false;
+  }
+  const lowest = new Map<string, number>();
+  for (const { min, max } of knob.boxes) {
+    const [x0, bottom, z0] = min;
+    const [x1, , z1] = max;
+    for (let x = x0; x < x1; x++) {
+      for (let z = z0; z < z1; z++) {
+        const key = `${x},${z}`;
+        lowest.set(key, Math.min(lowest.get(key) ?? bottom, bottom));
+      }
+    }
+  }
+  return [...lowest].every(([key, bottom]) => {
+    const [x, z] = key.split(',').map(Number) as [number, number];
+    const [xm, zm] = [(x + 0.5) * scale.blockSize, (z + 0.5) * scale.blockSize];
+    const id = baseline.classAt(xm, zm);
+    return (
+      id !== undefined &&
+      profiles[id]?.knobs !== undefined &&
+      baseline.clearAt(xm, zm) &&
+      !ground.sandy(x, z) &&
+      ground.stepTop(x, z) === undefined &&
+      !ground.trackAt(x, z) &&
+      bottom <= heightAt(x, z) + 1
+    );
   });
 };
 
@@ -223,10 +281,18 @@ export class AuthoredSite implements Site {
     const surfaceBlock = (surface: string): number => registry.blockIds.get(surface)!;
     const mixSurfaces = new Map(
       Object.values(profiles).flatMap(({ mix }) =>
-        (mix?.layers ?? []).map(({ surface }) => [surface, surfaceBlock(surface)] as const),
+        mix
+          ? [...mix.layers.map(({ surface }) => surface), mix.fallback].map(
+              (name) => [name, surfaceBlock(name)] as const,
+            )
+          : [],
       ),
     );
-    const knobs = layout.knobs ? standKnobs({ ...placed, baseline, mixSurfaces }).filter(offTracks) : [];
+    const knobs = layout.knobs
+      ? standKnobs({ ...placed, baseline, mixSurfaces })
+          .filter(offTracks)
+          .filter((knob) => knobStands({ knob, scale, ground, heightAt: placed.ground, baseline, profiles, trees }))
+      : [];
     const { leafLitter: litter, terrain } = sitePalette(registry);
     this.terrain = {
       kind: 'authored',

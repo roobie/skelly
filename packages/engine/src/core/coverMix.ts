@@ -14,6 +14,7 @@ interface Layer {
 
 interface Mix {
   readonly reachMetres: number;
+  readonly fallback: number;
   /** The distance between the lattice points whose depth is cached and interpolated. */
   readonly latticeMetres: number;
   readonly layers: readonly Layer[];
@@ -23,12 +24,12 @@ const LATTICE_PER_REACH = 3;
 
 /**
  * The mosaic of top blocks a cover class draws where its profile has a `mix`: patches of a few metres by layered noise,
- * with the first layer to hold winning, thinning to open ground towards the class edge. Only the top block changes, so
- * heights, routes and placement are untouched; what outranks cover (plots, tracks, sand, steps) is decided before it, in
- * `worldgen.ts`, `terrainTop`. See `packages/deadvox/docs/holdout.md`, "Land cover".
+ * with the first layer to hold winning. Only the top block changes, so heights and placement are untouched; what
+ * outranks cover (plots, tracks, sand, steps) is decided before it, in `worldgen.ts`, `terrainTop`. See
+ * `packages/deadvox/docs/holdout.md`, "Land cover".
  *
- * Depth into the class is the share of the four compass points `reachMetres` away that lie in it, sampled on a lattice
- * and interpolated, so the cover's class lookup runs per lattice point and not per block.
+ * Depth is an approximate cover share, not a distance to the edge: the part of four probes `reachMetres` out that lie in
+ * the class. It is cached on a lattice and interpolated so the class lookup runs per lattice point, not per block.
  */
 export const createCoverMix = ({
   seed,
@@ -46,6 +47,7 @@ export const createCoverMix = ({
     if (mix) {
       mixes.set(id, {
         reachMetres: mix.reachMetres,
+        fallback: blockOf(mix.fallback),
         latticeMetres: mix.reachMetres / LATTICE_PER_REACH,
         layers: mix.layers.map((layer) => ({ ...layer, block: blockOf(layer.surface) })),
       });
@@ -95,18 +97,17 @@ export const createCoverMix = ({
       const mix = mixes.get(id);
       return mix ? depth(id, mix, x, z) : 0;
     },
-    /** The block the mosaic puts on top at a point of class `id`; undefined leaves the open default. */
-    topAt: (id: string, x: number, z: number): number | undefined => {
-      const mix = mixes.get(id);
-      if (!mix) {
-        return undefined;
-      }
+    /** The block the mosaic puts on top at a point of class `id`, which must have a mix. */
+    topAt: (id: string, x: number, z: number): number => {
+      const mix = mixes.get(id)!;
       const inside = depth(id, mix, x, z);
-      return mix.layers.find(
-        (layer) =>
-          fbm2(seed + layer.seedSalt, x / layer.wavelengthMetres, z / layer.wavelengthMetres, layer.octaves) >
-          layer.edgeAbove + (layer.coreAbove - layer.edgeAbove) * inside,
-      )?.block;
+      return (
+        mix.layers.find(
+          (layer) =>
+            fbm2(seed + layer.seedSalt, x / layer.wavelengthMetres, z / layer.wavelengthMetres, layer.octaves) >
+            layer.edgeAbove + (layer.coreAbove - layer.edgeAbove) * inside,
+        )?.block ?? mix.fallback
+      );
     },
   };
 };

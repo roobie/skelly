@@ -59,11 +59,14 @@ import { capabilityField } from './capability.ts';
 /**
  * A class whose ground is a mosaic of surfaces rather than one: each layer shows its surface where its own noise field
  * stands above a cut that falls from `edgeAbove` at the class edge to `coreAbove` `reachMetres` inside it, so the first
- * layer to hold wins and ground no layer holds stays the open default. Heights never change.
+ * layer to hold wins and ground no layer holds shows `fallback`. Heights never change, and a mixed surface eases rises
+ * as the class's own surface does, so a mix never changes where the ground can be walked; content validation holds
+ * every mixed surface to that.
  * See `packages/engine/src/core/coverMix.ts`, `createCoverMix`.
  */
 const CoverMixSchema = strictObject({
   reachMetres: PositiveMetres,
+  fallback: Id,
   layers: pipe(
     array(
       strictObject({

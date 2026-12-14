@@ -20,6 +20,14 @@ const PATTERNS = Object.keys(PATTERN_SETTINGS) as PatternName[];
 const rgb = (hex: string): Rgb =>
   [0, 2, 4].map((offset) => Number.parseInt(hex.slice(offset + 1, offset + 3), 16) / 255) as Rgb;
 const uniformStem = (pattern: PatternName): string => `u${pattern[0]!.toUpperCase()}${pattern.slice(1)}`;
+/** The shader expression for one named colour of a pattern, in the colour space the chunk is drawn in. */
+const colour = (pattern: PatternName, name: string): string => {
+  const index = (PATTERN_SETTINGS[pattern].colors as readonly string[]).indexOf(name);
+  if (index < 0) {
+    throw new Error(`pattern "${pattern}" declares no colour "${name}"`);
+  }
+  return `paletteColour(${uniformStem(pattern)}Colors[${index}])`;
+};
 
 /** Each colour pattern's values from the merged registry: its first block's, as one set serves the pattern. */
 export const colourPatternConfigs = (
@@ -72,6 +80,12 @@ const DECLARATIONS = PATTERNS.map((pattern) => {
 export const COLOUR_PATTERN_GLSL = `
 ${DECLARATIONS}
 
+// Block colours are authored as sRGB. The default look draws them as they are, so the palettes follow whichever space
+// the vertex colours are in; decoding them always would darken these patterns beside every other block.
+vec3 paletteColour(vec3 c) {
+  return uLinearColors > 0.5 ? srgbToLinear(c) : c;
+}
+
 // A feature of the given size (metres) is fully drawn until a pixel nears a fifth of it, and gone by three fifths.
 float rangeFade(float fw, float size) {
   return 1.0 - clamp((fw / size - 0.2) / 0.4, 0.0, 1.0);
@@ -102,7 +116,7 @@ vec3 softLichen(vec3 col, vec2 uv, float fw, float exposure, float amount) {
   cover *= 0.6 + 0.4 * fbm(uv / 0.012, 1) * rangeFade(fw, 0.012);
   cover = (cover + 0.05 * clamp(drift - 0.4, 0.0, 1.0) * (1.0 - near)) * exposure;
   bool warm = fbm(uv / 3.0 + vec2(50.0, 0.0), 2) > 0.6;
-  vec3 lichen = warm ? srgbToLinear(uRockColors[4]) : srgbToLinear(uRockColors[3]);
+  vec3 lichen = warm ? ${colour('rock', 'lichen_warm')} : ${colour('rock', 'lichen')};
   return mix(col, lichen, amount * cover);
 }
 
@@ -138,7 +152,7 @@ vec3 rockColor(vec2 uv, float fwRaw, float worldY, float side, float ao) {
   float lip = band * clamp((0.38 - fine) / 0.06, 0.0, 1.0);
   float edgeFade = rangeFade(fw, 0.15);
   float broad = fbm(uv / 7.0 + vec2(3.1, -1.7), 3);
-  vec3 base = mix(srgbToLinear(uRockColors[0]), srgbToLinear(uRockColors[1]), clamp((broad - 0.35) * 2.2, 0.0, 1.0));
+  vec3 base = mix(${colour('rock', 'cool')}, ${colour('rock', 'warm')}, clamp((broad - 0.35) * 2.2, 0.0, 1.0));
   float tone = 0.84 + 0.30 * broad + (big.z - 0.5) * 0.16 + (split ? (piece - 0.5) * 0.08 : 0.0);
   tone += (fbm(uv * 5.0, 2) - 0.5) * 0.10 * rangeFade(fw * 5.0, 1.0);
   float stain = clamp((fbm(vec2(uv.x / 0.8 + 70.0, uv.y / 2.0), 3) - 0.55) / 0.15, 0.0, 1.0);
@@ -154,7 +168,7 @@ vec3 rockColor(vec2 uv, float fwRaw, float worldY, float side, float ao) {
   float exposure = mix(1.0, 0.35, side) * ao * (1.0 - band);
   col = softLichen(col, uv, fw, exposure, uRockValues[0]);
   float mossy = clamp((0.8 - ao) / 0.25, 0.0, 1.0) * 0.5;
-  return mix(col, srgbToLinear(uRockColors[5]), mossy);
+  return mix(col, ${colour('rock', 'moss')}, mossy);
 }
 
 // Loose stones of mixed size in the rock's own tones: a gravelly speckle with a few larger stones scattered apart.
@@ -166,7 +180,7 @@ vec3 screeColor(vec2 uv, float fwRaw) {
   vec3 cell = voronoi(uv / 0.22 + vec2(7.0, 0.0));
   bool stone = cell.x < 0.28 && cell.z > 0.7;
   float broad = fbm(uv / 3.0 + vec2(1.0, 0.0), 2);
-  vec3 base = mix(srgbToLinear(uScreeColors[0]), srgbToLinear(uScreeColors[1]), broad);
+  vec3 base = mix(${colour('scree', 'cool')}, ${colour('scree', 'warm')}, broad);
   float tone = (0.72 + 0.4 * grit) * near + 0.86 * (1.0 - near);
   if (stone) tone = (1.02 + (cell.z - 0.85) * 0.5) * near + tone * (1.0 - near);
   return base * tone * 0.92;
@@ -184,11 +198,11 @@ vec3 heatherColor(vec2 uv, float fwRaw) {
   float bloomArea = clamp((fbm(uv / 2.5 + vec2(7.0, 0.0), 3) - 0.45) / 0.2, 0.0, 1.0);
   float bloom = bloomArea * (clamp((twig - 0.45) / 0.1, 0.0, 1.0) * twigFade + 0.55 * (1.0 - twigFade));
   float green = clamp((fbm(uv / 4.0 + vec2(-3.0, 9.0), 2) - 0.55) / 0.2, 0.0, 1.0);
-  vec3 col = mix(srgbToLinear(uHeatherColors[0]), srgbToLinear(uHeatherColors[1]), green);
-  col = mix(col, srgbToLinear(uHeatherColors[2]), bloom * uHeatherValues[0]);
+  vec3 col = mix(${colour('heather', 'stem')}, ${colour('heather', 'green')}, green);
+  col = mix(col, ${colour('heather', 'bloom')}, bloom * uHeatherValues[0]);
   float shade = 0.85 + 0.3 * clump + (twig - 0.5) * 0.35 * twigFade;
   col *= mix(1.0, shade, clumpFade);
-  return mix(col, srgbToLinear(uHeatherColors[3]), hollow * 0.6 * clumpFade);
+  return mix(col, ${colour('heather', 'gap')}, hollow * 0.6 * clumpFade);
 }
 
 // The colour of a self-colouring pattern, or a negative red where the pattern is not one. The vertex colour carries
@@ -205,7 +219,7 @@ vec3 colourPatternColor(float pat, vec2 uv, float fw, float worldY, float side, 
     return base;
   }
   if (linearColors) base = srgbToLinear(base);
-  float ao = clamp(min(vertexColor.r / max(base.r, 1e-4), min(vertexColor.g / max(base.g, 1e-4), vertexColor.b / max(base.b, 1e-4))), 0.0, 1.0);
+  float ao = clamp((vertexColor.r + vertexColor.g + vertexColor.b) / max(base.r + base.g + base.b, 1e-4), 0.0, 1.0);
   vec3 col;
   if (pat == PAT_ROCK) {
     col = rockColor(uv, fw, worldY, side, ao);

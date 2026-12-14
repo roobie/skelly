@@ -31,7 +31,8 @@
           heath: { surface: 'heather', density: 0.08, treeMix: ['young', 'conifer'] },
           wetland: { surface: 'mud', density: 0.12, treeMix: ['young', 'broadleaf'] },
           // Exposed rock is a mosaic, not a sheet: heather and loose stone in patches of a few metres over rock, the
-          // heather more at the class edge than in its core, and the rock itself giving way to open ground at the edge.
+          // heather more at the class edge than in its core, and the rock itself giving way to grass at the edge.
+          // Its surfaces are the rock-edged variants, so the mosaic never reshapes the walkable ground.
           // A layer holds where its noise passes its threshold, which slides from the edge value to the core value
           // with depth; the first layer to hold wins.
           rock: {
@@ -40,8 +41,9 @@
             treeMix: ['conifer', 'young'],
             mix: {
               reachMetres: 10,
+              fallback: 'rock_grass',
               layers: [
-                { surface: 'heather', wavelengthMetres: 6, seedSalt: 9, octaves: 3, edgeAbove: 0.52, coreAbove: 0.66 },
+                { surface: 'rock_heather', wavelengthMetres: 6, seedSalt: 9, octaves: 3, edgeAbove: 0.52, coreAbove: 0.66 },
                 { surface: 'scree', wavelengthMetres: 4.5, seedSalt: 5, octaves: 4, edgeAbove: 0.56, coreAbove: 0.6 },
                 { surface: 'rock', wavelengthMetres: 4.5, seedSalt: 5, octaves: 4, edgeAbove: 0.85, coreAbove: 0 },
               ],

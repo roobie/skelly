@@ -142,7 +142,14 @@ export function createTerrainEvaluator(plan: TerrainPlan) {
   const { surface } = evaluated;
   const cover =
     site.kind === 'authored' && site.cover && ground ? createBaselineCover({ ...site.cover, ground }) : undefined;
-  if (surface && cover && ground && site.kind === 'authored' && site.cover?.surfaces.size) {
+  if (
+    surface &&
+    cover &&
+    ground &&
+    site.kind === 'authored' &&
+    site.cover &&
+    site.cover.surfaces.size + site.cover.mixSurfaces.size > 0
+  ) {
     const { surfaces, mixSurfaces, vegetation } = site.cover;
     const {
       blockSize: s,

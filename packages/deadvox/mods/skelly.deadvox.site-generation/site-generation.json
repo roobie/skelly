@@ -140,13 +140,14 @@
               "shapes": ["tor_small", "tor_twin", "tor_ledge", "tor_cluster"]
             },
             "mix": {
+              "fallback": "rock_grass",
               "layers": [
                 {
                   "coreAbove": 0.66000000000000003,
                   "edgeAbove": 0.52000000000000002,
                   "octaves": 3,
                   "seedSalt": 9,
-                  "surface": "heather",
+                  "surface": "rock_heather",
                   "wavelengthMetres": 6
                 },
                 {

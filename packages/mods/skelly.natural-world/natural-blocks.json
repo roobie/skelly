@@ -15,6 +15,7 @@
       "pattern": "noise",
       "rampLength": 8,
       "slopesFrom": "any",
+      "softEdge": true,
       "solid": true,
       "weatherable": false
     },
@@ -60,6 +61,50 @@
       },
       "rampLength": 8,
       "slopesFrom": "any",
+      "softEdge": true,
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "color": "#4c4634",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_dirt",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_heather"
+      },
+      "id": "rock_heather",
+      "material": "soil",
+      "name": "Heather on rock",
+      "pattern": "heather",
+      "patternColors": {
+        "bloom": "#86607c",
+        "gap": "#2c2820",
+        "green": "#5a6438",
+        "stem": "#4c4634"
+      },
+      "patternValues": {
+        "bloom": 0.55000000000000004
+      },
+      "softEdge": true,
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "color": "#5b8c3a",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_dirt",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_grass"
+      },
+      "id": "rock_grass",
+      "material": "soil",
+      "name": "Grass on rock",
+      "pattern": "noise",
+      "softEdge": true,
       "solid": true,
       "weatherable": false
     },
@@ -78,6 +123,7 @@
       "pattern": "noise",
       "rampLength": 8,
       "slopesFrom": "any",
+      "softEdge": true,
       "solid": true,
       "weatherable": false
     },
@@ -112,7 +158,6 @@
       "pattern": "rock",
       "patternColors": {
         "cool": "#7f8488",
-        "dark": "#5d5f5c",
         "lichen": "#aeb294",
         "lichen_warm": "#b39a62",
         "moss": "#566b3a",
@@ -122,6 +167,7 @@
         "joints": 0.84999999999999998,
         "lichen": 0.45000000000000001
       },
+      "softEdge": true,
       "solid": true,
       "weatherable": false
     },
@@ -142,6 +188,7 @@
         "cool": "#7f8488",
         "warm": "#948a7c"
       },
+      "softEdge": true,
       "solid": true,
       "weatherable": false
     },

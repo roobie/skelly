@@ -162,6 +162,7 @@ import { FIGURE_VARIANTS, figureVariantOf } from './actorModels.ts';
 import { bodySkeleton } from './bones.ts';
 import { remnantCuts, severableParts } from './boneTree.ts';
 import { castRuleIssues } from './castRules.ts';
+import { BLEND_CLASS_LIMIT, blendClasses } from './softEdge.ts';
 
 const SECTIONS = CONTENT_SECTION_KEYS;
 const RECIPE_COMBINATION_CAP = 1024n;
@@ -2157,19 +2158,47 @@ const checkSiteGeneration = (registry: Registry, report: Report) => {
   }
 };
 
-const checkCoverProfiles = (
+type SiteGenerationEntry = Registry['siteGeneration'] extends ReadonlyMap<string, infer Entry> ? Entry : never;
+
+/** A mix's surfaces exist and ease rises as the class's own surface does, so the mix never changes walkable ground. */
+const checkMixSurfaces = (
   registry: Registry,
-  entry: Registry['siteGeneration'] extends ReadonlyMap<string, infer Entry> ? Entry : never,
+  entry: SiteGenerationEntry,
+  [id, profile]: [string, SiteGenerationEntry['vegetation']['regionProfiles'][string]],
   report: Report,
 ) => {
+  const { mix } = profile;
+  const path = `.vegetation.regionProfiles.${id}`;
+  const ground = registry.blocks[registry.blockIds.get(profile.surface ?? '') ?? -1];
+  if (mix && !ground) {
+    report('siteGeneration', entry.id, `${path}.surface`, 'a mix lies on the class surface; name one');
+  }
+  const surfaces = mix
+    ? [
+        ...mix.layers.map(({ surface }, index) => [`.layers[${index}].surface`, surface] as const),
+        ['.fallback', mix.fallback] as const,
+      ]
+    : [];
+  for (const [field, surface] of surfaces) {
+    const block = registry.blocks[registry.blockIds.get(surface) ?? -1];
+    if (!block) {
+      report('siteGeneration', entry.id, `${path}.mix${field}`, `no block "${surface}"`);
+    } else if (ground && (block.rampLength !== ground.rampLength || block.slopesFrom !== ground.slopesFrom)) {
+      report(
+        'siteGeneration',
+        entry.id,
+        `${path}.mix${field}`,
+        `"${surface}" must ease rises as the class surface "${ground.id}" does, so a mix keeps the ground walkable as it was`,
+      );
+    }
+  }
+};
+
+const checkCoverProfiles = (registry: Registry, entry: SiteGenerationEntry, report: Report) => {
   const { regionProfiles, knobs } = entry.vegetation;
   for (const [id, profile] of Object.entries(regionProfiles)) {
     const path = `.vegetation.regionProfiles.${id}`;
-    profile.mix?.layers.forEach(({ surface }, index) => {
-      if (!registry.blockIds.has(surface)) {
-        report('siteGeneration', entry.id, `${path}.mix.layers[${index}].surface`, `no block "${surface}"`);
-      }
-    });
+    checkMixSurfaces(registry, entry, [id, profile], report);
     if (profile.knobs && !profile.mix) {
       report('siteGeneration', entry.id, `${path}.knobs`, 'knobs thin with the depth a mix measures; add a mix');
     }
@@ -2923,11 +2952,26 @@ const checkCamoBlocks = (registry: Registry, report: Report): void => {
 };
 
 // A self-colouring pattern reads exactly its named colours and amounts, and one set serves every block of the pattern.
+const checkSoftEdges = (registry: Registry, report: Report): void => {
+  const { of } = blendClasses(registry);
+  registry.blocks.forEach((block, id) => {
+    if (of[id]! > BLEND_CLASS_LIMIT) {
+      report('blocks', block.id, '.softEdge', `at most ${BLEND_CLASS_LIMIT} looks may fray, and this is one more`);
+    }
+  });
+};
+
 const checkPatternSettings = (registry: Registry, report: Report): void => {
   for (const [pattern, names] of Object.entries(PATTERN_SETTINGS)) {
     const blocks = registry.blocks.filter((block) => block.pattern === pattern);
-    const settingsOf = ({ patternColors, patternValues }: (typeof blocks)[number]) =>
-      JSON.stringify([patternColors, patternValues]);
+    // Compared by declared name, so key order is not a difference; the block colour is part of the set because the
+    // shader reads corner shading back against it.
+    const settingsOf = ({ color, patternColors, patternValues }: (typeof blocks)[number]) =>
+      JSON.stringify([
+        color,
+        names.colors.map((name) => patternColors?.[name]),
+        names.values.map((name) => patternValues?.[name]),
+      ]);
     const fields = [
       ['patternColors', names.colors],
       ['patternValues', names.values],
@@ -2941,7 +2985,7 @@ const checkPatternSettings = (registry: Registry, report: Report): void => {
       }
     }
     for (const block of blocks.filter((other) => settingsOf(other) !== settingsOf(blocks[0]!))) {
-      report('blocks', block.id, '.patternColors', `"${pattern}" settings must match "${blocks[0]!.id}"`);
+      report('blocks', block.id, '.color', `"${pattern}" colour and settings must match "${blocks[0]!.id}"`);
     }
   }
 };
@@ -3588,6 +3632,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>): Cont
   }
   checkCamoBlocks(registry, report);
   checkPatternSettings(registry, report);
+  checkSoftEdges(registry, report);
   checkBlockFootsteps(registry, report);
   checkFootstepSounds(registry, report);
   checkFootstepCoverage(registry, report);

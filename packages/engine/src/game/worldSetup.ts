@@ -28,6 +28,7 @@ import { sitePalette, terrainShapeOf } from '../core/sitePalette.ts';
 import { type PlacedPowerDevice, type PowerRegion, placementPower } from '../core/sitePower.ts';
 import { placedSpills, type SiteSpill } from '../core/siteSpill.ts';
 import { authoredSkyBoxes, SkyFields } from '../core/skyField.ts';
+import { blendClasses } from '../core/softEdge.ts';
 import { templateDamageSource } from '../core/templateDamage.ts';
 import { createTerrainEvaluator, type TerrainEvaluator } from '../core/terrainEvaluator.ts';
 import type { DebugStart, GameConfig } from './config.ts';
@@ -212,6 +213,7 @@ export function createWorldSetup(
     playerWork: (chunk) => playerWorkIn(simulationWorld, chunk),
     patterns: blockPatterns(registry),
     weatherable: blockWeatherability(registry),
+    blend: blendClasses(registry).of,
     scale,
     radius: config.radiusChunks,
     preloadRings: tuning.skyPreloadRings,
