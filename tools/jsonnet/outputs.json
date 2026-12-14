@@ -481,6 +481,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/layouts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/outfits.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/outfits.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/pack/manifest.json"
     },

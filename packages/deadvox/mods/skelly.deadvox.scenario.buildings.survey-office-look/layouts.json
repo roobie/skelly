@@ -9,11 +9,13 @@
         },
         {
           "chance": 1,
+          "outfitMix": "fixture_surveyor_kitted",
           "position": [14, 21.5, -5],
           "type": "surveyor_shambler"
         },
         {
           "chance": 1,
+          "outfitMix": "fixture_surveyor_bare",
           "position": [16, 21.5, -5],
           "type": "surveyor_shambler"
         },

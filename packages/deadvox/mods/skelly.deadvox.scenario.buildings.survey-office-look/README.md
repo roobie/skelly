@@ -15,8 +15,12 @@ stands there on a toss. Judge:
 - whether the drawing board, the card files and the map shelf read as a records office and not a home;
 - whether the plan chest and the shelf hold maps and broken office electronics to strip, and no
   medicine, and sometimes nothing at all;
-- whether a surveyor's body, searched, holds what a land surveyor carries and wears (a map or compass,
-  work clothes) on some bodies and nothing on others.
+- whether a surveyor's kit reads as a land surveyor's (a map or compass, work clothes).
+
+Two of the surveyors on the road carry fixture outfits, so the kit is certain without a toss: the
+first walker carries the surveyor kit and the second carries nothing. Kill and search them to see the
+contrast; the outfit keeps its tree on the body. The other surveyors keep the shipped pockets, which
+drop on the ground when the surveyor dies, not into the body, and which are sometimes empty.
 
 The surveyor looks like a plain shambler until it has its own figures and severed parts; see #2640.
 

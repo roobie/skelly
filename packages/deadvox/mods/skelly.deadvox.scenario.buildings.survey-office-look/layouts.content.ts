@@ -1,6 +1,6 @@
 // The laboratory survey office alone with its surveyors, so one start sets up the whole check: the office is judged
-// with its occupant and its stock, which the work sites street leaves empty. The chances stand in for the marker's
-// toss, and the surveyors on the road are there so that a search of a body finds a pocket's kit.
+// with its occupant, which the work sites street leaves unoccupied. The chances stand in for the marker's toss. The
+// outfit mixes make the kit certain on one surveyor and absent on another; the rest show the shipped pocket drops.
 import * as laboratory from '../skelly.deadvox.work-sites/laboratory.ts';
 
 const office = laboratory.sites.map((entry) => entry.assembly).find((entry) => entry.id === 'laboratory_survey_office');
@@ -15,7 +15,12 @@ const depth = Math.ceil(office.size[2] / 2);
 const road = -5;
 const walkers = 4;
 const east = width + 8 + 2 * walkers;
-const surveyor = (position: number[]) => ({ type: 'surveyor_shambler', position, chance: 1 });
+const surveyor = (position: number[], outfitMix?: string) => ({
+  type: 'surveyor_shambler',
+  position,
+  chance: 1,
+  ...(outfitMix === undefined ? {} : { outfitMix }),
+});
 
 export default {
   layouts: [
@@ -42,7 +47,9 @@ export default {
       actors: [
         // Where the plan's marker stands.
         surveyor([2.5, ground + 0.5, 3.5]),
-        ...Array.from({ length: walkers }, (_, i) => surveyor([width + 8 + 2 * i, ground + 0.5, road])),
+        ...Array.from({ length: walkers }, (_, i) =>
+          surveyor([width + 8 + 2 * i, ground + 0.5, road], ['fixture_surveyor_kitted', 'fixture_surveyor_bare'][i]),
+        ),
       ],
       woodlands: [],
     },

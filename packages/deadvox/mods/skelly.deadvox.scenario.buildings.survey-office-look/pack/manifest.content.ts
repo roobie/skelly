@@ -6,6 +6,6 @@ export default packManifest({
   id: 'skelly.deadvox.scenario.buildings.survey-office-look',
   tier: 'scenario',
   optIn: true,
-  content: ['layouts', 'starts'],
+  content: ['outfits', 'layouts', 'starts'],
   dependencies: dependencies(['skelly.deadvox.actors', 'skelly.deadvox.buildings', 'skelly.deadvox.work-sites']),
 });
