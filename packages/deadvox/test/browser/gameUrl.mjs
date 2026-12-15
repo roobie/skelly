@@ -29,15 +29,20 @@ const assertViewRadiusApplies = (radius) => {
  * @property {'scenario'} tier
  * @property {false} product
  * @property {readonly string[]} dependencies
- * @property {[]} overrides
+ * @property {readonly ContentOverride[]} overrides
  * @property {[Record<string, unknown>]} starts
  * @property {readonly Record<string, unknown>[]} [layouts]
+ * @property {readonly Record<string, unknown>[]} [graphics]
  */
+
+/** @typedef {{ readonly pack: string, readonly entry: string }} ContentOverride */
 
 /**
  * @typedef {object} InlineStartContent
  * @property {readonly string[]} [dependencies] The packs whose content the start's rows name.
  * @property {readonly Record<string, unknown>[]} [layouts] Site layouts the start's own rows add.
+ * @property {readonly ContentOverride[]} [overrides] The rows of other packs the mod's own rows replace.
+ * @property {readonly Record<string, unknown>[]} [graphics] A graphics policy row that replaces the overridden one.
  */
 
 /**
@@ -71,15 +76,16 @@ const emptyReentry = {
  * @param {InlineStartContent} [content]
  * @returns {InlineStartMod}
  */
-export const inlineStartMod = (id, start, { dependencies = [], layouts } = {}) => ({
+export const inlineStartMod = (id, start, { dependencies = [], layouts, overrides = [], graphics } = {}) => ({
   id,
   version: '1',
   tier: 'scenario',
   product: false,
   dependencies,
-  overrides: [],
+  overrides,
   starts: [{ reentry: emptyReentry, ...start }],
   ...(layouts ? { layouts } : {}),
+  ...(graphics ? { graphics } : {}),
 });
 
 /**

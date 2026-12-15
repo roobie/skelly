@@ -61,8 +61,8 @@ const markLabel = (primitive, index) => {
 };
 
 /**
- * Whether the whole mark lies inside the inner aperture, with the reticle centred on the lens. The mark and the
- * aperture are both convex, so its outermost points decide.
+ * Whether the mark's centreline extremes lie inside the inner aperture, with the reticle centred on the lens: a line's
+ * two ends, or a dot's or ring's four axis extremes. Stroke width is left out.
  * @param {ReticlePrimitive} primitive
  * @param {MarkedFrame} frame
  * @param {number} scale

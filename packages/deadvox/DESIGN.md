@@ -4504,8 +4504,8 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   `adsCameraEye`; `packages/engine/src/core/firearmsSkill.ts`, `firearmsSkillEffects`; `packages/engine/src/core/aim.ts`, `AimController`; and
   `packages/engine/src/core/opticView.ts`, `projectOpticReticle`.
 - **The reticle is drawn at display resolution:** a hairline mark is thinner than a scene texel at a low render scale,
-  so drawn into the scaled scene it fades or breaks up. The zoom image still joins the scene before bloom, and both
-  passes clip by one aperture. The marks take no bloom or drug blur: they sit in the eyepiece, in front of the scene.
+  so drawn into the scaled scene it fades or breaks up. The marks take no bloom or drug blur: they sit in the
+  eyepiece, in front of the scene.
   See `packages/presentation/src/render/opticSight.ts`, `OPTIC_RETICLE_GLSL`; and
   `packages/presentation/src/render/moodOutput.ts`, `createMoodOutputPass`.
 - **Day and night** follow one sun model derived from the base pack's latitude,
