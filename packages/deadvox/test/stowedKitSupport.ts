@@ -43,6 +43,19 @@ export const slot = {
   frame: { position: [0.25, 0.5, 0.75] as Vec3, normal: [0, 0, 1] as Vec3, up: [0, 1, 0] as Vec3 },
 };
 export const stowedRack = { part: 'fixture_rack', stowed: { [slot.id]: kitType } };
+
+// A fixed panel where the near door shuts, each of whose boxes is grown past it, so it spans the whole aperture and
+// reaches out of the passage's footprint on every side.
+export const panel = { id: 'fixture_panel', part: 'fixture_panel' };
+const panelGrowthMetres = 0.1;
+const grown = (box: { min: Vec3; max: Vec3 }) => ({
+  min: box.min.map((value) => value - panelGrowthMetres) as Vec3,
+  max: box.max.map((value) => value + panelGrowthMetres) as Vec3,
+});
+const { motion: _motion, ...fixedModel } = rackModel;
+const doorItem = base.items.get(near.part)!;
+const { opening: _opening, ...fixedVehicle } = doorItem.vehicle!;
+const fixedItem = { ...doorItem, vehicle: fixedVehicle };
 const built = buildRegistry([
   ...baseContentSources(),
   {
@@ -50,6 +63,16 @@ const built = buildRegistry([
     data: {
       models: [
         { ...rackModel, id: 'fixture_rack_model', stowage: { slots: [slot] } },
+        {
+          ...fixedModel,
+          id: 'fixture_panel_model',
+          parts: Object.fromEntries(
+            Object.entries(fixedModel.parts!).map(([name, part]) => [
+              name,
+              { ...part, collision: part.collision?.map(grown) },
+            ]),
+          ),
+        },
         {
           ...shippedKitModel,
           id: kitModel,
@@ -60,6 +83,7 @@ const built = buildRegistry([
       ],
       items: [
         { ...shippedKit, id: kitType, name: 'Fixture kit', model: kitModel },
+        { ...fixedItem, id: panel.part, name: 'Fixture panel', model: 'fixture_panel_model' },
         {
           ...base.items.get(near.part)!,
           id: 'fixture_rack',
@@ -69,6 +93,11 @@ const built = buildRegistry([
         },
       ],
       vehicleBlueprints: [
+        {
+          ...shipped,
+          id: 'fixture_panelled',
+          fittings: [...shipped.fittings, { ...near, ...panel }],
+        },
         {
           ...shipped,
           id: 'fixture_kit',
@@ -88,9 +117,9 @@ if (fixtureIssues.length > 0) {
 export const { registry } = built;
 
 /** The fixture parked in a fresh inventory, and a way to reach one of its fittings as it stands. */
-export const parkedFixture = (origin: Vec3 = [3, 7, -2]) => {
+export const parkedFixture = (blueprint = 'fixture_kit', origin: Vec3 = [3, 7, -2]) => {
   const inventory = new Inventory(registry);
-  const id = inventory.registerVehicle({ placementKey: 'fixture.kit', blueprint: 'fixture_kit', origin, facing: 'e' });
+  const id = inventory.registerVehicle({ placementKey: 'fixture.kit', blueprint, origin, facing: 'e' });
   const vehicle = () => inventory.vehicles.get(id)!;
   const fitting = (fittingId: string) => vehicle().fittings.find((each) => each.id === fittingId)!;
   /** The item stowed in a rack fitting's slot pocket. */

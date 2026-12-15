@@ -1077,7 +1077,7 @@ const startPlayWith = (
     fittingId,
     slot,
   }: Extract<InteractionTarget, { kind: 'vehicle' }>): RadialAction[] =>
-    debugTools && slot === undefined && session.seat.offered(vehicleId, fittingId)
+    debugTools && slot === undefined && session.seat.admission(vehicleId, fittingId).kind === 'admitted'
       ? radialEntries([{ id: 'get_in', label: screenText.vehicle.getIn }], actionMenuTuning.directions.vehicle)
       : [];
   /** The part whose held actions the open vehicle menu offers. */

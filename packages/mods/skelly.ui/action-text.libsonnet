@@ -51,6 +51,10 @@
     operate: '{action} the {part}',
     inTheWay: { player: "I'm in the way", other: "Something's in the way" },
     doorShut: "The door's shut",
+    doorMoving: "The door's still moving",
+    noDoor: "There's no door to get through",
+    noRoom: 'No room to get out here',
+    wrongSide: "The door's on the other side",
     seated: "I'm already sitting",
   },
   hints: {

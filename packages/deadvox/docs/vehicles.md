@@ -308,9 +308,15 @@ around the placed model and keys the pose into the build's render signature, so 
 alone (`packages/presentation/src/render/vehicles.ts`, `VehicleMeshes`).
 
 The sim keeps a part shut or open and nothing between, so a save or replay never holds a half-open door; the swing
-between is drawn alone. It runs on sim time over the part's own handling time, so a paused game holds it and a part
-that feels slow to work also swings slowly, and it starts from where the part is drawn, so one turned back midway
-returns from there (`packages/presentation/src/render/vehicles.ts`, `swingsSince`). The engine poses each drawn
+between is a clock the engine owns, started when the part's handling finishes (`packages/engine/src/core/vehicleInstances.ts`,
+`swingOpen`), so what draws a door and what asks whether it has settled read one clock and cannot disagree. It runs on
+sim time over the part's own handling time, so a paused game holds it and a part that feels slow to work also swings
+slowly, and it starts from where the part is, so one turned back midway returns from there
+(`packages/engine/src/core/vehicleInstances.ts`, `swingClock`). A save keeps the swings still running, and a load
+replaces whatever swings the owner held, so a seat is admitted on the same simulation frame whether or not the game was
+saved and loaded while the door moved (`saveState` and `restoreState`). A save keeps only the swings
+still running at the sim second it is taken, and a swing goes with a part that is no longer fitted, so no save names
+a swing that has settled or one that cannot load. The engine poses each drawn
 moment as it poses the saved one, riders and mirrored twins included, so the picture cannot part from the rig
 (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartPoses`). A swinging part samples the sky from where it
 comes to rest, as the build is anchored once and not each frame.
@@ -342,17 +348,49 @@ build is, so it is hit, heard and reaches from there, and nothing of the player 
 is the obstacle where it sits: actors pass through it, and a build, a door or a part shuts without waiting for it, or
 a build that stopped with its driver aboard would never stand. Nor are its feet on the ground, so a trap under
 the build does not catch it, and it sits upright whatever stance it got in from, so its hit box and reach are the
-seated figure's. A body gets in and out by the door by its seat, the
-way in (an `entry` part) that opens nearest it, so both are refused while that door is shut, as a body passes a
-building's door only once it is open; a seat with no way in that opens is reached without one. A seat that tips or
-slides opens too, but it is never taken for the door beside it, and one slid forward carries whoever sits on it
-(`packages/engine/src/core/vehicleSeat.ts`, `seatDoorOf` and `seatPlaceOf`). Getting in needs the seat itself in reach,
-not some nearer part of the build, or a long build would seat a player standing at its far end. A wall or a slope the door cannot swing
-against therefore keeps the driver in. Getting out stands the body on free floor beside the build, on the seat's side
-first, and is refused when no such floor can be seen from the seat, so a body never gets out into a wall. A standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or
-turned, so the search goes on past the first spot clear of the boxes, and only ground other than the build counts as
-floor: otherwise a driver who stopped anywhere but on the grid could not get out, or got out onto the build's roof. A
-driver takes the seat nearest a steering control
+seated figure's. A body gets in and out through one route, the opening of the door by its seat: the `entry` part that
+opens on the seat's own side and shares its length, or for a hatch in the roof lies within a seat's length of the seat,
+so that entry and exit cannot disagree about where the way is
+(`packages/engine/src/core/vehicleRoute.ts`, `seatRoute`). A door across the build or at its other end is not that
+way, because a body would be taken through the car to reach it. A seat that tips or slides opens too, but it is never
+taken for the door beside it, and one slid forward carries whoever sits on it
+(`packages/engine/src/core/vehicleSeat.ts`, `seatDoorOf` and `seatPlaceOf`).
+
+Getting in is one question with three answers (not a driver's seat, admitted, or refused for a reason), so the hint,
+the held choices and the command itself cannot disagree, and the command asks again as it acts
+(`packages/engine/src/game/session.ts`, `seatAdmission`). It needs the seat itself in reach, not some nearer part of
+the build, or a long build would seat a player standing at its far end. It needs the door settled open, not opening or
+closing, because a door's state flips when its handling finishes while the panel still swings, so a half-swung door
+would be passed while still in the way. It needs the opening's closed footprint clear of whatever of the build has
+moved into it, such as a swung panel or stowed kit, and of the world outside, or a seat behind a stowed load or against
+a wall would take a body through solid. What is left of the opening is measured, not guessed from how far a part
+reaches into it: every box that stands in the footprint at any depth, as the turned box it really is rather than the
+axis-aligned bounds that hold it, is seen along the opening's depth, and the body must fit in what it leaves free. The
+body is the player's own width and the height from hips to feet, since a body enters a seat bent at the hips and a
+standing height would refuse every car door. A door swung open beside the opening takes only the width it really
+covers, and a thin panel at a fraction of the depth blocks as a thick one does. A box that stands as it does shut is
+not measured when it is the opening's own hinges and latches, or when it only steps into the footprint's faces by a rim
+of the frame, such as a pillar or roof edge the door sits flush against. That is judged by how deep the box reaches
+into the footprint along the way through, never by which part it belongs to or how far it reaches beyond, so a panel
+fixed across a doorway blocks it however it is built. The room is found exactly from where the body's rectangle can rest
+against the covers' edges and the aperture's, so a gap the body fits by a hair is not missed. It needs the
+player on the side the opening faces, or a body at the far window would be seated through the car. A seat whose build
+has no way in at all is reached from its side by the same measure, over the column beside the seat: a sealed cab, and a
+cab with no more than a slit open, have no more way in than a seat whose door was removed, and are refused with the
+same reason. A roof hatch that its lid and hinge leave narrower than the body is refused likewise, which is a question
+for the content, not a looser rule. A seat in a build that has a way in, but none
+of its own, is refused with that reason, and so is leaving it, since no other door is a way out of that seat. The
+same door is the one operated from the seat.
+
+Getting out stands the body on free floor outside that same opening, searching along its span, and is refused with one
+reason when none can be seen from the seat, so a body never gets out into a wall or by the far side, front or rear of
+the build. The search is counted from the opening, not from where the build ends, and walks one run of free ground out
+from it: a body never steps over a part that projects beyond the opening to the ground behind it. A standing build blocks
+whole cells, which reach past its boxes wherever it stopped off the block grid or turned, so the search goes on past the
+first spot clear of the boxes, and only ground other than the build counts as floor: otherwise a driver who stopped
+anywhere but on the grid could not get out, or got out onto the build's roof.
+
+A driver takes the seat nearest a steering control
 (`packages/engine/src/core/vehicleSeat.ts`, `driverSeatOf`).
 
 A carry is not saved, because its only mover is a debug bench that saves nothing; driving as a simulation system
