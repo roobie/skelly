@@ -677,7 +677,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.play/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/graphics.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/graphics.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/graphics.json"
     },
     {

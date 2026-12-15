@@ -6,15 +6,18 @@ import { renderGraphicsOptions } from '../src/ui/graphicsOptions.ts';
 
 const text = { graphicsHeading: '', modDefault: '', reloadDetail: '', noMatches: '', on: '', off: '' };
 
-// A range whose hundredth part (0.0075) is not a hundredth, so only an explicit snap yields hundredths.
-const range = { label: 'Scale', default: 1, min: 0.25, max: 1 };
+interface Range {
+  min: number;
+  max: number;
+}
 
-const mountSlider = (): { slider: HTMLInputElement; chosen: number[] } => {
+const mountSlider = (range: Range): { slider: HTMLInputElement; chosen: number[] } => {
   const chosen: number[] = [];
-  const tuning = new Proxy({} as GraphicsOptions, { get: () => range });
+  const option = { label: 'Scale', default: range.max, ...range };
+  const tuning = new Proxy({} as GraphicsOptions, { get: () => option });
   const graphics = {
     tuning,
-    values: new Proxy({}, { get: () => 1 }),
+    values: new Proxy({}, { get: () => range.max }),
     player: {},
     set: (_key: GraphicsKey, value: number) => chosen.push(value),
     clear: () => undefined,
@@ -26,28 +29,55 @@ const mountSlider = (): { slider: HTMLInputElement; chosen: number[] } => {
   return { slider, chosen };
 };
 
-const isHundredth = (value: number): boolean => value === Math.round(value * 100) / 100;
+const point = (slider: HTMLInputElement, clientX: number): void => {
+  slider.dispatchEvent(new MouseEvent('pointerdown', { clientX }) as never);
+};
+
+const input = (slider: HTMLInputElement, value: string): void => {
+  slider.value = value;
+  slider.dispatchEvent(new Event('input') as never);
+};
 
 describe('scale slider', () => {
-  it('steps in hundredths whatever the range', () => {
-    const { slider } = mountSlider();
-    expect(Number(slider.getAttribute('step'))).toBe(0.01);
-  });
-
-  it('chooses exact hundredths from a pointer position, clamped to the range', () => {
-    const { slider, chosen } = mountSlider();
-    for (const clientX of [1, 37, 100, 143, 199, 200, 500]) {
-      slider.dispatchEvent(new MouseEvent('pointerdown', { clientX }) as never);
+  it('maps the pointer across a range whose hundredth part is not a hundredth, ends included', () => {
+    const { slider, chosen } = mountSlider({ min: 0.25, max: 1 });
+    for (const clientX of [1, 100, 198, 200, 500]) {
+      point(slider, clientX);
     }
-    expect(chosen).toHaveLength(7);
-    expect(chosen.every(isHundredth)).toBe(true);
-    expect(chosen.every((value) => value >= range.min && value <= range.max)).toBe(true);
+    expect(chosen).toEqual([0.25, 0.63, 0.99, 1, 1]);
   });
 
-  it('chooses exact hundredths from an input event', () => {
-    const { slider, chosen } = mountSlider();
-    slider.value = '0.7075';
-    slider.dispatchEvent(new Event('input') as never);
+  it('keeps the native step, the pointer and the input on one grid when the bounds are off it', () => {
+    const { slider, chosen } = mountSlider({ min: 0.253, max: 0.997 });
+    expect([slider.getAttribute('min'), slider.getAttribute('max'), slider.getAttribute('step')]).toEqual([
+      '0.26',
+      '0.99',
+      '0.01',
+    ]);
+    point(slider, 1);
+    point(slider, 200);
+    input(slider, '0.993');
+    expect(chosen).toEqual([0.26, 0.99, 0.99]);
+  });
+
+  it('snaps an input to the nearest hundredth', () => {
+    const { slider, chosen } = mountSlider({ min: 0.25, max: 1 });
+    input(slider, '0.7075');
     expect(chosen).toEqual([0.71]);
+  });
+
+  it('offers a range with no hundredth inside as its minimum alone, not adjustable', () => {
+    const { slider, chosen } = mountSlider({ min: 0.251, max: 0.259 });
+    expect(slider.disabled).toBe(true);
+    point(slider, 100);
+    input(slider, '0.255');
+    expect(chosen).toEqual([0.251, 0.251]);
+  });
+
+  it('disables a fixed option', () => {
+    const { slider, chosen } = mountSlider({ min: 0.5, max: 0.5 });
+    expect(slider.disabled).toBe(true);
+    point(slider, 150);
+    expect(chosen).toEqual([0.5]);
   });
 });
