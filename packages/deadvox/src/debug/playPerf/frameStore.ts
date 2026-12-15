@@ -2,7 +2,7 @@
  * The per-frame numbers a play recording keeps. A number that was not measured is NaN in memory and null in the
  * report. Times are real time, read for measuring only; nothing here reaches the simulation.
  */
-export const COLUMNS = [
+const COLUMNS = [
   /** When the frame began, from the start of the recording. */
   'startRealMs',
   /** From this frame's start to the next frame's: the time this frame's draw preceded. */

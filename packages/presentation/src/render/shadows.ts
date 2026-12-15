@@ -244,6 +244,8 @@ export class Shadows {
    * and at what CPU cost. */
   readonly itemStats = { cpuRealMs: 0, faces: 0, active: 0, culled: 0, rebuilt: false, redraws: [] as number[] };
   private readonly frameSums = new ShadowFrameAccumulator();
+  /** Whether each draw's shadow passes are timed, which costs two clock reads a frame; the play recorder turns it on. */
+  timeFrames = false;
   /** What the flashlight's pass looks through: layer 0 plus the shadow crowd, so the player's figure
    * (layer 1) is left out while the selected crowd figures still cast. */
   private readonly torchView = new PerspectiveCamera();
@@ -541,6 +543,10 @@ export class Shadows {
   private drawMaps(draw: DrawMaps, scene: Scene, camera: Camera, observer?: SunShadowObserver): void {
     // The held scene samples the world's existing sun map; its render must not draw shadow maps again.
     if (scene !== this.scene) {
+      return;
+    }
+    if (!this.timeFrames) {
+      this.drawSceneMaps(draw, scene, camera, observer);
       return;
     }
     const started = performance.now();
