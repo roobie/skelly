@@ -91,6 +91,7 @@ it('benchmark engines use mod defaults despite saved graphics preferences', () =
               coatGrazing: 0.25,
             },
             sunShadow: SUN_SHADOW_FIXTURE,
+            perfRecording: { frameCap: 4 },
             debugCameraUrl: {
               settleRealSeconds: 1,
               positionWriteThresholdMetres: 5,

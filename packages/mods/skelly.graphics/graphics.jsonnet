@@ -32,6 +32,7 @@ local toggle(label, default=false) = { label: label, default: default, options: 
       positionWriteThresholdMetres: 5,
       rotationWriteThresholdDegrees: 45,
     },
+    perfRecording: { frameCap: 36000 },
     sunShadow: {
       defaultReachMetres: 36,
       debugReachMetres: [12, 16, 24, 36, 40, 64],

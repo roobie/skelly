@@ -79,6 +79,7 @@ const source = (options: GraphicsOptions) => ({
           coatGrazing: 0.25,
         },
         sunShadow: SUN_SHADOW_FIXTURE,
+        perfRecording: { frameCap: 4 },
         debugCameraUrl: { settleRealSeconds: 1, positionWriteThresholdMetres: 5, rotationWriteThresholdDegrees: 45 },
         skyJobsInFlight: 2,
         skyPreloadRings: 1,

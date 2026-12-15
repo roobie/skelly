@@ -90,6 +90,9 @@
         "reticleAntiAliasWidth": 0.5,
         "rimSoftness": 0.040000000000000001
       },
+      "perfRecording": {
+        "frameCap": 36000
+      },
       "placementGhost": {
         "opacity": 0.45000000000000001,
         "refusedTint": "#e2837c",
