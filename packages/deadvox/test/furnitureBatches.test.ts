@@ -313,29 +313,87 @@ describe('furniture batches', () => {
     furniture.dispose();
   });
 
-  it('restages a vehicle look with its parts once their models arrive', async () => {
+  /** Two wrecks of different looks, drawn from a library whose models load one at a time, as they stream in during play. */
+  const wrecksStreaming = async () => {
     const { ModelLibrary } = await import('@skelly/presentation/internal/render/models.ts');
+    const { vehicleLookModels } = await import('@skelly/presentation/internal/render/workshopVehicle.ts');
     const registry = baseRegistry();
-    const def = [...registry.furniture.values()].find((candidate) => candidate.vehicle)!;
+    const [first, second] = [
+      ...new Map(
+        [...registry.furniture.values()]
+          .filter((candidate) => candidate.vehicle)
+          .map((candidate) => [candidate.vehicle!.blueprint, candidate]),
+      ).values(),
+    ] as [FurnitureDef, FurnitureDef];
+    const modelsOf = (def: FurnitureDef) => vehicleLookModels(def.vehicle!, registry);
+    const ownTo = (def: FurnitureDef, other: FurnitureDef) =>
+      modelsOf(def).filter((model) => !modelsOf(other).includes(model));
     const entities = new BlockEntities(registry);
-    entities.add({ type: def.id, size: def.size, pos: [1, 1, 1], facing: 'n' });
-    // A library that has loaded no part model until its version rises, as models stream in during play.
-    const models = { version: 0, part: () => (models.version > 0 ? new Group() : undefined) };
+    const [firstWreck, secondWreck] = [first, second].map(
+      (def, index) => entities.add({ type: def.id, size: def.size, pos: [1 + index * 8, 1, 1], facing: 'n' })!,
+    ) as [BlockEntity, BlockEntity];
+    const loaded = new Set<string>();
+    const models = {
+      version: 0,
+      has: (id: string) => loaded.has(id),
+      part: (id: string) => (loaded.has(id) ? Object.assign(new Group(), { name: id }) : undefined),
+    };
     const furniture = new FurnitureMeshes(BLOCK_SIZE, undefined, {
       content: { registry, models: models as unknown as InstanceType<typeof ModelLibrary> },
     });
-    const parts = () => {
-      let count = 0;
-      furniture.group.traverse(() => {
-        count += 1;
+    const { pieces } = furniture as unknown as { pieces: Map<BlockEntity, { mesh: Object3D }> };
+    const arrive = (model: string) => {
+      loaded.add(model);
+      models.version += 1;
+      furniture.sync(entities);
+    };
+    const drawsModel = (wreck: BlockEntity, model: string) => {
+      let found = false;
+      pieces.get(wreck)!.mesh.traverse((object) => {
+        found ||= object.name === model;
       });
-      return count;
+      return found;
     };
     furniture.sync(entities);
-    const before = parts();
-    models.version += 1;
-    furniture.sync(entities);
-    expect(parts()).toBeGreaterThan(before);
+    return {
+      furniture,
+      firstWreck,
+      secondWreck,
+      firstOwn: ownTo(first, second)[0]!,
+      secondOwn: ownTo(second, first)[0]!,
+      shared: modelsOf(first).find((model) => modelsOf(second).includes(model))!,
+      arrive,
+      drawsModel,
+      meshOf: (wreck: BlockEntity) => pieces.get(wreck)!.mesh,
+    };
+  };
+
+  it('draws a wreck with its real model once it arrives after a placeholder', async () => {
+    const { furniture, firstWreck, firstOwn, arrive, drawsModel } = await wrecksStreaming();
+    expect(drawsModel(firstWreck, firstOwn)).toBe(false);
+    arrive(firstOwn);
+    expect(drawsModel(firstWreck, firstOwn)).toBe(true);
+    furniture.dispose();
+  });
+
+  it('redraws only the wrecks whose look uses an arrived model', async () => {
+    const { furniture, firstWreck, secondWreck, firstOwn, secondOwn, shared, arrive, drawsModel, meshOf } =
+      await wrecksStreaming();
+    const secondMesh = meshOf(secondWreck);
+    const firstMesh = meshOf(firstWreck);
+
+    arrive(firstOwn);
+    expect(meshOf(firstWreck)).not.toBe(firstMesh);
+    expect(meshOf(secondWreck)).toBe(secondMesh);
+
+    arrive(shared);
+    expect(drawsModel(firstWreck, shared)).toBe(true);
+    expect(drawsModel(secondWreck, shared)).toBe(true);
+
+    const firstSettled = meshOf(firstWreck);
+    arrive(secondOwn);
+    expect(meshOf(firstWreck)).toBe(firstSettled);
+    expect(drawsModel(secondWreck, secondOwn)).toBe(true);
     furniture.dispose();
   });
 
