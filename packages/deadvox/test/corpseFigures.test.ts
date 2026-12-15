@@ -3,6 +3,7 @@ import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { RampGround } from '@skelly/engine/internal/core/rampGround.ts';
 import { World } from '@skelly/engine/internal/core/world.ts';
 import { Inventory } from '@skelly/engine/inventory';
+import type { Vec3 } from '@skelly/engine/world';
 import { CorpseFigures, type RestingGround } from '@skelly/presentation/internal/render/corpseFigures.ts';
 import type { ModelLibrary } from '@skelly/presentation/render';
 import { Box3, type BufferGeometry, Mesh, type Object3D, Vector3 } from 'three';
@@ -239,7 +240,14 @@ describe('saved human drawing', () => {
 
     it('follows its body record when the position or facing is changed in place', () => {
       const { state, ground } = countedGround();
-      const { inventory, record } = furnish();
+      // The drawing's own copy of a record, so the test moves a body the way a fall does without writing the inventory.
+      const { record: owned } = furnish();
+      const record = {
+        ...owned,
+        body: { ...owned.body, pos: [...owned.body.pos] as Vec3 },
+        facing: [...owned.facing] as Vec3,
+      };
+      const inventory = { deadBodies: new Map([[record.id, record]]) } as unknown as Inventory;
       const corpses = new CorpseFigures(BLOCK_SIZE, registry, models, { ground });
       corpses.sync(inventory);
       const placed = corpses.group.children[0]!;

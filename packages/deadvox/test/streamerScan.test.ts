@@ -166,7 +166,6 @@ it('answers the missing-column count again after an edit or a mesh arrival, thou
     worker.drain();
   }
   expect(missing()).toBe(0);
-  expect(missing()).toBe(0);
 
   const edited = world.setBlock(CHUNK + 5, 20, 5, 1);
   streamer.markEdited(edited, 'debugBuild');
