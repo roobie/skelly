@@ -314,7 +314,7 @@ sim time over the part's own handling time, so a paused game holds it and a part
 slowly, and it starts from where the part is, so one turned back midway returns from there
 (`packages/engine/src/core/vehicleInstances.ts`, `swingClock`). A save keeps the swings still running, and a load
 replaces whatever swings the owner held, so a seat is admitted on the same simulation frame whether or not the game was
-saved and loaded while the door moved (`snapshotState` and `restoreState`). A save keeps only the swings
+saved and loaded while the door moved (`saveState` and `restoreState`). A save keeps only the swings
 still running at the sim second it is taken, and a swing goes with a part that is no longer fitted, so no save names
 a swing that has settled or one that cannot load. The engine poses each drawn
 moment as it poses the saved one, riders and mirrored twins included, so the picture cannot part from the rig
@@ -369,10 +369,11 @@ axis-aligned bounds that hold it, is seen along the opening's depth, and the bod
 body is the player's own width and the height from hips to feet, since a body enters a seat bent at the hips and a
 standing height would refuse every car door. A door swung open beside the opening takes only the width it really
 covers, and a thin panel at a fraction of the depth blocks as a thick one does. A box that stands as it does shut is
-not measured when it is the opening's own hinges and latches, or when its part reaches beyond the footprint, which makes
-it the structure the opening is cut in, such as the body and its pillars. A part fitted wholly within the footprint is
-measured however it stands, so a panel fixed across a doorway blocks it. The room is found exactly from where the body's rectangle can rest against the
-covers' edges and the aperture's, so a gap the body fits by a hair is not missed. It needs the
+not measured when it is the opening's own hinges and latches, or when it only steps into the footprint's faces by a rim
+of the frame, such as a pillar or roof edge the door sits flush against. That is judged by how deep the box reaches
+into the footprint along the way through, never by which part it belongs to or how far it reaches beyond, so a panel
+fixed across a doorway blocks it however it is built. The room is found exactly from where the body's rectangle can rest
+against the covers' edges and the aperture's, so a gap the body fits by a hair is not missed. It needs the
 player on the side the opening faces, or a body at the far window would be seated through the car. A seat whose build
 has no way in at all is reached from its side by the same measure, over the column beside the seat: a sealed cab, and a
 cab with no more than a slit open, have no more way in than a seat whose door was removed, and are refused with the

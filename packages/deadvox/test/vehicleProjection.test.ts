@@ -479,7 +479,7 @@ describe('production vehicle projection', () => {
     const seconds = registry.items.get(vehicles.get(id)!.fittings.find((fitting) => fitting.id === first)!.item.type)!
       .vehicle!.opening!.handlingSimSeconds;
 
-    const savedAt = (time: number) => vehicles.snapshotState(undefined, time).swings.map((entry) => entry.fittingId);
+    const savedAt = (time: number) => vehicles.saveState(time).swings.map((entry) => entry.fittingId);
 
     vehicles.swingOpen(registry, id, { fittingId: first!, open: true }, 5);
     expect(savedAt(5 + seconds / 2), 'a save while it swings keeps it').toEqual([first]);
@@ -492,7 +492,7 @@ describe('production vehicle projection', () => {
       ...vehicle,
       fittings: vehicle.fittings.filter((fitting) => fitting.id !== second),
     });
-    const saved = vehicles.snapshotState(undefined, 5 + seconds * 2);
+    const saved = vehicles.saveState(5 + seconds * 2);
     expect(
       saved.swings.map((entry) => entry.fittingId),
       'only the part still fitted keeps its swing',

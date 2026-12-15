@@ -40,10 +40,10 @@ three are the 4x4, whose driver's seat slides; the last two are a hatchback, who
 [door shut](/?start-mod=skelly.deadvox.scenario.seated-entry-shut-look#{debug:true}),
 [no room beside the door to get out onto](/?start-mod=skelly.deadvox.scenario.seated-exit-blocked-look#{debug:true}),
 [door open on a fixed seat](/?start-mod=skelly.deadvox.scenario.seated-entry-fixed-seat-look#{debug:true}) and
-[a crowbar stowed across the open doorway](/?start-mod=skelly.deadvox.scenario.seated-entry-blocked-look#{debug:true}).
+[a kit stowed across the open doorway](/?start-mod=skelly.deadvox.scenario.seated-entry-blocked-look#{debug:true}).
 Each is its own pack because a start mod supplies exactly one start row.
 
-In the last one, hold the key at the seat: the crowbar across the doorway stops you getting in. Take it off its
+In the last one, hold the key at the seat: the Look kit across the doorway stops you getting in. Take it off its
 hook, and the same hold seats you. The world cannot be built into a doorway, which `validate` keeps free of
 blocks, so what blocks it is stowed kit on a fitting of its own beside the door; see
 `mods/skelly.deadvox.scenario.seated-entry-blocked-look/vehicles.jsonnet`. All five are opened through their start links and their outcomes held; see

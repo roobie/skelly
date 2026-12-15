@@ -1,4 +1,4 @@
-// A hatchback with a crowbar stowed across its driver's doorway, on open ground facing north, which puts its driver's
+// A hatchback with a kit stowed across its driver's doorway, on open ground facing north, which puts its driver's
 // seat and door on its higher-z side, and the player on foot outside that door with the door open.
 const ground = 20.5;
 const top = ground + 0.5;

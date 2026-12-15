@@ -677,12 +677,23 @@ export class VehicleInstances {
     this.changed(id);
   }
 
+  /** A copy of the state for planning, which keeps every swing, so a plan meets the build where it is. */
+  snapshotState(foodAt?: number): Readonly<VehicleInstancesState> {
+    return this.copyState(foodAt, () => true);
+  }
+
   /**
-   * The state as it is saved. A save names the sim second it is taken at, `atSimSeconds`, and keeps only the swings
-   * still running then, since a part at rest is where its saved open state puts it; a copy for planning names none and
-   * keeps every swing, so a plan meets the build where it is.
+   * The state as it is saved at sim second `atSimSeconds`: only the swings still running then are kept, since a part at
+   * rest is where its saved open state puts it.
    */
-  snapshotState(foodAt?: number, atSimSeconds?: number): Readonly<VehicleInstancesState> {
+  saveState(atSimSeconds: number, foodAt?: number): Readonly<VehicleInstancesState> {
+    return this.copyState(foodAt, (id, fittingId) => this.swingingAt(id, fittingId, atSimSeconds));
+  }
+
+  private copyState(
+    foodAt: number | undefined,
+    keepSwing: (id: number, fittingId: string) => boolean,
+  ): Readonly<VehicleInstancesState> {
     return freezeSnapshot({
       nextId: this.store.nextId,
       instances: [...this.records].map(([id, vehicle]) => ({
@@ -700,7 +711,7 @@ export class VehicleInstances {
       unsettled: [...this.records].flatMap(([id]) => (this.carries.has(id) || this.waiting.has(id) ? [id] : [])),
       swings: [...this.swings].flatMap(([id, byFitting]) =>
         [...byFitting]
-          .filter(([fittingId]) => atSimSeconds === undefined || this.swingingAt(id, fittingId, atSimSeconds))
+          .filter(([fittingId]) => keepSwing(id, fittingId))
           .map(([fittingId, swing]) => ({ id, fittingId, swing: { ...swing } })),
       ),
     });

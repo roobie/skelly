@@ -46,12 +46,20 @@ export interface PassingBody {
   readonly heightMetres: number;
 }
 
-/** Whether `box`'s bounds reach into `footprint` on every axis, so the box may stand in the passage at all. */
+/**
+ * How deep into an opening's footprint the build's frame may step, measured along the way through, for a box standing
+ * as it does shut to be the rim the opening is cut in: pillars, sills and roof edges step into the footprint's faces so
+ * the door sits flush. A box that reaches deeper stands in the passage.
+ */
+const FRAME_RIM_METRES = 0.1;
+
+/** How far `box` reaches into `footprint` along `depth`, or at most 0 when it does not reach into it at all. */
+const depthInto = (footprint: ModelBox, box: ModelBox, depth: number): number =>
+  Math.min(footprint.max[depth]!, box.max[depth]!) - Math.max(footprint.min[depth]!, box.min[depth]!);
+
+/** Whether `box`'s bounds reach into `footprint` on every axis. */
 const reachesInto = (footprint: ModelBox, box: ModelBox): boolean =>
-  [0, 1, 2].every(
-    (axis) =>
-      Math.min(footprint.max[axis]!, box.max[axis]!) - Math.max(footprint.min[axis]!, box.min[axis]!) > TOUCH_METRES,
-  );
+  [0, 1, 2].every((axis) => depthInto(footprint, box, axis) > TOUCH_METRES);
 
 /** A direction of the vehicle frame turned into the world and flattened to the horizontal plane. */
 const horizontal = ({ rotation: r }: RigidPose, [x, y, z]: Readonly<Vec3>): Vec3 => {
@@ -185,38 +193,28 @@ const leavesNoRoom = (
   );
 };
 
-/** Whether every one of `boxes` lies within `footprint`, so the part they make is fitted in the passage. */
-const isFittedWithin = (boxes: readonly ModelBox[], footprint: ModelBox): boolean =>
-  boxes.every((box) =>
-    [0, 1, 2].every(
-      (axis) =>
-        box.min[axis]! >= footprint.min[axis]! - TOUCH_METRES && box.max[axis]! <= footprint.max[axis]! + TOUCH_METRES,
-    ),
-  );
-
 /**
  * The corners of the boxes of the build that stand in the route's footprint. Past an opening, a box standing where it
- * does shut is let be when it is the opening's own hinges and latches, or belongs to structure the opening is cut in:
- * a part whose shut boxes reach beyond the footprint, such as the body or a pillar, which only corners into the
- * footprint's bounds. The opening's moved panel is judged as any other box, and so is a part fitted wholly within the
- * footprint, fixed or not: a panel fixed across a doorway is in the way. A seat's open side has no opening, so whatever
- * of the build stands in it is in the way.
+ * does shut is let be when it is the opening's own hinges and latches, or the rim of the frame the opening is cut in:
+ * it steps no deeper into the footprint than the rim, whatever its part and however far it reaches beyond. A box that
+ * reaches deeper stands in the passage, so a panel fixed across a doorway blocks it. The opening's moved panel is judged
+ * as any other box. A seat's open side has no opening, so whatever of the build stands in it is in the way.
  */
 const hostObstructions = (
   registry: Registry,
   vehicle: VehicleInstance,
-  { opening, footprint }: Pick<SeatRoute, 'opening' | 'footprint'>,
+  { opening, footprint, depth }: Pick<SeatRoute, 'opening' | 'footprint' | 'depth'>,
 ): (readonly Readonly<Vec3>[])[] => {
   const shut = shutPartBoxes(registry, vehicle);
-  return [...livePartBoxes(registry, vehicle)].flatMap(([id, { boxes, kit, corners }]) => {
-    const shutBoxes = shut.get(id) ?? [];
-    const isFrame = opening !== undefined && (id === opening || !isFittedWithin(shutBoxes, footprint));
-    return [...boxes, ...kit].flatMap((box, index) =>
-      reachesInto(footprint, box) && !(index < boxes.length && isFrame && standsShut(box, shutBoxes))
-        ? [corners[index]!]
-        : [],
-    );
-  });
+  const isFrame = (id: string, box: ModelBox): boolean =>
+    opening !== undefined &&
+    standsShut(box, shut.get(id) ?? []) &&
+    (id === opening || depthInto(footprint, box, depth) <= FRAME_RIM_METRES);
+  return [...livePartBoxes(registry, vehicle)].flatMap(([id, { boxes, kit, corners }]) =>
+    [...boxes, ...kit].flatMap((box, index) =>
+      reachesInto(footprint, box) && !(index < boxes.length && isFrame(id, box)) ? [corners[index]!] : [],
+    ),
+  );
 };
 
 /**

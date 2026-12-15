@@ -340,7 +340,7 @@ describe('a driver who takes the wheel and drives off', () => {
     // Every build, because whether the whole blocks its cells round out to trap the driver depends on its shape.
     // Two turns off the axes, so the opening faces two different ways in the world.
     it.each([0.4, 2.2])(
-      'on open floor, stopped between blocks and turned by %s, out by the door, from every build',
+      'on open floor, stopped between blocks and turned by %s, out by the door, from every build with a side door',
       (turn) => {
         expect(sideEntryBlueprints, 'builds with a driver seat to try').not.toEqual([]);
         const by: Vec3 = [0.13, 0.04, -9.37];
@@ -388,7 +388,7 @@ describe('a driver who takes the wheel and drives off', () => {
       expect(out, 'builds the driver got out of although the door opens on a wall').toEqual([]);
     });
 
-    it('across a slope, tilted with it, or held in by a door the slope keeps shut, from every build', () => {
+    it('across a slope, tilted with it, or held in by a door the slope keeps shut, from every build with a side door', () => {
       const tried = sideEntryBlueprints.map((blueprint) => {
         const f = fixture(undefined, blueprint);
         const { axis } = acrossOf(f);
