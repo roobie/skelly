@@ -1,6 +1,7 @@
 import type { Registry } from '@skelly/engine/content';
 import { AuthoredSite, type PlacedActorSpawn, type PointStock, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
+import { BOTTLE, TABLET } from '../mods/skelly.deadvox.scenario.map-stock-look/templates.content.ts';
 import { productModIntake } from '../src/product/mods.ts';
 import { siteMapContent, siteMapModel } from '../src/siteMapModel.ts';
 import { manifestSections, projectedStock, unavailableSections, unavailableStock } from '../src/siteMapStock.ts';
@@ -87,7 +88,15 @@ describe('site map stock', () => {
     expect(kinds).not.toContain('error');
     const { points } = (model.stock as Extract<typeof model.stock, { kind: 'available' }>).of(stockedBuilding(model));
     expect(points.some(({ stocked, error }) => stocked.length === 0 && error === undefined)).toBe(true);
-    expect(points.some(({ stocked }) => stocked.some(({ rolled }) => rolled.holder !== undefined))).toBe(true);
+    expect(
+      points.some(
+        ({ source, stocked }) =>
+          source.channel === 'container' &&
+          stocked.some(
+            ({ rolled, provenance }) => provenance === 'fixed' && rolled.type === TABLET && rolled.holder === BOTTLE,
+          ),
+      ),
+    ).toBe(true);
   });
 
   it('says why a site is unavailable, apart from a destination that holds nothing', () => {
