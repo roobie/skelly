@@ -31,7 +31,7 @@ const arena = () => {
   const world = new World();
   for (let x = -2 * run; x < 3 * run; x++) {
     for (let z = -run; z < run; z++) {
-      for (let y = -1; y <= (x < 0 ? 1 : 0); y++) {
+      for (let y = -2; y <= (x < 0 ? 1 : 0); y++) {
         world.setBlock(x, y, z, grass);
       }
     }
@@ -112,13 +112,21 @@ describe('a corpse held level over a slope by a support that goes away', () => {
     },
     {
       owner: 'a vehicle driving off',
-      support: ({ session }, [cx, , cz]) => {
-        // The hatchback's flat roof reaches four blocks west of its origin and two blocks either side, and its top
-        // stands three blocks above the origin: sunk into the grass so that it tops the one-block rim.
+      support: ({ world, session }, [cx, , cz]) => {
+        // The hatchback stands on a terrace cut beside the bank, and its flat roof, which reaches four blocks west of
+        // its origin and two blocks either side, reaches the body's far edge at about the height of the bank's rim.
+        const [x, z] = [Math.floor(cx), Math.floor(cz)];
+        for (let dx = 1; dx <= 9; dx++) {
+          for (let dz = -4; dz <= 4; dz++) {
+            for (const y of [-1, 0]) {
+              world.setBlock(x + dx, y, z + dz, 0);
+            }
+          }
+        }
         const id = session.inventory.registerVehicle({
           blueprint: 'hatchback',
           placementKey: 'lie-support',
-          origin: [Math.floor(cx) + 5, -1, Math.floor(cz)],
+          origin: [x + 5, -1, z],
           facing: 'n',
         });
         return () =>
@@ -130,23 +138,49 @@ describe('a corpse held level over a slope by a support that goes away', () => {
     },
   ];
 
-  it.each(cases)('lies as if laid afresh after $owner', ({ support }) => {
+  /** Lays the body, runs `change` on the ground under it, and returns its lie held, then kept and as a fresh drawing has it. */
+  const laidAfresh = (change: (here: Arena, centre: Vec3) => () => void) => {
     const here = arena();
     const { inventory } = here.session;
     inventory.furnish({ type: def.id, pos: [run / 2 - def.size[0] / 2, 1, 0], size: def.size, facing: 'e' });
     const record = [...inventory.deadBodies.values()][0]!;
-    const remove = support(here, record.body.pos);
+    const apply = change(here, record.body.pos);
     const corpses = new CorpseFigures(scale.blockSize, registry, models, { ground: here.ground });
     corpses.sync(inventory);
     const held = lieOf(corpses);
 
-    remove();
+    apply();
     corpses.sync(inventory);
     const afresh = new CorpseFigures(scale.blockSize, registry, models, { ground: here.ground });
     afresh.sync(inventory);
-    expect(lieOf(corpses)).toEqual(lieOf(afresh));
-    expect(lieOf(corpses)).not.toEqual(held);
+    const lies = { held, kept: lieOf(corpses), fresh: lieOf(afresh) };
     corpses.dispose();
     afresh.dispose();
+    return lies;
+  };
+
+  it.each(cases)('lies as if laid afresh after $owner', ({ support }) => {
+    const { held, kept, fresh } = laidAfresh(support);
+    expect(kept).toEqual(fresh);
+    expect(kept).not.toEqual(held);
+  });
+
+  // The lie asks for a slope only where it finds ground, so ground that is not there leaves no chunk of slopes to
+  // follow: only the world's own version tells that the grass has come back.
+  it('lies as if laid afresh once grass returns under a body that asked no slope of any chunk', () => {
+    const { held, kept, fresh } = laidAfresh(({ world }, [cx, , cz]) => {
+      const column = [Math.floor(cx), Math.floor(cz)] as const;
+      const depths = [-2, -1, 0];
+      for (const y of depths) {
+        world.setBlock(column[0], y, column[1], 0);
+      }
+      return () => {
+        for (const y of depths) {
+          world.setBlock(column[0], y, column[1], grass);
+        }
+      };
+    });
+    expect(kept).toEqual(fresh);
+    expect(kept).not.toEqual(held);
   });
 });
