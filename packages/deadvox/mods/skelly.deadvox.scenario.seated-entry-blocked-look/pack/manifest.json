@@ -23,6 +23,18 @@
     {
       "kind": "content",
       "path": "vehicles.json"
+    },
+    {
+      "kind": "json",
+      "path": "assets/manifest.json"
+    },
+    {
+      "kind": "json",
+      "path": "presentation/item-materials.json"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/sewing_kit.glb"
     }
   ],
   "id": "skelly.deadvox.scenario.seated-entry-blocked-look",

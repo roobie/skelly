@@ -400,7 +400,7 @@ export const swingClock = ({ from, to, startSimSeconds, durationSimSeconds }: Pa
 
 export class VehicleInstances {
   private readonly store = new MapEntityStore<VehicleInstance>();
-  /** The swings begun by `swingOpen`, by build and fitting; one is kept until the next swing begins after it came to rest. */
+  /** The swings begun by `swingOpen`, by build and fitting; one at rest is dropped when the next swing begins, and is never saved. */
   private readonly swings = new Map<number, Map<string, PartSwing>>();
   private ended = new Set<string>();
   private readonly carries = new Map<number, CarriedVehicle>();
@@ -677,7 +677,12 @@ export class VehicleInstances {
     this.changed(id);
   }
 
-  snapshotState(foodAt?: number): Readonly<VehicleInstancesState> {
+  /**
+   * The state as it is saved. A save names the sim second it is taken at, `atSimSeconds`, and keeps only the swings
+   * still running then, since a part at rest is where its saved open state puts it; a copy for planning names none and
+   * keeps every swing, so a plan meets the build where it is.
+   */
+  snapshotState(foodAt?: number, atSimSeconds?: number): Readonly<VehicleInstancesState> {
     return freezeSnapshot({
       nextId: this.store.nextId,
       instances: [...this.records].map(([id, vehicle]) => ({
@@ -694,7 +699,9 @@ export class VehicleInstances {
       ended: [...this.ended],
       unsettled: [...this.records].flatMap(([id]) => (this.carries.has(id) || this.waiting.has(id) ? [id] : [])),
       swings: [...this.swings].flatMap(([id, byFitting]) =>
-        [...byFitting].map(([fittingId, swing]) => ({ id, fittingId, swing: { ...swing } })),
+        [...byFitting]
+          .filter(([fittingId]) => atSimSeconds === undefined || this.swingingAt(id, fittingId, atSimSeconds))
+          .map(([fittingId, swing]) => ({ id, fittingId, swing: { ...swing } })),
       ),
     });
   }

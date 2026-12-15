@@ -46,5 +46,5 @@ Each is its own pack because a start mod supplies exactly one start row.
 In the last one, hold the key at the seat: the crowbar across the doorway stops you getting in. Take it off its
 hook, and the same hold seats you. The world cannot be built into a doorway, which `validate` keeps free of
 blocks, so what blocks it is stowed kit on a fitting of its own beside the door; see
-`vehicles.jsonnet` in that pack. All five are opened through their start links and their outcomes held; see
+`mods/skelly.deadvox.scenario.seated-entry-blocked-look/vehicles.jsonnet`. All five are opened through their start links and their outcomes held; see
 `packages/deadvox/test/seatedLooks.test.ts`, `openLook`.

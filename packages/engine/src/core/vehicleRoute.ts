@@ -185,11 +185,22 @@ const leavesNoRoom = (
   );
 };
 
+/** Whether every one of `boxes` lies within `footprint`, so the part they make is fitted in the passage. */
+const isFittedWithin = (boxes: readonly ModelBox[], footprint: ModelBox): boolean =>
+  boxes.every((box) =>
+    [0, 1, 2].every(
+      (axis) =>
+        box.min[axis]! >= footprint.min[axis]! - TOUCH_METRES && box.max[axis]! <= footprint.max[axis]! + TOUCH_METRES,
+    ),
+  );
+
 /**
- * The corners of the boxes of the build that stand in the route's footprint. Past an opening, a box that stands where it
- * does shut is the frame the opening is cut in, and its own hinges and latches, which touch the passage and never block
- * it; the opening's moved panel is judged as any other box. A seat's open side has no frame: whatever of the build
- * stands in it is in the way.
+ * The corners of the boxes of the build that stand in the route's footprint. Past an opening, a box standing where it
+ * does shut is let be when it is the opening's own hinges and latches, or belongs to structure the opening is cut in:
+ * a part whose shut boxes reach beyond the footprint, such as the body or a pillar, which only corners into the
+ * footprint's bounds. The opening's moved panel is judged as any other box, and so is a part fitted wholly within the
+ * footprint, fixed or not: a panel fixed across a doorway is in the way. A seat's open side has no opening, so whatever
+ * of the build stands in it is in the way.
  */
 const hostObstructions = (
   registry: Registry,
@@ -197,21 +208,22 @@ const hostObstructions = (
   { opening, footprint }: Pick<SeatRoute, 'opening' | 'footprint'>,
 ): (readonly Readonly<Vec3>[])[] => {
   const shut = shutPartBoxes(registry, vehicle);
-  return [...livePartBoxes(registry, vehicle)].flatMap(([id, { boxes, kit, corners }]) =>
-    [...boxes, ...kit].flatMap((box, index) =>
-      reachesInto(footprint, box) &&
-      !(index < boxes.length && opening !== undefined && standsShut(box, shut.get(id) ?? []))
+  return [...livePartBoxes(registry, vehicle)].flatMap(([id, { boxes, kit, corners }]) => {
+    const shutBoxes = shut.get(id) ?? [];
+    const isFrame = opening !== undefined && (id === opening || !isFittedWithin(shutBoxes, footprint));
+    return [...boxes, ...kit].flatMap((box, index) =>
+      reachesInto(footprint, box) && !(index < boxes.length && isFrame && standsShut(box, shutBoxes))
         ? [corners[index]!]
         : [],
-    ),
-  );
+    );
+  });
 };
 
 /**
  * Whether the passage is blocked: a box that has moved into it from where its part stands shut, such as a swung panel,
  * kit stowed in it, or the world beside the build, which `solidExceptVehicle` reads in blocks, fills a cell it reaches.
- * A box that stands where it does shut is the frame the opening is cut in, and the opening's own hinges and latches,
- * which touch the passage and never block it; the opening's moved panel is judged as any other box.
+ * What stands where it does shut is let be only as the opening's own hinges and latches or its frame; see
+ * `hostObstructions`.
  */
 export const passageBlocked = (
   registry: Registry,

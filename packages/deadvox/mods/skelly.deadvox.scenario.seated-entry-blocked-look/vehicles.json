@@ -34,39 +34,31 @@
     },
     {
       "category": "tool",
-      "description": "Pries open doors and crates. Also a weapon.",
+      "disassembly": {
+        "skill": "crafting",
+        "timeGameMinutes": 6,
+        "yields": [
+          {
+            "count": 1,
+            "fractions": [0.5, 1],
+            "item": "sewing_thread",
+            "rounding": "floor"
+          },
+          {
+            "count": 1,
+            "fractions": [0.5, 1],
+            "item": "fastener_pack",
+            "rounding": "floor"
+          }
+        ]
+      },
       "id": "look_kit",
       "model": "look_kit_model",
-      "name": "Look crowbar",
-      "size": [2, 6],
+      "name": "Look kit",
+      "size": [2, 1],
       "tool": {
         "qualities": {
-          "hammering": 1,
-          "prying": 3
-        }
-      },
-      "weapon": {
-        "melee": {
-          "charge": {
-            "curveExponent": 1,
-            "damageMultiplier": 1.6000000000000001,
-            "fullSimSeconds": 1,
-            "impulseMultiplier": 2,
-            "stamina": 8
-          },
-          "contactFraction": 0.40000000000000002,
-          "cooldownSimSeconds": 1.1000000000000001,
-          "damage": 14,
-          "hitLayerSound": "melee_hit_metal",
-          "hitSound": "melee_hit",
-          "impulse": 8,
-          "motion": "swing",
-          "reach": 0.59999999999999998,
-          "stamina": 8,
-          "swingSound": "melee_swing_heavy",
-          "type": "blunt",
-          "wearPerHit": 0.014999999999999999,
-          "windupCapSimSeconds": 0.25
+          "sewing": 1
         }
       },
       "workInProgress": false
@@ -74,31 +66,32 @@
   ],
   "models": [
     {
-      "anchors": {
-        "claw": [0, -0.129, 0.10499999999996801],
-        "strike": [0, 8.0074835651089415e-15, 0.23060000000002401]
+      "drawnBounds": {
+        "max": [0.044999999999999998, 0.052499999999999998, 0.034000000000000002],
+        "min": [-0.044999999999999998, 0.00050000000000000001, -0.029999999999999999]
       },
-      "file": "assets/models/crowbar.glb",
-      "grip": {
-        "at": [0, 0, -0.30000000000010002],
-        "turn": [0, 0, 0]
-      },
-      "hold": "upright",
+      "file": "assets/models/sewing_kit.glb",
       "id": "look_rack_model",
+      "itemPresentation": {
+        "materials": ["polymer", "cloth", "metal", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
       "parts": {
-        "crowbar": {
-          "centreOfMass": [0, -0.01135251798561151, -0.079688987271721093],
+        "kit": {
+          "centreOfMass": [0, 0, 0],
           "collision": [
             {
               "max": [0.025000000000000001, 0.025000000000000001, 0.025000000000000001],
               "min": [-0.025000000000000001, -0.025000000000000001, -0.025000000000000001]
             }
           ],
-          "massKg": 1.5,
-          "node": "crowbar:crowbar"
+          "massKg": 0.22,
+          "node": "sewing_kit"
         }
       },
-      "roll": 90,
       "stowage": {
         "slots": [
           {
@@ -115,35 +108,35 @@
             "id": "look_hook"
           }
         ]
-      },
-      "wield": "onehand"
+      }
     },
     {
-      "anchors": {
-        "claw": [0, -0.129, 0.10499999999996801],
-        "strike": [0, 8.0074835651089415e-15, 0.23060000000002401]
+      "drawnBounds": {
+        "max": [0.044999999999999998, 0.052499999999999998, 0.034000000000000002],
+        "min": [-0.044999999999999998, 0.00050000000000000001, -0.029999999999999999]
       },
-      "file": "assets/models/crowbar.glb",
-      "grip": {
-        "at": [0, 0, -0.30000000000010002],
-        "turn": [0, 0, 0]
-      },
-      "hold": "upright",
+      "file": "assets/models/sewing_kit.glb",
       "id": "look_kit_model",
+      "itemPresentation": {
+        "materials": ["polymer", "cloth", "metal", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
       "parts": {
-        "crowbar": {
-          "centreOfMass": [0, -0.01135251798561151, -0.079688987271721093],
+        "kit": {
+          "centreOfMass": [0, 0, 0],
           "collision": [
             {
               "max": [0.20000000000000001, 1.256, 0.44400000000000001],
               "min": [-0.20000000000000001, -0.34399999999999997, 0.043999999999999984]
             }
           ],
-          "massKg": 1.5,
-          "node": "crowbar:crowbar"
+          "massKg": 0.22,
+          "node": "sewing_kit"
         }
       },
-      "roll": 90,
       "stowage": {
         "seats": [
           {
@@ -155,8 +148,7 @@
             "standard": "hung-tool"
           }
         ]
-      },
-      "wield": "onehand"
+      }
     }
   ],
   "vehicleBlueprints": [

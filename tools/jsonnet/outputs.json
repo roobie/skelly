@@ -1101,6 +1101,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.rural-substation/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/assets/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/assets/manifest.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/layouts.json"
     },

@@ -468,7 +468,7 @@ describe('production vehicle projection', () => {
     expect(vehicles.swingOf(id, fittingId!), 'a saved swing returns').toEqual(swinging.swings[0]!.swing);
   });
 
-  it('keeps no swing that has come to rest or whose part is no longer fitted, so every save loads', () => {
+  it('saves no swing that has come to rest or whose part is no longer fitted, so every save loads', () => {
     const { inventory } = createRuntime();
     const id = inventory.registerVehicle(spec('projection.retired'));
     const { vehicles } = inventory;
@@ -479,20 +479,24 @@ describe('production vehicle projection', () => {
     const seconds = registry.items.get(vehicles.get(id)!.fittings.find((fitting) => fitting.id === first)!.item.type)!
       .vehicle!.opening!.handlingSimSeconds;
 
-    vehicles.swingOpen(registry, id, { fittingId: first!, open: true }, 5);
-    vehicles.swingOpen(registry, id, { fittingId: second!, open: true }, 5 + seconds * 2);
-    expect(
-      vehicles.snapshotState().swings.map((entry) => entry.fittingId),
-      'the first came to rest before the second began',
-    ).toEqual([second]);
+    const savedAt = (time: number) => vehicles.snapshotState(undefined, time).swings.map((entry) => entry.fittingId);
 
+    vehicles.swingOpen(registry, id, { fittingId: first!, open: true }, 5);
+    expect(savedAt(5 + seconds / 2), 'a save while it swings keeps it').toEqual([first]);
+    expect(savedAt(5 + seconds), 'a save once the only door came to rest keeps nothing').toEqual([]);
+
+    vehicles.swingOpen(registry, id, { fittingId: first!, open: false }, 5 + seconds * 2);
+    vehicles.swingOpen(registry, id, { fittingId: second!, open: true }, 5 + seconds * 2);
     const vehicle = vehicles.get(id)!;
     vehicles.replace(registry, id, {
       ...vehicle,
       fittings: vehicle.fittings.filter((fitting) => fitting.id !== second),
     });
-    const saved = vehicles.snapshotState();
-    expect(saved.swings, 'the part that swung is gone').toEqual([]);
+    const saved = vehicles.snapshotState(undefined, 5 + seconds * 2);
+    expect(
+      saved.swings.map((entry) => entry.fittingId),
+      'only the part still fitted keeps its swing',
+    ).toEqual([first]);
     expect(() => vehicles.restoreState(registry, saved)).not.toThrow();
   });
 

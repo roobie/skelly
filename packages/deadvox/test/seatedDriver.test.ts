@@ -1,6 +1,4 @@
 import { actionText } from '@skelly/engine/input';
-import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
-import { passageBlocked } from '@skelly/engine/internal/core/vehicleRoute.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, type LeaveOutcome } from '@skelly/engine/session';
@@ -112,25 +110,17 @@ const driverRoute = (vehicles: Inventory['vehicles'], id: number): SeatRoute => 
 };
 
 /**
- * Builds whose driver the player's body can pass through the seat's opening when it stands open, by the verdict the game
- * gives. A roof hatch whose lid and hinge leave less than the body's width is a content question, not a route to try.
+ * Builds whose driver is not seated through a hatch in the roof, by the shape of the seat's opening and not by whether
+ * the game lets a body through it. The cases over every build below walk a driver out of a side door onto the floor
+ * beside it, which a hatch is not; hatches have their own cases, with builds the test owns.
  */
-const roomyBlueprints = seatedBlueprints.filter((blueprint) => {
+const sideEntryBlueprints = seatedBlueprints.filter((blueprint) => {
   if (!hasSeatDoor(blueprint)) {
     return true;
   }
   const probe = probeInventory();
   const id = probe.registerVehicle({ blueprint, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' });
-  const route = driverRoute(probe.vehicles, id);
-  probe.vehicles.setOpen(registry, id, route.opening!, true);
-  return !passageBlocked(registry, probe.vehicles, blockSize, {
-    route,
-    body: {
-      widthMetres: 2 * createPlayerBody(scale, 0, 1, 0).halfWidth * blockSize,
-      heightMetres: claimed(registry.figures, 'player')!.hipHeightMetres,
-    },
-    solidExceptVehicle: () => false,
-  });
+  return driverRoute(probe.vehicles, id).depth !== 1;
 });
 
 /**
@@ -352,9 +342,9 @@ describe('a driver who takes the wheel and drives off', () => {
     it.each([0.4, 2.2])(
       'on open floor, stopped between blocks and turned by %s, out by the door, from every build',
       (turn) => {
-        expect(roomyBlueprints, 'builds with a driver seat to try').not.toEqual([]);
+        expect(sideEntryBlueprints, 'builds with a driver seat to try').not.toEqual([]);
         const by: Vec3 = [0.13, 0.04, -9.37];
-        const refused = roomyBlueprints.flatMap((blueprint) => {
+        const refused = sideEntryBlueprints.flatMap((blueprint) => {
           const f = fixture(undefined, blueprint);
           const { outcome, stood, inSolid, outsideDoor } = stopAndLeave(f, stoppedAt(f, turned(turn), by));
           const onFloor = stood[1] === 1 && !inSolid && f.session.seat.occupied === undefined;
@@ -399,7 +389,7 @@ describe('a driver who takes the wheel and drives off', () => {
     });
 
     it('across a slope, tilted with it, or held in by a door the slope keeps shut, from every build', () => {
-      const tried = roomyBlueprints.map((blueprint) => {
+      const tried = sideEntryBlueprints.map((blueprint) => {
         const f = fixture(undefined, blueprint);
         const { axis } = acrossOf(f);
         const middle = Math.round((f.parked.min[axis] + f.parked.max[axis]) / 2);

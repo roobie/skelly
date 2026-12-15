@@ -42,6 +42,19 @@ describe('the room a body has to pass an aperture', () => {
     expect(hasRoomFor(APERTURE, BODY, between(0.7)), 'a doorway').toBe(true);
   });
 
+  it('finds a gap whose only fitting place lies between slanted edges, where no vertex or fixed step would look', () => {
+    const diamond = (centre: number): Point2[] => [
+      [centre - 1, 1],
+      [centre, 0],
+      [centre + 1, 1],
+      [centre, 2],
+    ];
+    const unit = { min: [0, 0] as Point2, max: [1, 1] as Point2 };
+
+    expect(hasRoomFor(unit, BODY, [diamond(-0.895), diamond(1.505)])).toBe(true);
+    expect(hasRoomFor(unit, BODY, [diamond(-0.885), diamond(1.505)]), 'a hair narrower').toBe(false);
+  });
+
   it('is stopped by a panel that spans the body height at the aperture, however low it hangs', () => {
     const lintel = coverOf([...boxCorners({ min: [0, 0.5, 0], max: [2, 1.2, 1] })], { depth: 2, slab, across });
 

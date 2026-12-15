@@ -8,7 +8,7 @@ import type { ModelBox } from '@skelly/thing-core/schema';
 import { describe, expect, it } from 'vitest';
 import { createPlayerBody } from './playerFixture.ts';
 import { scale } from './snapshotTestSupport.ts';
-import { near, parkedFixture, registry } from './stowedKitSupport.ts';
+import { far, near, parkedFixture, registry } from './stowedKitSupport.ts';
 
 const WIDTH_METRES = 0.6;
 // Short enough to pass under the stowed kit's own height, which the apertures below are cut to.
@@ -46,6 +46,20 @@ describe('a seat passage the build itself may obstruct', () => {
     expect(blockedBy(fixture, bounds, thin), 'swung open').toBe(false);
   });
 
+  it('is blocked by a part of some other fitting that stands across it, though that part stands where it does shut', () => {
+    const fixture = parkedFixture();
+    const { bounds, thin } = openingShapeOf(shutPartBoxes(registry, fixture.vehicle()).get(near.id)!)!;
+    const route = { ...routeThrough(fixture.id, bounds, thin), opening: far.id };
+
+    expect(
+      passageBlocked(registry, fixture.inventory.vehicles, scale.blockSize, {
+        route,
+        body: BODY,
+        solidExceptVehicle: () => false,
+      }),
+    ).toBe(true);
+  });
+
   // The passages below are cut by hand around the stowed kit, a block 0.4 m deep, 0.4 m tall and 1.6 m long, whose
   // length runs along the passage: what the kit leaves free is what the passage is made to extend beyond it.
   describe('with a block stowed across it', () => {
@@ -72,10 +86,23 @@ describe('a seat passage the build itself may obstruct', () => {
 
     it('is blocked where the block leaves a gap narrower than the body, and clear where the gap is wider', () => {
       const { fixture, kit } = parked();
-      const depthMetres = 2 * KitDepthMetres;
+      const depthMetres = KitDepthMetres;
 
       expect(blockedBy(fixture, passage(kit, { depthMetres, gapMetres: WIDTH_METRES / 2 })), 'narrow').toBe(true);
       expect(blockedBy(fixture, passage(kit, { depthMetres, gapMetres: WIDTH_METRES * 1.5 })), 'wide').toBe(false);
+    });
+
+    // A hatch in the roof is passed from above, over the plane of the build's width and length, so the body needs a
+    // square of its width there, whatever the build's height.
+    it('is blocked as a roof hatch where the block leaves less than the body width beside it, and clear where more', () => {
+      const { fixture, kit } = parked();
+      const hatch = (gapMetres: number): ModelBox => ({
+        min: kit.min,
+        max: [kit.max[0] + gapMetres, kit.max[1], kit.max[2]],
+      });
+
+      expect(blockedBy(fixture, hatch(WIDTH_METRES / 2), 1), 'narrow').toBe(true);
+      expect(blockedBy(fixture, hatch(WIDTH_METRES * 1.5), 1), 'wide').toBe(false);
     });
 
     it('is clear once the block is taken out', () => {
