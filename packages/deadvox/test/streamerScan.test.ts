@@ -1,7 +1,9 @@
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
 import { Streamer } from '@skelly/engine/internal/game/streamer.ts';
 import type { MesherPort, ToMesher } from '@skelly/engine/mesh';
+import { realTimestamp } from '@skelly/engine/sim';
 import { CHUNK, createTerrainEvaluator, makeScale, World } from '@skelly/engine/world';
+import { WorldLoading } from '@skelly/presentation/play';
 import { expect, it } from 'vitest';
 import { baseTerrainShape } from './baseRegistry.ts';
 
@@ -152,4 +154,68 @@ it('generates and requests meshes nearest first across moves, unloads and edits,
   // One step: most of the ring stays generated while a new edge streams in.
   stay([1, 1], 60);
   expect(streamer.unmeshedColumns(1.5 * CHUNK, 1.5 * CHUNK, RADIUS)).toBe(0);
+});
+
+it('answers the missing-column count again after an edit or a mesh arrival, though the centre has not moved', () => {
+  const { world, streamer, worker, frame } = harness();
+  const centre: [number, number] = [0, 0];
+  const at = (centre[0] + 0.5) * CHUNK;
+  const missing = () => streamer.unmeshedColumns(at, at, RADIUS);
+  for (let i = 0; i < 200 && (missing() > 0 || worker.waiting.length > 0); i++) {
+    frame(centre);
+    worker.drain();
+  }
+  expect(missing()).toBe(0);
+  expect(missing()).toBe(0);
+
+  const edited = world.setBlock(CHUNK + 5, 20, 5, 1);
+  streamer.markEdited(edited, 'debugBuild');
+  expect(missing()).toBeGreaterThan(0);
+
+  // The remesh goes out and the column is still unmeshed until its reply arrives.
+  for (let i = 0; i < 10 && worker.waiting.length === 0; i++) {
+    frame(centre);
+  }
+  expect(worker.waiting.length).toBeGreaterThan(0);
+  expect(missing()).toBeGreaterThan(0);
+  // The edit dirtied neighbouring chunks too; each reply that arrives takes its chunk out of the in-flight set.
+  for (let i = 0; i < 200 && missing() > 0; i++) {
+    worker.drain();
+    frame(centre);
+  }
+  expect(missing()).toBe(0);
+});
+
+it('unsettles a settled view whose chunk is dirtied without a move, and settles it again after two checks at one mesh version', () => {
+  const { world, streamer, worker, frame } = harness();
+  const centre: [number, number] = [0, 0];
+  const at = (centre[0] + 0.5) * CHUNK;
+  const meshes = { version: 0 };
+  const loading = new WorldLoading(
+    { config: { radiusChunks: RADIUS, readyRadiusChunks: 1 }, streamer, meshes } as never,
+    0.5,
+  );
+  const settle = () => {
+    for (let i = 0; i < 200 && (streamer.unmeshedColumns(at, at, RADIUS) > 0 || worker.waiting.length > 0); i++) {
+      frame(centre);
+      worker.drain();
+    }
+    meshes.version += 1;
+  };
+  const check = () => loading.check([at, 0, at], realTimestamp(0));
+  settle();
+  for (let i = 0; i < 3; i++) {
+    check();
+  }
+  expect(loading.ready).toBe(true);
+  expect(loading.viewSettled).toBe(true);
+
+  streamer.markEdited(world.setBlock(CHUNK + 5, 20, 5, 1), 'debugBuild');
+  check();
+  expect(loading.viewSettled).toBe(false);
+  settle();
+  check();
+  expect(loading.viewSettled).toBe(false);
+  check();
+  expect(loading.viewSettled).toBe(true);
 });
