@@ -356,9 +356,13 @@ describe('keyboard registry', () => {
   });
   it('declares conflict-free defaults with valid physical keys and unique semantic commands', () => {
     expect(INPUT_BINDINGS.length).toBeGreaterThan(0);
-    expect(bindingConflict(INPUT_BINDINGS, new Map())).toBeUndefined();
+    for (const debugRun of [false, true]) {
+      expect(bindingConflict(INPUT_BINDINGS, new Map(), debugRun)).toBeUndefined();
+    }
+    // The drive bench rows stay ungated: pressing the gate would cancel the keys a driver is holding.
+    const ungatedDebug = ['debug.gate', 'spawn.confirm', 'debug.drive-reset', 'debug.drive-camera'];
     expect(
-      INPUT_BINDINGS.filter((binding) => binding.debug && !['debug.gate', 'spawn.confirm'].includes(binding.id)).every(
+      INPUT_BINDINGS.filter((binding) => binding.debug && !ungatedDebug.includes(binding.id)).every(
         (binding) => binding.gate === 'debug.gate',
       ),
     ).toBe(true);

@@ -1216,7 +1216,7 @@ const startPlayWith = (
         screenAction: (command) => screen.onAction(command),
       },
       debugCommand: (action, at) => handleDebugCommand(action, at),
-      debugRelease: (action) => debugTools?.handleRelease(action) ?? false,
+      debugRelease: (action) => handleDebugRelease(action),
       hintCommand: (action, phase, at) => handleHintCommand(action, phase, at),
       pickingCommand: (action) => placementPicking.command(action),
       pickHeldPlacement: (itemUid) => enterHeldPlacementPicking(itemUid),
@@ -2505,6 +2505,15 @@ const startPlayWith = (
         input.unlock();
       }
     }
+  };
+  const handleDebugRelease = (action: string): boolean => {
+    if (!isDriverCommandFor(debugTools, action)) {
+      return false;
+    }
+    const handled = debugTools?.handleRelease(action) === true;
+    // A release can end the exit hold, which hands the avatar back and changes the input context.
+    syncMenuState();
+    return handled;
   };
   const handleDebugCommand = (action: string, at: number): boolean =>
     dispatchDebugCommand(action, at, {

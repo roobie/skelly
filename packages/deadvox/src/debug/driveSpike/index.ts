@@ -32,7 +32,9 @@ import { CarRest } from './carRest.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, driverEyeOf } from './driveCamera.ts';
 import { PARKED_INPUT } from './driveInput.ts';
+import { createDriverRoute } from './driverRoute.ts';
 import { driverSeatAt } from './driverSeat.ts';
+import { drivesTakenCar } from './drivesCar.ts';
 import { atan2Of } from './exactTrig.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { LookAheadCircles } from './lookAhead.ts';
@@ -208,8 +210,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
 
   const label = (action: string): string => hooks.keyboard.registry.label(action);
 
-  /** The player drives while the session seats their living body in the taken build. */
-  const driving = (): boolean => !hooks.sim.dead && taken !== undefined && hooks.seat.occupied?.vehicleId === taken.id;
+  const driving = (): boolean => drivesTakenCar(hooks.sim, hooks.seat.occupied?.vehicleId, taken?.id);
 
   const nearestBuild = (): { id: number; vehicle: VehicleInstance } | undefined => {
     const [px, , pz] = hooks.body.pos;
@@ -538,6 +539,15 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     camera.cycle();
   };
 
+  const route = createDriverRoute({
+    controls,
+    exitKey,
+    replaying: () => recorder.kind === 'replaying',
+    reset,
+    cycleCamera,
+    now: () => performance.now(),
+  });
+
   /**
    * The look-ahead circle for a car with `pose`, eased over `simSeconds`; undefined while the view meshes its own
    * disc. The circles are made anew when the view radius has changed.
@@ -715,28 +725,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         hooks.showNotice(`Lap not loaded: ${error instanceof Error ? error.message : String(error)}`);
       }
     },
-    handleAction(action) {
-      if (action === EXIT_ACTION) {
-        exitKey.press(performance.now());
-      } else if (action === 'debug.drive-reset') {
-        reset();
-      } else if (action === 'debug.drive-camera') {
-        cycleCamera();
-      } else if (recorder.kind === 'replaying') {
-        // A replayed lap drives the car, so the driving keys are taken and change nothing.
-        return controls.owns(action);
-      } else {
-        return controls.press(action);
-      }
-      return true;
-    },
-    handleRelease(action) {
-      if (action === EXIT_ACTION) {
-        exitKey.release(performance.now());
-        return true;
-      }
-      return controls.release(action);
-    },
+    handleAction: route.press,
+    handleRelease: route.release,
     toggleWireframe() {
       wireframe.shown = !wireframe.shown;
     },
