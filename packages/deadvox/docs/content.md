@@ -164,17 +164,16 @@ clearance, runs in validate alone, which every content change still passes befor
 A check that does both splits: the part the game reads stays in the build. See
 `packages/engine/src/core/content.ts`, `referenceIssues` and `authoringIssues`.
 
-A validate process checks each building's fit in each placed style, each map kit's compile,
-stock and fit, and the start, scenario, layout and item reference checks once, and reuses the result for every opt-in selection it checks; the stack's
-opt-ins are split across shard processes, and each checks the defaults for itself. Every opt-in
-loads the defaults, so without reuse the dearest checks are paid again for each one, and the run
-grows with the opt-ins times the defaults' content, which is what bounds the bundle build's
-validation step. A check is run again only where the opt-in changed a registry entry it read, or
-added or removed one it looked for: the reads are recorded as the check makes them, so no list of
-its inputs can fall behind the code. A kit compiles the pieces it places itself, because a cache
-shared between kits would hide the reads of the kit that filled it. See
-`packages/engine/src/core/registryReads.ts`, `RegistryReadMemo`,
-`packages/engine/src/core/buildingBriefs.ts`, `assemblyFitIssues`, and
+Every opt-in selection loads the defaults, so without reuse validate would pay the dearest checks
+again for each one, and the run would grow with the opt-ins times the defaults' content, which is
+what bounds the bundle build's validation step. A check is therefore reused against the most
+recent result computed for it, and run again only where the selection changed a registry entry
+that result read, or added or removed one it looked for. It also runs again when an unrelated
+selection came between, as only the latest result is kept. The stack's opt-ins are split across
+shard processes, and each warms its own reuse. The reads are recorded as the check makes them, so
+no list of its inputs can fall behind the code. A map kit compiles the pieces it places itself,
+because a cache shared between kits would hide the reads of the kit that filled it. See
+`packages/engine/src/core/registryReads.ts`, `RegistryReadMemo`, and
 `packages/engine/src/core/mapKit.ts`, `kitIssues`.
 
 ## Graphics policy

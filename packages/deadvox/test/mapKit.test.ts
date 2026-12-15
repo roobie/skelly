@@ -344,22 +344,16 @@ it('rejects a walled route whose mouths an alternate passage still joins', () =>
   expect(issues.some(({ message }) => message.includes('port needs reserved mouth'))).toBe(false);
 });
 
-it('checks a kit again in a selection whose opt-in overrides a piece the kit places, and not in one that does not', () => {
+it('checks an assembly again in a selection whose opt-in changes a style one of its pieces is placed in', () => {
   const reuse = authoringReuse();
   const issuesOf = (extra: ContentFile[]) => {
     const sources = [fixture(), ...extra].map((data, index) => ({ source: `selection-${index}.json`, data }));
     const { registry, issues } = buildRegistry(sources, { reuse });
     return [...issues, ...authoringIssues(registry, { reuse })];
   };
-  const walled = fixture().mapPieces!.find((piece) => piece.id === 'road_bend')!;
-  for (const y of [1, 2, 3, 4]) {
-    walled.layers[y] = ['....', '....', '..=.', '....'];
-    walled.ownership.layers[y] = ['RRRR', 'RRRR', 'RRSR', 'RRRR'];
-  }
+  const other = fixture().mapStyles!.find((style) => style.id === 'fixture_other')!;
+  other.bindings.floor!.role = 'interior_floor';
   expect(issuesOf([])).toEqual([]);
-  const walledIssues = issuesOf([{ mapPieces: [walled] }]);
-  expect(walledIssues.some(({ message }) => message.includes('every route segment must carry a standing body'))).toBe(
-    true,
-  );
-  expect(issuesOf([])).toEqual([]);
+  const changed = issuesOf([{ mapStyles: [other] }]);
+  expect(changed.some(({ path }) => path.startsWith('mapAssemblies[0]'))).toBe(true);
 });
