@@ -1600,7 +1600,7 @@ const startPlayWith = (
     restingGround: {
       isSolid: session.physicalSolid,
       slopes: session.restingSlopes,
-      version: session.restingGroundVersion,
+      version: session.lieSupportVersion,
     },
     phases: worldLoading.phases,
   });

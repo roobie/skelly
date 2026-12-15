@@ -3973,6 +3973,12 @@ export const createSession = (options: SessionOptions) => {
     /** The slopes, for a drawing that rests on them and is drawn again when `restingGroundVersion` moves. */
     restingSlopes: ground.restingSlopeAt,
     restingGroundVersion: () => ground.restingVersion,
+    /**
+     * Moves whenever a solid `physicalSolid` reads (terrain, block entities, vehicle occupancy) or a resting slope
+     * changes, so a body lying on them is laid again then and only then. Derived: not saved, read by no rule.
+     */
+    lieSupportVersion: () =>
+      world.version + inventory.entities.version + vehicleOccupancy.version + ground.restingVersion,
     /** Builds the slopes a column of arrived terrain still lacks, for a streamer's `warmColumn`. */
     warmGround: (cx: number, cz: number): number => ground.warmColumn(cx, cz, [scale.minCy, scale.maxCy]),
     /** Stops the session's ground following its world, for a session done with while its world lives on. */
