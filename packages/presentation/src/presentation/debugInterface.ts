@@ -199,9 +199,12 @@ export interface DebugRuntime {
   readonly noclip: boolean;
   readonly spectatorCamera: boolean;
   /**
-   * The camera while a debug tool holds the view away from the avatar, which silences the avatar and puts input in the
-   * debug-driving context; undefined otherwise.
+   * Whether a debug tool drives the car the avatar sits in, right now. It is the one answer both for routing `drive.*`
+   * commands to the tool and for putting input in the driving context, so no driving key shows without a consumer; a seat
+   * still being taken up is not driven.
    */
+  readonly drivesAvatar: boolean;
+  /** The camera while a debug tool holds the view away from the avatar, which silences the avatar; undefined otherwise. */
   readonly detachedView: DetachedView | undefined;
   /** The seat a debug tool draws the avatar in while it carries the avatar about; undefined otherwise. */
   readonly avatarSeat: FigureSeat | undefined;

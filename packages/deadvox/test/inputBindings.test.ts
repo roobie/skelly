@@ -6,11 +6,13 @@ import {
   bindingsFromControls,
   chordIssue,
   controlRowIssue,
+  DriveControls,
   debugSpawnActorRow,
   defaultKeySetIssues,
   REFUSED_MODIFIERS,
 } from '@skelly/engine/input';
 import { bindingConflict } from '@skelly/engine/internal/game/bindingRegistry.ts';
+import { SETTING_MAX_PERCENT } from '@skelly/engine/internal/game/throttlePedal.ts';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import {
   capturedChord,
@@ -18,8 +20,6 @@ import {
   KeyboardInput,
 } from '@skelly/presentation/internal/presentation/inputBindings.ts';
 import { describe, expect, it } from 'vitest';
-import { DriveControls } from '../src/debug/driveSpike/driveControls.ts';
-import { SETTING_MAX_PERCENT } from '../src/debug/driveSpike/throttlePedal.ts';
 import { KeyTrace } from '../src/debug/keyTrace.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { LONG_HOLD_STEPS, NO_KEYS } from './driveSpikeKeys.ts';
@@ -356,9 +356,13 @@ describe('keyboard registry', () => {
   });
   it('declares conflict-free defaults with valid physical keys and unique semantic commands', () => {
     expect(INPUT_BINDINGS.length).toBeGreaterThan(0);
-    expect(bindingConflict(INPUT_BINDINGS, new Map())).toBeUndefined();
+    for (const debugRun of [false, true]) {
+      expect(bindingConflict(INPUT_BINDINGS, new Map(), debugRun)).toBeUndefined();
+    }
+    // The drive bench rows stay ungated: pressing the gate would cancel the keys a driver is holding.
+    const ungatedDebug = ['debug.gate', 'spawn.confirm', 'debug.drive-reset', 'debug.drive-camera'];
     expect(
-      INPUT_BINDINGS.filter((binding) => binding.debug && !['debug.gate', 'spawn.confirm'].includes(binding.id)).every(
+      INPUT_BINDINGS.filter((binding) => binding.debug && !ungatedDebug.includes(binding.id)).every(
         (binding) => binding.gate === 'debug.gate',
       ),
     ).toBe(true);
@@ -1128,7 +1132,7 @@ describe('drive spike throttle keys', () => {
   const driving = () => {
     const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
     const keyboard = new KeyboardInput(bindings);
-    keyboard.context = () => ({ context: 'debug-driving', debug: true });
+    keyboard.context = () => ({ context: 'driving', debug: true });
     const controls = new DriveControls();
     const commands: InputCommand[] = [];
     keyboard.command = (command) => {
@@ -1145,22 +1149,24 @@ describe('drive spike throttle keys', () => {
     keyboard.press(event(chord.code, chord));
     keyboard.release(event(chord.code, chord));
   };
-  const shiftDown = event('ShiftLeft', { shiftKey: true });
 
-  it('steps the setting up on a lone Shift release, never on a gated Shift chord, and steers under Shift', () => {
+  it('steps the setting up on a lone raise-key release, never on a gated Shift chord, and steers under Shift', () => {
     const { bindings, keyboard, controls, commands } = driving();
-    const [lower] = bindings.chords('debug.drive-throttle-down');
+    const [lower] = bindings.chords('drive.throttle-down');
+    // The raise key is a Shift key by design, whichever the shipped default is.
+    const [raise] = bindings.chords('drive.throttle-up');
+    const shiftDown = event(raise!.code, { shiftKey: true });
     tap(keyboard, lower!);
     tap(keyboard, lower!);
     const lowered = controls.throttleSettingPercent;
     keyboard.press(shiftDown);
-    keyboard.release(event('ShiftLeft'));
+    keyboard.release(event(raise!.code));
     const raised = controls.throttleSettingPercent;
 
     const gated = bindings.bindings.find(
       ({ id, gate, contexts }) =>
         gate !== undefined &&
-        contexts.includes('debug-driving') &&
+        contexts.includes('driving') &&
         bindings.chords(id).some(({ modifier }) => modifier === 'shift'),
     );
     expect(gated).toBeDefined();
@@ -1177,26 +1183,26 @@ describe('drive spike throttle keys', () => {
       keyboard.press(event(chord.code, chord));
       keyboard.release(event(chord.code, chord));
       keyboard.release(event(gateChord!.code));
-      keyboard.release(event('ShiftLeft'));
+      keyboard.release(event(raise!.code));
       expect(commands).toContainEqual({ action: gated!.id, phase: 'down', at: 0 });
       expect(controls.throttleSettingPercent).toBe(raised);
     }
     keyboard.press(shiftDown);
-    keyboard.press(event(bindings.chords('debug.drive-steer-left')[0]!.code, { shiftKey: true }));
+    keyboard.press(event(bindings.chords('drive.steer-left')[0]!.code, { shiftKey: true }));
 
     // Raised below the top, so a gated chord that also raised the setting would show.
     expect(raised).toBeGreaterThan(lowered);
     expect(raised).toBeLessThan(SETTING_MAX_PERCENT);
-    expect(keyboard.held('debug.drive-steer-left')).toBe(true);
+    expect(keyboard.held('drive.steer-left')).toBe(true);
   });
 
   // General repeat suppression is tested on fixture bindings; this catches the shipped throttle binding admitting
   // repeats, which would read a held key as a double press.
   it('never opens the pedal fully from the throttle key held through its repeats', () => {
     const { bindings, keyboard, controls } = driving();
-    tap(keyboard, bindings.chords('debug.drive-throttle-down')[0]!);
-    const [throttle] = bindings.chords('debug.drive-throttle');
-    const step = () => controls.step({ ...NO_KEYS, throttle: keyboard.held('debug.drive-throttle') });
+    tap(keyboard, bindings.chords('drive.throttle-down')[0]!);
+    const [throttle] = bindings.chords('drive.throttle');
+    const step = () => controls.step({ ...NO_KEYS, throttle: keyboard.held('drive.throttle') });
     keyboard.press(event(throttle!.code));
     step();
     for (let i = 0; i < 4; i++) {

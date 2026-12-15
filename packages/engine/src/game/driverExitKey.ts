@@ -1,6 +1,7 @@
-import { PressHoldInput, RELOAD_GESTURE_MS } from '@skelly/engine/input';
+import { PressHoldInput } from './pressHoldInput.ts';
+import { RELOAD_GESTURE_MS } from './reloadInput.ts';
 
-export const EXIT_ACTION = 'debug.drive-leave';
+export const EXIT_ACTION = 'drive.leave';
 
 export interface ExitKey {
   press: (at: number) => void;
