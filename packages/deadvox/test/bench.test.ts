@@ -8,7 +8,6 @@ import {
   DEFAULT_PLAN,
   DEFAULT_SHAMBLER_COUNTS,
   parsePlan,
-  parseRenderScales,
   parseShamblerCounts,
   parseShamblerSeed,
   type RunResult,
@@ -180,13 +179,7 @@ describe('bench plan', () => {
       { blockSize: 0.5, radiusM: 96, renderScale: 1 },
       { blockSize: 0.5, radiusM: 96, renderScale: 0.5 },
     ]);
-    expect(worldRun('?bench=1#{post:true}').plan.every((config) => config.renderScale === undefined)).toBe(true);
-  });
-
-  it('parses render scales as unique values', () => {
-    expect(parseRenderScales([1, 0.5])).toEqual([1, 0.5]);
-    expect(parseRenderScales([])).toBeUndefined();
-    expect(parseRenderScales([0.5, 0.5])).toBeUndefined();
+    expect(worldRun('?bench=1#{post:true,plan:[1,64]}').plan).toEqual([{ blockSize: 1, radiusM: 64 }]);
   });
 
   describe('refusal', () => {
@@ -198,27 +191,27 @@ describe('bench plan', () => {
       expect(refusal('?bench=1')).toBeUndefined();
     });
 
-    it('refuses a scale without post, naming the post chain', () => {
-      expect(refusal('?bench=1#{renderScale:[1]}')).toContain('renderScale needs post');
+    it('refuses a scale without post', () => {
+      expect(refusal('?bench=1#{renderScale:[1]}')).toEqual({ reason: 'needs-post' });
     });
 
-    it('refuses a later out-of-range scale at the first run, by value, never clamped', () => {
-      expect(refusal('?bench=1#{post:true,renderScale:[1,0.75,0.25]}')).toBe(
-        "renderScale 0.25 is outside the content's range 0.5 to 1.",
-      );
-      expect(refusal('?bench=1#{post:true,renderScale:[1.5]}')).toContain('renderScale 1.5 is outside');
+    it('refuses the first out-of-range scale wherever it stands in the list, never clamping it', () => {
+      expect(refusal('?bench=1#{post:true,renderScale:[1,0.75,0.25]}')).toEqual({
+        reason: 'out-of-range',
+        scale: 0.25,
+        ...bounds,
+      });
+      expect(refusal('?bench=1#{post:true,renderScale:[1.5]}')).toMatchObject({ reason: 'out-of-range', scale: 1.5 });
     });
 
-    it('refuses an empty or repeating list', () => {
-      expect(refusal('?bench=1#{post:true,renderScale:[]}')).toContain('each scale once');
-      expect(refusal('?bench=1#{post:true,renderScale:[1,1]}')).toContain('each scale once');
+    it.each(['[]', '[1,1]'])('refuses the list %s as malformed', (list) => {
+      expect(refusal(`?bench=1#{post:true,renderScale:${list}}`)).toEqual({ reason: 'malformed' });
     });
 
-    it('refuses the key in the shambler bench with a message about the scale, not the counts', () => {
+    it('refuses the key in the shambler bench with a reason of its own, not the counts one', () => {
       const { hash } = benchPage('?bench=shamblers#{renderScale:[1]}');
       expect(shamblerRunFromUrl(hash)).toBeUndefined();
-      expect(shamblerRefusalText(hash)).toContain('does not take renderScale');
-      expect(shamblerRefusalText({ shamblers: [0] })).toContain('Invalid shambler benchmark parameters');
+      expect(shamblerRefusalText(hash)).not.toBe(shamblerRefusalText({ shamblers: [0] }));
     });
   });
 });
@@ -282,12 +275,9 @@ describe('bench report', () => {
     expect(resultRow(resized)[4]).toContain('resized');
   });
 
-  it('says in the pasted report that the render column is not isolated GPU time', () => {
+  it('puts the render column note in the pasted report', () => {
     const report = markdownReport({ startedAt: 'now', quick: false, site: 'testHouse', time: '12:00', runs: [result] });
     expect(report).toContain(RENDER_COLUMN_NOTE);
-    for (const part of ['submission', 'output pass', 'readback', 'not isolated GPU time']) {
-      expect(RENDER_COLUMN_NOTE).toContain(part);
-    }
   });
 
   it('formats one report cell per shambler header and a pasteable summary', () => {

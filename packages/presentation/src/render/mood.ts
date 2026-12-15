@@ -305,10 +305,13 @@ export class Mood {
     return this.renderScaleValue;
   }
 
-  /** Pixels of the scene target the chain draws into, as allocated; undefined until the first post draw builds it. */
+  /**
+   * Pixels of the scene target the chain draws into; undefined until the first post draw builds it. The composer
+   * keeps fractional sizes (size times pixel ratio times scale), and WebGL allocates their whole pixels, at least one.
+   */
   get sceneTargetSize(): { readonly width: number; readonly height: number } | undefined {
     const target = this.composer?.readBuffer;
-    return target && { width: target.width, height: target.height };
+    return target && { width: Math.max(1, Math.trunc(target.width)), height: Math.max(1, Math.trunc(target.height)) };
   }
 
   setRenderScale(value: number, explicit = true): void {

@@ -215,9 +215,12 @@ const environmentLines = (record: BenchRecord): string[] => {
   ];
 };
 
-/** What the render column times, since it is not the GPU's own time. */
+/**
+ * What the render column times, since it is not the GPU's own time.
+ * @internal Exported for tests.
+ */
 export const RENDER_COLUMN_NOTE =
-  'Render ms times the whole call: CPU submission, the full-resolution output pass and a one-pixel readback that waits for the GPU. It is not isolated GPU time.';
+  'Render ms times the whole call: CPU submission, with post-processing the full-resolution output pass, and a one-pixel readback that waits for the GPU. It is not isolated GPU time.';
 
 /** @internal Exported for tests. */
 export const markdownReport = (record: BenchRecord): string => {
@@ -372,7 +375,7 @@ const showWorldReport = (
     element('h1', 'Benchmark results'),
     element(
       'p',
-      `Paste the Markdown back. "Slow" is the share of frames over 18 ms; "holes" is the most nearby columns still unmeshed at once; "work" is CPU time per frame (streaming, simulation, submitting the render), out of the 16.7 ms a 60 fps frame has; "render" is the render call plus waiting for the GPU to draw it (${RENDER_COLUMN_NOTE}) and a "render scale" is the share of the display's resolution the scene is drawn at before it is upscaled; "terrain tris" counts all the terrain held once the view radius had loaded, in and out of view.`,
+      `Paste the Markdown back. "Slow" is the share of frames over 18 ms; "holes" is the most nearby columns still unmeshed at once; "work" is CPU time per frame (streaming, simulation, submitting the render), out of the 16.7 ms a 60 fps frame has; "render" is the render call plus waiting for the GPU to draw it and a "render scale" is the share of the display's resolution the scene is drawn at before it is upscaled; "terrain tris" counts all the terrain held once the view radius had loaded, in and out of view. ${RENDER_COLUMN_NOTE}`,
     ),
     table,
     ...costs.flatMap((cost) => [element('h2', rampCostTitle(cost)), tableOf(RAMP_COST_HEADERS, rampCostRows(cost))]),

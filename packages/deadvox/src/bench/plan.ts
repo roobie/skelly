@@ -36,22 +36,36 @@ export const renderScalePlan = (plan: readonly BenchConfig[], scales: readonly n
 export const parseRenderScales = (scales: readonly number[]): number[] | undefined =>
   scales.length > 0 && new Set(scales).size === scales.length ? [...scales] : undefined;
 
+/** Why a link's scales cannot run. */
+export type RenderScaleRefusal =
+  | { readonly reason: 'malformed' }
+  | { readonly reason: 'needs-post' }
+  | { readonly reason: 'out-of-range'; readonly scale: number; readonly min: number; readonly max: number };
+
 /** Why a link's scales cannot run, or undefined when they can. Out-of-range scales are refused, not clamped. */
 export const renderScaleRefusal = (
   scales: readonly number[] | undefined,
   post: boolean,
   bounds: { readonly min: number; readonly max: number },
-): string | undefined => {
+): RenderScaleRefusal | undefined => {
   if (scales === undefined) {
-    return 'renderScale must list each scale once, as in #{post:true,renderScale:[1,0.5]}.';
+    return { reason: 'malformed' };
   }
   if (scales.length > 0 && !post) {
+    return { reason: 'needs-post' };
+  }
+  const scale = scales.find((value) => !(value >= bounds.min && value <= bounds.max));
+  return scale === undefined ? undefined : { reason: 'out-of-range', scale, ...bounds };
+};
+
+export const renderScaleRefusalText = (refusal: RenderScaleRefusal): string => {
+  if (refusal.reason === 'malformed') {
+    return 'renderScale must list each scale once, as in #{post:true,renderScale:[1,0.5]}.';
+  }
+  if (refusal.reason === 'needs-post') {
     return 'renderScale needs post: the scene render scale exists only in the post-processing chain, as in #{post:true,renderScale:[1,0.5]}.';
   }
-  const outside = scales.find((scale) => !(scale >= bounds.min && scale <= bounds.max));
-  return outside === undefined
-    ? undefined
-    : `renderScale ${outside} is outside the content's range ${bounds.min} to ${bounds.max}.`;
+  return `renderScale ${refusal.scale} is outside the content's range ${refusal.min} to ${refusal.max}.`;
 };
 
 /** The game's 0.5 m blocks at each view distance on offer. Compare sizes with `#{plan:[1,96,0.5,96]}`. */

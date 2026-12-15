@@ -47,11 +47,13 @@ import {
   parsePlan,
   parseRenderScales,
   parseShamblerCounts,
+  type RenderScaleRefusal,
   type Resolution,
   type RunResult,
   rampCostPlan,
   renderScalePlan,
   renderScaleRefusal,
+  renderScaleRefusalText,
   saveRecord,
 } from './plan.ts';
 import { applyBenchWeathering, benchDraw } from './post.ts';
@@ -260,21 +262,31 @@ export const benchSiteLabel = (config: Pick<GameConfig, 'site' | 'storeys' | 'de
     testHouse: 'test house',
   })[config.site] ?? `authored site ${config.site}`;
 
-/** Why the world bench cannot run this link, or undefined when it can; shown on the HUD in place of the run. */
+type BenchRefusal = { readonly reason: 'shamblers' } | RenderScaleRefusal;
+
+/**
+ * Why the world bench cannot run this link, or undefined when it can.
+ * @internal Exported for tests.
+ */
 export const benchRefusal = (
   run: BenchRun,
   bounds: { readonly min: number; readonly max: number },
-): string | undefined =>
-  run.shamblers === undefined
+): BenchRefusal | undefined =>
+  run.shamblers === undefined ? { reason: 'shamblers' } : renderScaleRefusal(run.renderScales, run.post, bounds);
+
+/** The HUD's text in place of the run. */
+const benchRefusalText = (refusal: BenchRefusal): string =>
+  refusal.reason === 'shamblers'
     ? 'Set the hash shamblers to a single valid detailed population, as in #{shamblers:[60]}.'
-    : renderScaleRefusal(run.renderScales, run.post, bounds);
+    : renderScaleRefusalText(refusal);
 
 /** What the run draws at now: the buffer and ratios of the canvas, and the scene target on the post path. */
 const resolutionNow = (engine: RenderedEngine, post: boolean): Omit<Resolution, 'changed'> => {
   const { renderer, mood } = engine;
+  const gl = renderer.getContext();
   const target = post ? mood.sceneTargetSize : undefined;
   return {
-    buffer: { width: renderer.domElement.width, height: renderer.domElement.height },
+    buffer: { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight },
     rendererRatio: renderer.getPixelRatio(),
     devicePixelRatio: globalThis.devicePixelRatio,
     ...(target ? { target } : {}),
@@ -302,7 +314,7 @@ export const startBench = (
   const refusal = benchRefusal(run, graphicsTuningOf(engine.registry).renderScale);
   const shamblerCount = run.shamblers;
   if (refusal !== undefined || shamblerCount === undefined) {
-    hud.textContent = refusal ?? '';
+    hud.textContent = refusal === undefined ? '' : benchRefusalText(refusal);
     return;
   }
   document.body.classList.add('bench');

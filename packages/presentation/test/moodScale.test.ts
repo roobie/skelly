@@ -84,4 +84,10 @@ it('post-off scene and hands share the scaled linear target before display outpu
   mood.gpuProbeEnabled = true;
   draw();
   expect(size).toEqual(new Vector2(280, 160));
+  expect(mood.sceneTargetSize).toEqual({ width: 420, height: 240 });
+  // 281 x 1.5 and 161 x 1.5 are half pixels: the target reports the whole pixels WebGL allocates.
+  size.set(281, 161);
+  mood.setSize(size.x, size.y);
+  draw();
+  expect(mood.sceneTargetSize).toEqual({ width: 421, height: 241 });
 });
