@@ -9,7 +9,8 @@ import { distribution } from './perf-baseline-stats.mjs';
  * @property {number} [startTime]
  * @property {{ nodes?: readonly TraceNode[]; samples?: readonly number[] }} [cpuProfile]
  * @property {readonly number[]} [timeDeltas]
- * @property {readonly { url: string; isInPrimaryMainFrame?: boolean }[]} [frames]
+ * @property {readonly { url: string; frame?: string; processId?: number; isInPrimaryMainFrame?: boolean }[]} [frames]
+ * @property {string} [frame] the frame an animation callback belongs to
  * @property {string} [type]
  * @property {string | number} [scriptId]
  * @property {string} [url]
@@ -34,6 +35,7 @@ import { distribution } from './perf-baseline-stats.mjs';
 /** @typedef {{ time: number; node: number; weight: number }} Sample */
 /** @typedef {{ time: number; nodes: Map<number, Node>; samples: Omit<Sample, 'weight'>[] }} RawProfile */
 /** @typedef {{ nodes: Map<number, Node>; samples: Sample[] }} Profile */
+/** @typedef {{ pid: number; tid: number; frame: string | undefined }} Thread the main thread of the page's renderer */
 /** @typedef {Map<string, { node: Node; us: number }>} NodeTotals */
 /** @typedef {{ label: string; name: string; owner?: string; under?: string; notUnder?: string }} Row */
 /** @typedef {{ name: string; place: string; ms: number; source: string }} Hot */
@@ -96,11 +98,48 @@ export function parseTrace(bytes) {
   return events;
 }
 
-/** @param {readonly TraceEvent[]} events */
-function drawnFrames(events) {
+/**
+ * @param {readonly TraceEvent[]} events
+ * @param {Thread | undefined} [thread] only this thread's callbacks
+ */
+function drawnFrames(events, thread) {
   return events
-    .filter(({ name, ph, dur = 0 }) => name === 'FireAnimationFrame' && ph === 'X' && dur >= DRAWN_FRAME_MS * 1000)
+    .filter(
+      ({ name, ph, dur = 0, pid, tid, args }) =>
+        name === 'FireAnimationFrame' &&
+        ph === 'X' &&
+        dur >= DRAWN_FRAME_MS * 1000 &&
+        (thread === undefined ||
+          (pid === thread.pid &&
+            tid === thread.tid &&
+            (thread.frame === undefined || args?.data?.frame === undefined || args.data.frame === thread.frame))),
+    )
     .sort((a, b) => a.ts - b.ts);
+}
+
+/**
+ * The page's own renderer and main thread, from the trace's metadata where it has any, so a subframe, a worker
+ * or another tab cannot supply the workload.
+ * @param {readonly TraceEvent[]} events
+ * @returns {Thread}
+ */
+function primaryThread(events) {
+  const primary = events
+    .find(({ name }) => name === 'TracingStartedInBrowser')
+    ?.args?.data?.frames?.find(({ isInPrimaryMainFrame }) => isInPrimaryMainFrame);
+  const first = drawnFrames(events).find(
+    ({ pid: owner }) => primary?.processId === undefined || owner === primary.processId,
+  );
+  const pid = primary?.processId ?? first?.pid;
+  const tid =
+    events.find(
+      ({ ph, name, pid: owner, args }) =>
+        ph === 'M' && name === 'thread_name' && owner === pid && args?.name === 'CrRendererMain',
+    )?.tid ?? first?.tid;
+  if (pid === undefined || tid === undefined) {
+    throw new Error('The trace has no drawn frames');
+  }
+  return { pid, tid, frame: primary?.frame };
 }
 
 /**
@@ -138,16 +177,18 @@ function addChunk(profile, { cpuProfile, timeDeltas }) {
 }
 
 /**
+ * The profiles the page's main thread started. A profile's chunks are written by the profiler's own thread, so
+ * they belong to it by process and id.
  * @param {readonly TraceEvent[]} events
- * @param {number} pid the process whose main thread runs the game
- * @returns {Profile}
+ * @param {Thread} thread
+ * @returns {Profile[]}
  */
-function mainProfile(events, pid) {
+function mainProfiles(events, { pid, tid }) {
   const owned = events.filter((event) => event.pid === pid).sort((a, b) => a.ts - b.ts);
   /** @type {Map<string | undefined, RawProfile>} */
   const profiles = new Map(
     owned
-      .filter(({ name }) => name === 'Profile')
+      .filter((event) => event.name === 'Profile' && event.tid === tid)
       .map(({ id, args }) => [id, { time: args?.data?.startTime ?? 0, nodes: new Map(), samples: [] }]),
   );
   for (const { id, args } of owned.filter(({ name }) => name === 'ProfileChunk')) {
@@ -156,18 +197,42 @@ function mainProfile(events, pid) {
       addChunk(profile, args.data);
     }
   }
-  const [main] = [...profiles.values()].sort((a, b) => b.samples.length - a.samples.length);
-  if (!main || main.samples.length < 2) {
-    throw new Error('The trace has no CPU samples for the page that draws frames');
+  return [...profiles.values()].map(({ nodes, samples }) => {
+    // Deltas can be negative, so samples are put in time order before each is weighed by the gap to the next.
+    // The last sample has no end, so it weighs nothing.
+    samples.sort((a, b) => a.time - b.time);
+    return {
+      nodes,
+      samples: samples.map(({ time, node }, index) => ({
+        time,
+        node,
+        weight: (samples[index + 1]?.time ?? time) - time,
+      })),
+    };
+  });
+}
+
+/**
+ * The one profile that sampled the chosen frames. Reporting another would show costs of work that was not theirs.
+ * @param {readonly Profile[]} profiles
+ * @param {Span} window
+ * @returns {Profile}
+ */
+function profileOf(profiles, window) {
+  const sampling = profiles.filter(({ samples }) => {
+    const first = samples[0]?.time ?? Number.POSITIVE_INFINITY;
+    const last = samples.at(-1)?.time ?? Number.NEGATIVE_INFINITY;
+    return samples.length >= 2 && first < window.end && last >= window.start;
+  });
+  const [only] = sampling;
+  if (only === undefined || sampling.length > 1) {
+    throw new Error(
+      sampling.length === 0
+        ? "The trace has no CPU samples of the page's main thread during the chosen frames"
+        : "The trace has several CPU profiles of the page's main thread during the chosen frames",
+    );
   }
-  // Deltas can be negative, so samples are put in time order before each is weighed by the gap to the next.
-  main.samples.sort((a, b) => a.time - b.time);
-  const samples = main.samples.map(({ time, node }, index) => ({
-    time,
-    node,
-    weight: (main.samples[index + 1]?.time ?? time) - time,
-  }));
-  return { nodes: main.nodes, samples };
+  return only;
 }
 
 /**
@@ -222,11 +287,17 @@ function stackOf({ nodes }, id) {
 }
 
 /**
+ * `under` and `notUnder` name ancestors of the row's method, not merely other methods on the same stack.
  * @param {Row} row
- * @param {ReadonlySet<string>} names
+ * @param {readonly string[]} names method names from the leaf to the root
  */
-const matches = ({ name, under, notUnder }, names) =>
-  names.has(name) && (under === undefined || names.has(under)) && (notUnder === undefined || !names.has(notUnder));
+function matches({ name, under, notUnder }, names) {
+  const at = names.indexOf(name);
+  const above = names.slice(at + 1);
+  return (
+    at >= 0 && (under === undefined || above.includes(under)) && (notUnder === undefined || !above.includes(notUnder))
+  );
+}
 
 /**
  * @template K
@@ -296,17 +367,23 @@ function hottest(totals, frames, sources) {
 }
 
 /**
+ * Each sample's time that falls inside the half-open frame spans, including a sample that began before a frame.
  * @param {Profile} profile
- * @param {readonly Span[]} frames
+ * @param {readonly Span[]} frames in time order, not overlapping
+ * @returns {{ node: number; weight: number }[]}
  */
 function samplesInFrames({ samples }, frames) {
   let at = 0;
-  return samples.filter(({ time }) => {
-    while (at < frames.length && time > /** @type {Span} */ (frames[at]).end) {
+  return samples.flatMap(({ time, node, weight }) => {
+    while (at < frames.length && /** @type {Span} */ (frames[at]).end <= time) {
       at += 1;
     }
-    const frame = frames[at];
-    return frame !== undefined && time >= frame.start;
+    const inside = [];
+    for (let next = at; next < frames.length && /** @type {Span} */ (frames[next]).start < time + weight; next += 1) {
+      const { start, end } = /** @type {Span} */ (frames[next]);
+      inside.push({ node, weight: Math.min(end, time + weight) - Math.max(start, time) });
+    }
+    return inside;
   });
 }
 
@@ -333,8 +410,7 @@ function attribute(profile, frames, sources) {
   for (const [id, us] of spent) {
     const stack = stackOf(profile, id);
     const names = stack.map(({ name }) => methodOf(name));
-    const found = new Set(names);
-    const labels = ROWS.filter((row) => matches(row, found)).map(({ label }) => label);
+    const labels = ROWS.filter((row) => matches(row, names)).map(({ label }) => label);
     for (const label of labels.length > 0 ? labels : [NO_ROW]) {
       add(rows, label, us);
     }
@@ -386,24 +462,26 @@ function busyThreads(events, window, pid) {
 }
 
 /**
- * Phases show as slices whose frame time or input differs.
+ * Phases show as slices whose frame time or input differs. The last slice ends with the window, and `fromMs`
+ * counts from `origin`, so a phase offset is also a `--from` boundary.
  * @param {readonly TraceEvent[]} events
  * @param {readonly Span[]} frames
- * @param {Span} window
+ * @param {number} origin the start of the first frame after the profiler has started
  * @param {number} pid
  */
-function slices(events, frames, window, pid) {
+function slices(events, frames, origin, pid) {
+  const window = { start: frames[0]?.start ?? origin, end: frames.at(-1)?.end ?? origin };
   const inputs = events.filter(({ name, pid: owner }) => name === 'EventDispatch' && owner === pid);
   const count = Math.ceil((window.end - window.start) / (SLICE_MS * 1000));
   return Array.from({ length: count }, (_, index) => {
     const start = window.start + index * SLICE_MS * 1000;
-    const end = start + SLICE_MS * 1000;
+    const end = Math.min(start + SLICE_MS * 1000, window.end);
     const drawn = frames.filter((frame) => frame.start >= start && frame.start < end);
     const held = inputs.filter(({ ts }) => ts >= start && ts < end);
     /** @param {string} type */
     const typed = (type) => held.filter(({ args }) => args?.data?.type === type).length;
     return {
-      fromMs: index * SLICE_MS,
+      fromMs: (start - origin) / 1000,
       frames: drawn.length,
       meanMs: drawn.reduce((sum, frame) => sum + frame.end - frame.start, 0) / 1000 / Math.max(1, drawn.length),
       keydowns: typed('keydown'),
@@ -434,15 +512,63 @@ function setup(events) {
 }
 
 /**
- * Rows whose method the traced build does not contain: renamed since, or not there yet.
+ * @param {string} text
+ * @param {number} open the index of an opening parenthesis
+ * @returns {number} the index just past its closing one, or -1
+ */
+function afterParenthesis(text, open) {
+  let depth = 0;
+  for (let at = open; at < text.length; at += 1) {
+    if (text[at] === '(') {
+      depth += 1;
+    } else if (text[at] === ')') {
+      depth -= 1;
+    }
+    if (depth === 0) {
+      return at + 1;
+    }
+  }
+  return -1;
+}
+
+const REGEX_SPECIALS = /[$()*+.?[\\\]^{|}]/g;
+const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//g;
+const LINE_COMMENT = /^\s*\/\/.*$/gm;
+/** What follows a method's parameter list: a return type, then the body. */
+const BODY = /^\s*(?::[^;={}]+)?\{/;
+
+/** @param {string} text */
+const escaped = (text) => text.replace(REGEX_SPECIALS, '\\$&');
+
+/**
+ * Whether a source declares a method or a function-valued property of this name: a call, a comment or a longer
+ * identifier containing it does not. A minified build keeps method names, so the same test serves its scripts.
+ * @param {string} source
+ * @param {string} name
+ */
+export function declares(source, name) {
+  const code = source.replace(BLOCK_COMMENT, ' ').replace(LINE_COMMENT, '');
+  const word = escaped(name);
+  const assigned = new RegExp(
+    `(?<![\\w$])${word}\\s*[=:]\\s*(?:async\\s+)?(?:function\\b|\\([^)]*\\)\\s*(?::[^=]+)?=>|[\\w$]+\\s*=>)`,
+  );
+  if (assigned.test(code)) {
+    return true;
+  }
+  return [...code.matchAll(new RegExp(`(?<=^|[\\s{};,])${word}\\s*\\(`, 'gm'))].some(({ index }) => {
+    const end = afterParenthesis(code, code.indexOf('(', index));
+    return end >= 0 && BODY.test(code.slice(end));
+  });
+}
+
+/**
+ * Rows whose method the traced build does not declare: renamed since, or not there yet. A trace that carries no
+ * scripts cannot say, which is not the same as every row being known.
  * @param {ReadonlyMap<string, string>} sources
  */
 function unknownRows(sources) {
-  if (sources.size === 0) {
-    return [];
-  }
   const texts = [...sources.values()];
-  return ROWS.filter(({ name, owner }) => owner && !texts.some((text) => text.includes(name))).map(
+  return ROWS.filter(({ name, owner }) => owner && !texts.some((text) => declares(text, name))).map(
     ({ label }) => label,
   );
 }
@@ -452,16 +578,14 @@ function unknownRows(sources) {
  * @param {{ fromMs?: number; untilMs?: number }} [window] from the first frame after the profiler has started
  */
 export function reportTrace(events, { fromMs = 0, untilMs = Number.POSITIVE_INFINITY } = {}) {
-  const all = drawnFrames(events);
-  const pid = all[0]?.pid;
-  if (pid === undefined) {
-    throw new Error('The trace has no drawn frames');
-  }
+  const thread = primaryThread(events);
   // Starting the profiler stalls the page it profiles, so frames up to its end are not the game's.
   const profilerReady = events
-    .filter(({ name, pid: owner }) => name === 'CpuProfiler::StartProfiling' && owner === pid)
+    .filter(({ name, pid, tid }) => name === 'CpuProfiler::StartProfiling' && pid === thread.pid && tid === thread.tid)
     .reduce((latest, event) => Math.max(latest, spanOf(event).end), Number.NEGATIVE_INFINITY);
-  const game = all.filter(({ ts, pid: owner }) => owner === pid && ts >= profilerReady).map(spanOf);
+  const game = drawnFrames(events, thread)
+    .filter(({ ts }) => ts >= profilerReady)
+    .map(spanOf);
   const origin = game[0]?.start ?? 0;
   const frames = game.filter(({ start }) => start >= origin + fromMs * 1000 && start < origin + untilMs * 1000);
   const [first] = frames;
@@ -471,7 +595,9 @@ export function reportTrace(events, { fromMs = 0, untilMs = Number.POSITIVE_INFI
   }
   const window = { start: first.start, end: last.end };
   const sources = embeddedSources(events);
+  const unknown = sources.size === 0 ? [] : unknownRows(sources);
   const intervals = frames.slice(1).map(({ start }, index) => (start - (frames[index]?.start ?? start)) / 1000);
+  const attributed = attribute(profileOf(mainProfiles(events, thread), window), frames, sources);
   return {
     ...setup(events),
     sources: sources.size,
@@ -479,9 +605,12 @@ export function reportTrace(events, { fromMs = 0, untilMs = Number.POSITIVE_INFI
     framesPerSecond: (frames.length - 1) / ((last.start - first.start) / 1e6),
     intervalMs: distribution(intervals),
     callbackMs: distribution(frames.map(({ start, end }) => (end - start) / 1000)),
-    threads: busyThreads(events, window, pid),
-    ...attribute(mainProfile(events, pid), frames, sources),
-    slices: slices(events, frames, window, pid),
-    unknownRows: unknownRows(sources),
+    threads: busyThreads(events, window, thread.pid),
+    ...attributed,
+    // An unknown row is not free, so it carries no number a baseline could read as a regression from zero.
+    rows: attributed.rows.map(({ label, ms }) => ({ label, ms: unknown.includes(label) ? null : ms })),
+    slices: slices(events, frames, origin, thread.pid),
+    unknownRows: unknown,
+    rowsChecked: sources.size > 0,
   };
 }

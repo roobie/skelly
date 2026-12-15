@@ -105,8 +105,9 @@ A trace recorded in play comes from a minified build, where a function's name an
 with every build. Methods keep their names, so rows match methods by call ancestry and traces of
 different builds stay comparable. See `packages/deadvox/tools/trace-report.mjs` for the tool and
 `packages/deadvox/tools/trace-profile.mjs`, `ROWS`, for what it matches. A renamed method would
-read as free, so the tool's test and its check of the traced build's scripts both refuse a row
-without its method.
+read as free, so the tool's test refuses a row whose owner file does not declare its method. A
+trace that carries its scripts is checked the same way, and a row the build does not declare shows
+as unknown rather than zero; a trace without scripts cannot be checked, and the tool says so.
 
 Rows overlap because they're inclusive: a draw inside a shadow map counts in both. They explain
 where time goes but don't add up to a frame. A play trace has no controlled workload, so compare
