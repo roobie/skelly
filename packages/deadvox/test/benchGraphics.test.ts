@@ -19,7 +19,7 @@ const owner = vi.hoisted(() => ({ setup: undefined as unknown }));
 vi.mock('@skelly/engine/internal/game/worldSetup.ts', () => ({ createWorldSetup: () => owner.setup }));
 afterEach(() => vi.unstubAllGlobals());
 
-const scale = { label: 'Fixture scale', min: 0.2, max: 1, default: 0.7 };
+const scale = { label: 'Fixture scale', min: 0.2, max: 1, default: 0.7, step: 0.1 };
 const toggle = { label: 'Fixture toggle', options: [false, true], default: true };
 const tuning = {
   opticLens: { rimSoftness: 0.04, reticleAntiAliasWidth: 0.5 },

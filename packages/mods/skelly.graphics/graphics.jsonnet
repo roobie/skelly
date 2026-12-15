@@ -1,4 +1,4 @@
-local scale(label, minimum) = { label: label, default: 1, min: minimum, max: 1 };
+local scale(label, minimum) = { label: label, default: 1, min: minimum, max: 1, step: 0.05 };
 local toggle(label, default=false) = { label: label, default: default, options: [false, true] };
 
 {

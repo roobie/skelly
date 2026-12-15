@@ -22,7 +22,7 @@ import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 import { WORLD_GRAVITY } from './playerFixture.ts';
 
-const scale = (label: string) => ({ label, min: 0.2, max: 0.9, default: 0.6 });
+const scale = (label: string) => ({ label, min: 0.2, max: 0.9, default: 0.6, step: 0.1 });
 const toggle = (label: string) => ({ label, default: true, options: [false, true] });
 const fixtureGraphics = {
   nearPlaneMetres: 0.01,
@@ -36,7 +36,7 @@ const tuning: GraphicsOptions = {
     adaptive: { enabled: true, targetRealMs: 10, min: 0.2, max: 0.9, step: 0.1, hysteresisRealMs: 1, sampleWindow: 4 },
   },
   bloomScale: scale('Fixture bloom'),
-  drugVignette: { label: 'Fixture drug vignette', min: 0, max: 1, default: 1 },
+  drugVignette: { label: 'Fixture drug vignette', min: 0, max: 1, default: 1, step: 0.1 },
   smallSunMap: toggle('Fixture shadow'),
   fastCamo: toggle('Fixture camo'),
   coarseWeathering: toggle('Fixture weather'),
@@ -142,6 +142,8 @@ it('validates graphics ranges, defaults and allowed toggle choices before admitt
     { ...tuning, renderScale: { ...tuning.renderScale, min: 0.8, max: 0.3 } },
     { ...tuning, bloomScale: { ...tuning.bloomScale, default: 1 } },
     { ...tuning, bloomScale: { ...tuning.bloomScale, min: 0 } },
+    { ...tuning, bloomScale: { ...tuning.bloomScale, step: 0.3 } },
+    { ...tuning, bloomScale: { ...tuning.bloomScale, step: 0 } },
     {
       ...tuning,
       renderScale: {

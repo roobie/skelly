@@ -39,11 +39,15 @@ const scaleOptionSchema = (floor: number) =>
       default: pipe(number(), finite()),
       min: pipe(number(), finite(), minValue(floor), maxValue(1)),
       max: pipe(number(), finite(), minValue(floor), maxValue(1)),
+      step: pipe(Positive, maxValue(1)),
     }),
     check(
       ({ min, max, default: value }) => min <= max && value >= min && value <= max,
       'range must be ordered and contain the default',
     ),
+    // The slider divides a whole step count by 1 / step, which only lands exactly on a value such as 0.5
+    // when that quotient is a whole number.
+    check(({ step }) => Math.abs(1 / step - Math.round(1 / step)) < 1e-9, 'step must divide 1 into whole parts'),
   );
 const ScaleOptionSchema = scaleOptionSchema(Number.MIN_VALUE);
 /** A strength that may be turned off entirely. */
