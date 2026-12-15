@@ -393,6 +393,7 @@ const verifyCleanLookReplay = async (browserInstance, port, renderOverride) => {
     const start = await page.evaluate(() => {
       const { input, session } = globalThis.primaryActionTest;
       return {
+        startId: globalThis.primaryActionTest.engine.config.startId,
         yaw: input.controls.yaw,
         pitch: input.controls.pitch,
         position: [...session.body.pos],
@@ -582,6 +583,11 @@ const verifyCleanLookReplay = async (browserInstance, port, renderOverride) => {
       replayState,
       'verified',
       'a clean look, movement, inventory and crafting recording reproduces its end state',
+    );
+    assert.equal(
+      await page.evaluate(() => globalThis.primaryActionTest.engine.config.startId),
+      start.startId,
+      'verified playback retains the recorded start rather than the stack default',
     );
     const liquidRow = await page.evaluate(
       async (modules) => {

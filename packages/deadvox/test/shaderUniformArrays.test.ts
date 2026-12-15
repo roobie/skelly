@@ -7,6 +7,7 @@ import { FixtureReach } from '@skelly/presentation/internal/render/fixtureReach.
 import { MaterialPatches } from '@skelly/presentation/internal/render/materialPatches.ts';
 import { createMoodOutputPass } from '@skelly/presentation/internal/render/moodOutput.ts';
 import { opticLensPass } from '@skelly/presentation/internal/render/opticLens.ts';
+import { opticApertureUniforms, opticReticleUniforms } from '@skelly/presentation/internal/render/opticSight.ts';
 import { createSkyDome } from '@skelly/presentation/internal/render/skyDome.ts';
 import { Skylight } from '@skelly/presentation/internal/render/skylight.ts';
 import { Mesh, Scene, ShaderLib, type WebGLProgramParametersWithUniforms } from 'three';
@@ -70,8 +71,9 @@ it('owned scene materials and passes upload typed uniform arrays without WebGL c
   const scene = new Scene().add(new Mesh(undefined, chunks.material), dome.mesh, dome.openSky);
   patches.apply(scene);
   const shader = { ...ShaderLib.lambert, uniforms: {} };
-  const optic = opticLensPass(tuning.opticLens);
-  const output = createMoodOutputPass();
+  const aperture = opticApertureUniforms(tuning.opticLens);
+  const optic = opticLensPass(aperture);
+  const output = createMoodOutputPass(aperture, opticReticleUniforms(tuning.opticLens));
   try {
     chunks.material.onBeforeCompile(shader as WebGLProgramParametersWithUniforms, undefined as never);
     // A mesh's parent leads back to other owners in the scene; material roots keep their reach independent.

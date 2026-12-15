@@ -35,11 +35,8 @@ local bounds = { x0: -40, z0: -80, x1: straightEnd + 40, z1: 80 };
       lane(featureZ, -14, 130),
       lane(-45, -14, 130),
     ],
-    // The meadow profile has no tree density, which also overrides the open ground's sparse trees.
-    woodlands: [{
-      polygon: [[bounds.x0, bounds.z0], [bounds.x1, bounds.z0], [bounds.x1, bounds.z1], [bounds.x0, bounds.z1]],
-      profile: 'meadow',
-    }],
+    woodlands: [],
+    cover: import 'tools/content/lib/treeless-cover.json',
     // Facing north puts a vehicle's nose along world +x, down the lanes.
     vehicles: [
       { blueprint: 'hatchback_ballast_front', placementKey: 'driveSpike.hatchbackBallastFront', position: [-8, 21, 14], facing: 'n' },
@@ -56,6 +53,8 @@ local bounds = { x0: -40, z0: -80, x1: straightEnd + 40, z1: 80 };
       { blueprint: 'cv9040', placementKey: 'driveSpike.cv9040', position: [-8, 21, 17.4], facing: 'n' },
       // A wheeled build on portal axles, which leave more room under them than a road car's.
       { blueprint: 'light_tactical_vehicle', placementKey: 'driveSpike.lightTacticalVehicle', position: [6, 21, 10.5], facing: 'n' },
+      // Solid portal axles to compare with the tactical vehicle's independent ones.
+      { blueprint: 'cab_over_field_car', placementKey: 'driveSpike.cabOverFieldCar', position: [-8, 21, 6.5], facing: 'n' },
     ],
     actors: [],
     // Beside the tracked build and facing the pad, so taking the nearest car takes the one whose drive is the newest to try.

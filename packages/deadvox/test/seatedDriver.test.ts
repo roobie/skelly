@@ -4,6 +4,7 @@ import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, type LeaveOutcome } from '@skelly/engine/session';
 import { type CarriedVehicle, driverSeatOf, seatDoorOf, VehicleParts } from '@skelly/engine/vehicles';
 import {
+  BlockEntities,
   type Body,
   bodyOverlapsTerrain,
   CHUNK,
@@ -44,16 +45,19 @@ const SECONDS_TO_SWING = 3;
 /** Simulated seconds enough for setting a trap to finish. */
 const SECONDS_TO_SET = 10;
 
+/** An inventory to read a build from; its world has a seed, since a load-out's vessels draw their fill from it. */
+const probeInventory = (): Inventory => new Inventory(registry, undefined, new BlockEntities(registry, 1));
+
 /** Every blueprint with a seat a driver takes, so the fixture follows the content rather than naming a build. */
 const seatedBlueprints = [...registry.vehicleBlueprints.keys()].filter((id) => {
-  const probe = new Inventory(registry);
+  const probe = probeInventory();
   const vehicleId = probe.registerVehicle({ blueprint: id, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' });
   return driverSeatOf(registry, probe.vehicles.get(vehicleId)!) !== undefined;
 });
 const [firstSeated] = seatedBlueprints;
 /** A build whose driver's seat has a door by it. */
 const hasSeatDoor = (blueprint: string): boolean => {
-  const probe = new Inventory(registry);
+  const probe = probeInventory();
   const vehicle = probe.vehicles.get(
     probe.registerVehicle({ blueprint, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' }),
   )!;
@@ -77,7 +81,7 @@ const extentOf = (boxes: readonly { readonly min: Readonly<Vec3>; readonly max: 
 
 /** The build's extent where it is placed, read before any session exists, so the player can start beside it. */
 const placedExtent = (blueprint: string) => {
-  const probe = new Inventory(registry);
+  const probe = probeInventory();
   const id = probe.registerVehicle({
     blueprint,
     placementKey: 'seated.probe',
@@ -405,7 +409,7 @@ describe('a driver who takes the wheel and drives off', () => {
   it('carries the driver with the seat when the seat slides', () => {
     // A build whose driver's seat only slides, so the hips move exactly as the seat's own boxes do.
     const slides = (candidate: string): boolean => {
-      const probe = new Inventory(registry);
+      const probe = probeInventory();
       const vehicle = probe.vehicles.get(
         probe.registerVehicle({ blueprint: candidate, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' }),
       )!;

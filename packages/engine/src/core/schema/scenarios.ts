@@ -615,8 +615,12 @@ export const ComposedSiteSchema = strictObject({
   relief: optional(ReliefSchema),
   start: strictObject({
     ask: Id,
-    /** Where the player starts: at the start ask's door, or on the relief's crest nearest its water, looking at it. */
-    stand: optional(picklist(['door', 'overlook']), 'door'),
+    /**
+     * Where the player starts: at the start ask's door facing out of its nearest side; at the same door facing into
+     * the building, for a building whose entrance cell stands in front of what the look is about; or on the relief's
+     * crest nearest its water, looking at it.
+     */
+    stand: optional(picklist(['door', 'inside', 'overlook']), 'door'),
   }),
   placement: strictObject({
     apronMetres: NonnegativeFinite,

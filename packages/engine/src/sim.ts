@@ -1,5 +1,5 @@
 export type { AcidGlobState } from './core/acidGlob.ts';
-export type { AcidPuddleState } from './core/acidPuddle.ts';
+export type { AcidDisk, AcidPuddleState } from './core/acidPuddle.ts';
 export { approach, PLAYER_CHEST_METRES } from './core/actorMotion.ts';
 export type { ContinuousSound, PlayerMovement, PlayerSense, VocalNoise } from './core/actorSense.ts';
 export { ActorSpawner } from './core/actorSpawns.ts';

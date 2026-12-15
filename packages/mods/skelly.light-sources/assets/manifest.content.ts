@@ -1,5 +1,5 @@
 import { consumed } from '../../../../tools/content/lib/built-pack.ts';
-import modelsLightSources from '../models-light-sources.json' with { type: 'json' };
+import modelsLightSources from '../models-light-sources.content.ts';
 
 const release = consumed('skelly.light-sources', [modelsLightSources]);
 

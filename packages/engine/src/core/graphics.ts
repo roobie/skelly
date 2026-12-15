@@ -31,6 +31,14 @@ const AdaptiveScaleSchema = pipe(
   ),
 );
 
+// The slider counts whole steps and divides by 1 / step, so that quotient must be a whole number for the
+// grid to be made of whole step counts.
+const ScaleStepSchema = pipe(
+  Positive,
+  maxValue(1),
+  check((step) => Math.abs(1 / step - Math.round(1 / step)) < 1e-9, 'step must divide 1 into whole parts'),
+);
+
 /** A scale up to 1; `floor` is the least its bounds may be. */
 const scaleOptionSchema = (floor: number) =>
   pipe(
@@ -39,6 +47,7 @@ const scaleOptionSchema = (floor: number) =>
       default: pipe(number(), finite()),
       min: pipe(number(), finite(), minValue(floor), maxValue(1)),
       max: pipe(number(), finite(), minValue(floor), maxValue(1)),
+      step: ScaleStepSchema,
     }),
     check(
       ({ min, max, default: value }) => min <= max && value >= min && value <= max,

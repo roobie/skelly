@@ -149,7 +149,7 @@ it('saves and restores fitted attachment identity and a nested light battery', a
   const bytes = await encodeSave(original.snapshot({ worldId: 'world', characterId: 'character' }), {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'gauntlet', storeys: 1, density: null },
+    worldOptions: { blockSize: 0.5, startId: 'gauntlet', site: 'gauntlet', storeys: 1, density: null },
   });
   const decoded = await decodeSave(bytes, { version, contentLookup });
   const restored = session([], decoded.snapshot);
@@ -245,7 +245,7 @@ it('a codec save restores the immediate aim frame, recoil and next pellet rays',
   const bytes = await encodeSave(snapshot, {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'gauntlet', storeys: 1, density: null },
+    worldOptions: { blockSize: 0.5, startId: 'gauntlet', site: 'gauntlet', storeys: 1, density: null },
   });
   const decoded = await decodeSave(bytes, { version, contentLookup });
   const resumed = session([], decoded.snapshot);
@@ -261,7 +261,7 @@ it('a codec save restores the immediate aim frame, recoil and next pellet rays',
     encodeSave(withoutWobbleState, {
       generation: 1,
       version,
-      worldOptions: { blockSize: 0.5, site: 'gauntlet', storeys: 1, density: null },
+      worldOptions: { blockSize: 0.5, startId: 'gauntlet', site: 'gauntlet', storeys: 1, density: null },
     }),
   ).rejects.toThrow();
   const resumedWithoutWobbleState = session([], withoutWobbleState);
@@ -313,7 +313,7 @@ it('a codec save preserves the session-shifted view pitch after over-limit recoi
   const bytes = await encodeSave(saved, {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'testHouse', storeys: 1, density: 0.75 },
+    worldOptions: { blockSize: 0.5, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
   });
   const decoded = await decodeSave(bytes, { version, contentLookup });
   const resumed = session([], decoded.snapshot);
@@ -398,7 +398,7 @@ it('keeps a ready pump shotgun ready through racking and loading, then fires wit
   const rackBytes = await encodeSave(rackSnapshot, {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'gauntlet', storeys: 1, density: null },
+    worldOptions: { blockSize: 0.5, startId: 'gauntlet', site: 'gauntlet', storeys: 1, density: null },
   });
   const rackDecoded = await decodeSave(rackBytes, { version, contentLookup });
   const resumed = session([], rackDecoded.snapshot, undefined, { readyHeld: true, active: true });
@@ -572,7 +572,7 @@ it('a codec save keeps the fitted magazine and the chambered round, so the next 
   const bytes = await encodeSave(original.snapshot({ worldId: 'world', characterId: 'character' }), {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'testHouse', storeys: 1, density: 0.75 },
+    worldOptions: { blockSize: 0.5, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
   });
   const resumed = session([], (await decodeSave(bytes, { version, contentLookup })).snapshot);
   const restored = resumed.inventory.itemByUid(rifle.uid)!;
@@ -603,7 +603,7 @@ it('a rack or a shot springs the port cover open, a codec save keeps it open, an
   const bytes = await encodeSave(original.snapshot({ worldId: 'world', characterId: 'character' }), {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'testHouse', storeys: 1, density: 0.75 },
+    worldOptions: { blockSize: 0.5, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
   });
   const resumed = session([], (await decodeSave(bytes, { version, contentLookup })).snapshot, undefined, {
     active: true,
@@ -634,7 +634,7 @@ it('a codec save between two shots keeps the next shot an automatic follow-up', 
   const bytes = await encodeSave(original.snapshot({ worldId: 'world', characterId: 'character' }), {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'testHouse', storeys: 1, density: 0.75 },
+    worldOptions: { blockSize: 0.5, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
   });
   const resumed = session([], (await decodeSave(bytes, { version, contentLookup })).snapshot);
   const uninterrupted = original.firearms.handlingShotKind(rifle.uid, next);
@@ -654,7 +654,7 @@ it('a codec save resumes firearm ready progress', async () => {
   const bytes = await encodeSave(original.snapshot({ worldId: 'world', characterId: 'character' }), {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'gauntlet', storeys: 1, density: null },
+    worldOptions: { blockSize: 0.5, startId: 'gauntlet', site: 'gauntlet', storeys: 1, density: null },
   });
   const decoded = await decodeSave(bytes, { version, contentLookup });
   const resumed = session([], decoded.snapshot, undefined, { readyHeld: true });
@@ -752,7 +752,7 @@ it('a knockout codec save preserves an automatic cycle’s remaining frames', as
   const savedBytes = await encodeSave(saved.runtime.snapshot({ worldId: 'world', characterId: 'character' }), {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'testHouse', storeys: 1, density: 0.75 },
+    worldOptions: { blockSize: 0.5, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
   });
   const decoded = await decodeSave(savedBytes, { version, contentLookup });
   const resumed = session([], decoded.snapshot);
@@ -802,7 +802,7 @@ it('a mid-flight codec save preserves its landing without transient arc launch d
   const bytes = await encodeSave(saved, {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'testHouse', storeys: 1, density: 0.75 },
+    worldOptions: { blockSize: 0.5, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
   });
   const resumed = session([], (await decodeSave(bytes, { version, contentLookup })).snapshot);
   resumed.sim.paused = false;
@@ -848,7 +848,7 @@ it('rejects an unknown item type in a pending firearm landing', async () => {
   const bytes = await encodeSave(snapshot, {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'testHouse', storeys: 1, density: 0.75 },
+    worldOptions: { blockSize: 0.5, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
   });
   await expect(decodeSave(bytes, { version, contentLookup })).rejects.toThrow('Unknown item content id');
 });
@@ -909,7 +909,7 @@ it('hides a committed pile item during its arc and lands at its current model po
   const bytes = await encodeSave(runtime.snapshot({ worldId: 'world', characterId: 'character' }), {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'testHouse', storeys: 1, density: 0.75 },
+    worldOptions: { blockSize: 0.5, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
   });
   const saved = await decodeSave(bytes, { version, contentLookup });
   const resumed = session([], saved.snapshot);
@@ -935,7 +935,7 @@ it('a codec save before ejectAt restores one pending case and lands it exactly o
   const bytes = await encodeSave(saved, {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'testHouse', storeys: 1, density: 0.75 },
+    worldOptions: { blockSize: 0.5, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
   });
   const decoded = await decodeSave(bytes, { version, contentLookup });
   const restoredEffects: FirearmShotEffect[] = [];

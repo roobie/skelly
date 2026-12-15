@@ -170,6 +170,7 @@ const fixture = (physicalSolid: SolidAt = () => false) => {
     ragdoll: ragdollConfig,
     page,
     physicalSolid,
+    pointSolids: { isSolid: physicalSolid },
   });
   syncActor(view, engine.camera);
   return {
@@ -326,6 +327,7 @@ function litWorld(geometry: 'doorway' | 'near-wall', poweredLights: () => readon
     page: new EventTarget(),
     poweredLights,
     physicalSolid: owner.knownOpaque,
+    pointSolids: { isSolid: owner.knownOpaque },
   });
   const daylight = skyAt(12, BASE_DAY_CYCLE);
   const updateFrame = () => {
@@ -747,6 +749,7 @@ describe('play presentation ownership', () => {
       ragdoll: ragdollConfig,
       page: new EventTarget(),
       physicalSolid: () => false,
+      pointSolids: { isSolid: () => false },
     });
 
     expect(view.pictures).toBeUndefined();
