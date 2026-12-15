@@ -2,11 +2,10 @@
 // here reads the map's page or its styles, so the document stands apart from the page that opened it.
 
 import {
+  pointRows,
   type ReportBuilding,
-  type ReportLine,
   type ReportPoint,
   type ReportStock,
-  rowOutcome,
   type StockReport,
 } from './siteMapReport.ts';
 import type { ActorPossibility } from './siteMapStock.ts';
@@ -74,29 +73,8 @@ const row = (doc: Document, outcome: string, cells: Record<string, string | numb
 const outcomeRow = (doc: Document, outcome: string, cells: Record<string, string | number>) =>
   row(doc, outcome, { outcome, ...cells });
 
-const lineRow = (doc: Document, outcome: string, place: Record<string, string>, line: ReportLine) =>
-  outcomeRow(doc, outcome, {
-    ...place,
-    item: line.item,
-    count: line.count,
-    provenance: line.provenance,
-    holder: line.holder ?? '',
-  });
-
-const noLine = { count: '', provenance: '', holder: '' };
-
-const pointRows = (doc: Document, point: ReportPoint): HTMLTableRowElement[] => {
-  const place = { channel: point.channel, piece: point.piece ?? 'pile', position: point.position.join(', ') };
-  const rows = [
-    ...point.stocked.map((line) => lineRow(doc, rowOutcome(point, 'stocked'), place, line)),
-    ...point.rejected.map((line) => lineRow(doc, rowOutcome(point, 'rejected'), place, line)),
-    ...point.failed.map((line) => lineRow(doc, rowOutcome(point, 'failed'), place, line)),
-  ];
-  if (point.error !== null) {
-    rows.push(outcomeRow(doc, rowOutcome(point, 'error'), { ...place, item: point.error, ...noLine }));
-  }
-  return rows.length === 0 ? [outcomeRow(doc, rowOutcome(point, 'empty'), { ...place, item: '', ...noLine })] : rows;
-};
+const pointTableRows = (doc: Document, point: ReportPoint) =>
+  pointRows(point).map(({ outcome, ...cells }) => outcomeRow(doc, outcome, cells));
 
 const totalRows = (doc: Document, { totals }: ReportStock) =>
   (['stocked', 'rejected', 'failed'] as const).flatMap((outcome) =>
@@ -138,7 +116,7 @@ const buildingSection = (doc: Document, building: ReportBuilding): HTMLElement =
         doc,
         'points',
         ['Outcome', 'Channel', 'Piece', 'Block', 'Item', 'Count', 'Provenance', 'Holder'],
-        stock.points.flatMap((point) => pointRows(doc, point)),
+        stock.points.flatMap((point) => pointTableRows(doc, point)),
       ),
     );
   }

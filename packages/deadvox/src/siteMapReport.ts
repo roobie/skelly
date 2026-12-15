@@ -52,14 +52,46 @@ export interface StockReport {
   buildings: ReportBuilding[];
 }
 
+/** One row of the loot points table; an absent value is the empty string. */
+export interface PointRow {
+  outcome: string;
+  channel: string;
+  piece: string;
+  position: string;
+  item: string;
+  count: number | '';
+  provenance: string;
+  holder: string;
+}
+
 /**
- * What a point's row of one kind is called in the tables. An unpublished column's lines, errors and emptiness show how
- * far furnishing got and are never stock, so each is a diagnostic.
+ * The rows a point shows, every line, error and an empty point alike. An unpublished column's rows show how far
+ * furnishing got and are never stock, so each is named a diagnostic.
  */
-export const rowOutcome = (
-  { published }: Pick<ReportPoint, 'published'>,
-  kind: 'stocked' | 'rejected' | 'failed' | 'error' | 'empty',
-): string => (published ? kind : `diagnostic ${kind}`);
+export const pointRows = (point: ReportPoint): PointRow[] => {
+  const outcomeOf = (kind: string) => (point.published ? kind : `diagnostic ${kind}`);
+  const place = { channel: point.channel, piece: point.piece ?? 'pile', position: point.position.join(', ') };
+  const lines = (kind: 'stocked' | 'rejected' | 'failed'): PointRow[] =>
+    point[kind].map((line) => ({
+      outcome: outcomeOf(kind),
+      ...place,
+      item: line.item,
+      count: line.count,
+      provenance: line.provenance,
+      holder: line.holder ?? '',
+    }));
+  const rows = [
+    ...lines('stocked'),
+    ...lines('rejected'),
+    ...lines('failed'),
+    ...(point.error === null
+      ? []
+      : [{ outcome: outcomeOf('error'), ...place, item: point.error, count: '' as const, provenance: '', holder: '' }]),
+  ];
+  return rows.length === 0
+    ? [{ outcome: outcomeOf('empty'), ...place, item: '', count: '', provenance: '', holder: '' }]
+    : rows;
+};
 
 const reportLine = ({ rolled, provenance }: StockLine): ReportLine => ({
   item: rolled.type,

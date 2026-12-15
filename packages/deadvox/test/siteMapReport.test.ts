@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { productModIntake } from '../src/product/mods.ts';
 import { type Destination, destinations } from '../src/siteMapInspect.ts';
 import { siteMapContent, siteMapModel } from '../src/siteMapModel.ts';
-import { buildReport, rowOutcome } from '../src/siteMapReport.ts';
+import { buildReport, pointRows, type ReportLine, type ReportPoint } from '../src/siteMapReport.ts';
 import { actorPossibilities, projectedStock, unavailableStock } from '../src/siteMapStock.ts';
 import { readSiteMapUrl } from '../src/siteMapUrl.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
@@ -154,11 +154,36 @@ describe('site map report', () => {
   });
 
   it('names every row of an unpublished point a diagnostic, and a published point plainly', () => {
-    const kinds = ['stocked', 'rejected', 'failed', 'error', 'empty'] as const;
-    for (const kind of kinds) {
-      expect(rowOutcome({ published: true }, kind)).toBe(kind);
-      expect(rowOutcome({ published: false }, kind)).toBe(`diagnostic ${kind}`);
-    }
+    const line = (item: string): ReportLine => ({ item, count: 2, provenance: 'fixed', holder: null });
+    const reported = (published: boolean, over: Partial<ReportPoint>): ReportPoint => ({
+      channel: 'container',
+      piece: 'crate',
+      position: [1, 2, 3],
+      published,
+      stocked: [],
+      rejected: [],
+      failed: [],
+      error: null,
+      ...over,
+    });
+    const full = { stocked: [line('a')], rejected: [line('b')], failed: [line('c')], error: 'boom' };
+    const outcomes = (subject: ReportPoint) => pointRows(subject).map(({ outcome, item }) => [outcome, item]);
+
+    expect(outcomes(reported(true, full))).toEqual([
+      ['stocked', 'a'],
+      ['rejected', 'b'],
+      ['failed', 'c'],
+      ['error', 'boom'],
+    ]);
+    expect(outcomes(reported(false, full))).toEqual([
+      ['diagnostic stocked', 'a'],
+      ['diagnostic rejected', 'b'],
+      ['diagnostic failed', 'c'],
+      ['diagnostic error', 'boom'],
+    ]);
+    expect(outcomes(reported(true, {}))).toEqual([['empty', '']]);
+    expect(outcomes(reported(false, {}))).toEqual([['diagnostic empty', '']]);
+    expect(pointRows(reported(false, { failed: [line('c')] }))[0]).toMatchObject({ item: 'c', count: 2, holder: '' });
   });
 
   it('gives an unavailable site its reason and no stock, apart from a building that holds nothing', () => {
