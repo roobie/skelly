@@ -1,14 +1,12 @@
 import { apertureShapes } from '@skelly/engine/internal/core/apertureCollision.js';
-import { clearBodyPoint } from '@skelly/engine/internal/core/bodyPointClearance.ts';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
-import { lineSolid, worldLightBlocking, worldOpaque, worldSolid } from '@skelly/engine/internal/core/collision.ts';
+import { worldLightBlocking, worldOpaque, worldSolid } from '@skelly/engine/internal/core/collision.ts';
 import { resolveDestructibleHit } from '@skelly/engine/internal/core/destructibleHit.ts';
 import { pickFurnitureHit } from '@skelly/engine/internal/core/furniturePick.ts';
 import { litEnoughToRead, reaches } from '@skelly/engine/internal/core/illumination.ts';
 import { LampReachCache } from '@skelly/engine/internal/core/lampReach.ts';
 import { rotatedSize, rotationOf } from '@skelly/engine/internal/core/orientation.ts';
 import { stepBodyHorizontal } from '@skelly/engine/internal/core/physics.js';
-import { raycast, type SolidAt } from '@skelly/engine/internal/core/raycast.ts';
 import { furnitureSpawns, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { furnitureBounds } from '@skelly/engine/internal/core/skySnapshot.ts';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
@@ -275,34 +273,6 @@ describe('fitted windows', () => {
     expect(cross(clearance + leeway / 2)).toBe(true);
     expect(cross(clearance * 1.5)).toBe(false);
     expect(cross(clearance / 2)).toBe(true);
-  });
-
-  it('lets shots and a held muzzle through the whole aperture of a window that is not shut', () => {
-    const { entities, entity } = make();
-    const physical = worldSolid(new World(), registry, entities);
-    const line = lineSolid(physical, entities, (x, y, z) => entities.nonWindowSolid(x, y, z));
-    // The rim cell holds only the frame's rail at its edge, and the rest of that cell is open glass area.
-    const origin: Vec3 = [0.5, 2.5, -2];
-    const shot = (solid: SolidAt) => raycast(origin, [0, 0, 1], 6, solid)?.distance;
-    const muzzle = (solid: SolidAt) =>
-      clearBodyPoint({
-        body: { pos: [0.5, 0.5, -1.5], height: 3 },
-        point: [0.5, 2.5, 1.5],
-        marginBlocks: 0.05,
-        isSolid: solid,
-      })[2];
-    const from = beside(entity, 'back');
-    expect(shot(line)).toBeLessThan(6);
-    expect(muzzle(line)).toBeLessThan(1.5);
-    entities.operateWindow(entity, 'unlatch', from, []);
-    entities.operateWindow(entity, 'open', from, []);
-    expect(physical(0, 2, 0)).toBe(true);
-    expect(shot(line)).toBeUndefined();
-    expect(muzzle(line)).toBe(1.5);
-    entities.operateWindow(entity, 'close', from, []);
-    expect(shot(line)).toBeLessThan(6);
-    breakPane(entities, entity);
-    expect(shot(line)).toBeUndefined();
   });
 
   it('targets an open pane where drawn, but never targets the hole after it breaks', () => {

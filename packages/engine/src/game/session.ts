@@ -58,6 +58,7 @@ import {
   lineSolid,
   terrainSolid,
   withLightVehicles,
+  withWindowBoxes,
   worldMeleeBlocker,
   worldSoundBlocking,
 } from '../core/collision.ts';
@@ -162,7 +163,7 @@ import { playerTuning } from '../core/playerTuning.ts';
 import { pryPlan } from '../core/prying.ts';
 import { RampGround, slopeRays } from '../core/rampGround.ts';
 import { Rng } from '../core/random.ts';
-import { faceCell, type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
+import { type BoxesIn, faceCell, type Obstacles, type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import {
   bindReach,
   pileDistance as distanceToPile,
@@ -1102,11 +1103,10 @@ export const createSession = (options: SessionOptions) => {
   // Everything that touches the ground meets its slopes; grid systems stay on its blocks.
   const ground = new RampGround(world, registry.blocks);
   physics.slopes = ground.slopeAt;
-  const groundRays = (occupied: SolidAt): RayAt =>
-    slopeRays(
-      blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), occupied),
-      ground,
-    );
+  const groundRays = (occupied: SolidAt, partial?: BoxesIn): RayAt => {
+    const cells = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), occupied);
+    return slopeRays(partial ? withWindowBoxes(cells, partial) : cells, ground);
+  };
   const meleeRays = new Map<Parameters<typeof meleeBlocker>[0]['motion'], RayAt>();
   const meleeRayCells = (motion: Parameters<typeof meleeBlocker>[0]['motion']) => {
     let query = meleeRays.get(motion);
@@ -1127,7 +1127,8 @@ export const createSession = (options: SessionOptions) => {
     vehicleOccupancy.isSolid(x, y, z);
   physics.terrainShapeOf = apertureShapes(inventory.entities, solidWithoutWindows, s);
   const lineBlocked = lineSolid(physicalSolid, inventory.entities, solidWithoutWindows);
-  const rayCells = groundRays(lineBlocked);
+  const windowBoxes: BoxesIn = (low, high) => inventory.entities.windowBoxesIn(low, high);
+  const rayCells = groundRays(lineBlocked, windowBoxes);
   const isOpaque = (x: number, y: number, z: number) => options.isOpaque(x, y, z) || vehicleSight.isSolid(x, y, z);
   const { isLightBlocking: furnitureLight = options.isOpaque } = options;
   const isLightBlocking = withLightVehicles(furnitureLight, vehicleLight);
@@ -1460,7 +1461,8 @@ export const createSession = (options: SessionOptions) => {
   const makeFirearms = (): FirearmMechanics =>
     new FirearmMechanics(inventory, queue, {
       blockSize: s,
-      isSolid: lineBlocked,
+      isSolid: physicalSolid,
+      rays: rayCells,
       clearMuzzle: (muzzle) => clearPlayerPoint(muzzle, 'held'),
       pose: (uid) => firearmPose(uid),
       shotInput: (uid, atSimSeconds) => firearmShotInput(uid, atSimSeconds),
@@ -1666,6 +1668,7 @@ export const createSession = (options: SessionOptions) => {
           point,
           marginBlocks: claimed(registry.figures, 'player')!.clearanceMetres[role] / s,
           isSolid: lineBlocked,
+          partial: windowBoxes,
           slopes: ground.slopeAt,
         });
   /**
@@ -3244,6 +3247,7 @@ export const createSession = (options: SessionOptions) => {
           loweredPitchRadians,
         }),
       isSolid: lineBlocked,
+      partial: windowBoxes,
       marginBlocks: Player.lean.wallMarginMetres / s,
     });
   };
@@ -3967,6 +3971,8 @@ export const createSession = (options: SessionOptions) => {
     sim,
     /** Derived vehicle-aware world queries for presentation and input consumers. */
     physicalSolid,
+    /** What keeps a point or the camera off a wall, with the boxes that fill only part of a cell. */
+    pointSolids: { isSolid: lineBlocked, partial: windowBoxes } satisfies Obstacles,
     slopes: ground.slopeAt,
     pileFloor: ground.pileFloor,
     /** The slopes, for a drawing that rests on them and is drawn again when `restingGroundVersion` moves. */
