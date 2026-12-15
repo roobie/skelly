@@ -56,8 +56,17 @@
         {
           "condition": 1,
           "destination": {
-            "kind": "hand",
-            "role": "dominant"
+            "kind": "worn"
+          },
+          "id": "pack",
+          "item": "hiking_backpack"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "pocket",
+            "parent": "pack",
+            "pocket": 0
           },
           "id": "sledgehammer",
           "item": "sledgehammer"
