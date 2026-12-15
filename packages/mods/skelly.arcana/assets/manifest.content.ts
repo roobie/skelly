@@ -1,5 +1,5 @@
 import { consumed } from '../../../../tools/content/lib/built-pack.ts';
-import modelsArcana from '../models-arcana.json' with { type: 'json' };
+import modelsArcana from '../models-arcana.content.ts';
 
 const release = consumed('skelly.arcana', [modelsArcana]);
 

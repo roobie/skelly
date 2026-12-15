@@ -27,6 +27,7 @@ const type = {
     sight: 0.01,
     nightSight: 0.01,
     lightSightScale: 1,
+    hordeArrivalRadiusMetres: 2,
     obstacleBashIntervalSimSeconds: { ...base.agent!.obstacleBashIntervalSimSeconds, noise: null },
   },
 };
@@ -78,7 +79,7 @@ const fixture = ({
   const pos: Vec3 = [member.body.pos[0] + (near ? 1 : 40), member.body.pos[1], member.body.pos[2]];
   const light = { pos, seenFrom: 200, heightMetres: 1, carried, sunlit };
   player.lightSources = [light];
-  return { system, options, player, light, blows: () => blows, horde: () => system.snapshotState().hordes[0]! };
+  return { system, options, player, light, member, blows: () => blows, horde: () => system.snapshotState().hordes[0]! };
 };
 
 it('gives the group a visible non-carried light target without relying on member perception updates', () => {
@@ -120,15 +121,22 @@ it('retains light habituation through save and renews attraction only after the 
   expect(horde().habituated.map((entry) => entry.source)).toEqual([source]);
 });
 
-it('bashes intermittently at a wall between the group and a light it follows', () => {
+it('resumes night roaming after resisted blows leave a visible light beyond the arrival radius', () => {
   const f = fixture({ wall: true });
   const dt = 1 / ACTIVE_ACTOR_RATE;
-  for (let step = 1; step <= 60 * ACTIVE_ACTOR_RATE && f.blows() === 0; step++) {
-    f.system.tickBackground(dt, step * dt);
+  const limit = 60 + type.agent.hordeResistedBashHoldSimSeconds + type.agent.hordeArrivalStallSimSeconds;
+  f.system.tickBackground(dt, dt);
+  expect(f.horde()).toMatchObject({ mode: 'light', target: f.light.pos });
+  const { source } = f.horde().followed!;
+  for (let step = 2; step <= limit * ACTIVE_ACTOR_RATE && f.horde().mode === 'light'; step++) {
     f.system.tick(dt, step * dt);
+    f.system.tickBackground(dt, step * dt);
   }
-  expect(f.blows()).toBeGreaterThan(0);
-  expect(f.horde().mode).toBe('light');
+  expect(f.blows()).toBeGreaterThan(1);
+  expect((f.light.pos[0] - f.member.body.pos[0]) * scale.blockSize).toBeGreaterThan(
+    type.agent.hordeArrivalRadiusMetres,
+  );
+  expect(f.horde()).toMatchObject({ mode: 'roam', habituated: [{ source }] });
 });
 
 it('lets a released wave rile at its prey instead of following a light it sees', () => {

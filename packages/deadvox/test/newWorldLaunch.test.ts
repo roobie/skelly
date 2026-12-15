@@ -31,7 +31,13 @@ import {
 import { shouldConfirmPageLeave } from '@skelly/presentation/internal/ui/leaveConfirmation.ts';
 import { showWin } from '@skelly/presentation/internal/ui/win.ts';
 import { contentLookup, SaveController } from '@skelly/presentation/ui';
-import { capture, createRuntime, registry as saveFixtureRegistry } from './snapshotTestSupport.ts';
+import {
+  capture,
+  createRuntime,
+  fixtureWorldOptions,
+  formatWorldOptions,
+  registry as saveFixtureRegistry,
+} from './snapshotTestSupport.ts';
 
 const { screenText } = saveFixtureRegistry.ui.get(fixtureIds.ui)!;
 const FULL_HASH = /[a-f0-9]{64}/;
@@ -115,12 +121,7 @@ const recordOf = async (
     savedAtRealMs: Date.now(),
     version: identity.components,
     buildRevision: identity.buildRevision,
-    worldOptions: {
-      blockSize: 0.5,
-      site: snapshot.character.scenarioRun?.scenario ?? 'forest',
-      storeys: 1,
-      density: 0.75,
-    },
+    worldOptions: fixtureWorldOptions(BUNDLED_CONTENT, snapshot.character.scenarioRun?.scenario ?? 'forest', 0.75),
   }),
   corruptSlots: [],
 });
@@ -203,7 +204,7 @@ it('saves successive characters and checkpoints each death without admitting a q
   controller.bindSession(
     () => snapshot,
     () => snapshot.character.simulation.time,
-    { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+    formatWorldOptions,
     { checkpointSimSeconds: 1 },
   );
   let release: (() => void) | undefined;
@@ -289,7 +290,7 @@ it('silently supersedes a predecessor held mid-encode when a living successor en
   controller.bindSession(
     () => snapshot,
     () => snapshot.character.simulation.time,
-    { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+    formatWorldOptions,
     { checkpointSimSeconds: 1 },
   );
   let release!: () => void;
@@ -356,7 +357,7 @@ it('drops a queued alive capture after death even when the death marker cannot b
   controller.bindSession(
     () => snapshot,
     () => snapshot.character.simulation.time,
-    { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+    formatWorldOptions,
     { checkpointSimSeconds: 1 },
   );
   let release!: () => void;
@@ -530,7 +531,7 @@ it.each(['trim', 'cap', 'blank'] as const)('saves and continues a replacement na
     const ids = owner.bindSession(
       () => captured,
       () => 0,
-      { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+      formatWorldOptions,
       { checkpointSimSeconds: 1 },
     );
     captured = {
@@ -717,7 +718,7 @@ it.each(['alive', 'dead'] as const)(
       const ids = controller.bindSession(
         () => captured,
         () => 0,
-        { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+        formatWorldOptions,
         { checkpointSimSeconds: 1 },
       );
       captured = {
@@ -779,7 +780,7 @@ it('keeps saving the replacement and drops retirement intent when the victim adv
     controller.bindSession(
       () => fixtureSnapshot,
       () => 0,
-      { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+      formatWorldOptions,
       { checkpointSimSeconds: 1 },
     );
     return Promise.resolve({ enter: () => undefined });
@@ -1079,7 +1080,7 @@ it('keeps a dead victim fenced across mod changes when its cleanup conflicts', a
     controller.bindSession(
       () => fixtureSnapshot,
       () => 0,
-      { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+      formatWorldOptions,
       { checkpointSimSeconds: 1 },
     );
     return Promise.resolve({ enter: () => undefined });
@@ -1161,7 +1162,7 @@ it('creates and binds once across pending launch clicks and enters after control
         throw new Error('No checkpoint before entry');
       },
       () => 0,
-      { blockSize: 0.5, site: 'forest', storeys: 1, density: 0 },
+      { ...formatWorldOptions, density: 0 },
       { checkpointSimSeconds: 1 },
     );
     events.push('bind');
@@ -1269,7 +1270,7 @@ it('acknowledges only the won checkpoint and keeps a failed completion visible f
   controller.bindSession(
     () => snapshot,
     () => 0,
-    { blockSize: 0.5, site: run.snapshot().scenario, storeys: 1, density: null },
+    fixtureWorldOptions(BUNDLED_CONTENT, run.snapshot().scenario),
     { checkpointSimSeconds: 1 },
   );
   const acknowledgements = Array.from({ length: 3 }, () => {
@@ -1379,7 +1380,7 @@ it('shows a save failure that escapes the write handler and still accepts the ne
   controller.bindSession(
     () => fixtureSnapshot,
     () => 0,
-    { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+    formatWorldOptions,
     { checkpointSimSeconds: 1 },
   );
   const save = vi
@@ -1429,7 +1430,7 @@ const freshStartFixture = (controller: SaveController, raw: RawSaveSlots) => {
     const ids = controller.bindSession(
       () => captured,
       () => 0,
-      { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+      formatWorldOptions,
       { checkpointSimSeconds: 1 },
     );
     captured = {

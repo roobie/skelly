@@ -194,7 +194,7 @@ const AgentSchema = strictObject({
   }),
   /** How near a horde of this type must come to a source it follows to have arrived; arrival is near the source, not at it. */
   hordeArrivalRadiusMetres: Positive,
-  /** How long a horde within its arrival radius may gain no ground before it has arrived. */
+  /** How long a horde may gain no ground before giving up a source at any distance. */
   hordeArrivalStallSimSeconds: Positive,
   /** The least gain toward a followed source that counts as progress, so shuffling in place is no approach. */
   hordeArrivalProgressMetres: Positive,

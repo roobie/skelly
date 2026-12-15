@@ -57,6 +57,7 @@ import { describeLookedAt } from './lookedAt.ts';
 import { type LookUrlState, parseLookParams, writeLookParams } from './lookUrl.ts';
 import { attachMouseDiag, formatMouseDiag } from './mouseDiag.ts';
 import { stepNoclip } from './noclip.ts';
+import { createPlayPerf, type PlayPerf } from './playPerf/index.ts';
 import { stageRagdollSweep } from './ragdollSweep.ts';
 import { debugRow, updateDebugDetail } from './rows.ts';
 import { attachShadowRedraws, type ShadowRedrawRecorder, shadowRedrawsTemplate } from './shadowRedraws.ts';
@@ -708,7 +709,7 @@ const panelTemplate = ({
       field.value = '';
       settleJsonChoice(file);
     }} />
-    <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['debug.drive-throttle', 'debug.drive-brake', 'debug.drive-steer-left', 'debug.drive-steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('debug.drive-throttle')} twice holds full throttle, ${labelForAction('debug.drive-throttle-up')} / ${labelForAction('debug.drive-throttle-down')} step the throttle setting, ${labelForAction('debug.drive-handbrake')} handbrake, ${Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) => labelForAction(`debug.drive-gear.${i + 1}`)).join(' / ')} gears, ${labelForAction('debug.drive-gear-reverse')} reverse, ${labelForAction('debug.drive-gear-neutral')} neutral, ${labelForAction('debug.drive-range')} high or low range near a standstill, ${labelForAction('debug.drive-starter')} held starts a stalled engine, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} cycles the view, the mouse looks around, ${labelForAction('debug.drive-leave')} opens or shuts the door and held gets out once it's open. On foot, holding ${labelForAction('world.interact')} on a driver's seat gets in once its door is open. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
+    <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['drive.throttle', 'drive.brake', 'drive.steer-left', 'drive.steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('drive.throttle')} twice holds full throttle, ${labelForAction('drive.throttle-up')} / ${labelForAction('drive.throttle-down')} step the throttle setting, ${labelForAction('drive.handbrake')} handbrake, ${Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) => labelForAction(`drive.gear.${i + 1}`)).join(' / ')} gears, ${labelForAction('drive.gear-reverse')} reverse, ${labelForAction('drive.gear-neutral')} neutral, ${labelForAction('drive.range')} high or low range near a standstill, ${labelForAction('drive.starter')} held starts a stalled engine, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} cycles the view, the mouse looks around, ${labelForAction('drive.leave')} opens or shuts the door and held gets out once it's open. On foot, holding ${labelForAction('world.interact')} on a driver's seat gets in once its door is open. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </div>
     <div class="debug-detail-area"><span class="debug-detail-text"></span></div>
     </section>
@@ -785,6 +786,7 @@ interface ActionContext {
   chooseInputReplay: () => void;
   measureFixtureShadows: () => void;
   look: LookControls;
+  playPerf: Pick<PlayPerf, 'toggle' | 'state'>;
   driveSpike: Pick<
     DriveSpike,
     | 'takeNearestCar'
@@ -870,6 +872,7 @@ export const createDebugActions = ({
   restartInputReplay,
   chooseInputReplay,
   look,
+  playPerf,
   driveSpike,
 }: ActionContext): Action[] =>
   (
@@ -980,6 +983,14 @@ export const createDebugActions = ({
         description: 'Prepare the recent input recording for download.',
         group: 'capture',
         run: exportInputReplay,
+      },
+      {
+        id: 'debug.play-perf-record',
+        label: 'Record play frames',
+        description: "Start or stop recording each play frame's timings. Stopping downloads the recording as JSON.",
+        group: 'capture',
+        detail: () => playPerf.state,
+        run: playPerf.toggle,
       },
       {
         id: 'debug.input-replay-restart',
@@ -1463,6 +1474,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     groundAt: (x, z) => hooks.engine.groundAt(x * s, z * s) / s,
   });
   const driveSpike = createDriveSpike(hooks, { offer: downloadJson, choose: chooseJson });
+  const playPerf = createPlayPerf(
+    hooks,
+    { offer: downloadJson },
+    graphicsTuningOf(hooks.engine.registry).perfRecording.frameCap,
+  );
   // A look that judges a driven car opens at its wheel: the hash names the view to start driving in.
   let startingDriveView = pageUrl().hash.drive;
   const afterSimulationStep = (): void => {
@@ -1769,6 +1785,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     restartInputReplay,
     chooseInputReplay,
     look,
+    playPerf,
     driveSpike,
     build,
     spawnMenu,
@@ -2558,6 +2575,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     get spectatorCamera() {
       return hooks.spectatorCamera.enabled();
     },
+    get drivesAvatar() {
+      return driveSpike.driving;
+    },
     get detachedView() {
       return driveSpike.view;
     },
@@ -2616,6 +2636,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       transientDraw.point(marker, frame);
     },
     updateTransientDraw: (nowMs) => transientDraw.update(nowMs),
+    get observesFrames() {
+      return playPerf.recording;
+    },
+    observeFrame: playPerf.observeFrame,
+    observeGpuResult: playPerf.observeGpuResult,
     frameDrawn: (now) => {
       updateDebugDetail(host);
       shadowRedraws?.frameDrawn(now);

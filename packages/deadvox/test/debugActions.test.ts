@@ -303,6 +303,7 @@ const makeActions = (
     toggleSpawn() {
       spawnMenu.isOpen = !spawnMenu.isOpen;
     },
+    playPerf: { toggle: () => undefined, state: 'off' },
     driveSpike: {
       takeNearestCar: async () => undefined,
       cycleSurface: () => undefined,

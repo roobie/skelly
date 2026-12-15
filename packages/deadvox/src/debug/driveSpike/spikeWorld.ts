@@ -1,8 +1,8 @@
 import { PHYSICS_RATE } from '@skelly/engine/session';
-import { type DriveReading, Powertrain } from '@skelly/engine/vehicles';
+import { type DriveInput, type DriveReading, Powertrain } from '@skelly/engine/vehicles';
 import type { CarModel, ParkedPlacement } from './carModel.ts';
 import type { ContactModel, ContactModelFactory, SpikeApi, SpikeBody, SpikeWorldHandle } from './contactModel.ts';
-import { type DriveInput, IDLE_INPUT, type WheelPose } from './driveInput.ts';
+import { IDLE_INPUT, type WheelPose } from './driveInput.ts';
 import { atan2Of, sinCosOf } from './exactTrig.ts';
 import { type RebuildCause, TerrainColliders, type TerrainUpdate } from './terrainColliders.ts';
 import type { PatchReach, SurfaceKind, TerrainPatch, TerrainSource, WindowCentre } from './terrainSurfaces.ts';

@@ -1,22 +1,22 @@
-import { REVERSE_GEAR, suspensionOf } from '@skelly/engine/vehicles';
-import { TURN_STOPS } from '@skelly/motion/motion';
-import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
-import { carryOf } from '../src/debug/driveSpike/carDrawing.ts';
-import { type CarModel, steeringWheelsOf } from '../src/debug/driveSpike/carModel.ts';
-import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
-import { DriveControls, type DriveKeys } from '../src/debug/driveSpike/driveControls.ts';
-import { type DriveInput, STRAIGHT_AHEAD } from '../src/debug/driveSpike/driveInput.ts';
-import { sinCosOf } from '../src/debug/driveSpike/exactTrig.ts';
-import { type Placement, PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
-import { type CarPose, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
+import { DriveControls, type DriveKeys } from '@skelly/engine/input';
 import {
   DOUBLE_PRESS_STEPS,
   SETTING_MAX_PERCENT,
   SETTING_MIN_PERCENT,
   SETTING_STEP_PERCENT,
   ThrottlePedal,
-} from '../src/debug/driveSpike/throttlePedal.ts';
+} from '@skelly/engine/internal/game/throttlePedal.ts';
+import { type DriveInput, REVERSE_GEAR, suspensionOf } from '@skelly/engine/vehicles';
+import { TURN_STOPS } from '@skelly/motion/motion';
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { carryOf } from '../src/debug/driveSpike/carDrawing.ts';
+import { type CarModel, steeringWheelsOf } from '../src/debug/driveSpike/carModel.ts';
+import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
+import { STRAIGHT_AHEAD } from '../src/debug/driveSpike/driveInput.ts';
+import { sinCosOf } from '../src/debug/driveSpike/exactTrig.ts';
+import { type Placement, PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
+import { type CarPose, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { LONG_HOLD_STEPS, NO_KEYS } from './driveSpikeKeys.ts';
 
 const CLOSE = 6;
@@ -95,25 +95,22 @@ describe('drive controls', () => {
     expect(controls.step(NO_KEYS).shift).toBeUndefined();
   });
 
-  it('sends a change of range from its key with the next step alone, and none from a key pressed in a replay', () => {
+  it('sends a change of range from its key with the next step alone', () => {
     const controls = new DriveControls();
-    expect(controls.press('debug.drive-range')).toBe(true);
+    expect(controls.press('drive.range')).toBe(true);
 
     expect(controls.step(NO_KEYS).changeRange).toBe(true);
-    expect(controls.step(NO_KEYS).changeRange).toBeUndefined();
-    controls.replay();
-    expect(controls.press('debug.drive-range')).toBe(true);
     expect(controls.step(NO_KEYS).changeRange).toBeUndefined();
   });
 
   it('centres the wheel, closes the pedal, forgets an unsent shift and a throttle press, and keeps the setting on reset', () => {
     const controls = new DriveControls();
-    controls.press('debug.drive-throttle-down');
+    controls.press('drive.throttle-down');
     const setting = controls.throttleSettingPercent;
-    controls.press('debug.drive-throttle');
+    controls.press('drive.throttle');
     held({ left: true, throttle: true }, LONG_HOLD_STEPS, controls);
     controls.shift(2);
-    controls.press('debug.drive-throttle');
+    controls.press('drive.throttle');
     controls.reset();
 
     const input = controls.step(NO_KEYS);
@@ -121,26 +118,19 @@ describe('drive controls', () => {
     expect(input.shift).toBeUndefined();
     expect(input.throttle).toBe(0);
     expect(controls.throttleSettingPercent).toBe(setting);
-    controls.press('debug.drive-throttle');
+    controls.press('drive.throttle');
     expect(held({ throttle: true }, LONG_HOLD_STEPS, controls).at(-1)?.throttle).toBe(setting / 100);
   });
-  it('takes the driving keys during a replay without acting on them, and acts on them again after a reset', () => {
+
+  it('forgets a raise key pressed before a reset, so its release after a handoff steps nothing', () => {
     const controls = new DriveControls();
-    controls.press('debug.drive-throttle-down');
+    controls.press('drive.throttle-down');
     const setting = controls.throttleSettingPercent;
-    controls.replay();
-    for (const action of ['debug.drive-throttle', 'debug.drive-throttle', 'debug.drive-throttle-down']) {
-      expect(controls.press(action)).toBe(true);
-    }
-    controls.press('debug.drive-throttle-up');
-    // An interruption ends the replay with a reset, and the raise key pressed during it is let go afterwards.
+    controls.press('drive.throttle-up');
     controls.reset();
-    controls.release('debug.drive-throttle-up');
+    controls.release('drive.throttle-up');
 
     expect(controls.throttleSettingPercent).toBe(setting);
-    expect(held({ throttle: true }, LONG_HOLD_STEPS, controls).at(-1)?.throttle).toBe(setting / 100);
-    controls.press('debug.drive-throttle-down');
-    expect(controls.throttleSettingPercent).toBeLessThan(setting);
   });
 });
 
