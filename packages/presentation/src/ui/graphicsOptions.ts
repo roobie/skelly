@@ -30,29 +30,57 @@ const choiceControl = (
     choose: (value) => state.change(Number(value)),
   })}`;
 
+/** A scale is chosen in exact hundredths, so values compare and display without float residue. */
+const STEPS_PER_UNIT = 100;
+// Absorbs the float residue of a bound such as 0.29 * 100 before it is rounded up or down to the grid.
+const GRID_TOLERANCE = 1e-6;
+
+/**
+ * The hundredths inside a range: the one grid the native step, the keyboard and the pointer all use.
+ * A range holding no hundredth offers its minimum alone, which is then not adjustable.
+ */
+const scaleGrid = (option: GraphicsOptions['bloomScale']): { lowest: number; highest: number } => {
+  let lowest = Math.ceil(option.min * STEPS_PER_UNIT - GRID_TOLERANCE);
+  let highest = Math.floor(option.max * STEPS_PER_UNIT + GRID_TOLERANCE);
+  // The tolerance may admit a hundredth a hair outside the bounds, which the graphics setter rejects.
+  if (lowest / STEPS_PER_UNIT < option.min) {
+    lowest += 1;
+  }
+  if (highest / STEPS_PER_UNIT > option.max) {
+    highest -= 1;
+  }
+  return lowest > highest
+    ? { lowest: option.min, highest: option.min }
+    : { lowest: lowest / STEPS_PER_UNIT, highest: highest / STEPS_PER_UNIT };
+};
+
+// Dividing the integer step count, not multiplying by the step, yields the double nearest the hundredth.
+const snapToGrid = (grid: ReturnType<typeof scaleGrid>, raw: number): number =>
+  Math.max(grid.lowest, Math.min(grid.highest, Math.round(raw * STEPS_PER_UNIT) / STEPS_PER_UNIT));
+
 const scaleControl = (
   key: GraphicsKey,
   option: GraphicsOptions['bloomScale'],
   state: { value: number; change: (value: number | boolean) => void },
 ): TemplateResult => {
+  const grid = scaleGrid(option);
   const setFromPointer = (event: MouseEvent | PointerEvent): void => {
     if (event.clientX === 0) {
       return;
     }
     const bounds = (event.currentTarget as HTMLInputElement).getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
-    const value = option.min + (Math.round(ratio * 100) / 100) * (option.max - option.min);
-    state.change(Math.max(option.min, Math.min(option.max, value)));
+    state.change(snapToGrid(grid, grid.lowest + ratio * (grid.highest - grid.lowest)));
   };
   return html`<input
     id="graphics-${key}"
     type="range"
-    min=${option.min}
-    max=${option.max}
-    step=${option.max === option.min ? 1 : (option.max - option.min) / 100}
+    min=${grid.lowest}
+    max=${grid.highest}
+    step=${1 / STEPS_PER_UNIT}
     .value=${String(state.value)}
-    ?disabled=${option.min === option.max}
-    @input=${(event: Event) => state.change(Number((event.currentTarget as HTMLInputElement).value))}
+    ?disabled=${grid.lowest === grid.highest}
+    @input=${(event: Event) => state.change(snapToGrid(grid, Number((event.currentTarget as HTMLInputElement).value)))}
     @pointerdown=${setFromPointer}
     @click=${setFromPointer}
   />`;
