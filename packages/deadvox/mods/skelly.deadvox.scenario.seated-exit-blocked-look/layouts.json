@@ -1,0 +1,43 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": -30,
+        "x1": 30,
+        "z0": -30,
+        "z1": 30
+      },
+      "buildings": [
+        {
+          "position": [-3, 20.5, 21],
+          "rotation": 0,
+          "template": "seated_exit_blocked_look_wall"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "id": "seatedExitBlockedLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 180,
+        "position": [1.4, 21, 10.8]
+      },
+      "terrain": [],
+      "tracks": [],
+      "vehicles": [
+        {
+          "blueprint": "classic_4x4",
+          "facing": "n",
+          "open": ["front_door_far"],
+          "placementKey": "seatedExitBlockedLook.car",
+          "position": [0, 21, 12]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}

@@ -342,17 +342,32 @@ build is, so it is hit, heard and reaches from there, and nothing of the player 
 is the obstacle where it sits: actors pass through it, and a build, a door or a part shuts without waiting for it, or
 a build that stopped with its driver aboard would never stand. Nor are its feet on the ground, so a trap under
 the build does not catch it, and it sits upright whatever stance it got in from, so its hit box and reach are the
-seated figure's. A body gets in and out by the door by its seat, the
-way in (an `entry` part) that opens nearest it, so both are refused while that door is shut, as a body passes a
-building's door only once it is open; a seat with no way in that opens is reached without one. A seat that tips or
-slides opens too, but it is never taken for the door beside it, and one slid forward carries whoever sits on it
-(`packages/engine/src/core/vehicleSeat.ts`, `seatDoorOf` and `seatPlaceOf`). Getting in needs the seat itself in reach,
-not some nearer part of the build, or a long build would seat a player standing at its far end. A wall or a slope the door cannot swing
-against therefore keeps the driver in. Getting out stands the body on free floor beside the build, on the seat's side
-first, and is refused when no such floor can be seen from the seat, so a body never gets out into a wall. A standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or
-turned, so the search goes on past the first spot clear of the boxes, and only ground other than the build counts as
-floor: otherwise a driver who stopped anywhere but on the grid could not get out, or got out onto the build's roof. A
-driver takes the seat nearest a steering control
+seated figure's. A body gets in and out through one route, the opening of the door by its seat, the
+way in (an `entry` part) that opens nearest it, so that entry and exit cannot disagree about where the way is
+(`packages/engine/src/core/vehicleRoute.ts`, `seatRoute`). A seat that tips or slides opens too, but it is never taken for the
+door beside it, and one slid forward carries whoever sits on it
+(`packages/engine/src/core/vehicleSeat.ts`, `seatDoorOf` and `seatPlaceOf`).
+
+Getting in is one question with three answers (not a driver's seat, admitted, or refused for a reason), so the hint,
+the held choices and the command itself cannot disagree, and the command asks again as it acts
+(`packages/engine/src/game/session.ts`, `seatAdmission`). It needs the seat itself in reach, not some nearer part of
+the build, or a long build would seat a player standing at its far end. It needs the door settled open, not opening or
+closing, because a door's state flips only when its handling finishes, so a half-swung door would be passed while
+still in the way. It needs the opening's closed footprint clear of whatever of the build still stands in it, and of
+the world outside, or a seat behind a stowed load or against a wall would take a body through solid; what the
+footprint overlaps even when the door is open, the frame, is not an obstruction. It needs the player on the side the
+opening faces, or a body at the far window would be seated through the car. A seat in the open has no door, so it is
+reached from its side; a seat under cover with no door of its own has no way in and is refused, however many doors the
+build has elsewhere.
+
+Getting out stands the body on free floor outside that same opening, searching along its span within a reachable
+step, and is refused with one reason when none can be seen from the seat, so a body never gets out into a wall or by
+the far side, front or rear of the build. A standing build blocks whole cells, which reach past its boxes wherever it
+stopped off the block grid or turned, so the search goes on past the first spot clear of the boxes, and only ground
+other than the build counts as floor: otherwise a driver who stopped anywhere but on the grid could not get out, or
+got out onto the build's roof.
+
+A driver takes the seat nearest a steering control
 (`packages/engine/src/core/vehicleSeat.ts`, `driverSeatOf`).
 
 A carry is not saved, because its only mover is a debug bench that saves nothing; driving as a simulation system

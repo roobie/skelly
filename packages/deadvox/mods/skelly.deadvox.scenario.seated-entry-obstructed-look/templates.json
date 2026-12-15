@@ -1,0 +1,16 @@
+{
+  "templates": [
+    {
+      "id": "seated_entry_obstructed_look_block",
+      "layers": [["dddd"], ["dddd"], ["dddd"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "d": "dirt"
+      },
+      "size": [4, 3, 1]
+    }
+  ]
+}
