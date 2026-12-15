@@ -4473,7 +4473,7 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   through it can leave disconnected slivers above an otherwise complete composited disc. Both camera owners use
   authored near-plane policy supplied by the engine, rather than protecting only the optical adapter. See `packages/engine/src/core/schema/graphics.ts`,
   `GraphicsTuningSchema`; `packages/presentation/src/presentation/engine.ts`, `createEngine`; and `packages/presentation/src/render/hands.ts`, `HeldItems`.
-- **Optic presentation tuning is content:** the player view and lens-edge controls remain content-owned so look nudges do not require a code round. See `packages/mods/skelly.graphics/graphics.jsonnet`, `graphics`; `packages/engine/src/core/schema/graphics.ts`, `GraphicsTuningSchema`; and `packages/presentation/src/render/opticLens.ts`, `OPTIC_LENS_SHADER`.
+- **Optic presentation tuning is content:** the player view and lens-edge controls remain content-owned so look nudges do not require a code round. See `packages/mods/skelly.graphics/graphics.jsonnet`, `graphics`; `packages/engine/src/core/schema/graphics.ts`, `GraphicsTuningSchema`; and `packages/presentation/src/render/opticSight.ts`, `opticApertureUniforms` and `opticReticleUniforms`.
 - **Optic eye relief is authored per optic so imperfect alignment reads at 1x:** the dot marks the shot direction and drifts against the housing by the eye's lateral offset over the relief, so a long relief hides the sway that skill is meant to fade. See `packages/skelly-assets/models/guns/tables/opticPresentation.jsonnet`; and `packages/presentation/src/render/hands.ts`, `HeldItems.poseOptic`.
 - **The optic window has no drawn border:** the optic's own housing already frames the view, and a second frame
   hides more of the scene. At unity a replacement image keeps nearby gun features, as a real 1× sight does, but
@@ -4503,6 +4503,11 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   difference, including at unity power. Do not recenter the reticle to hide it. See `packages/engine/src/core/adsView.ts`,
   `adsCameraEye`; `packages/engine/src/core/firearmsSkill.ts`, `firearmsSkillEffects`; `packages/engine/src/core/aim.ts`, `AimController`; and
   `packages/engine/src/core/opticView.ts`, `projectOpticReticle`.
+- **The reticle is drawn at display resolution:** a hairline mark is thinner than a scene texel at a low render scale,
+  so drawn into the scaled scene it fades or breaks up. The zoom image still joins the scene before bloom, and both
+  passes clip by one aperture. The marks take no bloom or drug blur: they sit in the eyepiece, in front of the scene.
+  See `packages/presentation/src/render/opticSight.ts`, `OPTIC_RETICLE_GLSL`; and
+  `packages/presentation/src/render/moodOutput.ts`, `createMoodOutputPass`.
 - **Day and night** follow one sun model derived from the base pack's latitude,
   fixed date and nautical twilight. The sky and fog follow the resulting phases;
   light and night looks blend through dusk and dawn, and a flashlight matters
