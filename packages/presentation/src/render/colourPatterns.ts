@@ -207,7 +207,7 @@ vec3 heatherColor(vec2 uv, float fwRaw) {
 }
 
 // The colour of a self-colouring pattern, or a negative red where the pattern is not one. The vertex colour carries
-// the mesher's corner shading, which \`ao\` reads back as its darkest channel against the pattern's block colour.
+// the mesher's corner shading, which \`ao\` reads back as the sum of its channels against that of the pattern's block colour.
 vec3 colourPatternColor(float pat, vec2 uv, float fw, float worldY, float side, vec3 vertexColor, bool linearColors) {
   vec3 base = vec3(-1.0);
   if (pat == PAT_ROCK) {

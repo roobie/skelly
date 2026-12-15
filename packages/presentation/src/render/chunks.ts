@@ -37,11 +37,6 @@ import { camoShaderConfig, SURFACE_PATTERN_GLSL } from './surfacePatterns.ts';
 // Varyings that feed per-fragment shading are `centroid`: under MSAA a pixel centre outside the
 // triangle is otherwise extrapolated. (three's GLSL3 prefix maps `varying` to out/in.)
 const CELL_VARYING = 'centroid varying vec3 vCell;';
-const CELL_HASH = `
-float cellHash(vec3 c) {
-  c = mod(c, 4096.0);
-  return fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-}`;
 
 // Per-quad surface pattern: its id (constant per quad, so interpolation only needs rounding),
 // the fragment's world position in metres and the face normal (object space is axis-aligned, the
@@ -175,7 +170,7 @@ vFaceN = normalize(normal);`,
       .replace('#include <color_pars_fragment>', centroidColorPars(COLOR_PARS_GUARD_FRAGMENT))
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uBlockSize;\nuniform float uPatterns;\nuniform float uOcclusion;\nuniform float uWeathering;\nuniform float uWeatheringSplit;\nuniform float uWeatheringSplitEnabled;\nuniform float uWeatheringVariation;\nuniform float uWeatheringVariationScale;\nuniform float uMossThreshold;\nuniform float uMossBias;\nuniform vec3 uWeatheringTintColor;\nuniform float uWeatheringTintDarkness;\nuniform vec3 uWeatheringStreakColor;\nuniform float uWeatheringStreakStrength;\nuniform float uWeatheringStreakLength;\nuniform vec3 uWeatheringMossColor;\nuniform float uWeatheringMossStrength;\nuniform float uWeatheringMixCeiling;\nuniform float uWeatheringBlend;\n${CELL_VARYING}\n${PATTERN_VARYING}\n${OCCLUSION_VARYING}\n${WEATHER_VARYING}\n${WEATHERABLE_VARYING}\n${CELL_HASH}\n${SURFACE_PATTERN_GLSL}`,
+        `#include <common>\nuniform float uBlockSize;\nuniform float uPatterns;\nuniform float uOcclusion;\nuniform float uWeathering;\nuniform float uWeatheringSplit;\nuniform float uWeatheringSplitEnabled;\nuniform float uWeatheringVariation;\nuniform float uWeatheringVariationScale;\nuniform float uMossThreshold;\nuniform float uMossBias;\nuniform vec3 uWeatheringTintColor;\nuniform float uWeatheringTintDarkness;\nuniform vec3 uWeatheringStreakColor;\nuniform float uWeatheringStreakStrength;\nuniform float uWeatheringStreakLength;\nuniform vec3 uWeatheringMossColor;\nuniform float uWeatheringMossStrength;\nuniform float uWeatheringMixCeiling;\nuniform float uWeatheringBlend;\n${CELL_VARYING}\n${PATTERN_VARYING}\n${OCCLUSION_VARYING}\n${WEATHER_VARYING}\n${WEATHERABLE_VARYING}\n${SURFACE_PATTERN_GLSL}`,
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -217,10 +212,10 @@ if (uPatterns > 0.5 && patId == PAT_CAMO) {
 } else {
   diffuseColor.rgb *= (uPatterns > 0.5 && patId > 0.5)
     ? patternShade(patId, patUV, max(patFw.x, patFw.y), patFw, patSeed)
-    : 0.94 + 0.12 * cellHash(floor(vCell + 1e-3));
+    : cellShade(vCell);
 }
 if (uPatterns > 0.5 && dot(vBlend, vec4(1.0)) > 0.5) {
-  diffuseColor.rgb = softEdgeColour(diffuseColor.rgb, vBlend, vWorld, patUV, max(patFw.x, patFw.y), patFw, patSeed, vertexColour, uBlockSize);
+  diffuseColor.rgb = softEdgeColour(diffuseColor.rgb, vBlend, vWorld, vCell, patUV, max(patFw.x, patFw.y), patFw, patSeed, vertexColour, uBlockSize);
 }
 // Keep the zero-strength comparison on the pre-weathering colour path exactly. A quad that cannot
 // weather (vWeatherable is 0 over all of it) skips the block: its mix would come out exactly 0.

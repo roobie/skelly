@@ -11,7 +11,7 @@ import { unitFaces } from './meshFaces.ts';
  * How far past a chunk's faces an edit makes its mesh stale: the occlusion radius, and one column more because a soft
  * border asks whether the neighbouring cell is eased by a ramp, which reads that far from the neighbour.
  */
-const STALE_REACH = OCCLUSION_RADIUS + 1;
+const STALE_REACH = MESH_REACH + 1;
 
 /** Chunks whose shell (the chunk plus STALE_REACH on every side) holds the cell, by brute force. */
 const chunksWithShellAround = (cell: Vec3): Set<string> => {

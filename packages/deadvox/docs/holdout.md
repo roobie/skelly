@@ -301,8 +301,8 @@ chunk is drawn in; one set serves every block of a pattern, so blocks of one pat
 
 Where two natural surfaces meet at one level the shader frays the border. Blocks that opt in with `softEdge` draw
 their neighbour's surface within a fringe of a fraction of a metre. Every face resolves the classes around it by one
-rule from the fragment's world position, so a junction of three classes draws the same on each face that meets it,
-within a chunk and across a chunk seam; see `packages/presentation/src/render/softEdge.ts`, `softEdgeColour`. The mesher
+rule from the fragment's world position and draws each class as its nearest cell would, so a junction of three classes
+draws the same on each face that meets it, within a chunk and across a chunk seam, plain ground included; see `packages/presentation/src/render/softEdge.ts`, `softEdgeColour`. The mesher
 hands each border face the classes around it and leaves every other face to merge as it did; see
 `packages/engine/src/core/softEdge.ts`. A cell counts as a neighbour only where its own ground is not eased by a ramp,
 which depends on columns beyond the neighbour, so a chunk's mesh is rebuilt for an edit that far beyond its faces; see

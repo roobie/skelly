@@ -2175,7 +2175,8 @@ const mixWalkingProblem = (block: MixBlock, ground: MixBlock): string | undefine
   if (shape(block) !== shape(ground)) {
     return `must be shaped as the class surface "${ground.id}" is`;
   }
-  if (block.rampLength !== ground.rampLength || block.slopesFrom !== ground.slopesFrom) {
+  // An omitted ramp length is a hard block's, the same as a stated zero (`checkRampLength`).
+  if ((block.rampLength ?? 0) !== (ground.rampLength ?? 0) || block.slopesFrom !== ground.slopesFrom) {
     return `must ease rises as the class surface "${ground.id}" does`;
   }
   if (ground.slopesFrom === 'own' && block.id !== ground.id) {
@@ -2974,17 +2975,12 @@ const checkCamoBlocks = (registry: Registry, report: Report): void => {
 };
 
 /**
- * The shader reads a block's corner shading back against its colour, so a colour too dark to divide by would lose
- * the shading, the pattern's palette, and a neighbour's colour at a border.
+ * The shader reads a block's corner shading back by dividing by its colour, which black alone makes impossible: it would
+ * lose the shading, the pattern's palette, and a neighbour's colour at a border.
  */
-const MIN_SHADED_COLOUR_SUM = 96;
-
-const colourSum = (color: string): number =>
-  [1, 3, 5].reduce((sum, at) => sum + Number.parseInt(color.slice(at, at + 2), 16), 0);
-
 const checkShadedColour = (block: BlockDef, report: Report): void => {
-  if (colourSum(block.color) < MIN_SHADED_COLOUR_SUM) {
-    report('blocks', block.id, '.color', 'is too dark for the shader to read corner shading back; lighten it');
+  if (block.color.toLowerCase() === '#000000') {
+    report('blocks', block.id, '.color', 'is black, which the shader cannot read corner shading back from; lighten it');
   }
 };
 

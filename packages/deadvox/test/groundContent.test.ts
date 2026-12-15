@@ -85,9 +85,16 @@ describe('self-colouring pattern settings', () => {
   it.each([
     ['a self-colouring pattern', (block: Block) => Object.assign(block, { color: '#000000' })],
     ['a soft border', (block: Block) => Object.assign(block, { softEdge: true, pattern: undefined, color: '#000000' })],
-  ])('refuse a base colour too dark to read shading back for %s', (_what, change) => {
+  ])('refuse a black base colour, which shading cannot be read back from, for %s', (_what, change) => {
     const issues = issuesOfBlocks([patterned('fixture_dark', 'scree', (block) => change(block))]);
-    expect(issues.some((issue) => issue.includes('too dark'))).toBe(true);
+    expect(issues.some((issue) => issue.includes('is black'))).toBe(true);
+  });
+
+  it('accept a dark base colour that is not black', () => {
+    const issues = issuesOfBlocks([
+      patterned('fixture_dim', 'scree', (block) => Object.assign(block, { color: '#1f1f1f' })),
+    ]);
+    expect(issues.some((issue) => issue.includes('is black'))).toBe(false);
   });
 });
 
@@ -176,6 +183,16 @@ describe('cover mixes', () => {
 
   it('accept surfaces that walk as the class surface does', () => {
     expect(walking(issuesAfter(walkable, unchanged))).toEqual([]);
+  });
+
+  it('read an omitted ramp length and a stated zero as the same hard ground', () => {
+    const omitting = (id: string): Block => {
+      const { rampLength: _stated, ...omitted } = ground(id);
+      return omitted as Block;
+    };
+    // Once as the mix surface and once as the class surface the mix must keep walkable.
+    expect(walking(issuesAfter([walkable[0]!, walkable[1]!, omitting('fixture_layer')], unchanged))).toEqual([]);
+    expect(walking(issuesAfter([omitting('fixture_ground'), walkable[1]!, walkable[2]!], unchanged))).toEqual([]);
   });
 
   it.each([
