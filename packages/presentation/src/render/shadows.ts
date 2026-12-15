@@ -63,6 +63,7 @@ import { FlatShadowCasters } from './flatShadowCasters.ts';
 import { ItemShadowCache } from './itemShadowCache.ts';
 import { SUN_CASTER_CLASSES, type SunCasterClass, shadowCasterClass } from './shadowCasterClasses.ts';
 import { OPTIC_BODY_LAYER, PLAYER_FIGURE_LAYER, PLAYER_SELF_MASK_LAYER, SHADOW_CROWD_LAYER } from './shadowFlags.ts';
+import { ShadowFrameAccumulator, type ShadowFrameTimes } from './shadowFrameTimes.ts';
 
 /** Side of the sun's shadow map in texels: 2048² is 16 MB of depth, which Iris Xe copes with. */
 export const SUN_MAP_SIZE = 2048;
@@ -242,6 +243,7 @@ export class Shadows {
   /** The last frame's item-lamp pass, for the debug readout: which slots redrew, whether the caster set changed,
    * and at what CPU cost. */
   readonly itemStats = { cpuRealMs: 0, faces: 0, active: 0, culled: 0, rebuilt: false, redraws: [] as number[] };
+  private readonly frameSums = new ShadowFrameAccumulator();
   /** What the flashlight's pass looks through: layer 0 plus the shadow crowd, so the player's figure
    * (layer 1) is left out while the selected crowd figures still cast. */
   private readonly torchView = new PerspectiveCamera();
@@ -287,6 +289,11 @@ export class Shadows {
     const draw: DrawMaps = shadowMap.render.bind(shadowMap);
     shadowMap.render = (_lights, drawnScene, camera) => this.drawMaps(draw, drawnScene, camera, this.observer);
     this.torchView.layers.enable(SHADOW_CROWD_LAYER);
+  }
+
+  /** The shadow passes' cost since the last `update`, which every frame makes before it draws. */
+  get shadowFrame(): ShadowFrameTimes {
+    return this.frameSums.times;
   }
 
   get sunOn(): boolean {
@@ -412,6 +419,7 @@ export class Shadows {
    */
   update(strength: number, center: Vector3): void {
     const { light, rig, meshes } = this;
+    this.frameSums.reset();
     this.strength = strength;
     light.shadow.intensity = strength;
     if (!(this.state.sun && strength > 0)) {
@@ -535,6 +543,15 @@ export class Shadows {
     if (scene !== this.scene) {
       return;
     }
+    const started = performance.now();
+    try {
+      this.drawSceneMaps(draw, scene, camera, observer);
+    } finally {
+      this.frameSums.addMaps(performance.now() - started);
+    }
+  }
+
+  private drawSceneMaps(draw: DrawMaps, scene: Scene, camera: Camera, observer?: SunShadowObserver): void {
     const { light, torches, meshes, flatCasters } = this;
     if (
       this.sunDue ||
@@ -610,6 +627,9 @@ export class Shadows {
       }
     }
     this.drawItems(draw);
+    if (this.items.length > 0) {
+      this.frameSums.addItems(this.itemStats);
+    }
   }
 
   /** Debug-only replicas pay three's full per-class cost without clearing the real sun map. */
