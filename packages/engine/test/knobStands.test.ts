@@ -3,7 +3,8 @@ import { knobStands } from '../src/core/authoredSite.ts';
 import { makeScale } from '../src/core/scale.ts';
 import type { Placed } from '../src/core/vegetation.ts';
 
-// A knob is chosen from its cell's centre, then jittered; these cases own the ground it may land on.
+// These cases own the ground a knob's final footprint may land on; the jitter from its cell is exercised end to end by
+// `packages/deadvox/test/rockGround.test.ts`, where the footprints placed must stay off the track.
 const scale = makeScale(0.5);
 const FLAT = 5;
 const knob = (min: [number, number, number], max: [number, number, number]): Placed<string> => ({
@@ -40,12 +41,5 @@ describe('knob footprint', () => {
     ['a drop under one column', { heightAt: (x: number) => (x === 11 ? FLAT - 3 : FLAT) }],
   ])('refuses a footprint over %s', (_what, change) => {
     expect(knobStands({ ...open, ...change, knob: stone })).toBe(false);
-  });
-
-  it('judges the final footprint, not the cell centre the scatter chose', () => {
-    // The knob's own cell centre is off the track; its jittered far column is on it.
-    const track = { ...open.ground, trackAt: (x: number) => x === 11 };
-    expect(knobStands({ ...open, ground: track, knob: knob([8, FLAT, 10], [10, FLAT + 2, 12]) })).toBe(true);
-    expect(knobStands({ ...open, ground: track, knob: knob([10, FLAT, 10], [12, FLAT + 2, 12]) })).toBe(false);
   });
 });

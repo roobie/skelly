@@ -43,9 +43,10 @@ vec3 blendClassColour(int cls, vec2 uv, float fw, vec2 fwv, float worldY, float 
   return paletteColour(uBlendColor[cls]) * ao * shade;
 }
 
-// A border face's colour with its neighbours' grounds frayed into it. Both faces of a border compute the same wandering
-// line from world-anchored noise, each drawing the other's ground on its own side of it, so the two sides meet without
-// a seam; the lower class takes the positive side so they agree on which way the line has wandered.
+// A border face's colour with its neighbours' grounds frayed into it. The point's ground is worked out from the classes
+// around it and their distances to the point, which both faces of a border and every face of a junction read alike, and
+// the classes fold in from lowest to highest, each drawn over the ones before it where the world-anchored wander of the
+// line pushes it past their distance gap. Which face asks therefore never changes the answer, so no seam is left.
 vec3 softEdgeColour(vec3 own, vec4 packedClasses, vec3 world, vec2 uv, float fw, vec2 fwv, float seed, vec3 vertexColor, float blockSize) {
   ivec4 b = ivec4(packedClasses + 0.5);
   int bits = b.x | (b.y << 8) | (b.z << 16) | (b.w << 24);
@@ -55,24 +56,35 @@ vec3 softEdgeColour(vec3 own, vec4 packedClasses, vec3 world, vec2 uv, float fw,
   float wander = clamp((fbm(world.xz / 0.45 + vec2(11.0, 3.0), 2) - 0.5) * 3.0, -1.0, 1.0);
   wander += (vnoise(world.xz / 0.09) - 0.5) * 0.7 * rangeFade(fw, 0.09);
   float soft = max(fw, 0.015);
-  float best = 0.0;
-  int bestClass = 0;
+  float distanceTo[${SLOTS}];
+  for (int c = 0; c < ${SLOTS}; c++) distanceTo[c] = 1e9;
+  distanceTo[ownClass] = 0.0;
   for (int i = 0; i < ${BLEND_NEIGHBOURS.length}; i++) {
     int cls = (bits >> (${BLEND_CLASS_BITS} * (i + 1))) & ${SLOTS - 1};
     if (cls == 0) continue;
     vec2 toward = BLEND_STEP[i];
     vec2 gap = vec2(toward.x < 0.0 ? lo.x : (toward.x > 0.0 ? hi.x : 0.0), toward.y < 0.0 ? lo.y : (toward.y > 0.0 ? hi.y : 0.0));
     float d = (toward.x != 0.0 && toward.y != 0.0) ? length(gap) : max(gap.x, gap.y);
-    float side = ownClass < cls ? 1.0 : -1.0;
-    float w = clamp((side * wander * ${FRINGE_METRES.toFixed(3)} - d) / soft + 0.5, 0.0, 1.0);
-    if (w > best) {
-      best = w;
-      bestClass = cls;
-    }
+    distanceTo[cls] = min(distanceTo[cls], d);
   }
-  if (bestClass == 0) return own;
   vec3 ownBase = paletteColour(uBlendColor[ownClass]);
   float ao = clamp((vertexColor.r + vertexColor.g + vertexColor.b) / max(ownBase.r + ownBase.g + ownBase.b, 1e-4), 0.0, 1.0);
-  return mix(own, blendClassColour(bestClass, uv, fw, fwv, world.y, seed, ao), best);
+  vec3 acc = own;
+  float accDistance = 0.0;
+  bool first = true;
+  for (int c = 1; c < ${SLOTS}; c++) {
+    if (distanceTo[c] > 1e8) continue;
+    vec3 colour = c == ownClass ? own : blendClassColour(c, uv, fw, fwv, world.y, seed, ao);
+    if (first) {
+      acc = colour;
+      accDistance = distanceTo[c];
+      first = false;
+      continue;
+    }
+    float t = clamp((wander * ${FRINGE_METRES.toFixed(3)} - (distanceTo[c] - accDistance)) / soft + 0.5, 0.0, 1.0);
+    acc = mix(acc, colour, t);
+    accDistance = mix(accDistance, distanceTo[c], t);
+  }
+  return acc;
 }
 `;

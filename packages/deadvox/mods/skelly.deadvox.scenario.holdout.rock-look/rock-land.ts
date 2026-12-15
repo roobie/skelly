@@ -67,7 +67,9 @@ export const rockLand = (id: string, { knobs, stop = FOOT, crossing = false }: R
 /** The stops the look packs name, each a position on the land's standing grid. */
 export const STOPS = {
   crest: { position: [0.25, 37.5, -44], bearing: 150 },
-  flank: { position: [0.25, 29, -9.5], bearing: 0 },
+  // On the hill's north side, facing uphill at rock faces that look north towards the sun; the south flank shows only the
+  // faces turned from it.
+  flank: { position: [0.25, 29.5, -70.5], bearing: 180 },
   heatherEdge: { position: [48, 21.5, 14], bearing: 90 },
   mud: { position: [-56, 21.5, 22], bearing: 240 },
   track: { position: [-12, 35.5, -34], bearing: 20 },

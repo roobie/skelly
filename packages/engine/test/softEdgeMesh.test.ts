@@ -4,10 +4,10 @@ import { BLEND_NEIGHBOURS, blendClassAt } from '../src/core/softEdge.ts';
 import { buildMesh, type MeshData } from '../src/mesh.ts';
 import { CHUNK, type Vec3, World } from '../src/world.ts';
 
-// Blocks 1 and 2 are two soft surfaces, 3 a surface that keeps hard edges. The tests own their classes and colours.
-const [GRASS, ROCK, TRACK] = [1, 2, 3];
-const blend = new Uint8Array([0, 1, 2, 0]);
-const colors = new Uint8Array(12).fill(120);
+// Blocks 1, 2 and 4 are three soft surfaces, 3 a surface that keeps hard edges. The tests own their classes and colours.
+const [GRASS, ROCK, TRACK, HEATH] = [1, 2, 3, 4];
+const blend = new Uint8Array([0, 1, 2, 0, 3]);
+const colors = new Uint8Array(15).fill(120);
 const TOP = 2;
 
 interface TopFace {
@@ -149,6 +149,43 @@ describe('soft border words', () => {
       [0, 0, 0],
       { blend: undefined as never },
     );
+    expect(faces.length).toBeGreaterThan(0);
     expect(faces.every((face) => face.word === 0)).toBe(true);
+  });
+
+  it('gives every face at a three-class corner the other two classes, within a chunk and across chunk seams', () => {
+    // Grass west of the corner, rock north-east of it and heath south-east, so the four cells round the corner meet all three.
+    const around = (corner: Vec3): [number, number][] => [
+      [corner[0] - 1, corner[2] - 1],
+      [corner[0] - 1, corner[2]],
+      [corner[0], corner[2] - 1],
+      [corner[0], corner[2]],
+    ];
+    for (const corner of [
+      [8, 0, 8],
+      [CHUNK, 0, CHUNK],
+    ] as Vec3[]) {
+      const eastOfCorner = (z: number) => (z < 8 ? ROCK : HEATH);
+      const world = field(16, (x, z) => (x < 8 ? GRASS : eastOfCorner(z)), new World(), [
+        corner[0] - 8,
+        0,
+        corner[2] - 8,
+      ]);
+      for (const [x, z] of around(corner)) {
+        const face = faceAt(
+          topFaces(world, [Math.floor(x / CHUNK), 0, Math.floor(z / CHUNK)]),
+          x - CHUNK * Math.floor(x / CHUNK),
+          z - CHUNK * Math.floor(z / CHUNK),
+        );
+        const named = new Set([
+          blendClassAt(face.word, 0),
+          ...BLEND_NEIGHBOURS.map((_, at) => blendClassAt(face.word, at + 1)),
+        ]);
+        named.delete(0);
+        expect([...named].sort(), `the cell at ${x},${z} of the corner at ${corner[0]},${corner[2]}`).toEqual(
+          [blend[GRASS], blend[ROCK], blend[HEATH]].sort(),
+        );
+      }
+    }
   });
 });

@@ -2160,7 +2160,31 @@ const checkSiteGeneration = (registry: Registry, report: Report) => {
 
 type SiteGenerationEntry = Registry['siteGeneration'] extends ReadonlyMap<string, infer Entry> ? Entry : never;
 
-/** A mix's surfaces exist and ease rises as the class's own surface does, so the mix never changes walkable ground. */
+type MixBlock = Pick<BlockDef, 'id' | 'solid' | 'liquid' | 'strut' | 'rampLength' | 'slopesFrom'>;
+
+/**
+ * Why a mix block would change the ground's walking, or undefined where it does not. A slope reads solidity, shape and
+ * ramp length from each block; ground that takes only its own block's slopes reads the block's identity too, which a
+ * different block cannot keep.
+ */
+const mixWalkingProblem = (block: MixBlock, ground: MixBlock): string | undefined => {
+  const shape = ({ solid, liquid, strut }: MixBlock) => JSON.stringify([solid, liquid ?? false, strut ?? null]);
+  if (block.solid !== true) {
+    return 'must be solid, as walkable ground is';
+  }
+  if (shape(block) !== shape(ground)) {
+    return `must be shaped as the class surface "${ground.id}" is`;
+  }
+  if (block.rampLength !== ground.rampLength || block.slopesFrom !== ground.slopesFrom) {
+    return `must ease rises as the class surface "${ground.id}" does`;
+  }
+  if (ground.slopesFrom === 'own' && block.id !== ground.id) {
+    return `cannot stand in for "${ground.id}", whose slopes come only from its own block`;
+  }
+  return undefined;
+};
+
+/** A mix's surfaces exist and keep the class surface's walking, so the mix never changes walkable ground. */
 const checkMixSurfaces = (
   registry: Registry,
   entry: SiteGenerationEntry,
@@ -2183,13 +2207,11 @@ const checkMixSurfaces = (
     const block = registry.blocks[registry.blockIds.get(surface) ?? -1];
     if (!block) {
       report('siteGeneration', entry.id, `${path}.mix${field}`, `no block "${surface}"`);
-    } else if (ground && (block.rampLength !== ground.rampLength || block.slopesFrom !== ground.slopesFrom)) {
-      report(
-        'siteGeneration',
-        entry.id,
-        `${path}.mix${field}`,
-        `"${surface}" must ease rises as the class surface "${ground.id}" does, so a mix keeps the ground walkable as it was`,
-      );
+    } else if (ground) {
+      const problem = mixWalkingProblem(block, ground);
+      if (problem) {
+        report('siteGeneration', entry.id, `${path}.mix${field}`, `"${surface}" ${problem}`);
+      }
     }
   }
 };
@@ -2951,16 +2973,34 @@ const checkCamoBlocks = (registry: Registry, report: Report): void => {
   }
 };
 
-// A self-colouring pattern reads exactly its named colours and amounts, and one set serves every block of the pattern.
+/**
+ * The shader reads a block's corner shading back against its colour, so a colour too dark to divide by would lose
+ * the shading, the pattern's palette, and a neighbour's colour at a border.
+ */
+const MIN_SHADED_COLOUR_SUM = 96;
+
+const colourSum = (color: string): number =>
+  [1, 3, 5].reduce((sum, at) => sum + Number.parseInt(color.slice(at, at + 2), 16), 0);
+
+const checkShadedColour = (block: BlockDef, report: Report): void => {
+  if (colourSum(block.color) < MIN_SHADED_COLOUR_SUM) {
+    report('blocks', block.id, '.color', 'is too dark for the shader to read corner shading back; lighten it');
+  }
+};
+
 const checkSoftEdges = (registry: Registry, report: Report): void => {
   const { of } = blendClasses(registry);
   registry.blocks.forEach((block, id) => {
     if (of[id]! > BLEND_CLASS_LIMIT) {
       report('blocks', block.id, '.softEdge', `at most ${BLEND_CLASS_LIMIT} looks may fray, and this is one more`);
     }
+    if (block.softEdge) {
+      checkShadedColour(block, report);
+    }
   });
 };
 
+// A self-colouring pattern reads exactly its named colours and amounts, and one set serves every block of the pattern.
 const checkPatternSettings = (registry: Registry, report: Report): void => {
   for (const [pattern, names] of Object.entries(PATTERN_SETTINGS)) {
     const blocks = registry.blocks.filter((block) => block.pattern === pattern);
@@ -2977,6 +3017,7 @@ const checkPatternSettings = (registry: Registry, report: Report): void => {
       ['patternValues', names.values],
     ] as const;
     for (const block of blocks) {
+      checkShadedColour(block, report);
       for (const [field, wanted] of fields) {
         const given = Object.keys(block[field] ?? {});
         if (given.length !== wanted.length || wanted.some((name) => !given.includes(name))) {
