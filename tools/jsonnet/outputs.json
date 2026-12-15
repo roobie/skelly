@@ -1101,22 +1101,6 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.rural-substation/starts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-obstructed-look/layouts.content.ts",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-obstructed-look/layouts.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-obstructed-look/pack/manifest.content.ts",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-obstructed-look/pack/manifest.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-obstructed-look/starts.content.ts",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-obstructed-look/starts.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-obstructed-look/templates.content.ts",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-obstructed-look/templates.json"
-    },
-    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-open-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-open-look/layouts.json"
     },

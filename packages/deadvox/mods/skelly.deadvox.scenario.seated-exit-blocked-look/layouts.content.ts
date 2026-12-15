@@ -12,7 +12,7 @@ export default {
       bounds: { x0: -30, z0: -30, x1: 30, z1: 30 },
       ground,
       terrain: [],
-      buildings: [{ template: 'seated_exit_blocked_look_wall', position: [-1.5, ground, 10.5], rotation: 0 }],
+      buildings: [{ template: 'seated_exit_blocked_look_wall', position: [-1.5, ground, 10], rotation: 0 }],
       tracks: [],
       woodlands: [],
       vehicles: [

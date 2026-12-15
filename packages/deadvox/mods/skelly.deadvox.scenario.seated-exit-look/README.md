@@ -36,7 +36,6 @@ why getting in, the door and the exit share a key is in
 
 Starts that stand you outside the driver's door of a 4x4 with one thing set up, for getting in and out:
 [door open, lane clear](/?start-mod=skelly.deadvox.scenario.seated-entry-open-look#{debug:true}),
-[door shut](/?start-mod=skelly.deadvox.scenario.seated-entry-shut-look#{debug:true}),
-[something solid in the opening](/?start-mod=skelly.deadvox.scenario.seated-entry-obstructed-look#{debug:true}) and
+[door shut](/?start-mod=skelly.deadvox.scenario.seated-entry-shut-look#{debug:true}) and
 [no room beside the door to get out onto](/?start-mod=skelly.deadvox.scenario.seated-exit-blocked-look#{debug:true}).
 Each is its own pack because a start mod supplies exactly one start row.
