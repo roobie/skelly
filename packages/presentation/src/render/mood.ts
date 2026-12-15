@@ -59,9 +59,17 @@ import { toneKeyOf } from './look.ts';
 import { createMoodOutputPass, setNightFlareUniforms } from './moodOutput.ts';
 import { type NightVisionFlare, NO_FLARE } from './nightVisionFlare.ts';
 import { OpticLensRenderer, opticLensPass, setOpticLensUniforms } from './opticLens.ts';
+import {
+  type OpticApertureUniforms,
+  type OpticReticleUniforms,
+  opticApertureUniforms,
+  opticReticleUniforms,
+  setOpticApertureUniforms,
+  setOpticReticleUniforms,
+} from './opticSight.ts';
 import { skyDomeUniforms } from './skyDome.ts';
 
-/** What the optic pass draws the lens with. */
+/** What the optic and output passes draw the lens and its reticle with. */
 export interface OpticPassReadout {
   /** Whether the lens shows the zoom image rather than the source frame. */
   readonly zoomActive: boolean;
@@ -70,6 +78,8 @@ export interface OpticPassReadout {
   readonly housingActive: boolean;
   readonly zoomLayerMask: number;
   readonly reticleCenter: readonly [number, number];
+  /** The marks the output pass draws; none without an optic sight picture. */
+  readonly reticleMarks: number;
 }
 
 /** What the output pass draws film grain with. */
@@ -110,6 +120,9 @@ export class Mood {
   private readonly drawPass = new DrawPass();
   private opticLens = new OpticLensRenderer();
   private opticPass: ShaderPass | undefined;
+  private opticAperture: OpticApertureUniforms | undefined;
+  private opticReticle: OpticReticleUniforms | undefined;
+  private readonly outputSize = new Vector2();
   private bloomPass: UnrealBloomPass | undefined;
   private outputPass: OutputPass | undefined;
 
@@ -178,13 +191,16 @@ export class Mood {
   /** Undefined before the post chain exists; for browser stages that check the lens image. */
   get opticReadout(): OpticPassReadout | undefined {
     const uniforms = this.opticPass?.uniforms;
+    const reticle = this.opticReticle;
     return (
-      uniforms && {
+      uniforms &&
+      reticle && {
         zoomActive: uniforms.uZoomActive!.value === 1,
         showsZoomImage: uniforms.uZoomTexture!.value === this.opticLens.texture,
         housingActive: this.opticLens.housingActive,
         zoomLayerMask: this.opticLens.zoomLayerMask,
-        reticleCenter: uniforms.uReticleCenter!.value.toArray(),
+        reticleCenter: reticle.uReticleCenter.value.toArray(),
+        reticleMarks: reticle.uReticleCount.value,
       }
     );
   }
@@ -414,7 +430,7 @@ export class Mood {
     try {
       if (opticFrame) {
         this.opticLens.prepare(this.renderer, this.scene, this.camera, opticFrame);
-        this.opticPass!.uniforms.uHousingActive!.value = this.opticLens.housingActive ? 1 : 0;
+        this.opticAperture!.uHousingActive.value = this.opticLens.housingActive ? 1 : 0;
       }
       composer.render(0);
     } finally {
@@ -429,15 +445,14 @@ export class Mood {
   private updateOpticPass(frame: OpticLensFrame | undefined): void {
     const opticPass = this.opticPass!;
     opticPass.enabled = frame !== undefined;
-    if (!frame) {
-      return;
+    if (frame) {
+      opticPass.uniforms.uZoomTexture!.value = this.opticLens.texture;
+      setOpticLensUniforms(opticPass, frame);
+      setOpticApertureUniforms(this.opticAperture!, frame, this.opticLens.housingTexture);
+      // The output pass draws the reticle into the canvas, whatever the scene's render scale.
+      this.renderer.getDrawingBufferSize(this.outputSize);
     }
-    const { uniforms } = opticPass;
-    uniforms.uZoomTexture!.value = this.opticLens.texture;
-    uniforms.uHousingTexture!.value = this.opticLens.housingTexture;
-    uniforms.uLensCenter!.value.set(...frame.center);
-    uniforms.uLensRadius!.value.set(...frame.radius);
-    setOpticLensUniforms(opticPass, frame);
+    setOpticReticleUniforms(this.opticReticle!, frame, this.outputSize);
   }
 
   /**
@@ -561,6 +576,8 @@ export class Mood {
     this.bloomPass = undefined;
     this.outputPass = undefined;
     this.opticPass = undefined;
+    this.opticAperture = undefined;
+    this.opticReticle = undefined;
   }
 
   /** Chooses the scene target's samples; only before the chain is built, since a target's samples are fixed at creation. */
@@ -586,7 +603,9 @@ export class Mood {
     const composer = new EffectComposer(this.renderer, target);
     composer.addPass(new RenderPass(this.scene, this.camera));
     composer.addPass(this.drawPass);
-    this.opticPass = opticLensPass(this.graphicsTuning.opticLens);
+    this.opticAperture = opticApertureUniforms(this.graphicsTuning.opticLens);
+    this.opticReticle = opticReticleUniforms(this.graphicsTuning.opticLens);
+    this.opticPass = opticLensPass(this.opticAperture);
     this.opticPass.enabled = false;
     composer.addPass(this.opticPass);
     // UnrealBloomPass runs its blur chain from half of this resolution down.
@@ -600,7 +619,7 @@ export class Mood {
     this.bloomPass.setSize = (width, height) =>
       resizeBloom(Math.max(1, width * this.bloomScaleValue), Math.max(1, height * this.bloomScaleValue));
     composer.addPass(this.bloomPass);
-    const output = createMoodOutputPass();
+    const output = createMoodOutputPass(this.opticAperture, this.opticReticle);
     // The `auto` tone mapping's weight (render/autoTone.ts); the same object every frame, so it needs no copying.
     output.uniforms.autoToneWeight = autoToneUniforms.autoToneWeight;
     composer.addPass(output);
