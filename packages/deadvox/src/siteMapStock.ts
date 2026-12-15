@@ -191,10 +191,29 @@ export const unavailableSections = (stock: SiteMapStock): ManifestSection[] => {
   return section === undefined ? [] : [section];
 };
 
-/** What an outfit puts on an actor and what it may carry in its hands and pockets. */
-const outfitLine = (registry: Registry, outfit: string, wearSlots: readonly string[]): string => {
+/** What one outfit puts on an actor and what it may carry in its hands and pockets. */
+interface OutfitPossibility {
+  outfit: string;
+  percent: number;
+  wears: string[];
+  carries: string[];
+}
+
+/** What one kind of actor standing at a building could carry and drop; none of it is promised stock. */
+export interface ActorPossibility {
+  type: string;
+  count: number;
+  mix: { name: string; outfits: OutfitPossibility[] } | null;
+  deathDrop: string | null;
+}
+
+const outfitPossibility = (
+  registry: Registry,
+  { outfit, weight }: { outfit: string; weight: number },
+  total: number,
+  wearSlots: readonly string[],
+): OutfitPossibility => {
   const { worn, carried } = registry.actorOutfits.get(outfit) ?? {};
-  const wears = wearableRecipes({ worn }, wearSlots).map(([, { item }]) => item);
   const carries =
     carried === undefined || carried.kind === 'empty'
       ? []
@@ -202,36 +221,24 @@ const outfitLine = (registry: Registry, outfit: string, wearSlots: readonly stri
           ...(carried.kind === 'fixed' ? carried.items.map(({ item }) => item) : []),
           ...(carried.table === undefined ? [] : [`table ${carried.table}`]),
         ];
-  return `  ${outfit} wears ${wears.join(', ') || 'nothing'}; carries ${carries.join(', ') || 'nothing'}`;
-};
-
-/** What one kind of actor standing at a building could carry or drop; none of it is promised stock. */
-const actorLines = (registry: Registry, type: string, mix: string | undefined, count: number): string[] => {
-  const lines = [`${type} ×${count}`];
-  if (mix !== undefined) {
-    const entries = registry.outfitMixes.get(mix)?.entries ?? [];
-    const total = entries.reduce((sum, { weight }) => sum + weight, 0);
-    lines.push(
-      `outfit mix ${mix}: ${entries.map(({ outfit, weight }) => `${outfit} ${Math.round((100 * weight) / total)}%`).join(', ')}`,
-    );
-    const wearSlots = registry.actors.get(type)?.wearSlots ?? [];
-    lines.push(...entries.map(({ outfit }) => outfitLine(registry, outfit, wearSlots)));
-  }
-  const death = registry.actors.get(type)?.loot;
-  lines.push(death === undefined ? 'death drop: none' : `death drop: table ${death}`);
-  return lines;
+  return {
+    outfit,
+    percent: Math.round((100 * weight) / total),
+    wears: wearableRecipes({ worn }, wearSlots).map(([, { item }]) => item),
+    carries,
+  };
 };
 
 /**
- * What the actors a building's markers stand up could carry and drop. Their gear is drawn at spawn from the run's seed
- * and the actor's runtime id, and a death drop from the simulation's own stream, so a site cannot say which items they
- * will hold: these are possibilities, apart from the stock.
+ * What the actors a building's markers stand up could carry and drop, identical spawns grouped. Their gear is drawn at
+ * spawn from the run's seed and the actor's runtime id, and a death drop from the simulation's own stream, so a site
+ * cannot say which items they will hold: these are possibilities, apart from the stock.
  */
-const actorSection = (
+export const actorPossibilities = (
   registry: Registry,
   spawns: readonly PlacedActorSpawn[],
   destination: Pick<Destination, 'index'>,
-): ManifestSection | undefined => {
+): ActorPossibility[] => {
   const groups = new Map<string, { type: string; mix: string | undefined; count: number }>();
   for (const { spawn, building } of spawns) {
     if (building !== destination.index) {
@@ -242,14 +249,47 @@ const actorSection = (
     group.count += 1;
     groups.set(key, group);
   }
-  if (groups.size === 0) {
-    return undefined;
-  }
-  return {
-    kind: 'actors',
-    heading: 'Actor loot, possible only',
-    lines: [...groups.values()].flatMap(({ type, mix, count }) => actorLines(registry, type, mix, count)),
-  };
+  return [...groups.values()].map(({ type, mix, count }) => {
+    const entries = mix === undefined ? [] : (registry.outfitMixes.get(mix)?.entries ?? []);
+    const total = entries.reduce((sum, { weight }) => sum + weight, 0);
+    const wearSlots = registry.actors.get(type)?.wearSlots ?? [];
+    return {
+      type,
+      count,
+      mix:
+        mix === undefined
+          ? null
+          : { name: mix, outfits: entries.map((entry) => outfitPossibility(registry, entry, total, wearSlots)) },
+      deathDrop: registry.actors.get(type)?.loot ?? null,
+    };
+  });
+};
+
+const listOrNothing = (items: readonly string[]) => items.join(', ') || 'nothing';
+
+const actorLines = ({ type, count, mix, deathDrop }: ActorPossibility): string[] => [
+  `${type} ×${count}`,
+  ...(mix === null
+    ? []
+    : [
+        `outfit mix ${mix.name}: ${mix.outfits.map(({ outfit, percent }) => `${outfit} ${percent}%`).join(', ')}`,
+        ...mix.outfits.map(
+          ({ outfit, wears, carries }) =>
+            `  ${outfit} wears ${listOrNothing(wears)}; carries ${listOrNothing(carries)}`,
+        ),
+      ]),
+  deathDrop === null ? 'death drop: none' : `death drop: table ${deathDrop}`,
+];
+
+const actorSection = (
+  registry: Registry,
+  spawns: readonly PlacedActorSpawn[],
+  destination: Pick<Destination, 'index'>,
+): ManifestSection | undefined => {
+  const possibilities = actorPossibilities(registry, spawns, destination);
+  return possibilities.length === 0
+    ? undefined
+    : { kind: 'actors', heading: 'Actor loot, possible only', lines: possibilities.flatMap(actorLines) };
 };
 
 /** Every section the pinned panel shows for a destination. */

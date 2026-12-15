@@ -121,12 +121,22 @@ model's life, and a seed, configuration or content change builds a new model and
 it. The selection stays out of the URL, as every pick does. See
 `src/siteMapStock.ts`, `projectedStock`.
 
+Reading loot in the narrow pinned panel is clumsy, so a pinned destination, or the whole
+site when none is pinned, opens as tables in a tab of its own, with a JSON download. One
+report object, built from the cached stock, feeds both, so the tables and the file cannot
+disagree. The tab is a snapshot written by the map: it opens before the report is built,
+because a whole site's first read can outlast the click's user activation, and it carries
+its own style and download so it works after the map has navigated away; reloading the tab blanks it, since a link would
+have to carry the selection. It
+labels an unpublished column's lines as diagnostics, as the panel does. See
+`src/siteMapReport.ts`, `buildReport`, and `src/siteMapReportView.ts`, `renderReport`.
+
 The stock look opens a small house that shows fixed and rolled stock, rolls that exceed a pocket, a
 surface item, a ground pile, a packaged item in its holder, an empty container, an authored corpse and an actor marker with an
 outfit mix and a death drop. Only automated checks cover an invalid furnishing, an unpublished
 column, a refused site and a city's plan index, since the game does not run on content that
 fails to furnish. Open the
-map with `start-mod=skelly.deadvox.scenario.map-stock-look` and pin the house. See
+map with `start-mod=skelly.deadvox.scenario.map-stock-look`, pin the house and open its loot report. See
 `mods/skelly.deadvox.scenario.map-stock-look/templates.content.ts`.
 
 ## Layers

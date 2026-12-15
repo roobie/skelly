@@ -2989,6 +2989,45 @@ try {
   );
   await notPlacedShown('crowdedlook', 'crowded');
   assert.equal(await mapPage.locator('#error').isVisible(), false, 'a crowded site is built, so no error shows');
+  // The loot report opens in a tab of its own and holds a snapshot: its JSON download still works once the map that
+  // opened it has navigated away, and agrees with what its tables show.
+  const reportOpener = await page.context().newPage();
+  const stockLookUrl = new URL('/map.html', stageOrigin);
+  stockLookUrl.searchParams.set('start-mod', 'skelly.deadvox.scenario.map-stock-look');
+  await reportOpener.goto(stockLookUrl.href, { waitUntil: 'domcontentloaded' });
+  await waitFor(
+    () =>
+      reportOpener.evaluate(
+        () =>
+          Number(document.documentElement.dataset.destinations ?? 0) > 0 &&
+          document.documentElement.dataset.ready === 'true',
+      ),
+    'the stock look lists its destinations',
+  );
+  await reportOpener.locator('#destinations .destination').first().click();
+  const reportOpened = reportOpener.waitForEvent('popup');
+  await reportOpener.click('#open-report');
+  const reportTab = await reportOpened;
+  const stockedRow = reportTab.locator('table[data-table="points"] tr[data-outcome="stocked"]').first();
+  await stockedRow.waitFor();
+  const shownItem = await stockedRow.locator('[data-field="item"]').textContent();
+  const shownCount = Number(await stockedRow.locator('[data-field="count"]').textContent());
+  assert.ok(shownItem && shownCount > 0, 'the report lists a stocked item with its count');
+  await reportOpener.goto('about:blank');
+  const downloading = reportTab.waitForEvent('download');
+  await reportTab.click('a.download');
+  const downloaded = JSON.parse(readFileSync(/** @type {string} */ (await (await downloading).path()), 'utf8'));
+  assert.ok(
+    downloaded.buildings.some(
+      (/** @type {{ stock: { points: { stocked: { item: string; count: number }[] }[] } }} */ building) =>
+        building.stock.points.some((reported) =>
+          reported.stocked.some(({ item, count }) => item === shownItem && count === shownCount),
+        ),
+    ),
+    `the downloaded JSON holds the stocked line the report's table shows, ${shownItem} x${shownCount}`,
+  );
+  await reportTab.close();
+  await reportOpener.close();
   // A seed sweep composes each seed in a worker and lists the seeds that missed; the crowded look crowds on every
   // seed, so the sweep lists a crowded seed, and following it opens that seed's map with the summary kept.
   await mapPage.fill('#sweep-from', '1');
@@ -3029,7 +3068,7 @@ try {
   await mapPage.close();
 
   process.stdout.write(
-    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin and layer switch, review map refused and crowded asks, review map seed sweep and outlier link.\n',
+    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin and layer switch, review map refused and crowded asks, review map seed sweep and outlier link, review map loot report tab and JSON download.\n',
   );
 } catch (error) {
   if (viteDiagnostics.state !== 'listening') {
