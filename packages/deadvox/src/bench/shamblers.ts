@@ -56,11 +56,20 @@ export interface ShamblerBenchRun {
   post: boolean;
 }
 
+/** Why the shambler bench refuses a link it cannot read; the render scale is a world bench setting only. */
+export const shamblerRefusalText = (hash: HashState): string =>
+  hash.renderScale === undefined
+    ? 'Invalid shambler benchmark parameters. Use the hash shamblers as unique positive integers up to 500 and the hash seed as a signed 32-bit integer.'
+    : 'The shambler benchmark does not take renderScale; use the world benchmark to compare render scales.';
+
 /**
  * The shambler bench's run: its counts, run index and seed from the hash. Its world and time of day are the run's
  * start (`run.ts`, `benchStartConfig`).
  */
 export const shamblerRunFromUrl = (hash: HashState): ShamblerBenchRun | undefined => {
+  if (hash.renderScale !== undefined) {
+    return undefined;
+  }
   const counts = parseShamblerCounts(hash.shamblers ?? DEFAULT_SHAMBLER_COUNTS);
   const index = hash.i ?? 0;
   const seed = parseShamblerSeed(String(hash.seed ?? 1));

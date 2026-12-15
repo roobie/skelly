@@ -8,6 +8,7 @@ import {
   DEFAULT_PLAN,
   DEFAULT_SHAMBLER_COUNTS,
   parsePlan,
+  parseRenderScales,
   parseShamblerCounts,
   parseShamblerSeed,
   type RunResult,
@@ -18,6 +19,7 @@ import {
   markdownReport,
   markdownTable,
   RAMP_COST_HEADERS,
+  RENDER_COLUMN_NOTE,
   rampCostRows,
   rampCosts,
   resultRow,
@@ -25,8 +27,8 @@ import {
   shamblerResultRow,
   shamblerSummary,
 } from '../src/bench/report.ts';
-import { benchRunFromUrl, loadNextRun } from '../src/bench/run.ts';
-import { shamblerRunFromUrl } from '../src/bench/shamblers.ts';
+import { benchRefusal, benchRunFromUrl, loadNextRun } from '../src/bench/run.ts';
+import { shamblerRefusalText, shamblerRunFromUrl } from '../src/bench/shamblers.ts';
 import { frameStats } from '../src/bench/stats.ts';
 import { readPageUrl } from '../src/pageUrl.ts';
 
@@ -169,6 +171,56 @@ describe('bench plan', () => {
     ]);
     expect(worldRun('?bench=1').plan.every((config) => config.ramps === undefined)).toBe(true);
   });
+
+  it('runs each plan entry at each render scale back to back, and leaves the content scale without the key', () => {
+    const run = worldRun('?bench=1#{post:true,plan:[1,64,0.5,96],renderScale:[1,0.5]}');
+    expect(run.plan).toEqual([
+      { blockSize: 1, radiusM: 64, renderScale: 1 },
+      { blockSize: 1, radiusM: 64, renderScale: 0.5 },
+      { blockSize: 0.5, radiusM: 96, renderScale: 1 },
+      { blockSize: 0.5, radiusM: 96, renderScale: 0.5 },
+    ]);
+    expect(worldRun('?bench=1#{post:true}').plan.every((config) => config.renderScale === undefined)).toBe(true);
+  });
+
+  it('parses render scales as unique values', () => {
+    expect(parseRenderScales([1, 0.5])).toEqual([1, 0.5]);
+    expect(parseRenderScales([])).toBeUndefined();
+    expect(parseRenderScales([0.5, 0.5])).toBeUndefined();
+  });
+
+  describe('refusal', () => {
+    const bounds = { min: 0.5, max: 1 };
+    const refusal = (address: string) => benchRefusal(worldRun(address), bounds);
+
+    it('accepts scales inside the content bounds with post, and none at all', () => {
+      expect(refusal('?bench=1#{post:true,renderScale:[1,0.5]}')).toBeUndefined();
+      expect(refusal('?bench=1')).toBeUndefined();
+    });
+
+    it('refuses a scale without post, naming the post chain', () => {
+      expect(refusal('?bench=1#{renderScale:[1]}')).toContain('renderScale needs post');
+    });
+
+    it('refuses a later out-of-range scale at the first run, by value, never clamped', () => {
+      expect(refusal('?bench=1#{post:true,renderScale:[1,0.75,0.25]}')).toBe(
+        "renderScale 0.25 is outside the content's range 0.5 to 1.",
+      );
+      expect(refusal('?bench=1#{post:true,renderScale:[1.5]}')).toContain('renderScale 1.5 is outside');
+    });
+
+    it('refuses an empty or repeating list', () => {
+      expect(refusal('?bench=1#{post:true,renderScale:[]}')).toContain('each scale once');
+      expect(refusal('?bench=1#{post:true,renderScale:[1,1]}')).toContain('each scale once');
+    });
+
+    it('refuses the key in the shambler bench with a message about the scale, not the counts', () => {
+      const { hash } = benchPage('?bench=shamblers#{renderScale:[1]}');
+      expect(shamblerRunFromUrl(hash)).toBeUndefined();
+      expect(shamblerRefusalText(hash)).toContain('does not take renderScale');
+      expect(shamblerRefusalText({ shamblers: [0] })).toContain('Invalid shambler benchmark parameters');
+    });
+  });
 });
 
 const ROW_START = /^\| 0\.5 m \| 96 m \|/;
@@ -180,6 +232,14 @@ describe('bench report', () => {
     blockSize: 0.5,
     radiusM: 96,
     radiusChunks: 6,
+    renderScale: 0.75,
+    resolution: {
+      buffer: { width: 1600, height: 900 },
+      rendererRatio: 2,
+      devicePixelRatio: 3,
+      target: { width: 1200, height: 675 },
+      changed: false,
+    },
     ramps: false,
     load: { realSeconds: 4.2, timedOut: false },
     terrainTriangles: 400_000,
@@ -204,11 +264,30 @@ describe('bench report', () => {
   it('formats a row per run with one cell per header', () => {
     const row = resultRow(result);
     expect(row).toHaveLength(HEADERS.length);
-    expect(row[4]).toBe('2.5 / 6.3 / 1.0');
-    expect(row[8]).toBe('300 / 123');
-    expect(row[10]).toBe('17.0 / 10% / 3');
-    expect(row[11]).toBe('6.0 / 7.5 / 9.0');
-    expect(row[12]).toBe('3.0 / 4.5');
+    expect(row[7]).toBe('2.5 / 6.3 / 1.0');
+    expect(row[11]).toBe('300 / 123');
+    expect(row[13]).toBe('17.0 / 10% / 3');
+    expect(row[14]).toBe('6.0 / 7.5 / 9.0');
+    expect(row[15]).toBe('3.0 / 4.5');
+  });
+
+  it('shows the scale, the scene target and the buffer a run drew at, and marks a resize during timing', () => {
+    const [scale, target, buffer] = resultRow(result).slice(2, 5);
+    expect([scale, target, buffer]).toEqual(['0.75', '1200×675', '1600×900 / 2 / 3']);
+    const { renderScale: _scale, ...unscaled } = result;
+    const { target: _target, ...bufferOnly } = result.resolution;
+    const plain: RunResult = { ...unscaled, resolution: bufferOnly };
+    expect(resultRow(plain).slice(2, 4)).toEqual(['–', '–']);
+    const resized: RunResult = { ...result, resolution: { ...result.resolution, changed: true } };
+    expect(resultRow(resized)[4]).toContain('resized');
+  });
+
+  it('says in the pasted report that the render column is not isolated GPU time', () => {
+    const report = markdownReport({ startedAt: 'now', quick: false, site: 'testHouse', time: '12:00', runs: [result] });
+    expect(report).toContain(RENDER_COLUMN_NOTE);
+    for (const part of ['submission', 'output pass', 'readback', 'not isolated GPU time']) {
+      expect(RENDER_COLUMN_NOTE).toContain(part);
+    }
   });
 
   it('formats one report cell per shambler header and a pasteable summary', () => {
@@ -316,6 +395,17 @@ describe('bench report', () => {
     expect(rampCosts([result])).toEqual([]);
     expect(rampCosts([on])).toEqual([]);
     expect(rampCosts([wider, on, result])).toEqual([{ off: result, on }]);
+  });
+
+  it('pairs slopes off and on at the same render scale when the scales interleave', () => {
+    const off = (renderScale: number): RunResult => ({ ...result, renderScale });
+    const on = (renderScale: number): RunResult => ({ ...off(renderScale), ramps: true });
+    const runs = [off(1), off(0.5), on(1), on(0.5)];
+    expect(rampCosts(runs)).toEqual([
+      { off: off(1), on: on(1) },
+      { off: off(0.5), on: on(0.5) },
+    ]);
+    expect(rampCosts([off(1), on(0.5)])).toEqual([]);
   });
 
   it('shows what slopes cost as a share for counts and times and in points for the share of slow frames', () => {

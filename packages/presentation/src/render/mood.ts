@@ -305,6 +305,12 @@ export class Mood {
     return this.renderScaleValue;
   }
 
+  /** Pixels of the scene target the chain draws into, as allocated; undefined until the first post draw builds it. */
+  get sceneTargetSize(): { readonly width: number; readonly height: number } | undefined {
+    const target = this.composer?.readBuffer;
+    return target && { width: target.width, height: target.height };
+  }
+
   setRenderScale(value: number, explicit = true): void {
     assertGraphicsValue(this.graphicsTuning, 'renderScale', value);
     this.adaptiveScale.setChoice(value, explicit);
