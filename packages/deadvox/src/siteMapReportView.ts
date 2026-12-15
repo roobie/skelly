@@ -1,7 +1,7 @@
 // Draws a stock report into a document of its own, with the tables and a download of the same object as JSON. Nothing
 // here reads the map's page or its styles, so the document stands apart from the page that opened it.
 
-import type { ReportBuilding, ReportLine, ReportPoint, StockReport } from './siteMapReport.ts';
+import type { ReportBuilding, ReportLine, ReportPoint, ReportStock, StockReport } from './siteMapReport.ts';
 import type { ActorPossibility } from './siteMapStock.ts';
 
 const STYLE = `
@@ -13,8 +13,8 @@ const STYLE = `
   th, td { padding: 2px 10px 2px 0; text-align: left; vertical-align: top; border-bottom: 1px solid #d4d8ce; }
   td.number { text-align: right; }
   tr[data-outcome="rejected"] { color: #76613b; }
-  tr[data-outcome="error"], p.error { color: #8b1720; }
-  tr[data-outcome="diagnostic"] { color: #59665d; font-style: italic; }
+  tr[data-outcome="failed"], tr[data-outcome="error"], p.error { color: #8b1720; }
+  tr[data-outcome^="diagnostic"] { color: #59665d; font-style: italic; }
   a.download { display: inline-block; margin: 8px 0; padding: 6px 9px; color: #29352e; background: #e4e7de; border: 1px solid #87948b; border-radius: 3px; text-decoration: none; }
 `;
 
@@ -63,8 +63,12 @@ const row = (doc: Document, outcome: string, cells: Record<string, string | numb
     ),
   );
 
+/** A row whose first cell says its outcome, so the table reads without its colours. */
+const outcomeRow = (doc: Document, outcome: string, cells: Record<string, string | number>) =>
+  row(doc, outcome, { outcome, ...cells });
+
 const lineRow = (doc: Document, outcome: string, place: Record<string, string>, line: ReportLine) =>
-  row(doc, outcome, {
+  outcomeRow(doc, outcome, {
     ...place,
     item: line.item,
     count: line.count,
@@ -72,33 +76,27 @@ const lineRow = (doc: Document, outcome: string, place: Record<string, string>, 
     holder: line.holder ?? '',
   });
 
+const noLine = { count: '', provenance: '', holder: '' };
+
 const pointRows = (doc: Document, point: ReportPoint): HTMLTableRowElement[] => {
   const place = { channel: point.channel, piece: point.piece ?? 'pile', position: point.position.join(', ') };
   // An unpublished column's lines show how far furnishing got and are never stock.
-  const stockedOutcome = point.published ? 'stocked' : 'diagnostic';
+  const diagnostic = (outcome: string) => (point.published ? outcome : `diagnostic ${outcome}`);
   const rows = [
-    ...point.stocked.map((line) => lineRow(doc, stockedOutcome, place, line)),
-    ...point.rejected.map((line) => lineRow(doc, point.published ? 'rejected' : 'diagnostic', place, line)),
-    ...point.failed.map((line) => lineRow(doc, 'error', place, line)),
+    ...point.stocked.map((line) => lineRow(doc, diagnostic('stocked'), place, line)),
+    ...point.rejected.map((line) => lineRow(doc, diagnostic('rejected'), place, line)),
+    ...point.failed.map((line) => lineRow(doc, 'failed', place, line)),
   ];
   if (point.error !== null) {
-    rows.push(row(doc, 'error', { ...place, item: point.error, count: '', provenance: '', holder: '' }));
+    rows.push(outcomeRow(doc, 'error', { ...place, item: point.error, ...noLine }));
   }
-  return rows.length === 0
-    ? [row(doc, 'empty', { ...place, item: 'empty', count: '', provenance: '', holder: '' })]
-    : rows;
+  return rows.length === 0 ? [outcomeRow(doc, 'empty', { ...place, item: '', ...noLine })] : rows;
 };
 
-const totalRows = (doc: Document, totals: ReportBuilding['stock'] & object) =>
+const totalRows = (doc: Document, { totals }: ReportStock) =>
   (['stocked', 'rejected', 'failed'] as const).flatMap((outcome) =>
-    totals.totals[outcome].map(({ type, fixed, rolled }) =>
-      row(doc, outcome === 'failed' ? 'error' : outcome, {
-        outcome,
-        item: type,
-        units: fixed + rolled,
-        fixed,
-        rolled,
-      }),
+    totals[outcome].map(({ type, fixed, rolled }) =>
+      outcomeRow(doc, outcome, { item: type, units: fixed + rolled, fixed, rolled }),
     ),
   );
 
@@ -134,7 +132,7 @@ const buildingSection = (doc: Document, building: ReportBuilding): HTMLElement =
       table(
         doc,
         'points',
-        ['Channel', 'Piece', 'Block', 'Item', 'Count', 'Provenance', 'Holder'],
+        ['Outcome', 'Channel', 'Piece', 'Block', 'Item', 'Count', 'Provenance', 'Holder'],
         stock.points.flatMap((point) => pointRows(doc, point)),
       ),
     );
@@ -171,10 +169,10 @@ const downloadLink = (doc: Document, report: StockReport): HTMLAnchorElement => 
 
 /** Replaces the document's page with the report. */
 export const renderReport = (doc: Document, report: StockReport): void => {
-  doc.title = `Loot report · ${report.site} · seed ${report.seed}`;
-  doc.head.replaceChildren(element(doc, 'style', {}, STYLE));
+  const title = `Loot report · ${report.site} · seed ${report.seed}`;
+  doc.head.replaceChildren(element(doc, 'title', {}, title), element(doc, 'style', {}, STYLE));
   doc.body.replaceChildren(
-    element(doc, 'h1', {}, doc.title),
+    element(doc, 'h1', {}, title),
     downloadLink(doc, report),
     ...(report.unavailable === null
       ? []

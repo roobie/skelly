@@ -1,4 +1,4 @@
-import type { PointStock, Vec3 } from '@skelly/engine/world';
+import type { PointStock, StockLine, Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { productModIntake } from '../src/product/mods.ts';
 import { type Destination, destinations } from '../src/siteMapInspect.ts';
@@ -26,6 +26,13 @@ const availableStock = (model: ReturnType<typeof smallModel>) => {
   }
   return model.stock;
 };
+
+const lineOf = ({ rolled, provenance }: StockLine) => ({
+  item: rolled.type,
+  count: rolled.count,
+  provenance,
+  holder: rolled.holder ?? null,
+});
 
 /** A destination that stands for a building index, so a report that mistook a list offset for it would show. */
 const destinationAt = (index: number): Destination =>
@@ -57,12 +64,21 @@ describe('site map report', () => {
     for (const building of report.buildings) {
       const cached = stock.of(building.index);
       expect(building.stock!.totals).toEqual(cached.totals);
-      expect(building.stock!.points.map(({ channel, position, published }) => [channel, position, published])).toEqual(
-        cached.points.map(({ source, published }) => [source.channel, [...source.position], published]),
+      expect(building.stock!.points).toEqual(
+        cached.points.map(({ source, piece, published, stocked, rejected, failed, error }) => ({
+          channel: source.channel,
+          piece: piece ?? null,
+          position: [...source.position],
+          published,
+          stocked: stocked.map(lineOf),
+          rejected: rejected.map(lineOf),
+          failed: failed.map(lineOf),
+          error: error ?? null,
+        })),
       );
     }
-    const stocked = report.buildings.flatMap(({ stock: built }) => built!.points.flatMap((p) => p.stocked));
-    expect(stocked.length).toBeGreaterThan(0);
+    const reportedLines = report.buildings.flatMap(({ stock: built }) => built!.points.flatMap((p) => p.stocked));
+    expect(reportedLines.length).toBeGreaterThan(0);
   });
 
   it('tells buildings apart by index when the list offset differs', () => {
@@ -86,7 +102,10 @@ describe('site map report', () => {
 
   it('survives a JSON round trip unchanged, with nothing left undefined', () => {
     const model = smallModel();
-    const report = buildReport(model, destinations(model), world);
+    const shown = destinations(model);
+    const report = buildReport(model, shown, world);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(report.buildings.map(({ index }) => index)).toEqual(shown.map(({ index }) => index));
     expect(JSON.parse(JSON.stringify(report))).toStrictEqual(report);
   });
 
@@ -119,26 +138,30 @@ describe('site map report', () => {
         kind: 'available' as const,
         of: (index: number) =>
           index === 0
-            ? { points: [pointOf(0)], totals: { stocked: [], rejected: [], failed: [] }, error: undefined }
+            ? {
+                points: [pointOf(0, { error: 'cannot place' })],
+                totals: { stocked: [], rejected: [], failed: [] },
+                error: undefined,
+              }
             : { points: [], totals: { stocked: [], rejected: [], failed: [] }, error: 'cannot roll' },
       },
     };
     const [empty, broken] = buildReport(model, [destinationAt(0), destinationAt(1)], world).buildings;
     expect(empty!.stock!.points).toHaveLength(1);
     expect(empty!.stock!.points[0]!.stocked).toEqual([]);
+    expect(empty!.stock!.points[0]!.error).toBe('cannot place');
     expect(broken!.stock!.error).toBe('cannot roll');
   });
 
   it('gives an unavailable site its reason and no stock, apart from a building that holds nothing', () => {
     const model = smallModel();
-    const report = buildReport(
-      { ...model, stock: unavailableStock('closed for the test') },
-      destinations(model),
-      world,
-    );
+    const shown = destinations(model);
+    expect(shown.length).toBeGreaterThan(0);
+    const report = buildReport({ ...model, stock: unavailableStock('closed for the test') }, shown, world);
     expect(report.unavailable).toBe('closed for the test');
+    expect(report.buildings.map(({ index }) => index)).toEqual(shown.map(({ index }) => index));
     expect(report.buildings.every(({ stock }) => stock === null)).toBe(true);
-    expect(buildReport(model, destinations(model), world).unavailable).toBeNull();
+    expect(buildReport(model, shown, world).unavailable).toBeNull();
   });
 
   it('reports the same possible actor loot the pinned panel groups', () => {

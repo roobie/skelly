@@ -9,6 +9,7 @@ read_if:
   - you change how the map draws a compound's outline, perimeter or gates
   - you change the map's destination list, hover card or what the card says about loot and occupants
   - you change what a pinned destination says it holds, or the stock the map projects
+  - you change the loot report the map opens in a tab, or its JSON download
   - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
   - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
   - you change the seed sweep, its summary, its outlier rules or how it runs off the main thread
@@ -124,11 +125,11 @@ it. The selection stays out of the URL, as every pick does. See
 Reading loot in the narrow pinned panel is clumsy, so a pinned destination, or the whole
 site when none is pinned, opens as tables in a tab of its own, with a JSON download. One
 report object, built from the cached stock, feeds both, so the tables and the file cannot
-disagree. The tab is a snapshot written by the map: it opens before the report is built,
-because a whole site's first read can outlast the click's user activation, and it carries
-its own style and download so it works after the map has navigated away; reloading the tab blanks it, since a link would
-have to carry the selection. It
-labels an unpublished column's lines as diagnostics, as the panel does. See
+disagree. The tab is a snapshot the map writes, so it survives the map navigating away and
+a reload blanks it: a link to it would have to carry the selection. It opens before the
+report is built, because a whole site's first read can outlast the click's user
+activation. Every row names its outcome in words, and an unpublished column's lines are
+named diagnostics, as in the panel. See
 `src/siteMapReport.ts`, `buildReport`, and `src/siteMapReportView.ts`, `renderReport`.
 
 The stock look opens a small house that shows fixed and rolled stock, rolls that exceed a pocket, a

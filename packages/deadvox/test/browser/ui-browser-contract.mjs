@@ -3008,23 +3008,58 @@ try {
   const reportOpened = reportOpener.waitForEvent('popup');
   await reportOpener.click('#open-report');
   const reportTab = await reportOpened;
-  const stockedRow = reportTab.locator('table[data-table="points"] tr[data-outcome="stocked"]').first();
-  await stockedRow.waitFor();
-  const shownItem = await stockedRow.locator('[data-field="item"]').textContent();
-  const shownCount = Number(await stockedRow.locator('[data-field="count"]').textContent());
-  assert.ok(shownItem && shownCount > 0, 'the report lists a stocked item with its count');
+  const pointRows = reportTab.locator('table[data-table="points"] tbody tr');
+  await pointRows.first().waitFor();
+  /** @param {string} outcome */
+  const visibleRows = (outcome) =>
+    pointRows.filter({ has: reportTab.locator(`td[data-field="outcome"]:text-is("${outcome}")`) });
+  /** @type {Record<string, { item: string | null; count: number }>} */
+  const tableLines = {};
+  for (const outcome of ['stocked', 'rejected']) {
+    const visible = visibleRows(outcome).first();
+    tableLines[outcome] = {
+      item: await visible.locator('[data-field="item"]').textContent(),
+      count: Number(await visible.locator('[data-field="count"]').textContent()),
+    };
+    assert.ok(
+      tableLines[outcome].item && tableLines[outcome].count > 0,
+      `the report lists a ${outcome} item with its count`,
+    );
+  }
+  const emptyShown = await visibleRows('empty').count();
+  const reportTitle = await reportTab.title();
+  const reportHeading = await reportTab.locator('h1').textContent();
   await reportOpener.goto('about:blank');
   const downloading = reportTab.waitForEvent('download');
   await reportTab.click('a.download');
   const downloaded = JSON.parse(readFileSync(/** @type {string} */ (await (await downloading).path()), 'utf8'));
+  /** @typedef {{ item: string; count: number }} ReportedLine */
+  /** @typedef {{ stocked: ReportedLine[]; rejected: ReportedLine[]; failed: ReportedLine[]; error: string | null }} ReportedPoint */
+  /** @type {ReportedPoint[]} */
+  const points = downloaded.buildings.flatMap(
+    (/** @type {{ stock: { points: ReportedPoint[] } }} */ building) => building.stock.points,
+  );
+  for (const outcome of /** @type {const} */ (['stocked', 'rejected'])) {
+    const { item, count } = tableLines[outcome];
+    assert.ok(
+      points.some((point) => point[outcome].some((line) => line.item === item && line.count === count)),
+      `the downloaded JSON holds the ${outcome} line the report's table shows, ${item} x${count}`,
+    );
+  }
+  assert.equal(
+    emptyShown,
+    points.filter(
+      ({ stocked, rejected, failed, error }) =>
+        stocked.length + rejected.length + failed.length === 0 && error === null,
+    ).length,
+    'the report shows an empty row for each empty point of the JSON',
+  );
+  assert.ok(emptyShown > 0, 'the stock look has an empty point to show');
   assert.ok(
-    downloaded.buildings.some(
-      (/** @type {{ stock: { points: { stocked: { item: string; count: number }[] }[] } }} */ building) =>
-        building.stock.points.some((reported) =>
-          reported.stocked.some(({ item, count }) => item === shownItem && count === shownCount),
-        ),
-    ),
-    `the downloaded JSON holds the stocked line the report's table shows, ${shownItem} x${shownCount}`,
+    reportTitle.includes(downloaded.site) &&
+      reportTitle.includes(String(downloaded.seed)) &&
+      reportHeading === reportTitle,
+    `the report's title and heading name its site and seed: ${reportTitle} / ${reportHeading}`,
   );
   await reportTab.close();
   await reportOpener.close();
