@@ -1,7 +1,14 @@
 // Draws a stock report into a document of its own, with the tables and a download of the same object as JSON. Nothing
 // here reads the map's page or its styles, so the document stands apart from the page that opened it.
 
-import type { ReportBuilding, ReportLine, ReportPoint, ReportStock, StockReport } from './siteMapReport.ts';
+import {
+  type ReportBuilding,
+  type ReportLine,
+  type ReportPoint,
+  type ReportStock,
+  rowOutcome,
+  type StockReport,
+} from './siteMapReport.ts';
 import type { ActorPossibility } from './siteMapStock.ts';
 
 const STYLE = `
@@ -80,17 +87,15 @@ const noLine = { count: '', provenance: '', holder: '' };
 
 const pointRows = (doc: Document, point: ReportPoint): HTMLTableRowElement[] => {
   const place = { channel: point.channel, piece: point.piece ?? 'pile', position: point.position.join(', ') };
-  // An unpublished column's lines show how far furnishing got and are never stock.
-  const diagnostic = (outcome: string) => (point.published ? outcome : `diagnostic ${outcome}`);
   const rows = [
-    ...point.stocked.map((line) => lineRow(doc, diagnostic('stocked'), place, line)),
-    ...point.rejected.map((line) => lineRow(doc, diagnostic('rejected'), place, line)),
-    ...point.failed.map((line) => lineRow(doc, 'failed', place, line)),
+    ...point.stocked.map((line) => lineRow(doc, rowOutcome(point, 'stocked'), place, line)),
+    ...point.rejected.map((line) => lineRow(doc, rowOutcome(point, 'rejected'), place, line)),
+    ...point.failed.map((line) => lineRow(doc, rowOutcome(point, 'failed'), place, line)),
   ];
   if (point.error !== null) {
-    rows.push(outcomeRow(doc, 'error', { ...place, item: point.error, ...noLine }));
+    rows.push(outcomeRow(doc, rowOutcome(point, 'error'), { ...place, item: point.error, ...noLine }));
   }
-  return rows.length === 0 ? [outcomeRow(doc, 'empty', { ...place, item: '', ...noLine })] : rows;
+  return rows.length === 0 ? [outcomeRow(doc, rowOutcome(point, 'empty'), { ...place, item: '', ...noLine })] : rows;
 };
 
 const totalRows = (doc: Document, { totals }: ReportStock) =>

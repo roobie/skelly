@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { productModIntake } from '../src/product/mods.ts';
 import { type Destination, destinations } from '../src/siteMapInspect.ts';
 import { siteMapContent, siteMapModel } from '../src/siteMapModel.ts';
-import { buildReport } from '../src/siteMapReport.ts';
+import { buildReport, rowOutcome } from '../src/siteMapReport.ts';
 import { actorPossibilities, projectedStock, unavailableStock } from '../src/siteMapStock.ts';
 import { readSiteMapUrl } from '../src/siteMapUrl.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
@@ -151,6 +151,14 @@ describe('site map report', () => {
     expect(empty!.stock!.points[0]!.stocked).toEqual([]);
     expect(empty!.stock!.points[0]!.error).toBe('cannot place');
     expect(broken!.stock!.error).toBe('cannot roll');
+  });
+
+  it('names every row of an unpublished point a diagnostic, and a published point plainly', () => {
+    const kinds = ['stocked', 'rejected', 'failed', 'error', 'empty'] as const;
+    for (const kind of kinds) {
+      expect(rowOutcome({ published: true }, kind)).toBe(kind);
+      expect(rowOutcome({ published: false }, kind)).toBe(`diagnostic ${kind}`);
+    }
   });
 
   it('gives an unavailable site its reason and no stock, apart from a building that holds nothing', () => {

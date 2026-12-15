@@ -117,7 +117,8 @@ index: its drawn buildings leave out the underground placements, so a drawn inde
 a plan index, and `src/siteMapModel.ts`, `shownPlacements` maps one to the other.
 
 Computing it furnishes a column, which a large site cannot afford for every footprint,
-so it runs on pin only and not on hover, redraw or sweep. The result is kept for the
+so it runs on demand, when a destination is pinned or a report is opened, and never on
+hover, redraw or sweep. The result is kept for the
 model's life, and a seed, configuration or content change builds a new model and drops
 it. The selection stays out of the URL, as every pick does. See
 `src/siteMapStock.ts`, `projectedStock`.

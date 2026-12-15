@@ -52,6 +52,15 @@ export interface StockReport {
   buildings: ReportBuilding[];
 }
 
+/**
+ * What a point's row of one kind is called in the tables. An unpublished column's lines, errors and emptiness show how
+ * far furnishing got and are never stock, so each is a diagnostic.
+ */
+export const rowOutcome = (
+  { published }: Pick<ReportPoint, 'published'>,
+  kind: 'stocked' | 'rejected' | 'failed' | 'error' | 'empty',
+): string => (published ? kind : `diagnostic ${kind}`);
+
 const reportLine = ({ rolled, provenance }: StockLine): ReportLine => ({
   item: rolled.type,
   count: rolled.count,
