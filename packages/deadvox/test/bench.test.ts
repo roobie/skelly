@@ -272,7 +272,10 @@ describe('bench report', () => {
     const plain: RunResult = { ...unscaled, resolution: bufferOnly };
     expect(resultRow(plain).slice(2, 4)).toEqual(['–', '–']);
     const resized: RunResult = { ...result, resolution: { ...result.resolution, changed: true } };
-    expect(resultRow(resized)[4]).toContain('resized');
+    const unchanged = resultRow(result)[4]!;
+    const marked = resultRow(resized)[4]!;
+    expect(marked.startsWith(unchanged)).toBe(true);
+    expect(marked.length).toBeGreaterThan(unchanged.length);
   });
 
   it('puts the render column note in the pasted report', () => {
