@@ -144,6 +144,7 @@ it('validates graphics ranges, defaults and allowed toggle choices before admitt
     { ...tuning, bloomScale: { ...tuning.bloomScale, min: 0 } },
     { ...tuning, bloomScale: { ...tuning.bloomScale, step: 0.3 } },
     { ...tuning, bloomScale: { ...tuning.bloomScale, step: 0 } },
+    { ...tuning, renderScale: { ...tuning.renderScale, step: 0.3 } },
     {
       ...tuning,
       renderScale: {
