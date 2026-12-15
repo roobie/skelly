@@ -98,6 +98,8 @@ export class World {
   version = 0;
   /** Columns with any cell changed by play, ever; they are saved whole and never regenerate. */
   private readonly touched = new Set<string>();
+  /** Derived: the column asked about last, since cell queries walk one column for many reads. Dropped at each `touched` write. */
+  private lastTouched: { cx: number; cz: number; touched: boolean } | undefined;
   /** Saved form of touched columns unchanged since it was built, so a save re-encodes only changed columns. */
   private readonly encoded = new Map<string, Readonly<SavedColumn>>();
   private readonly watchers = new Set<(cx: number, cy: number, cz: number, cell?: Readonly<Vec3>) => void>();
@@ -155,12 +157,23 @@ export class World {
     if (!this.columnChunks.has(columnKey(cx, cz))) {
       throw new Error(`Cannot touch absent column ${cx},${cz}`);
     }
-    this.touched.add(columnKey(cx, cz));
+    this.touch(columnKey(cx, cz));
     this.version += 1;
   }
 
   isTouched(cx: number, cz: number): boolean {
-    return this.touched.has(columnKey(cx, cz));
+    const last = this.lastTouched;
+    if (last && last.cx === cx && last.cz === cz) {
+      return last.touched;
+    }
+    const touched = this.touched.has(columnKey(cx, cz));
+    this.lastTouched = { cx, cz, touched };
+    return touched;
+  }
+
+  private touch(column: string): void {
+    this.touched.add(column);
+    this.lastTouched = undefined;
   }
 
   /** Every resident chunk of each touched column, with stable content ids; the live world is untouched. */
@@ -196,7 +209,7 @@ export class World {
       if (this.touched.has(key)) {
         throw new Error(`Duplicate saved column ${key}`);
       }
-      this.touched.add(key);
+      this.touch(key);
       for (const saved of column.chunks) {
         this.addChunk(decodeChunk(column.cx, column.cz, saved, blockId));
       }
@@ -246,7 +259,7 @@ export class World {
       }
       chunk.set(toLocal(x), toLocal(y), toLocal(z), id);
       const column = columnKey(cx, cz);
-      this.touched.add(column);
+      this.touch(column);
       this.encoded.delete(column);
       this.changed(cx, cy, cz, [x, y, z]);
     }
